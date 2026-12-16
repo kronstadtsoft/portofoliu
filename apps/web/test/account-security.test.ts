@@ -162,7 +162,7 @@ describe('changing the password', () => {
     })
   })
 
-  it.each([400, 403, 503])('surfaces other CMS errors with status %i', async (status) => {
+  it.each([400, 403, 429, 503])('surfaces other CMS errors with status %i', async (status) => {
     const { result } = change(status, { errors: [{ message: 'Please try again.' }] })
     expect(await result).toEqual({
       ok: false,

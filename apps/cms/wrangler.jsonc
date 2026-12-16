@@ -69,9 +69,9 @@
   // else, so these are per-minute ceilings, deliberately never described as hourly caps.
   "ratelimits": [
     {
-      // `/api/users/login` and `/api/users/unlock`. Payload's own per-account lockout is
-      // 5 attempts / 10 minutes; this is the per-IP half of the same problem, which
-      // lockout cannot see because it counts per account, not per attacker.
+      // `/api/users/login` on the public origin, per client address. There is no
+      // per-account lockout behind it on purpose: one would let anyone lock the owner out of
+      // the admin by guessing at their address.
       "name": "PUBLIC_AUTH_LIMITER",
       "namespace_id": "2001",
       "simple": { "limit": 8, "period": 60 }
@@ -107,6 +107,14 @@
       "name": "PLUS_KEY_LIMITER",
       "namespace_id": "2004",
       "simple": { "limit": 300, "period": 60 }
+    },
+    {
+      // Per member id: the current-password check that guards a password change, a new key
+      // and deleting the membership. It is keyed on the signed-in holder, not an address,
+      // because web reaches these over the service binding with no client address at all.
+      "name": "PASSWORD_CHECK_LIMITER",
+      "namespace_id": "2005",
+      "simple": { "limit": 5, "period": 60 }
     }
   ],
   "upload_source_maps": true,

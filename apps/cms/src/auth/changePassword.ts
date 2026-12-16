@@ -3,7 +3,7 @@ import { addDataAndFileToRequest, type Endpoint, type PayloadRequest } from 'pay
 import { authedByKey } from '../access/apiKey'
 import { sendNotice } from '../email/send'
 import { passwordChangedEmail } from '../email/templates'
-import { currentPasswordOf, holdsPassword, wrongCurrentPassword } from './currentPassword'
+import { currentPasswordOf, currentPasswordRefusal } from './currentPassword'
 import { BAD_REQUEST, FORBIDDEN, NOT_ALLOWED, NOT_SIGNED_IN, UNAUTHORIZED } from './mintKey'
 import { CHANGING_PASSWORD } from './passwordContext'
 import { revokeAccess } from './revokeAccess'
@@ -67,8 +67,9 @@ const changePassword: Endpoint = {
     if (problem !== null) {
       return refusal(problem, BAD_REQUEST)
     }
-    if (!(await holdsPassword(req, holder.id, asked.currentPassword))) {
-      return wrongCurrentPassword()
+    const unproven = await currentPasswordRefusal(req, holder.id, asked.currentPassword)
+    if (unproven !== null) {
+      return unproven
     }
     await req.payload.update({
       collection: 'users',
