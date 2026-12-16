@@ -1,4 +1,5 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
+import { mcpOrigin } from './support/dev-vars'
 import { expect, test } from './support/fixtures'
 import {
   createDoc,
@@ -155,13 +156,15 @@ test.describe('the settings page', () => {
     await expect(form.getByLabel('Also disconnect assistants and API keys')).toBeChecked()
     await page.getByRole('button', { name: 'Change password' }).click()
 
-    await expect(page).toHaveURL('/settings?saved=password-disconnected')
+    // Without an MCP worker the CMS cannot close the connections, and the notice says so.
+    const saved = mcpOrigin() === '' ? 'password-partial' : 'password-disconnected'
+    await expect(page).toHaveURL(`/settings?saved=${saved}`)
     await expect(
       page.getByText('Password changed. Every other device was signed out'),
     ).toBeVisible()
 
     await page.reload()
-    await expect(page).toHaveURL('/settings?saved=password-disconnected')
+    await expect(page).toHaveURL(`/settings?saved=${saved}`)
 
     await page.getByRole('button', { name: 'Sign out' }).click()
     await page.goto('/login')

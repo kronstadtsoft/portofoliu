@@ -1,5 +1,5 @@
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { FRONT_DOOR_HEADER } from '@portfolio/shared'
 import { cmsOrigin, frontDoorSecret } from './dev-vars'
 import { cmsContext, cmsRequest, type Playwright, sessionToken } from './fixtures'
@@ -78,6 +78,11 @@ export async function createTenant(
   return { id, email, marker, api: await login(playwright, email) }
 }
 
+/** One address per tenant, from the range reserved for benchmarking (RFC 2544). */
+function tenantAddress(tenant: Tenant): string {
+  return `198.18.${Math.floor(tenant.id / 256) % 256}.${tenant.id % 256}`
+}
+
 /**
  * A browser signed in as a scratch tenant. The saved storage state belongs to the owner,
  * so a spec that writes through the UI has to open its own context and sign in properly —
@@ -88,8 +93,8 @@ export async function tenantPage(browser: Browser, tenant: Tenant): Promise<Page
     baseURL: `http://localhost:${E2E_PORT}`,
     storageState: { cookies: [], origins: [] },
     // The /login limiter keys on CF-Connecting-IP. Locally no edge sets it, so without this
-    // every worker would share one bucket of 8 per minute.
-    extraHTTPHeaders: { 'CF-Connecting-IP': `198.51.100.${test.info().parallelIndex + 1}` },
+    // every tenant would share one bucket of 8 per minute and a fast run would fill it.
+    extraHTTPHeaders: { 'CF-Connecting-IP': tenantAddress(tenant) },
   })
   const page = await context.newPage()
   await page.goto('/login')
