@@ -274,7 +274,13 @@ const passwordProblem = (password: string, context: PasswordContext = {}): strin
   return code === null ? null : PASSWORD_MESSAGES[code]
 }
 
-export type { PasswordContext, PasswordProblemCode }
+/**
+ * What a password change or reset did to the member's other ways in, as apps/cms answers it:
+ * all ended, the API keys ended but the assistant connections still standing, or all kept.
+ */
+type AccessAfterChange = 'ended' | 'keys-only' | 'kept'
+
+export type { AccessAfterChange, PasswordContext, PasswordProblemCode }
 export {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,

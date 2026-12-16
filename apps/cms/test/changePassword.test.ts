@@ -145,7 +145,7 @@ describe('POST /api/users/change-password', () => {
     const response = await run()
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ ok: true })
+    expect(await response.json()).toEqual({ ok: true, access: 'ended' })
     expect(updates).toEqual([
       expect.objectContaining({
         context: { [CHANGING_PASSWORD]: true },

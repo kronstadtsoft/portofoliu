@@ -20,6 +20,7 @@ import {
   sessionCookie,
 } from '../lib/cookies.server'
 import { guardPublicForm } from '../lib/guard.server'
+import { passwordSaved } from '../lib/settings-write.server'
 import type { Route } from './+types/reset-password'
 
 const SERVER_ERROR = 500
@@ -88,7 +89,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     const headers = new Headers()
     headers.append('Set-Cookie', sessionCookie(result.token, result.exp))
     headers.append('Set-Cookie', clearedResetTokenCookie())
-    throw redirect('/settings?saved=password-disconnected', { headers })
+    throw redirect(`/settings?saved=${passwordSaved(result.access)}`, { headers })
   }
 
   if (refusedAsSuspended(result.error)) {

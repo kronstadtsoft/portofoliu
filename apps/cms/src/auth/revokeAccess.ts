@@ -1,3 +1,4 @@
+import type { AccessAfterChange } from '@portfolio/shared'
 import type { PayloadRequest } from 'payload'
 import { mcpGrantErasure } from '../env'
 import { revokeGrantsOf } from '../hooks/cascade'
@@ -8,7 +9,11 @@ const NO_PAYLOAD_API_KEY = { apiKey: null, apiKeyIndex: null, enableAPIKey: fals
 
 // The member's API keys, the Payload API key on the user row, and the assistant connections that
 // ride on them. Pinned to the owner whose password is being replaced, like the erasure's deletes.
-const revokeAccess = async (req: PayloadRequest, owner: number): Promise<void> => {
+// 'keys-only' when the keys are gone but the assistant connections could not be ended.
+const revokeAccess = async (
+  req: PayloadRequest,
+  owner: number,
+): Promise<Exclude<AccessAfterChange, 'kept'>> => {
   await req.payload.db.deleteMany({
     collection: 'api-keys',
     req,
@@ -21,7 +26,7 @@ const revokeAccess = async (req: PayloadRequest, owner: number): Promise<void> =
     req,
     returning: false,
   })
-  await revokeGrantsOf(mcpGrantErasure, owner, req)
+  return (await revokeGrantsOf(mcpGrantErasure, owner, req)) ? 'ended' : 'keys-only'
 }
 
 export { NO_PAYLOAD_API_KEY, revokeAccess }

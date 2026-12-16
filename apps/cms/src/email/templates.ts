@@ -1,4 +1,5 @@
 import {
+  type AccessAfterChange,
   CMS_ORIGIN,
   SIGNUP_LINK_HOURS,
   UNVERIFIED_ACCOUNT_DAYS,
@@ -219,15 +220,25 @@ export const resetPasswordEmail = ({ token, user }: { token: string; user: unkno
 
 export type PasswordChange = 'changed' | 'reset'
 
+const ACCESS_AFTER_CHANGE: Record<AccessAfterChange, string> = {
+  ended:
+    'Every other session was signed out, and every assistant connection and API key was removed.',
+  'keys-only':
+    'Every other session was signed out and every API key was removed, so no assistant can ' +
+    'reach your ledger. The assistant connections themselves could not be closed just now, so ' +
+    'an assistant may still list Portofoliu until you remove it there.',
+  kept: 'Every other session was signed out. Assistant connections and API keys were kept.',
+}
+
 export const passwordChangedEmail = ({
   user,
   how,
-  disconnected,
+  access,
   at = new Date(),
 }: {
   user: unknown
   how: PasswordChange
-  disconnected: boolean
+  access: AccessAfterChange
   at?: Date
 }): Email =>
   render({
@@ -239,9 +250,7 @@ export const passwordChangedEmail = ({
       `The password for your Portofoliu membership was ${
         how === 'reset' ? 'reset from an emailed link' : 'changed in Settings'
       } on ${stampOf(at)}.`,
-      disconnected
-        ? 'Every other session was signed out, and every assistant connection and API key was removed.'
-        : 'Every other session was signed out. Assistant connections and API keys were kept.',
+      ACCESS_AFTER_CHANGE[access],
     ],
     action: { href: `${WEB_ORIGIN}/forgot-password`, label: 'Reset your password' },
     footer: `If you made this change, no action is needed. If you did not, reset your password now and write to ${SUPPORT_ADDRESS}.`,

@@ -1,4 +1,4 @@
-import { passwordProblem, SHORT_PASSWORD_MESSAGE } from '@portfolio/shared'
+import { type AccessAfterChange, passwordProblem, SHORT_PASSWORD_MESSAGE } from '@portfolio/shared'
 import { addDataAndFileToRequest, type Endpoint, type PayloadRequest } from 'payload'
 import { authedByKey } from '../access/apiKey'
 import { sendNotice } from '../email/send'
@@ -71,6 +71,9 @@ const changePassword: Endpoint = {
     if (unproven !== null) {
       return unproven
     }
+    // Access ends before the password changes, as in a reset: a failure in between leaves the
+    // old password standing with fewer ways in, never a new password with the old keys.
+    const access: AccessAfterChange = asked.disconnect ? await revokeAccess(req, holder.id) : 'kept'
     await req.payload.update({
       collection: 'users',
       context: { [CHANGING_PASSWORD]: true },
@@ -79,15 +82,8 @@ const changePassword: Endpoint = {
       overrideAccess: true,
       req,
     })
-    if (asked.disconnect) {
-      await revokeAccess(req, holder.id)
-    }
-    sendNotice(
-      req,
-      holder.email,
-      passwordChangedEmail({ user: holder, how: 'changed', disconnected: asked.disconnect }),
-    )
-    return answer({ ok: true }, 200)
+    sendNotice(req, holder.email, passwordChangedEmail({ user: holder, how: 'changed', access }))
+    return answer({ ok: true, access }, 200)
   },
 }
 

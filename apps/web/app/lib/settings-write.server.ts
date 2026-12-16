@@ -45,13 +45,28 @@ export interface WriteOutcome {
   readonly failure: FormFailure
 }
 
+export type PasswordSaved = 'password' | 'password-disconnected' | 'password-partial'
+
+export type PasswordOutcome =
+  | { readonly ok: true; readonly saved: PasswordSaved }
+  | { readonly ok: false; readonly failure: FormFailure }
+
+// Anything but a plain 'ended' or 'kept' is reported as the partial case, so the confirmation
+// never claims more was ended than the CMS said.
+export function passwordSaved(access: unknown): PasswordSaved {
+  if (access === 'kept') {
+    return 'password'
+  }
+  return access === 'ended' ? 'password-disconnected' : 'password-partial'
+}
+
 const DONE: WriteOutcome = { ok: true, failure: NO_FAILURE }
 
 function refused(message: string): WriteOutcome {
   return { ok: false, failure: { message, fields: {} } }
 }
 
-function invalid(fields: FieldErrors): WriteOutcome {
+function invalid(fields: FieldErrors): { readonly ok: false; readonly failure: FormFailure } {
   return { ok: false, failure: { message: null, fields } }
 }
 
@@ -143,7 +158,7 @@ export async function changePassword(
   cms: CmsReader,
   form: FormData,
   email: string,
-): Promise<WriteOutcome> {
+): Promise<PasswordOutcome> {
   const problem = passwordChangeProblem(form, email)
   if (Object.keys(problem).length > 0) {
     return invalid(problem)
@@ -159,7 +174,7 @@ export async function changePassword(
   })
   const body = asRecord(await response.json().catch(() => null))
   if (response.ok && body?.['ok'] === true) {
-    return DONE
+    return { ok: true, saved: passwordSaved(body['access']) }
   }
   if (body?.['code'] === INVALID_CURRENT_PASSWORD) {
     return { ok: false, failure: WRONG_CURRENT }

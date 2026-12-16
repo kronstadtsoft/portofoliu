@@ -1,4 +1,4 @@
-import { normalisePassword, passwordProblem } from '@portfolio/shared'
+import { type AccessAfterChange, normalisePassword, passwordProblem } from '@portfolio/shared'
 import {
   APIError,
   type CollectionAfterOperationHook,
@@ -9,7 +9,7 @@ import {
 import { sendNotice } from '../email/send'
 import { passwordChangedEmail } from '../email/templates'
 import type { User } from '../payload-types'
-import { RESETTING_PASSWORD } from './passwordContext'
+import { ACCESS_AFTER_RESET, RESETTING_PASSWORD } from './passwordContext'
 import { NO_PAYLOAD_API_KEY, revokeAccess } from './revokeAccess'
 
 const BAD_REQUEST = 400
@@ -82,19 +82,24 @@ const endAccessOnReset: CollectionBeforeValidateHook<User> = async ({ data, req 
   data.sessions = []
   Object.assign(data, NO_PAYLOAD_API_KEY)
   if (typeof data.id === 'number') {
-    await revokeAccess(req, data.id)
+    req.context[ACCESS_AFTER_RESET] = await revokeAccess(req, data.id)
   }
   return data
 }
 
+// Payload spreads this result into the reset's JSON answer, so `access` tells apps/web which
+// confirmation is true.
 const noticeOfReset: CollectionAfterOperationHook = ({ operation, req, result }) => {
-  if (operation === 'resetPassword') {
-    const user = (result as unknown as { user?: User } | undefined)?.user
-    if (user !== undefined) {
-      sendNotice(req, user.email, passwordChangedEmail({ user, how: 'reset', disconnected: true }))
-    }
+  if (operation !== 'resetPassword') {
+    return result
   }
-  return result
+  const access: AccessAfterChange =
+    req.context[ACCESS_AFTER_RESET] === 'keys-only' ? 'keys-only' : 'ended'
+  const user = (result as unknown as { user?: User } | undefined)?.user
+  if (user !== undefined) {
+    sendNotice(req, user.email, passwordChangedEmail({ user, how: 'reset', access }))
+  }
+  return { ...result, access } as typeof result
 }
 
 export {

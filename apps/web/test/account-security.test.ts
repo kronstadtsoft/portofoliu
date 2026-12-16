@@ -185,6 +185,15 @@ describe('changing the password', () => {
     })
   })
 
+  it.each([
+    ['ended', 'password-disconnected'],
+    ['keys-only', 'password-partial'],
+    ['kept', 'password'],
+    [undefined, 'password-partial'],
+  ])('confirms only what the CMS says it ended (%s)', async (access, saved) => {
+    expect(await change(200, { ok: true, access }).result).toEqual({ ok: true, saved })
+  })
+
   it('does not claim success without confirmation from the CMS', async () => {
     expect(await change(200, {}).result).toMatchObject({
       ok: false,
@@ -194,7 +203,10 @@ describe('changing the password', () => {
 
   it('checks confirmation locally before sending credentials', async () => {
     const { result, fetch } = change(200, { ok: true }, 'different')
-    expect((await result).failure.fields['confirmation']).toBeTruthy()
+    expect(await result).toMatchObject({
+      ok: false,
+      failure: { fields: { confirmation: expect.any(String) } },
+    })
     expect(fetch).not.toHaveBeenCalled()
   })
 })

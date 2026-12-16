@@ -308,46 +308,50 @@ const revokeWithOneRetry = async (rpc: GrantErasureRpc, userId: string): Promise
   }
 }
 
-// Used by the erasure and by a password reset. Refusing would leave the act half done, so it
-// finishes in every state and reports instead.
+// Used by the erasure and by a password change or reset. Refusing would leave the act half
+// done, so it finishes in every state and reports instead; false tells the caller the grants
+// are still standing, so what it tells the member stays true.
 const revokeGrantsOf = async (
   reach: () => GrantErasureReach,
   id: RowId,
   req: PayloadRequest,
-): Promise<void> => {
+): Promise<boolean> => {
   const found = reach()
 
   if (found === 'off-worker') {
-    return
+    return true
   }
 
   if (found === 'unbound') {
     req.payload.logger.error({ msg: REVOKE_UNBOUND_LOG, userId: id })
 
-    return
+    return false
   }
 
   if (found === 'unreachable') {
     req.payload.logger.error({ msg: REVOKE_UNREACHABLE_LOG, userId: id })
 
-    return
+    return false
   }
 
   try {
     await revokeWithOneRetry(found, String(id))
+    return true
   } catch (error) {
     req.payload.logger.error({
       msg: REVOKE_FAILED_LOG,
       err: describeError(error),
       userId: id,
     })
+    return false
   }
 }
 
 const revokeOauthGrants =
   (reach: () => GrantErasureReach): CollectionBeforeDeleteHook =>
-  ({ id, req }) =>
-    revokeGrantsOf(reach, id, req)
+  async ({ id, req }) => {
+    await revokeGrantsOf(reach, id, req)
+  }
 
 const findOwned = async (
   collection: TenantCollectionSlug,

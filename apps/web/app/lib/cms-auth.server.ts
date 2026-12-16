@@ -212,6 +212,7 @@ export interface ResetResult extends CmsActionResult {
   readonly token: string | null
   readonly exp: number
   readonly user: CmsUser | null
+  readonly access: unknown
 }
 
 export async function resetPassword(
@@ -228,6 +229,7 @@ export async function resetPassword(
       token: null,
       exp: 0,
       user: null,
+      access: null,
     }
   }
   const body = (await response.json()) as Record<string, unknown>
@@ -240,5 +242,6 @@ export async function resetPassword(
     token: typeof issued === 'string' ? issued : null,
     exp: typeof exp === 'number' ? exp : 0,
     user: asUser(body['user']),
+    access: body['access'],
   }
 }

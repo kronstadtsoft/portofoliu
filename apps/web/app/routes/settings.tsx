@@ -48,6 +48,7 @@ import {
   changePassword,
   deleteAccount,
   mintApiKey,
+  type PasswordSaved,
   removeTag,
   revokeApiKey,
   saveLedgerSettings,
@@ -71,6 +72,10 @@ const SAVED_COPY = {
   'password-disconnected':
     'Password changed. Every other device was signed out, and your API keys and assistant ' +
     'connections were removed. Create a key or reconnect an assistant when you need one again.',
+  'password-partial':
+    'Password changed. Every other device was signed out and your API keys were removed, so no ' +
+    'assistant can reach your ledger. The assistant connections themselves could not be closed ' +
+    'just now, so an assistant may still list Portofoliu until you remove it there.',
 } as const
 
 type SavedKey = keyof typeof SAVED_COPY
@@ -151,12 +156,16 @@ async function tagAction(cms: CmsReader, form: FormData, removing: boolean): Pro
 
 // The change ends every session, this one included; signing this browser straight back in with
 // the new password keeps the person where they were.
-async function signedBackIn(env: Env, email: string, form: FormData): Promise<Response> {
+async function signedBackIn(
+  env: Env,
+  email: string,
+  form: FormData,
+  saved: PasswordSaved,
+): Promise<Response> {
   const signedIn = await login(env, email, String(form.get('newPassword') ?? ''))
   if (!signedIn.ok) {
     return redirect('/login?reset=done', { headers: { 'Set-Cookie': clearedSessionCookie() } })
   }
-  const saved = form.get('disconnect') === 'true' ? 'password-disconnected' : 'password'
   return redirect(`/settings?saved=${saved}`, {
     headers: { 'Set-Cookie': sessionCookie(signedIn.token, signedIn.exp) },
   })
@@ -217,7 +226,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     }
     const changed = await changePassword(cms, form, user.email)
     if (changed.ok) {
-      throw await signedBackIn(env, user.email, form)
+      throw await signedBackIn(env, user.email, form, changed.saved)
     }
     return data<ActionState>(
       { ...IDLE, section: 'password', failure: changed.failure },

@@ -5,6 +5,7 @@ import { cmsReader } from '../app/lib/cms-read.server'
 import { cloudflareContext } from '../app/lib/context'
 import { deleteAccount, mintApiKey } from '../app/lib/settings-write.server'
 import { TURNSTILE_PENDING_MESSAGE } from '../app/lib/turnstile.server'
+import { action as resetPassword } from '../app/routes/reset-password'
 import { action as signup } from '../app/routes/signup'
 import { action as completeSignup } from '../app/routes/verify.complete'
 
@@ -221,5 +222,36 @@ describe('acts that take the current password', () => {
     expect(removed.failure.fields).toEqual({
       currentPassword: 'That is not the password you have now.',
     })
+  })
+})
+
+describe('finishing a reset', () => {
+  const reset = async (access: unknown) => {
+    const { context } = harness(() =>
+      Response.json({
+        access,
+        exp: 0,
+        token: 'jwt',
+        user: { id: 7, email: EMAIL, role: 'member', status: 'active' },
+      }),
+    )
+    const request = new Request(`${ORIGIN}/reset-password`, {
+      method: 'POST',
+      headers: { Origin: ORIGIN, 'CF-Connecting-IP': '192.0.2.1', Cookie: '__Host-reset-token=t' },
+      body: new URLSearchParams({
+        username: EMAIL,
+        password: 'a quiet ledger by the harbour',
+        confirmation: 'a quiet ledger by the harbour',
+      }),
+    })
+    const thrown = await resetPassword({ context, params: {}, request } as never).catch(
+      (error: unknown) => error,
+    )
+    return (thrown as Response).headers.get('Location')
+  }
+
+  it('says every connection ended only when the CMS ended them', async () => {
+    expect(await reset('ended')).toBe('/settings?saved=password-disconnected')
+    expect(await reset('keys-only')).toBe('/settings?saved=password-partial')
   })
 })
