@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium } from '@playwright/test'
+import { ILLUSTRATIVE_STRIP } from '../app/lib/categories'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const OUT_FILE = join(ROOT, 'public/og-image.png')
@@ -16,12 +17,22 @@ const FRAUNCES = fontDataUri('fraunces', 'fraunces-latin-full-normal.woff2')
 const SPLINE_SANS = fontDataUri('spline-sans', 'spline-sans-latin-wght-normal.woff2')
 const SPLINE_MONO = fontDataUri('spline-sans-mono', 'spline-sans-mono-latin-wght-normal.woff2')
 
-const BANDS = [
-  { label: 'Equities', width: 44, color: 'oklch(48% 0.07 190)' },
-  { label: 'Property', width: 32, color: 'oklch(56% 0.08 30)' },
-  { label: 'Gold', width: 14, color: 'oklch(62% 0.1 70)' },
-  { label: 'Cash', width: 10, color: 'oklch(55% 0.02 80)' },
-]
+/** The light-scheme value of each category token, read from the stylesheet the app ships. */
+function lightTokens(): ReadonlyMap<string, string> {
+  const css = readFileSync(join(ROOT, 'app/app.css'), 'utf8')
+  const pattern = /--color-(cat-\d): light-dark\((oklch\([^)]*\))/gu
+  return new Map([...css.matchAll(pattern)].map((match) => [match[1] ?? '', match[2] ?? '']))
+}
+
+const TOKENS = lightTokens()
+
+const BANDS = ILLUSTRATIVE_STRIP.map((band) => {
+  const color = TOKENS.get(band.token)
+  if (color === undefined) {
+    throw new Error(`app.css defines no --color-${band.token}`)
+  }
+  return { label: band.label, width: band.share, color }
+})
 
 const strip = BANDS.map(
   (band) => `<div style="width:${band.width}%;background:${band.color}"></div>`,

@@ -80,13 +80,34 @@ describe('/welcome', () => {
   const text = textOf(html)
 
   it('names more than one assistant, and links the setup page', () => {
-    expect(text).toContain('Claude or ChatGPT')
-    expect(text).toContain('Connect Claude, ChatGPT or any assistant that supports MCP')
+    expect(text).toContain('Works with Claude and ChatGPT')
+    expect(text).toContain('Connect Claude, ChatGPT or another assistant that supports MCP')
     expect(html).toContain('href="/assistants"')
   })
 
-  it('keeps both doors', () => {
-    expect(html).toContain('href="/login"')
-    expect(html).toContain('href="/signup"')
+  it('says it is free and leads with signing up, with signing in beside it', () => {
+    expect(text).toContain('It is free')
+    const doors = [...html.matchAll(/<a[^>]*href="\/(signup|login)"[^>]*>([^<]+)<\/a>/gu)].map(
+      (match) => `${match[1]}:${match[2]}`,
+    )
+    expect(doors.slice(0, 3)).toEqual(['login:Sign in', 'signup:Sign up free', 'login:Sign in'])
+    expect(doors.filter((door) => door === 'signup:Sign up free')).toHaveLength(2)
+  })
+
+  it('labels the specimen as invented and keeps it out of the tab order', () => {
+    expect(text).toContain('Specimen ledger · invented figures')
+    expect(text).toContain('Every member’s ledger starts empty. This one is made up')
+    const specimen = html.slice(html.indexOf('Specimen ledger'), html.indexOf('With an assistant'))
+    expect(specimen).not.toMatch(/<a |<button|tabindex="0"/u)
+  })
+
+  it('shows the mortgage in the specimen as owed, a negative that adds up', () => {
+    expect(text).toContain('Mortgage on the flat EUR −96,500 EUR owed')
+    expect(text).toContain('Net worth 146,220 EUR')
+  })
+
+  it('promises one email and nothing more than that', () => {
+    expect(text).toContain('Signing up sends you one email: the link to set your password.')
+    expect(text).not.toContain('and nothing else')
   })
 })
