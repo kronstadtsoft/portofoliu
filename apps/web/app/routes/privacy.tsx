@@ -97,10 +97,10 @@ export default function Privacy() {
           sent — signing up, asking for a new sign-up link, and asking for a password-reset link —
           also carry a Cloudflare Turnstile check, the quiet box that tells people from robots, and
           so does the sign-in form once one address has been tried several times in a minute. That
-          count is kept for a minute against a one-way hash of the address, never the address
-          itself. Cloudflare inspects the browser, and is told the address the request came from,
-          for that purpose alone; the check issues a one-time token to the form and sets no cookie
-          of its own.
+          count is kept for a minute against a keyed hash of the address, not the address itself.
+          Cloudflare inspects the browser, and is told the address the request came from, for that
+          purpose alone; the check issues a one-time token to the form and sets no cookie of its
+          own.
         </LegalProse>
       </LegalSection>
 

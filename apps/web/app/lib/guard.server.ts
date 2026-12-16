@@ -1,4 +1,4 @@
-import { clientBucketOf, sha256Hex, withinRateLimit } from '@portfolio/shared'
+import { addressLimitKey, clientBucketOf, withinRateLimit } from '@portfolio/shared'
 import { log } from './log.server'
 import { TURNSTILE_FIELD, type TurnstileAction } from './turnstile'
 import {
@@ -99,21 +99,19 @@ async function challengeRefusal(
   return outcome === 'failed' ? refusal(TURNSTILE_FAILED_MESSAGE, REFUSED, true) : null
 }
 
-const addressKey = async (action: string, form: FormData): Promise<string> =>
-  `${action}:${await sha256Hex(
-    String(form.get('email') ?? '')
-      .trim()
-      .toLowerCase(),
-  )}`
-
 async function busyAddress(
   env: Env,
   form: FormData,
   guard: { action: string; address: LimiterBinding },
 ) {
+  const secret = env.SIGNUP_SECRET
+  if (secret === undefined || secret === '') {
+    log('error', 'SIGNUP_SECRET is not set, so sign-in is not limited per address.')
+    return false
+  }
   const within = await withinRateLimit({
     binding: guard.address,
-    key: await addressKey(guard.action, form),
+    key: await addressLimitKey(secret, guard.action, String(form.get('email') ?? '')),
     limiter: env[guard.address],
     log,
   })

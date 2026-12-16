@@ -1,3 +1,4 @@
+import { sha256Hex } from '@portfolio/shared'
 import { RouterContextProvider } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { login } from '../app/lib/cms-auth.server'
@@ -31,6 +32,7 @@ function harness(status: number, body: unknown, allowed = true, addressAllowed =
     CMS: { fetch },
     LOGIN_LIMITER: { limit },
     LOGIN_ACCOUNT_LIMITER: { limit: addressLimit },
+    SIGNUP_SECRET: 'the-front-door-secret',
     TURNSTILE_SITE_KEY: 'site-key',
     TURNSTILE_SECRET: 'secret',
   } as unknown as Env
@@ -70,13 +72,14 @@ describe('signing in', () => {
     })
   })
 
-  it('keys the address limit on a hash of the address, however it was typed', async () => {
+  it('keys the address limit on a keyed hash of the address, however it was typed', async () => {
     const { context, addressLimit } = harness(401, { errors: [{ message: 'Wrong' }] })
     await signIn(context, `  ${EMAIL.toUpperCase()} `)
     await signIn(context, EMAIL)
     const [first, second] = addressLimit.mock.calls.map((call) => (call as unknown[])[0])
     expect(first).toEqual(second)
     expect(JSON.stringify(first)).not.toContain('member')
+    expect(JSON.stringify(first)).not.toContain(await sha256Hex(EMAIL))
   })
 
   it('asks a busy address for the human check instead of refusing it', async () => {

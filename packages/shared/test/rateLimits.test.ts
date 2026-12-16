@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkerLog } from '../src/log'
 import { type RateLimiter, withinRateLimit } from '../src/rateLimits'
+import { addressLimitKey, sha256Hex } from '../src/secrets'
 
 const BINDING = 'PUBLIC_AUTH_LIMITER'
 
@@ -118,5 +119,26 @@ describe('the phrase the runbook sends an operator looking for', () => {
     const { lines } = await ask(broken)
 
     expect(lines[0]?.msg).not.toContain(RUNBOOK_PHRASE)
+  })
+})
+
+describe('the key a per-address limit counts under', () => {
+  it('is the same for one address however it was typed, and never contains it', async () => {
+    const typed = await addressLimitKey('a-worker-secret', 'login', '  Ana@Example.RO ')
+    const plain = await addressLimitKey('a-worker-secret', 'login', 'ana@example.ro')
+
+    expect(typed).toBe(plain)
+    expect(typed).toMatch(/^login:[0-9a-f]{64}$/)
+    expect(typed).not.toContain('ana')
+  })
+
+  it('differs by secret and by purpose, so no list of addresses can recompute it', async () => {
+    const base = await addressLimitKey('a-worker-secret', 'login', 'ana@example.ro')
+
+    expect(await addressLimitKey('another-secret', 'login', 'ana@example.ro')).not.toBe(base)
+    expect(
+      (await addressLimitKey('a-worker-secret', 'cms-login', 'ana@example.ro')).slice(10),
+    ).not.toBe(base.slice(6))
+    expect(base.slice(6)).not.toBe(await sha256Hex('ana@example.ro'))
   })
 })
