@@ -1,4 +1,4 @@
-import { sha256Hex, withinRateLimit } from '@portfolio/shared'
+import { clientBucketOf, sha256Hex, withinRateLimit } from '@portfolio/shared'
 import { log } from './log.server'
 import { TURNSTILE_FIELD, type TurnstileAction } from './turnstile'
 import {
@@ -41,7 +41,7 @@ type LimiterBinding = {
 }[keyof Env]
 
 const rateLimitKey = (request: Request, action: string): string =>
-  `${action}:${request.headers.get('CF-Connecting-IP') ?? UNKNOWN_CLIENT}`
+  `${action}:${clientBucketOf(request.headers) ?? UNKNOWN_CLIENT}`
 
 type PublicFormAction = TurnstileAction | 'reset-password' | 'complete-signup'
 

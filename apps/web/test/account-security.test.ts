@@ -39,10 +39,15 @@ function harness(status: number, body: unknown, allowed = true, addressAllowed =
   return { env, context, fetch, limit, addressLimit }
 }
 
-function signIn(context: RouterContextProvider, email = EMAIL, extra: Record<string, string> = {}) {
+function signIn(
+  context: RouterContextProvider,
+  email = EMAIL,
+  extra: Record<string, string> = {},
+  client = '192.0.2.1',
+) {
   const request = new Request(`${ORIGIN}/login`, {
     method: 'POST',
-    headers: { Origin: ORIGIN, 'CF-Connecting-IP': '192.0.2.1' },
+    headers: { Origin: ORIGIN, 'CF-Connecting-IP': client },
     body: new URLSearchParams({ email, password: CURRENT, ...extra }),
   })
   return action({ context, request, params: {} } as never)
@@ -114,6 +119,16 @@ describe('signing in', () => {
     expect(fetch).not.toHaveBeenCalled()
     expect(response.init?.status).toBe(429)
     expect(response.data.wrongCredentials).toBe(false)
+  })
+
+  it('counts every address of one IPv6 /64 as one client', async () => {
+    const { context, limit } = harness(401, { errors: [{ message: 'Wrong' }] })
+    await signIn(context, EMAIL, {}, '2001:db8:7:9::1')
+    await signIn(context, EMAIL, {}, '2001:db8:7:9:ffff:1:2:3')
+    expect(limit.mock.calls).toEqual([
+      [{ key: 'login:2001:db8:7:9::/64' }],
+      [{ key: 'login:2001:db8:7:9::/64' }],
+    ])
   })
 })
 

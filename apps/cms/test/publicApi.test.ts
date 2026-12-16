@@ -110,6 +110,11 @@ describe('rateLimitKeyFor', () => {
     expect(rateLimitKeyFor('auth', fromEdge('203.0.113.7'))).toBe('auth:203.0.113.7')
   })
 
+  it('counts every address of one IPv6 /64 as one client', () => {
+    expect(rateLimitKeyFor('auth', fromEdge('2001:db8:5:6::1'))).toBe('auth:2001:db8:5:6::/64')
+    expect(rateLimitKeyFor('auth', fromEdge('2001:db8:5:6:a:b:c:d'))).toBe('auth:2001:db8:5:6::/64')
+  })
+
   it('keeps the two verdicts in separate buckets', () => {
     expect(rateLimitKeyFor('api', fromEdge('203.0.113.7'))).not.toBe(
       rateLimitKeyFor('auth', fromEdge('203.0.113.7')),

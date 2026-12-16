@@ -1,4 +1,4 @@
-import { carriesApiKey, WEB_ORIGIN } from '@portfolio/shared'
+import { carriesApiKey, clientBucketOf, WEB_ORIGIN } from '@portfolio/shared'
 
 type PublicVerdict = 'allow' | 'api' | 'auth' | 'key' | 'refuse'
 
@@ -67,8 +67,6 @@ const PUBLIC_ROOT_SEGMENTS: ReadonlySet<string> = new Set([
 // The admin panel stores a signed-in owner's list columns and nav state here. A session may,
 // a personal key has no business there.
 const SESSION_ONLY_COLLECTIONS: ReadonlySet<string> = new Set(['payload-preferences'])
-
-const EDGE_CLIENT_HEADER = 'CF-Connecting-IP'
 
 const PUBLIC_REFUSAL_MESSAGE =
   'This endpoint is not reachable from the public API. Account recovery and email ' +
@@ -171,8 +169,8 @@ const classifyPublicRequest = (pathname: string, headers: Headers): PublicVerdic
 const bucketOf = (verdict: PublicVerdict): PublicVerdict => (verdict === 'key' ? 'api' : verdict)
 
 const rateLimitKeyFor = (verdict: PublicVerdict, headers: Headers): string | null => {
-  const client = headers.get(EDGE_CLIENT_HEADER)
-  return client === null || client === '' ? null : `${bucketOf(verdict)}:${client}`
+  const client = clientBucketOf(headers)
+  return client === null ? null : `${bucketOf(verdict)}:${client}`
 }
 
 export {

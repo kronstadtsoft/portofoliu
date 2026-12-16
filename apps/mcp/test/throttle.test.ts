@@ -112,6 +112,22 @@ describe('the per-address limiter in front of the unauthenticated endpoints', ()
     expect(authorizations.keys).toEqual([`authorize:${CLIENT_IP}`])
   })
 
+  it('counts every address of one IPv6 /64 as one client', async () => {
+    const registrations = fakeLimiter(true)
+    const { env } = withLimiters(registrations.limiter)
+    const from = (client: string) =>
+      ask(env, '/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'CF-Connecting-IP': client },
+        body: REGISTRATION,
+      })
+
+    await from('2001:db8:3:4::1')
+    await from('2001:db8:3:4:9:8:7:6')
+
+    expect(registrations.keys).toEqual(['register:2001:db8:3:4::/64', 'register:2001:db8:3:4::/64'])
+  })
+
   it('lets a first connection through rather than metering it away', async () => {
     const allowed = fakeLimiter(true)
     const { env } = withLimiters(allowed.limiter)
