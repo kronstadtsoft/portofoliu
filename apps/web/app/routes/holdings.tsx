@@ -14,6 +14,7 @@ import {
 import type { HoldingDoc } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
+import { rounded } from '../lib/formats'
 import { type GainTotal, type GroupMode, groupModeOf, shapeHoldings } from '../lib/holdings-data'
 import { savedOf } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
@@ -115,8 +116,8 @@ function GainSummary({ gain, baseCurrency }: { gain: GainTotal; baseCurrency: st
         </p>
       </div>
       <p className="text-right">
-        <span className={gain.amount > 0 ? 'text-up' : ''}>
-          {gain.amount > 0 ? '+' : ''}
+        <span className={rounded(gain.amount, 2) > 0 ? 'text-up' : ''}>
+          {rounded(gain.amount, 2) > 0 ? '+' : ''}
           <Money amount={gain.amount} currency={baseCurrency} />
         </span>
         {gain.pct === null ? null : (
@@ -184,6 +185,7 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
         <HoldingTable
           groups={groups}
           baseCurrency={baseCurrency}
+          owned={loaderData.owned}
           showCost={showCost}
           label={mode === 'category' ? 'Holdings by category' : 'Holdings by account'}
         />
@@ -191,9 +193,7 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
 
       {loaderData.holdingCount > 0 ? (
         <div className="flex items-baseline justify-between border-t border-hairline pt-4">
-          <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-ink-faint">
-            Total
-          </span>
+          <span className={KICKER}>Total</span>
           <Money amount={loaderData.total} currency={baseCurrency} className="text-lg" />
         </div>
       ) : null}
@@ -213,6 +213,7 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
           <HoldingTable
             groups={loaderData.archivedGroups}
             baseCurrency={baseCurrency}
+            owned={loaderData.owned}
             showCost={showCost}
             label="Holdings in archived accounts"
             muted={true}
@@ -225,6 +226,7 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
           <HoldingTable
             groups={loaderData.closedGroups}
             baseCurrency={baseCurrency}
+            owned={loaderData.owned}
             showCost={showCost}
             label="Closed holdings"
             muted={true}

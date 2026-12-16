@@ -181,28 +181,25 @@ test.describe('a ledger of manual valuations only', () => {
     await expect(liability.getByText('owed', { exact: true })).toBeVisible()
   })
 
-  test('a liability row reads owed where an asset row states its share', async () => {
+  test('every weight is a share of everything owned, so all of them add to 100%', async () => {
     const { page } = world()
     await page.goto('/holdings?group=category')
-    const groups = page.getByRole('table', { name: 'Holdings by category' }).locator('tbody')
-    const count = await groups.count()
-    expect(count).toBeGreaterThan(0)
+    const table = page.getByRole('table', { name: 'Holdings by category' })
+    const percent = (texts: readonly string[]): number[] =>
+      texts.flatMap((text) => {
+        const match = /([\d.]+)%/u.exec(text.trim())
+        return match === null ? [] : [Number(match[1])]
+      })
+    const rowWeights = await table
+      .locator('tbody tr:not([data-group="head"]) td:last-child')
+      .allInnerTexts()
+    const groupWeights = await table
+      .locator('tbody tr[data-group="head"] td:last-child')
+      .allInnerTexts()
 
-    let owedRows = 0
-    for (let index = 0; index < count; index += 1) {
-      const weights = await groups
-        .nth(index)
-        .locator('tr:not([data-group="head"]) td:last-child')
-        .allInnerTexts()
-      const shares = weights
-        .map((text) => /(-?[\d.]+)%/.exec(text.trim()))
-        .flatMap((match) => (match === null ? [] : [Number(match[1])]))
-      owedRows += weights.filter((text) => text.trim() === 'owed').length
-      if (shares.length === weights.length && shares.length > 0) {
-        expect(Math.abs(sum(shares) - 100)).toBeLessThan(0.2)
-      }
-    }
-
+    expect(Math.abs(sum(percent(rowWeights)) - 100)).toBeLessThan(0.2)
+    expect(Math.abs(sum(percent(groupWeights)) - 100)).toBeLessThan(0.2)
+    const owedRows = rowWeights.filter((text) => text.trim() === 'owed').length
     expect(owedRows).toBe(SEEDED.filter((holding) => holding.owed).length)
   })
 })

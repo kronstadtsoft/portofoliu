@@ -251,6 +251,7 @@ export function shapeHoldings(portfolio: Portfolio, mode: GroupMode) {
     showCost: parsed.some((holding) => holding.row.cost !== null),
     gain: totalGain(held),
     total: breakdown.netWorth,
+    owned: breakdown.grossAssets,
     archivedTotal: archivedGroups.reduce((sum, group) => sum + group.subtotal, 0),
     groups: groupBy(open, mode),
     archivedGroups,

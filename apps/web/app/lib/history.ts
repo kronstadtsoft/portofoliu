@@ -41,42 +41,56 @@ export interface StoredTotal {
 
 export interface History {
   readonly points: readonly TrendPoint[]
-  /** Calendar days from the first point to the last, both counted. */
+  /** Calendar days the range covers, from its first recorded total to its last. */
   readonly days: number
-  /** Days inside that span with no stored total. */
+  /** Days in that span with no total stored at all. */
   readonly missing: number
-  /** Totals stored in another base currency, which cannot be compared and are left out. */
+  /** Days in that span stored in another base currency, which cannot be compared. */
   readonly excluded: number
+  /** Leading days stored at zero, before anything was recorded, which the line starts after. */
+  readonly trimmed: number
+  /** Null when there is no line, or when it starts from zero and a percentage would be infinite. */
   readonly changePct: number | null
 }
 
+const dayOf = (date: string): number => Math.floor(Date.parse(date) / DAY_MS)
+
 /**
- * The daily totals a trend may honestly draw: only those in today's base currency, with the
- * gaps and the exclusions counted so the page can say what the line leaves out.
+ * The daily totals a trend may honestly draw. The span starts at the first day anything was
+ * recorded; inside it every day is exactly one of drawn, missing, or stored in another base
+ * currency, so the page can say what the line leaves out.
  */
 export function historyOf(
   stored: readonly StoredTotal[],
   baseCurrency: string,
   since: string | null,
 ): History {
-  const inRange = stored.filter((point) => since === null || point.date >= since)
-  const points = inRange
+  const inRange = stored
+    .filter((point) => since === null || point.date >= since)
+    .sort((left, right) => left.date.localeCompare(right.date))
+  const start = inRange.findIndex((point) => point.totalValue !== 0)
+  const recorded = start === -1 ? [] : inRange.slice(start)
+  const trimmed = start === -1 ? inRange.length : start
+  const points = recorded
     .filter((point) => point.baseCurrency === baseCurrency)
     .map((point) => ({ date: point.date, value: point.totalValue }))
-  const [first] = points
-  const last = points.at(-1)
+  const storedDays = new Set(recorded.map((point) => dayOf(point.date)))
+  const drawnDays = new Set(points.map((point) => dayOf(point.date)))
+  const [first] = recorded
+  const last = recorded.at(-1)
   const days =
-    first === undefined || last === undefined
-      ? 0
-      : Math.round((Date.parse(last.date) - Date.parse(first.date)) / DAY_MS) + 1
+    first === undefined || last === undefined ? 0 : dayOf(last.date) - dayOf(first.date) + 1
+  const [from] = points
+  const to = points.at(-1)
   return {
     points,
     days,
-    missing: Math.max(days - points.length, 0),
-    excluded: inRange.length - points.length,
+    missing: days - storedDays.size,
+    excluded: [...storedDays].filter((day) => !drawnDays.has(day)).length,
+    trimmed,
     changePct:
-      first === undefined || last === undefined || points.length < 2 || first.value === 0
+      from === undefined || to === undefined || points.length < 2 || from.value === 0
         ? null
-        : ((last.value - first.value) / Math.abs(first.value)) * 100,
+        : ((to.value - from.value) / Math.abs(from.value)) * 100,
   }
 }

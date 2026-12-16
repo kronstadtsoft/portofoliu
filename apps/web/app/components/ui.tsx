@@ -1,21 +1,7 @@
 import { RESEARCH_STATUS_LABELS, type ResearchStatus } from '@portfolio/shared'
 import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react'
 import { Link, useNavigation } from 'react-router'
-import type { Since } from '../lib/formats'
-
-const MONEY_FORMAT = new Intl.NumberFormat('en-IE', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-})
-
-const WHOLE_MONEY_FORMAT = new Intl.NumberFormat('en-IE', { maximumFractionDigits: 0 })
-
-const MINUS = '\u2212'
-
-/** A typographic minus, not a hyphen, wherever a figure goes below zero. */
-export function withMinus(formatted: string): string {
-  return formatted.replace('-', MINUS)
-}
+import { formatNumber, formatSignedPct, rounded, type Since } from '../lib/formats'
 
 export const KICKER = 'text-[11px] font-medium uppercase tracking-[0.18em] text-ink-faint'
 
@@ -155,9 +141,7 @@ export function Money({
   display?: boolean
   owed?: boolean
 }) {
-  const formatted = withMinus(
-    (whole ? WHOLE_MONEY_FORMAT : MONEY_FORMAT).format(owed ? -Math.abs(amount) : amount),
-  )
+  const formatted = formatNumber(owed ? -Math.abs(amount) : amount, whole ? 0 : 2)
   const face = display ? 'font-display' : 'font-mono'
   const code = display
     ? 'ml-2 font-mono text-base font-medium text-ink-faint sm:text-lg'
@@ -175,24 +159,24 @@ export function Dash() {
   return <span className="text-ink-faint">—</span>
 }
 
-/** Green above zero, red below, quiet at zero or when there is no figure at all. */
-export function toneFor(value: number | null): string {
-  if (value === null) {
+/**
+ * Green above zero, red below, quiet at zero or when there is no figure at all, judged on the
+ * figure as shown to `digits` places.
+ */
+export function toneFor(value: number | null, digits = 1): string {
+  const shown = value === null ? 0 : rounded(value, digits)
+  if (value === null || shown === 0) {
     return 'text-ink-faint'
   }
-  if (value > 0) {
-    return 'text-up'
-  }
-  return value < 0 ? 'text-down' : 'text-ink-faint'
+  return shown > 0 ? 'text-up' : 'text-down'
 }
 
+const DELTA_DIGITS = 2
+
 export function Delta({ pct }: { pct: number }) {
-  const tone = toneFor(pct)
-  const sign = pct > 0 ? '+' : ''
   return (
-    <span className={`tnum font-mono text-sm ${tone}`}>
-      {sign}
-      {withMinus(pct.toFixed(2))}%
+    <span className={`tnum font-mono text-sm ${toneFor(pct, DELTA_DIGITS)}`}>
+      {formatSignedPct(pct, DELTA_DIGITS)}
     </span>
   )
 }

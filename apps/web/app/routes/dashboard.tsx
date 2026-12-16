@@ -8,6 +8,7 @@ import {
 import { Form, Link, useNavigation } from 'react-router'
 import { AlertInboxCard } from '../components/alert-inbox'
 import { Donut, DonutLegend, TrendLine } from '../components/charts'
+import { Quantity } from '../components/holdings-ledger'
 import { StartYourLedger } from '../components/onboarding'
 import { RouteErrorBoundary } from '../components/route-error'
 import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
@@ -24,20 +25,18 @@ import {
   Money,
   Notice,
   PageHeading,
-  SavedNotice,
   StaleFlag,
   Stat,
 } from '../components/ui'
 import { acknowledgeEvent, readAlertInbox } from '../lib/alerts.server'
 import { CONNECTION_QUERY, hasConnection } from '../lib/api-keys'
-import { ASSISTANT_TITLE, JOINED_NOTICE } from '../lib/assistant'
 import { categorySlices } from '../lib/categories'
 import { listSnapshotsSince } from '../lib/cms-docs.server'
-import { cmsReader } from '../lib/cms-read.server'
+import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import {
   formatDay,
-  formatQuantity,
+  formatNumber,
   formatShortDay,
   formatSince,
   formatStamp,
@@ -49,10 +48,12 @@ import {
 import {
   HISTORY_RANGE_LABELS,
   HISTORY_RANGES,
+  type History,
   type HistoryRange,
   historyOf,
   historyRangeOf,
   rangeStart,
+  type StoredTotal,
 } from '../lib/history'
 import { lastConfirmedAt } from '../lib/last-confirmed'
 import { HELD_DIRECTLY_LABEL, textOf } from '../lib/ledger-fields'
@@ -71,13 +72,12 @@ const UNNAMED_ACCOUNT = '—'
 /** The dashboard lists the largest holdings; the full ledger lives on /holdings. */
 const DASHBOARD_ROWS = 10
 
-const WHOLE = new Intl.NumberFormat('en-IE', { maximumFractionDigits: 0 })
-
 interface LedgerRow {
   readonly id: number
   readonly name: string
   readonly account: string
-  readonly quantity: string | null
+  readonly quantity: number | null
+  readonly unitMultiplier: number
   readonly price: { readonly amount: number; readonly currency: string } | null
   readonly currency: string | null
   readonly value: number | null
@@ -116,7 +116,8 @@ function toRows(
         id: holding.holdingId,
         name: holding.name,
         account: accountLabel(holding.accountId, names),
-        quantity: manual ? null : formatQuantity(holding.quantity),
+        quantity: manual ? null : holding.quantity,
+        unitMultiplier: holding.unitMultiplier,
         price:
           manual || holding.unitPrice === null || holding.nativeCurrency === null
             ? null
@@ -132,7 +133,29 @@ function toRows(
         reason: holding.value === null ? reasonOf(holding.issues) : null,
       }
     })
-    .sort((left, right) => (right.value ?? -1) - (left.value ?? -1))
+    .sort(
+      (left, right) =>
+        Number(left.owed) - Number(right.owed) || (right.value ?? -1) - (left.value ?? -1),
+    )
+}
+
+/** Why the category split is empty, said from what the ledger actually holds. */
+type EmptySplit = 'only-debts' | 'unvalued' | 'zero'
+
+function emptySplitOf(breakdown: Portfolio['breakdown']): EmptySplit {
+  const assets = breakdown.holdings.filter((holding) => !isLiabilityKind(holding.kind))
+  if (assets.length === 0) {
+    return 'only-debts'
+  }
+  return assets.every((holding) => holding.value === null) ? 'unvalued' : 'zero'
+}
+
+const EMPTY_SPLIT: Record<EmptySplit, string> = {
+  'only-debts':
+    'The ledger holds only what is owed, which is subtracted rather than drawn. The split appears once you record something you own.',
+  unvalued:
+    'Nothing you own can be valued yet, so there is no split to show. A category appears here as soon as one of its holdings can be priced.',
+  zero: 'Everything you own is valued at zero, so there is no split to show.',
 }
 
 function dayTile(
@@ -178,16 +201,31 @@ function restOf(rows: readonly LedgerRow[]): Rest | null {
   }
 }
 
-function trendLabel(
-  range: HistoryRange,
-  points: readonly { value: number }[],
-  pct: number,
-  currency: string,
-): string {
-  const from = WHOLE.format(points[0]?.value ?? 0)
-  const to = WHOLE.format(points.at(-1)?.value ?? 0)
-  const direction = pct >= 0 ? 'up' : 'down'
-  return `Net worth over ${HISTORY_RANGE_LABELS[range].toLowerCase()}: from ${from} to ${to} ${currency}, ${direction} ${Math.abs(pct).toFixed(1)}%`
+function trendLabel(range: HistoryRange, history: History, currency: string): string {
+  const from = formatNumber(history.points[0]?.value ?? 0, 0)
+  const to = formatNumber(history.points.at(-1)?.value ?? 0, 0)
+  const pct = history.changePct
+  const change =
+    pct === null ? '' : `, ${pct >= 0 ? 'up' : 'down'} ${formatNumber(Math.abs(pct), 1)}%`
+  return `Net worth over ${HISTORY_RANGE_LABELS[range].toLowerCase()}: from ${from} to ${to} ${currency}${change}`
+}
+
+const EPOCH = '1970-01-01T00:00:00.000Z'
+
+/**
+ * The trend is the one part of the page that may fail on its own: without it the total is still
+ * true. A failed holdings, account or rate read still fails the page.
+ */
+async function readHistory(
+  cms: CmsReader,
+  since: string | null,
+): Promise<readonly StoredTotal[] | null> {
+  try {
+    return await listSnapshotsSince(cms, since ?? EPOCH)
+  } catch (error) {
+    log('warn', 'trend history could not be read', { error: String(error) })
+    return null
+  }
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -197,19 +235,17 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const range = historyRangeOf(params.get('range'))
   const now = new Date()
   const since = rangeStart(range, now)
-  const [portfolio, inbox] = await Promise.all([computePortfolio(cms), readAlertInbox(cms, now)])
-  const { breakdown, previousClose, excludedSnapshots } = portfolio
-  const holdingCount = breakdown.holdings.length
-  if (holdingCount === 0) {
+  const [portfolio, inbox, stored] = await Promise.all([
+    computePortfolio(cms),
+    readAlertInbox(cms, now),
+    readHistory(cms, since),
+  ])
+  const { breakdown, previousClose } = portfolio
+  if (breakdown.holdings.length === 0) {
     const connected = hasConnection(await cms.read(CONNECTION_QUERY).catch(() => null))
     return { empty: true as const, connected, accountCount: portfolio.accounts.length, inbox }
   }
-  const stored =
-    range === '30d'
-      ? portfolio.snapshots
-      : await listSnapshotsSince(cms, since ?? '1970-01-01T00:00:00.000Z')
-  const fromStore = historyOf(stored, breakdown.baseCurrency, since)
-  const history = range === '30d' ? { ...fromStore, excluded: excludedSnapshots } : fromStore
+  const history = stored === null ? null : historyOf(stored, breakdown.baseCurrency, since)
   const total = breakdown.netWorth
   const asOf = formatStamp(breakdown.asOf) ?? 'an unknown time'
   const manualAsOf = new Map(portfolio.holdings.map((row) => [row.id, row.manualValueAsOf]))
@@ -218,7 +254,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
   return {
     empty: false as const,
-    joined: params.get('saved') === 'joined',
     inbox,
     baseCurrency: breakdown.baseCurrency,
     totalValue: total,
@@ -231,15 +266,16 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     unvaluedCount: breakdown.unvaluedCount,
     ...dayTile(total, previousClose),
     slices: categorySlices(breakdown.byKind),
+    emptySplit: EMPTY_SPLIT[emptySplitOf(breakdown)],
     range,
-    history: {
-      ...history,
-      from: formatDay(history.points[0]?.date ?? null) ?? '',
-      label:
-        history.changePct === null
-          ? ''
-          : trendLabel(range, history.points, history.changePct, breakdown.baseCurrency),
-    },
+    history:
+      history === null
+        ? null
+        : {
+            ...history,
+            from: formatDay(history.points[0]?.date ?? null) ?? '',
+            label: trendLabel(range, history, breakdown.baseCurrency),
+          },
     rows: rows.slice(0, DASHBOARD_ROWS),
     rest: restOf(rows),
   }
@@ -285,17 +321,6 @@ function RefreshButton() {
   )
 }
 
-function QuantityCell({ quantity }: { quantity: string | null }) {
-  if (quantity === null) {
-    return (
-      <span className="text-ink-faint" title="Valued by hand, not per unit">
-        —
-      </span>
-    )
-  }
-  return <span className="tnum font-mono">{quantity}</span>
-}
-
 function RangeLinks({ range }: { range: HistoryRange }) {
   return (
     <nav aria-label="Trend range" className="flex flex-wrap gap-x-1 gap-y-1" data-print="hide">
@@ -320,7 +345,25 @@ function RangeLinks({ range }: { range: HistoryRange }) {
 
 type Loaded = Extract<Route.ComponentProps['loaderData'], { empty: false }>
 
-function TrendCard({
+function trendNotes(history: NonNullable<Loaded['history']>, baseCurrency: string): string[] {
+  const notes: string[] = []
+  if (history.trimmed > 0 && history.points.length > 0) {
+    notes.push(`The line starts on ${history.from}, the first day anything was recorded`)
+  }
+  if (history.missing > 0) {
+    notes.push(
+      `${history.missing} of ${history.days} days have no stored total and are drawn straight across`,
+    )
+  }
+  if (history.excluded > 0) {
+    notes.push(
+      `${history.excluded} day${history.excluded === 1 ? ' was' : 's were'} stored in another base currency and ${history.excluded === 1 ? 'is' : 'are'} left out, since comparing ${history.excluded === 1 ? 'it' : 'them'} with ${baseCurrency} would report the currency change as a gain`,
+    )
+  }
+  return notes
+}
+
+function TrendBody({
   range,
   history,
   baseCurrency,
@@ -329,40 +372,55 @@ function TrendCard({
   history: Loaded['history']
   baseCurrency: string
 }) {
-  const notes: string[] = []
-  if (history.missing > 0) {
-    notes.push(
-      `${history.points.length} daily totals over ${history.days} days; a day without one is drawn straight across`,
+  if (history === null) {
+    return (
+      <p className="max-w-sm text-sm leading-relaxed text-ink-soft">
+        The stored daily totals could not be read just now, so there is no line to draw. Net worth
+        above is unaffected.
+      </p>
     )
   }
-  if (history.excluded > 0) {
-    notes.push(
-      `${history.excluded} total${history.excluded === 1 ? '' : 's'} in another base currency left out, since comparing ${history.excluded === 1 ? 'it' : 'them'} with ${baseCurrency} would report the currency change as a gain`,
+  if (history.points.length < 2) {
+    return (
+      <p className="max-w-sm text-sm leading-relaxed text-ink-soft">
+        {range === '30d'
+          ? `The trend needs two daily totals in ${baseCurrency}. One is written each night, so the line appears tomorrow.`
+          : `There are not yet two daily totals in ${baseCurrency} in this range.`}
+      </p>
     )
   }
+  const notes = trendNotes(history, baseCurrency)
+  return (
+    <>
+      <TrendLine points={history.points} label={history.label} />
+      <p className="text-xs text-ink-soft">
+        since {history.from}
+        {history.changePct === null ? null : (
+          <>
+            {' · '}
+            <Delta pct={history.changePct} />
+          </>
+        )}
+      </p>
+      {notes.length === 0 ? null : (
+        <p className="text-xs leading-relaxed text-ink-faint">{notes.join('. ')}.</p>
+      )}
+    </>
+  )
+}
+
+function TrendCard(props: {
+  range: HistoryRange
+  history: Loaded['history']
+  baseCurrency: string
+}) {
   return (
     <Card className="flex flex-col gap-4 p-6 max-sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className={KICKER}>Trend</h2>
-        <RangeLinks range={range} />
+        <RangeLinks range={props.range} />
       </div>
-      {history.changePct === null ? (
-        <p className="max-w-sm text-sm leading-relaxed text-ink-soft">
-          {range === '30d'
-            ? `The trend needs two daily totals in ${baseCurrency}. One is written each night, so the line appears tomorrow.`
-            : `There are not yet two daily totals in ${baseCurrency} in this range.`}
-        </p>
-      ) : (
-        <>
-          <TrendLine points={history.points} label={history.label} />
-          <p className="text-xs text-ink-soft">
-            since {history.from} · <Delta pct={history.changePct} />
-          </p>
-        </>
-      )}
-      {notes.length === 0 ? null : (
-        <p className="text-xs leading-relaxed text-ink-faint">{notes.join('. ')}.</p>
-      )}
+      <TrendBody {...props} />
     </Card>
   )
 }
@@ -398,7 +456,7 @@ function HoldingRow({ row, baseCurrency }: { row: LedgerRow; baseCurrency: strin
         <AccountCell account={row.account} />
       </Td>
       <Td align="right" collapse="lg">
-        <QuantityCell quantity={row.quantity} />
+        <Quantity quantity={row.quantity} unitMultiplier={row.unitMultiplier} />
       </Td>
       <Td align="right" collapse="lg">
         {row.price === null ? (
@@ -473,7 +531,6 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
     )
   }
   const {
-    joined,
     inbox,
     baseCurrency,
     totalValue,
@@ -487,6 +544,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
     day,
     dayNote,
     slices,
+    emptySplit,
     range,
     history,
     rows,
@@ -504,12 +562,6 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
           </>
         }
       />
-
-      {joined ? (
-        <SavedNotice to="/">
-          {JOINED_NOTICE} <AccentLink to="/assistant">{ASSISTANT_TITLE}</AccentLink>
-        </SavedNotice>
-      ) : null}
 
       <ActionNotice actionData={actionData} />
 
@@ -559,10 +611,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
 
       <section className="grid gap-6 lg:grid-cols-2">
         {slices.length === 0 ? (
-          <EmptyState title="By category">
-            Nothing is valued yet, so there is no split to show. A category appears here as soon as
-            one of its holdings can be priced.
-          </EmptyState>
+          <EmptyState title="By category">{emptySplit}</EmptyState>
         ) : (
           <Card className="p-6 max-sm:p-5">
             <h2 className={KICKER}>By category</h2>

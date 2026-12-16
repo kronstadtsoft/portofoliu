@@ -72,9 +72,18 @@ function parseDate(iso: string | null): Date | null {
   return Number.isNaN(at.getTime()) ? null : at
 }
 
+/**
+ * The figure as it will be shown. Sign and tone are read from this, never from the raw value, so
+ * a move too small to show is a neutral, unsigned zero rather than a red "−0.00".
+ */
+export function rounded(value: number, digits: number): number {
+  const shown = Number(value.toFixed(digits))
+  return shown === 0 ? 0 : shown
+}
+
 /** For display only: a negative figure carries a typographic minus, not a hyphen. */
 export function formatNumber(value: number, digits: number): string {
-  return value
+  return rounded(value, digits)
     .toLocaleString(LOCALE, {
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
@@ -100,8 +109,8 @@ export function formatWeight(value: number | null, total: number): string {
   return `${((value / total) * 100).toFixed(PERCENT_DIGITS)}%`
 }
 
-export function formatSignedPct(value: number): string {
-  return `${value > 0 ? '+' : ''}${formatNumber(value, PERCENT_DIGITS)}%`
+export function formatSignedPct(value: number, digits = PERCENT_DIGITS): string {
+  return `${rounded(value, digits) > 0 ? '+' : ''}${formatNumber(value, digits)}%`
 }
 
 export function formatDay(iso: string | null): string | null {

@@ -6,6 +6,7 @@ import {
   Card,
   CurrencyChip,
   Delta,
+  KICKER,
   Money,
   PageHeading,
   StaleFlag,
@@ -64,9 +65,7 @@ export default function Design() {
           </div>
         </Card>
         <Card className="flex flex-col justify-between gap-4 p-6">
-          <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-ink-faint">
-            Seven days
-          </p>
+          <p className={KICKER}>Seven days</p>
           <TrendLine
             points={TREND}
             label="Net worth over seven days: from 138,200 to 142,200 EUR, up 2.9%"

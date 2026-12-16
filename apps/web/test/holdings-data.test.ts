@@ -67,7 +67,6 @@ const portfolioOf = (seeds: readonly Seed[]): Portfolio => ({
   holdings: seeds.map(holdingOf),
   accounts: [BANK, BROKER],
   snapshots: [],
-  excludedSnapshots: 0,
   previousClose: null,
   breakdown: computeNetWorth({
     baseCurrency: 'EUR',
@@ -200,7 +199,6 @@ const quotedRow = (checkedAt: string) => {
     holdings: [QUOTED],
     accounts: [BANK, BROKER],
     snapshots: [],
-    excludedSnapshots: 0,
     previousClose: null,
     breakdown: computeNetWorth({
       baseCurrency: 'EUR',
@@ -284,7 +282,6 @@ const gainView = (bought: readonly Bought[]) => {
       holdings,
       accounts: [BANK, BROKER],
       snapshots: [],
-      excludedSnapshots: 0,
       previousClose: null,
       breakdown: computeNetWorth({
         baseCurrency: 'EUR',

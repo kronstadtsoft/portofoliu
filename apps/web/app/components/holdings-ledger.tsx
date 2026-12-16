@@ -2,10 +2,11 @@ import type { ReactNode } from 'react'
 import { Form, Link } from 'react-router'
 import {
   formatMultiplier,
-  formatNumber,
   formatQuantity,
+  formatSignedPct,
   formatWeight,
   OWED_WEIGHT,
+  rounded,
   type Since,
 } from '../lib/formats'
 import { FOLDED, HEAD_ROW, Td } from './table'
@@ -55,8 +56,15 @@ function owedOnly(group: HoldingGroupView): boolean {
   return group.gross === 0 && group.owed > 0
 }
 
-function Quantity({ row }: { row: HoldingRowView }) {
-  if (row.quantity === null) {
+/** A unit count, or a dash for a holding valued by hand as a whole. */
+export function Quantity({
+  quantity,
+  unitMultiplier = 1,
+}: {
+  quantity: number | null
+  unitMultiplier?: number
+}) {
+  if (quantity === null) {
     return (
       <span className="text-ink-faint" title="Valued by hand, not per unit">
         —
@@ -65,21 +73,22 @@ function Quantity({ row }: { row: HoldingRowView }) {
   }
   return (
     <span className="tnum font-mono">
-      {formatQuantity(row.quantity)}
-      {row.unitMultiplier === 1 ? null : (
+      {formatQuantity(quantity)}
+      {unitMultiplier === 1 ? null : (
         <span className="ml-1 text-[0.72em] text-ink-faint">
-          ×{formatMultiplier(row.unitMultiplier)}
+          ×{formatMultiplier(unitMultiplier)}
         </span>
       )}
     </span>
   )
 }
 
-function Weight({ row, gross }: { row: HoldingRowView; gross: number }) {
+/** A share of everything owned, the same measure the dashboard uses. */
+function Weight({ row, owned }: { row: HoldingRowView; owned: number }) {
   if (row.owed) {
     return <span className="text-ink-soft">{OWED_WEIGHT}</span>
   }
-  const weight = formatWeight(row.value, gross)
+  const weight = formatWeight(row.value, owned)
   const tone = weight === '—' ? 'text-ink-faint' : 'text-ink-soft'
   return <span className={`tnum font-mono ${tone}`}>{weight}</span>
 }
@@ -158,11 +167,9 @@ function HoldingCell({ row }: { row: HoldingRowView }) {
 }
 
 export function Gain({ gain, className = '' }: { gain: GainView; className?: string }) {
-  const sign = gain.amount > 0 ? '+' : ''
   return (
-    <span className={`tnum font-mono ${toneFor(gain.amount)} ${className}`}>
-      {sign}
-      {formatNumber(gain.pct, 1)}%
+    <span className={`tnum font-mono ${toneFor(gain.pct)} ${className}`}>
+      {formatSignedPct(gain.pct)}
     </span>
   )
 }
@@ -175,7 +182,7 @@ function GainCell({ gain }: { gain: GainView | null }) {
     <span className="inline-flex flex-col items-end">
       <Gain gain={gain} className="text-sm" />
       <span className="text-xs text-ink-faint">
-        {gain.amount > 0 ? '+' : ''}
+        {rounded(gain.amount, 2) > 0 ? '+' : ''}
         <Money amount={gain.amount} currency={gain.currency} />
       </span>
     </span>
@@ -289,14 +296,26 @@ function GroupTitle({
   )
 }
 
+function GroupWeight({ group, owned }: { group: HoldingGroupView; owned: number }) {
+  if (owedOnly(group)) {
+    return <span className="text-xs text-ink-faint">{OWED_WEIGHT}</span>
+  }
+  if (group.gross === 0) {
+    return null
+  }
+  return <span className="tnum font-mono text-ink-soft">{formatWeight(group.gross, owned)}</span>
+}
+
 function GroupRows({
   group,
   baseCurrency,
   showCost,
+  owned,
 }: {
   group: HoldingGroupView
   baseCurrency: string
   showCost: boolean
+  owned: number
 }) {
   const debtOnly = owedOnly(group)
   return (
@@ -318,8 +337,8 @@ function GroupRows({
             <p className="mt-0.5 text-xs text-flag">{group.unvaluedCount} not valued</p>
           ) : null}
         </td>
-        <td className={`pt-1 pb-2 align-bottom text-xs text-ink-faint sm:pt-6 ${WEIGHT_CELL}`}>
-          {debtOnly ? OWED_WEIGHT : null}
+        <td className={`pt-1 pb-2 align-bottom sm:pt-6 ${WEIGHT_CELL}`}>
+          <GroupWeight group={group} owned={owned} />
         </td>
       </tr>
       {group.rows.map((row) => (
@@ -334,7 +353,7 @@ function GroupRows({
             <Identity row={row} className="flex flex-wrap" absent={<Dash />} />
           </Td>
           <Td align="right" collapse="lg" className={FIGURE}>
-            <Quantity row={row} />
+            <Quantity quantity={row.quantity} unitMultiplier={row.unitMultiplier} />
           </Td>
           {showCost ? (
             <>
@@ -367,7 +386,7 @@ function GroupRows({
             )}
           </Td>
           <td className={`py-3 ${WEIGHT_CELL}`}>
-            <Weight row={row} gross={group.gross} />
+            <Weight row={row} owned={owned} />
           </td>
         </tr>
       ))}
@@ -384,12 +403,15 @@ export function HoldingTable({
   baseCurrency,
   showCost,
   label,
+  owned,
   muted = false,
 }: {
   groups: readonly HoldingGroupView[]
   baseCurrency: string
   showCost: boolean
   label: string
+  /** Everything owned across the ledger, which every weight is a share of. */
+  owned: number
   muted?: boolean
 }) {
   return (
@@ -402,6 +424,7 @@ export function HoldingTable({
             group={group}
             baseCurrency={baseCurrency}
             showCost={showCost}
+            owned={owned}
           />
         ))}
       </table>

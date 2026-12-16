@@ -49,11 +49,72 @@ describe('the trend states what it leaves out', () => {
     expect(history.changePct).toBeCloseTo(1, 6)
   })
 
-  it('claims no change with fewer than two totals, or from a zero', () => {
+  it('claims no change with fewer than two totals', () => {
     expect(historyOf([day('2026-12-01', 100)], 'EUR', null).changePct).toBeNull()
-    expect(
-      historyOf([day('2026-12-01', 0), day('2026-12-02', 5)], 'EUR', null).changePct,
-    ).toBeNull()
+  })
+
+  it('starts the line at the first recorded day, after the zero nights of a new ledger', () => {
+    const real = Array.from({ length: 40 }, (_, index) =>
+      day(new Date(Date.UTC(2026, 10, 3 + index)).toISOString().slice(0, 10), 1000 + index),
+    )
+    const history = historyOf([day('2026-11-01', 0), day('2026-11-02', 0), ...real], 'EUR', null)
+
+    expect(history.trimmed).toBe(2)
+    expect(history.points).toHaveLength(40)
+    expect(history.points[0]?.date).toBe('2026-11-03T00:00:00.000Z')
+    expect(history.days).toBe(40)
+    expect(history.missing).toBe(0)
+    expect(history.changePct).toBeCloseTo(3.9, 6)
+  })
+
+  it('draws nothing for a ledger that has only ever stored zero', () => {
+    const history = historyOf([day('2026-12-01', 0), day('2026-12-02', 0)], 'EUR', null)
+
+    expect(history.points).toHaveLength(0)
+    expect(history.trimmed).toBe(2)
+    expect(history.days).toBe(0)
+    expect(history.changePct).toBeNull()
+  })
+
+  it('keeps a zero in the middle as a point on the line', () => {
+    const history = historyOf(
+      [day('2026-12-01', 100), day('2026-12-02', 0), day('2026-12-03', 120)],
+      'EUR',
+      null,
+    )
+
+    expect(history.points.map((point) => point.value)).toEqual([100, 0, 120])
+    expect(history.changePct).toBeCloseTo(20, 6)
+  })
+
+  it('draws the line from a zero but reports no percentage from it', () => {
+    const history = historyOf(
+      [day('2026-12-01', 5, 'RON'), day('2026-12-02', 0), day('2026-12-03', 5)],
+      'EUR',
+      null,
+    )
+
+    expect(history.points).toHaveLength(2)
+    expect(history.changePct).toBeNull()
+  })
+
+  it('counts each day once: drawn, missing, or in another currency', () => {
+    const history = historyOf(
+      [
+        day('2026-12-01', 500, 'RON'),
+        day('2026-12-02', 510, 'RON'),
+        day('2026-12-04', 100),
+        day('2026-12-06', 104),
+      ],
+      'EUR',
+      null,
+    )
+
+    expect(history.days).toBe(6)
+    expect(history.points).toHaveLength(2)
+    expect(history.excluded).toBe(2)
+    expect(history.missing).toBe(2)
+    expect(history.points.length + history.excluded + history.missing).toBe(history.days)
   })
 
   it('keeps only the totals inside the range', () => {

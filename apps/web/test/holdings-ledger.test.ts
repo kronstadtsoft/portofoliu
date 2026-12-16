@@ -8,74 +8,97 @@ import {
   HoldingTable,
 } from '../app/components/holdings-ledger'
 
-const LARGE = 123_456_789.12
-
-const row: HoldingRowView = {
-  id: 1,
-  name: 'Large private holding',
+const row = (id: number, name: string, value: number, owed = false): HoldingRowView => ({
+  id,
+  name,
   symbol: null,
   currency: 'EUR',
   quantity: 1,
   unitMultiplier: 1,
-  value: LARGE,
-  owed: false,
-  cost: { amount: 100_000_000, currency: 'EUR' },
-  gain: { amount: 23_456_789.12, currency: 'EUR', pct: 23.5 },
+  value,
+  owed,
+  cost: null,
+  gain: null,
   staleSince: null,
   flags: [],
   closedOn: null,
+})
+
+const group = (key: string, rows: readonly HoldingRowView[]): HoldingGroupView => {
+  const gross = rows
+    .filter((entry) => !entry.owed)
+    .reduce((sum, entry) => sum + (entry.value ?? 0), 0)
+  const owed = rows
+    .filter((entry) => entry.owed)
+    .reduce((sum, entry) => sum + (entry.value ?? 0), 0)
+  return { key, title: key, meta: [], subtotal: gross - owed, gross, owed, unvaluedCount: 0, rows }
 }
 
-const group: HoldingGroupView = {
-  key: 'broker',
-  title: 'Broker',
-  meta: [],
-  subtotal: LARGE,
-  gross: LARGE,
-  owed: 0,
-  unvaluedCount: 0,
-  rows: [row],
-}
+const BROKER = group('Broker', [
+  row(1, 'Large private holding', 123_456_789.12),
+  row(2, 'Fund', 300),
+])
+
+const BANK = group('Bank', [row(3, 'Savings', 100_000)])
+
+const LOAN = group('Loan', [row(4, 'Mortgage', 50_000, true)])
+
+const OWNED = BROKER.gross + BANK.gross
 
 const render = (): string => {
   const Table = () =>
     createElement(HoldingTable, {
-      groups: [group],
+      groups: [BROKER, BANK, LOAN],
       baseCurrency: 'EUR',
-      showCost: true,
+      showCost: false,
       label: 'Holdings by account',
+      owned: OWNED,
     })
   const Stub = createRoutesStub([{ path: '/holdings', Component: Table }])
   return renderToStaticMarkup(createElement(Stub, { initialEntries: ['/holdings'] }))
 }
 
-const cells = (html: string): string[] =>
-  [...html.matchAll(/<t[dh](?:\s[^>]*)?>/gu)].map((m) => m[0])
+const textOf = (fragment: string): string =>
+  fragment
+    .replaceAll(/<[^>]+>/gu, ' ')
+    .replaceAll(/\s+/gu, ' ')
+    .trim()
+
+/** The group's total row: its cells' text, in order. */
+const totalRow = (html: string, title: string): string[] => {
+  const body = html.slice(html.indexOf(`>${title}</h2>`))
+  const head = body.slice(body.indexOf('data-group="head"'))
+  const tr = head.slice(0, head.indexOf('</tr>'))
+  return [...tr.matchAll(/<td[^>]*>(.*?)<\/td>/gsu)].map((match) => textOf(match[1] ?? ''))
+}
 
 describe('the holdings ledger', () => {
   const html = render()
 
-  it('shows cents beside the full ledger and whole units where the column is narrow', () => {
-    expect(html).toMatch(/max-lg:hidden">123,456,789\.12<span/u)
-    expect(html).toMatch(/lg:hidden">123,456,789<span/u)
+  it('names its columns and scopes each group title to its rows', () => {
+    const head = html.slice(html.indexOf('<thead>'), html.indexOf('</thead>'))
+    expect(
+      [...head.matchAll(/<th scope="col"[^>]*>(.*?)<\/th>/gsu)].map((m) => textOf(m[1] ?? '')),
+    ).toEqual(['Holding', 'Symbol', 'Quantity', 'Value', 'Weight'])
+    expect(html.match(/scope="rowgroup"/gu)?.length).toBe(9)
   })
 
-  it('never lets a value or a weight wrap, so each column keeps one right edge', () => {
-    const right = cells(html).filter((cell) => cell.includes('text-right'))
-    expect(right.length).toBeGreaterThan(0)
-    for (const cell of right) {
-      expect(cell).toContain('whitespace-nowrap')
-    }
+  it('states a large value to the cent and, for narrow screens, in whole units', () => {
+    expect(textOf(html)).toContain('123,456,789.12 EUR')
+    expect(textOf(html)).toContain('123,456,789 EUR')
   })
 
-  it('gives a phone the group name on a row of its own, above the subtotal', () => {
-    expect(html).toMatch(/<tr class="sm:hidden"><th scope="rowgroup" colSpan="3"/u)
-    const head = html.slice(html.indexOf('data-group="head"'))
-    expect(head.slice(0, head.indexOf('</tr>'))).toContain('123,456,789')
+  it('weighs every holding and every group against everything owned', () => {
+    const weight = (value: number): string => `${((value / OWNED) * 100).toFixed(1)}%`
+    expect(totalRow(html, 'Broker').at(-1)).toBe(weight(BROKER.gross))
+    expect(totalRow(html, 'Bank').at(-1)).toBe(weight(BANK.gross))
+    expect(totalRow(html, 'Loan').at(-1)).toBe('owed')
+    expect(textOf(html)).toContain(
+      `Savings EUR — EUR 1 100,000.00 EUR 100,000 EUR ${weight(100_000)}`,
+    )
   })
 
-  it('lets the holding column take the slack instead of fixing every width', () => {
-    expect(html).not.toContain('table-fixed')
-    expect(cells(html)[0]).toContain('w-full')
+  it('states a group of debts as what is owed', () => {
+    expect(totalRow(html, 'Loan')).toContain('−50,000.00 EUR −50,000 EUR')
   })
 })
