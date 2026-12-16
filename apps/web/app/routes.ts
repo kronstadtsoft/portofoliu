@@ -17,6 +17,7 @@ export default [
   route('robots.txt', 'routes/robots.ts'),
   route('sitemap.xml', 'routes/sitemap.ts'),
   route('llms.txt', 'routes/llms.ts'),
+  route('.well-known/openai-apps-challenge', 'routes/openai-apps-challenge.ts'),
   route('dev-login', 'routes/dev-login.ts'),
   route('version', 'routes/version.ts'),
   layout('routes/authed.tsx', [

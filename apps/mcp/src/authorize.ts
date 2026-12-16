@@ -287,6 +287,22 @@ const route = (request: Request, env: Env): Promise<Response> => {
     if (pathname === '/version') {
       return Promise.resolve(versionResponse(env.DEPLOYED_COMMIT))
     }
+
+    if (pathname === '/.well-known/openai-apps-challenge') {
+      const challenge = env.OPENAI_APPS_CHALLENGE?.trim()
+
+      if (challenge !== undefined && challenge !== '') {
+        return Promise.resolve(
+          new Response(challenge, {
+            status: OK,
+            headers: {
+              'content-type': 'text/plain; charset=utf-8',
+              'cache-control': 'no-store',
+            },
+          }),
+        )
+      }
+    }
   }
 
   return Promise.resolve(text(NOWHERE, NOT_FOUND))

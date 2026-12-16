@@ -51,7 +51,7 @@ All five workers (`web`, `cms`, `mcp`, `prices` and `backup`) are Workers Custom
 the DNS record and the certificate on deploy. For `mcp` that host is also a recorded decision —
 the MCP Registry namespace `app.portofoliu/portofoliu` is the reverse-DNS form of this zone and
 is proven by an apex TXT record on it, so the endpoint sits inside the namespace it claims
-([ADR-005](adr/005-rename-to-portofoliu.md)). `web`, `cms`, `mcp` and `backup` set
+([ADR-005](adr/005-rename-to-portofoliu.md)). All five workers set
 `"workers_dev": false`, so their `*.workers.dev` addresses answer **404**. `prices` uses
 `https://prices.portofoliu.app` for health, watchdog, report, housekeeping and version checks
 (and `PRICES` service binding from `portfolio-web`).
