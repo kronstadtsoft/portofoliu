@@ -1,4 +1,4 @@
-import { FRONT_DOOR_HEADER, MCP_KEY_LABEL_PREFIX } from '@portfolio/shared'
+import { MCP_FRONT_DOOR_HEADER, MCP_KEY_LABEL_PREFIX } from '@portfolio/shared'
 import { newGrantKeypair, sealConsentGrant } from '@portfolio/shared/consent-signing'
 import { type PayloadRequest, ValidationError } from 'payload'
 import { grant } from '../../src/auth/mcpGrant'
@@ -133,7 +133,7 @@ const staged = (
   const text = JSON.stringify(body)
   const headers = new Headers({ 'Content-Type': 'application/json' })
   if (frontDoor !== '') {
-    headers.set(FRONT_DOOR_HEADER, frontDoor)
+    headers.set(MCP_FRONT_DOOR_HEADER, frontDoor)
   }
   const payload = { ...fake.req.payload } as Record<string, unknown>
   const req = {

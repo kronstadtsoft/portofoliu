@@ -1,4 +1,4 @@
-import { FRONT_DOOR_HEADER, secretAccepted } from '@portfolio/shared'
+import { FRONT_DOOR_HEADER, MCP_FRONT_DOOR_HEADER, secretAccepted } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 
 const SECRET = 'a-front-door-secret-value'
@@ -28,5 +28,6 @@ describe('secretAccepted', () => {
 describe('FRONT_DOOR_HEADER', () => {
   it('is the one spelling both apps read and write', () => {
     expect(new Headers({ [FRONT_DOOR_HEADER]: SECRET }).get('X-Signup-Secret')).toBe(SECRET)
+    expect(new Headers({ [MCP_FRONT_DOOR_HEADER]: SECRET }).get('X-Mcp-Front-Door')).toBe(SECRET)
   })
 })

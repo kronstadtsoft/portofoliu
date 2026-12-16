@@ -207,7 +207,12 @@ const consumeTransaction = async (env: Env, txn: string): Promise<AuthRequest | 
 
 const mintFor = async (env: Env, sealed: string, label: string): Promise<GrantedKey | null> => {
   try {
-    return await grantKey(env.CMS, requireSecret(env.SIGNUP_SECRET, 'SIGNUP_SECRET'), sealed, label)
+    return await grantKey(
+      env.CMS,
+      requireSecret(env.MCP_FRONT_DOOR_SECRET, 'MCP_FRONT_DOOR_SECRET'),
+      sealed,
+      label,
+    )
   } catch (error) {
     if (error instanceof CmsError && error.status === CONFLICT) {
       return null

@@ -38,6 +38,11 @@
       "binding": "BACKUPS",
       "bucket_name": "portfolio-backups",
       "jurisdiction": "eu"
+    },
+    {
+      "binding": "ERASURE_LEDGER",
+      "bucket_name": "portfolio-erasure-ledger",
+      "jurisdiction": "eu"
     }
   ],
   "send_email": [

@@ -316,10 +316,10 @@ Use the report, not `list_price_log`, for a week of failures. The MCP tool retur
 export PRICES=https://prices.portofoliu.app   # PRICES_ORIGIN in packages/shared/src/types.ts
 
 # the newest stored report
-curl -sS -H "x-refresh-token: $REFRESH_TOKEN" "$PRICES/report"
+curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$PRICES/report"
 
 # build and store one now, over the 7 days up to this moment
-curl -sS -X POST -H "x-refresh-token: $REFRESH_TOKEN" "$PRICES/report"
+curl -sS -X POST -H "x-admin-token: $ADMIN_TOKEN" "$PRICES/report"
 ```
 
 `GET /report` answers `404` with `no_report` until the first report exists. A `POST` on the
@@ -708,18 +708,18 @@ lost account. So:
 
 ### Taking and listing one by hand
 
-`POST /backup` and `GET /backup` on `portfolio-prices`, both behind the same
-`X-Refresh-Token` that `/refresh` uses — no new secret:
+`POST /backup` and `GET /backup` on `portfolio-prices`, behind the operator-only
+`X-Admin-Token` secret (`ADMIN_TOKEN`, separate from `portfolio-web`'s `REFRESH_TOKEN`):
 
 ```bash
-export REFRESH_TOKEN=$(grep '^REFRESH_TOKEN=' apps/cms/.admin-credentials.local | cut -d= -f2-)
+export ADMIN_TOKEN=$(grep '^ADMIN_TOKEN=' apps/cms/.admin-credentials.local | cut -d= -f2-)
 export PRICES=https://prices.portofoliu.app   # PRICES_ORIGIN in packages/shared/src/types.ts
 
 # take one now
-curl -sS -X POST -H "x-refresh-token: $REFRESH_TOKEN" "$PRICES/backup"
+curl -sS -X POST -H "x-admin-token: $ADMIN_TOKEN" "$PRICES/backup"
 
 # what is in the bucket, newest first
-curl -sS -H "x-refresh-token: $REFRESH_TOKEN" "$PRICES/backup"
+curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$PRICES/backup"
 ```
 
 `pnpm --filter cms backup:database` still exists and still gates on
@@ -760,7 +760,7 @@ remotely. The fix is to load **all schema first, then all data**.
 
 ```bash
 # 1. find the dump
-curl -sS -H "x-refresh-token: $REFRESH_TOKEN" "$PRICES/backup"
+curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$PRICES/backup"
 
 # 2. pull it out of R2
 #    `--jurisdiction eu` is not optional: the bucket lives in the EU namespace, and a command
@@ -808,7 +808,7 @@ in the ledger at `erasures/` in `portfolio-backups`, and the accounts it names a
 again. As soon as the CMS points at the restored database:
 
 ```bash
-curl -sS -X POST -H "x-refresh-token: $REFRESH_TOKEN" "$PRICES/housekeeping"
+curl -sS -X POST -H "x-admin-token: $ADMIN_TOKEN" "$PRICES/housekeeping"
 ```
 
 Each call erases up to ten accounts and answers `remaining` in the `erasure replay` result.
@@ -825,7 +825,7 @@ dump still holds them. Run this once after the first deploy, with the same `REFR
 ```bash
 # every account any kept dump holds, as id|created_at
 rm -f /tmp/then.txt
-for KEY in $(curl -sS -H "x-refresh-token: $REFRESH_TOKEN" "$PRICES/backup" | jq -r '.backups[].key'); do
+for KEY in $(curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$PRICES/backup" | jq -r '.backups[].key'); do
   wrangler r2 object get "portfolio-backups/$KEY" --jurisdiction eu --remote --file /tmp/dump.sql
   rm -f /tmp/dump.sqlite
   sqlite3 /tmp/dump.sqlite "PRAGMA foreign_keys=OFF" ".read /tmp/dump.sql"

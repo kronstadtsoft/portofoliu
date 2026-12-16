@@ -25,12 +25,14 @@ run over HTTP and reading the summary, see
 | ----------------- | ------------- | --------------------------------------------------------- |
 | `CMS`             | Service       | `portfolio-cms`. Every CMS call goes through it.           |
 | `BACKUPS`         | R2 bucket     | `portfolio-backups`. D1 dumps, the alert book, alert retries, the heartbeat, the weekly reports. |
+| `ERASURE_LEDGER`  | R2 bucket     | `portfolio-erasure-ledger`. Dedicated EU bucket for account erasure records (separate from `portfolio-backups`, so `portfolio-cms` has zero access to full D1 dumps). |
 | `EMAIL`           | `send_email`  | Cloudflare Email Sending, same shape as `apps/cms`.        |
 | `D1_DATABASE_ID`  | Var           | Which database the backup job exports. Already public in `apps/cms/wrangler.jsonc`. |
 | `ALERT_FROM`      | Var           | `alerts@portofoliu.app`. Operator mail only — the service talking about itself. Must stay on the zone onboarded for Email Sending (see ADR-005). |
 | `MEMBER_MAIL_FROM`| Var           | `no-reply@portofoliu.app`. Member mail: the price alerts below, sent to the account's own address. Same zone, deliberately not the same sender. |
 | `AGENT_API_KEY`   | Worker secret | The `agent` user's Payload API key.                        |
-| `REFRESH_TOKEN`   | Worker secret | Shared secret for `POST /refresh`, `/backup`, `/report`, `POST /housekeeping`, and the authenticated health payload. |
+| `REFRESH_TOKEN`   | Worker secret | Shared secret with `portfolio-web` for `POST /refresh` only. |
+| `ADMIN_TOKEN`     | Worker secret | Operator-only secret for `/backup`, `/report`, `POST /housekeeping`, and the authenticated health payload (`X-Admin-Token`). |
 | `CF_ACCOUNT_ID`   | Worker secret | Account the D1 REST export is called against.              |
 | `CF_API_TOKEN`    | Worker secret | Cloudflare API token for the D1 REST export. Account-wide D1 permission — read the blast-radius note below before creating it. |
 | `ALERT_TO`        | Worker secret | Where alerts go. A secret, not a var — it is the owner's personal mailbox, and it is kept out of the repo for the same reason the auth screens stopped printing it. |

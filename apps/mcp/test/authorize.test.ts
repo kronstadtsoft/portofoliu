@@ -14,7 +14,7 @@ import {
   consentEnv,
   GRANT_SIGNING_KEY,
   IMPOSTOR_SIGNING_KEY,
-  SIGNUP_SECRET,
+  MCP_FRONT_DOOR_SECRET,
   txnOf,
 } from './fakes/consent'
 
@@ -75,6 +75,7 @@ describe('GET /authorize', () => {
     expect(response.status).toBe(500)
     expect(body).not.toContain('MCP_CONSENT_REQUEST_SECRET')
     expect(body).not.toContain('MCP_GRANT_PUBLIC_KEY')
+    expect(body).not.toContain('MCP_FRONT_DOOR_SECRET')
     expect(body).not.toContain('SIGNUP_SECRET')
     expect(body).toContain('nothing was connected')
   })
@@ -124,7 +125,7 @@ describe('GET /callback', () => {
 
     expect(grantCall?.method).toBe('POST')
     expect(grantCall?.path).toBe('/api/api-keys/grant')
-    expect(grantCall?.frontDoor).toBe(SIGNUP_SECRET)
+    expect(grantCall?.frontDoor).toBe(MCP_FRONT_DOOR_SECRET)
     expect(grantCall?.body).toMatchObject({ label: 'Claude Desktop' })
     expect(provider.completed[0]).toMatchObject({
       userId: String(USER_ID),
@@ -248,6 +249,7 @@ describe('GET /callback', () => {
     expect(response.status).toBe(500)
     expect(body).not.toContain('MCP_GRANT_PUBLIC_KEY')
     expect(body).not.toContain('MCP_CONSENT_REQUEST_SECRET')
+    expect(body).not.toContain('MCP_FRONT_DOOR_SECRET')
     expect(body).not.toContain('SIGNUP_SECRET')
     expect(body).toContain('nothing was connected')
     expect(cms.calls).toHaveLength(0)

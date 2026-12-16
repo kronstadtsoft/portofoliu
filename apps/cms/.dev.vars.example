@@ -6,6 +6,7 @@ PAYLOAD_SECRET=
 # call sets. Any value works locally as long as apps/cms/.env, apps/cms/.dev.vars and
 # apps/web/.dev.vars all carry the SAME one. See "The signup secret" in README.md.
 SIGNUP_SECRET=
+MCP_FRONT_DOOR_SECRET=
 
 # The PUBLIC half of the Ed25519 keypair whose private half lives on apps/web alone, as
 # base64 of the SPKI DER. This worker verifies the consent grant token with it before

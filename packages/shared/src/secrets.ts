@@ -1,5 +1,7 @@
 const FRONT_DOOR_HEADER = 'x-signup-secret'
 
+const MCP_FRONT_DOOR_HEADER = 'x-mcp-front-door'
+
 const HEX = 16
 
 const HEX_DIGITS = 2
@@ -61,6 +63,7 @@ export {
   FRONT_DOOR_HEADER,
   hexDigestsMatch,
   hexOf,
+  MCP_FRONT_DOOR_HEADER,
   secretAccepted,
   sha256Hex,
 }

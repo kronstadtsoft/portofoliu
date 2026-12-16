@@ -335,17 +335,17 @@ jobs:
           echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       # cms (pre-migration backup, migrations, PRAGMA optimize, worker), then web back to back,
-      # then mcp and prices: the root `deploy:workers` script, in its order. REFRESH_TOKEN opens
+      # then mcp and prices: the root `deploy:workers` script, in its order. ADMIN_TOKEN opens
       # the prices worker's /backup for the backup before a pending migration.
       - name: Deploy the workers
         id: deploy
         if: steps.head.outputs.current == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          REFRESH_TOKEN: ${{ secrets.REFRESH_TOKEN }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$REFRESH_TOKEN" ]; then
-            echo "::error::The repository secret CLOUDFLARE_API_TOKEN or REFRESH_TOKEN is missing."
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$ADMIN_TOKEN" ]; then
+            echo "::error::The environment secret CLOUDFLARE_API_TOKEN or ADMIN_TOKEN is missing."
             exit 1
           fi
           pnpm run deploy:workers

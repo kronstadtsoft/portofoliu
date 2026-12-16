@@ -4,7 +4,7 @@ import { mcpGrantPublicKey } from '../env'
 import { countOwnRows, findOwnRows } from '../fields/owner'
 import { QUOTA_RETIRING_ROWS } from '../hooks/quota'
 import type { User } from '../payload-types'
-import { carriesFrontDoorSecret } from './frontDoor'
+import { carriesMcpFrontDoorSecret } from './frontDoor'
 import {
   BAD_REQUEST,
   CONFLICT,
@@ -104,7 +104,7 @@ const grant: Endpoint = {
   path: '/grant',
   method: 'post',
   handler: async (req) => {
-    if (!(await carriesFrontDoorSecret(req.headers))) {
+    if (!(await carriesMcpFrontDoorSecret(req.headers))) {
       return refusal(NOT_ALLOWED, FORBIDDEN)
     }
     await addDataAndFileToRequest(req)

@@ -7,7 +7,7 @@
 // creation and cannot be changed later):
 //   wrangler d1 create portfolio-db-eu --jurisdiction eu
 //   wrangler r2 bucket create portfolio-artifacts --jurisdiction eu
-//   wrangler r2 bucket create portfolio-backups --jurisdiction eu
+//   wrangler r2 bucket create portfolio-erasure-ledger --jurisdiction eu
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": ".open-next/worker.js",
@@ -90,7 +90,7 @@
     },
     {
       "binding": "ERASURE_LEDGER",
-      "bucket_name": "portfolio-backups",
+      "bucket_name": "portfolio-erasure-ledger",
       "jurisdiction": "eu"
     }
   ],
@@ -117,7 +117,7 @@
         },
         {
           "binding": "ERASURE_LEDGER",
-          "bucket_name": "portfolio-backups",
+          "bucket_name": "portfolio-erasure-ledger",
           "jurisdiction": "eu",
           "remote": true
         }

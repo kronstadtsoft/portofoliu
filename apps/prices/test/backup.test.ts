@@ -12,9 +12,10 @@ const SIGNED_URL = 'https://example.invalid/signed/portfolio-db.sql'
 
 const DUMP = 'PRAGMA defer_foreign_keys=TRUE;\nCREATE TABLE `users` (`id` integer);\n'
 
-const envFor = (bucket: R2Bucket): Env =>
+const envFor = (bucket: R2Bucket, ledger: R2Bucket = createFakeBucket().bucket): Env =>
   ({
     BACKUPS: bucket,
+    ERASURE_LEDGER: ledger,
     CF_ACCOUNT_ID: ACCOUNT,
     CF_API_TOKEN: TOKEN,
     D1_DATABASE_ID: DATABASE,
@@ -169,6 +170,22 @@ describe('backupDatabase', () => {
     const env = { ...envFor(bucketOf().bucket), CF_API_TOKEN: undefined } as unknown as Env
 
     await expect(backupDatabase(env)).rejects.toThrow('CF_API_TOKEN')
+  })
+
+  it('prunes the dedicated ERASURE_LEDGER bucket without touching dumps in BACKUPS', async () => {
+    const { bucketOf } = stubFetch(respondNormally)
+    const { bucket: backups, objects: backupObjects } = bucketOf()
+    const { bucket: ledger, objects: ledgerObjects } = createFakeBucket([
+      [
+        'erasures/42/2020-01-01T00:00:00.000Z',
+        { body: '', uploaded: new Date('2020-01-02T00:00:00.000Z') },
+      ],
+    ])
+    const summary = await backupDatabase(envFor(backups, ledger))
+
+    expect(backupObjects.has(summary.key)).toBe(true)
+    expect(ledgerObjects.size).toBe(0)
+    expect(summary.erasureLedger.deleted).toEqual(['erasures/42/2020-01-01T00:00:00.000Z'])
   })
 })
 

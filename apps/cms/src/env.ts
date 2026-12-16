@@ -1,7 +1,7 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { type GrantErasureRpc, isGrantErasureRpc } from '@portfolio/shared'
 
-type SecretName = 'SIGNUP_SECRET' | 'MCP_GRANT_PUBLIC_KEY'
+type SecretName = 'SIGNUP_SECRET' | 'MCP_FRONT_DOOR_SECRET' | 'MCP_GRANT_PUBLIC_KEY'
 
 const fromBinding = (name: SecretName): string => {
   try {
@@ -22,6 +22,8 @@ const fromProcess = (name: SecretName): string => {
 const secret = (name: SecretName): string => fromBinding(name) || fromProcess(name)
 
 export const frontDoorSecret = (): string => secret('SIGNUP_SECRET')
+
+export const mcpFrontDoorSecret = (): string => secret('MCP_FRONT_DOOR_SECRET')
 
 const DEFAULT_MEMBER_CAP = 150
 

@@ -2,7 +2,7 @@ import {
   API_KEY_MARKER,
   APP_SURFACE_HEADER,
   CMS_ORIGIN,
-  FRONT_DOOR_HEADER,
+  MCP_FRONT_DOOR_HEADER,
   MEMBER_SURFACE,
 } from '@portfolio/shared'
 import { asArray, asNumber, asRecord, asText, parseJson } from './json'
@@ -145,7 +145,7 @@ const grantKey = async (
   const body = await send(cms, GRANT_PATH, {
     method: 'POST',
     headers: {
-      [FRONT_DOOR_HEADER]: secret,
+      [MCP_FRONT_DOOR_HEADER]: secret,
       'content-type': 'application/json',
     },
     body: JSON.stringify({ grant, label }),

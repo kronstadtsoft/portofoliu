@@ -8,7 +8,7 @@
 # and deliberately withholds it from every tool call, so the CMS middleware's
 # KEY_BLIND_SEGMENTS guard stays armed. See "Tool calls deliberately withhold the
 # front-door secret" in README.md.
-SIGNUP_SECRET=
+MCP_FRONT_DOOR_SECRET=
 
 # Shared with apps/web ONLY. The symmetric HMAC secret that seals the consent REQUEST
 # token this worker redirects to /connect with. It stays symmetric on purpose: forging a

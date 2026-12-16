@@ -39,7 +39,7 @@ const keyIds = (surviving: () => readonly { collection?: string; id: number }[])
     .map((row) => row.id)
 
 beforeEach(() => {
-  vi.stubEnv('SIGNUP_SECRET', FRONT_DOOR)
+  vi.stubEnv('MCP_FRONT_DOOR_SECRET', FRONT_DOOR)
   vi.stubEnv('MCP_GRANT_PUBLIC_KEY', GRANT_PUBLIC_KEY)
 })
 
