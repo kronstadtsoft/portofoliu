@@ -289,7 +289,7 @@ const eraseTenantRows =
     }
   }
 
-const REVOKE_FAILED_LOG = 'account erasure could not revoke the OAuth grants held for this account'
+const REVOKE_FAILED_LOG = 'could not revoke the OAuth grants held for this account'
 
 const REVOKE_UNBOUND_LOG = bindingMissing(
   GRANT_ERASURE_BINDING,
@@ -308,39 +308,46 @@ const revokeWithOneRetry = async (rpc: GrantErasureRpc, userId: string): Promise
   }
 }
 
-// Refusing here would leave an account whose D1 rows the cascade has already removed, so the
-// erasure finishes in every state and reports instead.
+// Used by the erasure and by a password reset. Refusing would leave the act half done, so it
+// finishes in every state and reports instead.
+const revokeGrantsOf = async (
+  reach: () => GrantErasureReach,
+  id: RowId,
+  req: PayloadRequest,
+): Promise<void> => {
+  const found = reach()
+
+  if (found === 'off-worker') {
+    return
+  }
+
+  if (found === 'unbound') {
+    req.payload.logger.error({ msg: REVOKE_UNBOUND_LOG, userId: id })
+
+    return
+  }
+
+  if (found === 'unreachable') {
+    req.payload.logger.error({ msg: REVOKE_UNREACHABLE_LOG, userId: id })
+
+    return
+  }
+
+  try {
+    await revokeWithOneRetry(found, String(id))
+  } catch (error) {
+    req.payload.logger.error({
+      msg: REVOKE_FAILED_LOG,
+      err: describeError(error),
+      userId: id,
+    })
+  }
+}
+
 const revokeOauthGrants =
   (reach: () => GrantErasureReach): CollectionBeforeDeleteHook =>
-  async ({ id, req }) => {
-    const found = reach()
-
-    if (found === 'off-worker') {
-      return
-    }
-
-    if (found === 'unbound') {
-      req.payload.logger.error({ msg: REVOKE_UNBOUND_LOG, userId: id })
-
-      return
-    }
-
-    if (found === 'unreachable') {
-      req.payload.logger.error({ msg: REVOKE_UNREACHABLE_LOG, userId: id })
-
-      return
-    }
-
-    try {
-      await revokeWithOneRetry(found, String(id))
-    } catch (error) {
-      req.payload.logger.error({
-        msg: REVOKE_FAILED_LOG,
-        err: describeError(error),
-        userId: id,
-      })
-    }
-  }
+  ({ id, req }) =>
+    revokeGrantsOf(reach, id, req)
 
 const findOwned = async (
   collection: TenantCollectionSlug,
@@ -443,6 +450,7 @@ export {
   REVOKE_UNREACHABLE_LOG,
   refuseBulkErasure,
   reportSurvivingRows,
+  revokeGrantsOf,
   revokeOauthGrants,
   subjectWhere,
 }

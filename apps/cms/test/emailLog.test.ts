@@ -1,7 +1,11 @@
 import type { Payload } from 'payload'
 import { describe, expect, it, vi } from 'vitest'
 import { cloudflareEmailAdapter } from '../src/email/cloudflare'
-import { emailTemplateName, resetPasswordSubject, verifyEmailSubject } from '../src/email/templates'
+import { emailTemplateName, resetPasswordEmail, verifyEmail } from '../src/email/templates'
+
+const verifyEmailSubject = (): string => verifyEmail({ token: 't' }).subject
+
+const resetPasswordSubject = (): string => resetPasswordEmail({ token: 't', user: null }).subject
 
 const APPLICANT = 'applicant@gmail.com'
 

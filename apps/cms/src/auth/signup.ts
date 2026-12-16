@@ -1,27 +1,25 @@
 import {
   ageInHours,
   ageInMinutes,
+  connectNext,
   DEFAULT_API_PLAN,
   EMAIL_SHAPE,
   hexOf,
   LINK_EXPIRED_CODE,
   LINK_INVALID_CODE,
-  MIN_PASSWORD_LENGTH,
+  passwordProblem,
   REGISTRATION_FULL_CODE,
   SHORT_PASSWORD_MESSAGE,
   SIGNUP_LINK_HOURS,
 } from '@portfolio/shared'
-import {
-  APIError,
-  addDataAndFileToRequest,
-  type Endpoint,
-  type PayloadRequest,
-  type Where,
-} from 'payload'
-import { verifyEmailHtml, verifyEmailSubject } from '../email/templates'
+import { addDataAndFileToRequest, type Endpoint, type PayloadRequest, type Where } from 'payload'
+import { isUndeliverableAddress, UNDELIVERABLE_ADDRESS_MESSAGE } from '../email/deliverable'
+import { sendEmail } from '../email/send'
+import { alreadyMemberEmail, resetPasswordEmail, verifyEmail } from '../email/templates'
 import { memberCap } from '../env'
 import { notifyOwnersOfNewAccount } from '../hooks/newAccountNotice'
 import type { User } from '../payload-types'
+import { afterResponse } from './afterResponse'
 import { carriesFrontDoorSecret } from './frontDoor'
 import { BAD_REQUEST, CONFLICT, FORBIDDEN, NOT_ALLOWED, refusal } from './mintKey'
 import { CHANGING_PASSWORD } from './passwordContext'
@@ -34,7 +32,9 @@ const RESEND_COOLDOWN_MINUTES = 10
 
 const GONE = 410
 
-const BAD_GATEWAY = 502
+const RESET_COOLDOWN_MINUTES = 1
+
+const RESET_LINK_MINUTES = 60
 
 const ACCEPTED = { message: 'Success' }
 
@@ -55,6 +55,13 @@ const findUser = async (req: PayloadRequest, where: Where): Promise<User | null>
 const findByEmail = (req: PayloadRequest, email: string): Promise<User | null> =>
   findUser(req, { email: { equals: email } })
 
+// Payload stamps only the expiry of a reset link, an hour after it was asked for.
+const recentlyAskedReset = (user: User): boolean => {
+  const expires = Date.parse(user.resetPasswordExpiration ?? '')
+  const askedAt = expires - RESET_LINK_MINUTES * 60_000
+  return !Number.isNaN(expires) && Date.now() - askedAt < RESET_COOLDOWN_MINUTES * 60_000
+}
+
 const linkAge = (
   user: User,
   age: (at: string, now: Date) => number | undefined,
@@ -63,27 +70,100 @@ const linkAge = (
     ? age(user.verificationRequestedAt, new Date())
     : undefined
 
-// The cooldown keeps signup, resend and a repeated signup from becoming a way to send one
-// address a stream of mail; the form answers the same either way, so it discloses nothing.
-const sendVerification = async (req: PayloadRequest, user: User): Promise<void> => {
+const withinCooldown = (user: User): boolean => {
   const minutes = linkAge(user, ageInMinutes)
-  if (user._verified === true || (minutes !== undefined && minutes < RESEND_COOLDOWN_MINUTES)) {
-    return
-  }
-  const token = randomHex(TOKEN_BYTES)
+  return minutes !== undefined && minutes < RESEND_COOLDOWN_MINUTES
+}
+
+const stampMail = async (req: PayloadRequest, user: User, data: Partial<User>): Promise<void> => {
   const now = new Date().toISOString()
   await req.payload.db.updateOne({
     collection: 'users',
     id: user.id,
-    data: { ...user, _verificationToken: token, verificationRequestedAt: now, updatedAt: now },
+    data: { ...user, ...data, verificationRequestedAt: now, updatedAt: now },
     req,
     returning: false,
   })
-  await req.payload.sendEmail({
-    to: user.email,
-    subject: verifyEmailSubject(),
-    html: verifyEmailHtml({ token, user }),
+}
+
+// One sign-up mail per address every ten minutes, whichever kind it is, so signup, resend and
+// a repeated signup cannot become a way to send one address a stream of mail. The form answers
+// the same either way, so the cooldown discloses nothing.
+const sendVerification = async (
+  req: PayloadRequest,
+  user: User,
+  next: string | null,
+): Promise<void> => {
+  if (user._verified === true || withinCooldown(user)) {
+    return
+  }
+  const token = randomHex(TOKEN_BYTES)
+  await stampMail(req, user, { _verificationToken: token })
+  await sendEmail(req, user.email, verifyEmail({ token, next }))
+}
+
+const sendAlreadyMember = async (req: PayloadRequest, user: User): Promise<void> => {
+  if (withinCooldown(user)) {
+    return
+  }
+  await stampMail(req, user, {})
+  await sendEmail(req, user.email, alreadyMemberEmail({ user }))
+}
+
+const createPending = async (req: PayloadRequest, email: string): Promise<User | null> => {
+  await req.payload.create({
+    collection: 'users',
+    data: {
+      email,
+      password: randomHex(PASSWORD_BYTES),
+      plan: DEFAULT_API_PLAN,
+      role: 'member',
+      status: 'active',
+    },
+    disableVerificationEmail: true,
+    overrideAccess: true,
+    req,
   })
+  return findByEmail(req, email)
+}
+
+// Everything that depends on whether the address is known happens after the response, so the
+// answer, and how long it takes, is the same for every address.
+const welcome = async (req: PayloadRequest, email: string, next: string | null): Promise<void> => {
+  const existing = await findByEmail(req, email)
+  if (existing?._verified === true) {
+    await sendAlreadyMember(req, existing)
+    return
+  }
+  const pending = existing ?? (await createPending(req, email))
+  if (pending !== null) {
+    await sendVerification(req, pending, next)
+  }
+}
+
+const sendResetLink = async (req: PayloadRequest, user: User): Promise<void> => {
+  if (user._verified !== true) {
+    await sendVerification(req, user, null)
+    return
+  }
+  if (recentlyAskedReset(user)) {
+    return
+  }
+  const token = await req.payload.forgotPassword({
+    collection: 'users',
+    data: { email: user.email },
+    disableEmail: true,
+    req,
+  })
+  await sendEmail(req, user.email, resetPasswordEmail({ token, user }))
+}
+
+const inBackground = (req: PayloadRequest, label: string, work: () => Promise<void>): void => {
+  afterResponse(
+    work().catch((error: unknown) => {
+      req.payload.logger.error({ msg: `${label} failed`, err: error })
+    }),
+  )
 }
 
 // Confirmed members only: an address that never used its link holds no ledger, and counting
@@ -122,41 +202,14 @@ const register: Endpoint = {
     if (!EMAIL_SHAPE.test(email)) {
       return refusal('That does not look like an email address.', BAD_REQUEST)
     }
-
-    // Before the lookup: answering "full" only for unknown addresses would tell anyone which
-    // addresses already hold an account.
+    if (isUndeliverableAddress(email)) {
+      return refusal(UNDELIVERABLE_ADDRESS_MESSAGE, BAD_REQUEST)
+    }
     if (await registrationFull(req)) {
       return refusal(REGISTRATION_FULL_MESSAGE, CONFLICT, REGISTRATION_FULL_CODE)
     }
-
-    const existing = await findByEmail(req, email)
-    if (existing !== null) {
-      await sendVerification(req, existing)
-      return Response.json(ACCEPTED)
-    }
-
-    try {
-      await req.payload.create({
-        collection: 'users',
-        data: {
-          email,
-          password: randomHex(PASSWORD_BYTES),
-          plan: DEFAULT_API_PLAN,
-          role: 'member',
-          status: 'active',
-          verificationRequestedAt: new Date().toISOString(),
-        },
-        overrideAccess: true,
-        req,
-      })
-    } catch (error) {
-      if (error instanceof APIError && error.status === BAD_REQUEST) {
-        return refusal(error.message, BAD_REQUEST)
-      }
-      req.payload.logger.error({ msg: 'registration failed', err: error })
-      return refusal('The account could not be created. Try again in a moment.', BAD_GATEWAY)
-    }
-
+    const next = connectNext(stringField(req, 'next'))
+    inBackground(req, 'registration', () => welcome(req, email, next))
     return Response.json(ACCEPTED)
   }),
 }
@@ -228,13 +281,16 @@ const completeSignup: Endpoint = {
     const password = (req.data as Record<string, unknown> | undefined)?.['password']
     const name = stringField(req, 'name')
 
-    if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
-      return refusal(SHORT_PASSWORD_MESSAGE, BAD_REQUEST)
-    }
-
     const pending = await pendingSignup(req, token)
     if (pending instanceof Response) {
       return pending
+    }
+    if (typeof password !== 'string') {
+      return refusal(SHORT_PASSWORD_MESSAGE, BAD_REQUEST)
+    }
+    const problem = passwordProblem(password, { email: pending.email, name })
+    if (problem !== null) {
+      return refusal(problem, BAD_REQUEST)
     }
 
     const member = await req.payload.update({
@@ -258,24 +314,36 @@ const completeSignup: Endpoint = {
   }),
 }
 
-const resendVerification: Endpoint = {
-  path: '/resend-verification',
+const recoveryEndpoint = (
+  path: string,
+  label: string,
+  send: (req: PayloadRequest, user: User) => Promise<void>,
+): Endpoint => ({
+  path,
   method: 'post',
-  handler: frontDoorOnly(async (req) => {
+  handler: frontDoorOnly((req) => {
     const email = stringField(req, 'email').toLowerCase()
     if (email === '') {
-      return refusal('Missing email.', BAD_REQUEST)
+      return Promise.resolve(refusal('Missing email.', BAD_REQUEST))
     }
-    try {
+    inBackground(req, label, async () => {
       const user = await findByEmail(req, email)
       if (user !== null) {
-        await sendVerification(req, user)
+        await send(req, user)
       }
-    } catch (error) {
-      req.payload.logger.error({ msg: 'resend-verification failed', err: error })
-    }
-    return Response.json(ACCEPTED)
+    })
+    return Promise.resolve(Response.json(ACCEPTED))
   }),
-}
+})
 
-export { completeSignup, linkAddress, register, resendVerification }
+const resendVerification = recoveryEndpoint(
+  '/resend-verification',
+  'resend-verification',
+  (req, user) => sendVerification(req, user, null),
+)
+
+// Payload's forgot-password sends its own HTML-only mail and knows nothing of an address that
+// never set its password; this one sends a pending signup its set-password link instead.
+const requestReset = recoveryEndpoint('/request-reset', 'request-reset', sendResetLink)
+
+export { completeSignup, linkAddress, register, requestReset, resendVerification }

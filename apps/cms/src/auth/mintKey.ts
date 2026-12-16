@@ -15,7 +15,10 @@ import {
 } from 'payload'
 import { authedByKey } from '../access/apiKey'
 import { isTenantWriter } from '../access/tenant'
+import { sendNotice } from '../email/send'
+import { accessCreatedEmail } from '../email/templates'
 import type { ApiKey } from '../payload-types'
+import { currentPasswordOf, holdsPassword, wrongCurrentPassword } from './currentPassword'
 
 const BAD_REQUEST = 400
 
@@ -136,11 +139,31 @@ const mintPastAClash = async (req: PayloadRequest, spec: MintSpec): Promise<Mint
   }
 }
 
+// A new way into the ledger is worth telling the member about, whoever asked for it: a stolen
+// session that mints a key, or approves an assistant, then shows up in their inbox.
+const noticeOfAccess = (req: PayloadRequest, spec: MintSpec): void => {
+  const holder = req.user
+  if (holder === null || holder === undefined) {
+    return
+  }
+  sendNotice(
+    req,
+    holder.email,
+    accessCreatedEmail({
+      user: holder,
+      label: spec.label,
+      writes: spec.scope === 'read-write',
+      assistant: spec.grantClient !== undefined,
+    }),
+  )
+}
+
 const mintOneKey = async (req: PayloadRequest, spec: MintSpec): Promise<Minted> => {
   const minted = await mintPastAClash(req, spec)
   if (minted === null) {
     throw new APIError(SPENT_GRANT, CONFLICT)
   }
+  noticeOfAccess(req, spec)
   return minted
 }
 
@@ -187,6 +210,9 @@ const mint: Endpoint = {
     }
     if (!isApiKeyScope(asked?.scope)) {
       return refusal(SCOPE_REFUSAL, BAD_REQUEST)
+    }
+    if (!(await holdsPassword(req, holder.id, currentPasswordOf(asked)))) {
+      return wrongCurrentPassword()
     }
     return mintedAnswer(await mintOneKey(req, { label, owner: holder.id, scope: asked.scope }))
   },

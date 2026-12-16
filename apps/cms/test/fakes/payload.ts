@@ -7,6 +7,7 @@ interface OwnedRow {
   readonly account?: number | null
   readonly archived?: boolean
   readonly closedAt?: string | null
+  readonly email?: string
   readonly name?: string
   readonly title?: string
   readonly role?: string

@@ -301,12 +301,6 @@ export const DEFAULT_USER_SETTINGS = {
   readonly anchoringFlagEnabled: boolean
 }
 
-export const MIN_PASSWORD_LENGTH = 12
-
-export const PASSWORD_RULE = `At least ${MIN_PASSWORD_LENGTH} characters.`
-
-export const SHORT_PASSWORD_MESSAGE = `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`
-
 export const CMS_ORIGIN = 'https://cms.portofoliu.app'
 
 export const WEB_ORIGIN = 'https://portofoliu.app'

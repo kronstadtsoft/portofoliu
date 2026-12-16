@@ -1,17 +1,11 @@
-import { FRONT_DOOR_HEADER, MIN_PASSWORD_LENGTH, SHORT_PASSWORD_MESSAGE } from '@portfolio/shared'
+import { FRONT_DOOR_HEADER } from '@portfolio/shared'
 import {
   AuthenticationError,
   type CollectionBeforeChangeHook,
   type CollectionBeforeOperationHook,
   type CollectionBeforeValidateHook,
-  type PayloadRequest,
 } from 'payload'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  changePassword,
-  INVALID_CURRENT_PASSWORD_CODE,
-  INVALID_CURRENT_PASSWORD_MESSAGE,
-} from '../src/auth/changePassword'
 import {
   EMAIL_CHANGE_MESSAGE,
   PASSWORD_PATCH_MESSAGE,
@@ -164,142 +158,24 @@ describe('account recovery over HTTP', () => {
     })
   })
 
-  it('is served when the front-door secret comes with it', async () => {
+  it('serves a reset when the front-door secret comes with it', async () => {
     const headers = new Headers({ [FRONT_DOOR_HEADER]: FRONT_DOOR })
 
-    await expect(recovery('forgotPassword', 'REST', headers)).resolves.toBeDefined()
+    await expect(recovery('resetPassword', 'REST', headers)).resolves.toBeDefined()
+  })
+
+  it('never serves Payload forgot-password over HTTP, which apps/web no longer uses', async () => {
+    const headers = new Headers({ [FRONT_DOOR_HEADER]: FRONT_DOOR })
+
+    await expect(recovery('forgotPassword', 'REST', headers)).rejects.toMatchObject({
+      status: 403,
+    })
   })
 
   it('leaves the Local API and every other operation alone', async () => {
     await expect(recovery('forgotPassword', 'local', new Headers())).resolves.toBeDefined()
     await expect(recovery('update', 'REST', new Headers())).resolves.toBeDefined()
     await expect(recovery('login', 'REST', new Headers())).resolves.toBeDefined()
-  })
-})
-
-interface Staged {
-  readonly logins: unknown[]
-  readonly updates: Record<string, unknown>[]
-  readonly run: () => Promise<Response>
-}
-
-const staged = (
-  body: unknown,
-  user: unknown = { ...member, collection: 'users' },
-  loginFails?: Error,
-): Staged => {
-  const logins: unknown[] = []
-  const updates: Record<string, unknown>[] = []
-  const text = JSON.stringify(body)
-  const req = {
-    body: text,
-    context: {},
-    headers: new Headers({ 'Content-Type': 'application/json' }),
-    method: 'POST',
-    payload: {
-      login: (args: unknown) => {
-        logins.push(args)
-        return loginFails === undefined
-          ? Promise.resolve({ token: 't' })
-          : Promise.reject(loginFails)
-      },
-      update: (args: Record<string, unknown>) => {
-        updates.push(args)
-        return Promise.resolve(args['data'])
-      },
-    },
-    text: () => Promise.resolve(text),
-    user,
-  } as unknown as PayloadRequest
-
-  return { logins, run: () => changePassword.handler(req) as Promise<Response>, updates }
-}
-
-const asked = { currentPassword: 'the-current-password', newPassword: STRONG }
-
-describe('POST /api/users/change-password', () => {
-  it('is registered on the users collection', () => {
-    expect(Users.endpoints).toContain(changePassword)
-    expect(changePassword.path).toBe('/change-password')
-    expect(changePassword.method).toBe('post')
-  })
-
-  it('refuses a caller with no session', async () => {
-    const { run, updates } = staged(asked, null)
-
-    expect((await run()).status).toBe(401)
-    expect(updates).toHaveLength(0)
-  })
-
-  it('refuses a personal API key, a suspended account and the agent', async () => {
-    const keyed = { ...member, collection: 'users', _strategy: 'personal-api-key' }
-    const suspended = { ...member, collection: 'users', status: 'suspended' }
-    const agent = { ...member, collection: 'users', role: 'agent' }
-
-    for (const user of [keyed, suspended, agent]) {
-      const { run, updates } = staged(asked, user)
-      expect((await run()).status).toBe(403)
-      expect(updates).toHaveLength(0)
-    }
-  })
-
-  it('refuses a new password shorter than the minimum, before it checks the current one', async () => {
-    const { logins, run } = staged({ ...asked, newPassword: 'x'.repeat(MIN_PASSWORD_LENGTH - 1) })
-
-    const response = await run()
-
-    expect(response.status).toBe(400)
-    expect(await response.json()).toMatchObject({ errors: [{ message: SHORT_PASSWORD_MESSAGE }] })
-    expect(logins).toHaveLength(0)
-  })
-
-  it('refuses a body without both passwords', async () => {
-    expect((await staged({ newPassword: STRONG }).run()).status).toBe(400)
-  })
-
-  it('answers a wrong current password with the code apps/web reads', async () => {
-    const { run, updates } = staged(asked, undefined, new AuthenticationError((key: string) => key))
-
-    const response = await run()
-
-    expect(response.status).toBe(400)
-    expect(await response.json()).toEqual({
-      errors: [{ message: INVALID_CURRENT_PASSWORD_MESSAGE }],
-      code: INVALID_CURRENT_PASSWORD_CODE,
-    })
-    expect(updates).toHaveLength(0)
-  })
-
-  it('checks the current password against the signed-in account, not one the body names', async () => {
-    const { logins, run } = staged({ ...asked, email: 'carol@e2e.invalid' })
-
-    await run()
-
-    expect(logins).toEqual([
-      expect.objectContaining({
-        collection: 'users',
-        data: { email: member.email, password: asked.currentPassword },
-      }),
-    ])
-  })
-
-  it('sets the new password through the flow the PATCH guard recognises', async () => {
-    const { run, updates } = staged(asked)
-
-    const response = await run()
-
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ ok: true })
-    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
-    expect(updates).toEqual([
-      expect.objectContaining({
-        collection: 'users',
-        context: { [CHANGING_PASSWORD]: true },
-        data: { password: STRONG },
-        id: member.id,
-        overrideAccess: true,
-      }),
-    ])
   })
 })
 

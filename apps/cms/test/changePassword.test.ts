@@ -1,0 +1,167 @@
+import type { PayloadRequest } from 'payload'
+import { describe, expect, it } from 'vitest'
+import { changePassword } from '../src/auth/changePassword'
+import {
+  INVALID_CURRENT_PASSWORD_CODE,
+  INVALID_CURRENT_PASSWORD_MESSAGE,
+} from '../src/auth/currentPassword'
+import { passwordMatches } from '../src/auth/passwordCheck'
+import { CHANGING_PASSWORD } from '../src/auth/passwordContext'
+import { Users } from '../src/collections/Users'
+import { HELD_PASSWORD, STORED_PASSWORD } from './fakes/password'
+
+const CURRENT = HELD_PASSWORD
+
+const STORED = STORED_PASSWORD
+
+const STRONG = 'a quiet ledger by the harbour'
+
+const member = { id: 2, email: 'bob@qa.portofoliu.app', role: 'member', status: 'active' }
+
+const staged = (body: unknown, user: unknown = { ...member, collection: 'users' }) => {
+  const lookups: unknown[] = []
+  const updates: Record<string, unknown>[] = []
+  const deleted: unknown[] = []
+  const mailed: string[] = []
+  const text = JSON.stringify(body)
+  const req = {
+    body: text,
+    context: {},
+    headers: new Headers({ 'Content-Type': 'application/json' }),
+    method: 'POST',
+    payload: {
+      db: {
+        deleteMany: (args: unknown) => {
+          deleted.push(args)
+          return Promise.resolve()
+        },
+        findOne: (args: unknown) => {
+          lookups.push(args)
+          return Promise.resolve({ ...member, ...STORED })
+        },
+      },
+      logger: { error: () => undefined },
+      sendEmail: (message: { subject: string }) => {
+        mailed.push(message.subject)
+        return Promise.resolve()
+      },
+      update: (args: Record<string, unknown>) => {
+        updates.push(args)
+        return Promise.resolve(args['data'])
+      },
+    },
+    text: () => Promise.resolve(text),
+    user,
+  } as unknown as PayloadRequest
+  const run = async () => {
+    const response = (await changePassword.handler(req)) as Response
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    return response
+  }
+  return { deleted, lookups, mailed, run, updates }
+}
+
+describe('checking a password without signing in', () => {
+  it('accepts the password Payload hashed, however it is composed, and nothing else', async () => {
+    expect(await passwordMatches(STORED, CURRENT)).toBe(true)
+    expect(await passwordMatches(STORED, `${CURRENT} `)).toBe(false)
+    expect(await passwordMatches(null, CURRENT)).toBe(false)
+  })
+})
+
+describe('POST /api/users/change-password', () => {
+  it('is registered on the users collection', () => {
+    expect(Users.endpoints).toContain(changePassword)
+    expect(changePassword.path).toBe('/change-password')
+  })
+
+  it('refuses a caller with no session', async () => {
+    const { run, updates } = staged({ currentPassword: CURRENT, newPassword: STRONG }, null)
+
+    expect((await run()).status).toBe(401)
+    expect(updates).toHaveLength(0)
+  })
+
+  it('refuses a personal API key, a suspended account and the agent', async () => {
+    const keyed = { ...member, collection: 'users', _strategy: 'personal-api-key' }
+    const suspended = { ...member, collection: 'users', status: 'suspended' }
+    const agent = { ...member, collection: 'users', role: 'agent' }
+
+    for (const user of [keyed, suspended, agent]) {
+      const { run, updates } = staged({ currentPassword: CURRENT, newPassword: STRONG }, user)
+      expect((await run()).status).toBe(403)
+      expect(updates).toHaveLength(0)
+    }
+  })
+
+  it('refuses a weak new password with the reason, before it checks the current one', async () => {
+    const { lookups, run } = staged({ currentPassword: CURRENT, newPassword: 'password2026!' })
+
+    const response = await run()
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({
+      errors: [{ message: expect.stringMatching(/common passwords/) }],
+    })
+    expect(lookups).toHaveLength(0)
+  })
+
+  it('answers a wrong current password with the code apps/web reads', async () => {
+    const { run, updates } = staged({ currentPassword: 'not it at all', newPassword: STRONG })
+
+    const response = await run()
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({
+      errors: [{ message: INVALID_CURRENT_PASSWORD_MESSAGE }],
+      code: INVALID_CURRENT_PASSWORD_CODE,
+    })
+    expect(updates).toHaveLength(0)
+  })
+
+  it('checks the current password of the signed-in account, not one the body names', async () => {
+    const { lookups, run } = staged({
+      currentPassword: CURRENT,
+      newPassword: STRONG,
+      email: 'carol@qa.portofoliu.app',
+    })
+
+    await run()
+
+    expect(lookups).toEqual([expect.objectContaining({ where: { id: { equals: member.id } } })])
+  })
+
+  it('sets the password, removes keys and connections by default, and mails the member', async () => {
+    const { deleted, mailed, run, updates } = staged({
+      currentPassword: CURRENT,
+      newPassword: STRONG,
+    })
+
+    const response = await run()
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ok: true })
+    expect(updates).toEqual([
+      expect.objectContaining({
+        context: { [CHANGING_PASSWORD]: true },
+        data: { password: STRONG },
+        id: member.id,
+      }),
+    ])
+    expect(deleted).toEqual([
+      expect.objectContaining({ collection: 'api-keys', where: { owner: { equals: member.id } } }),
+    ])
+    expect(mailed).toEqual(['Your Portofoliu password was changed'])
+  })
+
+  it('keeps keys and connections when the member unticks the box', async () => {
+    const { deleted, run } = staged({
+      currentPassword: CURRENT,
+      newPassword: STRONG,
+      disconnect: false,
+    })
+
+    expect((await run()).status).toBe(200)
+    expect(deleted).toEqual([])
+  })
+})

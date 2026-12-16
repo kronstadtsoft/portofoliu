@@ -1,5 +1,3 @@
-// biome-ignore lint/correctness/noNodejsModules: Workers' WebCrypto caps PBKDF2 at 100 000 iterations; Payload hashes with node:crypto at 600 000, and the decoy below must cost the same.
-import { pbkdf2 } from 'node:crypto'
 import {
   APIError,
   AuthenticationError,
@@ -11,6 +9,7 @@ import {
 import { isOwner } from '../access/owner'
 import type { User } from '../payload-types'
 import { carriesFrontDoorSecret } from './frontDoor'
+import { spendOneHash } from './passwordCheck'
 import { CHANGING_PASSWORD, RESETTING_PASSWORD } from './passwordContext'
 import { PUBLIC_REFUSAL_MESSAGE } from './publicApi'
 
@@ -68,34 +67,22 @@ const refuseMemberCredentialWrites: CollectionBeforeChangeHook<User> = ({
   return data
 }
 
-const FRONT_DOOR_OPERATIONS: ReadonlySet<string> = new Set(['forgotPassword', 'resetPassword'])
+const RECOVERY_OPERATIONS: ReadonlySet<string> = new Set(['forgotPassword', 'resetPassword'])
 
-// Defence in depth behind middleware.ts: account recovery over HTTP is served only to apps/web,
-// which proves itself with the front-door secret. The Local API (`payloadAPI === 'local'`) is
-// this worker's own code and is left alone.
+// Defence in depth behind middleware.ts: a reset over HTTP is served only to apps/web, which
+// proves itself with the front-door secret, and Payload's own forgot-password is not served at
+// all, since apps/web asks for links through /request-reset. The Local API
+// (`payloadAPI === 'local'`) is this worker's own code and is left alone.
 const requireFrontDoorForRecovery: CollectionBeforeOperationHook = async (hookArgs) => {
-  if (!FRONT_DOOR_OPERATIONS.has(hookArgs.operation)) {
+  const { operation, req } = hookArgs
+  if (req.payloadAPI !== 'REST' || !RECOVERY_OPERATIONS.has(operation)) {
     return hookArgs.args
   }
-  const { req } = hookArgs
-  if (req.payloadAPI !== 'REST' || (await carriesFrontDoorSecret(req.headers))) {
+  if (operation === 'resetPassword' && (await carriesFrontDoorSecret(req.headers))) {
     return hookArgs.args
   }
   throw new APIError(PUBLIC_REFUSAL_MESSAGE, 403)
 }
-
-// Payload's own hash parameters (pbkdf2-sha256-v1). A refused address spends one hash of the
-// same cost, so a member, an unknown address and the owner's wrong password all take as long.
-const HASH_ITERATIONS = 600_000
-
-const HASH_BYTES = 32
-
-const DECOY_SALT = 'portofoliu-public-login-decoy'
-
-const spendOneHash = (password: string): Promise<void> =>
-  new Promise((resolve) => {
-    pbkdf2(password, DECOY_SALT, HASH_ITERATIONS, HASH_BYTES, 'sha256', () => resolve())
-  })
 
 const loginAddress = (data: unknown): string => {
   const email = (data as { email?: unknown } | undefined)?.email

@@ -58,8 +58,10 @@ const deleteUser = (
   return { fake, run }
 }
 
-const asks = (rule: Access | undefined, user: Actor) =>
-  rule?.({ req: { user } } as unknown as Parameters<Access>[0])
+const asks = (rule: Access | undefined, user: Actor, context: Record<string, unknown> = {}) =>
+  rule?.({ req: { context, user } } as unknown as Parameters<Access>[0])
+
+const CONFIRMED = { deletingMembership: true }
 
 describe('the erasure order', () => {
   it('names every one of the fourteen tenant collections', () => {
@@ -268,8 +270,12 @@ describe('a delete that names a query rather than one account', () => {
 })
 
 describe('who may delete a user', () => {
-  it('lets an active member delete itself and nobody else', () => {
-    expect(asks(Users.access?.delete, member)).toEqual({ id: { equals: BOB } })
+  it('lets an active member delete itself and nobody else, once the password was confirmed', () => {
+    expect(asks(Users.access?.delete, member, CONFIRMED)).toEqual({ id: { equals: BOB } })
+  })
+
+  it('refuses a member a plain delete that did not pass through the password', () => {
+    expect(asks(Users.access?.delete, member)).toBe(false)
   })
 
   it('leaves the operator able to remove any account', () => {
@@ -277,12 +283,12 @@ describe('who may delete a user', () => {
   })
 
   it('shuts an suspended or anonymous requester out of the delete entirely', () => {
-    expect(asks(Users.access?.delete, suspended)).toBe(false)
-    expect(asks(Users.access?.delete, null)).toBe(false)
+    expect(asks(Users.access?.delete, suspended, CONFIRMED)).toBe(false)
+    expect(asks(Users.access?.delete, null, CONFIRMED)).toBe(false)
   })
 
   it('keeps the machine identity out of it, a leaked key not being a resignation', () => {
-    expect(asks(Users.access?.delete, machine)).toBe(false)
+    expect(asks(Users.access?.delete, machine, CONFIRMED)).toBe(false)
   })
 })
 
