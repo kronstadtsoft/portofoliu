@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 import { FRONT_DOOR_HEADER } from '@portfolio/shared'
@@ -78,9 +79,13 @@ export async function createTenant(
   return { id, email, marker, api: await login(playwright, email) }
 }
 
-/** One address per tenant, from the range reserved for benchmarking (RFC 2544). */
+/**
+ * One address per tenant, from the range reserved for benchmarking (RFC 2544). Keyed on the
+ * email because D1 hands a deleted tenant's id to the next one.
+ */
 function tenantAddress(tenant: Tenant): string {
-  return `198.18.${Math.floor(tenant.id / 256) % 256}.${tenant.id % 256}`
+  const [high, low] = createHash('sha256').update(tenant.email).digest()
+  return `198.18.${high}.${low}`
 }
 
 /**
