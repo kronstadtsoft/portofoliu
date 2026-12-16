@@ -105,8 +105,8 @@ function Sent({
           </p>
           {again ? (
             <Notice>
-              Asked again. One link goes out every ten minutes at most, and the newest one is the
-              one that works.
+              Asked again. We send one link at most every ten minutes, so if one went out in the
+              last ten minutes no new one was sent. Use the newest email you have.
             </Notice>
           ) : null}
           <Form method="post" className="space-y-5">

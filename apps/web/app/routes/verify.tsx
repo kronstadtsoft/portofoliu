@@ -30,7 +30,7 @@ const problemFor = (value: string | null): string | null =>
 
 function titleOf(state: { hasToken: boolean; link: string | null; resent: boolean }): string {
   if (state.resent) {
-    return 'A fresh link is on its way'
+    return 'Check your inbox'
   }
   if (!state.hasToken) {
     return 'Open the link from your email'
@@ -135,9 +135,9 @@ export default function Verify({ loaderData, actionData }: Route.ComponentProps)
   if (loaderData.resent) {
     return (
       <AuthOutcome
-        title="A fresh link is on its way"
-        lede="If that address has a membership still waiting for its password, a new link has just been sent to it."
-        note="Use the newest email: an earlier link stops working once a new one is issued, and only one link goes out every ten minutes. If nothing arrives, the membership may already be set up. Sign in, or reset the password."
+        title="Check your inbox"
+        lede="If that address has a membership still waiting for its password, a link is in its inbox or on its way."
+        note="We send one at most every ten minutes, so look for an earlier one too: the newest email holds the link that works. If nothing arrives, the membership may already be set up. Sign in, or reset the password."
         footer={<AccentLink to="/login">Back to sign in</AccentLink>}
       />
     )

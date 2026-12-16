@@ -9,6 +9,10 @@ import { guardPublicForm } from '../lib/guard.server'
 import { turnstileSiteKey } from '../lib/turnstile.server'
 import type { Route } from './+types/forgot-password'
 
+const MAYBE_SENT =
+  'If that address has a membership, a link is in its inbox or on its way. We send one at most ' +
+  'every ten minutes, so look for an earlier one too.'
+
 export function meta() {
   return [{ title: 'Reset your password — Portofoliu' }]
 }
@@ -44,8 +48,8 @@ export default function ForgotPassword({ loaderData, actionData }: Route.Compone
     return (
       <AuthOutcome
         title="Check your inbox"
-        lede="If that address belongs to a member, a link is on its way to it."
-        note="A reset link works once and stops working an hour from now. If you never finished signing up, the email holds the link to set your first password instead. If nothing arrives within a few minutes, check your spam folder."
+        lede={MAYBE_SENT}
+        note="A reset link works once, within the hour after it was first sent, and the email says how long it has left. If you never finished signing up, the email holds the link to set your first password instead. If nothing arrives within a few minutes, check your spam folder."
         footer={<AccentLink to="/login">Back to sign in</AccentLink>}
       />
     )
