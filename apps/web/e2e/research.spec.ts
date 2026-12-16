@@ -8,7 +8,7 @@ const WITHOUT_BULL_CASE = 'Banca Transilvania'
 
 const MARGIN_TOLERANCE = 0.06
 
-const MONEY_IN_TEXT = /(-?[\d,]+\.\d{2})\s*[A-Z]{3}$/
+const MONEY_IN_TEXT = /([-\u2212]?[\d,]+\.\d{2})\s*[A-Z]{3}$/
 
 function rows(page: Page) {
   return page.getByRole('table', { name: 'Research notes' }).locator('tbody tr')
@@ -37,7 +37,7 @@ async function moneyIn(page: Page, label: string): Promise<number> {
     .first()
   const match = MONEY_IN_TEXT.exec((await line.innerText()).replaceAll(/\s+/g, ' ').trim())
   expect(match, `expected an amount next to "${label}"`).not.toBeNull()
-  return Number((match?.[1] ?? '').replaceAll(',', ''))
+  return Number((match?.[1] ?? '').replaceAll(',', '').replace('\u2212', '-'))
 }
 
 test('the list renders every seeded note', async ({ page }) => {
@@ -111,7 +111,9 @@ test('a note reads through to its thesis and margin of safety', async ({ page })
   expect((await thesis.innerText()).replace('Thesis', '').trim().length).toBeGreaterThan(40)
 
   const margin = stat(page, 'Margin of safety')
-  const shown = Number(/(-?[\d.]+)%/.exec(await margin.value.innerText())?.[1])
+  const shown = Number(
+    /([-\u2212]?[\d.]+)%/.exec(await margin.value.innerText())?.[1]?.replace('\u2212', '-'),
+  )
   const price = await moneyIn(page, 'Latest price')
   const value = await moneyIn(page, 'Intrinsic value')
   expect(value).toBeGreaterThan(0)

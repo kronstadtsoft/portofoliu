@@ -32,7 +32,7 @@ async function labelled(scope: Locator, label: string): Promise<number> {
     .locator('dt')
     .filter({ hasText: new RegExp(`^${label}$`) })
     .locator('xpath=following-sibling::dd[1]')
-  const text = (await value.innerText()).replaceAll(/[\s,×%]/g, '')
+  const text = (await value.innerText()).replaceAll(/[\s,×%]/g, '').replaceAll('\u2212', '-')
   const match = /(-?[\d.]+)/.exec(text)
   expect(match, `expected a figure under "${label}", read "${text}"`).not.toBeNull()
   return Number(match?.[1])

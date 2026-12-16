@@ -202,7 +202,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const holdingCount = breakdown.holdings.length
   if (holdingCount === 0) {
     const connected = hasConnection(await cms.read(CONNECTION_QUERY).catch(() => null))
-    return { empty: true as const, connected, accountCount: portfolio.accounts.length }
+    return { empty: true as const, connected, accountCount: portfolio.accounts.length, inbox }
   }
   const stored =
     range === '30d'
@@ -449,18 +449,28 @@ function RestRow({ rest, baseCurrency }: { rest: Rest; baseCurrency: string }) {
   )
 }
 
-function Empty({ connected, accountCount }: { connected: boolean; accountCount: number }) {
+function ActionNotice({ actionData }: { actionData: Route.ComponentProps['actionData'] }) {
+  if (actionData === undefined || actionData.state === 'ok') {
+    return null
+  }
   return (
-    <div className="space-y-8">
-      <PageHeading title="Net worth" />
-      <StartYourLedger hasAccounts={accountCount > 0} connected={connected} />
-    </div>
+    <Notice tone={actionData.state === 'skipped' ? 'quiet' : 'alert'}>{actionData.message}</Notice>
   )
 }
 
 export default function Dashboard({ loaderData, actionData }: Route.ComponentProps) {
   if (loaderData.empty) {
-    return <Empty connected={loaderData.connected} accountCount={loaderData.accountCount} />
+    return (
+      <div className="space-y-8">
+        <PageHeading title="Net worth" />
+        <ActionNotice actionData={actionData} />
+        <AlertInboxCard inbox={loaderData.inbox} />
+        <StartYourLedger
+          hasAccounts={loaderData.accountCount > 0}
+          connected={loaderData.connected}
+        />
+      </div>
+    )
   }
   const {
     joined,
@@ -501,11 +511,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
         </SavedNotice>
       ) : null}
 
-      {actionData === undefined || actionData.state === 'ok' ? null : (
-        <Notice tone={actionData.state === 'skipped' ? 'quiet' : 'alert'}>
-          {actionData.message}
-        </Notice>
-      )}
+      <ActionNotice actionData={actionData} />
 
       <section aria-label="Net worth">
         <p className="flex flex-wrap items-baseline gap-x-2">

@@ -4,7 +4,7 @@ const MONEY = /(?<![\d.,])([-\u2212]?[\d,]+(?:\.\d{2})?)\s*([A-Z]{3})$/
 
 const PERCENT = /([-\u2212]?[\d,]+(?:\.\d+)?)\s*%$/
 
-const INTEGER = /(-?\d[\d,]*)/
+const INTEGER = /([-\u2212]?\d[\d,]*)/
 
 export interface MoneyReading {
   readonly amount: number

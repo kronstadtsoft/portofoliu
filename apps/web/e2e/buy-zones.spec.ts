@@ -27,7 +27,7 @@ const ZONE_LOW = '60'
 
 const ZONE_HIGH = '80'
 
-const GAP = '-25.0%'
+const GAP = '\u221225.0%'
 
 const RATIONALE = 'A third under the appraised value, and never above twelve times owner earnings.'
 
@@ -51,7 +51,7 @@ function zoneSection(page: Page): Locator {
 }
 
 function ledgerRows(page: Page): Locator {
-  return page.locator('section[aria-label="Research notes"] tbody tr')
+  return page.getByRole('table', { name: 'Research notes' }).locator('tbody tr')
 }
 
 function zoneCell(page: Page, company: string): Locator {
