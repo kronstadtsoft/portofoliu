@@ -1,17 +1,17 @@
 import { CMS_ORIGIN, type UserRole } from '@portfolio/shared'
-import { type ReactNode, useEffect, useState } from 'react'
-import { Form, Link, NavLink, useNavigation } from 'react-router'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { Form, Link, NavLink, useLocation, useNavigation } from 'react-router'
 import { FOOTER_LINK } from './ui'
 
 const NAV = [
   { to: '/', label: 'Net worth' },
-  { to: '/holdings', label: 'Holdings' },
+  { to: '/holdings', label: 'Holdings', also: ['/accounts'] },
   { to: '/research', label: 'Research' },
   { to: '/policy', label: 'Methodology' },
   { to: '/calendar', label: 'Calendar' },
 ] as const
 
-const SETTINGS = { to: '/settings', label: 'Settings' } as const
+const SETTINGS = { to: '/settings', label: 'Settings', also: ['/templates'] } as const
 
 const CMS_ADMIN = `${CMS_ORIGIN}/admin`
 
@@ -53,25 +53,103 @@ function navClass({ isActive }: { isActive: boolean }): string {
     : `${NAV_PILL} text-ink-soft transition-colors hover:bg-accent-wash hover:text-ink`
 }
 
+/** A section owns the pages filed under it too: accounts belong to Holdings. */
+function ownsPath(item: (typeof NAV)[number] | typeof SETTINGS, pathname: string): boolean {
+  const also: readonly string[] = 'also' in item ? item.also : []
+  return also.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
+}
+
 function NavItem({ item }: { item: (typeof NAV)[number] | typeof SETTINGS }) {
+  const { pathname } = useLocation()
+  const owned = ownsPath(item, pathname)
   return (
-    <NavLink to={item.to} end={item.to === '/'} className={navClass}>
+    <NavLink
+      to={item.to}
+      end={item.to === '/'}
+      aria-current={owned ? 'page' : undefined}
+      className={({ isActive }) => navClass({ isActive: isActive || owned })}
+    >
       {item.label}
     </NavLink>
   )
 }
 
+const TOP_LINK =
+  "rounded-md px-2 py-1 text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline max-md:relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-3 max-md:after:content-['']"
+
 function SignOut({ className }: { className: string }) {
   return (
     <Form method="post" action="/logout" className={className}>
-      <button
-        type="submit"
-        className="rounded-md px-2 py-1 text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline max-md:relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-top-4 max-md:after:-bottom-1 max-md:after:content-['']"
-      >
+      <button type="submit" className={TOP_LINK}>
         Sign out
       </button>
     </Form>
   )
+}
+
+function PhoneSettings() {
+  const owned = ownsPath(SETTINGS, useLocation().pathname)
+  return (
+    <NavLink
+      to={SETTINGS.to}
+      aria-current={owned ? 'page' : undefined}
+      className={({ isActive }) =>
+        `${TOP_LINK} ${isActive || owned ? 'font-medium text-accent' : ''}`
+      }
+    >
+      {SETTINGS.label}
+    </NavLink>
+  )
+}
+
+export function SkipLink({ target }: { target: string }) {
+  return (
+    <a
+      href={`#${target}`}
+      className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:border focus:border-hairline focus:bg-surface focus:px-3 focus:py-2 focus:text-sm"
+    >
+      Skip to content
+    </a>
+  )
+}
+
+/**
+ * Moves focus to the new page's heading when the path changes, so a screen reader announces
+ * where a link led. A change of query only (a filter, a sort, a range) leaves focus alone.
+ */
+function useFocusOnNavigate() {
+  const { pathname } = useLocation()
+  const shown = useRef(pathname)
+  useEffect(() => {
+    if (shown.current === pathname) {
+      return
+    }
+    shown.current = pathname
+    document.querySelector<HTMLElement>('main h1')?.focus()
+  }, [pathname])
+}
+
+/** On a phone the section row scrolls; it keeps the current section in view. */
+function usePhoneNav() {
+  const ref = useRef<HTMLElement>(null)
+  const { pathname } = useLocation()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the current link moves with the path.
+  useEffect(() => {
+    const nav = ref.current
+    if (nav === null) {
+      return
+    }
+    const active = nav.querySelector<HTMLElement>('[aria-current="page"]')
+    if (active === null) {
+      return
+    }
+    const left = active.offsetLeft - nav.offsetLeft
+    const right = left + active.offsetWidth
+    if (left < nav.scrollLeft || right > nav.scrollLeft + nav.clientWidth) {
+      nav.scrollLeft = Math.max(left - 16, 0)
+    }
+  }, [pathname])
+  return ref
 }
 
 const PENDING_DELAY_MS = 150
@@ -119,12 +197,16 @@ export function Shell({
   children: ReactNode
 }) {
   const pending = usePendingShown()
+  const phoneNav = usePhoneNav()
+  const mainId = useId()
+  useFocusOnNavigate()
   return (
     <div className="flex flex-1">
+      <SkipLink target={mainId} />
       <PendingBar shown={pending} />
       <aside className="sticky top-0 flex h-dvh w-52 shrink-0 flex-col border-r border-hairline px-4 py-6 max-md:hidden">
         <Wordmark />
-        <nav className="mt-8 space-y-0.5">
+        <nav aria-label="Main" className="mt-8 space-y-0.5">
           {NAV.map((item) => (
             <NavItem key={item.to} item={item} />
           ))}
@@ -149,21 +231,34 @@ export function Shell({
       </aside>
       <div className="min-w-0 flex-1">
         <header className="space-y-1.5 border-b border-hairline px-5 pt-4 pb-1.5 md:hidden">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <Wordmark />
-            <SignOut className="-mr-2" />
+            <div className="-mr-2 flex items-center gap-1">
+              <PhoneSettings />
+              <SignOut className="" />
+            </div>
           </div>
-          <nav className="-mx-2 flex gap-1 overflow-x-auto whitespace-nowrap px-2 py-1.5 [scrollbar-width:none]">
+          <nav
+            ref={phoneNav}
+            aria-label="Main"
+            className="-mx-2 flex snap-x scroll-px-2 gap-1 overflow-x-auto whitespace-nowrap px-2 py-1.5 [mask-image:linear-gradient(to_right,transparent,black_8px,black_calc(100%-28px),transparent)] [scrollbar-width:none]"
+          >
             {NAV.map((item) => (
-              <NavItem key={item.to} item={item} />
+              <span key={item.to} className="snap-start">
+                <NavItem item={item} />
+              </span>
             ))}
-            <NavItem item={SETTINGS} />
           </nav>
         </header>
         <main
+          id={mainId}
+          tabIndex={-1}
           aria-busy={pending || undefined}
-          className="mx-auto w-full max-w-5xl px-5 py-8 md:px-10 md:py-10"
+          className="mx-auto w-full max-w-5xl px-5 py-8 focus:outline-none md:px-10 md:py-10"
         >
+          <p data-print="only" className="mb-6 hidden text-xs text-ink-soft">
+            <Wordmark /> · {email}
+          </p>
           {children}
         </main>
       </div>

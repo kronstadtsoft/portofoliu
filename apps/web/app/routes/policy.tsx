@@ -2,7 +2,16 @@ import { POLICY_STATUS_LABELS } from '@portfolio/shared'
 import { data, Form, Link, redirect } from 'react-router'
 import { isRichTextEmpty, RichText } from '../components/richtext'
 import { RouteErrorBoundary } from '../components/route-error'
-import { AccentLink, Button, Card, KICKER, Notice, PageHeading } from '../components/ui'
+import {
+  AccentLink,
+  Button,
+  ButtonLink,
+  Card,
+  KICKER,
+  Notice,
+  PageHeading,
+  QUIET_LINK,
+} from '../components/ui'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatStamp } from '../lib/formats'
@@ -39,10 +48,7 @@ export const ErrorBoundary = RouteErrorBoundary
 
 function QuietLink({ to, children }: { to: string; children: string }) {
   return (
-    <Link
-      to={to}
-      className="text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
-    >
+    <Link to={to} className={QUIET_LINK}>
       {children}
     </Link>
   )
@@ -135,8 +141,10 @@ export default function Policy({ loaderData, actionData }: Route.ComponentProps)
         title={current.title}
         aside={
           <>
-            <QuietLink to={`/policy/${current.id}/history`}>History</QuietLink>
-            <QuietLink to={`/policy/${current.id}/edit`}>Edit</QuietLink>
+            <ButtonLink to={`/policy/${current.id}/history`} variant="quiet">
+              History
+            </ButtonLink>
+            <ButtonLink to={`/policy/${current.id}/edit`}>Edit</ButtonLink>
           </>
         }
       />

@@ -2,7 +2,7 @@ import { ACCOUNT_TYPE_LABELS, type AccountType } from '@portfolio/shared'
 import { Link } from 'react-router'
 import { QuietSection } from '../components/holdings-ledger'
 import { RouteErrorBoundary } from '../components/route-error'
-import { Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
+import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
 import {
   AccentLink,
   ButtonLink,
@@ -11,6 +11,7 @@ import {
   Dash,
   EmptyState,
   PageHeading,
+  QUIET_LINK,
   SavedNotice,
 } from '../components/ui'
 import { type AccountDoc, asRelationId, listAccounts } from '../lib/cms-docs.server'
@@ -18,8 +19,6 @@ import { type CmsReader, cmsReader, readAllPages } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { savedOf } from '../lib/ledger-fields'
 import type { Route } from './+types/accounts'
-
-const QUIET_LINK = 'text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline'
 
 export function meta() {
   return [{ title: 'Accounts — Portofoliu' }]
@@ -96,8 +95,8 @@ function AccountTable({ rows, label }: { rows: readonly AccountRow[]; label: str
       <Ledger label={label}>
         <LedgerHead>
           <Th>Account</Th>
-          <Th collapse={true}>Type</Th>
-          <Th collapse={true}>Institution</Th>
+          <Th collapse="lg">Type</Th>
+          <Th collapse="lg">Institution</Th>
           <Th align="right">Holdings</Th>
           <Th align="right">
             <span className="sr-only">Actions</span>
@@ -111,18 +110,18 @@ function AccountTable({ rows, label }: { rows: readonly AccountRow[]; label: str
                   <span className="font-medium">{row.name}</span>
                   {row.currency === null ? null : <CurrencyChip code={row.currency} />}
                 </span>
-                <span className="mt-0.5 block text-xs text-ink-faint sm:hidden">
+                <span className={`mt-0.5 block text-xs text-ink-faint ${FOLDED.lg}`}>
                   {row.typeLabel}
                   {row.institution === null ? null : ` · ${row.institution}`}
                 </span>
               </Td>
-              <Td collapse={true}>{row.typeLabel}</Td>
-              <Td collapse={true}>{row.institution ?? <Dash />}</Td>
+              <Td collapse="lg">{row.typeLabel}</Td>
+              <Td collapse="lg">{row.institution ?? <Dash />}</Td>
               <Td align="right">
                 <span className="tnum font-mono text-ink-soft">{row.holdings}</span>
               </Td>
               <Td align="right">
-                <span className="flex items-center justify-end gap-3">
+                <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 whitespace-nowrap">
                   <Link to={`/holdings/new?account=${row.id}`} className={QUIET_LINK}>
                     Add holding
                   </Link>
@@ -160,7 +159,7 @@ export default function Accounts({ loaderData }: Route.ComponentProps) {
           title="No accounts yet"
           action={<ButtonLink to="/accounts/new">Create an account</ButtonLink>}
         >
-          No account yet. Create one and it appears here. Holdings held directly need none.
+          Create one and it appears here. Holdings held directly need none.
         </EmptyState>
       ) : (
         <AccountTable rows={open} label="Accounts" />

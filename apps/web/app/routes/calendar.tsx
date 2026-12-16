@@ -198,7 +198,7 @@ export default function Calendar({ actionData, loaderData }: Route.ComponentProp
   return (
     <div className="space-y-6">
       <PageHeading
-        kicker="Ahead"
+        kicker="Dates to watch"
         title="Calendar"
         aside={
           <>

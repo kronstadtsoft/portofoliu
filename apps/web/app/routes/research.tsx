@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Form, Link } from 'react-router'
 import { ScoreBadge, TagChips } from '../components/research-ui'
 import { RouteErrorBoundary } from '../components/route-error'
-import { Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
+import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
 import {
   ButtonLink,
   Card,
@@ -11,6 +11,7 @@ import {
   EmptyState,
   Money,
   PageHeading,
+  QUIET_LINK,
   StaleFlag,
   StatusPill,
   toneFor,
@@ -275,10 +276,7 @@ function FilterBar({
           Apply
         </button>
         {filtering ? (
-          <Link
-            to="/research"
-            className="text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
-          >
+          <Link to="/research" className={QUIET_LINK}>
             Clear
           </Link>
         ) : null}
@@ -291,7 +289,7 @@ function NothingHere({ total }: { total: number }) {
   return (
     <EmptyState
       className="text-center"
-      title={total === 0 ? 'Nothing under the lens yet' : 'No notes match these filters'}
+      title={total === 0 ? 'No research notes yet' : 'No notes match these filters'}
       action={
         total === 0 ? (
           <ButtonLink to="/research/new">Write the first note</ButtonLink>
@@ -326,7 +324,7 @@ export default function Research({ loaderData }: Route.ComponentProps) {
   return (
     <div className="space-y-6">
       <PageHeading
-        kicker="Ideas under the lens"
+        kicker="Research notes"
         title="Research"
         aside={
           <>
@@ -349,17 +347,17 @@ export default function Research({ loaderData }: Route.ComponentProps) {
               <Th>
                 <SortLink label="Company" column="company" sort={sort} params={params} />
               </Th>
-              <Th collapse={true}>Status</Th>
-              <Th align="right" collapse={true}>
+              <Th collapse="lg">Status</Th>
+              <Th align="right" collapse="lg">
                 <SortLink label="Checklist" column="score" sort={sort} params={params} />
               </Th>
-              <Th align="right" collapse={true}>
+              <Th align="right" collapse="lg">
                 <SortLink label="Expected" column="return" sort={sort} params={params} />
               </Th>
-              <Th align="right" collapse={true}>
+              <Th align="right" collapse="sm">
                 Price
               </Th>
-              <Th align="right" collapse={true}>
+              <Th align="right" collapse="lg">
                 <SortLink label="Vs zone" column="zone" sort={sort} params={params} />
               </Th>
               <Th align="right">
@@ -380,8 +378,21 @@ export default function Research({ loaderData }: Route.ComponentProps) {
                       <span className="ml-2 font-mono text-xs text-ink-faint">{entry.ticker}</span>
                     )}
                     <QuoteStaleFlag entry={entry} />
-                    <span className="mt-1.5 block sm:hidden">
+                    <span
+                      className={`mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${FOLDED.lg}`}
+                    >
                       <StatusPill status={entry.status} />
+                      {entry.scoreTotal === 0 ? null : (
+                        <span className="text-ink-faint">
+                          checklist{' '}
+                          <ScoreBadge score={{ met: entry.score, total: entry.scoreTotal }} />
+                        </span>
+                      )}
+                      {entry.expectedReturn === null ? null : (
+                        <span className={`tnum font-mono ${toneFor(entry.expectedReturn)}`}>
+                          {formatSignedPct(entry.expectedReturn)} a year
+                        </span>
+                      )}
                     </span>
                     {entry.tags.length === 0 ? null : (
                       <span className="mt-1.5 block">
@@ -389,13 +400,13 @@ export default function Research({ loaderData }: Route.ComponentProps) {
                       </span>
                     )}
                   </Td>
-                  <Td collapse={true}>
+                  <Td collapse="lg">
                     <StatusPill status={entry.status} />
                   </Td>
-                  <Td align="right" collapse={true}>
+                  <Td align="right" collapse="lg">
                     <ScoreBadge score={{ met: entry.score, total: entry.scoreTotal }} />
                   </Td>
-                  <Td align="right" collapse={true}>
+                  <Td align="right" collapse="lg">
                     {entry.expectedReturn === null ? (
                       <Dash />
                     ) : (
@@ -407,10 +418,10 @@ export default function Research({ loaderData }: Route.ComponentProps) {
                       </span>
                     )}
                   </Td>
-                  <Td align="right" collapse={true}>
+                  <Td align="right" collapse="sm">
                     <PriceCell entry={entry} />
                   </Td>
-                  <Td align="right" collapse={true}>
+                  <Td align="right" collapse="lg">
                     <ZoneCell gap={entry.zone} />
                   </Td>
                   <Td align="right">

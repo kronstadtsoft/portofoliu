@@ -28,26 +28,26 @@ export function holdingsTotal(page: Page): Locator {
   return page.locator('xpath=//span[normalize-space(.)="Total"]/following-sibling::span[1]')
 }
 
-export function openGroupSubtotals(page: Page): Locator {
-  return page.locator('xpath=//header[.//h3 and not(ancestor::details)]//span[not(ancestor::span)]')
+/** The open holdings table: every account or category is a row group in it. */
+function openHoldings(page: Page): Locator {
+  return page.getByRole('table', { name: /^Holdings by (account|category)$/ })
 }
 
+/** Each group's first row: its name, then its subtotal in the Value column. */
 export function openGroupHeaders(page: Page): Locator {
-  return page.locator('xpath=//header[.//h3 and not(ancestor::details)]')
+  return openHoldings(page).locator('tbody > tr:first-child')
 }
 
 export function subtotalOf(header: Locator): Locator {
-  return header.locator('xpath=.//span[not(ancestor::span)]').first()
+  return header.locator('td:nth-last-child(2)')
 }
 
-/** A group of nothing but debt states its balance positive and marks it owed. */
-export async function contributionOf(header: Locator, amount: number): Promise<number> {
-  const owed = await header.getByText('owed', { exact: true }).count()
-  return owed === 0 ? amount : -amount
+export function openGroupSubtotals(page: Page): Locator {
+  return subtotalOf(openGroupHeaders(page))
 }
 
 export function openGroupTitles(page: Page): Locator {
-  return page.locator('xpath=//header[not(ancestor::details)]/div/h3')
+  return openGroupHeaders(page).locator('th:visible h2')
 }
 
 export function alertsSection(page: Page): Locator {

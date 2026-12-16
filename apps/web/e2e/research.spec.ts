@@ -11,7 +11,7 @@ const MARGIN_TOLERANCE = 0.06
 const MONEY_IN_TEXT = /(-?[\d,]+\.\d{2})\s*[A-Z]{3}$/
 
 function rows(page: Page) {
-  return page.getByRole('region', { name: 'Research notes' }).locator('tbody tr')
+  return page.getByRole('table', { name: 'Research notes' }).locator('tbody tr')
 }
 
 async function counts(page: Page): Promise<{ shown: number; total: number }> {

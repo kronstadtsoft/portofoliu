@@ -260,6 +260,23 @@ export async function latestFxRates(
   })
 }
 
+function toSnapshot(record: Record<string, unknown>): readonly SnapshotPoint[] {
+  const date = asText(record['date'])
+  const totalValue = asNumber(record['totalValue'])
+  if (date === null || totalValue === null) {
+    return []
+  }
+  return [
+    {
+      date,
+      totalValue,
+      baseCurrency: asCurrency(record['baseCurrency']) ?? 'EUR',
+      unvaluedCount: asNumber(record['unvaluedCount']),
+      observedAt: asText(record['updatedAt']),
+    },
+  ]
+}
+
 export async function listSnapshots(
   cms: CmsReader,
   days: number,
@@ -267,21 +284,18 @@ export async function listSnapshots(
   const payload = await cms.read(
     `/api/snapshots?${query({ sort: '-date', depth: '0', limit: String(days) })}`,
   )
-  const points = docsOf(payload).flatMap((record) => {
-    const date = asText(record['date'])
-    const totalValue = asNumber(record['totalValue'])
-    if (date === null || totalValue === null) {
-      return []
-    }
-    return [
-      {
-        date,
-        totalValue,
-        baseCurrency: asCurrency(record['baseCurrency']) ?? 'EUR',
-        unvaluedCount: asNumber(record['unvaluedCount']),
-        observedAt: asText(record['updatedAt']),
-      },
-    ]
+  return docsOf(payload).flatMap(toSnapshot).reverse()
+}
+
+/** Every daily total from `since` on, oldest first. */
+export async function listSnapshotsSince(
+  cms: CmsReader,
+  since: string,
+): Promise<readonly SnapshotPoint[]> {
+  const { docs } = await readAllPages(cms, '/api/snapshots', {
+    sort: 'date',
+    depth: '0',
+    'where[date][greater_than_equal]': since,
   })
-  return points.reverse()
+  return docs.flatMap(toSnapshot)
 }

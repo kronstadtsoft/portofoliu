@@ -72,11 +72,14 @@ function parseDate(iso: string | null): Date | null {
   return Number.isNaN(at.getTime()) ? null : at
 }
 
+/** For display only: a negative figure carries a typographic minus, not a hyphen. */
 export function formatNumber(value: number, digits: number): string {
-  return value.toLocaleString(LOCALE, {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  })
+  return value
+    .toLocaleString(LOCALE, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    })
+    .replace('-', '\u2212')
 }
 
 export function formatQuantity(value: number): string {

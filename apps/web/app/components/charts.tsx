@@ -1,40 +1,39 @@
-export interface DonutSlice {
-  readonly label: string
-  readonly value: number
-}
+import type { CategorySlice } from '../lib/categories'
+import { Money } from './ui'
 
-const SLICE_COLORS = [
-  'var(--color-cat-1)',
-  'var(--color-cat-2)',
-  'var(--color-cat-3)',
-  'var(--color-cat-4)',
-  'var(--color-cat-5)',
-  'var(--color-cat-6)',
-]
+const GAP = 0.8
 
-export function Donut({ slices, size = 168 }: { slices: readonly DonutSlice[]; size?: number }) {
+/** The arcs only. The legend beside it carries every figure, so the drawing stays hidden. */
+export function Donut({ slices, size = 168 }: { slices: readonly CategorySlice[]; size?: number }) {
   const total = slices.reduce((sum, slice) => sum + slice.value, 0)
   if (total <= 0) {
     return null
   }
   const radius = 40
   const circumference = 2 * Math.PI * radius
+  const gap = slices.length > 1 ? GAP : 0
   let offset = 0
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
-      {slices.map((slice, index) => {
-        const fraction = slice.value / total
-        const dash = fraction * circumference
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 100 100"
+      aria-hidden="true"
+      className="shrink-0 forced-color-adjust-none"
+    >
+      {slices.map((slice) => {
+        const dash = (slice.value / total) * circumference
+        const drawn = Math.max(dash - gap, Math.min(dash, 0.6))
         const element = (
           <circle
-            key={slice.label}
+            key={slice.key}
             cx="50"
             cy="50"
             r={radius}
             fill="none"
-            stroke={SLICE_COLORS[index % SLICE_COLORS.length]}
+            stroke={slice.color}
             strokeWidth="11"
-            strokeDasharray={`${dash} ${circumference - dash}`}
+            strokeDasharray={`${drawn} ${circumference - drawn}`}
             strokeDashoffset={-offset}
             transform="rotate(-90 50 50)"
           />
@@ -46,24 +45,57 @@ export function Donut({ slices, size = 168 }: { slices: readonly DonutSlice[]; s
   )
 }
 
-export function DonutLegend({ slices }: { slices: readonly DonutSlice[] }) {
+const SMALLEST_SHARE = 0.1
+
+export function formatShare(value: number, total: number): string {
+  if (total <= 0) {
+    return '—'
+  }
+  const pct = (value / total) * 100
+  return pct > 0 && pct < SMALLEST_SHARE ? '<0.1%' : `${pct.toFixed(1)}%`
+}
+
+export function DonutLegend({
+  slices,
+  currency,
+}: {
+  slices: readonly CategorySlice[]
+  currency: string
+}) {
   const total = slices.reduce((sum, slice) => sum + slice.value, 0)
   return (
-    <ul className="space-y-2">
-      {slices.map((slice, index) => (
-        <li key={slice.label} className="flex items-center gap-2.5 text-sm">
-          <span
-            aria-hidden={true}
-            className="size-2.5 rounded-[3px]"
-            style={{ background: SLICE_COLORS[index % SLICE_COLORS.length] }}
-          />
-          <span className="text-ink-soft">{slice.label}</span>
-          <span className="tnum ml-auto font-mono text-xs text-ink-faint">
-            {total > 0 ? ((slice.value / total) * 100).toFixed(1) : '0.0'}%
-          </span>
-        </li>
-      ))}
-    </ul>
+    <table className="w-full text-sm">
+      <caption className="sr-only">What you own, by category</caption>
+      <thead className="sr-only">
+        <tr>
+          <th scope="col">Category</th>
+          <th scope="col">Value</th>
+          <th scope="col">Share</th>
+        </tr>
+      </thead>
+      <tbody>
+        {slices.map((slice) => (
+          <tr key={slice.key}>
+            <th scope="row" className="py-1 pr-3 text-left font-normal text-ink-soft">
+              <span className="inline-flex items-center gap-2.5">
+                <span
+                  aria-hidden={true}
+                  className="size-2.5 shrink-0 rounded-[3px] forced-color-adjust-none"
+                  style={{ background: slice.color }}
+                />
+                {slice.label}
+              </span>
+            </th>
+            <td className="py-1 pr-3 text-right text-xs whitespace-nowrap">
+              <Money amount={slice.value} currency={currency} whole={true} />
+            </td>
+            <td className="tnum w-14 py-1 text-right font-mono text-xs text-ink-faint">
+              {formatShare(slice.value, total)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 
@@ -183,41 +215,57 @@ export function StepLine({
   )
 }
 
-const SPARK_PAD = 3
+const TREND_WIDTH = 280
 
-export function Sparkline({
+const TREND_HEIGHT = 64
+
+const TREND_PAD = 3
+
+const DAY_MS = 86_400_000
+
+export interface TrendPoint {
+  readonly date: string
+  readonly value: number
+}
+
+/**
+ * A line of daily totals placed by date, so a missing day reads as a straight stretch rather
+ * than vanishing. The label states the figures the line shows.
+ */
+export function TrendLine({
   points,
-  width = 280,
-  height = 64,
+  label,
   className = 'h-16 w-full',
 }: {
-  points: readonly number[]
-  width?: number
-  height?: number
+  points: readonly TrendPoint[]
+  label: string
   className?: string
 }) {
   if (points.length < 2) {
     return null
   }
-  const min = Math.min(...points)
-  const max = Math.max(...points)
-  const span = max - min || 1
-  const step = width / (points.length - 1)
+  const times = points.map((point) => Date.parse(point.date))
+  const first = times[0] ?? 0
+  const span = Math.max((times.at(-1) ?? first) - first, DAY_MS)
+  const values = points.map((point) => point.value)
+  const min = Math.min(...values)
+  const rise = Math.max(...values) - min || 1
   const path = points
-    .map((value, index) => {
-      const x = index * step
-      const y = height - SPARK_PAD - ((value - min) / span) * (height - SPARK_PAD * 2)
+    .map((point, index) => {
+      const x = (((times[index] ?? first) - first) / span) * TREND_WIDTH
+      const y =
+        TREND_HEIGHT - TREND_PAD - ((point.value - min) / rise) * (TREND_HEIGHT - TREND_PAD * 2)
       return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`
     })
     .join(' ')
-  const rising = (points.at(-1) ?? 0) >= (points[0] ?? 0)
+  const rising = (values.at(-1) ?? 0) >= (values[0] ?? 0)
   return (
     <svg
-      viewBox={`0 0 ${width} ${height}`}
+      viewBox={`0 0 ${TREND_WIDTH} ${TREND_HEIGHT}`}
       preserveAspectRatio="none"
       className={className}
       role="img"
-      aria-label="Trend"
+      aria-label={label}
     >
       <path
         d={path}

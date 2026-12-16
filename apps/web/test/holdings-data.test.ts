@@ -257,3 +257,152 @@ describe('the stale flag on the holdings page', () => {
     expect(row?.flags).toEqual([])
   })
 })
+
+const AT = '2026-08-12T08:45:00.000Z'
+
+interface Bought {
+  readonly id: number
+  readonly symbol: string
+  readonly currency: 'EUR' | 'USD'
+  readonly price: number
+  readonly cost: { amount: number; currency: 'EUR' | 'USD' | 'RON' } | null
+}
+
+/** Ten units each, priced by feed in EUR base, with one dollar worth 0.9 euro today. */
+const gainView = (bought: readonly Bought[]) => {
+  const holdings = bought.map(
+    (entry): HoldingDoc => ({
+      ...QUOTED,
+      id: entry.id,
+      name: entry.symbol,
+      symbol: entry.symbol,
+      costBasis: entry.cost,
+    }),
+  )
+  return shapeHoldings(
+    {
+      holdings,
+      accounts: [BANK, BROKER],
+      snapshots: [],
+      excludedSnapshots: 0,
+      previousClose: null,
+      breakdown: computeNetWorth({
+        baseCurrency: 'EUR',
+        holdings: holdings.map((holding) => ({
+          id: holding.id,
+          name: holding.name,
+          kind: holding.kind,
+          valuation: holding.valuation,
+          accountId: holding.accountId,
+          symbol: holding.symbol,
+          quantity: holding.quantity,
+          unitMultiplier: 1,
+          manualValue: null,
+          closedAt: null,
+          lifecycle: 'active',
+        })),
+        prices: bought.map((entry) => ({
+          symbol: entry.symbol,
+          price: entry.price,
+          currency: entry.currency,
+          fetchedAt: AT,
+          checkedAt: AT,
+          source: 'yahoo',
+        })),
+        fxRates: [{ base: 'USD', quote: 'EUR', rate: 0.9, fetchedAt: AT, checkedAt: AT }],
+        thresholds: {
+          priceStaleAfterMinutes: 120,
+          fxStaleAfterHours: 36,
+          manualValueStaleAfterDays: 180,
+        },
+        asOf: NOW,
+      }),
+    },
+    'account',
+  )
+}
+
+const rowNamed = (view: ReturnType<typeof gainView>, name: string) =>
+  view.groups.flatMap((group) => group.rows).find((row) => row.name === name)
+
+describe('gain on cost', () => {
+  it('compares a dollar holding with a dollar cost in dollars, needing no rate of the past', () => {
+    const view = gainView([
+      {
+        id: 21,
+        symbol: 'AAA',
+        currency: 'USD',
+        price: 120,
+        cost: { amount: 1000, currency: 'USD' },
+      },
+    ])
+    const row = rowNamed(view, 'AAA')
+
+    expect(row?.gain).toEqual({ amount: 200, currency: 'USD', pct: 20 })
+    expect(view.gain?.amount).toBeCloseTo(180, 6)
+    expect(view.gain?.pct).toBeCloseTo(20, 6)
+  })
+
+  it('compares in the base currency when the cost was paid in it', () => {
+    const view = gainView([
+      {
+        id: 22,
+        symbol: 'BBB',
+        currency: 'USD',
+        price: 100,
+        cost: { amount: 1000, currency: 'EUR' },
+      },
+    ])
+
+    expect(rowNamed(view, 'BBB')?.gain).toEqual({ amount: -100, currency: 'EUR', pct: -10 })
+  })
+
+  it('claims no gain when the cost currency would need a rate it does not have', () => {
+    const view = gainView([
+      {
+        id: 23,
+        symbol: 'CCC',
+        currency: 'USD',
+        price: 100,
+        cost: { amount: 4000, currency: 'RON' },
+      },
+      { id: 24, symbol: 'DDD', currency: 'EUR', price: 50, cost: null },
+    ])
+
+    expect(rowNamed(view, 'CCC')?.gain).toBeNull()
+    expect(rowNamed(view, 'CCC')?.cost).toEqual({ amount: 4000, currency: 'RON' })
+    expect(view.gain).toBeNull()
+  })
+
+  it('states how many holdings the total covers', () => {
+    const view = gainView([
+      {
+        id: 25,
+        symbol: 'EEE',
+        currency: 'EUR',
+        price: 110,
+        cost: { amount: 1000, currency: 'EUR' },
+      },
+      { id: 26, symbol: 'FFF', currency: 'EUR', price: 50, cost: null },
+    ])
+
+    expect(view.gain).toMatchObject({ amount: 100, covered: 1, of: 2 })
+  })
+
+  it('never states a gain on a debt', () => {
+    const view = shapeHoldings(
+      {
+        ...portfolioOf(LEDGER),
+        holdings: LEDGER.map((seed) => ({
+          ...holdingOf(seed),
+          costBasis: { amount: 1000, currency: 'EUR' },
+        })),
+      },
+      'account',
+    )
+    const debt = view.groups.flatMap((group) => group.rows).find((row) => row.owed)
+
+    expect(debt?.gain).toBeNull()
+    expect(view.gain?.of).toBe(3)
+  })
+})

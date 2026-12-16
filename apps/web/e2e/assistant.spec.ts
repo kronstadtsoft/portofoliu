@@ -44,7 +44,7 @@ test.describe('connecting an assistant', () => {
   test('an empty ledger offers the assistant as its first step', async () => {
     const page = here()
     await page.goto('/')
-    await page.getByRole('link', { name: 'Connect Claude' }).click()
+    await page.getByRole('link', { name: 'Connect an assistant' }).click()
     await expect(page).toHaveURL('/assistant')
     await expect(
       page.getByRole('heading', { level: 1, name: 'Connect your assistant' }),
@@ -59,11 +59,9 @@ test.describe('connecting an assistant', () => {
   test('a member who has just set a password is pointed at the assistant once', async () => {
     const page = here()
     await page.goto('/?saved=joined')
-    await page.getByRole('link', { name: 'Connect your assistant' }).click()
-    await expect(page).toHaveURL('/assistant')
-
-    await page.goto('/')
     await expect(page.getByText('Your membership is ready.')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Connect an assistant' })).toHaveCount(1)
+    await expect(page.getByText('Start your ledger')).toBeVisible()
   })
 
   test('settings links to the assistant page', async () => {

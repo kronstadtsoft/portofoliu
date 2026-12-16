@@ -19,6 +19,7 @@ import { RouteErrorBoundary } from '../components/route-error'
 import { AddScenariosForm, ScenarioPanel } from '../components/scenario-ui'
 import {
   AccentLink,
+  ButtonLink,
   Card,
   Dash,
   Money,
@@ -290,12 +291,9 @@ export default function ResearchDetail({ loaderData, actionData }: Route.Compone
           aside={
             <>
               <StatusPill status={status} />
-              <Link
-                to={`/research/${id}/edit`}
-                className="text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
-              >
+              <ButtonLink to={`/research/${id}/edit`} variant="quiet">
                 Edit
-              </Link>
+              </ButtonLink>
             </>
           }
         />

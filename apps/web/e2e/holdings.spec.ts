@@ -10,7 +10,6 @@ import {
   tenantPage,
 } from './support/tenants'
 import {
-  contributionOf,
   holdingsTotal,
   netWorthStat,
   openGroupHeaders,
@@ -29,20 +28,9 @@ async function amountsOf(locator: Locator): Promise<readonly number[]> {
   return readings.map((reading) => reading.amount)
 }
 
-/**
- * What each group adds to the page total. A group of nothing but debt shows the balance
- * owed as a positive figure — the dashboard's convention — so its contribution is negated.
- */
+/** What each group adds to the page total: a group of nothing but debt shows a negative. */
 async function contributionsOf(page: Page): Promise<readonly number[]> {
-  const headers = openGroupHeaders(page)
-  const count = await headers.count()
-  return await Promise.all(
-    Array.from({ length: count }, async (_unused, index) => {
-      const header = headers.nth(index)
-      const { amount } = await readMoney(subtotalOf(header))
-      return await contributionOf(header, amount)
-    }),
-  )
+  return await amountsOf(openGroupSubtotals(page))
 }
 
 async function archivedTotal(page: Page): Promise<number> {
@@ -180,7 +168,7 @@ test.describe('a ledger of manual valuations only', () => {
     expect((await readMoney(subtotalOf(bank))).amount).toBeCloseTo(cash - mortgage, 2)
   })
 
-  test('the liability category states the balance owed, positive and marked as owed', async () => {
+  test('the liability category states the balance owed as a negative, marked as owed', async () => {
     const { page } = world()
     await page.goto('/holdings?group=category')
 
@@ -188,21 +176,24 @@ test.describe('a ledger of manual valuations only', () => {
     const owed = SEEDED.find((holding) => holding.owed)?.amount ?? 0
     const shown = await readMoney(subtotalOf(liability))
 
-    expect(shown.amount).toBeCloseTo(owed, 2)
+    expect(shown.amount).toBeCloseTo(-owed, 2)
+    expect(shown.formatted.startsWith('\u2212')).toBe(true)
     await expect(liability.getByText('owed', { exact: true })).toBeVisible()
-    expect(await contributionOf(liability, shown.amount)).toBeCloseTo(-owed, 2)
   })
 
   test('a liability row reads owed where an asset row states its share', async () => {
     const { page } = world()
     await page.goto('/holdings?group=category')
-    const groups = page.getByRole('region').filter({ has: page.locator('tbody tr') })
+    const groups = page.getByRole('table', { name: 'Holdings by category' }).locator('tbody')
     const count = await groups.count()
     expect(count).toBeGreaterThan(0)
 
     let owedRows = 0
     for (let index = 0; index < count; index += 1) {
-      const weights = await groups.nth(index).locator('tbody tr td:last-child').allInnerTexts()
+      const weights = await groups
+        .nth(index)
+        .locator('tr:not(:first-child) td:last-child')
+        .allInnerTexts()
       const shares = weights
         .map((text) => /(-?[\d.]+)%/.exec(text.trim()))
         .flatMap((match) => (match === null ? [] : [Number(match[1])]))

@@ -59,12 +59,12 @@ export function StartYourLedger({
                 Connected. See how to ask
               </ButtonLink>
             ) : (
-              <ButtonLink to="/assistant">Connect Claude</ButtonLink>
+              <ButtonLink to="/assistant">Connect an assistant</ButtonLink>
             )
           }
         >
-          Let Claude do the typing. Connect it once, then tell it what you own and owe. It writes
-          the ledger for you.
+          Let Claude, ChatGPT or another assistant do the typing. Connect it once, then tell it what
+          you own and owe. It writes the ledger for you.
         </Step>
         <Step
           step={2}
