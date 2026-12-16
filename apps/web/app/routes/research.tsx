@@ -390,7 +390,7 @@ export default function Research({ loaderData }: Route.ComponentProps) {
               <Th align="right" collapse="lg">
                 <SortLink label="Vs zone" column="zone" sort={sort} params={params} align="right" />
               </Th>
-              <Th align="right">
+              <Th align="right" flush={true}>
                 <SortLink
                   label={<MarginLabel />}
                   column="margin"
@@ -461,7 +461,7 @@ export default function Research({ loaderData }: Route.ComponentProps) {
                   <Td align="right" collapse="lg">
                     <ZoneCell gap={entry.zone} />
                   </Td>
-                  <Td align="right">
+                  <Td align="right" flush={true}>
                     {entry.margin === null ? (
                       <span className="text-ink-faint" title="Needs a price and a value per share">
                         —

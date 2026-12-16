@@ -131,7 +131,7 @@ describe('finishing sign-up', () => {
   }
 
   it('lands a new member on the dashboard', async () => {
-    expect(await complete(null)).toBe('/?saved=joined')
+    expect(await complete(null)).toBe('/')
   })
 
   it('returns to the assistant that is still waiting to connect', async () => {

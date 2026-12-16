@@ -347,9 +347,6 @@ type Loaded = Extract<Route.ComponentProps['loaderData'], { empty: false }>
 
 function trendNotes(history: NonNullable<Loaded['history']>, baseCurrency: string): string[] {
   const notes: string[] = []
-  if (history.trimmed > 0 && history.points.length > 0) {
-    notes.push(`The line starts on ${history.from}, the first day anything was recorded`)
-  }
   if (history.missing > 0) {
     notes.push(
       `${history.missing} of ${history.days} days have no stored total and are drawn straight across`,
@@ -392,9 +389,10 @@ function TrendBody({
   const notes = trendNotes(history, baseCurrency)
   return (
     <>
-      <TrendLine points={history.points} label={history.label} />
+      <TrendLine points={history.points} label={history.label} className="h-28 w-full" />
       <p className="text-xs text-ink-soft">
         since {history.from}
+        {history.trimmed > 0 ? ', the first day with a value' : ''}
         {history.changePct === null ? null : (
           <>
             {' · '}

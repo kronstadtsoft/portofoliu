@@ -58,8 +58,7 @@ test.describe('connecting an assistant', () => {
 
   test('a member who has just set a password is pointed at the assistant once', async () => {
     const page = here()
-    await page.goto('/?saved=joined')
-    await expect(page.getByText('Your membership is ready.')).toHaveCount(0)
+    await page.goto('/')
     await expect(page.getByRole('link', { name: 'Connect an assistant' })).toHaveCount(1)
     await expect(page.getByText('Start your ledger')).toBeVisible()
   })
