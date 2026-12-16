@@ -26,8 +26,8 @@ import { Logo as Logo_919492c8e60179286a0f183c0a5b652e } from '../../../componen
 import { AfterLogin as AfterLogin_28b73c3127132d3cd3c940991bec0e0c } from '../../../components/AfterLogin'
 import { BeforeDashboard as BeforeDashboard_6b5171ba20d0317956f72f91440ed7b5 } from '../../../components/BeforeDashboard'
 import { BeforeLogin as BeforeLogin_01d809f8b80f9b2f728eaaa8a4fcc420 } from '../../../components/BeforeLogin'
-import { R2ClientUploadHandler as R2ClientUploadHandler_85cc02ed84006fcc91d3aff39dda669d } from '@payloadcms/storage-r2/client'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
+import { R2ClientUploadHandler as R2ClientUploadHandler_85cc02ed84006fcc91d3aff39dda669d } from '@payloadcms/storage-r2/client'
 
 /** @type import('payload').ImportMap */
 export const importMap = {
@@ -59,6 +59,6 @@ export const importMap = {
   "/components/AfterLogin#AfterLogin": AfterLogin_28b73c3127132d3cd3c940991bec0e0c,
   "/components/BeforeDashboard#BeforeDashboard": BeforeDashboard_6b5171ba20d0317956f72f91440ed7b5,
   "/components/BeforeLogin#BeforeLogin": BeforeLogin_01d809f8b80f9b2f728eaaa8a4fcc420,
-  "@payloadcms/storage-r2/client#R2ClientUploadHandler": R2ClientUploadHandler_85cc02ed84006fcc91d3aff39dda669d,
-  "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
+  "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
+  "@payloadcms/storage-r2/client#R2ClientUploadHandler": R2ClientUploadHandler_85cc02ed84006fcc91d3aff39dda669d
 }

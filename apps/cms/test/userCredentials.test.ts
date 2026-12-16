@@ -252,7 +252,7 @@ describe('signing in on the public CMS origin', () => {
     const started = performance.now()
     await publicLogin({ email: 'bob@e2e.invalid', password: 'pw' }, member).run.catch(() => null)
 
-    expect(performance.now() - started).toBeGreaterThan(20)
+    expect(performance.now() - started).toBeGreaterThan(5)
   })
 
   it('looks the address up the way Payload does, trimmed and lower-cased', async () => {
@@ -271,7 +271,7 @@ describe('signing in on the public CMS origin', () => {
       const { run } = publicLogin({ email, password: 'pw' }, null, frontDoor)
 
       await expect(run).rejects.toBeInstanceOf(AuthenticationError)
-      expect(performance.now() - started).toBeGreaterThan(20)
+      expect(performance.now() - started).toBeGreaterThan(5)
     }
   })
 

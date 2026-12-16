@@ -1,10 +1,10 @@
-// Written by Payload 3.90's own local strategy for HELD_PASSWORD, so a check against it is pinned
-// to the format Payload stores.
+// Written by Payload 3.96's own local strategy with `auth.passwordHashIterations: 100000`
+// for HELD_PASSWORD, so a check against it is pinned to the format Payload stores on Workers.
 const HELD_PASSWORD = 'wp1 member password ok 2026'
 
 const STORED_PASSWORD = {
-  salt: '23f27cf97c7396346f0b5765f60f2da67d480f925ff156dc6129fde73ade101e',
-  hash: 'pbkdf2-sha256-v1:91ccc9c57db3fd28a8db89491ba5bf250713b73a3cc9933553a53a3322fa6f04',
+  salt: 'dc0d022412f5a650371752d6ee8c413e3facbd34a6443877d051c912dec1d5c2',
+  hash: 'pbkdf2-sha256-100k-v1:2a3341ef843cb628a7043a6eb95e2d28ec33b9a13a953177daaca67f316c2755',
 }
 
 // Written by the same Payload function for the composed (NFKC) form of a Romanian password, as
@@ -12,8 +12,8 @@ const STORED_PASSWORD = {
 const ROMANIAN_PASSWORD = 'ședință la bancă din Brașov'
 
 const STORED_ROMANIAN_PASSWORD = {
-  salt: '5fcf211afa89bf05d526fe8c39d241031b128aa5452c81f9dbf7c8a4f32d1747',
-  hash: 'pbkdf2-sha256-v1:8051ebe8ad276e0677600f2ef42995403dddea9e586549bed86279e1a9ea8e43',
+  salt: '4df6e9956b43589428074434c6f00f83550d60e894ece940ea71fde162899085',
+  hash: 'pbkdf2-sha256-100k-v1:4918a86d0fff5890cea0436e14226052ce46fa4d25e2cce3e31adb7c536925a3',
 }
 
 export { HELD_PASSWORD, ROMANIAN_PASSWORD, STORED_PASSWORD, STORED_ROMANIAN_PASSWORD }
