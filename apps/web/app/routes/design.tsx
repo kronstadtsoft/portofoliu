@@ -1,29 +1,36 @@
-import { Donut, DonutLegend, Sparkline } from '../components/charts'
+import { Donut, DonutLegend, TrendLine } from '../components/charts'
+import { Specimen } from '../components/specimen'
 import { Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
 import {
   Button,
   Card,
   CurrencyChip,
   Delta,
+  KICKER,
   Money,
   PageHeading,
   StaleFlag,
   Stat,
   StatusPill,
 } from '../components/ui'
+import { CATEGORIES, categoryColor } from '../lib/categories'
 
 export function meta() {
   return [{ title: 'Design — Portofoliu' }]
 }
 
-const SLICES = [
-  { label: 'Real estate', value: 100_000 },
-  { label: 'Stocks', value: 16_894 },
-  { label: 'Cash', value: 13_812 },
-  { label: 'Gold', value: 11_473 },
-]
+/** One slice per category, so the page shows the whole palette side by side. */
+const SLICES = CATEGORIES.map((category, index) => ({
+  key: category.key,
+  label: category.label,
+  color: categoryColor(category.token),
+  value: 60_000 / (index + 1),
+}))
 
-const TREND = [138.2, 139.1, 138.7, 140.2, 141.8, 141.1, 142.2]
+const TREND = [138.2, 139.1, 138.7, 140.2, 141.8, 141.1, 142.2].map((value, index) => ({
+  date: `2026-07-${String(25 + index).padStart(2, '0')}T00:00:00.000Z`,
+  value: value * 1000,
+}))
 
 const NET_WORTH_SINCE = { stamp: 'Fri 31 Jul, 23:45 UTC', day: 'Fri 31 Jul' }
 
@@ -51,19 +58,20 @@ export default function Design() {
       </section>
 
       <section className="grid gap-6 lg:grid-cols-2">
-        <Card className="flex items-center gap-8 p-6">
-          <Donut slices={SLICES} size={148} />
-          <div className="flex-1">
-            <DonutLegend slices={SLICES} />
+        <Card className="flex items-center gap-6 p-6 max-sm:flex-col">
+          <Donut slices={SLICES} size={132} />
+          <div className="w-full min-w-0 flex-1">
+            <DonutLegend slices={SLICES} currency="EUR" />
           </div>
         </Card>
-        <Card className="flex flex-col justify-between p-6">
-          <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-ink-faint">
-            Seven days
-          </p>
-          <Sparkline points={TREND} />
+        <Card className="flex flex-col justify-between gap-4 p-6">
+          <p className={KICKER}>Seven days</p>
+          <TrendLine
+            points={TREND}
+            label="Net worth over seven days: from 138,200 to 142,200 EUR, up 2.9%"
+          />
           <p className="text-xs text-ink-soft">
-            €138.2k → €142.2k · <Delta pct={2.89} />
+            138,200 → 142,200 EUR · <Delta pct={2.89} />
           </p>
         </Card>
       </section>
@@ -74,28 +82,34 @@ export default function Design() {
           <Ledger label="Holdings">
             <LedgerHead>
               <Th>Holding</Th>
-              <Th>Account</Th>
-              <Th align="right">Quantity</Th>
-              <Th align="right">Price</Th>
+              <Th collapse="lg">Account</Th>
+              <Th align="right" collapse="lg">
+                Quantity
+              </Th>
+              <Th align="right" collapse="lg">
+                Price
+              </Th>
               <Th align="right">Value</Th>
-              <Th align="right">Weight</Th>
+              <Th align="right" flush={true}>
+                Weight
+              </Th>
             </LedgerHead>
             <LedgerBody>
               <Row>
                 <Td>
                   Apple <CurrencyChip code="USD" />
                 </Td>
-                <Td>Interactive Brokers</Td>
-                <Td align="right">
+                <Td collapse="lg">Interactive Brokers</Td>
+                <Td align="right" collapse="lg">
                   <span className="tnum font-mono">10</span>
                 </Td>
-                <Td align="right">
+                <Td align="right" collapse="lg">
                   <Money amount={308.91} currency="USD" />
                 </Td>
                 <Td align="right">
                   <Money amount={2689.68} currency="EUR" />
                 </Td>
-                <Td align="right">
+                <Td align="right" flush={true}>
                   <span className="tnum font-mono text-ink-soft">1.9%</span>
                 </Td>
               </Row>
@@ -103,17 +117,17 @@ export default function Design() {
                 <Td>
                   ASML <CurrencyChip code="EUR" />
                 </Td>
-                <Td>Interactive Brokers</Td>
-                <Td align="right">
+                <Td collapse="lg">Interactive Brokers</Td>
+                <Td align="right" collapse="lg">
                   <span className="tnum font-mono">5</span>
                 </Td>
-                <Td align="right">
+                <Td align="right" collapse="lg">
                   <Money amount={1434.2} currency="EUR" />
                 </Td>
                 <Td align="right">
                   <Money amount={7171.0} currency="EUR" />
                 </Td>
-                <Td align="right">
+                <Td align="right" flush={true}>
                   <span className="tnum font-mono text-ink-soft">5.0%</span>
                 </Td>
               </Row>
@@ -121,23 +135,46 @@ export default function Design() {
                 <Td>
                   Gold, 100g <CurrencyChip code="USD" />
                 </Td>
-                <Td>Home safe</Td>
-                <Td align="right">
+                <Td collapse="lg">Home safe</Td>
+                <Td align="right" collapse="lg">
                   <span className="tnum font-mono">100</span>
                 </Td>
-                <Td align="right">
+                <Td align="right" collapse="lg">
                   <Money amount={4098.6} currency="USD" />
                 </Td>
                 <Td align="right">
                   <Money amount={11_473.47} currency="EUR" />
                 </Td>
-                <Td align="right">
+                <Td align="right" flush={true}>
                   <span className="tnum font-mono text-ink-soft">8.1%</span>
+                </Td>
+              </Row>
+              <Row>
+                <Td>
+                  Mortgage <CurrencyChip code="EUR" />
+                </Td>
+                <Td collapse="lg">Bank</Td>
+                <Td align="right" collapse="lg">
+                  <span className="text-ink-faint">—</span>
+                </Td>
+                <Td align="right" collapse="lg">
+                  <span className="text-ink-faint">—</span>
+                </Td>
+                <Td align="right">
+                  <Money amount={60_000} currency="EUR" owed={true} />
+                </Td>
+                <Td align="right" flush={true}>
+                  <span className="text-ink-soft">owed</span>
                 </Td>
               </Row>
             </LedgerBody>
           </Ledger>
         </Card>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-display text-xl font-medium tracking-tightest">Specimen</h2>
+        <Specimen />
       </section>
 
       <section className="space-y-3">

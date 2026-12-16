@@ -21,7 +21,7 @@ export function loader() {
 // expired, to the page that explains how to start the connection again.
 async function landing(env: Env, url: URL, next: string | null): Promise<string> {
   if (next === null) {
-    return '/?saved=joined'
+    return '/'
   }
   const ask = await readConsentAsk(env, new URL(next, url), new Date())
   return ask === null ? '/assistant?ask=expired' : next

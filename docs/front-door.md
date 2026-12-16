@@ -14,6 +14,41 @@ breakpoints, no `@media` blocks in app.css.
 
 ## 1. The landing page
 
+### 1.0 Revision of 16 December 2026: doors first, and a labelled specimen
+
+This revision supersedes, in §1.1, the bullets "shows no numbers at all" and "weights *Sign in*
+over *Sign up*"; in §1.3 and §1.4, the layout, the doors and the copy; in §1.5, the rejection of
+a mock dashboard; and in §6, the rejection of invented figures. Everything else in §1 stands.
+
+Why the decision changed. §1.1 weighted *Sign in* because the page was `noindex` and most of
+its visitors already held an account. Since then registration is open (ADR-003) and the page is
+indexed: it is in the sitemap, carries Open Graph cards and JSON-LD with `price: 0`, and is
+listed in assistant directories. A member with a live session never sees it (`/welcome`
+redirects them to `/`), and the header keeps a *Sign in* link for anyone whose session has
+lapsed. So the page now mostly serves strangers, who could not see the price, could not find
+the sign-up door without scrolling, and could not see what the inside looks like.
+
+What it does now:
+
+- **Order:** header, hero (kicker, headline, lede), the doors, the allocation strip, the
+  specimen with a two-line assistant exchange, the four passages, the doors again, the colophon.
+- **Doors:** a primary `ButtonLink` **Sign up free** to `/signup` and a quiet `ButtonLink`
+  **Sign in** to `/login`, with the reassurance line under them. Both are above the fold at
+  390×844 and 1280×850.
+- **Specimen:** the dashboard's own components (`Money`, `Donut`, `DonutLegend`, `Ledger`) fed
+  by a fixed set of five invented holdings (a flat, its mortgage shown as owed, an equity ETF,
+  savings, gold), in `components/specimen.tsx`. It is labelled **Specimen ledger · invented
+  figures** and captioned "Every member’s ledger starts empty. This one is made up, to show the
+  shape." The principle of §1.1 still holds, in a stricter form: no figure on the page may be
+  taken for a real one. Because it is built from the live components it cannot go stale. It has
+  no link or control, so nothing in it can be focused. A phone shows the total and three rows.
+- **Assistant exchange:** two invented lines in mono under the specimen, labelled
+  "With an assistant · invented".
+- **Colours:** the strip, the specimen's donut and the share image take their colours from one
+  map, `CATEGORIES` in `app/lib/categories.ts` (§3.6).
+
+The copy is in §1.4.
+
 ### 1.1 Posture
 
 Portofoliu is a personal instrument. The honest register for its public face
@@ -177,26 +212,28 @@ Every string on the page, verbatim. Nothing else appears.
 
 | Slot | Copy |
 |---|---|
-| `<title>` | `Portofoliu — a private ledger` |
-| `meta description` | `A private record of net worth, debts and the research behind them.` |
+| `<title>` | `Portofoliu — a free, private ledger of what you own and owe` |
+| `meta description` | `Record what you own and owe in one private ledger: shares, ETFs, Bucharest-listed stocks, property, gold, cash and loans. Free. Works with Claude and ChatGPT.` |
 | Header link | `Sign in` |
-| Hero kicker | `A private instrument` |
+| Hero kicker | `Private · Free · Works with Claude and ChatGPT` |
 | Hero headline | `A ledger of one’s own.` |
-| Hero lede | `Portofoliu is a private record of what a household owns and owes: shares, property, gold, cash, and debts such as mortgages and loans. It keeps the research behind each position. Every account is a separate ledger. You see your own records and no one else's. Nothing is for sale. Connect Claude, and it does the data entry when you ask.` |
+| Hero lede | `Portofoliu keeps one record of what you own and owe: shares and funds, property, gold, cash, and debts such as a mortgage. It values them in the currency you choose and keeps the research behind each holding. It is free, and no other member can see your ledger.` |
+| Primary door | `Sign up free` |
+| Secondary door | `Sign in` |
+| Reassurance line | `Signing up sends you one email: the link to set your password. There is no newsletter.` |
 | Strip labels | `Equities` · `Property` · `Gold` · `Cash` |
-| Passage 1 kicker | `The ledger` |
-| Passage 1 | `Each account is its own ledger, empty until you fill it. Prices refresh every 15 minutes from public sources, in the base currency you choose. A figure that no refresh has confirmed is marked stale. A holding that cannot be valued says so.` |
-| Passage 2 kicker | `The research` |
-| Passage 2 | `A position starts as a note: a thesis, a checklist, a value per share, and the margin between that value and today's price. Notes belong to the account that wrote them. They are records of reasoning, not recommendations.` |
-| Passage 3 kicker | `The assistant` |
-| Passage 3 | `Connect Claude to your account and tell it what you own and owe. It records holdings, debts, accounts, research notes and price alerts for you. It reads your account and no other. It cannot move money. End the connection in Settings at any time.` |
-| Passage 4 kicker | `The door` |
-| Passage 4 | `Anyone may open an account. Give an email address, then set a password from the link you receive. Your empty ledger is ready, and it is never a view into anyone else's. Leaving is as simple. Settings downloads a copy of everything, and deleting the account erases it.` |
-| Primary door | `Sign in` |
-| Secondary door | `or sign up` |
-| Reassurance line | `Signing up sends one email, to the address you give, and nothing else.` |
-| Colophon left | `Private · Est. 2026` |
-| Colophon right | `Nothing here is advice — it is a record.` |
+| Specimen kicker | `Specimen ledger · invented figures` |
+| Specimen caption | `Every member’s ledger starts empty. This one is made up, to show the shape.` |
+| Passage 1 kicker | `What it records` |
+| Passage 1 | `Shares, ETFs and funds, Bucharest-listed stocks, bonds, crypto and gold, in 14 currencies. Listed prices refresh every 15 minutes from public sources. Property, cash and debts you value by hand. A figure no refresh has confirmed is marked stale, and a holding that cannot be valued says why.` |
+| Passage 2 kicker | `Research notes` |
+| Passage 2 | `Before you buy, write a note: a thesis, a checklist, a value per share, and the margin between that value and today’s price. Notes record your reasoning. They are not recommendations.` |
+| Passage 3 kicker | `Claude and ChatGPT` |
+| Passage 3 | `Connect Claude, ChatGPT or another assistant that supports MCP, then tell it what you own and owe. It records holdings, debts, accounts, research notes and price alerts for you. It reads your ledger and no other, and it cannot move money. Disconnect it in Settings at any time.` |
+| Passage 4 kicker | `Joining and leaving` |
+| Passage 4 | `Anyone 18 or older can join. Enter your email address, then set a password from the link we send. You start with an empty ledger. To leave, download a copy of everything in Settings, then delete your membership there.` |
+| Colophon left | `Private · Est. 2026 · AI assistants · Privacy · Terms` |
+| Colophon right | `Nothing here is financial advice. It is a record.` |
 
 Notes on the copy:
 
@@ -250,8 +287,8 @@ idea, not data, which is why there are no percentages printed and the strip is
 readers as a simple list of asset classes.
 
 Rejected alternatives, for the record: product screenshots (go stale, leak the
-shape of real data, and weigh the page down), a mock dashboard with invented
-numbers (a small lie, and this house does not tell those), the donut itself
+shape of real data, and weigh the page down), an unlabelled mock dashboard (a
+small lie; the labelled specimen of §1.0 replaces it), the donut itself
 (too much emphasis; on a title page it becomes a logo), and any illustration
 or photography (a third visual language the house does not speak).
 
@@ -264,8 +301,9 @@ or photography (a third visual language the house does not speak).
   the existing `transition-colors`/`transition-all` hover idiom.
 - Landmarks: `<main>`, one `<h1>` (the headline). Passage kickers are `<h2>`
   elements styled as kickers. The strip is decorative and hidden from AT.
-- Tab order: header Sign in → doors Sign in → sign up. Nothing else
-  is focusable.
+- Tab order: skip link → header Sign in → Sign up free → Sign in → the passage
+  link → Sign up free → Sign in → the colophon links. The specimen holds
+  nothing focusable.
 
 ---
 
@@ -381,6 +419,33 @@ question and folds identity details into the first cell; input-level detail
 remains one breakpoint away on any laptop and always in the CMS. Horizontal
 scrolling (`Ledger`'s existing `overflow-x-auto`) stays as the safety net for
 unforeseen content, but no view is *designed* to need it.
+
+### 3.0 Revision of 16 December 2026: tablets, one holdings table, one palette
+
+This revision supersedes the parts of §3.1, §3.3 and §3.6 it names; the rest of §3 stands.
+
+- **Two breakpoints.** `collapse` on `Th`/`Td` is now `'sm' | 'lg'`. Inside the signed-in
+  shell the 208 px sidebar leaves a 768–1023 px screen too little room, so every column other
+  than the name, Value and Weight collapses below `lg` and folds into the first cell with
+  `FOLDED.lg`. Value and Weight are visible at every width from 320 px, and no ledger scrolls
+  sideways at 320, 390, 768, 900, 1000 or 1280 px.
+- **The scroll safety net is no tab stop.** `Ledger` becomes a focusable, named region only
+  while its table actually overflows.
+- **One holdings table.** `/holdings` renders every account or category as a `<tbody>` of one
+  fixed-layout table, headed by a row with the group name (`h2`) and its signed subtotal in the
+  Value column, under one sticky header. Column widths sit on the header cells, so figures
+  align down the whole page.
+- **Owed amounts are negative.** `Money` takes `owed` and prints a liability as a negative with
+  U+2212, and every negative figure uses U+2212.
+- **One category palette.** `app/lib/categories.ts` maps holding kinds to six categories, each
+  with a fixed `--color-cat-*` token: Equities (stock, ETF, fund) `cat-1`, Gold `cat-2`, Bonds
+  `cat-3`, Property `cat-4`, Crypto and other `cat-5`, Cash `cat-6`. The donut, its legend, the
+  landing strip and the share image all read it. The tokens were chosen so every pair stays
+  apart under protan, deutan and tritan simulation and has at least 3:1 contrast with the
+  surface, in both schemes. The legend is a table with each category's amount and share and is
+  the chart's text alternative; the donut is hidden from assistive technology.
+- **The trend** is `TrendLine`: points placed by date, so a missing day is a straight stretch,
+  labelled with its figures, with ranges of 30 days, year to date, 1 year and all (`?range=`).
 
 ### 3.1 `components/table.tsx` — one new prop
 
@@ -610,8 +675,8 @@ Untouched on purpose: `app.css` (no new tokens needed), `ui.tsx`,
   must not pretend otherwise.
 - Reusing `AuthLayout`'s split panel for the landing (reads as a broken login)
   or for errors (too ceremonial for a 404).
-- Fake numbers on the landing, in the strip or anywhere else — a records
-  instrument does not open with invented figures.
+- Unlabelled invented numbers anywhere. The specimen of §1.0 is the one place
+  invented figures appear, and it says so in its kicker and its caption.
 - Sharing `RouteErrorBoundary` with root — a bare Notice on an empty viewport
   is the current bug with better typography.
 - Card-per-row transformations of the tables on mobile (duplicate markup,

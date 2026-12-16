@@ -117,7 +117,7 @@ test.describe('writing research in the app', () => {
   test('an empty research ledger points at the first note', async () => {
     const page = here()
     await page.goto('/research')
-    await expect(page.getByText('Nothing under the lens yet')).toBeVisible()
+    await expect(page.getByText('No research notes yet')).toBeVisible()
     await expect(page.getByText('Research notes are written in the CMS.')).toHaveCount(0)
     await page.getByRole('link', { name: 'Write the first note' }).click()
     await expect(page).toHaveURL('/research/new')

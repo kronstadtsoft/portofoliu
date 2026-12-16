@@ -136,6 +136,7 @@ test.describe('holdings held directly, outside any account', () => {
     expect(await openGroupTitles(page).allInnerTexts()).toEqual([accountName])
 
     await page.getByRole('link', { name: 'Apartament Brasov' }).click()
+    await expect(page).toHaveURL(/\/holdings\/\d+\/edit/)
     await expect(page.getByLabel('Account')).toHaveValue(/\d+/)
     await page.getByLabel('Account').selectOption({ label: 'Held directly' })
     await page.getByRole('button', { name: 'Save holding' }).click()

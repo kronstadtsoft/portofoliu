@@ -261,7 +261,7 @@ test.describe('two tenants', () => {
   }) => {
     await page.goto('/research')
     await expect(page.getByRole('heading', { level: 1, name: 'Research' })).toBeVisible()
-    const rows = page.getByRole('region', { name: 'Research notes' }).locator('tbody tr')
+    const rows = page.getByRole('table', { name: 'Research notes' }).locator('tbody tr')
     await expect(rows.first()).toBeVisible()
 
     const rendered = await page.content()

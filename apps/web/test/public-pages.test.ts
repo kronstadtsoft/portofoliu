@@ -2,6 +2,7 @@ import { type ComponentType, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createRoutesStub } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import { PHONE_ROWS, SPECIMEN_ETF, SPECIMEN_ROWS } from '../app/components/specimen'
 import Assistants from '../app/routes/assistants'
 import Welcome from '../app/routes/welcome'
 
@@ -23,6 +24,10 @@ const textOf = (html: string): string =>
     .replaceAll(/\s+/gu, ' ')
 
 const DASHES = /[–—]/u
+
+const WHOLE = new Intl.NumberFormat('en-IE', { maximumFractionDigits: 0 })
+
+const CENTS = new Intl.NumberFormat('en-IE', { minimumFractionDigits: 2 })
 
 describe('/assistants', () => {
   const html = render('/assistants', Assistants)
@@ -80,13 +85,64 @@ describe('/welcome', () => {
   const text = textOf(html)
 
   it('names more than one assistant, and links the setup page', () => {
-    expect(text).toContain('Claude or ChatGPT')
-    expect(text).toContain('Connect Claude, ChatGPT or any assistant that supports MCP')
+    expect(text).toContain('Works with Claude and ChatGPT')
+    expect(text).toContain('Connect Claude, ChatGPT or another assistant that supports MCP')
     expect(html).toContain('href="/assistants"')
   })
 
-  it('keeps both doors', () => {
-    expect(html).toContain('href="/login"')
-    expect(html).toContain('href="/signup"')
+  it('says it is free and leads with signing up, with signing in beside it', () => {
+    expect(text).toContain('It is free')
+    const doors = [...html.matchAll(/<a[^>]*href="\/(signup|login)"[^>]*>([^<]+)<\/a>/gu)].map(
+      (match) => `${match[1]}:${match[2]}`,
+    )
+    expect(doors.slice(0, 3)).toEqual(['login:Sign in', 'signup:Sign up free', 'login:Sign in'])
+    expect(doors.filter((door) => door === 'signup:Sign up free')).toHaveLength(2)
+  })
+
+  it('labels the specimen as invented and keeps it out of the tab order', () => {
+    expect(text).toContain('Specimen ledger · invented figures')
+    expect(text).toContain('Every member’s ledger starts empty. This one is made up')
+    const specimen = html.slice(html.indexOf('Specimen ledger'), html.indexOf('With an assistant'))
+    expect(specimen).not.toMatch(/<a |<button|tabindex="0"/u)
+  })
+
+  it('shows the mortgage in the specimen as owed, a negative that adds up', () => {
+    expect(text).toContain('Mortgage on the flat EUR −96,500 EUR owed')
+    expect(text).toContain('Net worth 146,220 EUR')
+  })
+
+  it('says on a phone how much the folded rows hold, so the specimen adds up by eye', () => {
+    const signed = (row: (typeof SPECIMEN_ROWS)[number]): number =>
+      row.kind === 'liability' ? -row.value : row.value
+    const folded = SPECIMEN_ROWS.slice(PHONE_ROWS)
+    const foldedNet = folded.reduce((sum, row) => sum + signed(row), 0)
+    const shown = SPECIMEN_ROWS.slice(0, PHONE_ROWS).reduce((sum, row) => sum + signed(row), 0)
+
+    expect(text).toContain(`${folded.length} more holdings ${WHOLE.format(foldedNet)} EUR`)
+    expect(text).toContain(`Net worth ${WHOLE.format(shown + foldedNet)} EUR`)
+  })
+
+  it('has the assistant report the same position the ledger shows', () => {
+    const etf = SPECIMEN_ROWS.find((row) => row.name === SPECIMEN_ETF.name)
+    const value = SPECIMEN_ETF.units * SPECIMEN_ETF.price
+
+    expect(etf?.value).toBe(value)
+    expect(text).toContain(`${SPECIMEN_ETF.name} EUR ${WHOLE.format(value)} EUR`)
+    expect(text).toContain(`Updated ${SPECIMEN_ETF.name} to ${SPECIMEN_ETF.units} units.`)
+    expect(text).toContain(`that is ${CENTS.format(value)} EUR`)
+  })
+
+  it('puts the skip link and the banner before main, and the colophon after it', () => {
+    const main = html.indexOf('<main')
+    const end = html.indexOf('</main>')
+    expect(html.indexOf('Skip to content')).toBeLessThan(main)
+    expect(html.indexOf('<header')).toBeLessThan(main)
+    expect(html.indexOf('Nothing here is financial advice')).toBeGreaterThan(end)
+    expect(html.slice(main, end)).not.toMatch(/<header|<footer/u)
+  })
+
+  it('promises one email and nothing more than that', () => {
+    expect(text).toContain('Signing up sends you one email: the link to set your password.')
+    expect(text).not.toContain('and nothing else')
   })
 })

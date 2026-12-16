@@ -1,14 +1,7 @@
 import { RESEARCH_STATUS_LABELS, type ResearchStatus } from '@portfolio/shared'
 import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react'
 import { Link, useNavigation } from 'react-router'
-import type { Since } from '../lib/formats'
-
-const MONEY_FORMAT = new Intl.NumberFormat('en-IE', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-})
-
-const WHOLE_MONEY_FORMAT = new Intl.NumberFormat('en-IE', { maximumFractionDigits: 0 })
+import { formatNumber, formatSignedPct, rounded, type Since } from '../lib/formats'
 
 export const KICKER = 'text-[11px] font-medium uppercase tracking-[0.18em] text-ink-faint'
 
@@ -19,6 +12,10 @@ const ACCENT_LINK =
   'text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent'
 
 export const FOOTER_LINK = 'underline-offset-2 transition-colors hover:text-ink hover:underline'
+
+/** A small text action whose hit area reaches past the word to a comfortable target. */
+export const QUIET_LINK =
+  "relative text-xs text-ink-faint underline-offset-2 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] hover:text-ink hover:underline"
 
 export function AccentLink({
   to,
@@ -59,9 +56,15 @@ export function PageHeading({
     <header className="flex flex-wrap items-end justify-between gap-4 border-b border-hairline pb-5">
       <div>
         {kicker === undefined ? null : <p className={`mb-1 ${KICKER}`}>{kicker}</p>}
-        <h1 className="font-display text-3xl font-medium tracking-tightest">{title}</h1>
+        <h1 tabIndex={-1} className="font-display text-3xl font-medium tracking-tightest">
+          {title}
+        </h1>
       </div>
-      {aside === undefined ? null : <div className="flex items-center gap-2">{aside}</div>}
+      {aside === undefined ? null : (
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full" data-print="hide">
+          {aside}
+        </div>
+      )}
     </header>
   )
 }
@@ -119,26 +122,32 @@ export function EmptyState({
   )
 }
 
+/**
+ * A sum of money. `owed` prints a balance owed as the negative it is in the sum, so a column of
+ * assets and debts adds up by eye.
+ */
 export function Money({
   amount,
   currency,
   className = '',
   whole = false,
   display = false,
+  owed = false,
 }: {
   amount: number
   currency: string
   className?: string
   whole?: boolean
   display?: boolean
+  owed?: boolean
 }) {
-  const formatted = (whole ? WHOLE_MONEY_FORMAT : MONEY_FORMAT).format(amount)
+  const formatted = formatNumber(owed ? -Math.abs(amount) : amount, whole ? 0 : 2)
   const face = display ? 'font-display' : 'font-mono'
   const code = display
     ? 'ml-2 font-mono text-base font-medium text-ink-faint sm:text-lg'
     : 'ml-1 text-[0.72em] font-medium text-ink-faint'
   return (
-    <span className={`tnum ${face} ${className}`}>
+    <span className={`tnum ${face} ${owed ? 'text-ink-soft' : ''} ${className}`}>
       {formatted}
       <span className={code}>{currency}</span>
     </span>
@@ -150,24 +159,24 @@ export function Dash() {
   return <span className="text-ink-faint">—</span>
 }
 
-/** Green above zero, red below, quiet at zero or when there is no figure at all. */
-export function toneFor(value: number | null): string {
-  if (value === null) {
+/**
+ * Green above zero, red below, quiet at zero or when there is no figure at all, judged on the
+ * figure as shown to `digits` places.
+ */
+export function toneFor(value: number | null, digits = 1): string {
+  const shown = value === null ? 0 : rounded(value, digits)
+  if (value === null || shown === 0) {
     return 'text-ink-faint'
   }
-  if (value > 0) {
-    return 'text-up'
-  }
-  return value < 0 ? 'text-down' : 'text-ink-faint'
+  return shown > 0 ? 'text-up' : 'text-down'
 }
 
+const DELTA_DIGITS = 2
+
 export function Delta({ pct }: { pct: number }) {
-  const tone = toneFor(pct)
-  const sign = pct > 0 ? '+' : ''
   return (
-    <span className={`tnum font-mono text-sm ${tone}`}>
-      {sign}
-      {pct.toFixed(2)}%
+    <span className={`tnum font-mono text-sm ${toneFor(pct, DELTA_DIGITS)}`}>
+      {formatSignedPct(pct, DELTA_DIGITS)}
     </span>
   )
 }
@@ -184,23 +193,27 @@ export function Stat({
   return (
     <div>
       <p className={KICKER}>{label}</p>
-      <p className="mt-1.5 font-display text-2xl font-medium tracking-tightest">{children}</p>
-      {footnote === undefined ? null : <p className="mt-1 text-xs text-ink-soft">{footnote}</p>}
+      <p className="mt-1.5 font-display text-lg font-medium tracking-tightest min-[400px]:text-2xl">
+        {children}
+      </p>
+      {footnote === undefined ? null : (
+        <p className="mt-1 max-w-56 text-xs text-ink-soft">{footnote}</p>
+      )}
     </div>
   )
 }
 
 const PILL_TONES: Record<ResearchStatus, string> = {
   watchlist: 'bg-accent-wash text-accent',
-  researching: 'bg-flag/12 text-flag',
-  owned: 'bg-up/12 text-up',
+  researching: 'bg-flag/8 text-flag-ink',
+  owned: 'bg-up/8 text-up',
   passed: 'bg-hairline text-ink-soft',
 }
 
 export function StatusPill({ status }: { status: ResearchStatus }) {
   return (
     <span
-      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${PILL_TONES[status]}`}
+      className={`inline-flex rounded-full border border-transparent px-2.5 py-0.5 text-xs font-medium ${PILL_TONES[status]}`}
     >
       {RESEARCH_STATUS_LABELS[status]}
     </span>
@@ -230,10 +243,10 @@ export function CurrencyChip({ code }: { code: string }) {
   )
 }
 
-const BUTTON_BASE = 'rounded-md px-4 py-2 text-sm font-medium transition-all'
+const BUTTON_BASE = 'whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition-all'
 
 const BUTTON_TONES = {
-  primary: 'bg-accent text-on-accent hover:opacity-90',
+  primary: 'border border-accent bg-accent text-on-accent hover:opacity-90',
   quiet: 'border border-hairline text-ink-soft hover:border-ink-faint hover:text-ink',
 } as const
 
@@ -394,10 +407,7 @@ export function SavedNotice({ to, children }: { to: string; children: ReactNode 
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-4 rounded-md border border-hairline bg-surface px-5 py-4">
       <p className="text-sm leading-relaxed text-ink-soft">{children}</p>
-      <Link
-        to={to}
-        className="text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
-      >
+      <Link to={to} className={QUIET_LINK}>
         Dismiss
       </Link>
     </div>

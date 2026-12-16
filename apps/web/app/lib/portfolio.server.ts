@@ -29,7 +29,6 @@ export interface Portfolio {
   readonly holdings: readonly HoldingDoc[]
   readonly accounts: readonly AccountDoc[]
   readonly snapshots: readonly SnapshotPoint[]
-  readonly excludedSnapshots: number
   readonly previousClose: SnapshotPoint | null
 }
 
@@ -101,7 +100,6 @@ export async function computePortfolio(cms: CmsReader): Promise<Portfolio> {
     holdings,
     accounts,
     snapshots,
-    excludedSnapshots: stored.length - snapshots.length,
     previousClose: previousDayClose(snapshots, asOf),
   }
 }

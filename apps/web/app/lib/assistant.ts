@@ -89,7 +89,3 @@ export const ASSISTANT_SECTION_LEDE =
 
 export const ASSISTANT_SECTION_CONNECTED =
   'An AI assistant is connected. The key is listed under API keys below.'
-
-export const JOINED_NOTICE =
-  'Your membership is ready. Connect Claude, then tell it what you own and owe, and it records it ' +
-  'here.'

@@ -6,7 +6,7 @@ import {
   type HoldingValuation,
   isLiabilityKind,
 } from '@portfolio/shared'
-import type { HoldingGroupView, HoldingRowView } from '../components/holdings-ledger'
+import type { GainView, HoldingGroupView, HoldingRowView } from '../components/holdings-ledger'
 import type { AccountDoc, HoldingDoc } from './cms-docs.server'
 import { formatDay, formatSince, formatStamp, ISSUE_LABELS, type Since } from './formats'
 import { HELD_DIRECTLY_LABEL } from './ledger-fields'
@@ -20,6 +20,7 @@ export function groupModeOf(raw: string | null): GroupMode {
 
 interface HoldingParsed {
   readonly row: HoldingRowView
+  readonly gainInBase: GainInBase | null
   readonly account: AccountDoc | null
   readonly kind: HoldingKind
   readonly closed: boolean
@@ -38,18 +39,58 @@ function flagsFor(valuation: HoldingValuation | undefined, staleSince: Since | n
   return flags
 }
 
+/** What a gain on cost adds to the page total, in the base currency at today's rates. */
+interface GainInBase {
+  readonly gain: number
+  readonly cost: number
+}
+
+/**
+ * The gain on cost, stated in the currency the cost was paid in. It needs no historic rate: the
+ * value is compared in the cost currency when the holding is priced or valued in it, and in the
+ * base currency when the cost was paid in that. Any other pairing would need the rate of the day
+ * of purchase, which is not stored, so no gain is claimed.
+ */
+function gainOf(
+  cost: { amount: number; currency: string },
+  valuation: HoldingValuation | undefined,
+  baseCurrency: string,
+): { view: GainView; base: GainInBase } | null {
+  if (valuation === undefined || valuation.value === null || cost.amount <= 0) {
+    return null
+  }
+  const { nativeCurrency, nativeValue, value } = valuation
+  const inNative = cost.currency === nativeCurrency && nativeValue !== null && nativeValue > 0
+  if (!(inNative || cost.currency === baseCurrency)) {
+    return null
+  }
+  const now = inNative ? nativeValue : value
+  const toBase = inNative ? value / nativeValue : 1
+  const gain = now - cost.amount
+  return {
+    view: { amount: gain, currency: cost.currency, pct: (gain / cost.amount) * 100 },
+    base: { gain: gain * toBase, cost: cost.amount * toBase },
+  }
+}
+
 function toRow(
   holding: HoldingDoc,
   valuation: HoldingValuation | undefined,
   manual: boolean,
   owed: boolean,
-): HoldingRowView {
+  baseCurrency: string,
+): { row: HoldingRowView; gainInBase: GainInBase | null } {
   const staleSince =
     valuation?.issues.includes('stale-price') === true
       ? formatSince(valuation.priceCheckedAt)
       : null
   const cost = holding.costBasis
-  return {
+  const known =
+    cost === null || cost.currency === null
+      ? null
+      : { amount: cost.amount, currency: cost.currency }
+  const gain = known === null || owed ? null : gainOf(known, valuation, baseCurrency)
+  const row: HoldingRowView = {
     id: holding.id,
     name: holding.name,
     symbol: holding.symbol,
@@ -58,14 +99,13 @@ function toRow(
     unitMultiplier: holding.unitMultiplier ?? 1,
     value: valuation?.value ?? null,
     owed,
-    cost:
-      cost === null || cost.currency === null
-        ? null
-        : { amount: cost.amount, currency: cost.currency },
+    cost: known,
+    gain: gain === null ? null : gain.view,
     staleSince,
     flags: flagsFor(valuation, staleSince),
     closedOn: formatDay(holding.closedAt),
   }
+  return { row, gainInBase: gain === null ? null : gain.base }
 }
 
 function accountMeta(account: AccountDoc): string[] {
@@ -154,6 +194,30 @@ function groupBy(holdings: readonly HoldingParsed[], mode: GroupMode): HoldingGr
     )
 }
 
+export interface GainTotal {
+  readonly amount: number
+  readonly pct: number | null
+  readonly covered: number
+  readonly of: number
+}
+
+function totalGain(held: readonly HoldingParsed[]): GainTotal | null {
+  const counted = held.flatMap((holding) =>
+    holding.gainInBase === null ? [] : [holding.gainInBase],
+  )
+  if (counted.length === 0) {
+    return null
+  }
+  const gain = counted.reduce((sum, entry) => sum + entry.gain, 0)
+  const cost = counted.reduce((sum, entry) => sum + entry.cost, 0)
+  return {
+    amount: gain,
+    pct: cost > 0 ? (gain / cost) * 100 : null,
+    covered: counted.length,
+    of: held.length,
+  }
+}
+
 export function shapeHoldings(portfolio: Portfolio, mode: GroupMode) {
   const { breakdown, holdings, accounts } = portfolio
   const byId = new Map(accounts.map((account) => [account.id, account]))
@@ -162,11 +226,12 @@ export function shapeHoldings(portfolio: Portfolio, mode: GroupMode) {
   const parsed = holdings.map((holding): HoldingParsed => {
     const valuation = valuations.get(holding.id)
     const { accountId } = holding
+    const owed = isLiabilityKind(holding.kind)
     return {
       account: accountId === null ? null : (byId.get(accountId) ?? null),
       kind: holding.kind,
       closed: holding.closedAt !== null,
-      row: toRow(holding, valuation, holding.valuation === 'manual', isLiabilityKind(holding.kind)),
+      ...toRow(holding, valuation, holding.valuation === 'manual', owed, breakdown.baseCurrency),
     }
   })
 
@@ -175,6 +240,7 @@ export function shapeHoldings(portfolio: Portfolio, mode: GroupMode) {
   const archived = parsed.filter((holding) => !holding.closed && inArchive(holding))
   const closed = parsed.filter((holding) => holding.closed)
   const archivedGroups = groupBy(archived, mode)
+  const held = [...open, ...archived].filter((holding) => !holding.row.owed)
 
   return {
     mode,
@@ -183,7 +249,9 @@ export function shapeHoldings(portfolio: Portfolio, mode: GroupMode) {
     lastSnapshot: formatDay(portfolio.snapshots.at(-1)?.date ?? null),
     holdingCount: parsed.length,
     showCost: parsed.some((holding) => holding.row.cost !== null),
+    gain: totalGain(held),
     total: breakdown.netWorth,
+    owned: breakdown.grossAssets,
     archivedTotal: archivedGroups.reduce((sum, group) => sum + group.subtotal, 0),
     groups: groupBy(open, mode),
     archivedGroups,

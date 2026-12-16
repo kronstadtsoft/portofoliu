@@ -1,11 +1,21 @@
 import { data, Link, redirect } from 'react-router'
-import { HoldingStack, QuietSection } from '../components/holdings-ledger'
+import { Gain, HoldingTable, QuietSection } from '../components/holdings-ledger'
 import { RouteErrorBoundary } from '../components/route-error'
-import { ButtonLink, EmptyState, Money, Notice, PageHeading, SavedNotice } from '../components/ui'
+import {
+  ButtonLink,
+  EmptyState,
+  KICKER,
+  Money,
+  Notice,
+  PageHeading,
+  QUIET_LINK,
+  SavedNotice,
+} from '../components/ui'
 import type { HoldingDoc } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { type GroupMode, groupModeOf, shapeHoldings } from '../lib/holdings-data'
+import { rounded } from '../lib/formats'
+import { type GainTotal, type GroupMode, groupModeOf, shapeHoldings } from '../lib/holdings-data'
 import { savedOf } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
 import { WRITE_FALLBACK } from '../lib/payload-errors'
@@ -63,20 +73,60 @@ export async function action({ request, context }: Route.ActionArgs) {
 export const ErrorBoundary = RouteErrorBoundary
 
 function toggleClass(active: boolean): string {
+  const base = 'whitespace-nowrap rounded-[5px] px-3 py-1.5 text-sm'
   return active
-    ? 'rounded-[5px] bg-accent-wash px-3 py-1 text-sm font-medium text-accent'
-    : 'rounded-[5px] px-3 py-1 text-sm text-ink-soft transition-colors hover:text-ink'
+    ? `${base} bg-accent-wash font-medium text-accent`
+    : `${base} text-ink-soft transition-colors hover:text-ink`
 }
 
 function GroupToggle({ mode }: { mode: GroupMode }) {
   return (
-    <div className="flex gap-0.5 rounded-md border border-hairline p-0.5">
-      <Link to="/holdings?group=account" className={toggleClass(mode === 'account')}>
+    <nav
+      aria-label="Group holdings"
+      className="flex gap-0.5 rounded-md border border-hairline p-0.5"
+    >
+      <Link
+        to="/holdings?group=account"
+        aria-current={mode === 'account' ? 'page' : undefined}
+        className={toggleClass(mode === 'account')}
+      >
         By account
       </Link>
-      <Link to="/holdings?group=category" className={toggleClass(mode === 'category')}>
+      <Link
+        to="/holdings?group=category"
+        aria-current={mode === 'category' ? 'page' : undefined}
+        className={toggleClass(mode === 'category')}
+      >
         By category
       </Link>
+    </nav>
+  )
+}
+
+const GAIN_LABEL = 'Gain on cost, at today’s rates'
+
+function GainSummary({ gain, baseCurrency }: { gain: GainTotal; baseCurrency: string }) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+      <div>
+        <p className={KICKER}>{GAIN_LABEL}</p>
+        <p className="mt-1 text-xs text-ink-faint">
+          Covers {gain.covered} of {gain.of} holding{plural(gain.of)}: those with a cost basis in
+          the currency they are valued in, or in {baseCurrency}.
+        </p>
+      </div>
+      <p className="text-right">
+        <span className={rounded(gain.amount, 2) > 0 ? 'text-up' : ''}>
+          {rounded(gain.amount, 2) > 0 ? '+' : ''}
+          <Money amount={gain.amount} currency={baseCurrency} />
+        </span>
+        {gain.pct === null ? null : (
+          <Gain
+            gain={{ amount: gain.amount, currency: baseCurrency, pct: gain.pct }}
+            className="ml-3 text-sm"
+          />
+        )}
+      </p>
     </div>
   )
 }
@@ -94,7 +144,7 @@ function stampLine(loaderData: Route.ComponentProps['loaderData']): string {
 }
 
 export default function Holdings({ actionData, loaderData }: Route.ComponentProps) {
-  const { archivedCount, archivedTotal, baseCurrency, closedCount, groups, mode, showCost } =
+  const { archivedCount, archivedTotal, baseCurrency, closedCount, gain, groups, mode, showCost } =
     loaderData
   const here = mode === 'category' ? '/holdings?group=category' : '/holdings'
   return (
@@ -103,12 +153,6 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
         title="Holdings"
         aside={
           <>
-            <Link
-              to="/accounts"
-              className="text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
-            >
-              Manage accounts
-            </Link>
             <GroupToggle mode={mode} />
             <ButtonLink to="/holdings/new">Add holding</ButtonLink>
           </>
@@ -117,7 +161,10 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
 
       <p className="-mt-4 text-xs text-ink-faint">
         {loaderData.valuedAt === null ? null : <>Valued {loaderData.valuedAt} · </>}
-        {stampLine(loaderData)}
+        {stampLine(loaderData)} ·{' '}
+        <Link to="/accounts" className={QUIET_LINK}>
+          Manage accounts
+        </Link>
       </p>
 
       {actionData === undefined ? null : <Notice tone="alert">{actionData.error}</Notice>}
@@ -135,17 +182,23 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
       ) : null}
 
       {groups.length > 0 ? (
-        <HoldingStack groups={groups} baseCurrency={baseCurrency} showCost={showCost} />
+        <HoldingTable
+          groups={groups}
+          baseCurrency={baseCurrency}
+          owned={loaderData.owned}
+          showCost={showCost}
+          label={mode === 'category' ? 'Holdings by category' : 'Holdings by account'}
+        />
       ) : null}
 
       {loaderData.holdingCount > 0 ? (
         <div className="flex items-baseline justify-between border-t border-hairline pt-4">
-          <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-ink-faint">
-            Total
-          </span>
+          <span className={KICKER}>Total</span>
           <Money amount={loaderData.total} currency={baseCurrency} className="text-lg" />
         </div>
       ) : null}
+
+      {gain === null ? null : <GainSummary gain={gain} baseCurrency={baseCurrency} />}
 
       {archivedTotal === 0 ? null : (
         <p className="-mt-6 text-right text-xs text-ink-faint">
@@ -157,10 +210,12 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
         <QuietSection
           summary={`Archived accounts · ${archivedCount} holding${plural(archivedCount)}`}
         >
-          <HoldingStack
+          <HoldingTable
             groups={loaderData.archivedGroups}
             baseCurrency={baseCurrency}
+            owned={loaderData.owned}
             showCost={showCost}
+            label="Holdings in archived accounts"
             muted={true}
           />
         </QuietSection>
@@ -168,10 +223,12 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
 
       {closedCount > 0 ? (
         <QuietSection summary={`Closed · ${closedCount} holding${plural(closedCount)}`}>
-          <HoldingStack
+          <HoldingTable
             groups={loaderData.closedGroups}
             baseCurrency={baseCurrency}
+            owned={loaderData.owned}
             showCost={showCost}
+            label="Closed holdings"
             muted={true}
           />
         </QuietSection>

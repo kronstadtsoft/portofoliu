@@ -3,16 +3,25 @@ import { Form, Link } from 'react-router'
 import {
   formatMultiplier,
   formatQuantity,
+  formatSignedPct,
   formatWeight,
   OWED_WEIGHT,
+  rounded,
   type Since,
 } from '../lib/formats'
-import { Ledger, LedgerBody, LedgerHead, Row, Td, Th } from './table'
-import { Card, CurrencyChip, Dash, Money, StaleFlag } from './ui'
+import { FOLDED, HEAD_ROW, Td } from './table'
+import { Card, CurrencyChip, Dash, Money, QUIET_LINK, StaleFlag, toneFor } from './ui'
 
 export interface CostBasisView {
   readonly amount: number
   readonly currency: string
+}
+
+/** Value less cost, in the currency the cost was paid in. */
+export interface GainView {
+  readonly amount: number
+  readonly currency: string
+  readonly pct: number
 }
 
 export interface HoldingRowView {
@@ -25,6 +34,7 @@ export interface HoldingRowView {
   readonly value: number | null
   readonly owed: boolean
   readonly cost: CostBasisView | null
+  readonly gain: GainView | null
   readonly staleSince: Since | null
   readonly flags: readonly string[]
   readonly closedOn: string | null
@@ -46,8 +56,15 @@ function owedOnly(group: HoldingGroupView): boolean {
   return group.gross === 0 && group.owed > 0
 }
 
-function Quantity({ row }: { row: HoldingRowView }) {
-  if (row.quantity === null) {
+/** A unit count, or a dash for a holding valued by hand as a whole. */
+export function Quantity({
+  quantity,
+  unitMultiplier = 1,
+}: {
+  quantity: number | null
+  unitMultiplier?: number
+}) {
+  if (quantity === null) {
     return (
       <span className="text-ink-faint" title="Valued by hand, not per unit">
         —
@@ -56,21 +73,22 @@ function Quantity({ row }: { row: HoldingRowView }) {
   }
   return (
     <span className="tnum font-mono">
-      {formatQuantity(row.quantity)}
-      {row.unitMultiplier === 1 ? null : (
+      {formatQuantity(quantity)}
+      {unitMultiplier === 1 ? null : (
         <span className="ml-1 text-[0.72em] text-ink-faint">
-          ×{formatMultiplier(row.unitMultiplier)}
+          ×{formatMultiplier(unitMultiplier)}
         </span>
       )}
     </span>
   )
 }
 
-function Weight({ row, gross }: { row: HoldingRowView; gross: number }) {
+/** A share of everything owned, the same measure the dashboard uses. */
+function Weight({ row, owned }: { row: HoldingRowView; owned: number }) {
   if (row.owed) {
     return <span className="text-ink-soft">{OWED_WEIGHT}</span>
   }
-  const weight = formatWeight(row.value, gross)
+  const weight = formatWeight(row.value, owned)
   const tone = weight === '—' ? 'text-ink-faint' : 'text-ink-soft'
   return <span className={`tnum font-mono ${tone}`}>{weight}</span>
 }
@@ -101,10 +119,7 @@ function ReopenButton({ id }: { id: number }) {
     <Form method="post" className="inline">
       <input type="hidden" name="intent" value="reopen" />
       <input type="hidden" name="id" value={id} />
-      <button
-        type="submit"
-        className="text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
-      >
+      <button type="submit" className={QUIET_LINK}>
         Reopen
       </button>
     </Form>
@@ -133,133 +148,287 @@ function HoldingCell({ row }: { row: HoldingRowView }) {
   }
   const identity =
     row.symbol === null && row.currency === null ? null : (
-      <Identity key="identity" row={row} className="inline-flex sm:hidden" />
+      <Identity key="identity" row={row} className={`inline-flex flex-wrap ${FOLDED.lg}`} />
     )
-  const phoneOnly = notes.length === 0 ? 'sm:hidden' : ''
+  const foldedOnly = notes.length === 0 ? FOLDED.lg : ''
   const line = identity === null ? notes : [identity, ...notes]
   return (
-    <div>
-      <p className="font-medium">
+    <div className="min-w-0">
+      <p className="font-medium [overflow-wrap:anywhere]">
         <Link to={`/holdings/${row.id}/edit`} className="underline-offset-2 hover:underline">
           {row.name}
         </Link>
       </p>
       {line.length > 0 ? (
-        <div className={`mt-0.5 flex flex-wrap items-center gap-x-3 ${phoneOnly}`}>{line}</div>
+        <div className={`mt-0.5 flex flex-wrap items-center gap-x-3 ${foldedOnly}`}>{line}</div>
       ) : null}
     </div>
   )
 }
 
-export function HoldingGroup({
+export function Gain({ gain, className = '' }: { gain: GainView; className?: string }) {
+  return (
+    <span className={`tnum font-mono ${toneFor(gain.pct)} ${className}`}>
+      {formatSignedPct(gain.pct)}
+    </span>
+  )
+}
+
+function GainCell({ gain }: { gain: GainView | null }) {
+  if (gain === null) {
+    return <Dash />
+  }
+  return (
+    <span className="inline-flex flex-col items-end">
+      <Gain gain={gain} className="text-sm" />
+      <span className="text-xs text-ink-faint">
+        {rounded(gain.amount, 2) > 0 ? '+' : ''}
+        <Money amount={gain.amount} currency={gain.currency} />
+      </span>
+    </span>
+  )
+}
+
+/**
+ * A figure in the base currency: whole units below the wide layout, where the column must stay
+ * narrow enough to leave the holding's name room, and to the cent beside the full ledger.
+ */
+function LedgerMoney({
+  amount,
+  currency,
+  owed = false,
+}: {
+  amount: number
+  currency: string
+  owed?: boolean
+}) {
+  return (
+    <>
+      <Money amount={amount} currency={currency} owed={owed} className="max-lg:hidden" />
+      <Money amount={amount} currency={currency} owed={owed} whole={true} className="lg:hidden" />
+    </>
+  )
+}
+
+const HEAD_CELL = 'sticky top-0 z-10 bg-surface py-2.5 font-medium whitespace-nowrap'
+
+const PAD = 'pr-3 sm:pr-4'
+
+/** Figures never wrap or spill: the table sizes their columns to the widest one. */
+const FIGURE = 'whitespace-nowrap'
+
+/** The last column ends at the card's own padding, which a phone needs for the name. */
+const WEIGHT_CELL = 'sm:pl-2 text-right whitespace-nowrap'
+
+function Head({ showCost }: { showCost: boolean }) {
+  return (
+    <thead>
+      <tr className={HEAD_ROW}>
+        <th scope="col" className={`${HEAD_CELL} ${PAD} w-full`}>
+          Holding
+        </th>
+        <th scope="col" className={`${HEAD_CELL} ${PAD} max-lg:hidden`}>
+          Symbol
+        </th>
+        <th scope="col" className={`${HEAD_CELL} ${PAD} text-right max-lg:hidden`}>
+          Quantity
+        </th>
+        {showCost ? (
+          <>
+            <th scope="col" className={`${HEAD_CELL} ${PAD} text-right max-lg:hidden`}>
+              Cost
+            </th>
+            <th scope="col" className={`${HEAD_CELL} ${PAD} text-right max-lg:hidden`}>
+              <abbr title="Gain on cost, at today's rates" className="no-underline">
+                Gain
+              </abbr>
+            </th>
+          </>
+        ) : null}
+        <th scope="col" className={`${HEAD_CELL} ${PAD} text-right`}>
+          Value
+        </th>
+        <th scope="col" className={`${HEAD_CELL} ${WEIGHT_CELL}`}>
+          Weight
+        </th>
+      </tr>
+    </thead>
+  )
+}
+
+/** The columns between Holding and Value, which only a wide screen shows. */
+function middleSpan(showCost: boolean): number {
+  return showCost ? 4 : 2
+}
+
+/** The columns a phone shows: Holding, Value and Weight. */
+const PHONE_COLUMNS = 3
+
+/**
+ * The group's name spans the columns a wide screen shows between Holding and Value, and sits
+ * beside the subtotal in the Holding column on a tablet. Column spans cannot change with the
+ * width, so each layout gets its own copy and the hidden ones are out of the accessibility
+ * tree. A phone gives the name a row of its own, above the subtotal, so a long account name
+ * keeps whole words while a large total keeps its column.
+ */
+function GroupTitle({
+  group,
+  span,
+  className,
+}: {
+  group: HoldingGroupView
+  span: number
+  className: string
+}) {
+  return (
+    <th
+      scope="rowgroup"
+      colSpan={span}
+      className={`pt-6 pr-3 text-left align-bottom font-normal sm:pr-4 sm:pb-2 ${className}`}
+    >
+      <h2 className="font-display text-base font-medium tracking-tightest [overflow-wrap:anywhere] sm:text-lg">
+        {group.title}
+      </h2>
+      {group.meta.length > 0 ? (
+        <p className="mt-0.5 text-xs text-ink-faint">{group.meta.join(' · ')}</p>
+      ) : null}
+    </th>
+  )
+}
+
+function GroupWeight({ group, owned }: { group: HoldingGroupView; owned: number }) {
+  if (owedOnly(group)) {
+    return <span className="text-xs text-ink-faint">{OWED_WEIGHT}</span>
+  }
+  if (group.gross === 0) {
+    return null
+  }
+  return <span className="tnum font-mono text-ink-soft">{formatWeight(group.gross, owned)}</span>
+}
+
+function GroupRows({
   group,
   baseCurrency,
   showCost,
-  muted = false,
+  owned,
 }: {
   group: HoldingGroupView
   baseCurrency: string
   showCost: boolean
-  muted?: boolean
+  owned: number
 }) {
+  const debtOnly = owedOnly(group)
   return (
-    <Card className={`px-4 sm:px-5 ${muted ? 'opacity-75' : ''}`}>
-      <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 pt-4 pb-3">
-        <div>
-          <h3 className="font-display text-lg font-medium tracking-tightest">{group.title}</h3>
-          {group.meta.length > 0 ? (
-            <p className="mt-0.5 text-xs text-ink-faint">{group.meta.join(' · ')}</p>
-          ) : null}
-        </div>
-        <div className="text-right">
-          <Money amount={owedOnly(group) ? group.owed : group.subtotal} currency={baseCurrency} />
-          {owedOnly(group) ? <p className="mt-0.5 text-xs text-ink-soft">{OWED_WEIGHT}</p> : null}
+    <tbody className="border-t border-hairline first-of-type:border-t-0">
+      <tr className="sm:hidden">
+        <GroupTitle group={group} span={PHONE_COLUMNS} className="" />
+      </tr>
+      <tr data-group="head">
+        <GroupTitle group={group} span={1 + middleSpan(showCost)} className="max-lg:hidden" />
+        <GroupTitle group={group} span={1} className="max-sm:hidden lg:hidden" />
+        <td className="sm:hidden" />
+        <td className={`pt-1 pr-3 pb-2 text-right align-bottom sm:pt-6 sm:pr-4 ${FIGURE}`}>
+          <LedgerMoney
+            amount={debtOnly ? group.owed : group.subtotal}
+            currency={baseCurrency}
+            owed={debtOnly}
+          />
           {group.unvaluedCount > 0 ? (
             <p className="mt-0.5 text-xs text-flag">{group.unvaluedCount} not valued</p>
           ) : null}
-        </div>
-      </header>
-      <Ledger label={group.title}>
-        <LedgerHead>
-          <Th>Holding</Th>
-          <Th collapse={true}>Symbol</Th>
-          <Th align="right" collapse={true}>
-            Quantity
-          </Th>
+        </td>
+        <td className={`pt-1 pb-2 align-bottom sm:pt-6 ${WEIGHT_CELL}`}>
+          <GroupWeight group={group} owned={owned} />
+        </td>
+      </tr>
+      {group.rows.map((row) => (
+        <tr
+          key={row.id}
+          className="border-t border-hairline transition-colors hover:bg-accent-wash"
+        >
+          <Td>
+            <HoldingCell row={row} />
+          </Td>
+          <Td collapse="lg">
+            <Identity row={row} className="flex flex-wrap" absent={<Dash />} />
+          </Td>
+          <Td align="right" collapse="lg" className={FIGURE}>
+            <Quantity quantity={row.quantity} unitMultiplier={row.unitMultiplier} />
+          </Td>
           {showCost ? (
-            <Th align="right" collapse={true}>
-              Cost
-            </Th>
-          ) : null}
-          <Th align="right">Value</Th>
-          <Th align="right">Weight</Th>
-        </LedgerHead>
-        <LedgerBody>
-          {group.rows.map((row) => (
-            <Row key={row.id}>
-              <Td>
-                <HoldingCell row={row} />
-              </Td>
-              <Td collapse={true}>
-                <Identity row={row} className="flex" absent={<Dash />} />
-              </Td>
-              <Td align="right" collapse={true}>
-                <Quantity row={row} />
-              </Td>
-              {showCost ? (
-                <Td align="right" collapse={true}>
-                  {row.cost === null ? (
-                    <Dash />
-                  ) : (
-                    <Money
-                      amount={row.cost.amount}
-                      currency={row.cost.currency}
-                      className="text-xs text-ink-soft"
-                    />
-                  )}
-                </Td>
-              ) : null}
-              <Td align="right">
-                {row.value === null ? (
+            <>
+              <Td align="right" collapse="lg" className={FIGURE}>
+                {row.cost === null ? (
                   <Dash />
                 ) : (
-                  <Money amount={row.value} currency={baseCurrency} />
+                  <Money
+                    amount={row.cost.amount}
+                    currency={row.cost.currency}
+                    className="text-xs text-ink-soft"
+                  />
                 )}
               </Td>
-              <Td align="right">
-                <Weight row={row} gross={group.gross} />
+              <Td align="right" collapse="lg" className={FIGURE}>
+                <GainCell gain={row.gain} />
               </Td>
-            </Row>
-          ))}
-        </LedgerBody>
-      </Ledger>
-    </Card>
+            </>
+          ) : null}
+          <Td align="right" className={FIGURE}>
+            {row.value === null ? (
+              <Dash />
+            ) : (
+              <LedgerMoney amount={row.value} currency={baseCurrency} owed={row.owed} />
+            )}
+            {row.gain === null ? null : (
+              <span className={`block text-xs ${FOLDED.lg}`}>
+                <Gain gain={row.gain} /> <span className="text-ink-faint">on cost</span>
+              </span>
+            )}
+          </Td>
+          <td className={`py-3 ${WEIGHT_CELL}`}>
+            <Weight row={row} owned={owned} />
+          </td>
+        </tr>
+      ))}
+    </tbody>
   )
 }
 
-export function HoldingStack({
+/**
+ * Every group in one table: one header, one set of columns, one tab stop. Each account or
+ * category is a row group headed by its name and subtotal.
+ */
+export function HoldingTable({
   groups,
   baseCurrency,
   showCost,
+  label,
+  owned,
   muted = false,
 }: {
   groups: readonly HoldingGroupView[]
   baseCurrency: string
   showCost: boolean
+  label: string
+  /** Everything owned across the ledger, which every weight is a share of. */
+  owned: number
   muted?: boolean
 }) {
   return (
-    <div className="space-y-5">
-      {groups.map((group) => (
-        <HoldingGroup
-          key={group.key}
-          group={group}
-          baseCurrency={baseCurrency}
-          showCost={showCost}
-          muted={muted}
-        />
-      ))}
-    </div>
+    <Card className={`px-4 pb-2 sm:px-5 ${muted ? 'opacity-75' : ''}`}>
+      <table aria-label={label} className="w-full border-collapse text-sm">
+        <Head showCost={showCost} />
+        {groups.map((group) => (
+          <GroupRows
+            key={group.key}
+            group={group}
+            baseCurrency={baseCurrency}
+            showCost={showCost}
+            owned={owned}
+          />
+        ))}
+      </table>
+    </Card>
   )
 }
 

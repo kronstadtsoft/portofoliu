@@ -1,10 +1,10 @@
 import { expect, type Locator } from '@playwright/test'
 
-const MONEY = /(?<![\d.,])(-?[\d,]+(?:\.\d{2})?)\s*([A-Z]{3})$/
+const MONEY = /(?<![\d.,])([-\u2212]?[\d,]+(?:\.\d{2})?)\s*([A-Z]{3})$/
 
-const PERCENT = /(-?[\d,]+(?:\.\d+)?)\s*%$/
+const PERCENT = /([-\u2212]?[\d,]+(?:\.\d+)?)\s*%$/
 
-const INTEGER = /(-?\d[\d,]*)/
+const INTEGER = /([-\u2212]?\d[\d,]*)/
 
 export interface MoneyReading {
   readonly amount: number
@@ -13,7 +13,7 @@ export interface MoneyReading {
 }
 
 function toNumber(raw: string): number {
-  return Number(raw.replaceAll(',', ''))
+  return Number(raw.replaceAll(',', '').replace('\u2212', '-'))
 }
 
 function tidy(text: string): string {

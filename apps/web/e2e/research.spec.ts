@@ -8,10 +8,10 @@ const WITHOUT_BULL_CASE = 'Banca Transilvania'
 
 const MARGIN_TOLERANCE = 0.06
 
-const MONEY_IN_TEXT = /(-?[\d,]+\.\d{2})\s*[A-Z]{3}$/
+const MONEY_IN_TEXT = /([-\u2212]?[\d,]+\.\d{2})\s*[A-Z]{3}$/
 
 function rows(page: Page) {
-  return page.getByRole('region', { name: 'Research notes' }).locator('tbody tr')
+  return page.getByRole('table', { name: 'Research notes' }).locator('tbody tr')
 }
 
 async function counts(page: Page): Promise<{ shown: number; total: number }> {
@@ -37,7 +37,7 @@ async function moneyIn(page: Page, label: string): Promise<number> {
     .first()
   const match = MONEY_IN_TEXT.exec((await line.innerText()).replaceAll(/\s+/g, ' ').trim())
   expect(match, `expected an amount next to "${label}"`).not.toBeNull()
-  return Number((match?.[1] ?? '').replaceAll(',', ''))
+  return Number((match?.[1] ?? '').replaceAll(',', '').replace('\u2212', '-'))
 }
 
 test('the list renders every seeded note', async ({ page }) => {
@@ -52,6 +52,24 @@ test('the list renders every seeded note', async ({ page }) => {
   for (const company of [WITH_BULL_CASE, WITHOUT_BULL_CASE]) {
     await expect(rows(page).getByRole('link', { name: company })).toBeVisible()
   }
+})
+
+test('a tablet, where the sortable columns fold away, still sorts by every key', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 900 })
+  await page.goto('/research')
+  const sort = page.getByLabel('Sort by')
+  await expect(sort).toBeVisible()
+  const keys = await sort
+    .locator('option')
+    .evaluateAll((options) =>
+      options.map((option) => (option as HTMLOptionElement).value.replace(/^-/u, '')),
+    )
+  expect(new Set(keys)).toEqual(new Set(['company', 'score', 'return', 'zone', 'margin']))
+  await sort.selectOption('-zone')
+  await expect(page).toHaveURL(/sort=-zone/u)
+  await expect(page.getByRole('link', { name: 'Vs zone' })).toBeHidden()
 })
 
 test('the status filter narrows the list', async ({ page }) => {
@@ -111,7 +129,9 @@ test('a note reads through to its thesis and margin of safety', async ({ page })
   expect((await thesis.innerText()).replace('Thesis', '').trim().length).toBeGreaterThan(40)
 
   const margin = stat(page, 'Margin of safety')
-  const shown = Number(/(-?[\d.]+)%/.exec(await margin.value.innerText())?.[1])
+  const shown = Number(
+    /([-\u2212]?[\d.]+)%/.exec(await margin.value.innerText())?.[1]?.replace('\u2212', '-'),
+  )
   const price = await moneyIn(page, 'Latest price')
   const value = await moneyIn(page, 'Intrinsic value')
   expect(value).toBeGreaterThan(0)

@@ -20,7 +20,7 @@ test.describe('the front door, cookieless', () => {
   test('the landing page may be indexed and offers both doors', async ({ page }) => {
     const response = await page.goto('/welcome')
     expect(response?.headers()['x-robots-tag']).toBeUndefined()
-    await expect(page).toHaveTitle('Portofoliu — a private ledger')
+    await expect(page).toHaveTitle('Portofoliu — a free, private ledger of what you own and owe')
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0)
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       'href',
@@ -30,9 +30,33 @@ test.describe('the front door, cookieless', () => {
       'content',
       'https://portofoliu.app/og-image.png',
     )
-    await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(2)
-    await expect(page.getByRole('link', { name: 'or sign up' })).toHaveAttribute('href', '/signup')
-    await expect(page.getByText('Nothing here is advice — it is a record.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(3)
+    await expect(page.getByRole('link', { name: 'Sign up free' })).toHaveCount(2)
+    await expect(page.getByRole('link', { name: 'Sign up free' }).first()).toHaveAttribute(
+      'href',
+      '/signup',
+    )
+    await expect(page.getByText('Nothing here is financial advice. It is a record.')).toBeVisible()
+  })
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1280, height: 850 },
+  ]) {
+    test(`both doors open above the fold at ${viewport.width}px`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await page.goto('/welcome')
+      await expect(page.getByRole('link', { name: 'Sign up free' }).first()).toBeInViewport()
+      await expect(page.getByRole('link', { name: 'Sign in' }).nth(1)).toBeInViewport()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
+    })
+  }
+
+  test('the specimen is labelled as invented and cannot be focused', async ({ page }) => {
+    await page.goto('/welcome')
+    const specimen = page.getByRole('figure', { name: /This one is made up/ })
+    await expect(specimen.getByText('Specimen ledger · invented figures')).toBeVisible()
+    await expect(specimen.locator('a, button, [tabindex]:not([tabindex="-1"])')).toHaveCount(0)
   })
 
   test('credits the studio in the page flow', async ({ page }) => {

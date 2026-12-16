@@ -9,8 +9,15 @@ const MANUAL_TITLE = 'Valued by hand, not per unit'
 
 const STALE_TITLE = 'Stale. No refresh has succeeded since'
 
+/** The dashboard lists the largest holdings and sums the rest in one closing row. */
+const LISTED = 10
+
+function ledger(page: Page): Locator {
+  return page.getByRole('table', { name: 'Holdings' })
+}
+
 function ledgerRows(page: Page): Locator {
-  return page.getByRole('region', { name: 'Holdings' }).locator('tbody tr')
+  return ledger(page).locator('tbody tr:not(:has(a[href="/holdings"]))')
 }
 
 test.beforeEach(async ({ page }) => {
@@ -37,11 +44,32 @@ test('the positions count is the sum of the valued and unvalued in its footnote'
   const unvalued = Number(match?.[2] ?? -1)
 
   expect(total).toBe(valued + unvalued)
-  await expect(ledgerRows(page)).toHaveCount(total)
+  await expect(ledgerRows(page)).toHaveCount(Math.min(total, LISTED))
+  const more = ledger(page).getByRole('link', { name: /^\d+ more holdings?$/ })
+  if (total > LISTED) {
+    await expect(more).toHaveText(
+      `${total - LISTED} more holding${total - LISTED === 1 ? '' : 's'}`,
+    )
+  } else {
+    await expect(more).toHaveCount(0)
+  }
+})
+
+test('the listed rows and the closing row add up to net worth', async ({ page }) => {
+  const values = ledger(page).locator('tbody tr td:nth-last-child(2)')
+  const count = await values.count()
+  const amounts = await Promise.all(
+    Array.from({ length: count }, async (_unused, index) => {
+      const text = await values.nth(index).innerText()
+      return text.trim() === 'unvalued' ? 0 : (await readMoney(values.nth(index))).amount
+    }),
+  )
+  const { amount } = await readMoney(netWorthStat(page).value)
+  expect(Math.abs(sum(amounts) - amount)).toBeLessThan(count)
 })
 
 test('the donut legend percentages add up to a whole', async ({ page }) => {
-  const legend = page.locator('svg + div ul li')
+  const legend = page.getByRole('table', { name: 'What you own, by category' }).locator('tbody tr')
   const count = await legend.count()
   expect(count).toBeGreaterThan(0)
 
@@ -67,7 +95,7 @@ test('a hand-valued holding shows a dash for quantity and price but still carrie
     await expect(cells.nth(2)).toHaveText('—')
     await expect(cells.nth(3)).toHaveText('—')
     const value = await readMoney(cells.nth(4))
-    expect(value.amount).toBeGreaterThan(0)
+    expect(value.amount).not.toBe(0)
   }
 })
 
@@ -77,7 +105,15 @@ test('the stale badges match the stale count in the footnote', async ({ page }) 
   expect(staleCount).toBeGreaterThanOrEqual(0)
 
   const badges = ledgerRows(page).locator(`[title^="${STALE_TITLE}"]`)
-  await expect(badges).toHaveCount(staleCount)
+  const listedAll =
+    (await ledger(page)
+      .getByRole('link', { name: /more holdings?$/ })
+      .count()) === 0
+  if (listedAll) {
+    await expect(badges).toHaveCount(staleCount)
+  } else {
+    expect(await badges.count()).toBeLessThanOrEqual(staleCount)
+  }
 
   if (staleCount > 0) {
     await expect(netWorthStat(page).footnote).toContainText('not refreshed since')

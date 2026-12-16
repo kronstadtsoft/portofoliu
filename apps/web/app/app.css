@@ -21,12 +21,15 @@
   --color-down: light-dark(oklch(50% 0.15 27), oklch(70% 0.15 25));
   --color-flag: light-dark(oklch(52% 0.12 70), oklch(76% 0.13 80));
 
-  --color-cat-1: light-dark(oklch(48% 0.07 190), oklch(70% 0.08 190));
-  --color-cat-2: light-dark(oklch(62% 0.1 70), oklch(78% 0.1 78));
-  --color-cat-3: light-dark(oklch(52% 0.06 260), oklch(70% 0.07 260));
-  --color-cat-4: light-dark(oklch(56% 0.08 30), oklch(74% 0.08 40));
-  --color-cat-5: light-dark(oklch(50% 0.05 120), oklch(70% 0.06 120));
-  --color-cat-6: light-dark(oklch(55% 0.02 80), oklch(65% 0.02 80));
+  --color-flag-ink: light-dark(oklch(47% 0.12 70), oklch(80% 0.13 80));
+
+  /* Chosen so every pair stays apart under protan, deutan and tritan vision, in both schemes. */
+  --color-cat-1: light-dark(oklch(64% 0.062 196), oklch(84% 0.085 187));
+  --color-cat-2: light-dark(oklch(65% 0.12 78), oklch(82% 0.11 78));
+  --color-cat-3: light-dark(oklch(37% 0.09 250), oklch(72% 0.09 252));
+  --color-cat-4: light-dark(oklch(37% 0.075 32), oklch(52% 0.11 38));
+  --color-cat-5: light-dark(oklch(55% 0.075 319), oklch(57% 0.065 317));
+  --color-cat-6: light-dark(oklch(46% 0.015 84), oklch(69% 0.024 86));
 
   --tracking-tightest: -0.045em;
 
@@ -74,4 +77,52 @@ body {
 .tnum {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+}
+
+/* Unlayered, so it outranks every utility. A printed page is a net-worth statement: the figures, not the controls around them. */
+@media print {
+  html,
+  body {
+    color-scheme: light;
+    background: none;
+    font-size: 11pt;
+  }
+
+  aside,
+  nav,
+  form,
+  [data-print="hide"] {
+    display: none;
+  }
+
+  [data-print="only"] {
+    display: block;
+  }
+
+  main {
+    max-width: none;
+    padding: 0;
+  }
+
+  .bg-surface,
+  .bg-paper {
+    background: none;
+  }
+
+  .overflow-x-auto {
+    overflow: visible;
+  }
+
+  thead {
+    display: table-header-group;
+    position: static;
+  }
+
+  tr {
+    break-inside: avoid;
+  }
+
+  a {
+    text-decoration: none;
+  }
 }
