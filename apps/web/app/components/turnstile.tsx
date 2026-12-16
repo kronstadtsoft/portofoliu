@@ -9,11 +9,14 @@ const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render
 interface RenderOptions {
   readonly sitekey: string
   readonly action: string
+  readonly appearance: 'always' | 'execute' | 'interaction-only'
   readonly size: string
   readonly 'response-field': boolean
   readonly callback: (token: string) => void
   readonly 'expired-callback': () => void
   readonly 'error-callback': () => void
+  readonly 'before-interactive-callback': () => void
+  readonly 'after-interactive-callback': () => void
 }
 
 interface TurnstileApi {
@@ -47,8 +50,6 @@ interface CheckProgress {
   state: CheckState
 }
 
-// The form stays sendable while the check runs: a press that comes too early is held, the
-// button says so through `onWaiting`, and the form sends itself once the token arrives.
 /** The submit label of a form with a human check: waiting on the check, sending, or idle. */
 export function checkedLabel(
   state: { waiting: boolean; busy: boolean },
@@ -61,6 +62,8 @@ export function checkedLabel(
   return state.busy ? sending : idle
 }
 
+// The form stays sendable while the check runs: a press that comes too early is held, the
+// button says so through `onWaiting`, and the form sends itself once the token arrives.
 export function TurnstileField({
   siteKey,
   action,
@@ -74,6 +77,7 @@ export function TurnstileField({
   const widget = useRef<string | undefined>(undefined)
   const [token, setToken] = useState('')
   const [state, setState] = useState<CheckState>('running')
+  const [interactive, setInteractive] = useState(false)
   const latest = useRef<CheckProgress>({ token: '', state: 'running' })
   // The form of a press made before the token arrived, waiting to be sent again.
   const held = useRef<HTMLFormElement | undefined>(undefined)
@@ -108,6 +112,7 @@ export function TurnstileField({
       widget.current = api.render(holder.current, {
         sitekey: siteKey,
         action,
+        appearance: 'interaction-only',
         size: 'flexible',
         'response-field': false,
         callback: (value) => {
@@ -126,6 +131,8 @@ export function TurnstileField({
           settle('', 'failed')
           hold(false)
         },
+        'before-interactive-callback': () => setInteractive(true),
+        'after-interactive-callback': () => setInteractive(false),
       })
     }
 
@@ -166,6 +173,7 @@ export function TurnstileField({
     latest.current = { token: '', state: 'running' }
     setToken('')
     setState('running')
+    setInteractive(false)
   }, [submitting])
 
   const retry = () => {
@@ -186,9 +194,12 @@ export function TurnstileField({
   }
 
   return (
-    <div className="block">
-      <span className={`mb-1.5 block ${KICKER}`}>Human check</span>
-      <div ref={holder} className="min-h-[65px] overflow-hidden rounded-md" />
+    <div>
+      {interactive ? <span className={`mb-1.5 block ${KICKER}`}>Human check</span> : null}
+      <div
+        ref={holder}
+        className={interactive ? 'min-h-[65px] overflow-hidden rounded-md' : 'overflow-hidden'}
+      />
       <input type="hidden" name={TURNSTILE_FIELD} value={token} readOnly={true} />
       <noscript>
         <Notice tone="alert">

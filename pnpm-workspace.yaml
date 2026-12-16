@@ -63,6 +63,7 @@ overrides:
   'qs@>=6.7.0 <6.16.1': '^6.16.1'
   'semver@>=6.0.0 <6.3.2': '^6.3.2'
   'terser@>=5.0.0 <5.51.3': '^5.51.3'
+  'vite@>=8.2.0 <8.2.5': '^8.2.5'
 
 allowBuilds:
   '@tailwindcss/oxide': true
@@ -92,5 +93,3 @@ minimumReleaseAgeExclude:
   - zod@4.6.6
   # Renovate security update: react-router@8.5.1
   - react-router@8.5.1
-  # Renovate security update: vite@8.2.4
-  - vite@8.2.4
