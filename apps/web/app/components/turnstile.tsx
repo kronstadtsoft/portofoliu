@@ -8,11 +8,14 @@ const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render
 interface RenderOptions {
   readonly sitekey: string
   readonly action: string
+  readonly appearance: 'always' | 'execute' | 'interaction-only'
   readonly size: string
   readonly 'response-field': boolean
   readonly callback: (token: string) => void
   readonly 'expired-callback': () => void
   readonly 'error-callback': () => void
+  readonly 'before-interactive-callback': () => void
+  readonly 'after-interactive-callback': () => void
 }
 
 interface TurnstileApi {
@@ -49,6 +52,7 @@ export function TurnstileField({
   const holder = useRef<HTMLDivElement>(null)
   const widget = useRef<string | undefined>(undefined)
   const [token, setToken] = useState('')
+  const [interactive, setInteractive] = useState(false)
   const submitting = useNavigation().state === 'submitting'
   const spent = useRef(submitting)
 
@@ -66,11 +70,14 @@ export function TurnstileField({
       widget.current = api.render(holder.current, {
         sitekey: siteKey,
         action,
+        appearance: 'interaction-only',
         size: 'flexible',
         'response-field': false,
         callback: setToken,
         'expired-callback': () => setToken(''),
         'error-callback': () => setToken(''),
+        'before-interactive-callback': () => setInteractive(true),
+        'after-interactive-callback': () => setInteractive(false),
       })
     }
 
@@ -97,6 +104,7 @@ export function TurnstileField({
     }
     globalThis.turnstile?.reset(widget.current)
     setToken('')
+    setInteractive(false)
   }, [submitting])
 
   if (siteKey === null) {
@@ -109,9 +117,12 @@ export function TurnstileField({
   }
 
   return (
-    <div className="block">
-      <span className={`mb-1.5 block ${KICKER}`}>Human check</span>
-      <div ref={holder} className="min-h-[65px] overflow-hidden rounded-md" />
+    <div className={interactive ? 'block' : 'mb-0'}>
+      {interactive ? <span className={`mb-1.5 block ${KICKER}`}>Human check</span> : null}
+      <div
+        ref={holder}
+        className={interactive ? 'min-h-[65px] overflow-hidden rounded-md' : 'overflow-hidden'}
+      />
       <input type="hidden" name={TURNSTILE_FIELD} value={token} readOnly={true} />
     </div>
   )
