@@ -2,15 +2,26 @@ import type { PayloadRequest } from 'payload'
 import { mcpGrantErasure } from '../env'
 import { revokeGrantsOf } from '../hooks/cascade'
 
-// The member's API keys, and the assistant connections that ride on them. Pinned to the owner
-// whose password is being replaced, like the erasure's deletes.
+// What a reset, and a change that ends every connection, writes onto the user row: Payload's own
+// `users API-Key` stops working with the password it outlived.
+const NO_PAYLOAD_API_KEY = { apiKey: null, apiKeyIndex: null, enableAPIKey: false } as const
+
+// The member's API keys, the Payload API key on the user row, and the assistant connections that
+// ride on them. Pinned to the owner whose password is being replaced, like the erasure's deletes.
 const revokeAccess = async (req: PayloadRequest, owner: number): Promise<void> => {
   await req.payload.db.deleteMany({
     collection: 'api-keys',
     req,
     where: { owner: { equals: owner } },
   })
+  await req.payload.db.updateOne({
+    collection: 'users',
+    data: NO_PAYLOAD_API_KEY,
+    id: owner,
+    req,
+    returning: false,
+  })
   await revokeGrantsOf(mcpGrantErasure, owner, req)
 }
 
-export { revokeAccess }
+export { NO_PAYLOAD_API_KEY, revokeAccess }

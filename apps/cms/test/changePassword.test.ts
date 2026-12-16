@@ -23,6 +23,7 @@ const staged = (body: unknown, user: unknown = { ...member, collection: 'users' 
   const updates: Record<string, unknown>[] = []
   const deleted: unknown[] = []
   const mailed: string[] = []
+  const rowWrites: unknown[] = []
   const text = JSON.stringify(body)
   const req = {
     body: text,
@@ -38,6 +39,10 @@ const staged = (body: unknown, user: unknown = { ...member, collection: 'users' 
         findOne: (args: unknown) => {
           lookups.push(args)
           return Promise.resolve({ ...member, ...STORED })
+        },
+        updateOne: ({ collection, data, id }: Record<string, unknown>) => {
+          rowWrites.push({ collection, data, id })
+          return Promise.resolve(null)
         },
       },
       logger: { error: () => undefined },
@@ -58,7 +63,7 @@ const staged = (body: unknown, user: unknown = { ...member, collection: 'users' 
     await new Promise((resolve) => setTimeout(resolve, 0))
     return response
   }
-  return { deleted, lookups, mailed, run, updates }
+  return { deleted, lookups, mailed, rowWrites, run, updates }
 }
 
 describe('checking a password without signing in', () => {
@@ -154,6 +159,19 @@ describe('POST /api/users/change-password', () => {
     expect(mailed).toEqual(['Your Portofoliu password was changed'])
   })
 
+  it('turns off the Payload API key on the row along with the keys and connections', async () => {
+    const { rowWrites, run } = staged({ currentPassword: CURRENT, newPassword: STRONG })
+
+    expect((await run()).status).toBe(200)
+    expect(rowWrites).toEqual([
+      {
+        collection: 'users',
+        data: { apiKey: null, apiKeyIndex: null, enableAPIKey: false },
+        id: member.id,
+      },
+    ])
+  })
+
   it('keeps keys and connections when the member unticks the box', async () => {
     const { deleted, run } = staged({
       currentPassword: CURRENT,
@@ -163,5 +181,16 @@ describe('POST /api/users/change-password', () => {
 
     expect((await run()).status).toBe(200)
     expect(deleted).toEqual([])
+  })
+
+  it('keeps the Payload API key on the row too when the box is unticked', async () => {
+    const { rowWrites, run } = staged({
+      currentPassword: CURRENT,
+      newPassword: STRONG,
+      disconnect: false,
+    })
+
+    expect((await run()).status).toBe(200)
+    expect(rowWrites).toEqual([])
   })
 })

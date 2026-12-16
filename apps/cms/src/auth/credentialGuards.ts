@@ -24,6 +24,9 @@ const PASSWORD_PATCH_MESSAGE =
   'A password is changed through POST /api/users/change-password, which asks for the current ' +
   'one, or reset from the emailed link.'
 
+const OWNER_PASSWORD_PATCH_MESSAGE =
+  'Change your password in Settings in the app, which asks for the current one.'
+
 // Payload's resetPassword signs the holder in when it is done. A signup that never confirmed
 // its address would get in through it, past the confirmation, provisioning, the member cap and
 // the owners' notice, so the reset is refused until the address is confirmed. Payload hands this
@@ -48,14 +51,21 @@ const changesPasswordOutsideItsFlow = (data: Partial<User>, req: PayloadRequest)
 
 // Only the owner edits a login's credentials through the collection. A member's address is what
 // recovery mail goes to, and a password set by a plain PATCH would need no current password,
-// so a stolen session could take the account over for good.
+// so a stolen session could take the account over for good. The owner's own password is held to
+// the same rule: the admin may set anyone's but its own.
 const refuseMemberCredentialWrites: CollectionBeforeChangeHook<User> = ({
   data,
   operation,
   originalDoc,
   req,
 }) => {
-  if (operation !== 'update' || req.user === null || isOwner(req.user)) {
+  if (operation !== 'update' || req.user === null) {
+    return data
+  }
+  if (isOwner(req.user)) {
+    if (originalDoc?.id === req.user.id && changesPasswordOutsideItsFlow(data, req)) {
+      throw new APIError(OWNER_PASSWORD_PATCH_MESSAGE, 403)
+    }
     return data
   }
   if (data.email !== undefined && !sameAddress(data.email, originalDoc?.email)) {
@@ -125,6 +135,7 @@ const refusePublicMemberLogin: CollectionBeforeOperationHook = async (hookArgs) 
 
 export {
   EMAIL_CHANGE_MESSAGE,
+  OWNER_PASSWORD_PATCH_MESSAGE,
   PASSWORD_PATCH_MESSAGE,
   refuseMemberCredentialWrites,
   refusePublicMemberLogin,

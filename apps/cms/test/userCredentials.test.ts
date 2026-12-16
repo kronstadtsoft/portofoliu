@@ -8,6 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   EMAIL_CHANGE_MESSAGE,
+  OWNER_PASSWORD_PATCH_MESSAGE,
   PASSWORD_PATCH_MESSAGE,
   refuseMemberCredentialWrites,
   refusePublicMemberLogin,
@@ -40,12 +41,13 @@ const patch = (
   data: Record<string, unknown>,
   user: unknown = member,
   context: Record<string, unknown> = {},
+  original: Record<string, unknown> = member,
 ) =>
   Promise.resolve().then(() =>
     refuseMemberCredentialWrites({
       data,
       operation: 'update',
-      originalDoc: { ...member },
+      originalDoc: { ...original },
       req: { context, user },
     } as unknown as ChangeArgs),
   )
@@ -83,6 +85,22 @@ describe('what a member may change about their own login', () => {
   it('leaves the owner free to correct an address or set a password', async () => {
     await expect(
       patch({ email: 'new@e2e.invalid', password: STRONG }, ownerUser),
+    ).resolves.toBeDefined()
+  })
+
+  it('sends the owner to Settings for their own password, as a session alone is not enough', async () => {
+    await expect(patch({ password: STRONG }, ownerUser, {}, ownerUser)).rejects.toMatchObject({
+      message: OWNER_PASSWORD_PATCH_MESSAGE,
+      status: 403,
+    })
+    await expect(
+      patch({ name: 'Owner', email: 'owner@e2e.invalid' }, ownerUser, {}, ownerUser),
+    ).resolves.toBeDefined()
+    await expect(
+      patch({ password: STRONG }, ownerUser, { [CHANGING_PASSWORD]: true }, ownerUser),
+    ).resolves.toBeDefined()
+    await expect(
+      patch({ password: STRONG }, ownerUser, { [RESETTING_PASSWORD]: true }, ownerUser),
     ).resolves.toBeDefined()
   })
 
