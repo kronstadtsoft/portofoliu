@@ -1,11 +1,13 @@
-import { MIN_PASSWORD_LENGTH, PASSWORD_RULE, SHORT_PASSWORD_MESSAGE } from '@portfolio/shared'
+import { PASSWORD_MESSAGES, PASSWORD_RULE, passwordProblem } from '@portfolio/shared'
 import { data, Form, redirect, useNavigation } from 'react-router'
 import { AuthErrorBoundary, AuthLayout, AuthOutcome } from '../components/auth-layout'
-import { AccentLink, AddressField, Button, Field, FormAlert } from '../components/ui'
+import { MISMATCH_MESSAGE, PasswordField } from '../components/password-field'
+import { AccentLink, AddressField, Button, FormAlert } from '../components/ui'
 import { SUSPENDED_SAVED_COPY } from '../lib/account-status'
 import {
   linkAddress,
   refusedAsSuspended,
+  refusedPassword,
   resetPassword,
   UNAVAILABLE_MESSAGE,
   UNKNOWN_LINK_OWNER,
@@ -22,8 +24,22 @@ import type { Route } from './+types/reset-password'
 
 const SERVER_ERROR = 500
 
-export function meta() {
-  return [{ title: 'Choose a new password — Portofoliu' }]
+function titleOf(state: { hasToken: boolean; link: string | null; suspended: boolean }): string {
+  if (state.suspended) {
+    return 'Password saved'
+  }
+  if (!state.hasToken) {
+    return 'Open the link from your email'
+  }
+  return state.link === null ? 'Choose a new password' : 'That reset link no longer works'
+}
+
+export function meta({ loaderData }: Route.MetaArgs) {
+  return [
+    {
+      title: `${loaderData === undefined ? 'Choose a new password' : titleOf(loaderData)} — Portofoliu`,
+    },
+  ]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -59,10 +75,11 @@ export async function action({ request, context }: Route.ActionArgs) {
   const confirmation = String(guard.form.get('confirmation') ?? '')
 
   if (password !== confirmation) {
-    return data({ error: 'Those two passwords are not the same.', invalid: true }, { status: 400 })
+    return data({ error: MISMATCH_MESSAGE, invalid: true }, { status: 400 })
   }
-  if (password.length < MIN_PASSWORD_LENGTH) {
-    return data({ error: SHORT_PASSWORD_MESSAGE, invalid: true }, { status: 400 })
+  const problem = passwordProblem(password, { email: String(guard.form.get('username') ?? '') })
+  if (problem !== null) {
+    return data({ error: problem, invalid: true }, { status: 400 })
   }
 
   const result = await resetPassword(env, token, password)
@@ -71,13 +88,18 @@ export async function action({ request, context }: Route.ActionArgs) {
     const headers = new Headers()
     headers.append('Set-Cookie', sessionCookie(result.token, result.exp))
     headers.append('Set-Cookie', clearedResetTokenCookie())
-    throw redirect('/', { headers })
+    throw redirect('/settings?saved=password-disconnected', { headers })
   }
 
   if (refusedAsSuspended(result.error)) {
     throw redirect('/reset-password?saved=suspended', {
       headers: { 'Set-Cookie': clearedResetTokenCookie() },
     })
+  }
+
+  const refused = refusedPassword(result.status, result.error)
+  if (refused !== null) {
+    return data({ error: PASSWORD_MESSAGES[refused], invalid: true }, { status: 400 })
   }
 
   if (result.status >= SERVER_ERROR || !result.error.parsed) {
@@ -106,17 +128,14 @@ export default function ResetPassword({ loaderData, actionData }: Route.Componen
   }
 
   if (!loaderData.hasToken || loaderData.link !== null) {
-    const [title, lede] =
-      loaderData.link === null
-        ? ['That reset link did not carry a token', 'Nothing here can set a password without one.']
-        : [
-            'That reset link no longer works',
-            'It was already used, or it is more than an hour old.',
-          ]
     return (
       <AuthOutcome
-        title={title}
-        lede={lede}
+        title={titleOf(loaderData)}
+        lede={
+          loaderData.link === null
+            ? 'This page sets a new password only when opened from a reset email.'
+            : 'It was already used, or it is more than an hour old.'
+        }
         note="A reset link works once and stops working an hour after it was sent. Open the newest one from your inbox, or ask for another."
         footer={<AccentLink to="/forgot-password">Ask for a new link</AccentLink>}
       />
@@ -135,24 +154,21 @@ export default function ResetPassword({ loaderData, actionData }: Route.Componen
     >
       <Form method="post" className="mt-8 space-y-5">
         <AddressField email={loaderData.email} />
-        <Field
+        <PasswordField
           label="New password"
           name="password"
-          type="password"
           autoComplete="new-password"
-          minLength={MIN_PASSWORD_LENGTH}
           hint={PASSWORD_RULE}
-          invalid={actionData?.invalid === true}
+          rule={{ email: loaderData.email }}
+          error={actionData?.invalid === true ? actionData.error : null}
         />
-        <Field
-          label="Repeat it"
+        <PasswordField
+          label="Repeat the password"
           name="confirmation"
-          type="password"
           autoComplete="new-password"
-          minLength={MIN_PASSWORD_LENGTH}
-          invalid={actionData?.invalid === true}
+          matches="password"
         />
-        {actionData === undefined ? null : (
+        {actionData === undefined || actionData.invalid ? null : (
           <FormAlert key={actionData.error}>{actionData.error}</FormAlert>
         )}
         <Button disabled={busy}>{busy ? 'Saving…' : 'Save the password'}</Button>

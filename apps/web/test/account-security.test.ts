@@ -10,7 +10,7 @@ import { action } from '../app/routes/login'
 const ORIGIN = 'https://portofoliu.app'
 const EMAIL = 'member@example.invalid'
 const CURRENT = ' current password '
-const NEXT = ' new test password '
+const NEXT = ' a quiet ledger by the harbour '
 
 const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 
@@ -61,7 +61,6 @@ describe('signing in', () => {
     expect(response.data).toEqual({
       error: 'Wrong email or password.',
       wrongCredentials: true,
-      unverified: false,
       challenged: false,
     })
   })
@@ -127,7 +126,8 @@ function change(status: number, body: unknown, confirmation = NEXT) {
   form.set('currentPassword', CURRENT)
   form.set('newPassword', NEXT)
   form.set('confirmation', confirmation)
-  return { fetch, result: changePassword(cmsReader(env, request), form) }
+  form.set('disconnect', 'true')
+  return { fetch, result: changePassword(cmsReader(env, request), form, EMAIL) }
 }
 
 describe('changing the password', () => {
@@ -141,7 +141,11 @@ describe('changing the password', () => {
     const headers = new Headers(init?.headers)
     expect(headers.get('Cookie')).toBe('payload-token=session')
     expect(headers.get('Content-Type')).toBe('application/json')
-    expect(JSON.parse(String(init?.body))).toEqual({ currentPassword: CURRENT, newPassword: NEXT })
+    expect(JSON.parse(String(init?.body))).toEqual({
+      currentPassword: CURRENT,
+      newPassword: NEXT,
+      disconnect: true,
+    })
   })
 
   it('maps the CMS code to the current password field', async () => {

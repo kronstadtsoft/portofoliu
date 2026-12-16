@@ -6,7 +6,6 @@ import {
   MAX_ANCHORING_STREAK,
   MAX_API_KEY_LABEL,
   MIN_ANCHORING_STREAK,
-  MIN_PASSWORD_LENGTH,
   PASSWORD_RULE,
 } from '@portfolio/shared'
 import type { ReactNode } from 'react'
@@ -43,6 +42,7 @@ import {
   UPSIDE_BASIS_HINT,
 } from '../lib/settings-fields'
 import { CheckboxField, controlClass, NumberField, SelectField, TextField } from './form'
+import { PasswordField } from './password-field'
 import { Button, CODE_VALUE, HiddenUsername, KICKER, useBusy } from './ui'
 
 const UPSIDE_BASIS_OPTIONS = optionsFrom(LEDGER_UPSIDE_BASES, LEDGER_UPSIDE_BASIS_LABELS)
@@ -240,6 +240,13 @@ export function ApiKeyFields({ errors }: { errors: FieldErrors }) {
         hint="A read-only key is refused every write. Neither scope reaches another member’s ledger."
         error={errors['scope']}
       />
+      <PasswordField
+        label="Current password"
+        name="currentPassword"
+        autoComplete="current-password"
+        hint="A new key can read your ledger, so it takes your password."
+        error={errors['currentPassword']}
+      />
       <div className="border-t border-hairline pt-5">
         <Button disabled={busy}>{busy ? 'Creating…' : 'Create a key'}</Button>
       </div>
@@ -328,6 +335,12 @@ export function DeleteAccountFields({ email, errors }: { email: string; errors: 
         hint={`Type ${email} to confirm.`}
         error={errors['confirmEmail']}
       />
+      <PasswordField
+        label="Current password"
+        name="currentPassword"
+        autoComplete="current-password"
+        error={errors['currentPassword']}
+      />
       <div className="border-t border-hairline pt-5">
         <Button variant="quiet" disabled={busy} className="text-down hover:border-down">
           {busy ? 'Deleting…' : 'Delete this membership'}
@@ -341,31 +354,32 @@ export function PasswordFields({ email, errors }: { email: string; errors: Field
   return (
     <>
       <HiddenUsername value={email} />
-      <TextField
+      <PasswordField
         label="Current password"
         name="currentPassword"
-        type="password"
         autoComplete="current-password"
-        required={true}
         error={errors['currentPassword']}
       />
-      <TextField
+      <PasswordField
         label="New password"
         name="newPassword"
-        type="password"
         autoComplete="new-password"
-        required={true}
-        minLength={MIN_PASSWORD_LENGTH}
         hint={PASSWORD_RULE}
+        rule={{ email }}
         error={errors['newPassword']}
       />
-      <TextField
-        label="Confirm new password"
+      <PasswordField
+        label="Repeat the new password"
         name="confirmation"
-        type="password"
         autoComplete="new-password"
-        required={true}
+        matches="newPassword"
         error={errors['confirmation']}
+      />
+      <CheckboxField
+        label="Also disconnect assistants and API keys"
+        name="disconnect"
+        defaultChecked={true}
+        hint="Recommended if you think someone else knew the old password. Every other device is signed out either way."
       />
     </>
   )

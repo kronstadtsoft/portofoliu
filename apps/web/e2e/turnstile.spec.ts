@@ -119,5 +119,22 @@ test.describe('the human check', () => {
 
       await expect(page).toHaveURL(new RegExp(`${screen.path}\\?${screen.landing}$`))
     })
+
+    test(`${screen.path} holds a press made before the check finished, then sends it`, async ({
+      page,
+    }) => {
+      test.fail(!configured(), 'no TURNSTILE_SITE_KEY in apps/web/.dev.vars')
+
+      await page.goto(screen.path)
+      for (const [label, value] of Object.entries(screen.fields)) {
+        await page.getByLabel(label).fill(value)
+      }
+      await page.locator('form').getByRole('button').first().click()
+
+      await expect(page).toHaveURL(new RegExp(`${screen.path}\\?${screen.landing}$`), {
+        timeout: 20_000,
+      })
+      await expect(page.getByText('The human check did not pass')).toHaveCount(0)
+    })
   }
 })

@@ -6,8 +6,7 @@ import {
   type LedgerUpsideBasis,
   MAX_ANCHORING_STREAK,
   MIN_ANCHORING_STREAK,
-  MIN_PASSWORD_LENGTH,
-  SHORT_PASSWORD_MESSAGE,
+  passwordProblem,
 } from '@portfolio/shared'
 import { asNumber, asRecord, asText } from './cms-json'
 import { currencyOf, type Draft, numberOf, orNull, textOf } from './ledger-fields'
@@ -223,25 +222,34 @@ const DELETION_UNCONFIRMED = 'Type the address you sign in with to confirm.'
 
 const DELETION_MISMATCH = 'That is not the address you sign in with, so nothing was deleted.'
 
+export const CURRENT_PASSWORD_MISSING = 'Type the password you use now.'
+
+export const WRONG_CURRENT_PASSWORD = 'That is not the password you have now.'
+
+export const currentPasswordProblem = (form: FormData): FieldErrors =>
+  rawOf(form, 'currentPassword') === '' ? { currentPassword: CURRENT_PASSWORD_MISSING } : {}
+
 export function deletionProblem(form: FormData, email: string): FieldErrors {
   const typed = rawOf(form, 'confirmEmail').trim()
   if (typed === '') {
-    return { confirmEmail: DELETION_UNCONFIRMED }
+    return { confirmEmail: DELETION_UNCONFIRMED, ...currentPasswordProblem(form) }
   }
   return typed.toLowerCase() === email.trim().toLowerCase()
-    ? {}
-    : { confirmEmail: DELETION_MISMATCH }
+    ? currentPasswordProblem(form)
+    : { confirmEmail: DELETION_MISMATCH, ...currentPasswordProblem(form) }
 }
 
-export function passwordProblem(form: FormData): FieldErrors {
-  const current = rawOf(form, 'currentPassword')
+export function passwordChangeProblem(form: FormData, email: string): FieldErrors {
+  const missing = currentPasswordProblem(form)
+  if (Object.keys(missing).length > 0) {
+    return missing
+  }
   const next = rawOf(form, 'newPassword')
-  const confirmation = rawOf(form, 'confirmation')
-  if (current === '') {
-    return { currentPassword: 'Type the password you use now.' }
+  const problem = passwordProblem(next, { email })
+  if (problem !== null) {
+    return { newPassword: problem }
   }
-  if (next.length < MIN_PASSWORD_LENGTH) {
-    return { newPassword: SHORT_PASSWORD_MESSAGE }
-  }
-  return next === confirmation ? {} : { confirmation: 'Those two passwords are not the same.' }
+  return next === rawOf(form, 'confirmation')
+    ? {}
+    : { confirmation: 'Those two passwords are not the same.' }
 }

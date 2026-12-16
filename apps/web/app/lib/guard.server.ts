@@ -1,8 +1,9 @@
 import { sha256Hex, withinRateLimit } from '@portfolio/shared'
 import { log } from './log.server'
-import type { TurnstileAction } from './turnstile'
+import { TURNSTILE_FIELD, type TurnstileAction } from './turnstile'
 import {
   TURNSTILE_FAILED_MESSAGE,
+  TURNSTILE_PENDING_MESSAGE,
   TURNSTILE_UNCONFIGURED_MESSAGE,
   verifyTurnstile,
 } from './turnstile.server'
@@ -124,6 +125,21 @@ export async function guardPublicForm(
   request: Request,
   guard: PublicFormGuard,
 ): Promise<PublicFormResult> {
+  const form = await request.formData()
+  // A form sent before its human check finished asks nothing of the CMS, so it is answered
+  // before the rate limit and does not use up one of the person's few attempts.
+  if (guard.challenge === true && String(form.get(TURNSTILE_FIELD) ?? '') === '') {
+    const refused = await challengeRefusal(
+      env,
+      request,
+      form,
+      guard.action,
+      TURNSTILE_PENDING_MESSAGE,
+    )
+    if (refused !== null) {
+      return refused
+    }
+  }
   const allowed = await withinRateLimit({
     binding: guard.binding,
     key: rateLimitKey(request, guard.action),
@@ -133,7 +149,6 @@ export async function guardPublicForm(
   if (!allowed) {
     return refusal(RATE_LIMITED_MESSAGE, RATE_LIMITED)
   }
-  const form = await request.formData()
   if (guard.challenge === false) {
     return { ok: true, form, challenged: false }
   }

@@ -1,11 +1,13 @@
 import type { APIRequestContext, APIResponse, Page } from '@playwright/test'
 import { API_KEY_BODY_LENGTH, API_KEY_MARKER, apiKeyPrefixOf } from '@portfolio/shared'
+import { ownerPassword } from './support/dev-vars'
 import { cmsRequest, expect, type Playwright, test } from './support/fixtures'
 import {
   createDoc,
   createTenant,
   destroyTenant,
   ownerContext,
+  TENANT_PASSWORD,
   type Tenant,
   tenantPage,
 } from './support/tenants'
@@ -66,14 +68,24 @@ const meterHeader = (response: APIResponse, name: string): number => {
   return Number(raw)
 }
 
-async function mintKey(api: APIRequestContext, label: string, scope: string): Promise<Minted> {
-  const response = await api.post('/api/api-keys/mint', { data: { label, scope } })
+async function mintKey(
+  api: APIRequestContext,
+  label: string,
+  scope: string,
+  currentPassword = TENANT_PASSWORD,
+): Promise<Minted> {
+  const response = await api.post('/api/api-keys/mint', {
+    data: { label, scope, currentPassword },
+  })
   expect(response.ok(), `minting ${label} answered ${response.status()}`).toBe(true)
   const body = (await response.json()) as { doc?: { id?: number }; key?: string }
   expect(looksMinted(body.key ?? ''), `minting ${label} returned no pat_ token`).toBe(true)
   expect(typeof body.doc?.id, `minting ${label} returned no id to revoke it by`).toBe('number')
   return { id: body.doc?.id ?? 0, key: body.key ?? '' }
 }
+
+const keyForm = (page: Page) =>
+  page.locator('form').filter({ has: page.locator('input[name=intent][value=api-key-create]') })
 
 function keyContext(playwright: Playwright, key: string): Promise<APIRequestContext> {
   return cmsRequest(playwright, { Authorization: `Bearer ${key}` })
@@ -148,6 +160,7 @@ test.describe('personal API keys', () => {
     const { alice, page, playwright } = world()
     await page.getByLabel('What this key is for').fill('Laptop scripts')
     await page.getByLabel('What it may do').selectOption('read-write')
+    await keyForm(page).getByLabel('Current password').fill(TENANT_PASSWORD)
     await page.getByRole('button', { name: 'Create a key' }).click()
 
     await expect(page.getByText('This is the only time the key is shown.')).toBeVisible()
@@ -219,7 +232,7 @@ test.describe('personal API keys', () => {
   test('gives an owner-minted key no more reach than a member-minted one', async () => {
     const { alice, bob, owner, ownerId, playwright } = world()
     const before = await ownKeyCount(owner, ownerId)
-    const minted = await mintKey(owner, 'Owner, read only', 'read')
+    const minted = await mintKey(owner, 'Owner, read only', 'read', ownerPassword())
     ownerKeyId = minted.id
     const key = await keyContext(playwright, minted.key)
     try {
@@ -249,6 +262,15 @@ test.describe('personal API keys', () => {
       await ownKeyCount(owner, ownerId),
       "the owner's key list did not return to its prior count",
     ).toBe(before)
+  })
+
+  test('creates no key for a session that does not know the password', async () => {
+    const { alice } = world()
+    const response = await alice.api.post('/api/api-keys/mint', {
+      data: { label: 'Borrowed browser', scope: 'read', currentPassword: 'not the password' },
+    })
+    expect(response.status(), 'a key was minted without the password').toBe(400)
+    expect(((await response.json()) as { code?: string }).code).toBe('INVALID_CURRENT_PASSWORD')
   })
 
   test('refuses a key the endpoints the front door guards', async () => {

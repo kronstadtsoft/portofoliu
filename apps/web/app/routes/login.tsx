@@ -1,6 +1,9 @@
+import { connectNext } from '@portfolio/shared'
+import { useState } from 'react'
 import { data, Form, redirect, useNavigation } from 'react-router'
 import { AuthErrorBoundary, AuthLayout } from '../components/auth-layout'
-import { TurnstileField } from '../components/turnstile'
+import { PasswordField } from '../components/password-field'
+import { checkedLabel, TurnstileField } from '../components/turnstile'
 import { AccentLink, Button, Field, FormAlert, Notice } from '../components/ui'
 import { currentUser, safeNext } from '../lib/cms.server'
 import { login } from '../lib/cms-auth.server'
@@ -12,7 +15,7 @@ import type { Route } from './+types/login'
 
 const ENDED_NOTES = {
   expired:
-    'You were signed out and the old cookie has been cleared. A session ends when it runs out, when the password changes, and when the membership is suspended. Signing in again will say which of those it was.',
+    'Your session ended, and its cookie has been cleared. A session ends when it runs out, when the password changes, or when the membership is suspended. Sign in again to continue.',
   reset: 'Password changed. Sign in again.',
 } as const
 
@@ -39,7 +42,11 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     }
     throw redirect(safeNext(url.searchParams.get('next')))
   }
-  return { ended: endedReason(url.searchParams), siteKey: turnstileSiteKey(env) }
+  return {
+    ended: endedReason(url.searchParams),
+    next: connectNext(url.searchParams.get('next')),
+    siteKey: turnstileSiteKey(env),
+  }
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -55,7 +62,6 @@ export async function action({ request, context }: Route.ActionArgs) {
       {
         error: guard.error,
         wrongCredentials: false,
-        unverified: false,
         challenged: guard.challenged,
       },
       { status: guard.status },
@@ -72,7 +78,6 @@ export async function action({ request, context }: Route.ActionArgs) {
       {
         error: result.message,
         wrongCredentials: result.kind === 'credentials',
-        unverified: result.kind === 'unverified',
         challenged: guard.challenged,
       },
       { status: result.kind === 'unavailable' ? 502 : 401 },
@@ -87,15 +92,18 @@ export async function action({ request, context }: Route.ActionArgs) {
 export default function Login({ loaderData, actionData }: Route.ComponentProps) {
   const navigation = useNavigation()
   const busy = navigation.state !== 'idle'
+  const [waiting, setWaiting] = useState(false)
   const invalid = actionData?.wrongCredentials === true
+  const { next } = loaderData
+  const signupTo = next === null ? '/signup' : `/signup?next=${encodeURIComponent(next)}`
   return (
     <AuthLayout
       title="Sign in"
-      lede="With the email and password you set here."
+      lede="Use the email address and password you chose for Portofoliu."
       footer={
         <div className="space-y-1.5">
           <p>
-            Not a member yet? <AccentLink to="/signup">Sign up</AccentLink>
+            Not a member yet? <AccentLink to={signupTo}>Sign up</AccentLink>
           </p>
           <p>
             <AccentLink to="/privacy">Privacy</AccentLink> ·{' '}
@@ -104,6 +112,14 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
         </div>
       }
     >
+      {next === null ? null : (
+        <div className="mt-8">
+          <Notice title="An assistant is waiting to connect">
+            Sign in, or sign up, to continue. Nothing is connected until you approve it on the next
+            page.
+          </Notice>
+        </div>
+      )}
       {loaderData.ended === null ? null : (
         <div className="mt-8">
           <Notice title="Signed out">{ENDED_NOTES[loaderData.ended]}</Notice>
@@ -114,32 +130,23 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
           label="Email"
           name="email"
           type="email"
-          autoComplete="email"
+          autoComplete="username"
           placeholder="you@example.com"
           invalid={invalid}
         />
-        <Field
+        <PasswordField
           label="Password"
           name="password"
-          type="password"
           autoComplete="current-password"
           invalid={invalid}
         />
         {actionData?.challenged === true ? (
-          <TurnstileField siteKey={loaderData.siteKey} action="login" />
+          <TurnstileField siteKey={loaderData.siteKey} action="login" onWaiting={setWaiting} />
         ) : null}
         {actionData === undefined ? null : (
-          <FormAlert key={actionData.error}>
-            {actionData.error}
-            {actionData.unverified ? (
-              <>
-                {' '}
-                <AccentLink to="/verify">Send me a new link</AccentLink>
-              </>
-            ) : null}
-          </FormAlert>
+          <FormAlert key={actionData.error}>{actionData.error}</FormAlert>
         )}
-        <Button disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+        <Button disabled={busy}>{checkedLabel({ waiting, busy }, 'Sign in', 'Signing in…')}</Button>
         <p className="text-sm text-ink-soft">
           <AccentLink to="/forgot-password">Forgotten your password?</AccentLink>
         </p>

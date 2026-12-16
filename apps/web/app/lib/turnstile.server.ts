@@ -12,6 +12,9 @@ export type TurnstileOutcome = 'ok' | 'failed' | 'missing' | 'unconfigured'
 export const TURNSTILE_FAILED_MESSAGE =
   'The human check did not pass. Reload the page and try once more.'
 
+export const TURNSTILE_PENDING_MESSAGE =
+  'The human check has not finished yet. Wait a second and press again.'
+
 export const TURNSTILE_UNCONFIGURED_MESSAGE =
   'This form is closed because its bot protection is not configured on this deployment. ' +
   'Nothing was sent.'

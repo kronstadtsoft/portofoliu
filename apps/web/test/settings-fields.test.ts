@@ -1,13 +1,15 @@
-import { DEFAULT_USER_SETTINGS, SHORT_PASSWORD_MESSAGE } from '@portfolio/shared'
+import { DEFAULT_USER_SETTINGS, PASSWORD_MESSAGES, SHORT_PASSWORD_MESSAGE } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import {
   deletionProblem,
-  passwordProblem,
+  passwordChangeProblem,
   readSettings,
   readSettingsTags,
   settingsDraft,
   settingsInput,
 } from '../app/lib/settings-fields'
+
+const MEMBER = 'reader@example.test'
 
 const formOf = (values: Record<string, string>): FormData => {
   const form = new FormData()
@@ -181,50 +183,67 @@ describe('readSettingsTags', () => {
   })
 })
 
-describe('passwordProblem', () => {
+describe('passwordChangeProblem', () => {
   it('passes a well-formed change', () => {
     expect(
-      passwordProblem(
+      passwordChangeProblem(
         formOf({
           currentPassword: 'the-old-one-1',
-          newPassword: 'a-long-enough-one',
-          confirmation: 'a-long-enough-one',
+          newPassword: 'a quiet ledger by the harbour',
+          confirmation: 'a quiet ledger by the harbour',
         }),
+        MEMBER,
       ),
     ).toEqual({})
   })
 
   it('asks for the current password first', () => {
-    expect(passwordProblem(formOf({ currentPassword: '' }))['currentPassword']).toBe(
+    expect(passwordChangeProblem(formOf({ currentPassword: '' }), MEMBER)['currentPassword']).toBe(
       'Type the password you use now.',
     )
   })
 
   it('names a short password and a mismatched confirmation', () => {
     expect(
-      passwordProblem(
+      passwordChangeProblem(
         formOf({ currentPassword: 'x', newPassword: 'short', confirmation: 'short' }),
+        MEMBER,
       )['newPassword'],
     ).toBe(SHORT_PASSWORD_MESSAGE)
     expect(
-      passwordProblem(
+      passwordChangeProblem(
         formOf({
           currentPassword: 'x',
-          newPassword: 'a-long-enough-one',
-          confirmation: 'a-long-enough-two',
+          newPassword: 'a quiet ledger by the harbour',
+          confirmation: 'a quiet ledger by the sea',
         }),
+        MEMBER,
       )['confirmation'],
     ).toBe('Those two passwords are not the same.')
   })
 
+  it('applies the shared rule, the address included', () => {
+    expect(
+      passwordChangeProblem(
+        formOf({
+          currentPassword: 'x',
+          newPassword: 'reader@example.test1',
+          confirmation: 'reader@example.test1',
+        }),
+        MEMBER,
+      )['newPassword'],
+    ).toBe(PASSWORD_MESSAGES.address)
+  })
+
   it('leaves a password with edge whitespace exactly as typed', () => {
     expect(
-      passwordProblem(
+      passwordChangeProblem(
         formOf({
           currentPassword: ' spaced ',
-          newPassword: ' padded password ',
-          confirmation: ' padded password ',
+          newPassword: ' a quiet ledger by the harbour ',
+          confirmation: ' a quiet ledger by the harbour ',
         }),
+        MEMBER,
       ),
     ).toEqual({})
   })
@@ -233,26 +252,38 @@ describe('passwordProblem', () => {
 describe('deletionProblem', () => {
   const EMAIL = 'reader@example.test'
 
-  it('accepts the address the account uses', () => {
-    expect(deletionProblem(formOf({ confirmEmail: EMAIL }), EMAIL)).toEqual({})
+  const SIGNED = { currentPassword: 'the one in use' }
+
+  it('accepts the address the account uses, with the password', () => {
+    expect(deletionProblem(formOf({ confirmEmail: EMAIL, ...SIGNED }), EMAIL)).toEqual({})
   })
 
   it('ignores the case and the whitespace of what was typed', () => {
-    expect(deletionProblem(formOf({ confirmEmail: '  Reader@Example.TEST ' }), EMAIL)).toEqual({})
+    expect(
+      deletionProblem(formOf({ confirmEmail: '  Reader@Example.TEST ', ...SIGNED }), EMAIL),
+    ).toEqual({})
   })
 
   it('refuses another address, so a mistyped confirmation deletes nothing', () => {
-    expect(deletionProblem(formOf({ confirmEmail: 'someone@example.test' }), EMAIL)).toEqual({
+    expect(
+      deletionProblem(formOf({ confirmEmail: 'someone@example.test', ...SIGNED }), EMAIL),
+    ).toEqual({
       confirmEmail: 'That is not the address you sign in with, so nothing was deleted.',
     })
   })
 
   it('asks for the address rather than treating an empty box as consent', () => {
-    expect(deletionProblem(formOf({ confirmEmail: '   ' }), EMAIL)).toEqual({
+    expect(deletionProblem(formOf({ confirmEmail: '   ', ...SIGNED }), EMAIL)).toEqual({
       confirmEmail: 'Type the address you sign in with to confirm.',
     })
-    expect(deletionProblem(formOf({}), EMAIL)).toEqual({
+    expect(deletionProblem(formOf(SIGNED), EMAIL)).toEqual({
       confirmEmail: 'Type the address you sign in with to confirm.',
+    })
+  })
+
+  it('asks for the current password, which a borrowed browser does not have', () => {
+    expect(deletionProblem(formOf({ confirmEmail: EMAIL }), EMAIL)).toEqual({
+      currentPassword: 'Type the password you use now.',
     })
   })
 })

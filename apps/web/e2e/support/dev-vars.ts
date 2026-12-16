@@ -50,6 +50,10 @@ export function frontDoorSecret(): string {
   return devVar('SIGNUP_SECRET')
 }
 
+export function ownerPassword(): string {
+  return devVar('DEV_LOGIN_PASSWORD')
+}
+
 export function turnstileSiteKey(): string {
   return optionalDevVar('TURNSTILE_SITE_KEY')
 }

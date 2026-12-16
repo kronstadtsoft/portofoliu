@@ -26,7 +26,7 @@ export function AuthLayout({
           </p>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-ink-soft">
             Net worth across brokers, currencies and continents. Research with a margin of safety.
-            Nothing here is advice — it is a record.
+            Nothing here is financial advice. It is a record.
           </p>
         </div>
         <Colophon />
