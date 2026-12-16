@@ -1,7 +1,11 @@
-import type { CollectionBeforeChangeHook, CollectionBeforeValidateHook } from 'payload'
+import type {
+  CollectionBeforeChangeHook,
+  CollectionBeforeOperationHook,
+  CollectionBeforeValidateHook,
+} from 'payload'
 import { describe, expect, it } from 'vitest'
 import { RESETTING_PASSWORD } from '../src/auth/passwordContext'
-import { endAccessOnReset, endResetLink } from '../src/auth/passwordRules'
+import { endAccessOnReset, endResetLink, guardResetPassword } from '../src/auth/passwordRules'
 import { Users } from '../src/collections/Users'
 
 type ValidateArgs = Parameters<CollectionBeforeValidateHook>[0]
@@ -113,5 +117,33 @@ describe('a reset link and the credentials it was sent under', () => {
 
   it('runs on every write to a member', () => {
     expect(Users.hooks?.beforeChange).toContain(endResetLink)
+  })
+})
+
+describe('a reset link used by a suspended member', () => {
+  it('is refused with the suspended answer before anything is looked at or written', async () => {
+    const written: string[] = []
+    const req = {
+      context: {},
+      payload: {
+        db: {
+          findOne: () => Promise.resolve({ ...linkHolder, status: 'suspended' }),
+          updateOne: () => {
+            written.push('updateOne')
+            return Promise.resolve(null)
+          },
+        },
+      },
+    }
+
+    await expect(
+      guardResetPassword({
+        args: { data: { password: 'a quiet ledger by the harbour', token: 'a-link-seen-once' } },
+        operation: 'resetPassword',
+        req,
+      } as unknown as Parameters<CollectionBeforeOperationHook>[0]),
+    ).rejects.toMatchObject({ status: 403, data: { code: 'account-suspended' } })
+    expect(req.context).toEqual({})
+    expect(written).toEqual([])
   })
 })

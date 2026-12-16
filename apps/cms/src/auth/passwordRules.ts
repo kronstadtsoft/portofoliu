@@ -12,6 +12,7 @@ import { passwordChangedEmail } from '../email/templates'
 import type { User } from '../payload-types'
 import { ACCESS_AFTER_RESET, RESETTING_PASSWORD } from './passwordContext'
 import { NO_PAYLOAD_API_KEY, revokeAccess } from './revokeAccess'
+import { accountSuspended } from './suspended'
 
 const BAD_REQUEST = 400
 
@@ -65,6 +66,11 @@ const guardResetPassword: CollectionBeforeOperationHook = async (hookArgs) => {
   const data = hookArgs.args.data as { password?: unknown; token?: unknown } | undefined
   const password = typeof data?.password === 'string' ? data.password : ''
   const holder = await resetHolder(hookArgs.req, data?.token)
+  // Refused before anything is written: a reset would otherwise end the suspended member's keys
+  // and set a password, and only the sign-in at its end would be refused.
+  if (holder?.status === 'suspended') {
+    throw accountSuspended()
+  }
   const problem = passwordProblem(password, { email: holder?.email, name: holder?.name })
   if (problem !== null) {
     throw new APIError(problem, BAD_REQUEST)

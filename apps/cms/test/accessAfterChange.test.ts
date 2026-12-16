@@ -23,7 +23,9 @@ const env = {
 
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: () => ({ env }) }))
 
-const { changePassword } = await import('../src/auth/changePassword')
+const { changePassword, DISCONNECTED_UNCHANGED_MESSAGE } = await import(
+  '../src/auth/changePassword'
+)
 const { RESETTING_PASSWORD } = await import('../src/auth/passwordContext')
 const { endAccessOnReset, noticeOfReset } = await import('../src/auth/passwordRules')
 const { HELD_PASSWORD, STORED_PASSWORD } = await import('./fakes/password')
@@ -35,6 +37,8 @@ const member = { id: BOB, email: 'bob@qa.portofoliu.app', role: 'member', status
 const STRONG = 'a quiet ledger by the harbour'
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+const writes = { fail: false }
 
 const fakePayload = (journal: string[], texts: string[]) => ({
   db: {
@@ -55,7 +59,7 @@ const fakePayload = (journal: string[], texts: string[]) => ({
   },
   update: ({ data }: { data: Record<string, unknown> }) => {
     journal.push(`update:password=${String('password' in data)}`)
-    return Promise.resolve(data)
+    return writes.fail ? Promise.reject(new Error('D1 is unavailable')) : Promise.resolve(data)
   },
 })
 
@@ -79,7 +83,12 @@ const change = async (body: Record<string, unknown>) => {
   } as unknown as PayloadRequest
   const response = (await changePassword.handler(req)) as Response
   await settled()
-  return { body: (await response.json()) as Record<string, unknown>, journal, texts }
+  return {
+    body: (await response.json()) as Record<string, unknown>,
+    journal,
+    status: response.status,
+    texts,
+  }
 }
 
 const reset = async () => {
@@ -103,6 +112,7 @@ const reset = async () => {
 beforeEach(() => {
   revoked.length = 0
   mcp.reachable = true
+  writes.fail = false
 })
 
 describe('changing the password with every connection ended', () => {
@@ -130,6 +140,25 @@ describe('changing the password with every connection ended', () => {
     expect(body).toEqual({ ok: true, access: 'kept' })
     expect(journal).toEqual(['update:password=true'])
     expect(texts[0]).toContain('Assistant connections and API keys were kept.')
+  })
+})
+
+describe('a password write that fails after access ended', () => {
+  it('says the keys and connections are gone but the password did not change', async () => {
+    writes.fail = true
+
+    const { body, journal, status, texts } = await change({})
+
+    expect(status).toBe(500)
+    expect(body).toEqual({ errors: [{ message: DISCONNECTED_UNCHANGED_MESSAGE }] })
+    expect(journal).toEqual(['deleteMany:api-keys', 'updateOne:users', 'update:password=true'])
+    expect(texts).toEqual([])
+  })
+
+  it('lets the failure through as it is when nothing was ended first', async () => {
+    writes.fail = true
+
+    await expect(change({ disconnect: false })).rejects.toThrow('D1 is unavailable')
   })
 })
 

@@ -35,6 +35,11 @@ interface PasswordChange {
   readonly disconnect: boolean
 }
 
+const DISCONNECTED_UNCHANGED_MESSAGE =
+  'Your assistants and API keys were disconnected, but the password did not change. Try again.'
+
+const SERVER_ERROR = 500
+
 const DISCONNECT_MISSING_MESSAGE =
   'Say whether to also disconnect assistants and API keys: send disconnect as true or false.'
 
@@ -81,17 +86,32 @@ const changePassword: Endpoint = {
     // Access ends before the password changes, as in a reset: a failure in between leaves the
     // old password standing with fewer ways in, never a new password with the old keys.
     const access: AccessAfterChange = asked.disconnect ? await revokeAccess(req, holder.id) : 'kept'
-    await req.payload.update({
-      collection: 'users',
-      context: { [CHANGING_PASSWORD]: true },
-      data: { password: asked.newPassword },
-      id: holder.id,
-      overrideAccess: true,
-      req,
-    })
+    try {
+      await req.payload.update({
+        collection: 'users',
+        context: { [CHANGING_PASSWORD]: true },
+        data: { password: asked.newPassword },
+        id: holder.id,
+        overrideAccess: true,
+        req,
+      })
+    } catch (error) {
+      if (access === 'kept') {
+        throw error
+      }
+      req.payload.logger.error({ msg: 'password write failed after access ended', err: error })
+      return refusal(DISCONNECTED_UNCHANGED_MESSAGE, SERVER_ERROR)
+    }
     sendNotice(req, holder.email, passwordChangedEmail({ user: holder, how: 'changed', access }))
     return answer({ ok: true, access }, 200)
   },
 }
 
-export { answer, changePassword, DISCONNECT_MISSING_MESSAGE, refusal, signedInRefusal }
+export {
+  answer,
+  changePassword,
+  DISCONNECT_MISSING_MESSAGE,
+  DISCONNECTED_UNCHANGED_MESSAGE,
+  refusal,
+  signedInRefusal,
+}

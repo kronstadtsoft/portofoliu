@@ -1,6 +1,4 @@
 import {
-  ACCOUNT_SUSPENDED_CODE,
-  type AccountSuspendedData,
   API_PLAN_LABELS,
   API_PLAN_LIMITS,
   API_PLANS,
@@ -14,7 +12,6 @@ import {
   USER_STATUSES,
 } from '@portfolio/shared'
 import {
-  APIError,
   type CollectionAfterChangeHook,
   type CollectionBeforeChangeHook,
   type CollectionBeforeLoginHook,
@@ -50,6 +47,7 @@ import {
   requestReset,
   resendVerification,
 } from '../auth/signup'
+import { accountSuspended } from '../auth/suspended'
 import { refuseUndeliverableAddress } from '../email/deliverable'
 import { artifactBucket, database, erasureLedger, mcpGrantErasure } from '../env'
 import { toOptions } from '../fields/options'
@@ -122,7 +120,6 @@ const stampSuspension: CollectionBeforeChangeHook<User> = ({ data, originalDoc }
 // from the signup link, or when an owner creates one already confirmed. A failure is logged
 // with the account id and never undoes the save; the member then sees MISSING_SETTINGS.
 
-const SUSPENDED_LOGIN_MESSAGE = 'This account is suspended.'
 const provisionWhenUsable: CollectionAfterChangeHook<User> = async ({ doc, previousDoc, req }) => {
   if (!becameUsable(doc, previousDoc)) {
     return doc
@@ -142,8 +139,7 @@ const refuseSuspendedLogin: CollectionBeforeLoginHook<User> = ({ user }) => {
   if (user.status !== 'suspended') {
     return user
   }
-  const details: AccountSuspendedData = { code: ACCOUNT_SUSPENDED_CODE }
-  throw new APIError(SUSPENDED_LOGIN_MESSAGE, 403, details, true)
+  throw accountSuspended()
 }
 
 export const Users: CollectionConfig = {
