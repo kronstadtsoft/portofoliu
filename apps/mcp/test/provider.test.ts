@@ -387,4 +387,27 @@ describe('dynamic client registration hardening', () => {
     expect(streamed.status).toBe(413)
     expect(kv.puts).toEqual([])
   })
+
+  it('serves /.well-known/openai-apps-challenge when OPENAI_APPS_CHALLENGE is configured and 404 otherwise', async () => {
+    const { env: base } = consentEnv({ cms: fakeCms(() => page([])) })
+
+    const missing = await provider.fetch(
+      new Request(`${MCP_ORIGIN}/.well-known/openai-apps-challenge`),
+      base,
+      executionContext(),
+    )
+
+    expect(missing.status).toBe(404)
+
+    const configured = await provider.fetch(
+      new Request(`${MCP_ORIGIN}/.well-known/openai-apps-challenge`),
+      { ...base, OPENAI_APPS_CHALLENGE: 'openai-challenge-token-example' } as Env,
+      executionContext(),
+    )
+
+    expect(configured.status).toBe(200)
+    expect(configured.headers.get('content-type')).toBe('text/plain; charset=utf-8')
+    expect(configured.headers.get('cache-control')).toBe('no-store')
+    expect(await configured.text()).toBe('openai-challenge-token-example')
+  })
 })

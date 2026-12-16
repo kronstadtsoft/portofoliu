@@ -4,15 +4,14 @@
   "main": "./src/index.ts",
   "compatibility_date": "2026-07-31",
   "compatibility_flags": ["nodejs_compat"],
-  // Workers Custom Domain on the `portofoliu.app` zone (`PRICES_ORIGIN`). `workers_dev` stays
-  // enabled until external uptime checks migrate off `*.workers.dev`.
+  // Workers Custom Domain on the `portofoliu.app` zone (`PRICES_ORIGIN`).
   "routes": [
     {
       "pattern": "prices.portofoliu.app",
       "custom_domain": true
     }
   ],
-  "workers_dev": true,
+  "workers_dev": false,
   "observability": {
     "enabled": true,
     "redact_query_string": true

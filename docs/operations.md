@@ -31,9 +31,8 @@ All five are Workers Custom Domains on the `portofoliu.app` zone (Free plan), de
 `wrangler.jsonc`.
 Wrangler creates the proxied DNS record and provisions the certificate on the first deploy
 that mentions a new pattern; expect the host to refuse connections for a couple of minutes
-before the certificate is live, then answer normally. `web`, `cms`, `mcp` and `backup` set
-`"workers_dev": false`, so their `*.workers.dev` addresses return 404. `prices` keeps `"workers_dev": true`
-temporarily until external uptime checks migrate to `https://prices.portofoliu.app/watchdog`.
+before the certificate is live, then answer normally. All five workers set
+`"workers_dev": false`, so their `*.workers.dev` addresses return 404.
 
 Four places have to agree on the CMS host, and nothing checks them for you:
 
