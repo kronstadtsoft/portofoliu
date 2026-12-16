@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const revoked: string[] = []
 
-const mcp = { reachable: true }
+const mcp: { reachable: boolean } = { reachable: true }
 
 const env = {
   MCP: {

@@ -211,7 +211,7 @@ const mint: Endpoint = {
     if (!isApiKeyScope(asked?.scope)) {
       return refusal(SCOPE_REFUSAL, BAD_REQUEST)
     }
-    const unproven = await currentPasswordRefusal(req, holder.id, currentPasswordOf(asked))
+    const unproven = await currentPasswordRefusal(req, holder, currentPasswordOf(asked))
     if (unproven !== null) {
       return unproven
     }

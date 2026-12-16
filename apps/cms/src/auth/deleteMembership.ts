@@ -35,7 +35,7 @@ const deleteMembership: Endpoint = {
     }
     await addDataAndFileToRequest(req)
     const holder = req.user
-    const unproven = await currentPasswordRefusal(req, holder.id, currentPasswordOf(req.data))
+    const unproven = await currentPasswordRefusal(req, holder, currentPasswordOf(req.data))
     if (unproven !== null) {
       return unproven
     }

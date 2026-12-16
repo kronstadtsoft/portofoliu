@@ -33,10 +33,17 @@ const passwordCheckLimiter = (): RateLimit | undefined => {
   }
 }
 
-const withinPasswordChecks = (holder: number): Promise<boolean> =>
+interface Holder {
+  readonly id: number
+  readonly createdAt: string
+}
+
+// D1 hands a deleted member's id to the next row created, so the id alone would carry one
+// member's spent attempts over to a stranger; the creation time tells the two apart.
+const withinPasswordChecks = (holder: Holder): Promise<boolean> =>
   withinRateLimit({
     binding: 'PASSWORD_CHECK_LIMITER',
-    key: `password:${String(holder)}`,
+    key: `password:${String(holder.id)}:${holder.createdAt}`,
     limiter: passwordCheckLimiter(),
     log,
   })
@@ -64,7 +71,7 @@ const wrongCurrentPassword = (): Response =>
 // costs no PBKDF2 work. Null means the holder proved the password.
 const currentPasswordRefusal = async (
   req: PayloadRequest,
-  holder: number,
+  holder: Holder,
   password: string,
 ): Promise<Response | null> => {
   if (!(await withinPasswordChecks(holder))) {
@@ -73,7 +80,7 @@ const currentPasswordRefusal = async (
   const row = (await req.payload.db.findOne({
     collection: 'users',
     req,
-    where: { id: { equals: holder } },
+    where: { id: { equals: holder.id } },
   })) as { hash?: unknown; salt?: unknown } | null
   return (await passwordMatches(row, password)) ? null : wrongCurrentPassword()
 }

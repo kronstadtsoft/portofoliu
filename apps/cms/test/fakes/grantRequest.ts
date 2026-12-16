@@ -25,6 +25,8 @@ const BOB = 2
 
 const BOB_EMAIL = 'bob@qa.portofoliu.app'
 
+const BOB_JOINED = '2026-12-01T09:00:00.000Z'
+
 const AGENT = 3
 
 const SUSPENDED = 4
@@ -162,7 +164,14 @@ const staged = (
     payload,
     text: () => Promise.resolve(text),
     user: signedIn
-      ? { collection: 'users', email: BOB_EMAIL, id: BOB, role: 'member', status: 'active' }
+      ? {
+          collection: 'users',
+          createdAt: BOB_JOINED,
+          email: BOB_EMAIL,
+          id: BOB,
+          role: 'member',
+          status: 'active',
+        }
       : null,
   } as unknown as PayloadRequest
   const minted = fake.req.payload.create as (args: unknown) => Promise<Record<string, unknown>>
@@ -235,6 +244,7 @@ export {
   BAD_REQUEST,
   BOB,
   BOB_EMAIL,
+  BOB_JOINED,
   CLAUDE,
   CLIENT,
   CONFLICT,

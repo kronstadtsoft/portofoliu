@@ -67,7 +67,7 @@ const changePassword: Endpoint = {
     if (problem !== null) {
       return refusal(problem, BAD_REQUEST)
     }
-    const unproven = await currentPasswordRefusal(req, holder.id, asked.currentPassword)
+    const unproven = await currentPasswordRefusal(req, holder, asked.currentPassword)
     if (unproven !== null) {
       return unproven
     }

@@ -20,7 +20,7 @@ vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: () => ({ env })
 const { changePassword } = await import('../src/auth/changePassword')
 const { TOO_MANY_PASSWORD_CHECKS_MESSAGE } = await import('../src/auth/currentPassword')
 const { deleteMembership } = await import('../src/auth/deleteMembership')
-const { FRONT_DOOR, GRANT_PUBLIC_KEY, selfMint } = await import('./fakes/grantRequest')
+const { BOB_JOINED, FRONT_DOOR, GRANT_PUBLIC_KEY, selfMint } = await import('./fakes/grantRequest')
 const { HELD_PASSWORD, STORED_PASSWORD } = await import('./fakes/password')
 
 const BOB = 2
@@ -29,8 +29,11 @@ const CAROL = 3
 
 const STRONG = 'a quiet ledger by the harbour'
 
-const memberOf = (id: number) => ({
+const JOINED = BOB_JOINED
+
+const memberOf = (id: number, createdAt = JOINED) => ({
   collection: 'users',
+  createdAt,
   email: `member${String(id)}@qa.portofoliu.app`,
   id,
   role: 'member',
@@ -41,6 +44,7 @@ const staged = (
   endpoint: { handler: (req: PayloadRequest) => unknown },
   body: unknown,
   id = BOB,
+  createdAt = JOINED,
 ) => {
   const lookups: unknown[] = []
   const text = JSON.stringify(body)
@@ -63,13 +67,13 @@ const staged = (
       update: (args: { data: unknown }) => Promise.resolve(args.data),
     },
     text: () => Promise.resolve(text),
-    user: memberOf(id),
+    user: memberOf(id, createdAt),
   } as unknown as PayloadRequest
   return { lookups, run: async () => (await endpoint.handler(req)) as Response }
 }
 
-const guess = (id = BOB) =>
-  staged(changePassword, { currentPassword: 'not it at all', newPassword: STRONG }, id)
+const guess = (id = BOB, createdAt = JOINED) =>
+  staged(changePassword, { currentPassword: 'not it at all', newPassword: STRONG }, id, createdAt)
 
 beforeEach(() => {
   counted.clear()
@@ -115,7 +119,18 @@ describe('guessing the current password', () => {
     }
 
     expect((await guess(CAROL).run()).status).toBe(400)
-    expect([...counted.keys()]).toEqual([`password:${String(BOB)}`, `password:${String(CAROL)}`])
+    expect([...counted.keys()]).toEqual([
+      `password:${String(BOB)}:${JOINED}`,
+      `password:${String(CAROL)}:${JOINED}`,
+    ])
+  })
+
+  it('starts a new member on a deleted member’s id with a count of their own', async () => {
+    for (let attempt = 0; attempt < PER_MINUTE + 1; attempt += 1) {
+      await guess(BOB).run()
+    }
+
+    expect((await guess(BOB, '2026-12-17T00:00:00.000Z').run()).status).toBe(400)
   })
 
   it('shares one count across a password change, a new key and deleting the membership', async () => {
