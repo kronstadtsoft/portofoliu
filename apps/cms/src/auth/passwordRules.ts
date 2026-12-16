@@ -114,8 +114,9 @@ const changesPassword = (data: Partial<User>): boolean =>
   (data as { password: string }).password !== ''
 
 const changesAddress = (data: Partial<User>, originalDoc: User | undefined): boolean =>
-  typeof data.email === 'string' &&
-  data.email.trim().toLowerCase() !== originalDoc?.email.trim().toLowerCase()
+  data.email !== undefined &&
+  (originalDoc === undefined ||
+    data.email.trim().toLowerCase() !== originalDoc.email.trim().toLowerCase())
 
 const becomesSuspended = (data: Partial<User>, originalDoc: User | undefined): boolean =>
   data.status === 'suspended' && originalDoc?.status !== 'suspended'

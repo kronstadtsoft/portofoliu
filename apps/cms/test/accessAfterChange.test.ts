@@ -38,7 +38,7 @@ const STRONG = 'a quiet ledger by the harbour'
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-const writes = { fail: false }
+const writes: { fail: boolean } = { fail: false }
 
 const fakePayload = (journal: string[], texts: string[]) => ({
   db: {
