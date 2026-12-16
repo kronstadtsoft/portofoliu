@@ -62,7 +62,12 @@ const fakePayload = (journal: string[], texts: string[]) => ({
 const change = async (body: Record<string, unknown>) => {
   const journal: string[] = []
   const texts: string[] = []
-  const text = JSON.stringify({ currentPassword: HELD_PASSWORD, newPassword: STRONG, ...body })
+  const text = JSON.stringify({
+    currentPassword: HELD_PASSWORD,
+    newPassword: STRONG,
+    disconnect: true,
+    ...body,
+  })
   const req = {
     body: text,
     context: {},

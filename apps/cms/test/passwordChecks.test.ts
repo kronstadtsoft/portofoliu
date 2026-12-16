@@ -73,7 +73,12 @@ const staged = (
 }
 
 const guess = (id = BOB, createdAt = JOINED) =>
-  staged(changePassword, { currentPassword: 'not it at all', newPassword: STRONG }, id, createdAt)
+  staged(
+    changePassword,
+    { currentPassword: 'not it at all', newPassword: STRONG, disconnect: true },
+    id,
+    createdAt,
+  )
 
 beforeEach(() => {
   counted.clear()

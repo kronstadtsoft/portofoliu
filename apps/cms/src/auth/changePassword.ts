@@ -35,16 +35,23 @@ interface PasswordChange {
   readonly disconnect: boolean
 }
 
-// Disconnecting is the default: only an explicit `false` keeps keys and connections.
-const changeFrom = (data: unknown): PasswordChange | null => {
+const DISCONNECT_MISSING_MESSAGE =
+  'Say whether to also disconnect assistants and API keys: send disconnect as true or false.'
+
+// Disconnecting deletes keys, so it is never assumed: the caller says true or false.
+const changeFrom = (data: unknown): PasswordChange | string => {
   const body = (data ?? {}) as { newPassword?: unknown; disconnect?: unknown }
-  return typeof body.newPassword === 'string'
-    ? {
-        currentPassword: currentPasswordOf(data),
-        newPassword: body.newPassword,
-        disconnect: body.disconnect !== false,
-      }
-    : null
+  if (typeof body.newPassword !== 'string') {
+    return SHORT_PASSWORD_MESSAGE
+  }
+  if (typeof body.disconnect !== 'boolean') {
+    return DISCONNECT_MISSING_MESSAGE
+  }
+  return {
+    currentPassword: currentPasswordOf(data),
+    newPassword: body.newPassword,
+    disconnect: body.disconnect,
+  }
 }
 
 // Every session ends with the password, this one included; apps/web signs the member's own
@@ -59,8 +66,8 @@ const changePassword: Endpoint = {
     }
     await addDataAndFileToRequest(req)
     const asked = changeFrom(req.data)
-    if (asked === null) {
-      return refusal(SHORT_PASSWORD_MESSAGE, BAD_REQUEST)
+    if (typeof asked === 'string') {
+      return refusal(asked, BAD_REQUEST)
     }
     const holder = req.user
     const problem = passwordProblem(asked.newPassword, { email: holder.email, name: holder.name })
@@ -87,4 +94,4 @@ const changePassword: Endpoint = {
   },
 }
 
-export { answer, changePassword, refusal, signedInRefusal }
+export { answer, changePassword, DISCONNECT_MISSING_MESSAGE, refusal, signedInRefusal }

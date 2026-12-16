@@ -1,6 +1,6 @@
 import type { PayloadRequest } from 'payload'
 import { describe, expect, it } from 'vitest'
-import { changePassword } from '../src/auth/changePassword'
+import { changePassword, DISCONNECT_MISSING_MESSAGE } from '../src/auth/changePassword'
 import {
   INVALID_CURRENT_PASSWORD_CODE,
   INVALID_CURRENT_PASSWORD_MESSAGE,
@@ -81,7 +81,10 @@ describe('POST /api/users/change-password', () => {
   })
 
   it('refuses a caller with no session', async () => {
-    const { run, updates } = staged({ currentPassword: CURRENT, newPassword: STRONG }, null)
+    const { run, updates } = staged(
+      { currentPassword: CURRENT, newPassword: STRONG, disconnect: true },
+      null,
+    )
 
     expect((await run()).status).toBe(401)
     expect(updates).toHaveLength(0)
@@ -93,14 +96,39 @@ describe('POST /api/users/change-password', () => {
     const agent = { ...member, collection: 'users', role: 'agent' }
 
     for (const user of [keyed, suspended, agent]) {
-      const { run, updates } = staged({ currentPassword: CURRENT, newPassword: STRONG }, user)
+      const { run, updates } = staged(
+        { currentPassword: CURRENT, newPassword: STRONG, disconnect: true },
+        user,
+      )
       expect((await run()).status).toBe(403)
       expect(updates).toHaveLength(0)
     }
   })
 
+  it('refuses a change that does not say whether to disconnect, and touches nothing', async () => {
+    for (const disconnect of [undefined, 'true', 1, null]) {
+      const { deleted, lookups, run, updates } = staged({
+        currentPassword: CURRENT,
+        newPassword: STRONG,
+        disconnect,
+      })
+
+      const response = await run()
+
+      expect(response.status).toBe(400)
+      expect(await response.json()).toMatchObject({
+        errors: [{ message: DISCONNECT_MISSING_MESSAGE }],
+      })
+      expect([...deleted, ...lookups, ...updates]).toEqual([])
+    }
+  })
+
   it('refuses a weak new password with the reason, before it checks the current one', async () => {
-    const { lookups, run } = staged({ currentPassword: CURRENT, newPassword: 'password2026!' })
+    const { lookups, run } = staged({
+      currentPassword: CURRENT,
+      newPassword: 'password2026!',
+      disconnect: true,
+    })
 
     const response = await run()
 
@@ -112,7 +140,11 @@ describe('POST /api/users/change-password', () => {
   })
 
   it('answers a wrong current password with the code apps/web reads', async () => {
-    const { run, updates } = staged({ currentPassword: 'not it at all', newPassword: STRONG })
+    const { run, updates } = staged({
+      currentPassword: 'not it at all',
+      newPassword: STRONG,
+      disconnect: true,
+    })
 
     const response = await run()
 
@@ -128,6 +160,7 @@ describe('POST /api/users/change-password', () => {
     const { lookups, run } = staged({
       currentPassword: CURRENT,
       newPassword: STRONG,
+      disconnect: true,
       email: 'carol@qa.portofoliu.app',
     })
 
@@ -136,10 +169,11 @@ describe('POST /api/users/change-password', () => {
     expect(lookups).toEqual([expect.objectContaining({ where: { id: { equals: member.id } } })])
   })
 
-  it('sets the password, removes keys and connections by default, and mails the member', async () => {
+  it('sets the password, removes keys and connections when asked, and mails the member', async () => {
     const { deleted, mailed, run, updates } = staged({
       currentPassword: CURRENT,
       newPassword: STRONG,
+      disconnect: true,
     })
 
     const response = await run()
@@ -160,7 +194,11 @@ describe('POST /api/users/change-password', () => {
   })
 
   it('turns off the Payload API key on the row along with the keys and connections', async () => {
-    const { rowWrites, run } = staged({ currentPassword: CURRENT, newPassword: STRONG })
+    const { rowWrites, run } = staged({
+      currentPassword: CURRENT,
+      newPassword: STRONG,
+      disconnect: true,
+    })
 
     expect((await run()).status).toBe(200)
     expect(rowWrites).toEqual([
