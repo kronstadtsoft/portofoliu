@@ -246,7 +246,18 @@ describe('signing in on the public CMS origin', () => {
     ])
   })
 
-  it('leaves apps/web, the Local API and every other operation alone', async () => {
+  it('spends the same hash on an unknown address through apps/web, and answers it the same', async () => {
+    const frontDoor = new Headers({ [FRONT_DOOR_HEADER]: FRONT_DOOR })
+    for (const email of ['nobody@e2e.invalid', '']) {
+      const started = performance.now()
+      const { run } = publicLogin({ email, password: 'pw' }, null, frontDoor)
+
+      await expect(run).rejects.toBeInstanceOf(AuthenticationError)
+      expect(performance.now() - started).toBeGreaterThan(20)
+    }
+  })
+
+  it('lets apps/web sign a known address in, and leaves the Local API and other operations alone', async () => {
     const frontDoor = new Headers({ [FRONT_DOOR_HEADER]: FRONT_DOOR })
     const web = publicLogin({ email: 'bob@e2e.invalid', password: 'pw' }, member, frontDoor)
     const local = publicLogin(
@@ -258,7 +269,7 @@ describe('signing in on the public CMS origin', () => {
 
     await expect(web.run).resolves.toBe(web.args)
     await expect(local.run).resolves.toBe(local.args)
-    expect(web.lookups).toHaveLength(0)
+    expect(local.lookups).toHaveLength(0)
   })
 
   it('is wired ahead of the login, with no account lock left to trip', () => {

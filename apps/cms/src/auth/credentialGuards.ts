@@ -95,15 +95,16 @@ const loginPassword = (data: unknown): string => {
 }
 
 // The public POST /api/users/login serves the owner's admin and nothing else: members sign in
-// through apps/web, which carries the front-door secret. Every other address gets Payload's own
-// wrong-credentials answer after the same work, so the endpoint tells nobody which addresses exist.
+// through apps/web, which carries the front-door secret. Payload answers an unknown address before
+// it hashes anything, so every address that is refused here, on either door, costs the same hash
+// a real check does: the timing tells nobody which addresses hold a membership.
 const refusePublicMemberLogin: CollectionBeforeOperationHook = async (hookArgs) => {
   const { args, operation, req } = hookArgs
   if (operation !== 'login' || req.payloadAPI !== 'REST') {
     return args
   }
   const password = loginPassword(args.data)
-  if (password.trim() === '' || (await carriesFrontDoorSecret(req.headers))) {
+  if (password.trim() === '') {
     return args
   }
   const email = loginAddress(args.data)
@@ -115,7 +116,7 @@ const refusePublicMemberLogin: CollectionBeforeOperationHook = async (hookArgs) 
           req,
           where: { email: { equals: email } },
         })) as User | null)
-  if (isOwner(holder)) {
+  if (holder !== null && (isOwner(holder) || (await carriesFrontDoorSecret(req.headers)))) {
     return args
   }
   await spendOneHash(password)
