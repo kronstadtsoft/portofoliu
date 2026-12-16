@@ -106,6 +106,17 @@ describe('/welcome', () => {
     expect(text).toContain('Net worth 146,220 EUR')
   })
 
+  it('says on a phone how much the folded rows hold, so the specimen adds up by eye', () => {
+    expect(text).toContain('2 more holdings 19,300 EUR')
+    const amount = (raw: string): number => Number(raw.replaceAll(',', '').replace('\u2212', '-'))
+    const ledger = text.slice(text.indexOf('Holding Value Weight'))
+    const rows = [...ledger.matchAll(/([\u2212]?[\d,]+) EUR (?:owed|[\d.]+%)/gu)].map((m) =>
+      amount(m[1] ?? ''),
+    )
+    const phoneRows = rows.slice(0, 3)
+    expect(phoneRows.reduce((sum, value) => sum + value, 19_300)).toBe(146_220)
+  })
+
   it('promises one email and nothing more than that', () => {
     expect(text).toContain('Signing up sends you one email: the link to set your password.')
     expect(text).not.toContain('and nothing else')

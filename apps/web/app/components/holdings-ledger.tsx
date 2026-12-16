@@ -139,7 +139,7 @@ function HoldingCell({ row }: { row: HoldingRowView }) {
   }
   const identity =
     row.symbol === null && row.currency === null ? null : (
-      <Identity key="identity" row={row} className={`inline-flex ${FOLDED.lg}`} />
+      <Identity key="identity" row={row} className={`inline-flex flex-wrap ${FOLDED.lg}`} />
     )
   const foldedOnly = notes.length === 0 ? FOLDED.lg : ''
   const line = identity === null ? notes : [identity, ...notes]
@@ -183,49 +183,65 @@ function GainCell({ gain }: { gain: GainView | null }) {
 }
 
 /**
- * Column widths for a fixed layout, set on the header cells so a column hidden at a breakpoint
- * takes its width with it. Every group shares them, so figures align down the whole page.
+ * A figure in the base currency: whole units below the wide layout, where the column must stay
+ * narrow enough to leave the holding's name room, and to the cent beside the full ledger.
  */
-const WIDTHS = {
-  symbol: 'w-[10%]',
-  quantity: 'w-[10%]',
-  cost: 'w-[12%]',
-  gain: 'w-[13%]',
-  value: 'w-[34%] sm:w-[24%] lg:w-[15%]',
-  weight: 'w-[17%] sm:w-[12%] lg:w-[8%]',
-} as const
+function LedgerMoney({
+  amount,
+  currency,
+  owed = false,
+}: {
+  amount: number
+  currency: string
+  owed?: boolean
+}) {
+  return (
+    <>
+      <Money amount={amount} currency={currency} owed={owed} className="max-lg:hidden" />
+      <Money amount={amount} currency={currency} owed={owed} whole={true} className="lg:hidden" />
+    </>
+  )
+}
 
-const HEAD_CELL = 'sticky top-0 z-10 bg-surface py-2.5 pr-3 font-medium sm:pr-4'
+const HEAD_CELL = 'sticky top-0 z-10 bg-surface py-2.5 font-medium whitespace-nowrap'
+
+const PAD = 'pr-3 sm:pr-4'
+
+/** Figures never wrap or spill: the table sizes their columns to the widest one. */
+const FIGURE = 'whitespace-nowrap'
+
+/** The last column ends at the card's own padding, which a phone needs for the name. */
+const WEIGHT_CELL = 'sm:pl-2 text-right whitespace-nowrap'
 
 function Head({ showCost }: { showCost: boolean }) {
   return (
     <thead>
       <tr className={HEAD_ROW}>
-        <th scope="col" className={HEAD_CELL}>
+        <th scope="col" className={`${HEAD_CELL} ${PAD} w-full`}>
           Holding
         </th>
-        <th scope="col" className={`${HEAD_CELL} ${WIDTHS.symbol} max-lg:hidden`}>
+        <th scope="col" className={`${HEAD_CELL} ${PAD} max-lg:hidden`}>
           Symbol
         </th>
-        <th scope="col" className={`${HEAD_CELL} ${WIDTHS.quantity} text-right max-lg:hidden`}>
+        <th scope="col" className={`${HEAD_CELL} ${PAD} text-right max-lg:hidden`}>
           Quantity
         </th>
         {showCost ? (
           <>
-            <th scope="col" className={`${HEAD_CELL} ${WIDTHS.cost} text-right max-lg:hidden`}>
+            <th scope="col" className={`${HEAD_CELL} ${PAD} text-right max-lg:hidden`}>
               Cost
             </th>
-            <th scope="col" className={`${HEAD_CELL} ${WIDTHS.gain} text-right max-lg:hidden`}>
+            <th scope="col" className={`${HEAD_CELL} ${PAD} text-right max-lg:hidden`}>
               <abbr title="Gain on cost, at today's rates" className="no-underline">
                 Gain
               </abbr>
             </th>
           </>
         ) : null}
-        <th scope="col" className={`${HEAD_CELL} ${WIDTHS.value} text-right`}>
+        <th scope="col" className={`${HEAD_CELL} ${PAD} text-right`}>
           Value
         </th>
-        <th scope="col" className={`${HEAD_CELL} ${WIDTHS.weight} pl-2 text-right`}>
+        <th scope="col" className={`${HEAD_CELL} ${WEIGHT_CELL}`}>
           Weight
         </th>
       </tr>
@@ -238,10 +254,15 @@ function middleSpan(showCost: boolean): number {
   return showCost ? 4 : 2
 }
 
+/** The columns a phone shows: Holding, Value and Weight. */
+const PHONE_COLUMNS = 3
+
 /**
- * The group's name spans the columns a wide screen shows between Holding and Value. Column
- * spans cannot change with the width, so a narrow screen gets its own single-column copy; the
- * hidden one is out of the accessibility tree.
+ * The group's name spans the columns a wide screen shows between Holding and Value, and sits
+ * beside the subtotal in the Holding column on a tablet. Column spans cannot change with the
+ * width, so each layout gets its own copy and the hidden ones are out of the accessibility
+ * tree. A phone gives the name a row of its own, above the subtotal, so a long account name
+ * keeps whole words while a large total keeps its column.
  */
 function GroupTitle({
   group,
@@ -256,7 +277,7 @@ function GroupTitle({
     <th
       scope="rowgroup"
       colSpan={span}
-      className={`pt-6 pr-3 pb-2 text-left align-bottom font-normal sm:pr-4 ${className}`}
+      className={`pt-6 pr-3 text-left align-bottom font-normal sm:pr-4 sm:pb-2 ${className}`}
     >
       <h2 className="font-display text-base font-medium tracking-tightest [overflow-wrap:anywhere] sm:text-lg">
         {group.title}
@@ -280,11 +301,15 @@ function GroupRows({
   const debtOnly = owedOnly(group)
   return (
     <tbody className="border-t border-hairline first-of-type:border-t-0">
-      <tr>
+      <tr className="sm:hidden">
+        <GroupTitle group={group} span={PHONE_COLUMNS} className="" />
+      </tr>
+      <tr data-group="head">
         <GroupTitle group={group} span={1 + middleSpan(showCost)} className="max-lg:hidden" />
-        <GroupTitle group={group} span={1} className="lg:hidden" />
-        <td className="pt-6 pr-3 pb-2 text-right align-bottom sm:pr-4">
-          <Money
+        <GroupTitle group={group} span={1} className="max-sm:hidden lg:hidden" />
+        <td className="sm:hidden" />
+        <td className={`pt-1 pr-3 pb-2 text-right align-bottom sm:pt-6 sm:pr-4 ${FIGURE}`}>
+          <LedgerMoney
             amount={debtOnly ? group.owed : group.subtotal}
             currency={baseCurrency}
             owed={debtOnly}
@@ -293,7 +318,7 @@ function GroupRows({
             <p className="mt-0.5 text-xs text-flag">{group.unvaluedCount} not valued</p>
           ) : null}
         </td>
-        <td className="pt-6 pb-2 text-right align-bottom text-xs text-ink-faint">
+        <td className={`pt-1 pb-2 align-bottom text-xs text-ink-faint sm:pt-6 ${WEIGHT_CELL}`}>
           {debtOnly ? OWED_WEIGHT : null}
         </td>
       </tr>
@@ -308,12 +333,12 @@ function GroupRows({
           <Td collapse="lg">
             <Identity row={row} className="flex flex-wrap" absent={<Dash />} />
           </Td>
-          <Td align="right" collapse="lg">
+          <Td align="right" collapse="lg" className={FIGURE}>
             <Quantity row={row} />
           </Td>
           {showCost ? (
             <>
-              <Td align="right" collapse="lg">
+              <Td align="right" collapse="lg" className={FIGURE}>
                 {row.cost === null ? (
                   <Dash />
                 ) : (
@@ -324,16 +349,16 @@ function GroupRows({
                   />
                 )}
               </Td>
-              <Td align="right" collapse="lg">
+              <Td align="right" collapse="lg" className={FIGURE}>
                 <GainCell gain={row.gain} />
               </Td>
             </>
           ) : null}
-          <Td align="right">
+          <Td align="right" className={FIGURE}>
             {row.value === null ? (
               <Dash />
             ) : (
-              <Money amount={row.value} currency={baseCurrency} owed={row.owed} />
+              <LedgerMoney amount={row.value} currency={baseCurrency} owed={row.owed} />
             )}
             {row.gain === null ? null : (
               <span className={`block text-xs ${FOLDED.lg}`}>
@@ -341,9 +366,9 @@ function GroupRows({
               </span>
             )}
           </Td>
-          <Td align="right" className="pl-2">
+          <td className={`py-3 ${WEIGHT_CELL}`}>
             <Weight row={row} gross={group.gross} />
-          </Td>
+          </td>
         </tr>
       ))}
     </tbody>
@@ -369,7 +394,7 @@ export function HoldingTable({
 }) {
   return (
     <Card className={`px-4 pb-2 sm:px-5 ${muted ? 'opacity-75' : ''}`}>
-      <table aria-label={label} className="w-full table-fixed border-collapse text-sm">
+      <table aria-label={label} className="w-full border-collapse text-sm">
         <Head showCost={showCost} />
         {groups.map((group) => (
           <GroupRows

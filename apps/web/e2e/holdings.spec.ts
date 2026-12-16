@@ -192,7 +192,7 @@ test.describe('a ledger of manual valuations only', () => {
     for (let index = 0; index < count; index += 1) {
       const weights = await groups
         .nth(index)
-        .locator('tr:not(:first-child) td:last-child')
+        .locator('tr:not([data-group="head"]) td:last-child')
         .allInnerTexts()
       const shares = weights
         .map((text) => /(-?[\d.]+)%/.exec(text.trim()))

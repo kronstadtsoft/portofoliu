@@ -91,7 +91,9 @@ export default function Design() {
                 Price
               </Th>
               <Th align="right">Value</Th>
-              <Th align="right">Weight</Th>
+              <Th align="right" flush={true}>
+                Weight
+              </Th>
             </LedgerHead>
             <LedgerBody>
               <Row>
@@ -108,7 +110,7 @@ export default function Design() {
                 <Td align="right">
                   <Money amount={2689.68} currency="EUR" />
                 </Td>
-                <Td align="right">
+                <Td align="right" flush={true}>
                   <span className="tnum font-mono text-ink-soft">1.9%</span>
                 </Td>
               </Row>
@@ -126,7 +128,7 @@ export default function Design() {
                 <Td align="right">
                   <Money amount={7171.0} currency="EUR" />
                 </Td>
-                <Td align="right">
+                <Td align="right" flush={true}>
                   <span className="tnum font-mono text-ink-soft">5.0%</span>
                 </Td>
               </Row>
@@ -144,7 +146,7 @@ export default function Design() {
                 <Td align="right">
                   <Money amount={11_473.47} currency="EUR" />
                 </Td>
-                <Td align="right">
+                <Td align="right" flush={true}>
                   <span className="tnum font-mono text-ink-soft">8.1%</span>
                 </Td>
               </Row>
@@ -162,7 +164,7 @@ export default function Design() {
                 <Td align="right">
                   <Money amount={60_000} currency="EUR" owed={true} />
                 </Td>
-                <Td align="right">
+                <Td align="right" flush={true}>
                   <span className="text-ink-soft">owed</span>
                 </Td>
               </Row>

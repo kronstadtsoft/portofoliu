@@ -30,7 +30,13 @@ const owes = (row: SpecimenRow): boolean => row.kind === 'liability'
 
 const gross = ROWS.filter((row) => !owes(row)).reduce((sum, row) => sum + row.value, 0)
 
-const net = ROWS.reduce((sum, row) => sum + (owes(row) ? -row.value : row.value), 0)
+const signed = (row: SpecimenRow): number => (owes(row) ? -row.value : row.value)
+
+const net = ROWS.reduce((sum, row) => sum + signed(row), 0)
+
+const folded = ROWS.slice(PHONE_ROWS)
+
+const foldedNet = folded.reduce((sum, row) => sum + signed(row), 0)
 
 const slices = categorySlices(ROWS)
 
@@ -67,7 +73,9 @@ export function Specimen() {
             <LedgerHead>
               <Th>Holding</Th>
               <Th align="right">Value</Th>
-              <Th align="right">Weight</Th>
+              <Th align="right" flush={true}>
+                Weight
+              </Th>
             </LedgerHead>
             <LedgerBody>
               {ROWS.map((row, index) => (
@@ -81,13 +89,27 @@ export function Specimen() {
                   <Td align="right">
                     <Money amount={row.value} currency={CURRENCY} owed={owes(row)} whole={true} />
                   </Td>
-                  <Td align="right">
+                  <Td align="right" flush={true}>
                     <span className="tnum font-mono text-ink-soft">
                       {owes(row) ? OWED_WEIGHT : formatWeight(row.value, gross)}
                     </span>
                   </Td>
                 </Row>
               ))}
+              <tr className="sm:hidden">
+                <td className="py-3 pr-3 text-ink-soft">
+                  {folded.length} more holding{folded.length === 1 ? '' : 's'}
+                </td>
+                <td className="py-3 pr-3 text-right">
+                  <Money
+                    amount={foldedNet}
+                    currency={CURRENCY}
+                    whole={true}
+                    className="text-ink-soft"
+                  />
+                </td>
+                <td />
+              </tr>
             </LedgerBody>
           </Ledger>
         </div>

@@ -73,17 +73,24 @@ function cellClass(align: 'left' | 'right', collapse: Collapse | undefined): str
   return `${align === 'right' ? 'text-right' : ''} ${collapse === undefined ? '' : COLLAPSED[collapse]}`
 }
 
+/** The last column of a ledger may end at the card's own padding, leaving a phone more room. */
+function endPad(flush: boolean): string {
+  return flush ? '' : 'pr-3 sm:pr-4'
+}
+
 export function Th({
   children,
   align = 'left',
   collapse,
+  flush = false,
 }: {
   children?: ReactNode
   align?: 'left' | 'right'
   collapse?: Collapse
+  flush?: boolean
 }) {
   return (
-    <th scope="col" className={`py-2.5 pr-3 font-medium sm:pr-4 ${cellClass(align, collapse)}`}>
+    <th scope="col" className={`py-2.5 font-medium ${endPad(flush)} ${cellClass(align, collapse)}`}>
       {children}
     </th>
   )
@@ -101,14 +108,18 @@ export function Td({
   children,
   align = 'left',
   collapse,
+  flush = false,
   className = '',
 }: {
   children?: ReactNode
   align?: 'left' | 'right'
   collapse?: Collapse
+  flush?: boolean
   className?: string
 }) {
   return (
-    <td className={`py-3 pr-3 sm:pr-4 ${cellClass(align, collapse)} ${className}`}>{children}</td>
+    <td className={`py-3 ${endPad(flush)} ${cellClass(align, collapse)} ${className}`}>
+      {children}
+    </td>
   )
 }

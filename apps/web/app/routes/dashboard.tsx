@@ -419,7 +419,7 @@ function HoldingRow({ row, baseCurrency }: { row: LedgerRow; baseCurrency: strin
           <Money amount={row.value} currency={baseCurrency} owed={row.owed} whole={true} />
         )}
       </Td>
-      <Td align="right">
+      <Td align="right" flush={true}>
         <span className="tnum font-mono text-ink-soft">{row.weight}</span>
       </Td>
     </Row>
@@ -603,7 +603,9 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
                 Price
               </Th>
               <Th align="right">Value</Th>
-              <Th align="right">Weight</Th>
+              <Th align="right" flush={true}>
+                Weight
+              </Th>
             </LedgerHead>
             <LedgerBody>
               {rows.map((row) => (

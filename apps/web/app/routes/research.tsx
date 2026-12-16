@@ -101,11 +101,13 @@ function SortLink({
   column,
   sort,
   params,
+  align = 'left',
 }: {
   label: ReactNode
   column: SortKey
   sort: SortRef
   params: URLSearchParams
+  align?: 'left' | 'right'
 }) {
   const active = sort.key === column
   const nextDesc = active ? !sort.desc : NUMERIC_FIRST_DESC.includes(column)
@@ -113,8 +115,8 @@ function SortLink({
     <Link
       to={queryString(params, { sort: sortParam(column, nextDesc) })}
       className={`inline-flex items-center gap-1 transition-colors hover:text-ink ${
-        active ? 'text-ink' : ''
-      }`}
+        align === 'right' ? 'flex-row-reverse' : ''
+      } ${active ? 'text-ink' : ''}`}
     >
       {label}
       <span aria-hidden={true} className={active ? '' : 'opacity-0'}>
@@ -349,19 +351,37 @@ export default function Research({ loaderData }: Route.ComponentProps) {
               </Th>
               <Th collapse="lg">Status</Th>
               <Th align="right" collapse="lg">
-                <SortLink label="Checklist" column="score" sort={sort} params={params} />
+                <SortLink
+                  label="Checklist"
+                  column="score"
+                  sort={sort}
+                  params={params}
+                  align="right"
+                />
               </Th>
               <Th align="right" collapse="lg">
-                <SortLink label="Expected" column="return" sort={sort} params={params} />
+                <SortLink
+                  label="Expected"
+                  column="return"
+                  sort={sort}
+                  params={params}
+                  align="right"
+                />
               </Th>
               <Th align="right" collapse="sm">
                 Price
               </Th>
               <Th align="right" collapse="lg">
-                <SortLink label="Vs zone" column="zone" sort={sort} params={params} />
+                <SortLink label="Vs zone" column="zone" sort={sort} params={params} align="right" />
               </Th>
               <Th align="right">
-                <SortLink label={<MarginLabel />} column="margin" sort={sort} params={params} />
+                <SortLink
+                  label={<MarginLabel />}
+                  column="margin"
+                  sort={sort}
+                  params={params}
+                  align="right"
+                />
               </Th>
             </LedgerHead>
             <LedgerBody>

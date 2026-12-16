@@ -35,7 +35,7 @@ function openHoldings(page: Page): Locator {
 
 /** Each group's first row: its name, then its subtotal in the Value column. */
 export function openGroupHeaders(page: Page): Locator {
-  return openHoldings(page).locator('tbody > tr:first-child')
+  return openHoldings(page).locator('tbody > tr[data-group="head"]')
 }
 
 export function subtotalOf(header: Locator): Locator {
@@ -47,7 +47,7 @@ export function openGroupSubtotals(page: Page): Locator {
 }
 
 export function openGroupTitles(page: Page): Locator {
-  return openGroupHeaders(page).locator('th:visible h2')
+  return openHoldings(page).locator('tbody th:visible h2')
 }
 
 export function alertsSection(page: Page): Locator {
