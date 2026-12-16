@@ -35,6 +35,7 @@ import { deleteMembership, farewell, ownerOrConfirmedSelf } from '../auth/delete
 import { exportAccount } from '../auth/exportAccount'
 import {
   endAccessOnReset,
+  endResetLink,
   guardResetPassword,
   normaliseIncomingPassword,
   noticeOfReset,
@@ -189,6 +190,7 @@ export const Users: CollectionConfig = {
       stampSignupDefaults,
       refuseSelfPrivilegeWrites,
       stampSuspension,
+      endResetLink,
       evictSessionsOnRevocation,
     ],
     beforeDelete: erasureChain({

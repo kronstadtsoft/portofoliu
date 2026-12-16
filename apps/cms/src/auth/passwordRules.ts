@@ -2,6 +2,7 @@ import { type AccessAfterChange, normalisePassword, passwordProblem } from '@por
 import {
   APIError,
   type CollectionAfterOperationHook,
+  type CollectionBeforeChangeHook,
   type CollectionBeforeOperationHook,
   type CollectionBeforeValidateHook,
   type PayloadRequest,
@@ -102,8 +103,34 @@ const noticeOfReset: CollectionAfterOperationHook = ({ operation, req, result })
   return { ...result, access } as typeof result
 }
 
+const changesPassword = (data: Partial<User>): boolean =>
+  typeof (data as { password?: unknown }).password === 'string' &&
+  (data as { password: string }).password !== ''
+
+const changesAddress = (data: Partial<User>, originalDoc: User | undefined): boolean =>
+  typeof data.email === 'string' &&
+  data.email.trim().toLowerCase() !== originalDoc?.email.trim().toLowerCase()
+
+const becomesSuspended = (data: Partial<User>, originalDoc: User | undefined): boolean =>
+  data.status === 'suspended' && originalDoc?.status !== 'suspended'
+
+// A reset link is a way in that outlives the password it was sent under, so it ends in the same
+// write as a new password, a new address and a suspension, whichever way that write was made.
+const endResetLink: CollectionBeforeChangeHook<User> = ({ data, operation, originalDoc }) => {
+  if (
+    operation === 'update' &&
+    (changesPassword(data) ||
+      changesAddress(data, originalDoc) ||
+      becomesSuspended(data, originalDoc))
+  ) {
+    return { ...data, resetPasswordToken: null, resetPasswordExpiration: null }
+  }
+  return data
+}
+
 export {
   endAccessOnReset,
+  endResetLink,
   guardResetPassword,
   normaliseIncomingPassword,
   noticeOfReset,

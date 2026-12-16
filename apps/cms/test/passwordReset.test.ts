@@ -1,7 +1,8 @@
-import type { CollectionBeforeValidateHook } from 'payload'
+import type { CollectionBeforeChangeHook, CollectionBeforeValidateHook } from 'payload'
 import { describe, expect, it } from 'vitest'
 import { RESETTING_PASSWORD } from '../src/auth/passwordContext'
-import { endAccessOnReset } from '../src/auth/passwordRules'
+import { endAccessOnReset, endResetLink } from '../src/auth/passwordRules'
+import { Users } from '../src/collections/Users'
 
 type ValidateArgs = Parameters<CollectionBeforeValidateHook>[0]
 
@@ -69,5 +70,48 @@ describe('what a password reset ends', () => {
     expect(result).toEqual(stored())
     expect(deleted).toEqual([])
     expect(rowWrites).toEqual([])
+  })
+})
+
+type ChangeArgs = Parameters<CollectionBeforeChangeHook>[0]
+
+const linkHolder = {
+  id: BOB,
+  email: 'bob@e2e.invalid',
+  status: 'active',
+  resetPasswordToken: 'a-link-seen-once',
+  resetPasswordExpiration: '2026-12-17T10:00:00.000Z',
+}
+
+const changing = (data: Record<string, unknown>) =>
+  endResetLink({
+    data,
+    operation: 'update',
+    originalDoc: linkHolder,
+    req: { context: {} },
+  } as unknown as ChangeArgs)
+
+describe('a reset link and the credentials it was sent under', () => {
+  it('ends with a new password, a new address or a suspension', () => {
+    for (const data of [
+      { password: 'a quiet ledger by the harbour' },
+      { email: 'robert@e2e.invalid' },
+      { status: 'suspended' },
+    ]) {
+      expect(changing(data), JSON.stringify(data)).toMatchObject({
+        resetPasswordToken: null,
+        resetPasswordExpiration: null,
+      })
+    }
+  })
+
+  it('outlives a write that changes none of them', () => {
+    for (const data of [{ name: 'Bob' }, { email: ' BOB@e2e.invalid ' }, { status: 'active' }]) {
+      expect(changing(data), JSON.stringify(data)).not.toHaveProperty('resetPasswordToken')
+    }
+  })
+
+  it('runs on every write to a member', () => {
+    expect(Users.hooks?.beforeChange).toContain(endResetLink)
   })
 })
