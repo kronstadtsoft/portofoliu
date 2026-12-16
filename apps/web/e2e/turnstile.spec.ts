@@ -125,11 +125,24 @@ test.describe('the human check', () => {
     }) => {
       test.fail(!configured(), 'no TURNSTILE_SITE_KEY in apps/web/.dev.vars')
 
+      // The widget's script is held back until after the press, so the press is always early.
+      // Its tag is added only once the page has hydrated, so waiting for it also keeps the press
+      // from landing before the form is listening, which only the server could answer.
+      let release = (): void => undefined
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route('**/turnstile/v0/api.js*', async (route) => {
+        await held
+        await route.continue()
+      })
       await page.goto(screen.path)
+      await page.locator('script[src*="/turnstile/v0/api.js"]').waitFor({ state: 'attached' })
       for (const [label, value] of Object.entries(screen.fields)) {
         await page.getByLabel(label).fill(value)
       }
       await page.locator('form').getByRole('button').first().click()
+      release()
 
       await expect(page).toHaveURL(new RegExp(`${screen.path}\\?${screen.landing}$`), {
         timeout: 20_000,
