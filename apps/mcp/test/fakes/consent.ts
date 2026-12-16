@@ -24,7 +24,7 @@ const GRANT_PUBLIC_KEY = WEB_KEYS.publicKey
 
 const IMPOSTOR_SIGNING_KEY = IMPOSTOR_KEYS.signingKey
 
-const SIGNUP_SECRET = 'front-door-secret-not-a-real-one'
+const MCP_FRONT_DOOR_SECRET = 'mcp-front-door-secret-not-a-real-one'
 
 const CLIENT_ID = 'client-1'
 
@@ -63,7 +63,7 @@ const consentEnv = ({
     OAUTH_KV: kv.kv,
     OAUTH_PROVIDER: provider.helpers,
     CMS: cms.fetcher,
-    SIGNUP_SECRET,
+    MCP_FRONT_DOOR_SECRET,
     MCP_CONSENT_REQUEST_SECRET: requestSecret,
     MCP_GRANT_PUBLIC_KEY: publicKey,
   } as unknown as Env
@@ -98,7 +98,7 @@ export {
   GRANT_PUBLIC_KEY,
   GRANT_SIGNING_KEY,
   IMPOSTOR_SIGNING_KEY,
+  MCP_FRONT_DOOR_SECRET,
   REQUEST_SECRET,
-  SIGNUP_SECRET,
   txnOf,
 }

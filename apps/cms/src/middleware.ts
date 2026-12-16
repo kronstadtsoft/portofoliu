@@ -1,7 +1,7 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { withinRateLimit, workerLog } from '@portfolio/shared'
 import { type NextRequest, NextResponse } from 'next/server'
-import { carriesFrontDoorSecret } from './auth/frontDoor'
+import { carriesFrontDoorSecret, carriesMcpFrontDoorSecret } from './auth/frontDoor'
 import {
   classifyPublicRequest,
   normalisedPath,
@@ -179,6 +179,10 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   }
 
   if (await carriesFrontDoorSecret(request.headers)) {
+    return pass(kind)
+  }
+
+  if (normalised === '/api/api-keys/grant' && (await carriesMcpFrontDoorSecret(request.headers))) {
     return pass(kind)
   }
 

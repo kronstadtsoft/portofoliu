@@ -5,6 +5,8 @@ import { createFakeBucket } from './fakes/bindings'
 
 const TOKEN = 'test-refresh-token-not-a-real-secret'
 
+const ADMIN_TOKEN = 'test-admin-token-not-a-real-secret'
+
 const ORIGIN = 'https://portfolio-prices.example.workers.dev'
 
 const unreachableCms = {
@@ -16,20 +18,32 @@ const envWith = (overrides: Record<string, unknown> = {}): Env =>
     CMS: unreachableCms,
     AGENT_API_KEY: 'agent-key',
     REFRESH_TOKEN: TOKEN,
+    ADMIN_TOKEN,
     ...overrides,
   }) as unknown as Env
 
 type WorkerRequest = Parameters<typeof worker.fetch>[0]
 
-const requestFor = (method: string, path: string, token?: string): WorkerRequest =>
+const requestFor = (
+  method: string,
+  path: string,
+  token?: string,
+  header = 'x-refresh-token',
+): WorkerRequest =>
   new Request(`${ORIGIN}${path}`, {
     method,
-    ...(token === undefined ? {} : { headers: { 'x-refresh-token': token } }),
+    ...(token === undefined ? {} : { headers: { [header]: token } }),
   }) as WorkerRequest
 
 const get = (path: string, token?: string): WorkerRequest => requestFor('GET', path, token)
 
 const post = (path: string, token?: string): WorkerRequest => requestFor('POST', path, token)
+
+const adminGet = (path: string, token?: string): WorkerRequest =>
+  requestFor('GET', path, token, 'x-admin-token')
+
+const adminPost = (path: string, token?: string): WorkerRequest =>
+  requestFor('POST', path, token, 'x-admin-token')
 
 const contextKeeping = (waits: Promise<unknown>[]): ExecutionContext =>
   ({
@@ -78,15 +92,24 @@ describe('GET /', () => {
     expect(await (await call(get('/version'), envWith())).json()).toEqual({ commit: null })
   })
 
-  it('opens the last run up to a caller holding the refresh token', async () => {
-    const body = (await (await call(get('/', TOKEN), envWith())).json()) as Record<string, unknown>
+  it('opens the last run up to a caller holding the admin token', async () => {
+    const body = (await (await call(adminGet('/', ADMIN_TOKEN), envWith())).json()) as Record<
+      string,
+      unknown
+    >
 
     expect(body).toHaveProperty('lastRun')
     expect(body).toHaveProperty('lastRunError')
   })
 
+  it('stays minimal for a caller holding only the refresh token', async () => {
+    const body = (await (await call(get('/', TOKEN), envWith())).json()) as Record<string, unknown>
+
+    expect(body).not.toHaveProperty('lastRun')
+  })
+
   it('stays minimal for a wrong token', async () => {
-    const body = (await (await call(get('/', 'wrong'), envWith())).json()) as Record<
+    const body = (await (await call(adminGet('/', 'wrong'), envWith())).json()) as Record<
       string,
       unknown
     >
@@ -94,9 +117,9 @@ describe('GET /', () => {
     expect(body).not.toHaveProperty('lastRun')
   })
 
-  it('stays minimal when the secret was never installed', async () => {
-    const env = envWith({ REFRESH_TOKEN: undefined })
-    const body = (await (await call(get('/', ''), env)).json()) as Record<string, unknown>
+  it('stays minimal when the admin secret was never installed', async () => {
+    const env = envWith({ ADMIN_TOKEN: undefined })
+    const body = (await (await call(adminGet('/', ''), env)).json()) as Record<string, unknown>
 
     expect(body).not.toHaveProperty('lastRun')
   })
@@ -112,6 +135,12 @@ describe('/refresh', () => {
 
   it('rejects a POST carrying no token', async () => {
     const response = await call(post('/refresh'), envWith())
+
+    expect(response.status).toBe(401)
+  })
+
+  it('rejects a POST carrying only the admin token', async () => {
+    const response = await call(adminPost('/refresh', ADMIN_TOKEN), envWith())
 
     expect(response.status).toBe(401)
   })
@@ -287,9 +316,14 @@ describe('/backup', () => {
     expect((await call(post('/backup'), envWith())).status).toBe(401)
   })
 
-  it('lists what is in the bucket for a caller holding the refresh token', async () => {
+  it('refuses a caller holding only the refresh token', async () => {
+    expect((await call(get('/backup', TOKEN), envWith())).status).toBe(401)
+    expect((await call(post('/backup', TOKEN), envWith())).status).toBe(401)
+  })
+
+  it('lists what is in the bucket for a caller holding the admin token', async () => {
     const { bucket } = createFakeBucket()
-    const response = await call(get('/backup', TOKEN), envWith({ BACKUPS: bucket }))
+    const response = await call(adminGet('/backup', ADMIN_TOKEN), envWith({ BACKUPS: bucket }))
     const body = (await response.json()) as Record<string, unknown>
 
     expect(response.status).toBe(200)
@@ -297,10 +331,19 @@ describe('/backup', () => {
   })
 
   it('refuses a method it does not implement', async () => {
-    const response = await call(requestFor('DELETE', '/backup', TOKEN), envWith())
+    const response = await call(
+      requestFor('DELETE', '/backup', ADMIN_TOKEN, 'x-admin-token'),
+      envWith(),
+    )
 
     expect(response.status).toBe(405)
     expect(response.headers.get('allow')).toBe('GET, POST')
+  })
+})
+
+describe('/housekeeping', () => {
+  it('refuses a caller holding only the refresh token', async () => {
+    expect((await call(post('/housekeeping', TOKEN), envWith())).status).toBe(401)
   })
 })
 

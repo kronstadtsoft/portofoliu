@@ -9,5 +9,6 @@
 interface CloudflareEnv {
   readonly DEPLOYED_COMMIT?: string
   readonly SIGNUP_SECRET?: string
+  readonly MCP_FRONT_DOOR_SECRET?: string
   readonly MCP_GRANT_PUBLIC_KEY?: string
 }

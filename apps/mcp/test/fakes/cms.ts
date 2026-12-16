@@ -35,7 +35,7 @@ const fakeCms = (answer: Answer): FakeCms => {
         search: url.searchParams,
         authorization: request.headers.get('authorization'),
         surface: request.headers.get('x-app-surface'),
-        frontDoor: request.headers.get('x-signup-secret'),
+        frontDoor: request.headers.get('x-mcp-front-door'),
         body: raw === '' ? undefined : (JSON.parse(raw) as unknown),
       }
 

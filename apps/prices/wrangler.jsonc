@@ -57,6 +57,11 @@
       "binding": "BACKUPS",
       "bucket_name": "portfolio-backups",
       "jurisdiction": "eu"
+    },
+    {
+      "binding": "ERASURE_LEDGER",
+      "bucket_name": "portfolio-erasure-ledger",
+      "jurisdiction": "eu"
     }
   ],
   // Cloudflare Email Sending, the same binding shape apps/cms uses. The `portofoliu.app`

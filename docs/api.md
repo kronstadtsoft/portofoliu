@@ -1870,11 +1870,11 @@ A response from a weekend run, with every market closed:
 | `unpricedHeld`            | Each held symbol no source could price: `symbol`, `reason` (every source attempt of its chain, or `no source supports this symbol`), and `neverPriced` (`true` for a symbol counted in `symbolsNeverResolved`). |
 | `errors`                  | Non-fatal failures, one string each. Non-empty is what turns 200 into 207.  |
 
-The same token unlocks the detailed health endpoint, which reports the last run held in the
-isolate's memory:
+The operator-only `ADMIN_TOKEN` unlocks the detailed health endpoint, which reports the last
+run held in the isolate's memory:
 
 ```bash
-curl -sS -H "X-Refresh-Token: $REFRESH_TOKEN" \
+curl -sS -H "X-Admin-Token: $ADMIN_TOKEN" \
   https://prices.portofoliu.app/health
 ```
 

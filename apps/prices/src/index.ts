@@ -9,6 +9,8 @@ import { readLatestReport, runWeeklyReport } from './weeklyReport'
 
 const REFRESH_TOKEN_HEADER = 'x-refresh-token'
 
+const ADMIN_TOKEN_HEADER = 'x-admin-token'
+
 const WATCHDOG_TTL_SECONDS = 60
 
 const MULTI_STATUS = 207
@@ -44,8 +46,11 @@ const tokenAccepted = async (presented: string, expected: string | undefined): P
   return crypto.subtle.timingSafeEqual(left, right)
 }
 
-const authorized = async (request: Request, env: Env): Promise<boolean> =>
+const refreshAuthorized = async (request: Request, env: Env): Promise<boolean> =>
   tokenAccepted(request.headers.get(REFRESH_TOKEN_HEADER) ?? '', env.REFRESH_TOKEN)
+
+const adminAuthorized = async (request: Request, env: Env): Promise<boolean> =>
+  tokenAccepted(request.headers.get(ADMIN_TOKEN_HEADER) ?? '', env.ADMIN_TOKEN)
 
 const unauthorized = (): Response =>
   Response.json({ service: SERVICE_NAME, error: 'unauthorized' }, { status: UNAUTHORIZED })
@@ -62,7 +67,7 @@ const handleRefresh = async (
     )
   }
 
-  if (!(await authorized(request, env))) {
+  if (!(await refreshAuthorized(request, env))) {
     return unauthorized()
   }
 
@@ -90,7 +95,7 @@ const handleHealth = async (request: Request, env: Env): Promise<Response> => {
     time: new Date().toISOString(),
   }
 
-  if (!(await authorized(request, env))) {
+  if (!(await adminAuthorized(request, env))) {
     return Response.json(body)
   }
 
@@ -135,7 +140,7 @@ const handleWatchdog = async (request: Request, env: Env): Promise<Response> => 
 }
 
 const handleBackup = async (request: Request, env: Env): Promise<Response> => {
-  if (!(await authorized(request, env))) {
+  if (!(await adminAuthorized(request, env))) {
     return unauthorized()
   }
 
@@ -169,7 +174,7 @@ const handleBackup = async (request: Request, env: Env): Promise<Response> => {
 }
 
 const handleReport = async (request: Request, env: Env): Promise<Response> => {
-  if (!(await authorized(request, env))) {
+  if (!(await adminAuthorized(request, env))) {
     return unauthorized()
   }
 
@@ -206,7 +211,7 @@ const handleHousekeeping = async (request: Request, env: Env): Promise<Response>
     )
   }
 
-  if (!(await authorized(request, env))) {
+  if (!(await adminAuthorized(request, env))) {
     return unauthorized()
   }
 

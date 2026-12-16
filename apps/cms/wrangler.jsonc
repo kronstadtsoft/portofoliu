@@ -164,11 +164,11 @@
       "bucket_name": "portfolio-artifacts",
       "jurisdiction": "eu"
     },
-    // The erasure ledger sits beside the dumps rather than in D1, so restoring a dump cannot
-    // also roll back the record of who must stay erased.
+    // Dedicated bucket separate from `portfolio-backups`, so the CMS worker has zero access
+    // to full D1 database dumps while still keeping erasure records outside D1.
     {
       "binding": "ERASURE_LEDGER",
-      "bucket_name": "portfolio-backups",
+      "bucket_name": "portfolio-erasure-ledger",
       "jurisdiction": "eu"
     }
   ],
@@ -204,7 +204,7 @@
         },
         {
           "binding": "ERASURE_LEDGER",
-          "bucket_name": "portfolio-backups",
+          "bucket_name": "portfolio-erasure-ledger",
           "jurisdiction": "eu",
           "remote": true
         }

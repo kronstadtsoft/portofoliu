@@ -131,10 +131,13 @@ privacy page).
 **3. Set the secrets.** Generate and install the worker secrets listed in
 [`docs/architecture.md`](docs/architecture.md#secrets) and
 [`apps/prices/README.md`](apps/prices/README.md#bindings-and-secrets) (including `PAYLOAD_SECRET`,
-`SIGNUP_SECRET`, `MCP_CONSENT_REQUEST_SECRET`, the Ed25519 grant keypair, Turnstile keys,
-`REFRESH_TOKEN`, `CF_ACCOUNT_ID`, `CF_API_TOKEN` and `ALERT_TO`). Generate `REFRESH_TOKEN`
-explicitly (for example `openssl rand -hex 32`) and install the same value on `portfolio-web` and
-`portfolio-prices`. Never commit secrets; every local secrets file is gitignored.
+`SIGNUP_SECRET`, `MCP_FRONT_DOOR_SECRET`, `MCP_CONSENT_REQUEST_SECRET`, the Ed25519 grant
+keypair, Turnstile keys, `REFRESH_TOKEN`, `ADMIN_TOKEN`, `CF_ACCOUNT_ID`, `CF_API_TOKEN` and
+`ALERT_TO`). Generate `REFRESH_TOKEN` (shared between `portfolio-web` and `portfolio-prices`
+for `POST /refresh` only), `ADMIN_TOKEN` (operator-only on `portfolio-prices` for `/backup`,
+`/report`, `/housekeeping` and detailed `/health`), and `MCP_FRONT_DOOR_SECRET` (shared between
+`portfolio-cms` and `portfolio-mcp` for `/api/api-keys/grant` only) explicitly (for example
+`openssl rand -hex 32`). Never commit secrets; every local secrets file is gitignored.
 
 **4. Bootstrap and deploy.** Because `portfolio-cms` binds `portfolio-mcp` (`GrantErasure`),
 `portfolio-mcp` binds `portfolio-cms` (`CMS`), and `portfolio-web` binds `portfolio-prices`
@@ -174,8 +177,8 @@ CMS_URL=https://cms.example.com bun run scripts/seed.ts --production
 ```
 
 Finally, install `AGENT_API_KEY` from `apps/cms/.admin-credentials.local` onto `portfolio-prices`
-(alongside the `REFRESH_TOKEN`, `CF_ACCOUNT_ID`, `CF_API_TOKEN` and `ALERT_TO` secrets you set in
-step 3), and open your web host.
+(alongside the `REFRESH_TOKEN`, `ADMIN_TOKEN`, `CF_ACCOUNT_ID`, `CF_API_TOKEN` and `ALERT_TO`
+secrets you set in step 3), and open your web host.
 
 ## Local development
 

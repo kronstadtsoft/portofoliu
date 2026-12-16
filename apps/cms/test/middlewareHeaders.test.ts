@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { config, middleware } from '../src/middleware'
 
 const CMS = 'https://cms.portofoliu.app'
@@ -143,4 +143,26 @@ describe('the headers the CMS middleware sets', () => {
     expect(pattern.test('/%61pi/users/forgot-password')).toBe(true)
     expect(pattern.test('/_next/static/chunks/main.js')).toBe(false)
   })
+
+  it('scopes MCP_FRONT_DOOR_SECRET strictly to /api/api-keys/grant', async () => {
+    vi.stubEnv('MCP_FRONT_DOOR_SECRET', 'mcp-front-door-test-secret')
+    vi.stubEnv('SIGNUP_SECRET', 'web-front-door-test-secret')
+    try {
+      const grant = await at('/api/api-keys/grant', {
+        'x-mcp-front-door': 'mcp-front-door-test-secret',
+      })
+      const forgotWithMcp = await at('/api/users/forgot-password', {
+        'x-mcp-front-door': 'mcp-front-door-test-secret',
+      })
+
+      expect(grant.headers.get('x-middleware-next')).toBe('1')
+      expect(forgotWithMcp.status).toBe(403)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
 })

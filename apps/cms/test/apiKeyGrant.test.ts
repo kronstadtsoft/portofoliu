@@ -35,7 +35,8 @@ const GONE = 999
 const OTHER_ACCOUNT = 92
 
 beforeEach(() => {
-  vi.stubEnv('SIGNUP_SECRET', FRONT_DOOR)
+  vi.stubEnv('MCP_FRONT_DOOR_SECRET', FRONT_DOOR)
+  vi.stubEnv('SIGNUP_SECRET', OTHER_SECRET)
   vi.stubEnv('MCP_GRANT_PUBLIC_KEY', GRANT_PUBLIC_KEY)
 })
 
@@ -62,6 +63,17 @@ describe('the front door on POST /api/api-keys/grant', () => {
       frontDoor: OTHER_SECRET,
     })
 
+    const response = await run()
+
+    expect(response.status).toBe(FORBIDDEN)
+    expect(creates).toHaveLength(0)
+  })
+
+  it('refuses a caller presenting only the web SIGNUP_SECRET header', async () => {
+    const { creates, run } = attempt({
+      body: { grant: await sealedFor(BOB), label: 'Claude' },
+      frontDoor: '',
+    })
     const response = await run()
 
     expect(response.status).toBe(FORBIDDEN)

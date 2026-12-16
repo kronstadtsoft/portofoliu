@@ -24,10 +24,10 @@ never reuse a production secret locally.
 
 | File | Holds | Created from |
 | ---- | ----- | ------------ |
-| `apps/cms/.env` and `apps/cms/.dev.vars` | `PAYLOAD_SECRET`, `SIGNUP_SECRET`, `MCP_GRANT_PUBLIC_KEY` | the `.example` files beside them |
+| `apps/cms/.env` and `apps/cms/.dev.vars` | `PAYLOAD_SECRET`, `SIGNUP_SECRET`, `MCP_FRONT_DOOR_SECRET`, `MCP_GRANT_PUBLIC_KEY` | the `.example` files beside them |
 | `apps/web/.dev.vars` | `CMS_DEV_URL`, `SIGNUP_SECRET`, MCP consent keys, dev login, Turnstile test keys | [`apps/web/README.md`](apps/web/README.md#local-development) |
-| `apps/mcp/.dev.vars` | `SIGNUP_SECRET`, MCP consent keys | `apps/mcp/.dev.vars.example` |
-| `apps/prices/.dev.vars` | `AGENT_API_KEY`, `REFRESH_TOKEN` | [`apps/prices/README.md`](apps/prices/README.md#bindings-and-secrets) |
+| `apps/mcp/.dev.vars` | `MCP_FRONT_DOOR_SECRET`, MCP consent keys | `apps/mcp/.dev.vars.example` |
+| `apps/prices/.dev.vars` | `AGENT_API_KEY`, `REFRESH_TOKEN`, `ADMIN_TOKEN` | [`apps/prices/README.md`](apps/prices/README.md#bindings-and-secrets) |
 
 The step-by-step procedure, including which values must match across files, is in
 [`apps/cms/README.md`](apps/cms/README.md#local-development). Then build the local database and

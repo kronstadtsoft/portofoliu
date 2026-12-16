@@ -3,7 +3,9 @@ import worker from '../src/index'
 import { readLatestReport, writeWeeklyReport } from '../src/weeklyReport'
 import { createFakeBucket } from './fakes/bindings'
 
-const TOKEN = 'test-refresh-token-not-a-real-secret'
+const REFRESH_TOKEN = 'test-refresh-token-not-a-real-secret'
+
+const ADMIN_TOKEN = 'test-admin-token-not-a-real-secret'
 
 const NOW = new Date('2026-10-19T06:11:00.000Z')
 
@@ -55,17 +57,23 @@ const reportEnv = (bucket: R2Bucket, asked: URLSearchParams[] = []): Env =>
     BACKUPS: bucket,
     CMS: logCms(asked),
     AGENT_API_KEY: 'agent-key',
-    REFRESH_TOKEN: TOKEN,
+    REFRESH_TOKEN,
+    ADMIN_TOKEN,
   }) as unknown as Env
 
 const seededBucket = () =>
   createFakeBucket([['state/alerts.json', { body: JSON.stringify(ALERT_BOOK), uploaded: NOW }]])
 
-const call = async (method: string, token?: string, env?: Env): Promise<Response> =>
+const call = async (
+  method: string,
+  token?: string,
+  env?: Env,
+  header = 'x-admin-token',
+): Promise<Response> =>
   worker.fetch(
     new Request('https://portfolio-prices.example.workers.dev/report', {
       method,
-      ...(token === undefined ? {} : { headers: { 'x-refresh-token': token } }),
+      ...(token === undefined ? {} : { headers: { [header]: token } }),
     }) as Parameters<typeof worker.fetch>[0],
     env ?? reportEnv(createFakeBucket().bucket),
     { waitUntil: () => undefined, passThroughOnException: () => undefined } as never,
@@ -124,13 +132,15 @@ describe('readLatestReport', () => {
 })
 
 describe('/report', () => {
-  it('refuses a caller without the refresh token', async () => {
+  it('refuses a caller without the admin token or with only the refresh token', async () => {
     expect((await call('GET')).status).toBe(401)
     expect((await call('POST', 'wrong')).status).toBe(401)
+    expect((await call('GET', REFRESH_TOKEN, undefined, 'x-refresh-token')).status).toBe(401)
+    expect((await call('POST', REFRESH_TOKEN, undefined, 'x-refresh-token')).status).toBe(401)
   })
 
   it('answers 404 before the first report', async () => {
-    const response = await call('GET', TOKEN)
+    const response = await call('GET', ADMIN_TOKEN)
 
     expect(response.status).toBe(404)
     expect(await response.json()).toEqual({ service: 'portfolio-prices', error: 'no_report' })
@@ -139,8 +149,8 @@ describe('/report', () => {
   it('builds a report on POST, beats its heartbeat, and serves it on the next GET', async () => {
     const { bucket, objects } = seededBucket()
     const env = reportEnv(bucket)
-    const made = await call('POST', TOKEN, env)
-    const served = await call('GET', TOKEN, env)
+    const made = await call('POST', ADMIN_TOKEN, env)
+    const served = await call('GET', ADMIN_TOKEN, env)
     const body = (await served.json()) as Record<string, unknown>
 
     expect(made.status).toBe(200)
@@ -151,7 +161,7 @@ describe('/report', () => {
   })
 
   it('allows only GET and POST', async () => {
-    const response = await call('DELETE', TOKEN)
+    const response = await call('DELETE', ADMIN_TOKEN)
 
     expect(response.status).toBe(405)
     expect(response.headers.get('allow')).toBe('GET, POST')

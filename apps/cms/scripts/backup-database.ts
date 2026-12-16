@@ -66,7 +66,7 @@ console.log(`Asking ${origin} for a pre-migration backup…`)
 
 const response = await fetch(`${origin}/backup`, {
   method: 'POST',
-  headers: { 'x-refresh-token': credential('REFRESH_TOKEN') },
+  headers: { 'x-admin-token': credential('ADMIN_TOKEN') },
 })
 const body = (await response.json()) as Record<string, unknown>
 

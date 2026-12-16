@@ -220,7 +220,7 @@ const backupDatabase = async (env: Env): Promise<BackupSummary> => {
   const { url, polls } = await exportDump(config)
   const bytes = await storeDump(env.BACKUPS, url, key, takenAt)
   const retention = await pruneBackups(env.BACKUPS, BACKUP_PREFIX, takenAt)
-  const erasureLedger = await pruneErasureLedger(env.BACKUPS, retention.oldestKept, takenAt)
+  const erasureLedger = await pruneErasureLedger(env.ERASURE_LEDGER, retention.oldestKept, takenAt)
 
   return {
     key,
