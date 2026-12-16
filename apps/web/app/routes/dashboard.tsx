@@ -381,7 +381,7 @@ function TrendBody({
     return (
       <p className="max-w-sm text-sm leading-relaxed text-ink-soft">
         {range === '30d'
-          ? `The trend needs two daily totals in ${baseCurrency}. One is written each night, so the line appears tomorrow.`
+          ? `The trend needs two daily totals in ${baseCurrency}. One is written each night, so a line appears after the second.`
           : `There are not yet two daily totals in ${baseCurrency} in this range.`}
       </p>
     )
