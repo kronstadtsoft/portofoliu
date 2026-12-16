@@ -316,7 +316,7 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
       vi.fn((input: string | URL | Request) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-        if (url.includes('query1.finance.yahoo.com')) {
+        if (new URL(url).hostname === 'query1.finance.yahoo.com') {
           return Promise.resolve(
             Response.json({
               chart: {
@@ -471,7 +471,7 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
       vi.fn((input: string | URL | Request) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-        if (url.includes('query1.finance.yahoo.com')) {
+        if (new URL(url).hostname === 'query1.finance.yahoo.com') {
           return Promise.resolve(
             Response.json({
               chart: {
