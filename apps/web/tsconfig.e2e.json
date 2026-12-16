@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  // `app/lib/connect.ts` is the consent-screen copy. The MCP spec asserts the consent screen
+  // against those exported constants rather than against hand-typed strings, so this project
+  // has to list the one file it borrows from the app: a composite project must name every
+  // file in its program.
+  "include": ["e2e/**/*", "playwright.config.ts", "app/lib/connect.ts"],
+  "compilerOptions": {
+    "composite": true,
+    // Playwright drives a browser from Node: the specs need `node:*` and `process`, and
+    // @playwright/test's own types reach for the DOM lib.
+    "types": ["node"],
+    "lib": ["DOM", "DOM.Iterable", "ES2023"]
+  }
+}

@@ -1,0 +1,88 @@
+import { POLICY_STATUS_LABELS } from '@portfolio/shared'
+import { Link } from 'react-router'
+import { RouteErrorBoundary } from '../components/route-error'
+import { AccentLink, EmptyState, KICKER, PageHeading } from '../components/ui'
+import { cmsReader } from '../lib/cms-read.server'
+import { cloudflareContext } from '../lib/context'
+import { formatStamp } from '../lib/formats'
+import { listVersions, readPolicy } from '../lib/policy.server'
+import { requireRowId } from '../lib/row.server'
+import type { Route } from './+types/policy.$id.history'
+
+export function meta({ loaderData }: Route.MetaArgs) {
+  const title = loaderData === undefined ? 'Methodology' : loaderData.title
+  return [{ title: `${title} — history — Portofoliu` }]
+}
+
+export async function loader({ request, params, context }: Route.LoaderArgs) {
+  const { env } = context.get(cloudflareContext)
+  const cms = cmsReader(env, request)
+  const id = requireRowId(params.id)
+  const policy = await readPolicy(cms, id)
+  const versions = await listVersions(cms, policy)
+  const newest = versions[0]?.id ?? null
+  const runnerUp = versions[1]?.id ?? null
+  return {
+    id,
+    title: policy.title,
+    rows: versions.map((version) => ({
+      id: version.id,
+      title: version.title,
+      status: version.status,
+      savedAt: formatStamp(version.savedAt),
+      compareTo: otherSide(version.id, newest, runnerUp),
+    })),
+  }
+}
+
+function otherSide(rowId: number, newest: number | null, runnerUp: number | null): number {
+  if (rowId !== newest) {
+    return newest ?? rowId
+  }
+  return runnerUp ?? rowId
+}
+
+export const ErrorBoundary = RouteErrorBoundary
+
+export default function PolicyHistory({ loaderData }: Route.ComponentProps) {
+  const { id, rows } = loaderData
+  return (
+    <div className="space-y-7">
+      <PageHeading
+        kicker="Methodology"
+        title={loaderData.title}
+        aside={<AccentLink to="/policy">Back to the current document</AccentLink>}
+      />
+      {rows.length === 0 ? (
+        <EmptyState title="No history yet">
+          Every save from here on keeps the text it replaced. This document has been saved once, so
+          there is nothing to compare it against.
+        </EmptyState>
+      ) : (
+        <ul className="divide-y divide-hairline border-t border-hairline">
+          {rows.map((row) => (
+            <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-3 py-3">
+              <span className="text-sm">
+                {row.savedAt ?? 'Undated'}
+                <span className="ml-2 text-xs text-ink-faint">
+                  {row.title} · {POLICY_STATUS_LABELS[row.status]}
+                </span>
+              </span>
+              {row.compareTo === row.id ? null : (
+                <Link
+                  to={`/policy/${id}/compare?a=${row.id}&b=${row.compareTo}`}
+                  className="text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
+                >
+                  Compare
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className={KICKER}>
+        {rows.length} saved version{rows.length === 1 ? '' : 's'}
+      </p>
+    </div>
+  )
+}

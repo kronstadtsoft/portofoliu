@@ -1,0 +1,28 @@
+{
+  "name": "portfolio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.18.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --recursive --parallel --filter './apps/*' dev",
+    "build": "pnpm --recursive --filter './apps/*' build",
+    "deploy": "bun scripts/deploy-guard.ts && pnpm run deploy:workers",
+    "deploy:workers": "pnpm --filter cms deploy:worker && pnpm --filter web deploy:worker && pnpm --filter mcp deploy:worker && pnpm --filter prices deploy:worker",
+    "types": "pnpm --recursive types",
+    "typecheck": "pnpm --recursive typecheck",
+    "test": "pnpm --recursive test && bun test ./scripts",
+    "test:e2e": "pnpm --filter web test:e2e",
+    "check": "biome check --error-on-warnings .",
+    "check:fix": "biome check --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.6",
+    "@portfolio/shared": "workspace:*",
+    "typescript": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

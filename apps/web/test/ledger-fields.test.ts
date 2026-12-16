@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest'
+import { defaultAccountFor, HELD_DIRECTLY, holdingBody } from '../app/lib/ledger-fields'
+import type { AccountOption } from '../app/lib/select-options'
+
+const accountOf = (value: string, archived: boolean): AccountOption => ({
+  value,
+  label: archived ? `Account ${value} (archived)` : `Account ${value}`,
+  archived,
+})
+
+const ACCOUNTS = [accountOf('7', false), accountOf('9', false)]
+
+const ONE_ARCHIVED = [accountOf('7', true), accountOf('9', false)]
+
+const ALL_ARCHIVED = [accountOf('7', true), accountOf('9', true)]
+
+const NO_MANUAL = { amount: null, asOf: null }
+
+const NOW = new Date('2026-08-04T09:00:00.000Z')
+
+const formOf = (values: Record<string, string>): FormData => {
+  const form = new FormData()
+  for (const [key, value] of Object.entries(values)) {
+    form.set(key, value)
+  }
+  return form
+}
+
+describe('defaultAccountFor', () => {
+  it('defaults real estate and gold to held directly', () => {
+    expect(defaultAccountFor('real-estate', ACCOUNTS)).toBe(HELD_DIRECTLY)
+    expect(defaultAccountFor('gold', ACCOUNTS)).toBe(HELD_DIRECTLY)
+  })
+
+  it('defaults every other kind to the first account', () => {
+    expect(defaultAccountFor('stock', ACCOUNTS)).toBe('7')
+    expect(defaultAccountFor('cash', ACCOUNTS)).toBe('7')
+    expect(defaultAccountFor('nonsense', ACCOUNTS)).toBe('7')
+  })
+
+  it('skips archived accounts when it defaults', () => {
+    expect(defaultAccountFor('stock', ONE_ARCHIVED)).toBe('9')
+    expect(defaultAccountFor('cash', ONE_ARCHIVED)).toBe('9')
+  })
+
+  it('falls back to held directly when every account is archived', () => {
+    expect(defaultAccountFor('stock', ALL_ARCHIVED)).toBe(HELD_DIRECTLY)
+    expect(defaultAccountFor('real-estate', ALL_ARCHIVED)).toBe(HELD_DIRECTLY)
+  })
+
+  it('falls back to held directly when the tenant has no accounts at all', () => {
+    expect(defaultAccountFor('stock', [])).toBe(HELD_DIRECTLY)
+    expect(defaultAccountFor('real-estate', [])).toBe(HELD_DIRECTLY)
+  })
+})
+
+describe('holdingBody account handling', () => {
+  it('sends an explicit null when the picker is on held directly', () => {
+    const body = holdingBody(
+      formOf({
+        name: 'Apartment',
+        account: HELD_DIRECTLY,
+        kind: 'real-estate',
+        valuation: 'manual',
+        'manualValue.amount': '120000',
+        'manualValue.currency': 'EUR',
+      }),
+      NO_MANUAL,
+      NOW,
+    )
+    expect(body['account']).toBeNull()
+  })
+
+  it('sends the numeric id when a real account is picked', () => {
+    const body = holdingBody(
+      formOf({
+        name: 'ASML',
+        account: '9',
+        kind: 'stock',
+        valuation: 'price-feed',
+        symbol: 'ASML.AS',
+        feedQuantity: '4',
+      }),
+      NO_MANUAL,
+      NOW,
+    )
+    expect(body['account']).toBe(9)
+  })
+
+  it('sends null when the account field is missing from the form entirely', () => {
+    const body = holdingBody(
+      formOf({ name: 'Gold bar', kind: 'gold', valuation: 'manual', 'manualValue.amount': '900' }),
+      NO_MANUAL,
+      NOW,
+    )
+    expect(body['account']).toBeNull()
+  })
+})
+
+describe('holdingBody lifecycle handling', () => {
+  it('sends the lifecycle the form picked', () => {
+    const body = holdingBody(
+      formOf({
+        name: 'Xtract One',
+        kind: 'stock',
+        valuation: 'price-feed',
+        lifecycle: 'delisted',
+        symbol: 'XLM.L',
+        feedQuantity: '29743',
+      }),
+      NO_MANUAL,
+      NOW,
+    )
+    expect(body['lifecycle']).toBe('delisted')
+    expect(body['symbol']).toBe('XLM.L')
+  })
+
+  it('falls back to active when the form says nothing, or says nonsense', () => {
+    const missing = holdingBody(
+      formOf({ name: 'Gold bar', kind: 'gold', valuation: 'manual', 'manualValue.amount': '900' }),
+      NO_MANUAL,
+      NOW,
+    )
+    const bogus = holdingBody(
+      formOf({ name: 'Gold bar', kind: 'gold', valuation: 'manual', lifecycle: 'zombie' }),
+      NO_MANUAL,
+      NOW,
+    )
+    expect(missing['lifecycle']).toBe('active')
+    expect(bogus['lifecycle']).toBe('active')
+  })
+
+  it('keeps the terminal manual value and the delisted state on the same body', () => {
+    const body = holdingBody(
+      formOf({
+        name: 'Xtract One',
+        kind: 'stock',
+        valuation: 'manual',
+        lifecycle: 'delisted',
+        'manualValue.amount': '0',
+        'manualValue.currency': 'EUR',
+        manualQuantity: '29743',
+      }),
+      NO_MANUAL,
+      NOW,
+    )
+    expect(body['lifecycle']).toBe('delisted')
+    expect(body['symbol']).toBeNull()
+    expect(body['quantity']).toBe(29_743)
+    expect(body['manualValue']).toMatchObject({ amount: 0, currency: 'EUR' })
+  })
+})

@@ -1,0 +1,278 @@
+import { alertSubjectPath, describeError, type NetWorthPrice, WEB_ORIGIN } from '@portfolio/shared'
+import type { PendingFiring } from './alertRetry'
+import { evaluateAlert, type Firing, type PricePoint, type Reading } from './alertRules'
+import { type CmsClient, CmsError } from './cms'
+import type { AlertDoc } from './cmsAlerts'
+import type { BuyZone, HoldingDoc, PriceDoc, ResearchDoc } from './cmsTypes'
+import { sendMemberMail } from './mail'
+
+interface Subject {
+  readonly symbol: string
+  readonly zone: BuyZone | null
+}
+
+interface SubjectSource {
+  readonly research: ReadonlyMap<number, ResearchDoc>
+  readonly holdings: ReadonlyMap<number, HoldingDoc>
+}
+
+interface AlertStageInput {
+  readonly cms: CmsClient
+  readonly owner: number
+  readonly ownerEmail: string | null
+  readonly alerts: readonly AlertDoc[]
+  readonly research: ReadonlyMap<number, ResearchDoc>
+  readonly holdings: ReadonlyMap<number, HoldingDoc>
+  readonly prices: ReadonlyMap<string, NetWorthPrice>
+  readonly previous: ReadonlyMap<string, PriceDoc>
+  readonly closes: ReadonlyMap<string, PriceDoc>
+  readonly retries: readonly PendingFiring[]
+  readonly now: Date
+}
+
+interface AlertStageResult {
+  readonly evaluated: number
+  readonly fired: number
+  readonly mailed: boolean
+  readonly errors: readonly string[]
+  readonly pending: readonly PendingFiring[]
+}
+
+interface PruneOutcome {
+  readonly deleted: number
+  readonly errors: readonly string[]
+}
+
+const NOTHING: AlertStageResult = {
+  evaluated: 0,
+  fired: 0,
+  mailed: false,
+  errors: [],
+  pending: [],
+}
+
+const BAD_REQUEST = 400
+
+const NOT_FOUND = 404
+
+const ACKNOWLEDGED_EVENT_RETENTION_DAYS = 90
+
+const DAY_MS = 86_400_000
+
+const asPoint = (doc: PriceDoc | undefined): PricePoint | null =>
+  doc === undefined ? null : { price: doc.price, currency: doc.currency }
+
+const holdingSymbol = (holding: HoldingDoc | undefined): string | null => {
+  const symbol = holding?.symbol?.trim() ?? ''
+
+  return holding === undefined || holding.valuation !== 'price-feed' || symbol === ''
+    ? null
+    : symbol
+}
+
+const subjectOf = (alert: AlertDoc, source: SubjectSource): Subject | null => {
+  if (alert.research !== null) {
+    const note = source.research.get(alert.research)
+
+    return note === undefined ? null : { symbol: note.quoteSymbol, zone: note.buyZone }
+  }
+
+  if (alert.holding === null) {
+    return null
+  }
+
+  const symbol = holdingSymbol(source.holdings.get(alert.holding))
+
+  return symbol === null ? null : { symbol, zone: null }
+}
+
+const readingFor = (alert: AlertDoc, input: AlertStageInput): Reading | null => {
+  const subject = subjectOf(alert, input)
+  const price = subject === null ? undefined : input.prices.get(subject.symbol)
+
+  if (subject === null || price === undefined) {
+    return null
+  }
+
+  return {
+    symbol: subject.symbol,
+    price: price.price,
+    currency: price.currency,
+    previous: asPoint(input.previous.get(subject.symbol)),
+    close: asPoint(input.closes.get(subject.symbol)),
+    zone: subject.zone,
+  }
+}
+
+const symbolsNeedingCloses = (
+  alerts: readonly AlertDoc[],
+  source: SubjectSource,
+): readonly string[] =>
+  alerts.flatMap((alert) => {
+    const subject = alert.rule === 'day-move-exceeds-pct' ? subjectOf(alert, source) : null
+
+    return subject === null ? [] : [subject.symbol]
+  })
+
+type Outcome = 'recorded' | 'failed' | 'dropped'
+
+const pendingOf = (input: AlertStageInput, alert: AlertDoc, firing: Firing): PendingFiring => ({
+  owner: input.owner,
+  alert: alert.id,
+  firedAt: input.now.toISOString(),
+  message: firing.message,
+  price: firing.price,
+  currency: firing.currency,
+  link: alertSubjectPath(alert) ?? '/',
+})
+
+const refused = (error: unknown): boolean =>
+  error instanceof CmsError && (error.status === BAD_REQUEST || error.status === NOT_FOUND)
+
+const failure = (firing: PendingFiring, step: string, error: unknown): string =>
+  `alert ${firing.alert} ${step}${refused(error) ? ' refused, crossing dropped' : ''}: ${describeError(error)}`
+
+const record = async (
+  cms: CmsClient,
+  firing: PendingFiring,
+  retry: boolean,
+  errors: string[],
+): Promise<Outcome> => {
+  const { link: _link, ...event } = firing
+
+  try {
+    if (!(retry && (await cms.alertEventExists(firing.alert, firing.firedAt)))) {
+      await cms.createAlertEvent(event)
+    }
+  } catch (error) {
+    errors.push(failure(firing, 'event write', error))
+
+    return refused(error) ? 'dropped' : 'failed'
+  }
+
+  try {
+    await cms.markAlertFired(firing.alert, firing.firedAt)
+  } catch (error) {
+    errors.push(failure(firing, 'cooldown stamp', error))
+
+    return refused(error) ? 'dropped' : 'failed'
+  }
+
+  return 'recorded'
+}
+
+const mailLine = (firing: PendingFiring, now: Date): readonly string[] => [
+  `  - ${firing.message}${firing.firedAt === now.toISOString() ? '' : ` (at ${firing.firedAt})`}`,
+  `    ${WEB_ORIGIN}${firing.link}`,
+]
+
+const mailBody = (firings: readonly PendingFiring[], now: Date): readonly string[] => [
+  'These price alerts fired on your account:',
+  '',
+  ...firings.flatMap((firing) => mailLine(firing, now)),
+  '',
+  `They also wait in the inbox on your dashboard: ${WEB_ORIGIN}/`,
+  '',
+  'Each alert then stays quiet for its cooldown. Pause or delete an alert on the page linked',
+  'under it.',
+]
+
+const deliver = async (
+  env: Env,
+  input: AlertStageInput,
+  firings: readonly PendingFiring[],
+  errors: string[],
+): Promise<boolean> => {
+  if (firings.length === 0 || input.ownerEmail === null) {
+    if (firings.length > 0) {
+      errors.push('alert mail skipped: the account has no address on its owner record')
+    }
+
+    return false
+  }
+
+  try {
+    await sendMemberMail(env, input.ownerEmail, {
+      subject: `Portofoliu: ${firings.length} price alert${firings.length === 1 ? '' : 's'}`,
+      lines: [...mailBody(firings, input.now)],
+    })
+
+    return true
+  } catch (error) {
+    errors.push(`alert mail: ${describeError(error)}`)
+
+    return false
+  }
+}
+
+const freshFirings = (input: AlertStageInput): { evaluated: number; firings: PendingFiring[] } => {
+  const retried = new Set(input.retries.map((firing) => firing.alert))
+  const firings: PendingFiring[] = []
+  let evaluated = 0
+
+  for (const alert of input.alerts) {
+    const reading = retried.has(alert.id) ? null : readingFor(alert, input)
+    const firing = reading === null ? null : evaluateAlert(alert, reading, input.now)
+
+    evaluated += reading === null ? 0 : 1
+
+    if (firing !== null) {
+      firings.push(pendingOf(input, alert, firing))
+    }
+  }
+
+  return { evaluated, firings }
+}
+
+const evaluateAlerts = async (env: Env, input: AlertStageInput): Promise<AlertStageResult> => {
+  if (input.alerts.length === 0 && input.retries.length === 0) {
+    return NOTHING
+  }
+
+  const errors: string[] = []
+  const recorded: PendingFiring[] = []
+  const pending: PendingFiring[] = []
+  const { evaluated, firings } = freshFirings(input)
+  const attempts = [
+    ...input.retries.map((firing) => ({ firing, retry: true })),
+    ...firings.map((firing) => ({ firing, retry: false })),
+  ]
+
+  for (const { firing, retry } of attempts) {
+    const outcome = await record(input.cms, firing, retry, errors)
+
+    if (outcome === 'recorded') {
+      recorded.push(firing)
+    } else if (outcome === 'failed') {
+      pending.push(firing)
+    }
+  }
+
+  const mailed = await deliver(env, input, recorded, errors)
+
+  return { evaluated, fired: recorded.length, mailed, errors, pending }
+}
+
+const pruneAcknowledgedEvents = async (
+  cms: CmsClient,
+  owner: number,
+  now: Date,
+): Promise<PruneOutcome> => {
+  const firedBefore = new Date(
+    now.getTime() - ACKNOWLEDGED_EVENT_RETENTION_DAYS * DAY_MS,
+  ).toISOString()
+
+  try {
+    return { deleted: await cms.deleteAcknowledgedEvents(owner, firedBefore), errors: [] }
+  } catch (error) {
+    return { deleted: 0, errors: [`alert event prune: ${describeError(error)}`] }
+  }
+}
+
+export type { AlertStageInput, AlertStageResult, PruneOutcome, SubjectSource }
+export {
+  ACKNOWLEDGED_EVENT_RETENTION_DAYS,
+  evaluateAlerts,
+  pruneAcknowledgedEvents,
+  symbolsNeedingCloses,
+}

@@ -1,0 +1,86 @@
+/**
+ * For more details on how to configure Wrangler, refer to:
+ * https://developers.cloudflare.com/workers/wrangler/configuration/
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "portfolio-web",
+  "compatibility_date": "2026-07-31",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "./workers/app.ts",
+  // Workers Custom Domain on the `portofoliu.app` zone — the apex, so the app's own name
+  // is its address. Wrangler creates the proxied DNS record and the certificate on first
+  // deploy. `WEB_ORIGIN` in packages/shared mirrors this host, as does the Turnstile
+  // widget's domain allowlist (see apps/web/README.md).
+  "routes": [
+    {
+      "pattern": "portofoliu.app",
+      "custom_domain": true
+    }
+  ],
+  // Stated rather than left to wrangler's default (which already turns workers.dev off
+  // once `routes` exists). One origin only: the session cookie is `__Host-` prefixed and
+  // therefore bound to whichever host issued it, and a second entrance would quietly
+  // mint sessions on `*.workers.dev` — a public suffix. `portfolio-web.<subdomain>
+  // .workers.dev` now answers 404.
+  "workers_dev": false,
+  // `head_sampling_rate` is a *security* control here, not only a cost one. Workers Logs
+  // ingest the request URL, and `/reset-password?token=…` arrives from the emailed link
+  // with a one-hour full-account-takeover token in the query string. That link is
+  // consumed on arrival and swapped for a short-lived `__Host-reset-token` cookie (see
+  // app/routes/reset-password.tsx), so the token reaches a logged URL exactly once, on
+  // the first GET, and never again — and at 1% even that one request is usually not
+  // ingested. `wrangler tail` is a live stream and is unaffected by this rate, so
+  // debugging a deploy still works.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.01,
+    "redact_query_string": true
+  },
+  // Per-IP rate limits on the three anonymous auth actions. The platform binding only
+  // supports a 10s or a 60s window (`wrangler`'s own config schema enumerates exactly
+  // those two), so an hourly cap is not expressible here — see "Rate limiting" in
+  // README.md for what that does and does not buy, and for the WAF rules that are the
+  // belt-and-braces follow-up.
+  "ratelimits": [
+    {
+      "name": "SIGNUP_LIMITER",
+      "namespace_id": "1001",
+      "simple": { "limit": 2, "period": 60 }
+    },
+    {
+      "name": "RECOVERY_LIMITER",
+      "namespace_id": "1002",
+      "simple": { "limit": 3, "period": 60 }
+    },
+    {
+      "name": "LOGIN_LIMITER",
+      "namespace_id": "1003",
+      "simple": { "limit": 8, "period": 60 }
+    },
+    {
+      "name": "SIGNUP_ALL_LIMITER",
+      "namespace_id": "1005",
+      "simple": { "limit": 10, "period": 60 }
+    },
+    {
+      "name": "EXPORT_LIMITER",
+      "namespace_id": "1004",
+      "simple": { "limit": 2, "period": 60 }
+    }
+  ],
+  "upload_source_maps": true,
+  // `web` reads all data through the CMS worker; it holds no direct D1/R2 bindings.
+  // `PRICES` is write-side only: the dashboard's refresh button asks the prices worker
+  // to run, it never reads from it.
+  "services": [
+    {
+      "binding": "CMS",
+      "service": "portfolio-cms"
+    },
+    {
+      "binding": "PRICES",
+      "service": "portfolio-prices"
+    }
+  ]
+}

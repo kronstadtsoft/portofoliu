@@ -1,0 +1,259 @@
+import { computeNetWorth, type HoldingKind, type NetWorthHolding } from '@portfolio/shared'
+import { describe, expect, it } from 'vitest'
+import type { HoldingGroupView } from '../app/components/holdings-ledger'
+import type { AccountDoc, HoldingDoc } from '../app/lib/cms-docs.server'
+import { formatWeight } from '../app/lib/formats'
+import { type GroupMode, shapeHoldings } from '../app/lib/holdings-data'
+import type { Portfolio } from '../app/lib/portfolio.server'
+
+const NOW = new Date('2026-08-12T09:00:00.000Z')
+
+const BANK: AccountDoc = {
+  id: 1,
+  name: 'Bank',
+  institution: null,
+  type: 'bank',
+  currency: 'EUR',
+  archived: false,
+}
+
+const BROKER: AccountDoc = {
+  id: 2,
+  name: 'Broker',
+  institution: null,
+  type: 'broker',
+  currency: 'EUR',
+  archived: false,
+}
+
+interface Seed {
+  readonly id: number
+  readonly kind: HoldingKind
+  readonly accountId: number | null
+  readonly amount: number
+}
+
+const holdingOf = (seed: Seed): HoldingDoc => ({
+  id: seed.id,
+  name: `holding ${seed.id}`,
+  accountId: seed.accountId,
+  kind: seed.kind,
+  valuation: 'manual',
+  lifecycle: 'active',
+  symbol: null,
+  unitMultiplier: 1,
+  quantity: 1,
+  costBasis: null,
+  manualValue: { amount: seed.amount, currency: 'EUR' },
+  manualValueAsOf: NOW.toISOString(),
+  closedAt: null,
+})
+
+const toNetWorth = (seed: Seed): NetWorthHolding => ({
+  id: seed.id,
+  name: `holding ${seed.id}`,
+  kind: seed.kind,
+  valuation: 'manual',
+  accountId: seed.accountId,
+  symbol: null,
+  quantity: 1,
+  unitMultiplier: 1,
+  manualValue: { amount: seed.amount, currency: 'EUR', asOf: NOW.toISOString() },
+  closedAt: null,
+  lifecycle: 'active',
+})
+
+const portfolioOf = (seeds: readonly Seed[]): Portfolio => ({
+  holdings: seeds.map(holdingOf),
+  accounts: [BANK, BROKER],
+  snapshots: [],
+  excludedSnapshots: 0,
+  previousClose: null,
+  breakdown: computeNetWorth({
+    baseCurrency: 'EUR',
+    holdings: seeds.map(toNetWorth),
+    prices: [],
+    fxRates: [],
+    thresholds: {
+      priceStaleAfterMinutes: 120,
+      fxStaleAfterHours: 36,
+      manualValueStaleAfterDays: 180,
+    },
+    asOf: NOW,
+  }),
+})
+
+const LEDGER: readonly Seed[] = [
+  { id: 1, kind: 'stock', accountId: BROKER.id, amount: 1250.55 },
+  { id: 2, kind: 'gold', accountId: BROKER.id, amount: 820.2 },
+  { id: 3, kind: 'cash', accountId: BANK.id, amount: 3429.25 },
+  { id: 4, kind: 'liability', accountId: BANK.id, amount: 1200.4 },
+]
+
+const NET_WORTH = 4299.6
+
+const shaped = (mode: GroupMode, seeds: readonly Seed[] = LEDGER) =>
+  shapeHoldings(portfolioOf(seeds), mode)
+
+const groupTitled = (groups: readonly HoldingGroupView[], title: string): HoldingGroupView => {
+  const found = groups.find((group) => group.title === title)
+  if (found === undefined) {
+    throw new Error(`no ${title} group in ${groups.map((group) => group.title).join(', ')}`)
+  }
+  return found
+}
+
+const contributions = (groups: readonly HoldingGroupView[]): number =>
+  groups.reduce((total, group) => total + group.subtotal, 0)
+
+describe('the holdings page adds up once a liability is in the ledger', () => {
+  for (const mode of ['account', 'category'] as const) {
+    it(`sums its group subtotals to the page total, grouped by ${mode}`, () => {
+      const view = shaped(mode)
+
+      expect(view.total).toBeCloseTo(NET_WORTH, 2)
+      expect(contributions(view.groups) + view.archivedTotal).toBeCloseTo(view.total, 2)
+    })
+  }
+
+  it('subtracts a loan from the account it sits in rather than adding it', () => {
+    const bank = groupTitled(shaped('account').groups, 'Bank')
+
+    expect(bank.gross).toBeCloseTo(3429.25, 2)
+    expect(bank.owed).toBeCloseTo(1200.4, 2)
+    expect(bank.subtotal).toBeCloseTo(2228.85, 2)
+  })
+
+  it('gives the liability category a negative contribution and a positive balance owed', () => {
+    const liability = groupTitled(shaped('category').groups, 'Liability')
+
+    expect(liability.gross).toBe(0)
+    expect(liability.owed).toBeCloseTo(1200.4, 2)
+    expect(liability.subtotal).toBeCloseTo(-1200.4, 2)
+  })
+
+  it('agrees with the dashboard, whose total is the same net worth', () => {
+    const view = shaped('category')
+
+    expect(view.total).toBe(portfolioOf(LEDGER).breakdown.netWorth)
+  })
+})
+
+describe('a group states weights against what it owns', () => {
+  it('divides by gross assets, so a debt cannot push a share over 100%', () => {
+    const bank = groupTitled(shaped('account').groups, 'Bank')
+    const cash = bank.rows.find((row) => !row.owed)
+
+    expect(formatWeight(cash?.value ?? null, bank.gross)).toBe('100.0%')
+    expect(formatWeight(cash?.value ?? null, bank.subtotal)).not.toBe('100.0%')
+  })
+
+  it('marks the liability row as owed so no percentage is stated for it', () => {
+    const bank = groupTitled(shaped('account').groups, 'Bank')
+
+    expect(bank.rows.map((row) => row.owed)).toEqual([false, true])
+  })
+
+  it('sorts what is owed after what is owned, however large the balance', () => {
+    const heavy = groupTitled(
+      shaped('account', [
+        { id: 3, kind: 'cash', accountId: BANK.id, amount: 100 },
+        { id: 4, kind: 'liability', accountId: BANK.id, amount: 90_000 },
+      ]).groups,
+      'Bank',
+    )
+
+    expect(heavy.rows.map((row) => row.owed)).toEqual([false, true])
+    expect(heavy.subtotal).toBeCloseTo(-89_900, 2)
+  })
+})
+
+describe('an all-liability ledger', () => {
+  it('reports a negative total without inventing a share to divide by', () => {
+    const view = shaped('category', [{ id: 4, kind: 'liability', accountId: null, amount: 60_000 }])
+    const liability = groupTitled(view.groups, 'Liability')
+
+    expect(view.total).toBeCloseTo(-60_000, 2)
+    expect(liability.gross).toBe(0)
+    expect(contributions(view.groups)).toBeCloseTo(view.total, 2)
+  })
+})
+
+const QUOTED: HoldingDoc = {
+  id: 9,
+  name: 'Apple',
+  accountId: BROKER.id,
+  kind: 'stock',
+  valuation: 'price-feed',
+  lifecycle: 'active',
+  symbol: 'AAPL',
+  unitMultiplier: 1,
+  quantity: 10,
+  costBasis: null,
+  manualValue: null,
+  manualValueAsOf: null,
+  closedAt: null,
+}
+
+const quotedRow = (checkedAt: string) => {
+  const portfolio: Portfolio = {
+    holdings: [QUOTED],
+    accounts: [BANK, BROKER],
+    snapshots: [],
+    excludedSnapshots: 0,
+    previousClose: null,
+    breakdown: computeNetWorth({
+      baseCurrency: 'EUR',
+      holdings: [
+        {
+          id: QUOTED.id,
+          name: QUOTED.name,
+          kind: QUOTED.kind,
+          valuation: QUOTED.valuation,
+          accountId: QUOTED.accountId,
+          symbol: QUOTED.symbol,
+          quantity: QUOTED.quantity,
+          unitMultiplier: QUOTED.unitMultiplier,
+          manualValue: null,
+          closedAt: null,
+          lifecycle: QUOTED.lifecycle,
+        },
+      ],
+      prices: [
+        {
+          symbol: 'AAPL',
+          price: 250,
+          currency: 'EUR',
+          fetchedAt: '2026-08-11T15:30:00.000Z',
+          checkedAt,
+          source: 'yahoo',
+        },
+      ],
+      fxRates: [],
+      thresholds: {
+        priceStaleAfterMinutes: 120,
+        fxStaleAfterHours: 36,
+        manualValueStaleAfterDays: 180,
+      },
+      asOf: NOW,
+    }),
+  }
+  return shapeHoldings(portfolio, 'account').groups[0]?.rows[0]
+}
+
+describe('the stale flag on the holdings page', () => {
+  it('stays off for last night’s close once a refresh has confirmed it this morning', () => {
+    const row = quotedRow('2026-08-12T08:45:00.000Z')
+
+    expect(row?.staleSince).toBeNull()
+    expect(row?.flags).toEqual([])
+  })
+
+  it('is dated by the last confirmation, not by the trade, once that is too old', () => {
+    const row = quotedRow('2026-08-12T06:00:00.000Z')
+
+    expect(row?.staleSince?.stamp).toMatch(/12 Aug, 06:00 UTC$/)
+    expect(row?.staleSince?.day).toMatch(/^Wed,? 12 Aug$/)
+    expect(row?.flags).toEqual([])
+  })
+})

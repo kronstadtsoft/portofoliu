@@ -1,0 +1,158 @@
+import { POLICY_STATUS_LABELS } from '@portfolio/shared'
+import { data, Form, Link, redirect } from 'react-router'
+import { isRichTextEmpty, RichText } from '../components/richtext'
+import { RouteErrorBoundary } from '../components/route-error'
+import { AccentLink, Button, Card, KICKER, Notice, PageHeading } from '../components/ui'
+import { cmsReader } from '../lib/cms-read.server'
+import { cloudflareContext } from '../lib/context'
+import { formatStamp } from '../lib/formats'
+import { createBlank, createFromSkeleton, listPolicies } from '../lib/policy.server'
+import { currentOf, othersOf, type PolicyDoc } from '../lib/policy-fields'
+import type { Route } from './+types/policy'
+
+const BAD_REQUEST = 400
+
+export function meta() {
+  return [{ title: 'Methodology — Portofoliu' }]
+}
+
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const { env } = context.get(cloudflareContext)
+  const policies = await listPolicies(cmsReader(env, request))
+  const current = currentOf(policies)
+  return { current, others: othersOf(policies, current) }
+}
+
+export async function action({ request, context }: Route.ActionArgs) {
+  const { env } = context.get(cloudflareContext)
+  const cms = cmsReader(env, request)
+  const form = await request.formData()
+  const blank = form.get('intent') === 'blank'
+  const written = blank ? await createBlank(cms) : await createFromSkeleton(cms)
+  if (!written.ok) {
+    return data({ error: written.failure.message }, { status: BAD_REQUEST })
+  }
+  throw redirect(blank && written.id !== null ? `/policy/${written.id}/edit` : '/policy')
+}
+
+export const ErrorBoundary = RouteErrorBoundary
+
+function QuietLink({ to, children }: { to: string; children: string }) {
+  return (
+    <Link
+      to={to}
+      className="text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
+    >
+      {children}
+    </Link>
+  )
+}
+
+function stampSuffix(updatedAt: string | null): string {
+  const stamp = formatStamp(updatedAt)
+  return stamp === null ? '' : ` · ${stamp}`
+}
+
+function OtherPolicies({ others }: { others: readonly PolicyDoc[] }) {
+  if (others.length === 0) {
+    return null
+  }
+  return (
+    <section>
+      <p className={KICKER}>Other documents</p>
+      <ul className="mt-3 divide-y divide-hairline border-t border-hairline">
+        {others.map((policy) => (
+          <li key={policy.id} className="flex flex-wrap items-baseline justify-between gap-3 py-3">
+            <span className="text-sm">
+              {policy.title}
+              <span className="ml-2 text-xs text-ink-faint">
+                {POLICY_STATUS_LABELS[policy.status]}
+                {stampSuffix(policy.updatedAt)}
+              </span>
+            </span>
+            <span className="flex gap-4">
+              <QuietLink to={`/policy/${policy.id}/edit`}>Edit</QuietLink>
+              <QuietLink to={`/policy/${policy.id}/history`}>History</QuietLink>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+const NONE_CURRENT =
+  'None of your documents is marked current, so nothing shows on the dashboard. Open one and ' +
+  'set its status to Current, or start another below.'
+
+function EmptyPolicy({ error, others }: { error: string | null; others: readonly PolicyDoc[] }) {
+  const written = others.length > 0
+  return (
+    <div className="space-y-6">
+      <PageHeading kicker="Methodology" title="How you invest" />
+      {error === null ? null : <Notice tone="warn">{error}</Notice>}
+      {written ? (
+        <p className="max-w-prose text-sm leading-relaxed text-ink-soft">{NONE_CURRENT}</p>
+      ) : null}
+      <OtherPolicies others={others} />
+      <Card className="max-w-2xl px-6 py-7">
+        <p className={KICKER}>{written ? 'Start another' : 'Nothing written yet'}</p>
+        <div className="mt-3 max-w-prose space-y-3 text-sm leading-relaxed text-ink-soft">
+          <p>
+            A methodology document is the standing answer to “how do I decide?” — the principles,
+            the circle of competence, the valuation rules, the sizing and the sell rules you hold
+            yourself to. It sits apart from any one company so that a decision made in a hurry can
+            be checked against something written calmly.
+          </p>
+          <p>
+            It is versioned: every save keeps the previous text, so you can see what you used to
+            believe and when it changed.
+          </p>
+        </div>
+        <Form method="post" className="mt-5 flex flex-wrap items-center gap-4">
+          <Button name="intent" value="skeleton">
+            Start from the skeleton
+          </Button>
+          <Button name="intent" value="blank" variant="quiet">
+            Start from blank
+          </Button>
+        </Form>
+      </Card>
+    </div>
+  )
+}
+
+export default function Policy({ loaderData, actionData }: Route.ComponentProps) {
+  const { current, others } = loaderData
+  if (current === null) {
+    return <EmptyPolicy error={actionData?.error ?? null} others={others} />
+  }
+  const stamp = formatStamp(current.updatedAt)
+  return (
+    <div className="space-y-8">
+      <PageHeading
+        kicker="Methodology"
+        title={current.title}
+        aside={
+          <>
+            <QuietLink to={`/policy/${current.id}/history`}>History</QuietLink>
+            <QuietLink to={`/policy/${current.id}/edit`}>Edit</QuietLink>
+          </>
+        }
+      />
+      <p className="text-xs text-ink-faint">
+        {stamp === null ? 'Current document.' : `Current document · last updated ${stamp}`}
+      </p>
+      {isRichTextEmpty(current.body) ? (
+        <p className="max-w-prose text-sm leading-relaxed text-ink-soft">
+          This document is still empty.{' '}
+          <AccentLink to={`/policy/${current.id}/edit`}>Write it</AccentLink> and it is kept here,
+          with every earlier version behind it.
+        </p>
+      ) : (
+        <RichText value={current.body} className="max-w-prose" />
+      )}
+      <OtherPolicies others={others} />
+    </div>
+  )
+}

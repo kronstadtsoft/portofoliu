@@ -1,0 +1,279 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.5.6/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/.wrangler",
+      "!**/.react-router",
+      "!**/.open-next",
+      "!**/.next",
+      "!**/build",
+      "!**/dist",
+      "!**/worker-configuration.d.ts",
+      "!**/cloudflare-env.d.ts",
+      "!**/apps/cms/src/payload-types.ts",
+      "!**/apps/cms/src/migrations",
+      "!**/apps/cms/src/app/(payload)",
+      // Local agent rule files are excluded from formatting so external sync checks see no diffs.
+      "!**/.claude",
+      "!**/pnpm-lock.yaml"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100,
+    "lineEnding": "lf"
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "jsxQuoteStyle": "double",
+      "semicolons": "asNeeded",
+      "trailingCommas": "all",
+      "arrowParentheses": "always",
+      "bracketSpacing": true
+    }
+  },
+  "json": {
+    "formatter": {
+      "trailingCommas": "none"
+    },
+    "parser": {
+      "allowComments": true,
+      "allowTrailingCommas": true
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "linter": {
+    "enabled": true,
+    // Rules disabled here are disabled repo-wide, and each one is off because it can
+    // never apply to this codebase (wrong framework, or at odds with the tsconfig).
+    // Anything that is only inapplicable to a *class of files* lives in `overrides`
+    // below instead, so the rule keeps protecting the rest of the repo.
+    "rules": {
+      "preset": "recommended",
+      "a11y": {
+        "preset": "all"
+      },
+      "complexity": {
+        "preset": "recommended",
+        // Directly at odds with TypeScript's `noPropertyAccessFromIndexSignature`, which
+        // the base tsconfig turns on: reads like `process.env['PAYLOAD_SECRET']` MUST use
+        // bracket notation, and Biome would rewrite them back to dot access.
+        "useLiteralKeys": "off"
+      },
+      "nursery": {
+        "preset": "none"
+      },
+      "correctness": {
+        "preset": "all",
+        // Everything here is bundled (Vite / Next / esbuild); extensionless
+        // specifiers and virtual modules are expected.
+        "useImportExtensions": "off",
+        "noUnresolvedImports": "off",
+        // Solid / Qwik specific rules — this is a React codebase.
+        "noSolidDestructuredProps": "off",
+        "useQwikValidLexicalScope": "off"
+      },
+      "style": {
+        "preset": "all",
+        // Too noisy for UI code and generated names.
+        "noJsxLiterals": "off",
+        "noMagicNumbers": "off",
+        "noTernary": "off",
+        "useNamingConvention": "off"
+      },
+      "suspicious": {
+        "preset": "all",
+        // Solid specific rule (`class`/`for` over `className`/`htmlFor`).
+        "noReactSpecificProps": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      // WAI-ARIA scrolling-region pattern: a keyboard-scrollable table wrapper
+      // genuinely needs tabIndex=0 + an accessible name; the rule cannot see that.
+      "includes": ["**/apps/web/app/components/table.tsx"],
+      "linter": { "rules": { "a11y": { "noNoninteractiveTabindex": "off" } } }
+    },
+    {
+      // Framework-owned module shapes: React Router route modules, the Next app
+      // directory, Worker entrypoints and every *.config.ts are all required by their
+      // framework to default-export, and route modules legitimately export
+      // loaders/meta/links next to (and after) the component.
+      "includes": [
+        "**/*.config.ts",
+        "**/apps/web/app/**",
+        "**/apps/web/workers/**",
+        "**/apps/cms/src/app/**",
+        "**/apps/prices/src/index.ts",
+        "**/apps/mcp/src/index.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off",
+            "useExportsLast": "off",
+            "useComponentExportOnlyModules": "off"
+          }
+        }
+      }
+    },
+    {
+      // React Router names a dynamic-segment route module after its URL, so the `$id`
+      // and `$id.file` segments are not free-form: renaming them changes the route. The
+      // rule reads each dot-separated segment as an extension and cannot see that.
+      "includes": ["**/apps/web/app/routes/*.$*.ts", "**/apps/web/app/routes/*.$*.tsx"],
+      "linter": { "rules": { "style": { "useFilenamingConvention": "off" } } }
+    },
+    {
+      // `console.*` is the logging mechanism on Cloudflare Workers, and these two files are
+      // that mechanism. Everywhere else goes through `workerLog` or `payload.logger`, so a
+      // bare `console` in a third file is a line with no `service` and the wrong severity.
+      "includes": ["**/packages/shared/src/log.ts", "**/apps/cms/src/payload.config.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "off"
+          }
+        }
+      }
+    },
+    {
+      // The Playwright suite runs in Node, outside the worker: it reads `process.env`
+      // for the CI switch and `node:*` to load the gitignored `.dev.vars` and the saved
+      // session. Playwright also requires a default export from its global setup.
+      "includes": ["**/apps/web/e2e/**", "**/apps/web/playwright.config.ts"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noNodejsModules": "off"
+          },
+          "style": {
+            "noDefaultExport": "off",
+            "noProcessEnv": "off",
+            "useExportsLast": "off"
+          }
+        }
+      }
+    },
+    {
+      // `scripts/` holds one-off maintenance programs run by hand with Bun — not
+      // application code. They are Node programs whose whole user interface is stdout,
+      // and they read `process.env` for the endpoint they talk to.
+      "includes": ["**/scripts/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noNodejsModules": "off"
+          },
+          "style": {
+            "noProcessEnv": "off"
+          },
+          "suspicious": {
+            "noConsole": "off"
+          }
+        }
+      }
+    },
+    {
+      // The two modules that read the CMS worker's environment. `payload.config.ts` runs
+      // under Node during builds and the `payload` CLI, and uses `node:*` for
+      // path/realpath resolution. `env.ts` exists so that every other module in `src/`
+      // stays under `noProcessEnv`: it is the single, named place where a Worker secret
+      // is read (@opennextjs/cloudflare copies the Worker's bindings into `process.env`
+      // at request time, which is why `process.env` is the portable reader here — see
+      // "The signup secret" in README.md).
+      "includes": ["**/apps/cms/src/payload.config.ts", "**/apps/cms/src/env.ts"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noNodejsModules": "off"
+          },
+          "style": {
+            "noProcessEnv": "off"
+          }
+        }
+      }
+    },
+    {
+      // `node:async_hooks` is how a keyed request resolves its key once instead of twice.
+      // The REST wrapper in `src/auth/metered.ts` has already looked the row up before it
+      // calls the handler, and Payload's auth strategy is handed no way to receive it —
+      // `AuthStrategyFunctionArgs` carries no `req`. An `AsyncLocalStorage` memo spanning
+      // the one request is the seam, and `nodejs_compat` provides it in workerd. This is
+      // the only module in `src/` that needs it, so the rule keeps guarding the rest.
+      "includes": ["**/apps/cms/src/auth/personalApiKey.ts"],
+      "linter": { "rules": { "correctness": { "noNodejsModules": "off" } } }
+    },
+    {
+      // Ambient typing for Vite's `?raw` imports. `apps/mcp/test/provider.test.ts` reads
+      // `wrangler.jsonc` to assert the deployed route still matches `MCP_ORIGIN`, and the
+      // vitest-pool-workers suite runs in workerd where `node:fs` exists but the real
+      // filesystem is not mounted — so the file has to be inlined at transform time rather
+      // than read at runtime. Vite emits `?raw` modules with a **default** export; the shape
+      // is the bundler's, not ours, so `noDefaultExport` has nothing to bite on here.
+      "includes": ["**/apps/mcp/test/raw.d.ts"],
+      "linter": { "rules": { "style": { "noDefaultExport": "off" } } }
+    },
+    {
+      // The MCP consent baton is signed with an Ed25519 private key that `portfolio-web`
+      // alone holds; `portfolio-cms` verifies it with the public half and this worker only
+      // relays it. What actually makes that property hold is key possession, not this rule:
+      // `portfolio-mcp` is installed with `MCP_GRANT_PUBLIC_KEY`, an SPKI public key that
+      // cannot be imported as PKCS#8, so no code here can sign whatever it imports.
+      // This rule is hygiene on top of that. `@portfolio/shared/consent-signing` is the only
+      // module that exports `sealConsentGrant` and the package barrel deliberately does not
+      // re-export it, so a future edit reaching for the sealer under `src/` fails
+      // `pnpm check` and has to argue for itself in review instead of sliding in. `test/`
+      // is outside the rule on purpose — the suite has to be able to seal grants to drive
+      // /callback, and nothing under `test/` is deployed.
+      "includes": ["**/apps/mcp/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@portfolio/shared/consent-signing": "portfolio-mcp must not be able to sign a consent grant — it relays a token it cannot forge. See apps/mcp/README.md."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      // `env.ts` must read the bare `process` global rather than `import process from
+      // "node:process"`. It is reachable from `src/middleware.ts`, which Next compiles for
+      // the **edge** runtime, where webpack cannot resolve a `node:` specifier at all —
+      // the import fails the build outright with UnhandledSchemeError. The global is
+      // present in every runtime this module actually runs in (workerd with
+      // `nodejs_compat`, Next's edge shim, and Node under the payload CLI), and the read
+      // is wrapped in try/catch regardless.
+      "includes": ["**/apps/cms/src/env.ts"],
+      "linter": { "rules": { "correctness": { "noProcessGlobal": "off" } } }
+    }
+  ]
+}

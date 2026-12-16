@@ -1,0 +1,81 @@
+export const INDEXABLE_PAGES = ['/welcome', '/assistants', '/privacy', '/terms'] as const
+
+export type IndexablePage = (typeof INDEXABLE_PAGES)[number]
+
+export const CRAWLER_FILES = ['/robots.txt', '/sitemap.xml', '/llms.txt'] as const
+
+// Publicly reachable auth and status screens stay crawlable so search engines can read
+// their X-Robots-Tag: noindex, nofollow header instead of indexing bare URLs blind.
+export const CRAWLABLE_NOINDEX_PREFIXES = [
+  '/login',
+  '/signup',
+  '/verify',
+  '/forgot-password',
+  '/reset-password',
+  '/account-suspended',
+  '/farewell',
+] as const
+
+export const DISALLOWED_PREFIXES = [
+  '/logout',
+  '/dev-login',
+  '/version',
+  '/accounts',
+  '/holdings',
+  '/research',
+  '/templates',
+  '/policy',
+  '/calendar',
+  '/settings',
+  '/assistant',
+  '/connect',
+  '/artifacts',
+  '/design',
+] as const
+
+export const ROBOTS_TAG_HEADER = 'X-Robots-Tag'
+
+export const NOINDEX = 'noindex, nofollow'
+
+const OPEN_PATHS: ReadonlySet<string> = new Set<string>([...INDEXABLE_PAGES, ...CRAWLER_FILES])
+
+const REDIRECT_MIN = 300
+
+const REDIRECT_MAX = 399
+
+const isRedirect = (status: number): boolean => status >= REDIRECT_MIN && status <= REDIRECT_MAX
+
+const redirectsToWelcome = (requestUrl: URL, location: string | null): boolean => {
+  if (location === null || location === '') {
+    return false
+  }
+  try {
+    const resolved = new URL(location, requestUrl)
+    return resolved.origin === requestUrl.origin && resolved.pathname === '/welcome'
+  } catch {
+    return false
+  }
+}
+
+export function wantsNoindex(
+  requestUrl: URL,
+  status: number,
+  location: string | null = null,
+): boolean {
+  if (OPEN_PATHS.has(requestUrl.pathname)) {
+    return false
+  }
+  return !(
+    requestUrl.pathname === '/' &&
+    isRedirect(status) &&
+    redirectsToWelcome(requestUrl, location)
+  )
+}
+
+export function markUnindexed(request: Request, response: Response): Response {
+  const url = new URL(request.url)
+  if (wantsNoindex(url, response.status, response.headers.get('Location'))) {
+    response.headers.set(ROBOTS_TAG_HEADER, NOINDEX)
+  }
+  return response
+}

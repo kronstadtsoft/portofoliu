@@ -1,0 +1,157 @@
+import { apiKeyBody, apiKeyProblem, type MintedKey, readMintedKey } from './api-keys'
+import type { CmsUser } from './cms.server'
+import { asRecord } from './cms-json'
+import type { CmsReader } from './cms-read.server'
+import { type WriteResult, writeDoc } from './ledger-write.server'
+import {
+  type FieldErrors,
+  type FormFailure,
+  isRefusal,
+  NO_FAILURE,
+  payloadErrors,
+  REFUSAL_FALLBACK,
+  readFailure,
+  WRITE_FALLBACK,
+} from './payload-errors'
+import {
+  deletionProblem,
+  MISSING_SETTINGS,
+  passwordProblem,
+  rawOf,
+  readSettings,
+  settingsInput,
+  tagBody,
+} from './settings-fields'
+
+const WRONG_CURRENT = 'That is not the password you have now.'
+
+const NO_USER_TO_DELETE = 'This session does not name a member, so there is nothing to delete.'
+
+const MINT_REFUSED = 'No key was minted. Try again in a moment.'
+
+const MINT_UNREADABLE =
+  'A key may have been minted, but the answer could not be read, so it is not shown here. ' +
+  'Check the list below and remove any key you did not mean to keep.'
+
+const DELETION_REFUSED =
+  'The membership was not deleted. Some of its data may already be gone. Write to ' +
+  'privacy@portofoliu.app before trying again.'
+
+export interface WriteOutcome {
+  readonly ok: boolean
+  readonly failure: FormFailure
+}
+
+const DONE: WriteOutcome = { ok: true, failure: NO_FAILURE }
+
+function refused(message: string): WriteOutcome {
+  return { ok: false, failure: { message, fields: {} } }
+}
+
+function invalid(fields: FieldErrors): WriteOutcome {
+  return { ok: false, failure: { message: null, fields } }
+}
+
+function outcomeOf(result: WriteResult): WriteOutcome {
+  return result.ok ? DONE : { ok: false, failure: result.failure }
+}
+
+export async function saveLedgerSettings(cms: CmsReader, form: FormData): Promise<WriteOutcome> {
+  const input = settingsInput(form)
+  if (Object.keys(input.fields).length > 0) {
+    return invalid(input.fields)
+  }
+  const { id } = readSettings(await cms.read('/api/user-settings/mine'))
+  if (id === null) {
+    return refused(MISSING_SETTINGS)
+  }
+  return outcomeOf(await writeDoc(cms, `/api/user-settings/${id}`, 'PATCH', input.body))
+}
+
+export async function saveTag(cms: CmsReader, id: string, form: FormData): Promise<WriteOutcome> {
+  const body = tagBody(form)
+  if (body['name'] === '') {
+    return invalid({ name: 'A tag needs a name.' })
+  }
+  return outcomeOf(await writeDoc(cms, `/api/tags/${id}`, 'PATCH', body))
+}
+
+export async function removeTag(cms: CmsReader, id: string): Promise<WriteOutcome> {
+  return outcomeOf(await writeDoc(cms, `/api/tags/${id}`, 'DELETE'))
+}
+
+export type MintOutcome =
+  | { readonly ok: true; readonly minted: MintedKey }
+  | { readonly ok: false; readonly failure: FormFailure }
+
+async function readMinted(response: Response): Promise<MintedKey | null> {
+  try {
+    return readMintedKey(await response.json())
+  } catch {
+    return null
+  }
+}
+
+export async function mintApiKey(cms: CmsReader, form: FormData): Promise<MintOutcome> {
+  const problem = apiKeyProblem(form)
+  if (Object.keys(problem).length > 0) {
+    return { ok: false, failure: { message: null, fields: problem } }
+  }
+  const response = await cms.fetch('/api/api-keys/mint', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(apiKeyBody(form)),
+  })
+  if (!response.ok) {
+    return { ok: false, failure: await readFailure(response, MINT_REFUSED) }
+  }
+  const minted = await readMinted(response)
+  return minted === null
+    ? { ok: false, failure: { message: MINT_UNREADABLE, fields: {} } }
+    : { ok: true, minted }
+}
+
+export async function revokeApiKey(cms: CmsReader, id: string): Promise<WriteOutcome> {
+  return outcomeOf(await writeDoc(cms, `/api/api-keys/${id}`, 'DELETE'))
+}
+
+export async function changePassword(cms: CmsReader, form: FormData): Promise<WriteOutcome> {
+  const problem = passwordProblem(form)
+  if (Object.keys(problem).length > 0) {
+    return invalid(problem)
+  }
+  const response = await cms.fetch('/api/users/change-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      currentPassword: rawOf(form, 'currentPassword'),
+      newPassword: rawOf(form, 'newPassword'),
+    }),
+  })
+  const body = asRecord(await response.json().catch(() => null))
+  if (response.ok && body?.['ok'] === true) {
+    return DONE
+  }
+  if (body?.['code'] === 'INVALID_CURRENT_PASSWORD') {
+    return invalid({ currentPassword: WRONG_CURRENT })
+  }
+  const fallback = isRefusal(response) ? REFUSAL_FALLBACK : WRITE_FALLBACK
+  return { ok: false, failure: payloadErrors(body, fallback) }
+}
+
+export async function deleteAccount(
+  cms: CmsReader,
+  user: CmsUser | null,
+  form: FormData,
+): Promise<WriteOutcome> {
+  if (user === null) {
+    return refused(NO_USER_TO_DELETE)
+  }
+  const problem = deletionProblem(form, user.email)
+  if (Object.keys(problem).length > 0) {
+    return invalid(problem)
+  }
+  return outcomeOf(
+    await writeDoc(cms, `/api/users/${user.id}`, 'DELETE', undefined, DELETION_REFUSED),
+  )
+}

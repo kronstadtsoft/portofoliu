@@ -1,0 +1,11 @@
+{
+  // Solution-style config: no files of its own, only the referenced projects below.
+  // Compiler options come from tsconfig.base.json; the children add what they need.
+  "extends": "../../tsconfig.base.json",
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.node.json" },
+    { "path": "./tsconfig.cloudflare.json" },
+    { "path": "./tsconfig.e2e.json" }
+  ]
+}

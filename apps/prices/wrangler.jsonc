@@ -1,0 +1,89 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "portfolio-prices",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-07-31",
+  "compatibility_flags": ["nodejs_compat"],
+  // Workers Custom Domain on the `portofoliu.app` zone (`PRICES_ORIGIN`). `workers_dev` stays
+  // enabled until external uptime checks migrate off `*.workers.dev`.
+  "routes": [
+    {
+      "pattern": "prices.portofoliu.app",
+      "custom_domain": true
+    }
+  ],
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true
+  },
+  "upload_source_maps": true,
+  // Three schedules on one worker, and every minute is chosen, not arbitrary.
+  // `4,19,34,49 * * * *` is the price refresh, off :00/:15/:30/:45 because its timeouts
+  // clustered on the top of the hour, when every other cron also fires.
+  // `7 3 * * *` is the nightly D1 backup: 03:07 UTC
+  // is (a) after the UTC day rolls, so the dump contains a finished previous day's
+  // snapshot row; (b) off the refresh grid, so the backup tick never arrives in
+  // the same minute as a price tick — they would share an isolate, the D1 export blocks
+  // the database while it runs, and both would be spending the same subrequest budget;
+  // (c) 06:07 in Bucharest and hours after the US close, so a slow export cannot slow a
+  // run that matters.
+  // `11 6 * * 1` is the weekly price-failure report, Monday 06:11 UTC: off the refresh grid
+  // and hours after the backup, so it never shares an isolate with either.
+  // Cloudflare allows 5 crons per worker; this uses 3.
+  "triggers": {
+    "crons": ["4,19,34,49 * * * *", "7 3 * * *", "11 6 * * 1"]
+  },
+  "services": [
+    {
+      "binding": "CMS",
+      "service": "portfolio-cms"
+    }
+  ],
+  // Deliberately NOT `portfolio-artifacts`. That bucket holds user uploads served back
+  // through the CMS; this one holds full dumps of production. Different lifecycles
+  // (uploads live as long as the document, dumps expire on a retention schedule),
+  // different blast radius (a bad prune in one must not be able to reach the other), and
+  // different access — nothing but this worker ever reads or writes here.
+  //
+  // Created with `--jurisdiction eu`. R2 and D1 jurisdictions are fixed at creation and
+  // cannot be applied retroactively, which is why `portfolio-artifacts` and the database
+  // had to be recreated and reimported rather than converted — work this bucket was spared
+  // by being pinned on the day it was made. All three now carry `jurisdiction: eu`.
+  // The `jurisdiction` key below is not decoration: a binding that omits it resolves to
+  // the default (non-EU) namespace and will not find this bucket.
+  "r2_buckets": [
+    {
+      "binding": "BACKUPS",
+      "bucket_name": "portfolio-backups",
+      "jurisdiction": "eu"
+    }
+  ],
+  // Cloudflare Email Sending, the same binding shape apps/cms uses. The `portofoliu.app`
+  // zone is onboarded for Email Sending (DKIM `cf-bounce`, DMARC p=reject; see ADR-005),
+  // which is why ALERT_FROM and MEMBER_MAIL_FROM both have to stay on that domain.
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
+  // Not secrets. The database id is already committed in apps/cms/wrangler.jsonc, and the
+  // senders are role addresses on a domain this worker publishes anyway. The destination
+  // address is NOT here: it is the owner's personal mailbox and it lives in the ALERT_TO
+  // secret, for the same reason the auth screens stopped printing it.
+  //
+  // The two senders are kept apart on purpose, and the split is the whole point of adding
+  // a second var rather than reusing the first. `ALERT_FROM` is operator mail: it goes to
+  // one hard-coded mailbox, it is about the *service*, and its subjects carry the
+  // `[portofoliu]` prefix an operator filters on. `MEMBER_MAIL_FROM` is member mail: it
+  // goes to whatever address a tenant signed up with, it is about that tenant's own
+  // portfolio, and it must never be confusable with an ops notice — a member replying to
+  // `alerts@` would be writing to the operator's alerting channel. `no-reply@` is also
+  // what apps/cms already sends account mail from, so a member sees one sender for
+  // everything the product says to them.
+  "vars": {
+    "D1_DATABASE_ID": "c359d313-d7fd-4222-9ca4-ae82c4a20062",
+    "ALERT_FROM": "alerts@portofoliu.app",
+    "MEMBER_MAIL_FROM": "no-reply@portofoliu.app"
+  }
+}

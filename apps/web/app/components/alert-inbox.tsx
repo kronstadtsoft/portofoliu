@@ -1,0 +1,66 @@
+import { Form, Link } from 'react-router'
+import { type AlertInbox, INBOX_UNAVAILABLE, type InboxLine } from '../lib/alerts'
+import { QUIET_ACTION } from './alert-forms'
+import { Card, KICKER, Money, useBusy } from './ui'
+
+function InboxRow({ row }: { row: InboxLine }) {
+  const busy = useBusy()
+  return (
+    <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 py-2.5">
+      <div className="min-w-0">
+        <p className="text-sm leading-relaxed">{row.message}</p>
+        <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-ink-faint">
+          {row.price === null ? null : (
+            <>
+              <Money amount={row.price} currency={row.currency} />
+              <span>·</span>
+            </>
+          )}
+          <span>{row.ago}</span>
+          {row.manageAt === null ? null : (
+            <>
+              <span>·</span>
+              <Link to={row.manageAt} className="underline-offset-2 hover:text-ink hover:underline">
+                Manage the alert
+              </Link>
+            </>
+          )}
+        </p>
+      </div>
+      <Form method="post">
+        <input type="hidden" name="intent" value="acknowledge" />
+        <input type="hidden" name="eventId" value={row.id} />
+        <button type="submit" disabled={busy} className={QUIET_ACTION}>
+          Acknowledge
+        </button>
+      </Form>
+    </li>
+  )
+}
+
+export function AlertInboxCard({ inbox }: { inbox: AlertInbox }) {
+  if (inbox.unavailable) {
+    return (
+      <Card className="px-5 py-4">
+        <p className={KICKER}>Alerts</p>
+        <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{INBOX_UNAVAILABLE}</p>
+      </Card>
+    )
+  }
+  if (inbox.rows.length === 0) {
+    return null
+  }
+  return (
+    <Card className="px-5 py-4">
+      <p className={KICKER}>Alerts</p>
+      <ul className="mt-1 divide-y divide-hairline">
+        {inbox.rows.map((row) => (
+          <InboxRow key={row.id} row={row} />
+        ))}
+      </ul>
+      {inbox.more === 0 ? null : (
+        <p className="mt-3 text-xs text-ink-faint">and {inbox.more} more</p>
+      )}
+    </Card>
+  )
+}

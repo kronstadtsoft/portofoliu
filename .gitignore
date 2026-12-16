@@ -1,0 +1,47 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# secrets / env
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+!.env.example
+!.dev.vars.example
+# Anything ending in .local is a machine-local secret, never committed. The admin
+# password and API key live in apps/cms/.admin-credentials.local.
+*.local
+
+# build output
+dist/
+build/
+.next/
+.open-next/
+.react-router/
+.vercel/
+.turbo/
+
+# cloudflare
+.wrangler/
+.mf/
+# Pre-migration D1 dumps written by `pnpm --filter cms backup:database`. Full copies of
+# production data — never committed.
+backups/
+
+# generated
+*.tsbuildinfo
+
+# test artifacts
+coverage/
+playwright-report/
+test-results/
+
+# editor / os
+.DS_Store
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Agent worktrees are local machinery, never content — same rule as arhiplin
+.claude/worktrees/

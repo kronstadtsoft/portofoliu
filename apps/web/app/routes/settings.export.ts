@@ -1,0 +1,46 @@
+import { withinRateLimit } from '@portfolio/shared'
+import { redirect } from 'react-router'
+import { cmsReader } from '../lib/cms-read.server'
+import { cloudflareContext } from '../lib/context'
+import { log } from '../lib/log.server'
+import { requireActiveUser } from '../lib/session.server'
+import type { ExportRefusal } from '../lib/settings-fields'
+import type { Route } from './+types/settings.export'
+
+const refused = (reason: ExportRefusal): Response => redirect(`/settings?export=${reason}`)
+
+export function loader(): Response {
+  return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'POST' } })
+}
+
+export async function action({ request, context }: Route.ActionArgs) {
+  if (request.method !== 'POST') {
+    return loader()
+  }
+  const { env } = context.get(cloudflareContext)
+  const user = await requireActiveUser(env, request)
+  const allowed = await withinRateLimit({
+    binding: 'EXPORT_LIMITER',
+    key: `export:${user.id}`,
+    limiter: env.EXPORT_LIMITER,
+    log,
+  })
+  if (!allowed) {
+    throw refused('wait')
+  }
+
+  const archive = await cmsReader(env, request).fetch('/api/users/export')
+  if (!archive.ok || archive.body === null) {
+    throw refused('failed')
+  }
+
+  const day = new Date().toISOString().slice(0, 10)
+  return new Response(archive.body, {
+    headers: {
+      'Cache-Control': 'private, no-store, max-age=0',
+      'Content-Disposition': `attachment; filename="portofoliu-${day}.zip"`,
+      'Content-Type': 'application/zip',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  })
+}

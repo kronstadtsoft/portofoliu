@@ -1,0 +1,60 @@
+import type { ReactNode } from 'react'
+import { Form } from 'react-router'
+import { Button, useBusy } from './ui'
+
+export const QUIET_ACTION =
+  'text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline disabled:opacity-50'
+
+export function RowForm({
+  intent,
+  alertId,
+  children,
+  extra,
+}: {
+  intent: string
+  alertId: number
+  children: string
+  extra?: { readonly name: string; readonly value: string }
+}) {
+  const busy = useBusy()
+  return (
+    <Form method="post">
+      <input type="hidden" name="intent" value={intent} />
+      <input type="hidden" name="alertId" value={alertId} />
+      {extra === undefined ? null : <input type="hidden" name={extra.name} value={extra.value} />}
+      <button type="submit" disabled={busy} className={QUIET_ACTION}>
+        {children}
+      </button>
+    </Form>
+  )
+}
+
+export function ConfirmForm({
+  summary,
+  note,
+  confirm,
+  children,
+}: {
+  summary: string
+  note: string
+  confirm: string
+  children: ReactNode
+}) {
+  const busy = useBusy()
+  return (
+    <details className="shrink-0">
+      <summary className="cursor-pointer text-xs text-ink-faint transition-colors hover:text-down">
+        {summary}
+      </summary>
+      <div className="mt-2.5 space-y-2.5">
+        <p className="max-w-sm text-xs leading-relaxed text-ink-soft">{note}</p>
+        <Form method="post">
+          {children}
+          <Button variant="quiet" className="text-down hover:border-down" disabled={busy}>
+            {confirm}
+          </Button>
+        </Form>
+      </div>
+    </details>
+  )
+}

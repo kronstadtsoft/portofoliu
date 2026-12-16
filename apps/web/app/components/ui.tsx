@@ -1,0 +1,405 @@
+import { RESEARCH_STATUS_LABELS, type ResearchStatus } from '@portfolio/shared'
+import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react'
+import { Link, useNavigation } from 'react-router'
+import type { Since } from '../lib/formats'
+
+const MONEY_FORMAT = new Intl.NumberFormat('en-IE', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+const WHOLE_MONEY_FORMAT = new Intl.NumberFormat('en-IE', { maximumFractionDigits: 0 })
+
+export const KICKER = 'text-[11px] font-medium uppercase tracking-[0.18em] text-ink-faint'
+
+export const CODE_VALUE =
+  'block select-all break-all rounded-md border border-hairline bg-surface px-3 py-2 font-mono text-sm'
+
+const ACCENT_LINK =
+  'text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent'
+
+export const FOOTER_LINK = 'underline-offset-2 transition-colors hover:text-ink hover:underline'
+
+export function AccentLink({
+  to,
+  href,
+  children,
+}: {
+  to?: string
+  href?: string
+  children: ReactNode
+}) {
+  return to === undefined ? (
+    <a href={href} className={ACCENT_LINK}>
+      {children}
+    </a>
+  ) : (
+    <Link to={to} className={ACCENT_LINK}>
+      {children}
+    </Link>
+  )
+}
+
+export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={`rounded-md border border-hairline bg-surface ${className}`}>{children}</div>
+  )
+}
+
+export function PageHeading({
+  kicker,
+  title,
+  aside,
+}: {
+  kicker?: string
+  title: string
+  aside?: ReactNode
+}) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-4 border-b border-hairline pb-5">
+      <div>
+        {kicker === undefined ? null : <p className={`mb-1 ${KICKER}`}>{kicker}</p>}
+        <h1 className="font-display text-3xl font-medium tracking-tightest">{title}</h1>
+      </div>
+      {aside === undefined ? null : <div className="flex items-center gap-2">{aside}</div>}
+    </header>
+  )
+}
+
+const NOTICE_TONES = {
+  quiet: 'border-hairline text-ink-soft',
+  warn: 'border-flag/70 text-ink-soft',
+  alert: 'border-down/40 text-down',
+} as const
+
+export type NoticeTone = keyof typeof NOTICE_TONES
+
+/**
+ * The one shape every view uses to say something went wrong or is missing. Four
+ * divergent notice blocks used to say the same thing four ways.
+ */
+export function Notice({
+  title,
+  tone = 'quiet',
+  children,
+}: {
+  title?: string
+  tone?: NoticeTone
+  children: ReactNode
+}) {
+  return (
+    <div
+      role={tone === 'alert' ? 'alert' : undefined}
+      className={`rounded-md border bg-surface px-5 py-4 ${NOTICE_TONES[tone]}`}
+    >
+      {title === undefined ? null : <p className={`mb-1 ${KICKER}`}>{title}</p>}
+      <p className="max-w-lg text-sm leading-relaxed">{children}</p>
+    </div>
+  )
+}
+
+/** The one shape every view uses when there is simply nothing to show yet. */
+export function EmptyState({
+  title,
+  children,
+  action,
+  className = '',
+}: {
+  title: string
+  children: ReactNode
+  action?: ReactNode
+  className?: string
+}) {
+  return (
+    <Card className={`flex flex-col justify-center gap-1.5 px-6 py-8 ${className}`}>
+      <p className={KICKER}>{title}</p>
+      <p className="max-w-sm text-sm leading-relaxed text-ink-soft">{children}</p>
+      {action === undefined ? null : <div className="mt-2">{action}</div>}
+    </Card>
+  )
+}
+
+export function Money({
+  amount,
+  currency,
+  className = '',
+  whole = false,
+  display = false,
+}: {
+  amount: number
+  currency: string
+  className?: string
+  whole?: boolean
+  display?: boolean
+}) {
+  const formatted = (whole ? WHOLE_MONEY_FORMAT : MONEY_FORMAT).format(amount)
+  const face = display ? 'font-display' : 'font-mono'
+  const code = display
+    ? 'ml-2 font-mono text-base font-medium text-ink-faint sm:text-lg'
+    : 'ml-1 text-[0.72em] font-medium text-ink-faint'
+  return (
+    <span className={`tnum ${face} ${className}`}>
+      {formatted}
+      <span className={code}>{currency}</span>
+    </span>
+  )
+}
+
+/** The placeholder every view uses where a figure is simply absent. */
+export function Dash() {
+  return <span className="text-ink-faint">—</span>
+}
+
+/** Green above zero, red below, quiet at zero or when there is no figure at all. */
+export function toneFor(value: number | null): string {
+  if (value === null) {
+    return 'text-ink-faint'
+  }
+  if (value > 0) {
+    return 'text-up'
+  }
+  return value < 0 ? 'text-down' : 'text-ink-faint'
+}
+
+export function Delta({ pct }: { pct: number }) {
+  const tone = toneFor(pct)
+  const sign = pct > 0 ? '+' : ''
+  return (
+    <span className={`tnum font-mono text-sm ${tone}`}>
+      {sign}
+      {pct.toFixed(2)}%
+    </span>
+  )
+}
+
+export function Stat({
+  label,
+  children,
+  footnote,
+}: {
+  label: string
+  children: ReactNode
+  footnote?: ReactNode
+}) {
+  return (
+    <div>
+      <p className={KICKER}>{label}</p>
+      <p className="mt-1.5 font-display text-2xl font-medium tracking-tightest">{children}</p>
+      {footnote === undefined ? null : <p className="mt-1 text-xs text-ink-soft">{footnote}</p>}
+    </div>
+  )
+}
+
+const PILL_TONES: Record<ResearchStatus, string> = {
+  watchlist: 'bg-accent-wash text-accent',
+  researching: 'bg-flag/12 text-flag',
+  owned: 'bg-up/12 text-up',
+  passed: 'bg-hairline text-ink-soft',
+}
+
+export function StatusPill({ status }: { status: ResearchStatus }) {
+  return (
+    <span
+      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${PILL_TONES[status]}`}
+    >
+      {RESEARCH_STATUS_LABELS[status]}
+    </span>
+  )
+}
+
+export function StaleFlag({ since }: { since: Since }) {
+  return (
+    <span
+      className="inline-flex items-baseline gap-1.5 text-xs text-flag"
+      title={`Stale. No refresh has succeeded since ${since.stamp}. The figure may be out of date.`}
+    >
+      <span aria-hidden={true} className="size-1.5 shrink-0 rounded-full bg-flag" />
+      <span>
+        not refreshed since <span className="sm:hidden">{since.day}</span>
+        <span className="hidden sm:inline">{since.stamp}</span>
+      </span>
+    </span>
+  )
+}
+
+export function CurrencyChip({ code }: { code: string }) {
+  return (
+    <span className="inline-flex rounded-sm border border-hairline px-1.5 py-px font-mono text-[10px] tracking-wide text-ink-soft">
+      {code}
+    </span>
+  )
+}
+
+const BUTTON_BASE = 'rounded-md px-4 py-2 text-sm font-medium transition-all'
+
+const BUTTON_TONES = {
+  primary: 'bg-accent text-on-accent hover:opacity-90',
+  quiet: 'border border-hairline text-ink-soft hover:border-ink-faint hover:text-ink',
+} as const
+
+type ButtonVariant = keyof typeof BUTTON_TONES
+
+export function useBusy(intent?: string): boolean {
+  const navigation = useNavigation()
+  const posting = navigation.state !== 'idle' && navigation.formMethod === 'POST'
+  return posting && (intent === undefined || navigation.formData?.get('intent') === intent)
+}
+
+export function Button({
+  variant = 'primary',
+  type = 'submit',
+  className = '',
+  ...rest
+}: ComponentProps<'button'> & { variant?: ButtonVariant }) {
+  return (
+    <button
+      type={type}
+      className={`${BUTTON_BASE} disabled:opacity-50 ${BUTTON_TONES[variant]} ${className}`}
+      {...rest}
+    />
+  )
+}
+
+export function ButtonLink({
+  to,
+  variant = 'primary',
+  reloadDocument = false,
+  children,
+}: {
+  to: string
+  variant?: ButtonVariant
+  reloadDocument?: boolean
+  children: ReactNode
+}) {
+  return (
+    <Link
+      to={to}
+      reloadDocument={reloadDocument}
+      className={`inline-block ${BUTTON_BASE} ${BUTTON_TONES[variant]}`}
+    >
+      {children}
+    </Link>
+  )
+}
+
+export function Field({
+  label,
+  name,
+  id = name,
+  type = 'text',
+  autoComplete,
+  placeholder,
+  required = true,
+  minLength,
+  defaultValue,
+  readOnly = false,
+  hint,
+  invalid = false,
+}: {
+  label: string
+  name: string
+  id?: string
+  type?: 'text' | 'email' | 'password'
+  autoComplete?: string
+  placeholder?: string
+  required?: boolean
+  minLength?: number
+  defaultValue?: string
+  readOnly?: boolean
+  hint?: string
+  invalid?: boolean
+}) {
+  const hintId = `${id}-hint`
+  const border = invalid ? 'border-down' : 'border-hairline'
+  return (
+    <div className="block">
+      <label htmlFor={id} className={`mb-1.5 block ${KICKER}`}>
+        {label}
+      </label>
+      <input
+        id={id}
+        name={name}
+        type={type}
+        required={required}
+        minLength={minLength}
+        defaultValue={defaultValue}
+        readOnly={readOnly}
+        autoComplete={autoComplete}
+        placeholder={placeholder}
+        aria-invalid={invalid || undefined}
+        aria-describedby={hint === undefined ? undefined : hintId}
+        className={`w-full rounded-md border bg-surface px-3.5 py-2.5 text-sm transition-colors placeholder:text-ink-faint read-only:text-ink-soft ${border}`}
+      />
+      {hint === undefined ? null : (
+        <span id={hintId} className="mt-1.5 block text-xs text-ink-faint">
+          {hint}
+        </span>
+      )}
+    </div>
+  )
+}
+
+// Chrome's autofill skips type="hidden", so a password manager would not see this field.
+export function HiddenUsername({ value }: { value: string }) {
+  return (
+    <input
+      type="text"
+      name="username"
+      autoComplete="username"
+      value={value}
+      readOnly={true}
+      tabIndex={-1}
+      aria-hidden="true"
+      className="sr-only"
+    />
+  )
+}
+
+export function AddressField({ email }: { email: string | null }) {
+  return email === null ? (
+    <HiddenUsername value="" />
+  ) : (
+    <Field
+      label="Email"
+      name="username"
+      type="email"
+      autoComplete="username"
+      defaultValue={email}
+      readOnly={true}
+      required={false}
+    />
+  )
+}
+
+export function FormAlert({ children }: { children: ReactNode }) {
+  const target = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    target.current?.focus()
+  }, [])
+  return (
+    <div ref={target} tabIndex={-1}>
+      <Notice tone="alert">{children}</Notice>
+    </div>
+  )
+}
+
+export function FormNotice({ message }: { message: string | null }) {
+  if (message === null) {
+    return null
+  }
+  return <Notice tone="warn">{message}</Notice>
+}
+
+export function SavedNotice({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-4 rounded-md border border-hairline bg-surface px-5 py-4">
+      <p className="text-sm leading-relaxed text-ink-soft">{children}</p>
+      <Link
+        to={to}
+        className="text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
+      >
+        Dismiss
+      </Link>
+    </div>
+  )
+}

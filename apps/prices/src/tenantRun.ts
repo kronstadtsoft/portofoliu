@@ -1,0 +1,222 @@
+import {
+  type CurrencyCode,
+  computeNetWorth,
+  describeError,
+  type NetWorthFxRate,
+  type NetWorthPrice,
+} from '@portfolio/shared'
+import type { PendingFiring } from './alertRetry'
+import { evaluateAlerts, pruneAcknowledgedEvents, type SubjectSource } from './alertsEval'
+import type { CmsClient } from './cms'
+import type { AlertDoc } from './cmsAlerts'
+import type { FetchLogInput } from './cmsInputs'
+import type { HoldingDoc, PriceDoc, ResearchDoc, UserSettingsDoc } from './cmsTypes'
+import { symbolsToPrice, symbolsWatched, toNetWorthHolding } from './mapping'
+import { type SnapshotAction, upsertSnapshot } from './snapshot'
+
+interface TenantWork {
+  readonly settings: UserSettingsDoc
+  readonly holdings: readonly HoldingDoc[]
+  readonly research: readonly ResearchDoc[]
+  readonly alerts: readonly AlertDoc[]
+  readonly heldSymbols: readonly string[]
+  readonly watchedSymbols: readonly string[]
+  readonly priceable: boolean
+  readonly errors: readonly string[]
+}
+
+interface SharedPrices {
+  readonly prices: readonly NetWorthPrice[]
+  readonly fresh: ReadonlyMap<string, NetWorthPrice>
+  readonly previous: ReadonlyMap<string, PriceDoc>
+  readonly closes: ReadonlyMap<string, PriceDoc>
+  readonly unresolved: ReadonlySet<string>
+  readonly neverResolved: ReadonlySet<string>
+  readonly fxRates: ReadonlyMap<CurrencyCode, readonly NetWorthFxRate[]>
+  readonly startedAt: Date
+  readonly snapshotDate: string
+}
+
+interface TenantSummary {
+  readonly owner: number
+  readonly baseCurrency: CurrencyCode
+  readonly heldSymbols: readonly string[]
+  readonly watchedSymbols: readonly string[]
+  readonly quotesFailed: number
+  readonly symbolsNeverResolved: number
+  readonly watchedFailed: number
+  readonly totalValue: number
+  readonly stale: boolean
+  readonly staleCount: number
+  readonly unvaluedCount: number
+  readonly snapshotAction: SnapshotAction
+  readonly alertsEvaluated: number
+  readonly alertsFired: number
+  readonly alertsMailed: boolean
+  readonly errors: readonly string[]
+}
+
+interface TenantOutcome {
+  readonly summary: TenantSummary
+  readonly logs: readonly FetchLogInput[]
+  readonly pending: readonly PendingFiring[]
+}
+
+const settle = async <T>(
+  what: string,
+  errors: string[],
+  read: () => Promise<T>,
+): Promise<T | null> => {
+  try {
+    return await read()
+  } catch (error) {
+    errors.push(`${what}: ${describeError(error)}`)
+
+    return null
+  }
+}
+
+const gatherTenants = async (
+  cms: CmsClient,
+  tenants: readonly UserSettingsDoc[],
+): Promise<readonly TenantWork[]> => {
+  const owners = tenants.map((settings) => settings.owner)
+  const errors: string[] = []
+  const [holdingsByOwner, researchByOwner, alertsByOwner] = await Promise.all([
+    settle('holdings lookup', errors, () => cms.listOpenHoldings(owners)),
+    settle('watched research lookup', errors, () => cms.listWatchedResearch(owners)),
+    settle('alert lookup', errors, () => cms.listActiveAlerts(owners)),
+  ])
+
+  return tenants.map((settings) => {
+    const holdings = holdingsByOwner?.get(settings.owner) ?? []
+    const research = researchByOwner?.get(settings.owner) ?? []
+
+    return {
+      settings,
+      holdings,
+      research,
+      alerts: alertsByOwner?.get(settings.owner) ?? [],
+      heldSymbols: symbolsToPrice(holdings),
+      watchedSymbols: symbolsWatched(research),
+      priceable: holdingsByOwner !== null,
+      errors,
+    }
+  })
+}
+
+const byId = <T extends { readonly id: number }>(rows: readonly T[]): ReadonlyMap<number, T> =>
+  new Map(rows.map((row) => [row.id, row]))
+
+const subjectsOf = (work: TenantWork): SubjectSource => ({
+  research: byId(work.research),
+  holdings: byId(work.holdings),
+})
+
+const skipTenant = (work: TenantWork, retries: readonly PendingFiring[]): TenantOutcome => ({
+  summary: {
+    owner: work.settings.owner,
+    baseCurrency: work.settings.baseCurrency,
+    heldSymbols: [],
+    watchedSymbols: work.watchedSymbols,
+    quotesFailed: 0,
+    symbolsNeverResolved: 0,
+    watchedFailed: 0,
+    totalValue: 0,
+    stale: false,
+    staleCount: 0,
+    unvaluedCount: 0,
+    snapshotAction: 'skipped-unreadable',
+    alertsEvaluated: 0,
+    alertsFired: 0,
+    alertsMailed: false,
+    errors: work.errors,
+  },
+  logs: [],
+  pending: retries,
+})
+
+const runTenant = async (
+  env: Env,
+  closing: CmsClient,
+  work: TenantWork,
+  shared: SharedPrices,
+  retries: readonly PendingFiring[] = [],
+): Promise<TenantOutcome> => {
+  if (!work.priceable) {
+    return skipTenant(work, retries)
+  }
+
+  const errors = [...work.errors]
+  const { baseCurrency, owner } = work.settings
+  const held = new Set(work.heldSymbols)
+  const holdings = work.holdings.map(toNetWorthHolding)
+  const breakdown = computeNetWorth({
+    baseCurrency,
+    holdings,
+    prices: shared.prices,
+    fxRates: shared.fxRates.get(baseCurrency) ?? [],
+    thresholds: {
+      priceStaleAfterMinutes: work.settings.priceStaleAfterMinutes,
+      fxStaleAfterHours: work.settings.fxStaleAfterHours,
+      manualValueStaleAfterDays: work.settings.manualValueStaleAfterDays,
+    },
+    asOf: shared.startedAt,
+  })
+  const snapshot = await upsertSnapshot(
+    closing,
+    owner,
+    breakdown,
+    shared.snapshotDate,
+    shared.startedAt,
+    errors,
+  )
+  const [alerts, pruned] = await Promise.all([
+    evaluateAlerts(env, {
+      cms: closing,
+      owner,
+      ownerEmail: work.settings.ownerEmail,
+      alerts: work.alerts,
+      ...subjectsOf(work),
+      prices: shared.fresh,
+      previous: shared.previous,
+      closes: shared.closes,
+      retries,
+      now: shared.startedAt,
+    }),
+    pruneAcknowledgedEvents(closing, owner, shared.startedAt),
+  ])
+
+  errors.push(...alerts.errors, ...pruned.errors)
+
+  return {
+    summary: {
+      owner,
+      baseCurrency,
+      heldSymbols: work.heldSymbols,
+      watchedSymbols: work.watchedSymbols,
+      quotesFailed: work.heldSymbols.filter(
+        (symbol) => shared.unresolved.has(symbol) && !shared.neverResolved.has(symbol),
+      ).length,
+      symbolsNeverResolved: work.heldSymbols.filter((symbol) => shared.neverResolved.has(symbol))
+        .length,
+      watchedFailed: work.watchedSymbols.filter(
+        (symbol) => !held.has(symbol) && shared.unresolved.has(symbol),
+      ).length,
+      totalValue: breakdown.netWorth,
+      stale: breakdown.stale,
+      staleCount: breakdown.staleCount,
+      unvaluedCount: breakdown.unvaluedCount,
+      snapshotAction: snapshot.action,
+      alertsEvaluated: alerts.evaluated,
+      alertsFired: alerts.fired,
+      alertsMailed: alerts.mailed,
+      errors,
+    },
+    logs: snapshot.log === null ? [] : [snapshot.log],
+    pending: alerts.pending,
+  }
+}
+
+export type { SharedPrices, TenantOutcome, TenantSummary, TenantWork }
+export { gatherTenants, runTenant, subjectsOf }

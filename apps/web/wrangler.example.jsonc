@@ -1,0 +1,68 @@
+// Template for self-hosting. Copy it over wrangler.jsonc and replace every placeholder:
+//   cp apps/web/wrangler.example.jsonc apps/web/wrangler.jsonc
+// The live wrangler.jsonc beside it is the hosted instance's config, kept for its tests.
+// WEB_ORIGIN in packages/shared/src/types.ts must name the same host as `routes` below.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "portfolio-web",
+  "compatibility_date": "2026-07-31",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "./workers/app.ts",
+  // A Workers Custom Domain on a zone in your Cloudflare account. Wrangler creates the DNS
+  // record and the certificate on the first deploy.
+  "routes": [
+    {
+      "pattern": "app.example.com",
+      "custom_domain": true
+    }
+  ],
+  // One origin only: the session cookie is `__Host-` prefixed and bound to the host above.
+  "workers_dev": false,
+  // Sampled because Workers Logs ingest request URLs, and a password-reset link carries its
+  // token in the query string on the first request.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.01,
+    "redact_query_string": true
+  },
+  // Rate limit namespace ids are numbers you choose, unique within your account.
+  "ratelimits": [
+    {
+      "name": "SIGNUP_LIMITER",
+      "namespace_id": "1001",
+      "simple": { "limit": 2, "period": 60 }
+    },
+    {
+      "name": "RECOVERY_LIMITER",
+      "namespace_id": "1002",
+      "simple": { "limit": 3, "period": 60 }
+    },
+    {
+      "name": "LOGIN_LIMITER",
+      "namespace_id": "1003",
+      "simple": { "limit": 8, "period": 60 }
+    },
+    {
+      "name": "SIGNUP_ALL_LIMITER",
+      "namespace_id": "1005",
+      "simple": { "limit": 10, "period": 60 }
+    },
+    {
+      "name": "EXPORT_LIMITER",
+      "namespace_id": "1004",
+      "simple": { "limit": 2, "period": 60 }
+    }
+  ],
+  "upload_source_maps": true,
+  // All data goes through the CMS worker; `PRICES` only asks the price engine to run.
+  "services": [
+    {
+      "binding": "CMS",
+      "service": "portfolio-cms"
+    },
+    {
+      "binding": "PRICES",
+      "service": "portfolio-prices"
+    }
+  ]
+}

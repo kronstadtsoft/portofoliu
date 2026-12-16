@@ -1,0 +1,331 @@
+import { data, Form, redirect } from 'react-router'
+import { SubmitRow } from '../components/form'
+import { RouteErrorBoundary } from '../components/route-error'
+import {
+  ApiKeyFields,
+  ApiKeyList,
+  DeleteAccountFields,
+  LedgerFields,
+  MintedKeyNotice,
+  PasswordFields,
+  SettingsSection,
+  type TagFailure,
+  TagList,
+} from '../components/settings-ui'
+import { AccentLink, Button, FormNotice, Notice, PageHeading, SavedNotice } from '../components/ui'
+import {
+  API_KEYS_LEDE,
+  apiKeySection,
+  apiKeyUsageQuery,
+  CONNECTION_DECLINED_NOTE,
+  type MintedKey,
+} from '../lib/api-keys'
+import {
+  ASSISTANT_SECTION_CONNECTED,
+  ASSISTANT_SECTION_LEDE,
+  ASSISTANT_TITLE,
+} from '../lib/assistant'
+import { currentUser } from '../lib/cms.server'
+import { listTags } from '../lib/cms-docs.server'
+import { type CmsReader, cmsReader } from '../lib/cms-read.server'
+import { cloudflareContext } from '../lib/context'
+import { clearedSessionCookie } from '../lib/cookies.server'
+import type { Draft } from '../lib/ledger-fields'
+import { draftOf, type FormFailure, NO_FAILURE } from '../lib/payload-errors'
+import { requireRowId } from '../lib/row.server'
+import {
+  DELETION_LEDE,
+  EXPORT_LEDE,
+  EXPORT_REFUSALS,
+  isExportRefusal,
+  MISSING_SETTINGS,
+  readSettings,
+  readSettingsTags,
+  settingsDraft,
+} from '../lib/settings-fields'
+import {
+  changePassword,
+  deleteAccount,
+  mintApiKey,
+  removeTag,
+  revokeApiKey,
+  saveLedgerSettings,
+  saveTag,
+} from '../lib/settings-write.server'
+import type { Route } from './+types/settings'
+
+const BAD_REQUEST = 400
+
+const OK = 200
+
+const API_KEYS_QUERY = '/api/api-keys?depth=0&limit=50&sort=-createdAt'
+
+const SAVED_COPY = {
+  ledger: 'Saved.',
+  tag: 'Saved the tag.',
+  'tag-removed': 'Removed the tag.',
+  'api-key-removed': 'Removed the key.',
+  'connection-declined': CONNECTION_DECLINED_NOTE,
+} as const
+
+type SavedKey = keyof typeof SAVED_COPY
+
+type Section = 'ledger' | 'tag' | 'password' | 'account' | 'api-key'
+
+interface ActionState {
+  readonly section: Section | null
+  readonly tagId: number | null
+  readonly failure: FormFailure
+  readonly draft: Draft | null
+  readonly minted: MintedKey | null
+}
+
+const IDLE: ActionState = {
+  section: null,
+  tagId: null,
+  failure: NO_FAILURE,
+  draft: null,
+  minted: null,
+}
+
+export function meta() {
+  return [{ title: 'Settings — Portofoliu' }]
+}
+
+function exportRefusalFor(params: URLSearchParams): string | null {
+  const reason = params.get('export')
+  return isExportRefusal(reason) ? EXPORT_REFUSALS[reason] : null
+}
+
+function noticeFor(params: URLSearchParams, baseCurrency: string): string | null {
+  const saved = params.get('saved')
+  if (saved === null || !(saved in SAVED_COPY)) {
+    return null
+  }
+  const copy = SAVED_COPY[saved as SavedKey]
+  return saved === 'ledger' ? `${copy} Every total is converted to ${baseCurrency}.` : copy
+}
+
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const { env } = context.get(cloudflareContext)
+  const cms = cmsReader(env, request)
+  const [mine, tagDocs, keyPage, usagePage, user] = await Promise.all([
+    cms.read('/api/user-settings/mine'),
+    listTags(cms),
+    cms.read(API_KEYS_QUERY),
+    cms.read(apiKeyUsageQuery(new Date())),
+    currentUser(env, request),
+  ])
+  const settings = readSettings(mine)
+  const params = new URL(request.url).searchParams
+  return {
+    provisioned: settings.id !== null,
+    draft: settingsDraft(settings),
+    tags: readSettingsTags(tagDocs),
+    apiKeys: apiKeySection(keyPage, usagePage, user?.plan),
+    email: user?.email ?? '',
+    notice: noticeFor(params, settings.baseCurrency),
+    exportRefusal: exportRefusalFor(params),
+  }
+}
+
+async function tagAction(cms: CmsReader, form: FormData, removing: boolean): Promise<ActionState> {
+  const id = requireRowId(String(form.get('id') ?? ''))
+  const saved = removing ? await removeTag(cms, id) : await saveTag(cms, id, form)
+  if (saved.ok) {
+    throw redirect(`/settings?saved=${removing ? 'tag-removed' : 'tag'}`)
+  }
+  return {
+    ...IDLE,
+    section: 'tag',
+    tagId: Number(id),
+    failure: saved.failure,
+    draft: draftOf(form),
+  }
+}
+
+export async function action({ request, context }: Route.ActionArgs) {
+  const { env } = context.get(cloudflareContext)
+  const cms = cmsReader(env, request)
+  const form = await request.formData()
+  const intent = String(form.get('intent') ?? '')
+
+  if (intent === 'ledger') {
+    const saved = await saveLedgerSettings(cms, form)
+    if (saved.ok) {
+      throw redirect('/settings?saved=ledger')
+    }
+    return data<ActionState>(
+      { ...IDLE, section: 'ledger', failure: saved.failure, draft: draftOf(form) },
+      { status: BAD_REQUEST },
+    )
+  }
+
+  if (intent === 'tag' || intent === 'tag-delete') {
+    return data<ActionState>(await tagAction(cms, form, intent === 'tag-delete'), {
+      status: BAD_REQUEST,
+    })
+  }
+
+  if (intent === 'api-key-create') {
+    const minted = await mintApiKey(cms, form)
+    if (minted.ok) {
+      return data<ActionState>(
+        { ...IDLE, section: 'api-key', minted: minted.minted },
+        { status: OK },
+      )
+    }
+    return data<ActionState>(
+      { ...IDLE, section: 'api-key', failure: minted.failure },
+      { status: BAD_REQUEST },
+    )
+  }
+
+  if (intent === 'api-key-delete') {
+    const revoked = await revokeApiKey(cms, requireRowId(String(form.get('id') ?? '')))
+    if (revoked.ok) {
+      throw redirect('/settings?saved=api-key-removed')
+    }
+    return data<ActionState>(
+      { ...IDLE, section: 'api-key', failure: revoked.failure },
+      { status: BAD_REQUEST },
+    )
+  }
+
+  if (intent === 'password') {
+    const changed = await changePassword(cms, form)
+    if (changed.ok) {
+      throw redirect('/login?reset=done', { headers: { 'Set-Cookie': clearedSessionCookie() } })
+    }
+    return data<ActionState>(
+      { ...IDLE, section: 'password', failure: changed.failure },
+      { status: BAD_REQUEST },
+    )
+  }
+
+  if (intent === 'delete-account') {
+    const removed = await deleteAccount(cms, await currentUser(env, request), form)
+    if (removed.ok) {
+      throw redirect('/farewell', { headers: { 'Set-Cookie': clearedSessionCookie() } })
+    }
+    return data<ActionState>(
+      { ...IDLE, section: 'account', failure: removed.failure },
+      { status: BAD_REQUEST },
+    )
+  }
+
+  return data<ActionState>(
+    { ...IDLE, failure: { message: 'That form said nothing to do.', fields: {} } },
+    { status: BAD_REQUEST },
+  )
+}
+
+export const ErrorBoundary = RouteErrorBoundary
+
+export default function Settings({ loaderData, actionData }: Route.ComponentProps) {
+  const state = actionData ?? IDLE
+  const ledger = state.section === 'ledger' ? state.failure : NO_FAILURE
+  const password = state.section === 'password' ? state.failure : NO_FAILURE
+  const account = state.section === 'account' ? state.failure : NO_FAILURE
+  const apiKey = state.section === 'api-key' ? state.failure : NO_FAILURE
+  const minted = state.section === 'api-key' ? state.minted : null
+  const draft = (state.section === 'ledger' ? state.draft : null) ?? loaderData.draft
+  const refusedTag: TagFailure | null =
+    state.section === 'tag' && state.tagId !== null
+      ? {
+          id: state.tagId,
+          draft: state.draft,
+          message: state.failure.fields['name'] ?? state.failure.message ?? undefined,
+        }
+      : null
+
+  return (
+    <div className="max-w-xl space-y-7">
+      <PageHeading kicker="Your membership" title="Settings" />
+
+      {loaderData.notice === null ? null : (
+        <SavedNotice to="/settings">{loaderData.notice}</SavedNotice>
+      )}
+
+      <SettingsSection
+        title="Valuation"
+        lede="The currency every total is converted into, and how long a figure stays believable."
+      >
+        {loaderData.provisioned ? (
+          <Form method="post" className="space-y-5">
+            <input type="hidden" name="intent" value="ledger" />
+            <FormNotice message={ledger.message} />
+            <LedgerFields draft={draft} errors={ledger.fields} />
+            <div className="border-t border-hairline pt-5">
+              <Button>Save valuation settings</Button>
+            </div>
+          </Form>
+        ) : (
+          <Notice title="Nothing to change yet">{MISSING_SETTINGS}</Notice>
+        )}
+      </SettingsSection>
+
+      <SettingsSection
+        title="Tags"
+        lede="The labels on research notes. Renaming one renames it everywhere it is used."
+      >
+        <TagList tags={loaderData.tags} refused={refusedTag} />
+      </SettingsSection>
+
+      <SettingsSection
+        title="Checklists"
+        lede="The templates a research note answers. A note copies one when it is attached, so editing a template never rewrites a note already written."
+      >
+        <p className="text-sm text-ink-soft">
+          <AccentLink to="/templates">Manage checklist templates</AccentLink>
+        </p>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Security"
+        lede="Changing the password ends every session, including this one."
+      >
+        <Form method="post" className="space-y-5">
+          <input type="hidden" name="intent" value="password" />
+          <FormNotice message={password.message} />
+          <PasswordFields email={loaderData.email} errors={password.fields} />
+          <SubmitRow label="Change password" busyLabel="Changing…" cancelTo="/" intent="password" />
+        </Form>
+      </SettingsSection>
+
+      <SettingsSection title="Your assistant" lede={ASSISTANT_SECTION_LEDE}>
+        <p className="text-sm text-ink-soft">
+          <AccentLink to="/assistant">{ASSISTANT_TITLE}</AccentLink>
+        </p>
+        {loaderData.apiKeys.connected ? (
+          <p className="text-sm text-ink-soft">{ASSISTANT_SECTION_CONNECTED}</p>
+        ) : null}
+      </SettingsSection>
+
+      <SettingsSection title="API keys" lede={API_KEYS_LEDE}>
+        {minted === null ? null : <MintedKeyNotice minted={minted} />}
+        <Form method="post" className="space-y-5">
+          <input type="hidden" name="intent" value="api-key-create" />
+          <FormNotice message={apiKey.message} />
+          <ApiKeyFields errors={apiKey.fields} />
+        </Form>
+        <ApiKeyList section={loaderData.apiKeys} />
+      </SettingsSection>
+
+      <SettingsSection title="Download your data" lede={EXPORT_LEDE}>
+        <FormNotice message={loaderData.exportRefusal} />
+        <form method="post" action="/settings/export">
+          <Button variant="quiet">Download my data</Button>
+        </form>
+      </SettingsSection>
+
+      <SettingsSection title="Delete this membership" lede={DELETION_LEDE}>
+        <Form method="post" className="space-y-5">
+          <input type="hidden" name="intent" value="delete-account" />
+          <FormNotice message={account.message} />
+          <DeleteAccountFields email={loaderData.email} errors={account.fields} />
+        </Form>
+      </SettingsSection>
+    </div>
+  )
+}

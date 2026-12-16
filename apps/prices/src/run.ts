@@ -1,0 +1,362 @@
+import { describeError } from '@portfolio/shared'
+import { keepRetries, retriesByOwner, settleRetries } from './alertRetry'
+import { symbolsNeedingCloses } from './alertsEval'
+import type { CmsClient } from './cms'
+import { createCmsClient } from './cms'
+import type { FetchLogInput } from './cmsInputs'
+import type { PriceDoc } from './cmsTypes'
+import { fxConfirmWindows, priceConfirmWindows } from './confirm'
+import { currenciesByBase, settleSharedFx } from './fxStage'
+import { collectHeldSymbols, planSymbols, settleLatestPrices, settleQuotes } from './lookup'
+import { mapLimited } from './pool'
+import { backedOffSymbols, keepBackoff, settleBackoff, updateBackoff } from './quoteBackoff'
+import { requireSecret } from './secrets'
+import {
+  describeTimings,
+  STAGE_LABELS,
+  type StageClock,
+  type StageTimings,
+  startStageClock,
+} from './stageClock'
+import {
+  mergePriceStages,
+  type PriceStageResult,
+  storePrices,
+  type UnpricedSymbol,
+  writeFetchLog,
+} from './stages'
+import {
+  gatherTenants,
+  runTenant,
+  type SharedPrices,
+  subjectsOf,
+  type TenantSummary,
+  type TenantWork,
+} from './tenantRun'
+import { startOfUtcDayIso } from './time'
+
+type RunTrigger = 'cron' | 'manual'
+
+const RUN_DEADLINE_MS = 60_000
+
+const TENANT_CONCURRENCY = 3
+
+const RUN_LOG_PREFIX = 'RUN'
+
+const RUN_ABORTED_PREFIX = 'the run aborted — '
+
+const MS_PER_SECOND = 1000
+
+const WRITTEN_ACTIONS: ReadonlySet<string> = new Set(['created', 'updated'])
+
+const KEPT_ACTIONS: ReadonlySet<string> = new Set(['kept-stored'])
+
+const SKIPPED_ACTIONS: ReadonlySet<string> = new Set(['skipped-unreadable'])
+
+const FAILED_ACTIONS: ReadonlySet<string> = new Set(['failed'])
+
+interface RunSummary {
+  readonly trigger: RunTrigger
+  readonly startedAt: string
+  readonly finishedAt: string
+  readonly durationMs: number
+  readonly timings: StageTimings
+  readonly tenants: number
+  readonly symbols: readonly string[]
+  readonly heldSymbols: readonly string[]
+  readonly deferredHeldCount: number
+  readonly quotesResolved: number
+  readonly quotesFailed: number
+  readonly symbolsNeverResolved: number
+  readonly unpricedHeld: readonly UnpricedSymbol[]
+  readonly watchedFailed: number
+  readonly quotesRejected: number
+  readonly pricesWritten: number
+  readonly pricesConfirmed: number
+  readonly fxWritten: number
+  readonly fxConfirmed: number
+  readonly snapshotDate: string
+  readonly snapshotsWritten: number
+  readonly snapshotsKept: number
+  readonly snapshotsSkipped: number
+  readonly snapshotsFailed: number
+  readonly staleCount: number
+  readonly unvaluedCount: number
+  readonly alertsFired: number
+  readonly alertsMailed: number
+  readonly partial: boolean
+  readonly errors: readonly string[]
+  readonly perTenant: readonly TenantSummary[]
+}
+
+const sum = (rows: readonly TenantSummary[], of: (row: TenantSummary) => number): number =>
+  rows.reduce((total, row) => total + of(row), 0)
+
+const countAction = (rows: readonly TenantSummary[], actions: ReadonlySet<string>): number =>
+  rows.filter((row) => actions.has(row.snapshotAction)).length
+
+const settleCloses = async (
+  cms: CmsClient,
+  works: readonly TenantWork[],
+  before: string,
+  errors: string[],
+): Promise<ReadonlyMap<string, PriceDoc>> => {
+  const symbols = [
+    ...new Set(works.flatMap((work) => symbolsNeedingCloses(work.alerts, subjectsOf(work)))),
+  ]
+
+  if (symbols.length === 0) {
+    return new Map<string, PriceDoc>()
+  }
+
+  try {
+    return await cms.listPreviousCloses(symbols, before)
+  } catch (error) {
+    errors.push(`previous-close lookup: ${describeError(error)}`)
+
+    return new Map<string, PriceDoc>()
+  }
+}
+
+const refreshWithin = async (
+  env: Env,
+  trigger: RunTrigger,
+  deadlineMs: number,
+  clock: StageClock,
+): Promise<RunSummary> => {
+  const startedAt = new Date()
+  const apiKey = requireSecret(env.AGENT_API_KEY, 'AGENT_API_KEY')
+
+  requireSecret(env.REFRESH_TOKEN, 'REFRESH_TOKEN')
+
+  const deadline = AbortSignal.timeout(deadlineMs)
+  const errors: string[] = []
+  const cms = createCmsClient(env.CMS, apiKey, deadline)
+  const closing = createCmsClient(env.CMS, apiKey)
+  const snapshotDate = startOfUtcDayIso(startedAt)
+  const retriesRead = settleRetries(env.BACKUPS, errors)
+  const backoffRead = settleBackoff(env.BACKUPS, errors)
+  const works = await clock.time('gatherMs', async () => {
+    const tenants = await cms.listUserSettings()
+
+    if (tenants.length === 0) {
+      throw new Error(
+        'no active member has a readable user-settings row — check the owner status and that the agent can read users',
+      )
+    }
+
+    return gatherTenants(cms, tenants)
+  })
+  const priorBackoff = await backoffRead
+  const backedOff = backedOffSymbols(priorBackoff, startedAt)
+  const allHeldSymbols = collectHeldSymbols(works)
+  const resolvedSymbols = new Set<string>()
+  const { latestPrices, planned, priceStage, closes } = await clock.time('quotesMs', async () => {
+    const closesPromise = settleCloses(cms, works, snapshotDate, errors)
+    const heldLatest = await settleLatestPrices(cms, allHeldSymbols, errors, deadline)
+    const lastCheckedAt = new Map<string, string>()
+
+    for (const [symbol, doc] of heldLatest) {
+      lastCheckedAt.set(symbol, doc.checkedAt ?? doc.fetchedAt)
+    }
+
+    const plan = planSymbols(works, { backedOff, lastCheckedAt })
+    const held = new Set(plan.allHeldSymbols)
+    const confirmWindows = priceConfirmWindows(works)
+    const batches: PriceStageResult[] = []
+
+    const settleAndStore = async (
+      targets: readonly string[],
+      reference: ReadonlyMap<string, PriceDoc>,
+    ): Promise<void> => {
+      if (targets.length === 0 || deadline.aborted) {
+        return
+      }
+
+      await settleQuotes(
+        targets,
+        async (batchOutcomes) => {
+          for (const outcome of batchOutcomes) {
+            if (outcome.quote !== null) {
+              resolvedSymbols.add(outcome.symbol)
+            }
+          }
+
+          if (deadline.aborted) {
+            return
+          }
+
+          batches.push(
+            await storePrices(cms, batchOutcomes, reference, startedAt, held, confirmWindows),
+          )
+        },
+        { deadline },
+      )
+    }
+
+    // Resolve and persist scheduled holdings BEFORE touching watchlist stored-price lookups so
+    // partially populated watchlists can never delay or starve held-symbol refreshes.
+    await settleAndStore(plan.heldSymbols, heldLatest)
+
+    const watchedOnly = plan.watchedSymbols.filter((symbol) => !heldLatest.has(symbol))
+    const watchedLatest =
+      watchedOnly.length > 0 && !deadline.aborted
+        ? await settleLatestPrices(cms, watchedOnly, errors, deadline)
+        : new Map<string, PriceDoc>()
+    const latest = new Map<string, PriceDoc>([...heldLatest, ...watchedLatest])
+
+    await settleAndStore(plan.watchedSymbols, latest)
+
+    const previousCloses = await closesPromise
+
+    return {
+      latestPrices: latest,
+      planned: plan,
+      priceStage: mergePriceStages(batches, latest),
+      closes: previousCloses,
+    }
+  })
+  const { heldSymbols, symbols } = planned
+  const held = new Set(planned.allHeldSymbols)
+
+  errors.push(...priceStage.errors)
+
+  const failedWatched = priceStage.unresolved.filter((symbol) => !held.has(symbol))
+  const nextBackoff = updateBackoff(priorBackoff, resolvedSymbols, failedWatched, startedAt)
+
+  await keepBackoff(env.BACKUPS, priorBackoff, nextBackoff, errors)
+
+  const fx = await clock.time('fxMs', () =>
+    settleSharedFx(
+      cms,
+      currenciesByBase(works, priceStage.prices),
+      deadline,
+      startedAt,
+      fxConfirmWindows(works),
+    ),
+  )
+
+  errors.push(...fx.errors)
+
+  const shared: SharedPrices = {
+    prices: priceStage.prices,
+    fresh: priceStage.fresh,
+    previous: latestPrices,
+    closes,
+    unresolved: new Set(priceStage.unresolved),
+    neverResolved: new Set(priceStage.neverResolved),
+    fxRates: fx.rates,
+    startedAt,
+    snapshotDate,
+  }
+  const retries = await retriesRead
+  const owed = retriesByOwner(retries)
+  const outcomes = await clock.time('tenantsMs', () =>
+    mapLimited(works, TENANT_CONCURRENCY, (work) =>
+      runTenant(env, closing, work, shared, owed.get(work.settings.owner)),
+    ),
+  )
+
+  await keepRetries(
+    env.BACKUPS,
+    retries,
+    outcomes.flatMap((outcome) => outcome.pending),
+    errors,
+  )
+  const perTenant = outcomes.map((outcome) => outcome.summary)
+  const logs: FetchLogInput[] = [
+    ...priceStage.logs,
+    ...fx.logs,
+    ...outcomes.flatMap((outcome) => outcome.logs),
+  ]
+
+  if (deadline.aborted) {
+    errors.push(
+      `the ${deadlineMs / MS_PER_SECOND}s run deadline passed — the remaining network stages were skipped and this snapshot is partial`,
+    )
+  }
+
+  for (const tenant of perTenant) {
+    errors.push(...tenant.errors.map((entry) => `tenant ${tenant.owner}: ${entry}`))
+  }
+
+  await clock.time('fetchLogMs', () => writeFetchLog(closing, logs, errors))
+
+  const finishedAt = new Date()
+
+  return {
+    trigger,
+    startedAt: startedAt.toISOString(),
+    finishedAt: finishedAt.toISOString(),
+    durationMs: finishedAt.getTime() - startedAt.getTime(),
+    timings: clock.timings(),
+    tenants: perTenant.length,
+    symbols,
+    heldSymbols,
+    deferredHeldCount: planned.deferredHeldCount,
+    quotesResolved: priceStage.resolved,
+    quotesFailed: priceStage.failed,
+    symbolsNeverResolved: priceStage.heldNeverResolved,
+    unpricedHeld: priceStage.unpricedHeld,
+    watchedFailed: priceStage.watchedFailed,
+    quotesRejected: priceStage.rejected,
+    pricesWritten: priceStage.written,
+    pricesConfirmed: priceStage.confirmed,
+    fxWritten: fx.written,
+    fxConfirmed: fx.confirmed,
+    snapshotDate,
+    snapshotsWritten: countAction(perTenant, WRITTEN_ACTIONS),
+    snapshotsKept: countAction(perTenant, KEPT_ACTIONS),
+    snapshotsSkipped: countAction(perTenant, SKIPPED_ACTIONS),
+    snapshotsFailed: countAction(perTenant, FAILED_ACTIONS),
+    staleCount: sum(perTenant, (row) => row.staleCount),
+    unvaluedCount: sum(perTenant, (row) => row.unvaluedCount),
+    alertsFired: sum(perTenant, (row) => row.alertsFired),
+    alertsMailed: perTenant.filter((row) => row.alertsMailed).length,
+    partial: deadline.aborted,
+    errors,
+    perTenant,
+  }
+}
+
+const runRefresh = async (
+  env: Env,
+  trigger: RunTrigger,
+  deadlineMs: number = RUN_DEADLINE_MS,
+): Promise<RunSummary> => {
+  const clock = startStageClock()
+
+  try {
+    return await refreshWithin(env, trigger, deadlineMs, clock)
+  } catch (error) {
+    const stage = clock.failedIn()
+
+    if (stage === null) {
+      throw error
+    }
+
+    throw new Error(
+      `${describeError(error)} (threw in ${STAGE_LABELS[stage]}; ${describeTimings(clock.timings())})`,
+      { cause: error },
+    )
+  }
+}
+
+const logRunFailure = async (env: Env, trigger: RunTrigger, message: string): Promise<void> => {
+  const apiKey = env.AGENT_API_KEY
+
+  if (apiKey === undefined || apiKey.trim() === '') {
+    return
+  }
+
+  await createCmsClient(env.CMS, apiKey).logFetch({
+    symbol: `${RUN_LOG_PREFIX} ${trigger}`,
+    source: 'prices',
+    ok: false,
+    message: `${RUN_ABORTED_PREFIX}${message}`,
+    at: new Date().toISOString(),
+  })
+}
+
+export type { RunSummary, RunTrigger }
+export { logRunFailure, RUN_ABORTED_PREFIX, RUN_LOG_PREFIX, runRefresh }

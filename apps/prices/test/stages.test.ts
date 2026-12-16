@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest'
+import { fakeCms } from './fakes/cms'
+import {
+  AFTER_THE_CLOSE,
+  failed,
+  known,
+  quoted,
+  RUN_CLOCK,
+  store,
+  TODAY,
+  YESTERDAY,
+} from './fixtures/stage'
+
+describe('storePrices', () => {
+  it('values the holding from the last known row when the whole chain failed', async () => {
+    const cms = fakeCms()
+    const result = await store(cms, [failed('AAPL')], [known('AAPL', 300, YESTERDAY)])
+
+    expect(cms.prices).toHaveLength(0)
+    expect(cms.confirmed).toEqual([])
+    expect(result.prices).toEqual([
+      {
+        symbol: 'AAPL',
+        price: 300,
+        currency: 'USD',
+        fetchedAt: YESTERDAY,
+        checkedAt: AFTER_THE_CLOSE,
+        source: 'yahoo',
+      },
+    ])
+    expect(result.failed).toBe(1)
+    expect(result.resolved).toBe(0)
+    expect(result.confirmed).toBe(0)
+    expect(result.logs[0]?.ok).toBe(false)
+  })
+
+  it('drops the symbol entirely when the chain failed and nothing is stored', async () => {
+    const result = await store(fakeCms(), [failed('NOPE')])
+
+    expect(result.prices).toEqual([])
+    expect(result.logs).toHaveLength(1)
+  })
+
+  it('counts a held symbol that has never had a stored price apart from an outage', async () => {
+    const result = await store(fakeCms(), [failed('NOPE')])
+
+    expect(result.failed).toBe(0)
+    expect(result.heldNeverResolved).toBe(1)
+    expect(result.neverResolved).toEqual(['NOPE'])
+  })
+
+  it('stamps a newer quote with its trade time and the run clock', async () => {
+    const cms = fakeCms()
+    const result = await store(cms, [quoted('AAPL', 310, TODAY)], [known('AAPL', 300, YESTERDAY)])
+
+    expect(cms.prices).toEqual([
+      {
+        symbol: 'AAPL',
+        price: 310,
+        currency: 'USD',
+        source: 'yahoo',
+        fetchedAt: TODAY,
+        checkedAt: RUN_CLOCK,
+      },
+    ])
+    expect(cms.confirmed).toEqual([])
+    expect(result.written).toBe(1)
+    expect(result.confirmed).toBe(0)
+    expect(result.prices[0]?.price).toBe(310)
+  })
+
+  it('rejects a quote more than five times the last known price', async () => {
+    const cms = fakeCms()
+    const result = await store(
+      cms,
+      [quoted('VOD.L', 117.85, TODAY, 'GBP')],
+      [known('VOD.L', 1.1785, YESTERDAY, 'GBP')],
+    )
+
+    expect(cms.prices).toHaveLength(0)
+    expect(result.written).toBe(0)
+    expect(result.rejected).toBe(1)
+    expect(result.logs[0]?.message).toContain('magnitude-anomaly')
+    expect(result.errors[0]).toContain('magnitude-anomaly')
+    expect(result.prices[0]?.price).toBe(1.1785)
+  })
+
+  it('does not count a rejected quote as a confirmation, even at the stored trade time', async () => {
+    const cms = fakeCms()
+    const result = await store(
+      cms,
+      [quoted('VOD.L', 117.85, YESTERDAY, 'GBP', 'cnbc')],
+      [known('VOD.L', 1.1785, YESTERDAY, 'GBP')],
+    )
+
+    expect(cms.confirmed).toEqual([])
+    expect(result.rejected).toBe(1)
+    expect(result.prices[0]?.checkedAt).toBe(AFTER_THE_CLOSE)
+  })
+
+  it('rejects a collapse of more than five times as well', async () => {
+    const cms = fakeCms()
+    const result = await store(
+      cms,
+      [quoted('VOD.L', 1.1785, TODAY, 'GBP')],
+      [known('VOD.L', 117.85, YESTERDAY, 'GBP')],
+    )
+
+    expect(result.rejected).toBe(1)
+    expect(cms.prices).toHaveLength(0)
+  })
+
+  it('lets a genuine currency change through the magnitude guard', async () => {
+    const cms = fakeCms()
+    const result = await store(
+      cms,
+      [quoted('VOD.L', 1.1785, TODAY, 'EUR')],
+      [known('VOD.L', 117.85, YESTERDAY, 'GBP')],
+    )
+
+    expect(result.rejected).toBe(0)
+    expect(cms.prices).toHaveLength(1)
+  })
+
+  it('keeps a routine move inside the guard', async () => {
+    const cms = fakeCms()
+    const result = await store(cms, [quoted('AAPL', 330, TODAY)], [known('AAPL', 300, YESTERDAY)])
+
+    expect(result.rejected).toBe(0)
+    expect(result.written).toBe(1)
+  })
+
+  it('falls back to the stored row when the CMS refuses the write', async () => {
+    const cms = fakeCms({ failCreatePrice: true })
+    const result = await store(cms, [quoted('AAPL', 310, TODAY)], [known('AAPL', 300, YESTERDAY)])
+
+    expect(result.written).toBe(0)
+    expect(result.prices[0]?.price).toBe(300)
+    expect(result.prices[0]?.checkedAt).toBe(AFTER_THE_CLOSE)
+    expect(result.errors[0]).toContain('price write for AAPL')
+  })
+
+  it('counts an unresolvable watch-only symbol apart from the held ones', async () => {
+    const result = await store(fakeCms(), [failed('ASML')])
+
+    expect(result.failed).toBe(0)
+    expect(result.watchedFailed).toBe(1)
+    expect(result.logs).toHaveLength(1)
+  })
+
+  it('still counts a held symbol whose stored price failed today', async () => {
+    const result = await store(
+      fakeCms(),
+      [failed('AAPL'), failed('ASML')],
+      [known('AAPL', 300, YESTERDAY)],
+    )
+
+    expect(result.failed).toBe(1)
+    expect(result.heldNeverResolved).toBe(0)
+    expect(result.watchedFailed).toBe(1)
+  })
+})

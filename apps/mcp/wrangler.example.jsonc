@@ -1,0 +1,60 @@
+// Template for self-hosting. Copy it over wrangler.jsonc and replace every placeholder:
+//   cp apps/mcp/wrangler.example.jsonc apps/mcp/wrangler.jsonc
+// The live wrangler.jsonc beside it is the hosted instance's config, kept for its tests.
+// MCP_ORIGIN in packages/shared/src/types.ts must name the same host as `routes` below:
+// test/provider.test.ts fails when they disagree.
+//
+// Create the KV namespace first and paste its id below:
+//   wrangler kv namespace create OAUTH_KV
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "portfolio-mcp",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-07-31",
+  // `global_fetch_strictly_public` lets the provider fetch a client's metadata document (CIMD).
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "routes": [
+    {
+      "pattern": "mcp.example.com",
+      "custom_domain": true
+    }
+  ],
+  // One OAuth issuer only: a second host would advertise a second one.
+  "workers_dev": false,
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true
+  },
+  "upload_source_maps": true,
+  "ratelimits": [
+    {
+      "name": "PUBLIC_REGISTER_LIMITER",
+      "namespace_id": "3001",
+      "simple": { "limit": 5, "period": 60 }
+    },
+    {
+      "name": "PUBLIC_AUTHORIZE_LIMITER",
+      "namespace_id": "3002",
+      "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      "name": "PUBLIC_TOKEN_LIMITER",
+      "namespace_id": "3003",
+      "simple": { "limit": 120, "period": 60 }
+    }
+  ],
+  // Every read and write goes over HTTP through the CMS with the member's own API key.
+  "services": [
+    {
+      "binding": "CMS",
+      "service": "portfolio-cms"
+    }
+  ],
+  // @cloudflare/workers-oauth-provider requires this binding under exactly this name.
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+    }
+  ]
+}

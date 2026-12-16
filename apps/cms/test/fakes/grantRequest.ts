@@ -1,0 +1,234 @@
+import { FRONT_DOOR_HEADER, MCP_KEY_LABEL_PREFIX } from '@portfolio/shared'
+import { newGrantKeypair, sealConsentGrant } from '@portfolio/shared/consent-signing'
+import { type PayloadRequest, ValidationError } from 'payload'
+import { grant } from '../../src/auth/mcpGrant'
+import { mint } from '../../src/auth/mintKey'
+import { capDocuments } from '../../src/hooks/quota'
+import { type CountCall, createFakePayload, type OwnedRow, type WriteCall } from './payload'
+
+const FRONT_DOOR = 'a-front-door-secret-value'
+
+const WEB_KEYS = await newGrantKeypair()
+
+const IMPOSTOR_KEYS = await newGrantKeypair()
+
+const GRANT_PUBLIC_KEY = WEB_KEYS.publicKey
+
+const GRANT_SIGNING_KEY = WEB_KEYS.signingKey
+
+const IMPOSTOR_SIGNING_KEY = IMPOSTOR_KEYS.signingKey
+
+const OTHER_SECRET = 'a-different-secret-of-the-very-same-length!'
+
+const BOB = 2
+
+const AGENT = 3
+
+const SUSPENDED = 4
+
+const ACCOUNT_OWNER = 1
+
+const FORBIDDEN = 403
+
+const BAD_REQUEST = 400
+
+const CONFLICT = 409
+
+const CREATED = 201
+
+const A_SECOND = 1000
+
+const NEW_ROW = 500
+
+const STAMP = '2026-08-07T10:00:00.000Z'
+
+const TXN = 'txn-abc'
+
+const CLAUDE = `${MCP_KEY_LABEL_PREFIX}Claude via MCP`
+
+const CLIENT = 'client-1'
+
+const TWIN_CLIENT = 'client-2'
+
+const personRow = (id: number, role: string, status: string): OwnedRow => ({
+  collection: 'users',
+  id,
+  owner: id,
+  role,
+  status,
+})
+
+const PEOPLE: readonly OwnedRow[] = [
+  personRow(BOB, 'member', 'active'),
+  personRow(AGENT, 'agent', 'active'),
+  personRow(SUSPENDED, 'member', 'suspended'),
+  personRow(ACCOUNT_OWNER, 'owner', 'active'),
+]
+
+const heldKeys = (count: number, owner = BOB, label?: string): OwnedRow[] =>
+  Array.from({ length: count }, (_, index) => ({
+    collection: 'api-keys',
+    id: 100 + index,
+    owner,
+    ...(label === undefined ? {} : { label }),
+  }))
+
+interface Held {
+  readonly id: number
+  readonly owner?: number
+  readonly client?: string
+  readonly txn?: string
+  readonly label?: string
+}
+
+const connectionKey = ({ client, id, label = CLAUDE, owner = BOB, txn }: Held): OwnedRow => ({
+  collection: 'api-keys',
+  ...(client === undefined ? {} : { grantClient: client }),
+  ...(txn === undefined ? {} : { grantTxn: txn }),
+  id,
+  label,
+  owner,
+})
+
+const duplicateGrantTxn = (): unknown =>
+  new ValidationError({
+    collection: 'api-keys',
+    errors: [{ message: 'Value must be unique', path: 'grantTxn' }],
+  })
+
+const rawUniqueViolation = (): unknown =>
+  new Error('D1_ERROR: the insert failed', {
+    cause: new Error(
+      'UNIQUE constraint failed: api_keys.grant_txn: SQLITE_CONSTRAINT (extended: ' +
+        'SQLITE_CONSTRAINT_UNIQUE)',
+    ),
+  })
+
+const keyPrefixClash = (): unknown =>
+  new ValidationError({
+    collection: 'api-keys',
+    errors: [{ message: 'Value must be unique', path: 'keyPrefix' }],
+  })
+
+interface Attempt {
+  readonly body?: Record<string, unknown>
+  readonly frontDoor?: string
+  readonly rows?: readonly OwnedRow[]
+  readonly refuses?: unknown
+  readonly refusesOnce?: unknown
+}
+
+interface Sent {
+  readonly creates: readonly WriteCall[]
+  readonly deletes: readonly CountCall[]
+  readonly surviving: () => readonly OwnedRow[]
+  readonly run: () => Promise<Response>
+}
+
+const staged = (
+  { body = {}, frontDoor = FRONT_DOOR, rows = [], refuses, refusesOnce }: Attempt,
+  signedIn: boolean,
+): { readonly fake: ReturnType<typeof createFakePayload>; readonly req: PayloadRequest } => {
+  const fake = createFakePayload([...PEOPLE, ...rows], null)
+  const text = JSON.stringify(body)
+  const headers = new Headers({ 'Content-Type': 'application/json' })
+  if (frontDoor !== '') {
+    headers.set(FRONT_DOOR_HEADER, frontDoor)
+  }
+  const payload = { ...fake.req.payload } as Record<string, unknown>
+  const req = {
+    ...fake.req,
+    body: text,
+    headers,
+    method: 'POST',
+    payload,
+    text: () => Promise.resolve(text),
+    user: signedIn ? { collection: 'users', id: BOB, role: 'member', status: 'active' } : null,
+  } as unknown as PayloadRequest
+  const minted = fake.req.payload.create as (args: unknown) => Promise<Record<string, unknown>>
+  let pending = refusesOnce
+  payload['create'] = async (args: { data: unknown }) => {
+    await capDocuments('api-keys')({
+      collection: undefined,
+      data: args.data,
+      operation: 'create',
+      req,
+    } as never)
+    if (pending !== undefined) {
+      const thrown = pending
+      pending = undefined
+      throw thrown
+    }
+    if (refuses !== undefined) {
+      throw refuses
+    }
+    return { ...(await minted(args)), createdAt: STAMP, id: NEW_ROW }
+  }
+  return { fake, req }
+}
+
+const sentFrom = (
+  fake: ReturnType<typeof createFakePayload>,
+  run: () => Promise<Response>,
+): Sent => ({
+  creates: fake.creates,
+  deletes: fake.deletes,
+  run,
+  surviving: fake.surviving,
+})
+
+const attempt = (asked: Attempt): Sent => {
+  const { fake, req } = staged(asked, false)
+  return sentFrom(fake, () => grant.handler(req) as Promise<Response>)
+}
+
+const selfMint = (asked: Attempt): Sent => {
+  const { fake, req } = staged(asked, true)
+  return sentFrom(fake, () => mint.handler(req) as Promise<Response>)
+}
+
+const sealedFor = (
+  userId: number,
+  scope: 'read' | 'read-write' = 'read',
+  secondsAgo = 0,
+  txn = TXN,
+  clientId = CLIENT,
+): Promise<string> =>
+  sealConsentGrant(
+    { clientId, scope, txn, userId },
+    GRANT_SIGNING_KEY,
+    new Date(Date.now() - secondsAgo * A_SECOND),
+  )
+
+const errorOf = async (response: Response): Promise<string> => {
+  const body = (await response.json()) as { errors?: { message?: string }[] }
+  return body.errors?.[0]?.message ?? ''
+}
+
+export {
+  AGENT,
+  attempt,
+  BAD_REQUEST,
+  BOB,
+  CLAUDE,
+  CLIENT,
+  CONFLICT,
+  CREATED,
+  connectionKey,
+  duplicateGrantTxn,
+  errorOf,
+  FORBIDDEN,
+  FRONT_DOOR,
+  GRANT_PUBLIC_KEY,
+  GRANT_SIGNING_KEY,
+  heldKeys,
+  IMPOSTOR_SIGNING_KEY,
+  keyPrefixClash,
+  OTHER_SECRET,
+  rawUniqueViolation,
+  SUSPENDED,
+  sealedFor,
+  selfMint,
+  TWIN_CLIENT,
+  TXN,
+}

@@ -1,0 +1,221 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "main": ".open-next/worker.js",
+  "name": "portfolio-cms",
+  // Pinned by the payload/with-cloudflare-d1 template. Intentionally NOT synced with
+  // apps/web and apps/prices: Payload + @opennextjs/cloudflare are only validated
+  // against this date. Bump it only together with a template/adapter upgrade.
+  "compatibility_date": "2025-08-15",
+  "compatibility_flags": [
+    // Enable Node.js API
+    // see https://developers.cloudflare.com/workers/configuration/compatibility-flags/#nodejs-compatibility-flag
+    "nodejs_compat",
+    // Allow to fetch URLs in your app
+    // see https://developers.cloudflare.com/workers/configuration/compatibility-flags/#global-fetch-strictly-public
+    "global_fetch_strictly_public"
+  ],
+  // Workers Custom Domain on the `portofoliu.app` zone. Wrangler creates the proxied DNS
+  // record and the certificate on first deploy. This host is also Payload's `serverURL`,
+  // and `CMS_ORIGIN` in packages/shared mirrors it — the three have to agree or the
+  // artifact proxy in apps/web stops resolving upload URLs.
+  "routes": [
+    {
+      "pattern": "cms.portofoliu.app",
+      "custom_domain": true
+    }
+  ],
+  // Stated rather than left to wrangler's default (which already turns workers.dev off
+  // once `routes` exists). `serverURL`, `cors` and `csrf` all name one origin, so a
+  // request arriving on `portfolio-cms.<subdomain>.workers.dev` would be handed
+  // admin/asset/reset URLs pointing somewhere else and would fail Payload's Origin check
+  // anyway. That host now answers 404.
+  "workers_dev": false,
+  // Cloudflare Email Sending. The `portofoliu.app` zone is onboarded for Email Sending
+  // (DKIM selector `cf-bounce`, DMARC p=reject; see ADR-005), which is the domain Payload's
+  // email adapter sends `From:`. The binding only exists inside a Worker request context, so
+  // src/email/cloudflare.ts resolves it lazily through getCloudflareContext() rather than
+  // at config-build time.
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
+  // Sampled for the same reason as apps/web: `POST /api/users/verify/<token>` carries the
+  // verification token in the *path*, and Workers Logs ingest request URLs. Reset tokens
+  // only ever reach this worker in a request *body*, which is never logged. `wrangler
+  // tail` is a live stream and is unaffected, so the email-wiring check in the "Email"
+  // section below still works.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.05,
+    "redact_query_string": true
+  },
+  // Per-IP ceilings for traffic arriving on the *public* hostname, and only that. Two
+  // first-party callers reach this worker over a service binding instead: apps/web, which
+  // identifies itself with the shared front-door header and is waved through before any of
+  // this, and the apps/prices cron, which does not and must not — that header also unlocks
+  // `users.create` and the account-recovery endpoints, which a price refresh has no
+  // business touching. What both have in common is that a service-binding request carries
+  // no `CF-Connecting-IP`; the Cloudflare edge sets that header on everything arriving at
+  // the custom domain and a client cannot suppress it, so its absence *is* the signal that
+  // a request did not come from the public internet. src/middleware.ts therefore keys on
+  // it and skips these limiters when it is missing, rather than filing every such caller
+  // under one literal `unknown` bucket. That bucket was not a ceiling on anything: it was
+  // shared by the whole agent path, so a tenant with ~150 symbols would spend a cron run
+  // rate-limiting itself into per-symbol 429s that read like a data-source outage. See
+  // "The public CMS origin" in README.md for what these do and do not buy.
+  //
+  // Same platform constraint as apps/web: `period` accepts 10 or 60 seconds and nothing
+  // else, so these are per-minute ceilings, deliberately never described as hourly caps.
+  "ratelimits": [
+    {
+      // `/api/users/login` and `/api/users/unlock`. Payload's own per-account lockout is
+      // 5 attempts / 10 minutes; this is the per-IP half of the same problem, which
+      // lockout cannot see because it counts per account, not per attacker.
+      "name": "PUBLIC_AUTH_LIMITER",
+      "namespace_id": "2001",
+      "simple": { "limit": 8, "period": 60 }
+    },
+    {
+      // Everything else under /api on the public origin: the API-key surface documented
+      // in docs/api.md and the admin panel's own data fetches. Generous on purpose — a
+      // single admin list view is several requests, and scripts/seed.ts writes ~25 rows
+      // in a burst. It is a flood ceiling, not a quota — and since #41 it genuinely is
+      // one: it sits *in front of* the two per-key limiters below, so at the old 240 a
+      // `plus` key could never have reached the 300 a minute it is sold. Anyone holding a
+      // key is bound by their plan's limiter, not by this; this only stops an address
+      // flooding the origin.
+      "name": "PUBLIC_API_LIMITER",
+      "namespace_id": "2002",
+      "simple": { "limit": 600, "period": 60 }
+    },
+    {
+      // Per *key*, not per address, and only for a request whose `pat_` bearer the auth
+      // strategy has already resolved to a row — src/auth/metered.ts keys these on the
+      // api-keys row id. A limiter keyed on anything the caller presents unverified is a
+      // bucket the caller chooses, which is why middleware.ts still meters the presented
+      // token in the per-IP bucket above and nothing else.
+      //
+      // These two mirror API_PLAN_LIMITS.burstPerMinute in packages/shared/src/plans.ts.
+      // Change one and change the other: the numbers in the 429 copy and on /settings are
+      // read from there, and the enforcement is here.
+      "name": "FREE_KEY_LIMITER",
+      "namespace_id": "2003",
+      "simple": { "limit": 60, "period": 60 }
+    },
+    {
+      "name": "PLUS_KEY_LIMITER",
+      "namespace_id": "2004",
+      "simple": { "limit": 300, "period": 60 }
+    }
+  ],
+  "upload_source_maps": true,
+  // The one outbound edge this worker has, and it exists for erasure. Account deletion
+  // empties every D1 collection through ERASURE_ORDER, but the OAuth grant a connected MCP
+  // client holds lives in `OAUTH_KV`, which belongs to portfolio-mcp and which this worker
+  // deliberately does not bind: binding another worker's store here would make the grant key
+  // format a shared contract and put a second worker's storage inside the CMS. So the CMS
+  // asks instead, and `revokeOauthGrants` in src/hooks/cascade.ts calls
+  // `env.MCP.revokeUserGrants(<user id>)` as the erasure cascade runs.
+  //
+  // `entrypoint` is the whole security argument. `GrantErasure` is a named WorkerEntrypoint
+  // exported from apps/mcp/src/index.ts, and a named entrypoint is reachable **only** over a
+  // service binding — public traffic on mcp.portofoliu.app is dispatched to the default
+  // export (the OAuth provider) and can never name a second entrypoint, whatever path or
+  // header it presents. That is why there is no internal URL to guess and no shared secret to
+  // install for this: the isolation is structural rather than a check some future refactor
+  // could drop. The class has no `fetch` method either, so it is not reachable by HTTP at all.
+  //
+  // Deploy order: portfolio-mcp must be deployed **before** portfolio-cms whenever the
+  // entrypoint is new or renamed — a service binding naming an entrypoint the target worker
+  // does not export is rejected at upload. The root `pnpm deploy` runs cms first, so a fresh
+  // environment needs `pnpm --filter mcp deploy` once ahead of it. In steady state neither
+  // side changes and the order stops mattering.
+  "services": [
+    {
+      "binding": "MCP",
+      "service": "portfolio-mcp",
+      "entrypoint": "GrantErasure"
+    }
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // No `"remote": true` here: `next build` and `wrangler types` must work without
+  // Cloudflare credentials (local dev + CI). Local runs use the miniflare D1 seeded
+  // from the checked-in src/migrations. See the "remote" env below for the one path
+  // that talks to the production database.
+  // How many confirmed members registration admits before it answers "full". Raise it only after
+  // a price run measured at the higher number (ADR-003).
+  "vars": {
+    "MEMBER_CAP": "150"
+  },
+  "d1_databases": [
+    {
+      "binding": "D1",
+      "database_id": "c359d313-d7fd-4222-9ca4-ae82c4a20062",
+      "database_name": "portfolio-db-eu"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "R2",
+      "bucket_name": "portfolio-artifacts",
+      "jurisdiction": "eu"
+    },
+    // The erasure ledger sits beside the dumps rather than in D1, so restoring a dump cannot
+    // also roll back the record of who must stay erased.
+    {
+      "binding": "ERASURE_LEDGER",
+      "bucket_name": "portfolio-backups",
+      "jurisdiction": "eu"
+    }
+  ],
+  // Migration-only environment. `pnpm --filter cms deploy:database` runs with
+  // CLOUDFLARE_ENV=remote, which payload.config.ts forwards to getPlatformProxy() as
+  // `environment`, so `payload migrate` binds to the real D1/R2 instead of miniflare.
+  // Nothing is ever *deployed* with `--env remote`; `ship:app` pins CLOUDFLARE_ENV to
+  // the empty string, which selects the top-level environment explicitly and suppresses
+  // wrangler's "multiple environments are defined" warning.
+  // Wrangler does not inherit bindings into envs, hence the repetition below.
+  "env": {
+    "remote": {
+      "name": "portfolio-cms",
+      // Empty on purpose. Environments inherit `routes` from the top level, and this env
+      // shares the top-level worker *name* — so a deploy from here would reassign the
+      // custom domain. Nothing is ever deployed with `--env remote`, but wrangler warns
+      // about the inheritance on every run and the warning is worth not ignoring.
+      "routes": [],
+      "d1_databases": [
+        {
+          "binding": "D1",
+          "database_id": "c359d313-d7fd-4222-9ca4-ae82c4a20062",
+          "database_name": "portfolio-db-eu",
+          "remote": true
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "R2",
+          "bucket_name": "portfolio-artifacts",
+          "jurisdiction": "eu",
+          "remote": true
+        },
+        {
+          "binding": "ERASURE_LEDGER",
+          "bucket_name": "portfolio-backups",
+          "jurisdiction": "eu",
+          "remote": true
+        }
+      ],
+      // Repeated only to silence wrangler's "not inherited by environments" warning; no
+      // mail is ever sent from a migration run.
+      "send_email": [
+        {
+          "name": "EMAIL"
+        }
+      ]
+    }
+  }
+}

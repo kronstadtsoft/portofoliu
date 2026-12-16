@@ -1,0 +1,29 @@
+import type { ReactNode } from 'react'
+import { Wordmark } from './shell'
+import { KICKER } from './ui'
+
+export function ErrorPage({
+  code,
+  title,
+  children,
+  footer,
+}: {
+  code: string
+  title: string
+  children: ReactNode
+  footer: ReactNode
+}) {
+  return (
+    <main className="flex flex-1 items-center justify-center p-6">
+      <div className="w-full max-w-md">
+        <a href="/" className="inline-block">
+          <Wordmark />
+        </a>
+        <p className={`mt-10 ${KICKER}`}>{code}</p>
+        <h1 className="mt-1 font-display text-2xl font-medium tracking-tightest">{title}</h1>
+        <p className="mt-3 text-sm leading-relaxed text-ink-soft">{children}</p>
+        <div className="mt-8 border-t border-hairline pt-5 text-sm text-ink-soft">{footer}</div>
+      </div>
+    </main>
+  )
+}

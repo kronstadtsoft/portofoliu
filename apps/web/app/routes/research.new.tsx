@@ -1,0 +1,99 @@
+import { data, Form, redirect } from 'react-router'
+import { SubmitRow } from '../components/form'
+import { ResearchFields } from '../components/research-form'
+import { RouteErrorBoundary } from '../components/route-error'
+import { FormNotice, PageHeading } from '../components/ui'
+import { listTemplates } from '../lib/checklist-templates.server'
+import { getSettings, listTags } from '../lib/cms-docs.server'
+import { cmsReader } from '../lib/cms-read.server'
+import { cloudflareContext } from '../lib/context'
+import { writeDoc } from '../lib/ledger-write.server'
+import { draftOf, NO_FAILURE } from '../lib/payload-errors'
+import { NO_VALUATION, PROSE_KEYS, proseSections, researchBody } from '../lib/research-fields'
+import { readTags } from '../lib/research-list'
+import { resolveChecklist, resolveTags } from '../lib/research-write.server'
+import type { Route } from './+types/research.new'
+
+export function meta() {
+  return [{ title: 'Write a note — Portofoliu' }]
+}
+
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const { env } = context.get(cloudflareContext)
+  const cms = cmsReader(env, request)
+  const [tagDocs, settings, templates] = await Promise.all([
+    listTags(cms),
+    getSettings(cms),
+    listTemplates(cms),
+  ])
+  return {
+    tags: readTags(tagDocs),
+    baseCurrency: settings.baseCurrency,
+    sections: proseSections(null),
+    templates: templates.map((template) => ({ id: template.id, name: template.name })),
+  }
+}
+
+export async function action({ request, context }: Route.ActionArgs) {
+  const { env } = context.get(cloudflareContext)
+  const cms = cmsReader(env, request)
+  const form = await request.formData()
+  const tags = await resolveTags(cms, form, readTags(await listTags(cms)))
+  if (tags.failure !== null) {
+    return data(
+      { failure: tags.failure, draft: draftOf(form), tagIds: [...tags.ids] },
+      { status: 400 },
+    )
+  }
+
+  const checklist = await resolveChecklist(cms, form, null)
+  const body = researchBody(form, {
+    tags: tags.ids,
+    prose: PROSE_KEYS,
+    stored: NO_VALUATION,
+    now: new Date(),
+    checklistTemplate: checklist.template,
+    checklistItems: checklist.items,
+  })
+  const result = await writeDoc(cms, '/api/research', 'POST', body)
+  if (!result.ok) {
+    return data(
+      { failure: result.failure, draft: draftOf(form), tagIds: [...tags.ids] },
+      { status: 400 },
+    )
+  }
+  throw redirect(result.id === null ? '/research' : `/research/${result.id}?saved=added`)
+}
+
+export const ErrorBoundary = RouteErrorBoundary
+
+export default function NewResearch({ loaderData, actionData }: Route.ComponentProps) {
+  const failure = actionData?.failure ?? NO_FAILURE
+  const draft = actionData?.draft ?? {}
+  const checked = new Set(actionData?.tagIds ?? [])
+  return (
+    <div className="max-w-2xl space-y-7">
+      <PageHeading kicker="New note" title="Write a note" />
+
+      <p className="max-w-prose text-sm leading-relaxed text-ink-soft">
+        Everything below the company name is optional. A note is worth writing before it is finished
+        — the checklist and the value per share can wait for the reading.
+      </p>
+
+      <Form method="post" className="space-y-7">
+        <FormNotice message={failure.message} />
+        <ResearchFields
+          draft={draft}
+          errors={failure.fields}
+          tags={loaderData.tags}
+          checked={checked}
+          sections={loaderData.sections}
+          baseCurrency={loaderData.baseCurrency}
+          templates={loaderData.templates}
+          zoneStamp={null}
+        />
+        <SubmitRow label="Save note" busyLabel="Saving…" cancelTo="/research" />
+      </Form>
+    </div>
+  )
+}

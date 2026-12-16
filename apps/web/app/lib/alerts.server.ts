@@ -1,0 +1,260 @@
+import {
+  type AlertRule,
+  currencyRequiredMessage,
+  effectiveValuation,
+  isPriceAlertRule,
+  THRESHOLD_ALERT_RULES,
+} from '@portfolio/shared'
+import {
+  alertBlockedBecause,
+  duplicateAlert,
+  duplicateOf,
+  type WatchContext,
+  zoneAlertLive,
+} from './alert-health'
+import {
+  type AlertBoard,
+  type AlertDoc,
+  type AlertInbox,
+  type AlertSubject,
+  alertSentence,
+  cooldownPhrase,
+  holdingWatchBlockedBecause,
+  lastFiredPhrase,
+  NO_SYMBOL_TO_WATCH,
+  readAlerts,
+  readInboxLines,
+  subjectNoun,
+  totalOf,
+  UNREADABLE_INBOX,
+  wholeCooldownHours,
+  zoneAlertBlockedBecause,
+} from './alerts'
+import { readBuyZone } from './buy-zone'
+import { asText, query } from './cms-json'
+import type { CmsReader } from './cms-read.server'
+import { currencyOf, numberOf, textOf } from './ledger-fields'
+import { writeDoc } from './ledger-write.server'
+import type { FormFailure } from './payload-errors'
+import { requireRow, requireRowId } from './row.server'
+
+const ALERTS_LIMIT = 50
+
+const INBOX_LIMIT = 5
+
+const ALERT_FALLBACK = 'That alert was not saved.'
+
+const ACK_FALLBACK = 'That alert could not be cleared from the inbox.'
+
+const ZONE_FALLBACK = 'That confirmation was not saved.'
+
+const ZONE_NEEDS_NOTE = 'A buy zone is written on a research note, so its alert belongs there.'
+
+export const ALERT_INTENTS = ['alert-zone', 'alert-threshold', 'alert-pause', 'alert-delete']
+
+export function isAlertIntent(value: unknown): boolean {
+  return typeof value === 'string' && ALERT_INTENTS.includes(value)
+}
+
+async function alertsOn(cms: CmsReader, subject: AlertSubject): Promise<readonly AlertDoc[]> {
+  const body = await cms.read(
+    `/api/alerts?${query({
+      [`where[${subject.field}][equals]`]: subject.id,
+      depth: '0',
+      limit: String(ALERTS_LIMIT),
+      sort: 'rule',
+    })}`,
+  )
+  return readAlerts(body)
+}
+
+export async function readAlertBoard(
+  cms: CmsReader,
+  subject: AlertSubject,
+  now: Date,
+  watch: WatchContext,
+  blocked: string | null,
+): Promise<AlertBoard> {
+  const alerts = await alertsOn(cms, subject)
+  return {
+    subject: subject.field,
+    rows: alerts.map((alert) => ({
+      id: alert.id,
+      sentence: alertSentence(alert),
+      cooldown: cooldownPhrase(alert.cooldownHours),
+      lastFired: lastFiredPhrase(alert.lastFiredAt, now),
+      paused: !alert.active,
+      warning: alertBlockedBecause(alert, watch),
+    })),
+    watchingZone: alerts.some((alert) => alert.rule === 'enters-buy-zone'),
+    zoneAlertLive: zoneAlertLive(alerts, watch),
+    blocked,
+    zoneBlocked: zoneAlertBlockedBecause(watch.hasZone),
+  }
+}
+
+export async function readAlertInbox(cms: CmsReader, now: Date): Promise<AlertInbox> {
+  try {
+    const body = await cms.read(
+      `/api/alert-events?${query({
+        'where[acknowledgedAt][exists]': 'false',
+        depth: '1',
+        limit: String(INBOX_LIMIT),
+        sort: '-firedAt',
+      })}`,
+    )
+    const rows = readInboxLines(body, now)
+    return { rows, more: Math.max(0, totalOf(body, rows.length) - rows.length), unavailable: false }
+  } catch {
+    return UNREADABLE_INBOX
+  }
+}
+
+async function createAlert(
+  cms: CmsReader,
+  subject: AlertSubject,
+  fields: Record<string, unknown>,
+): Promise<FormFailure | null> {
+  const saved = await writeDoc(
+    cms,
+    '/api/alerts',
+    'POST',
+    { ...fields, [subject.field]: Number(subject.id) },
+    ALERT_FALLBACK,
+  )
+  return saved.ok ? null : saved.failure
+}
+
+function thresholdRuleOf(form: FormData): AlertRule | null {
+  const raw = textOf(form, 'rule')
+  return THRESHOLD_ALERT_RULES.includes(raw as (typeof THRESHOLD_ALERT_RULES)[number])
+    ? (raw as AlertRule)
+    : null
+}
+
+async function watchRefusal(cms: CmsReader, subject: AlertSubject): Promise<string | null> {
+  if (subject.field === 'holding') {
+    return holdingWatchBlockedBecause(
+      requireRow(await cms.readMaybe(`/api/holdings/${subject.id}?depth=0`)),
+    )
+  }
+  const doc = requireRow(await cms.readMaybe(`/api/research/${subject.id}?depth=0`))
+  return asText(doc['quoteSymbol']) === null ? NO_SYMBOL_TO_WATCH : null
+}
+
+async function refusedAsDuplicate(
+  cms: CmsReader,
+  subject: AlertSubject,
+  rule: AlertRule,
+  threshold: number | null,
+  currency: string,
+): Promise<FormFailure | null> {
+  const existing = await alertsOn(cms, subject)
+  return duplicateOf(existing, { rule, threshold, currency })
+    ? { message: duplicateAlert(subjectNoun(subject.field)), fields: {} }
+    : null
+}
+
+async function addThresholdAlert(
+  cms: CmsReader,
+  subject: AlertSubject,
+  form: FormData,
+): Promise<FormFailure | null> {
+  const rule = thresholdRuleOf(form)
+  if (rule === null) {
+    return { message: null, fields: { rule: 'Pick one of the price rules.' } }
+  }
+  const refusal = await watchRefusal(cms, subject)
+  if (refusal !== null) {
+    return { message: refusal, fields: {} }
+  }
+  const priced = isPriceAlertRule(rule)
+  const currency = priced ? currencyOf(form, 'currency') : null
+  if (priced && currency === null) {
+    return { message: null, fields: { currency: currencyRequiredMessage(rule) } }
+  }
+  const threshold = numberOf(form, 'threshold')
+  const duplicate = await refusedAsDuplicate(cms, subject, rule, threshold, currency ?? '')
+  if (duplicate !== null) {
+    return duplicate
+  }
+  const cooldownHours = numberOf(form, 'cooldownHours')
+  const fields: Record<string, unknown> = { rule, threshold }
+  if (priced) {
+    fields['currency'] = currency
+  }
+  if (cooldownHours !== null) {
+    fields['cooldownHours'] = wholeCooldownHours(cooldownHours)
+  }
+  return await createAlert(cms, subject, fields)
+}
+
+export async function applyAlertIntent(
+  cms: CmsReader,
+  subject: AlertSubject,
+  intent: string,
+  form: FormData,
+): Promise<FormFailure | null> {
+  if (intent === 'alert-zone') {
+    if (subject.field !== 'research') {
+      return { message: ZONE_NEEDS_NOTE, fields: {} }
+    }
+    const duplicate = await refusedAsDuplicate(cms, subject, 'enters-buy-zone', null, '')
+    return duplicate ?? (await createAlert(cms, subject, { rule: 'enters-buy-zone' }))
+  }
+  if (intent === 'alert-threshold') {
+    return await addThresholdAlert(cms, subject, form)
+  }
+  const id = requireRowId(textOf(form, 'alertId'))
+  const saved =
+    intent === 'alert-delete'
+      ? await writeDoc(cms, `/api/alerts/${id}`, 'DELETE', undefined, ALERT_FALLBACK)
+      : await writeDoc(
+          cms,
+          `/api/alerts/${id}`,
+          'PATCH',
+          { active: textOf(form, 'active') === 'true' },
+          ALERT_FALLBACK,
+        )
+  return saved.ok ? null : saved.failure
+}
+
+export async function acknowledgeEvent(cms: CmsReader, form: FormData): Promise<string | null> {
+  const id = requireRowId(textOf(form, 'eventId'))
+  const saved = await writeDoc(
+    cms,
+    `/api/alert-events/${id}`,
+    'PATCH',
+    { acknowledgedAt: new Date().toISOString() },
+    ACK_FALLBACK,
+  )
+  return saved.ok ? null : (saved.failure.message ?? ACK_FALLBACK)
+}
+
+export async function confirmBuyZone(cms: CmsReader, researchId: string): Promise<string | null> {
+  const doc = requireRow(await cms.readMaybe(`/api/research/${researchId}?depth=0`))
+  const zone = readBuyZone(doc['buyZone'])
+  if (zone === null) {
+    return 'There is no buy zone on this note to confirm.'
+  }
+  const effective = effectiveValuation(doc)
+  if (effective === null) {
+    return 'This note carries no valuation, so there is nothing to confirm the zone against.'
+  }
+  const saved = await writeDoc(
+    cms,
+    `/api/research/${researchId}`,
+    'PATCH',
+    {
+      buyZone: {
+        low: zone.low,
+        high: zone.high,
+        currency: zone.currency,
+        rationaleNote: zone.rationaleNote,
+        derivedFromValue: { value: effective.value, basis: effective.basis },
+      },
+    },
+    ZONE_FALLBACK,
+  )
+  return saved.ok ? null : (saved.failure.message ?? ZONE_FALLBACK)
+}

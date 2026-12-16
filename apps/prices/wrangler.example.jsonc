@@ -1,0 +1,56 @@
+// Template for self-hosting. Copy it over wrangler.jsonc and replace every placeholder:
+//   cp apps/prices/wrangler.example.jsonc apps/prices/wrangler.jsonc
+// The live wrangler.jsonc beside it is the hosted instance's config, kept for its tests.
+//
+// Put your custom domain below (matching PRICES_ORIGIN in packages/shared/src/types.ts), or
+// remove `routes` and set `"workers_dev": true` if you prefer the generated workers.dev host.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "portfolio-prices",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-07-31",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [
+    {
+      "pattern": "prices.example.com",
+      "custom_domain": true
+    }
+  ],
+  "workers_dev": false,
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true
+  },
+  "upload_source_maps": true,
+  // Price refresh every 15 minutes, nightly D1 backup, weekly price-failure report.
+  "triggers": {
+    "crons": ["4,19,34,49 * * * *", "7 3 * * *", "11 6 * * 1"]
+  },
+  "services": [
+    {
+      "binding": "CMS",
+      "service": "portfolio-cms"
+    }
+  ],
+  // The bucket the nightly D1 dumps go to. Same jurisdiction as when you created it.
+  "r2_buckets": [
+    {
+      "binding": "BACKUPS",
+      "bucket_name": "portfolio-backups",
+      "jurisdiction": "eu"
+    }
+  ],
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
+  // D1_DATABASE_ID is the same id as in apps/cms/wrangler.jsonc. Both senders must be on a
+  // zone onboarded for Cloudflare Email Sending. The operator's own address is the ALERT_TO
+  // secret, never a var.
+  "vars": {
+    "D1_DATABASE_ID": "00000000-0000-0000-0000-000000000000",
+    "ALERT_FROM": "alerts@example.com",
+    "MEMBER_MAIL_FROM": "no-reply@example.com"
+  }
+}

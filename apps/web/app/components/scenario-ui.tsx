@@ -1,0 +1,276 @@
+import { useState } from 'react'
+import { Form } from 'react-router'
+import { formatNumber, formatSignedPct } from '../lib/formats'
+import type { Draft } from '../lib/ledger-fields'
+import type { FieldErrors } from '../lib/payload-errors'
+import { MAX_SCENARIOS, type ScenarioSeed, scenarioSeeds } from '../lib/research-scenarios'
+import { NumberField, TextField } from './form'
+import { Button, Dash, KICKER, Money, toneFor, useBusy } from './ui'
+
+const EMPTY_SEED = {
+  name: '',
+  valuePerShare: '',
+  probabilityPct: '',
+  note: '',
+  errorPrefix: null,
+}
+
+export function AddScenariosForm() {
+  const busy = useBusy()
+  return (
+    <Form method="post" className="rounded-md border border-hairline bg-surface px-5 py-4">
+      <input type="hidden" name="intent" value="scenarios" />
+      <p className="max-w-prose text-sm leading-relaxed text-ink-soft">
+        No scenarios yet. Start with bear, base and bull at 25 / 50 / 25 and write what a share is
+        worth in each — the expected value and the up/down ratio follow from them.
+      </p>
+      <div className="mt-4">
+        <Button variant="quiet" disabled={busy}>
+          {busy ? 'Adding…' : 'Add scenarios'}
+        </Button>
+      </div>
+    </Form>
+  )
+}
+
+function ScenarioRowLine({
+  row,
+  currency,
+  extreme,
+}: {
+  row: ScenarioLine
+  currency: string
+  extreme: string | null
+}) {
+  return (
+    <li className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5">
+      <span className="min-w-24 text-sm font-medium">
+        {row.name}
+        {extreme === null ? null : (
+          <span className="ml-1.5 text-[11px] font-normal text-ink-faint">{extreme}</span>
+        )}
+      </span>
+      <span className="tnum font-mono text-sm">
+        {row.valuePerShare === null ? (
+          <Dash />
+        ) : (
+          <Money amount={row.valuePerShare} currency={currency} />
+        )}
+      </span>
+      <span className="tnum font-mono text-xs text-ink-faint">
+        {row.probabilityPct === null ? '—' : `${formatNumber(row.probabilityPct, 0)}%`}
+      </span>
+      {row.note === null ? null : (
+        <span className="w-full text-xs leading-relaxed text-ink-soft">{row.note}</span>
+      )}
+    </li>
+  )
+}
+
+export interface ScenarioLine {
+  readonly id: string
+  readonly name: string
+  readonly valuePerShare: number | null
+  readonly probabilityPct: number | null
+  readonly note: string | null
+}
+
+export interface ScenarioSummary {
+  readonly rows: readonly ScenarioLine[]
+  readonly expectedValue: number | null
+  readonly probabilitySum: number
+  readonly probabilityWarning: boolean
+  readonly lowestId: string | null
+  readonly highestId: string | null
+  readonly downsideAtBearPct: number | null
+  readonly upsideDownsideRatio: number | null
+  readonly allUpside: boolean
+  readonly allDownside: boolean
+}
+
+function extremeLabel(id: string, summary: ScenarioSummary): string | null {
+  if (id === summary.lowestId) {
+    return 'bear'
+  }
+  return id === summary.highestId ? 'bull' : null
+}
+
+function RatioValue({ summary }: { summary: ScenarioSummary }) {
+  if (summary.allUpside) {
+    return <span className="text-sm text-up">all upside</span>
+  }
+  if (summary.allDownside) {
+    return <span className="text-sm text-down">all downside</span>
+  }
+  return summary.upsideDownsideRatio === null ? (
+    <Dash />
+  ) : (
+    <span className="tnum font-mono">{formatNumber(summary.upsideDownsideRatio, 2)}×</span>
+  )
+}
+
+export function ScenarioPanel({
+  summary,
+  currency,
+}: {
+  summary: ScenarioSummary
+  currency: string
+}) {
+  return (
+    <div className="rounded-md border border-hairline bg-surface px-5 py-4">
+      <ul className="divide-y divide-hairline">
+        {summary.rows.map((row) => (
+          <ScenarioRowLine
+            key={row.id}
+            row={row}
+            currency={currency}
+            extreme={extremeLabel(row.id, summary)}
+          />
+        ))}
+      </ul>
+      <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-hairline pt-4 sm:grid-cols-3">
+        <div>
+          <dt className={KICKER}>Expected value</dt>
+          <dd className="tnum mt-1 font-mono text-lg">
+            {summary.expectedValue === null ? (
+              <Dash />
+            ) : (
+              <Money amount={summary.expectedValue} currency={currency} />
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt className={KICKER}>Downside at bear</dt>
+          <dd className="tnum mt-1 font-mono text-lg">
+            {summary.downsideAtBearPct === null ? (
+              <Dash />
+            ) : (
+              <span className={toneFor(summary.downsideAtBearPct)}>
+                {formatSignedPct(summary.downsideAtBearPct)}
+              </span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt className={KICKER}>Upside / downside</dt>
+          <dd className="mt-1 text-lg">
+            <RatioValue summary={summary} />
+          </dd>
+        </div>
+      </dl>
+      {summary.probabilityWarning ? (
+        <p role="status" className="mt-4 text-xs leading-relaxed text-down">
+          The probabilities sum to {formatNumber(summary.probabilitySum, 1)}%, not 100%.{' '}
+          {summary.expectedValue === null
+            ? 'Write one against each scenario and the expected value follows from them.'
+            : 'The expected value above is normalised by that sum, so it still reads as a value per share.'}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function ScenarioEditorRow({
+  seed,
+  index,
+  errors,
+  onRemove,
+}: {
+  seed: ScenarioSeed
+  index: number
+  errors: FieldErrors
+  onRemove: () => void
+}) {
+  const prefix = `scenarios.${index}`
+  const errorFor = (field: string): string | undefined =>
+    seed.errorPrefix === null ? undefined : errors[`${seed.errorPrefix}.${field}`]
+  return (
+    <li className="rounded-md border border-hairline px-4 py-3.5">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_7rem_auto]">
+        <TextField
+          label="Name"
+          name={`${prefix}.name`}
+          defaultValue={seed.name}
+          placeholder="Bear"
+          error={errorFor('name')}
+        />
+        <NumberField
+          label="Value per share"
+          name={`${prefix}.valuePerShare`}
+          defaultValue={seed.valuePerShare}
+          error={errorFor('valuePerShare')}
+        />
+        <NumberField
+          label="Probability %"
+          name={`${prefix}.probabilityPct`}
+          min={0}
+          max={100}
+          defaultValue={seed.probabilityPct}
+          error={errorFor('probabilityPct')}
+        />
+        <div className="flex items-end pb-1">
+          <button
+            type="button"
+            onClick={onRemove}
+            className="text-xs text-ink-faint underline-offset-2 hover:text-down hover:underline"
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+      <div className="mt-3">
+        <TextField
+          label="Note"
+          name={`${prefix}.note`}
+          defaultValue={seed.note}
+          error={errorFor('note')}
+        />
+      </div>
+    </li>
+  )
+}
+
+export function ScenarioFields({ draft, errors }: { draft: Draft; errors: FieldErrors }) {
+  const [seeds, setSeeds] = useState<readonly ScenarioSeed[]>(() => scenarioSeeds(draft))
+  const [nextKey, setNextKey] = useState(MAX_SCENARIOS)
+
+  const add = () => {
+    setSeeds((current) => [...current, { ...EMPTY_SEED, key: `row-${nextKey}` }])
+    setNextKey((current) => current + 1)
+  }
+
+  return (
+    <div className="space-y-4">
+      {seeds.length === 0 ? (
+        <p className="max-w-prose text-sm leading-relaxed text-ink-soft">
+          No scenarios yet. Add bear, base and bull and the expected value follows from them.
+        </p>
+      ) : (
+        <ul className="space-y-3">
+          {seeds.map((seed, index) => (
+            <ScenarioEditorRow
+              key={seed.key}
+              seed={seed}
+              index={index}
+              errors={errors}
+              onRemove={() => {
+                setSeeds((current) => current.filter((row) => row.key !== seed.key))
+              }}
+            />
+          ))}
+        </ul>
+      )}
+      {seeds.length >= MAX_SCENARIOS ? (
+        <p className="text-xs text-ink-faint">Six scenarios is the most a note carries.</p>
+      ) : (
+        <button
+          type="button"
+          onClick={add}
+          className="text-sm text-accent underline underline-offset-2"
+        >
+          Add a scenario
+        </button>
+      )}
+    </div>
+  )
+}

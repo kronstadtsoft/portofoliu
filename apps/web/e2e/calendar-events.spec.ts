@@ -1,0 +1,133 @@
+import type { APIRequestContext, Page } from '@playwright/test'
+import { expect, test } from './support/fixtures'
+import {
+  createDoc,
+  createTenant,
+  destroyTenant,
+  ownerContext,
+  type Tenant,
+  tenantPage,
+} from './support/tenants'
+
+const MONTH = '2027-03'
+
+const DAY = `${MONTH}-10`
+
+const HOLDING = 'Scratch position'
+
+const TITLE = 'Scratch earnings'
+
+const SUBJECT_ERROR = 'Earnings events belong to something — link a holding or a research note.'
+
+interface World {
+  readonly owner: APIRequestContext
+  readonly tenant: Tenant
+  readonly page: Page
+}
+
+let built: World | undefined
+
+const world = (): World => {
+  if (built === undefined) {
+    throw new Error('the scratch tenant was never created')
+  }
+  return built
+}
+
+const here = (): Page => world().page
+
+test.describe.configure({ mode: 'serial' })
+
+test.describe('calendar events in the app', () => {
+  test.beforeAll(async ({ browser, playwright }) => {
+    const owner = await ownerContext(playwright)
+    const tenant = await createTenant(playwright, owner, 'events', String(Date.now()))
+    const account = await createDoc(tenant.api, 'accounts', {
+      name: `${tenant.marker} account`,
+      type: 'broker',
+      currency: 'EUR',
+    })
+    await createDoc(tenant.api, 'holdings', {
+      name: HOLDING,
+      account,
+      kind: 'stock',
+      valuation: 'manual',
+      quantity: 1,
+      manualValue: { amount: 1000, currency: 'EUR' },
+    })
+    built = { owner, tenant, page: await tenantPage(browser, tenant) }
+  })
+
+  test.afterAll(async () => {
+    if (built === undefined) {
+      return
+    }
+    await built.page.context().close()
+    await destroyTenant(built.owner, built.tenant)
+    await built.owner.dispose()
+  })
+
+  test('an empty calendar says so and offers the first event', async () => {
+    const page = here()
+    await page.goto('/calendar')
+    await expect(page.getByText('No events yet')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Add event' }).first()).toBeVisible()
+  })
+
+  test('the day cell opens the form on that day', async () => {
+    const page = here()
+    await page.goto(`/calendar?month=${MONTH}`)
+    await page.getByRole('link', { name: `Add an event on ${DAY}` }).click()
+
+    await expect(page).toHaveURL(`/calendar/new?date=${DAY}`)
+    await expect(page.getByLabel('Date')).toHaveValue(DAY)
+  })
+
+  test('an earnings event without a subject is refused where the subject goes', async () => {
+    const page = here()
+    await page.goto(`/calendar/new?date=${DAY}`)
+    await page.getByLabel('Title').fill(TITLE)
+    await page.getByLabel('Type').selectOption('earnings')
+    await page.getByRole('button', { name: 'Add event' }).click()
+
+    await expect(page.getByText(SUBJECT_ERROR)).toBeVisible()
+    await expect(page).toHaveURL(`/calendar/new?date=${DAY}`)
+    await expect(page.getByLabel('Title')).toHaveValue(TITLE)
+  })
+
+  test('linking a holding saves it into the month it belongs to', async () => {
+    const page = here()
+    await page.getByLabel('Link to').selectOption({ label: HOLDING })
+    await page.getByRole('button', { name: 'Add event' }).click()
+
+    await expect(page).toHaveURL(new RegExp(`/calendar\\?month=${MONTH}&saved=added&id=\\d+`))
+    await expect(page.getByText(`Added ${TITLE}.`)).toBeVisible()
+    await expect(page.getByTitle(`Earnings — ${TITLE}`)).toBeVisible()
+  })
+
+  test('the grid entry opens its own edit page, where done is a checkbox', async () => {
+    const page = here()
+    await page.goto(`/calendar?month=${MONTH}`)
+    await page.getByTitle(`Earnings — ${TITLE}`).click()
+    await expect(page).toHaveURL(/\/calendar\/\d+\/edit/)
+    await expect(page.getByLabel('Link to')).toHaveValue(/^holding:\d+$/)
+
+    await page.getByLabel('Title').fill(`${TITLE} (confirmed)`)
+    await page.getByLabel('Done').check()
+    await page.getByRole('button', { name: 'Save event' }).click()
+
+    await expect(page.getByText(`Updated ${TITLE} (confirmed).`)).toBeVisible()
+    await expect(page.getByTitle(`Earnings — ${TITLE} (confirmed)`)).toHaveClass(/line-through/)
+  })
+
+  test('the event goes for good behind a second confirmation', async () => {
+    const page = here()
+    await page.getByTitle(`Earnings — ${TITLE} (confirmed)`).click()
+    await page.getByText('Delete this event').click()
+    await page.getByRole('button', { name: 'Yes, delete it' }).click()
+
+    await expect(page).toHaveURL(`/calendar?month=${MONTH}&saved=deleted`)
+    await expect(page.getByText('Deleted the event.')).toBeVisible()
+    await expect(page.getByTitle(/^Earnings — Scratch earnings/)).toHaveCount(0)
+  })
+})

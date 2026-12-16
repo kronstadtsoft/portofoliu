@@ -1,0 +1,160 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "portfolio-mcp",
+  "main": "./src/index.ts",
+  // Synced with apps/web and apps/prices. apps/cms is deliberately behind (Payload +
+  // @opennextjs/cloudflare are only validated on 2025-08-15); this worker carries neither,
+  // so it tracks the same date as the other two hand-written workers.
+  "compatibility_date": "2026-07-31",
+  // `nodejs_compat` is not decoration here. `agents/mcp/server` lifts the OAuth grant's
+  // props into an `AsyncLocalStorage` from `node:async_hooks` so a tool can read who it is
+  // acting for without threading a parameter through every call — the same mechanism
+  // apps/cms/src/auth/personalApiKey.ts uses, and the same reason.
+  //
+  // `global_fetch_strictly_public` is required by client-ID metadata documents (CIMD): the
+  // provider fetches the client's `client_id` URL to learn its name and redirect URIs, and
+  // that fetch must leave the Worker as ordinary public traffic rather than being routed
+  // back into this zone. apps/cms already runs with the same flag for the same class of
+  // reason.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Workers Custom Domain on the `portofoliu.app` zone, declared the same way apps/web and
+  // apps/cms declare theirs. Wrangler creates the proxied DNS record and the certificate on
+  // first deploy.
+  //
+  // This host is now a recorded decision rather than a default. docs/adr/005 publishes the
+  // server to the official MCP Registry as `app.portofoliu/portofoliu` — the reverse-DNS form
+  // of `portofoliu.app`, proven by an apex TXT record on that zone — so the endpoint sits
+  // inside the namespace it claims and a sceptical reader can check the two against each
+  // other in one glance. Moving this host would move the namespace with it: supersede that
+  // ADR rather than editing the pattern, as ADR-005 superseded ADR-002 for the rename.
+  //
+  // A third host is not a violation of "one origin per worker" — it is that rule being
+  // obeyed. `__Host-payload-token` is bound to `portofoliu.app` and can never be presented
+  // here, which is exactly why consent has to happen on the web app and travel back as a
+  // sealed HMAC baton (packages/shared/src/mcpGrant.ts). This worker holds no session
+  // cookie of any kind; the only credential it ever sees is an OAuth bearer it minted
+  // itself, and the only credential it ever holds is the `pat_` key stored in the grant.
+  "routes": [
+    {
+      "pattern": "mcp.portofoliu.app",
+      "custom_domain": true
+    }
+  ],
+  // Stated rather than left to wrangler's default. The reason is not the session cookie
+  // this time — there is none — but the OAuth resource identity. The issuer in the
+  // authorization-server metadata is derived from the host the request arrived on, so a
+  // second entrance on `*.workers.dev` would advertise a second issuer. The RFC 8707
+  // audience is *not* left to the host: `resourceMetadata.resource` in src/provider.ts pins
+  // it to `https://mcp.portofoliu.app/mcp`, so a token minted for any other audience is
+  // refused rather than quietly accepted. Both halves have to agree with this route, and
+  // test/provider.test.ts now enforces that rather than asking a reader to remember it: it
+  // parses this file and asserts every route pattern equals the host in `MCP_ORIGIN`.
+  "workers_dev": false,
+  // Full sampling, unlike apps/web and apps/cms. An OAuth dance is the thing you most want
+  // a full trace of when a client fails to connect, and the `pat_` key — the one credential
+  // that would matter — never appears in a URL at all: it is minted by the CMS and returned
+  // in a service-binding response body.
+  //
+  // Two short-lived bearers DO land in the log, and pretending otherwise is how someone
+  // later treats these logs as harmless. The OAuth `code` on the client redirect is bound
+  // to its PKCE challenge, so reading it is not enough to redeem it. The sealed consent
+  // grant on `/callback` is a genuine 120-second bearer that mints a key, and it is
+  // single-use — the CMS refuses a repeat on the `grantTxn` unique index, not merely the
+  // KV transaction guard. Workers Logs is operator-only and retains 7 days; the exposure is
+  // a 120-second window to whoever already administers the system.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true
+  },
+  "upload_source_maps": true,
+  // The two unauthenticated doors into this worker, both of which write to KV before any
+  // credential exists. `POST /register` (Dynamic Client Registration) persists a
+  // `client:<id>` entry, and `GET /authorize` writes a 600-second `mcp-txn:<txn>` entry and,
+  // for a CIMD client id, makes one outbound fetch. Neither leaks anything and neither
+  // reaches a ledger — this is a storage-and-cost ceiling, not a tenancy control.
+  //
+  // Keyed on `CF-Connecting-IP` exactly as apps/cms and apps/web key theirs, and read in
+  // src/throttle.ts, which fails *open* if the binding throws — the same
+  // availability-over-security choice apps/cms/src/middleware.ts already made. A request
+  // with no `CF-Connecting-IP` is not counted, because the edge sets that header on
+  // everything arriving at the custom domain and its absence means the request did not come
+  // from the public internet.
+  //
+  // Same platform constraint as the other two workers: `period` accepts 10 or 60 seconds and
+  // nothing else, so these are per-minute ceilings and must never be described as hourly
+  // caps. What they stop is a loop, not a patient adversary.
+  //
+  // The numbers are sized against one member connecting one client. That flow registers
+  // once and authorizes once. Even a client that re-registers after a failure, or a member
+  // who abandons and restarts the dance a few times, stays far under both.
+  "ratelimits": [
+    {
+      // Registration is the expensive one: its KV entry lives 90 days, where an
+      // authorization transaction is gone in ten minutes. A legitimate client registers
+      // once per connection and then reuses the `client_id`, so five a minute from one
+      // address is already an order of magnitude above real use.
+      "name": "PUBLIC_REGISTER_LIMITER",
+      "namespace_id": "3001",
+      "simple": { "limit": 5, "period": 60 }
+    },
+    {
+      // Looser, because `/authorize` is browser-facing: a member restarting the dance, a
+      // client retrying, and several members behind one NAT all land in this bucket, and a
+      // false 429 here reads as "the connector is broken". Twenty consent starts a minute
+      // from one address is far more than a human produces and still bounds both the
+      // 600-second KV write and the CIMD fetch it can trigger.
+      "name": "PUBLIC_AUTHORIZE_LIMITER",
+      "namespace_id": "3002",
+      "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      // Hosted MCP clients refresh many members' tokens from shared egress IPs, so `/token`
+      // needs its own higher per-IP ceiling separate from interactive `/authorize` starts.
+      "name": "PUBLIC_TOKEN_LIMITER",
+      "namespace_id": "3003",
+      "simple": { "limit": 120, "period": 60 }
+    }
+  ],
+  // The same binding shape apps/web and apps/prices use. Every read and every write this
+  // worker performs goes over HTTP through this binding with the member's `pat_` key —
+  // never through Payload's local API, which would bypass the per-key burst limiter and
+  // the daily meter in apps/cms/src/auth/metered.ts and leave the usage ledger blind to a
+  // whole surface.
+  "services": [
+    {
+      "binding": "CMS",
+      "service": "portfolio-cms"
+    }
+  ],
+  // @cloudflare/workers-oauth-provider requires this binding and requires this name: it
+  // reads `env.OAUTH_KV` directly, so renaming it breaks the library rather than this code.
+  // It holds registered clients, grants, authorization codes and refresh tokens — and, for
+  // the length of one consent round trip, the pending `AuthRequest` keyed by a random
+  // transaction id.
+  //
+  // The transaction entry is the replay guard for the OAuth leg. `/callback` deletes it
+  // before it does anything else and treats a miss as a refusal, so a sealed consent grant
+  // that leaks from a browser history, a proxy log or a referrer header buys nothing: the
+  // second presentation finds no transaction and is turned away. The HMAC's own 120-second
+  // expiry is the second line, not the first.
+  //
+  // This namespace is the one store in the system that is NOT in the EU, and cannot be made
+  // so: Cloudflare's data-localization table records that jurisdictional restrictions for
+  // Workers KV are not supported today, and KV replicates globally by design. It holds no
+  // ledger data — see row 6 of the Art. 30 record in docs/legal-copy.md.
+  //
+  // It is also the one store the CMS erasure cascade cannot reach on its own, which is why
+  // src/index.ts exports the `GrantErasure` WorkerEntrypoint beside the provider. portfolio-cms
+  // binds that entrypoint (see `services` in apps/cms/wrangler.jsonc) and calls
+  // `revokeUserGrants(<user id>)` while it erases an account, so the grants here go with the
+  // D1 rows rather than lingering until their TTL. Nothing else may call it: a named
+  // entrypoint is not addressable from the public internet, and this worker's routes reach
+  // the default export only. Deploy this worker before portfolio-cms whenever that entrypoint
+  // is new or renamed.
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "9895986969f241908b2e94b31bbfc1a9"
+    }
+  ]
+}

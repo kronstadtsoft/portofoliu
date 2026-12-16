@@ -1,0 +1,76 @@
+const SESSION_COOKIE = '__Host-payload-token'
+const RESET_COOKIE = '__Host-reset-token'
+const RESET_COOKIE_MAX_AGE = 900
+const SIGNUP_COOKIE = '__Host-signup-token'
+const SIGNUP_COOKIE_MAX_AGE = 3600
+const DEFAULT_SESSION_SECONDS = 7200
+const MIN_SESSION_SECONDS = 60
+
+export const CMS_COOKIE = 'payload-token'
+
+const attributes = (maxAge: number): string =>
+  `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`
+
+function cookieValue(request: Request, wanted: string): string | null {
+  const header = request.headers.get('Cookie')
+  if (header === null) {
+    return null
+  }
+  for (const part of header.split(';')) {
+    const [name, ...rest] = part.trim().split('=')
+    if (name === wanted) {
+      return rest.join('=')
+    }
+  }
+  return null
+}
+
+export function tokenFromCookie(request: Request): string | null {
+  return cookieValue(request, SESSION_COOKIE)
+}
+
+function linkToken(request: Request, name: string): string | null {
+  const raw = cookieValue(request, name)
+  if (raw === null || raw === '') {
+    return null
+  }
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return null
+  }
+}
+
+export function resetTokenFromCookie(request: Request): string | null {
+  return linkToken(request, RESET_COOKIE)
+}
+
+export function signupTokenFromCookie(request: Request): string | null {
+  return linkToken(request, SIGNUP_COOKIE)
+}
+
+export function sessionCookie(token: string, exp: number): string {
+  const remaining = exp > 0 ? exp - Math.floor(Date.now() / 1000) : DEFAULT_SESSION_SECONDS
+  const maxAge = Math.max(MIN_SESSION_SECONDS, remaining)
+  return `${SESSION_COOKIE}=${token}; ${attributes(maxAge)}`
+}
+
+export function clearedSessionCookie(): string {
+  return `${SESSION_COOKIE}=; ${attributes(0)}`
+}
+
+export function resetTokenCookie(token: string): string {
+  return `${RESET_COOKIE}=${encodeURIComponent(token)}; ${attributes(RESET_COOKIE_MAX_AGE)}`
+}
+
+export function clearedResetTokenCookie(): string {
+  return `${RESET_COOKIE}=; ${attributes(0)}`
+}
+
+export function signupTokenCookie(token: string): string {
+  return `${SIGNUP_COOKIE}=${encodeURIComponent(token)}; ${attributes(SIGNUP_COOKIE_MAX_AGE)}`
+}
+
+export function clearedSignupTokenCookie(): string {
+  return `${SIGNUP_COOKIE}=; ${attributes(0)}`
+}

@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // `DOM` on top of the base `ES2023` is for the two WebCrypto globals `src/secrets.ts`
+    // needs — `crypto.subtle` and `TextEncoder`. Both exist on workerd and in Node 22,
+    // which is every runtime that imports this package; the DOM lib is simply the only
+    // stock lib that declares them. Nothing here touches a document or a window.
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}

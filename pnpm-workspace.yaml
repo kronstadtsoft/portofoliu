@@ -1,0 +1,95 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# Single source of truth for versions shared by more than one workspace package.
+catalog:
+  '@cloudflare/vitest-pool-workers': ^0.22.0
+  '@types/node': ^22.20.1
+  '@types/react': ^19.2.18
+  '@types/react-dom': ^19.2.4
+  react: ^19.2.8
+  react-dom: ^19.2.8
+  typescript: 7.0.2
+  vitest: ^4.1.12
+  wrangler: 4.148.0
+
+catalogs:
+  # apps/cms only: Next 16 / Payload 3 are not yet validated on TS 7 (TS2882 on their
+  # side-effect imports). See apps/cms/README.md.
+  cms:
+    typescript: 5.9.3
+
+# Transitive packages whose direct parent has no release that fixes them, so there
+# is nothing to upgrade *to* and the version has to be forced. Every entry is scoped to
+# the vulnerable range, so a parent that later ships a fix of its own wins and the entry
+# goes inert rather than pinning the tree backwards. Each carries the condition for its
+# own deletion.
+#
+# dompurify  monaco-editor@0.56.0 depends on 3.4.8 under @payloadcms/ui. Drop when
+#            monaco-editor resolves >=3.5.0 directly.
+# nanoid     postcss 8.5.26 widened its range to ^3.3.17, but vite 8.2.1 asks for postcss
+#            ^8.5.25 and resolution settles on 8.5.25. Drop when vite's floor moves.
+# esbuild    the deprecated @esbuild-kit/* pair pins 0.18.20. Dev-server advisory only: no
+#            esbuild reaches a deployed Worker. Drop when its parent moves to tsx.
+# sharp      @cloudflare/vitest-pool-workers 0.22.0 pins wrangler/miniflare with 0.35.4.
+#            Dev tooling only. Drop when vitest-pool-workers pins >=0.35.5.
+# Security-audit range-scoped overrides (undici, ws, fast-copy, cross-spawn, proxy-addr,
+# body-parser, source-map-js, zod, happy-dom, @modelcontextprotocol/{sdk,client},
+# @hono/node-server, hono, fast-uri, ip-address, qs, terser): each is scoped strictly to
+# the vulnerable range and goes inert once upstream parents (payload, agents, next,
+# @opennextjs/aws, wrangler/miniflare) ship fixed floors. Drop each entry once `pnpm why`
+# shows all parents request the patched floor directly.
+overrides:
+  'dompurify@<3.5.0': '^3.5.0'
+  'nanoid@<3.3.17': '^3.3.17'
+  'esbuild@<0.25.0': '^0.25.0'
+  'sharp@<0.35.5': '^0.35.5'
+  'undici@>=7.0.0 <7.30.1': '^7.30.1'
+  'ws@>=8.0.0 <8.23.0': '^8.23.0'
+  'fast-copy@>=3.0.0 <3.1.0': '^3.1.0'
+  'cross-spawn@>=7.0.0 <7.1.1': '^7.1.1'
+  'proxy-addr@>=1.1.0 <2.0.8': '^2.0.8'
+  'body-parser@>=2.0.0 <2.4.0': '^2.4.0'
+  'source-map-js@>=1.0.0 <1.2.2': '^1.2.2'
+  'zod@>=4.0.0 <4.6.6': '^4.6.6'
+  'happy-dom@>=17.0.0 <21.0.4': '^21.0.4'
+  '@modelcontextprotocol/sdk@<1.32.0': '^1.32.0'
+  '@modelcontextprotocol/client@>=2.0.0 <2.3.0': '^2.3.0'
+  '@hono/node-server@>=1.19.10 <2.1.6': '^2.1.6'
+  'hono@<4.13.16': '^4.13.16'
+  'fast-uri@>=3.0.0 <3.1.9': '^3.1.9'
+  'ip-address@<=10.7.3': '^10.7.4'
+  'qs@>=6.7.0 <6.16.1': '^6.16.1'
+  'terser@>=5.0.0 <5.51.3': '^5.51.3'
+
+allowBuilds:
+  '@tailwindcss/oxide': true
+  # Reached only as @babel/runtime-corejs3 under mimetext under `agents`, in apps/mcp.
+  # Its install script prints a funding notice; nothing in this repo executes core-js-pure.
+  core-js-pure: false
+  esbuild: true
+  sharp: true
+  unrs-resolver: true
+  workerd: true
+
+# Refuse registry entries younger than a day. Stated explicitly rather than inherited
+# from pnpm's default so the exclusions below have something to point at.
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  # Renovate security update: @payloadcms/db-d1-sqlite@3.90.0
+  - "@payloadcms/db-d1-sqlite@3.90.0"
+  # Renovate security update: @payloadcms/next@3.88.0
+  - "@payloadcms/next@3.88.0"
+  # Renovate security update: next@16.4.5
+  - next@16.4.5
+  # Renovate security update: payload@3.90.0
+  - payload@3.90.0
+  # Renovate security update: @modelcontextprotocol/server@2.3.0
+  - "@modelcontextprotocol/server@2.3.0"
+  # Renovate security update: zod@4.6.6
+  - zod@4.6.6
+  # Renovate security update: react-router@8.5.1
+  - react-router@8.5.1
+  # Renovate security update: vite@8.2.4
+  - vite@8.2.4

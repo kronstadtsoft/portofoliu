@@ -1,0 +1,64 @@
+import {
+  NOT_LINKED,
+  SUBJECT_HINT,
+  type SubjectGroups,
+  selectGroupsOf,
+  TYPE_OPTIONS,
+} from '../lib/event-fields'
+import type { Draft } from '../lib/ledger-fields'
+import type { FieldErrors } from '../lib/payload-errors'
+import { DateField, SelectField, TextareaField, TextField } from './form'
+
+export function EventFields({
+  draft,
+  errors,
+  subjects,
+}: {
+  draft: Draft
+  errors: FieldErrors
+  subjects: SubjectGroups
+}) {
+  return (
+    <>
+      <TextField
+        label="Title"
+        name="title"
+        required={true}
+        defaultValue={draft['title']}
+        error={errors['title']}
+      />
+      <div className="grid gap-5 sm:grid-cols-2">
+        <DateField
+          label="Date"
+          name="date"
+          required={true}
+          defaultValue={draft['date']}
+          error={errors['date']}
+        />
+        <SelectField
+          label="Type"
+          name="type"
+          options={TYPE_OPTIONS}
+          defaultValue={draft['type'] ?? 'custom'}
+          error={errors['type']}
+        />
+      </div>
+      <SelectField
+        label="Link to"
+        name="subject"
+        options={[NOT_LINKED]}
+        groups={selectGroupsOf(subjects)}
+        defaultValue={draft['subject'] ?? ''}
+        hint={SUBJECT_HINT}
+        error={errors['subject']}
+      />
+      <TextareaField
+        label="Notes"
+        name="notes"
+        rows={3}
+        defaultValue={draft['notes']}
+        error={errors['notes']}
+      />
+    </>
+  )
+}

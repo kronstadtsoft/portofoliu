@@ -1,0 +1,132 @@
+// Template for self-hosting. Copy it over wrangler.jsonc and replace every placeholder:
+//   cp apps/cms/wrangler.example.jsonc apps/cms/wrangler.jsonc
+// The live wrangler.jsonc beside it is the hosted instance's config, kept for its tests.
+// CMS_ORIGIN in packages/shared/src/types.ts must name the same host as `routes` below.
+//
+// Create the resources first, in the EU jurisdiction or the one you prefer (it is fixed at
+// creation and cannot be changed later):
+//   wrangler d1 create portfolio-db-eu --jurisdiction eu
+//   wrangler r2 bucket create portfolio-artifacts --jurisdiction eu
+//   wrangler r2 bucket create portfolio-backups --jurisdiction eu
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "main": ".open-next/worker.js",
+  "name": "portfolio-cms",
+  // Pinned by the Payload + OpenNext template. Bump it only with an adapter upgrade.
+  "compatibility_date": "2025-08-15",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "routes": [
+    {
+      "pattern": "cms.example.com",
+      "custom_domain": true
+    }
+  ],
+  "workers_dev": false,
+  // Cloudflare Email Sending. Onboard your zone first:
+  //   wrangler email sending enable example.com
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.05,
+    "redact_query_string": true
+  },
+  "ratelimits": [
+    {
+      "name": "PUBLIC_AUTH_LIMITER",
+      "namespace_id": "2001",
+      "simple": { "limit": 8, "period": 60 }
+    },
+    {
+      "name": "PUBLIC_API_LIMITER",
+      "namespace_id": "2002",
+      "simple": { "limit": 600, "period": 60 }
+    },
+    {
+      "name": "FREE_KEY_LIMITER",
+      "namespace_id": "2003",
+      "simple": { "limit": 60, "period": 60 }
+    },
+    {
+      "name": "PLUS_KEY_LIMITER",
+      "namespace_id": "2004",
+      "simple": { "limit": 300, "period": 60 }
+    }
+  ],
+  "upload_source_maps": true,
+  // Account erasure revokes OAuth grants through this named entrypoint. Deploy portfolio-mcp
+  // once before the first portfolio-cms deploy.
+  "services": [
+    {
+      "binding": "MCP",
+      "service": "portfolio-mcp",
+      "entrypoint": "GrantErasure"
+    }
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // How many confirmed members registration admits before it answers "full".
+  "vars": {
+    "MEMBER_CAP": "150"
+  },
+  // No `"remote": true` at the top level: build, types and tests run against local miniflare.
+  "d1_databases": [
+    {
+      "binding": "D1",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_name": "portfolio-db-eu"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "R2",
+      "bucket_name": "portfolio-artifacts",
+      "jurisdiction": "eu"
+    },
+    {
+      "binding": "ERASURE_LEDGER",
+      "bucket_name": "portfolio-backups",
+      "jurisdiction": "eu"
+    }
+  ],
+  // Migration-only environment: `pnpm --filter cms deploy:database` binds the real D1 and R2
+  // through it. Nothing is ever deployed with `--env remote`.
+  "env": {
+    "remote": {
+      "name": "portfolio-cms",
+      "routes": [],
+      "d1_databases": [
+        {
+          "binding": "D1",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "database_name": "portfolio-db-eu",
+          "remote": true
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "R2",
+          "bucket_name": "portfolio-artifacts",
+          "jurisdiction": "eu",
+          "remote": true
+        },
+        {
+          "binding": "ERASURE_LEDGER",
+          "bucket_name": "portfolio-backups",
+          "jurisdiction": "eu",
+          "remote": true
+        }
+      ],
+      "send_email": [
+        {
+          "name": "EMAIL"
+        }
+      ]
+    }
+  }
+}

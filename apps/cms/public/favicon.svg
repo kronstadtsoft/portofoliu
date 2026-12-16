@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-labelledby="t">
+  <title id="t">Portofoliu admin</title>
+  <style>
+    .ground { fill: #322d26; }
+    .mark { fill: #fbf9f5; }
+    .dot { fill: #16776a; }
+    @media (prefers-color-scheme: dark) {
+      .ground { fill: #efece5; }
+      .mark { fill: #24211c; }
+      .dot { fill: #17998a; }
+    }
+  </style>
+  <rect class="ground" width="32" height="32" rx="8"/>
+  <path class="mark" d="M9 22V10h6a4 4 0 0 1 0 8h-3v4H9Zm3-6.5h2.5a1.5 1.5 0 0 0 0-3H12v3Z"/>
+  <circle class="dot" cx="22.25" cy="20.5" r="1.75"/>
+</svg>

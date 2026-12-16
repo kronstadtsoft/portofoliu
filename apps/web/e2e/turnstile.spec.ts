@@ -1,0 +1,123 @@
+import { turnstileSiteKey } from './support/dev-vars'
+import { expect, test } from './support/fixtures'
+
+const NO_SESSION = { cookies: [], origins: [] }
+
+const UNKNOWN_ADDRESS = 'nobody@e2e.invalid'
+
+const SCREENS = [
+  {
+    path: '/signup',
+    action: 'signup',
+    fields: { Email: UNKNOWN_ADDRESS, Password: 'a'.repeat(16) },
+    form: { email: UNKNOWN_ADDRESS, password: 'a'.repeat(16) },
+    landing: 'sent=1',
+    inert: false,
+  },
+  {
+    path: '/forgot-password',
+    action: 'forgot-password',
+    fields: { Email: UNKNOWN_ADDRESS },
+    form: { email: UNKNOWN_ADDRESS },
+    landing: 'sent=1',
+    inert: true,
+  },
+  {
+    path: '/verify',
+    action: 'resend-verification',
+    fields: { Email: UNKNOWN_ADDRESS },
+    form: { email: UNKNOWN_ADDRESS },
+    landing: 'resent=1',
+    inert: true,
+  },
+] as const
+
+const FAIL_CLOSED_STATUSES = [403, 503]
+
+const TOKEN_FIELD = 'cf-turnstile-response'
+
+const configured = (): boolean => turnstileSiteKey() !== ''
+
+test.describe('the human check', () => {
+  test.use({ storageState: NO_SESSION })
+
+  for (const screen of SCREENS) {
+    test(`${screen.path} renders the widget for action "${screen.action}"`, async ({ page }) => {
+      await page.goto(screen.path)
+
+      if (!configured()) {
+        await expect(page.getByText('This form is closed until its human check')).toBeVisible()
+        return
+      }
+
+      await expect(page.locator(`input[name="${TOKEN_FIELD}"]`)).toHaveCount(1)
+      await expect(
+        page.locator('script[src^="https://challenges.cloudflare.com/turnstile/v0/api.js"]'),
+        'the widget script must come from Cloudflare and nowhere else',
+      ).toHaveCount(1)
+      const hosts = await page.evaluate(() =>
+        [
+          ...document.querySelectorAll<HTMLElement>(
+            'script[src], iframe[src], img[src], link[href]',
+          ),
+        ]
+          .map((node) => node.getAttribute('src') ?? node.getAttribute('href') ?? '')
+          .map((value) => new URL(value, document.baseURI).host)
+          .filter((host, index, all) => all.indexOf(host) === index),
+      )
+      expect(
+        hosts.filter((host) => host !== new URL(page.url()).host),
+        'a party other than Cloudflare appeared on an auth screen',
+      ).toEqual(['challenges.cloudflare.com'])
+    })
+
+    test(`${screen.path} solves its challenge without setting a cookie`, async ({
+      page,
+      context,
+    }) => {
+      await page.goto(screen.path)
+      if (configured()) {
+        await expect(page.locator(`input[name="${TOKEN_FIELD}"]`)).not.toHaveValue('', {
+          timeout: 20_000,
+        })
+      }
+
+      const cookies = await context.cookies()
+      expect(
+        cookies.map((cookie) => `${cookie.domain} ${cookie.name}`),
+        'the human check put a cookie in the browser; the privacy notice says there are two',
+      ).toEqual([])
+    })
+
+    test(`${screen.path} refuses a submission carrying no token`, async ({ request }) => {
+      const response = await request.post(screen.path, {
+        form: screen.form,
+        headers: { 'Sec-Fetch-Site': 'same-origin' },
+        maxRedirects: 0,
+      })
+
+      expect(
+        FAIL_CLOSED_STATUSES,
+        `${screen.path} answered ${response.status()} to a tokenless post`,
+      ).toContain(response.status())
+      expect(response.headers()['location'] ?? '').not.toContain(screen.landing)
+    })
+  }
+
+  for (const screen of SCREENS.filter((candidate) => candidate.inert)) {
+    test(`${screen.path} accepts a submission that solved the challenge`, async ({ page }) => {
+      test.fail(!configured(), 'no TURNSTILE_SITE_KEY in apps/web/.dev.vars')
+
+      await page.goto(screen.path)
+      await expect(page.locator(`input[name="${TOKEN_FIELD}"]`)).not.toHaveValue('', {
+        timeout: 20_000,
+      })
+      for (const [label, value] of Object.entries(screen.fields)) {
+        await page.getByLabel(label).fill(value)
+      }
+      await page.locator('form').getByRole('button').click()
+
+      await expect(page).toHaveURL(new RegExp(`${screen.path}\\?${screen.landing}$`))
+    })
+  }
+})

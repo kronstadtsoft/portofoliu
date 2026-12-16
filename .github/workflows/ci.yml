@@ -1,0 +1,397 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Superseded PR runs get cancelled; pushes to main always run to completion so every
+  # commit on the default branch ends up with a verdict.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: lint / typecheck / build
+    # GitHub-hosted on purpose. A pull request from a fork runs its own copy of this file, so a
+    # self-hosted label anywhere in a PR-triggered workflow would let anyone run code on our
+    # machines once the repository is public. Nothing here needs a credential.
+    runs-on: ubuntu-latest # hosted: PR-triggered in a public repository; fork code never reaches our runners
+    timeout-minutes: 20
+
+    env:
+      # payload.config.ts now throws when this is missing. CI never touches the real
+      # database, so a throwaway value is enough — the real secret lives in a Worker
+      # secret (`wrangler secret put PAYLOAD_SECRET --name portfolio-cms`).
+      PAYLOAD_SECRET: ci-dummy-secret-not-used-for-anything-real
+      NODE_OPTIONS: --no-deprecation
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          # A fresh hosted runner has an empty pnpm store; the cache saves most of the install.
+          cache: pnpm
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          no-cache: true
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Regenerates every committed artifact (worker-configuration.d.ts,
+      # cloudflare-env.d.ts, payload-types.ts) once, up front. It has to happen before
+      # the build: `wrangler types` emits an extra `mainModule` entry once the built
+      # worker entrypoint exists, so building first would produce output a clean
+      # checkout can never reproduce. `typecheck` then consumes what this wrote.
+      - name: Regenerate types
+        id: types
+        run: pnpm run types
+
+      # Deliberately unfiltered: any committed file the step above rewrote is drift,
+      # whatever its path. The gates below run even when this step fails (KFI-64): a red
+      # drift check used to short-circuit lint, typecheck, test and build, so red here
+      # meant "nothing after this was checked" — PRs #79 and #81 merged in exactly that
+      # state. Each gate now reports independently; the job still fails if any step fails.
+      - name: Check generated artifacts are up to date
+        id: drift
+        run: git diff --exit-code
+
+      # `!cancelled()` keeps each gate running past an earlier gate's failure. The
+      # `steps.types.outcome` guard is the one real dependency: typecheck and build
+      # consume what regeneration wrote, so if that step failed there is nothing
+      # meaningful to check and the gates report `skipped` rather than a spurious red.
+      - name: Lint and format check
+        id: lint
+        if: ${{ !cancelled() && steps.types.outcome == 'success' }}
+        run: pnpm run check
+
+      - name: Typecheck
+        id: typecheck
+        if: ${{ !cancelled() && steps.types.outcome == 'success' }}
+        run: pnpm run typecheck
+
+      # `pnpm -r test` runs only in the packages that declare the script, so this stays a
+      # single line as apps grow one. apps/prices runs its suite inside workerd via
+      # @cloudflare/vitest-pool-workers and reaches no network — every price source is
+      # covered by a checked-in fixture.
+      - name: Test
+        id: test
+        if: ${{ !cancelled() && steps.types.outcome == 'success' }}
+        run: pnpm run test
+
+      # No Cloudflare credentials are needed anywhere in this job: apps/cms declares
+      # its D1 binding without `remote: true`, so `next build` uses the local miniflare D1
+      # seeded from the checked-in migrations. The root script fans out to all three apps
+      # in topological order.
+      - name: Build
+        id: build
+        if: ${{ !cancelled() && steps.types.outcome == 'success' }}
+        run: pnpm run build
+
+      # `next build` alone says nothing about the Worker that ships. On 06.12.2026 the CMS
+      # built green on next 16.4.5 while @opennextjs/cloudflare 1.20.6 bundled a worker that
+      # threw on every request (`Unexpected loadManifest(/.next/server/preview-props.json)`,
+      # Cloudflare error 1101 in production). So build the worker exactly as `ship:app`
+      # does, boot it in local workerd and require `GET /version` to answer 200. The
+      # OpenNext build runs `next build` again on purpose: it needs the standalone output a
+      # plain `next build` does not write. No credentials and no secrets: /version reads
+      # neither, and the D1 binding stays local.
+      - name: Boot the CMS worker
+        id: boot
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: apps/cms
+        env:
+          CLOUDFLARE_ENV: ''
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          ./node_modules/.bin/opennextjs-cloudflare build
+          ./node_modules/.bin/wrangler dev --port 8799 --ip 127.0.0.1 > ../../cms-worker.log 2>&1 &
+          WRANGLER=$!
+          trap 'kill $WRANGLER 2>/dev/null' EXIT
+          code=000
+          for _ in $(seq 1 90); do
+            code=$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8799/version) || true
+            [ "$code" != 000 ] && break
+            kill -0 $WRANGLER 2>/dev/null || break
+            sleep 1
+          done
+          echo "GET /version -> $code"
+          if [ "$code" != 200 ]; then cat ../../cms-worker.log; exit 1; fi
+          # Verify security headers and front-door/lock refusals on the built OpenNext worker.
+          headers=$(curl -sS -D - -o /dev/null http://127.0.0.1:8799/version)
+          echo "$headers" | grep -iq '^x-frame-options: *DENY'
+          echo "$headers" | grep -iq '^x-content-type-options: *nosniff'
+          echo "$headers" | grep -iq '^content-security-policy:.*frame-ancestors'
+          enc_code=$(curl -s --path-as-is -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8799/%61pi/users/forgot-password)
+          lock_code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8799/api/payload-locked-documents)
+          echo "POST /%61pi/users/forgot-password -> $enc_code; GET /api/payload-locked-documents -> $lock_code"
+          if [ "$enc_code" != 403 ] || [ "$lock_code" != 403 ]; then cat ../../cms-worker.log; exit 1; fi
+
+      # The release review reads these per-gate results, not just the job's overall
+      # conclusion, so it can tell a gate that failed from a gate that never ran.
+      - name: Gate results
+        if: ${{ !cancelled() }}
+        env:
+          RESULTS: |
+            | Gate | Result |
+            | --- | --- |
+            | Regenerate artifacts | ${{ steps.types.outcome }} |
+            | Drift check | ${{ steps.drift.outcome }} |
+            | Lint + format | ${{ steps.lint.outcome }} |
+            | Typecheck | ${{ steps.typecheck.outcome }} |
+            | Unit tests | ${{ steps.test.outcome }} |
+            | Build | ${{ steps.build.outcome }} |
+            | CMS worker boots | ${{ steps.boot.outcome }} |
+        run: echo "$RESULTS" >> "$GITHUB_STEP_SUMMARY"
+
+  # This job must never be given credentials for the deployed CMS. The suite creates and
+  # deletes tenants, so it builds its own database here and throws it away (KFI-134).
+  e2e:
+    name: e2e (playwright)
+    # e2e runs on main only. One run at a time;
+    # a newer merge replaces the waiting run, so a burst of merges costs at most two runs.
+    if: github.event_name == 'push'
+    concurrency:
+      group: e2e-${{ github.repository }}
+      cancel-in-progress: false
+    # The suite peaks at about 4.5 GB, which a standard hosted runner holds. It only runs on a
+    # push to main, but it stays hosted like every job here so no self-hosted label is left
+    # in a workflow a fork can copy.
+    runs-on: ubuntu-latest # hosted: public repository; no self-hosted label in any workflow
+    needs: ci
+    timeout-minutes: 20
+
+    env:
+      # Caps the heap of the two dev servers. They grow to 1.5 GB each when uncapped.
+      NODE_OPTIONS: --no-deprecation --max-old-space-size=768
+      MALLOC_ARENA_MAX: 2
+      UV_THREADPOOL_SIZE: 4
+      CMS_URL: http://localhost:3000
+      OWNER_EMAIL: e2e-owner@e2e.portofoliu.app
+      # As much of a secret as TENANT_PASSWORD in e2e/support/tenants.ts, which is
+      # committed for the same reason: it opens one database that dies with this runner.
+      OWNER_PASSWORD: e2e-owner-password-2026
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          # A fresh hosted runner has an empty pnpm store; the cache saves most of the install.
+          cache: pnpm
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          no-cache: true
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # A fresh hosted runner has neither the browser nor its system libraries.
+      - name: Install Playwright browser
+        run: pnpm --filter web exec playwright install --with-deps chromium
+
+      - name: Configure the throwaway stack
+        run: |
+          PAYLOAD_SECRET=$(openssl rand -hex 32)
+          SIGNUP_SECRET=$(openssl rand -hex 32)
+          cat > apps/cms/.dev.vars <<EOF
+          PAYLOAD_SECRET=$PAYLOAD_SECRET
+          SIGNUP_SECRET=$SIGNUP_SECRET
+          EOF
+          cp apps/cms/.dev.vars apps/cms/.env
+          echo "CMS_SERVER_URL=$CMS_URL" >> apps/cms/.env
+          cat > apps/web/.dev.vars <<EOF
+          CMS_DEV_URL=$CMS_URL
+          SIGNUP_SECRET=$SIGNUP_SECRET
+          DEV_LOGIN_EMAIL=$OWNER_EMAIL
+          DEV_LOGIN_PASSWORD=$OWNER_PASSWORD
+          TURNSTILE_SITE_KEY=1x00000000000000000000AA
+          TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+          EOF
+
+      - name: Apply the migrations
+        run: pnpm --filter cms run payload migrate
+
+      - name: Create the first owner
+        run: pnpm --filter cms run payload run scripts/create-first-owner.ts
+
+      - name: Start the CMS
+        run: |
+          # Not through pnpm: each pnpm wrapper process holds about 150 MB.
+          (cd apps/cms && exec ./node_modules/.bin/next dev > ../../cms-dev.log 2>&1) &
+          curl -sf -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors \
+            "$CMS_URL/api/users/me"
+
+      - name: Seed the sample ledger
+        run: bun run scripts/seed.ts
+
+      - name: End-to-end tests
+        working-directory: apps/web
+        run: ./node_modules/.bin/playwright test
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            cms-dev.log
+          retention-days: 7
+
+  # Production follows main: every push to main that passes the gates above ships, running
+  # `pnpm run deploy:workers` in cms -> web -> mcp -> prices order.
+  deploy:
+    name: deploy / verify
+    needs: [ci, e2e]
+    # Only the canonical repository deploys. A fork that enables Actions runs this file on its own
+    # main too; without the repository check it would try (and fail) to deploy with no secrets.
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'kronstadtsoft/portofoliu'
+    # One deploy at a time, and a running deploy is never cancelled: a cms migration cut in
+    # half is worse than a late deploy. A newer push replaces a deploy that is still waiting.
+    concurrency:
+      group: deploy-${{ github.repository }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest # hosted: public repository; deploy secrets stay in GitHub, never on a shared machine
+    timeout-minutes: 30
+    # Configure the `production` GitHub environment to allow deploys from `main` only.
+    environment: production
+
+    env:
+      NODE_OPTIONS: --no-deprecation
+      WRANGLER_SEND_METRICS: 'false'
+      # The one account that holds portfolio-cms, -web, -mcp and -prices. The wrangler configs
+      # name no account_id, and a token must not have to guess.
+      CLOUDFLARE_ACCOUNT_ID: 160bc6941d70cd27673d4c61317f97d6
+
+    steps:
+      # Full history: `git describe` needs the tags for the version, scripts/drift.ts needs the log.
+      # Read-only GITHUB_TOKEN stays persisted so `git ls-remote origin` and `deploy-guard.ts`
+      # (`git fetch origin main`) work while the repository is private.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+
+      # A queued or re-run older commit must not deploy over a newer one. It skips, so the run
+      # stays green; the run of the newer commit deploys.
+      - name: Check that this commit is the head of main
+        id: head
+        run: |
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main has moved past $GITHUB_SHA. The newer run deploys."
+          fi
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        if: steps.head.outputs.current == 'true'
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.head.outputs.current == 'true'
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: steps.head.outputs.current == 'true'
+        with:
+          no-cache: true
+
+      - name: Install dependencies
+        if: steps.head.outputs.current == 'true'
+        run: pnpm install --frozen-lockfile
+
+      # The same guard as the laptop deploy: a clean tree and HEAD = origin/main.
+      - name: Deploy guard
+        if: steps.head.outputs.current == 'true'
+        run: bun scripts/deploy-guard.ts
+
+      - name: Version
+        id: version
+        if: steps.head.outputs.current == 'true'
+        run: |
+          echo "version=$(git describe --tags --match 'v*' --always)" >> "$GITHUB_OUTPUT"
+          echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      # cms (pre-migration backup, migrations, PRAGMA optimize, worker), then web back to back,
+      # then mcp and prices: the root `deploy:workers` script, in its order. REFRESH_TOKEN opens
+      # the prices worker's /backup for the backup before a pending migration.
+      - name: Deploy the workers
+        id: deploy
+        if: steps.head.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          REFRESH_TOKEN: ${{ secrets.REFRESH_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$REFRESH_TOKEN" ]; then
+            echo "::error::The repository secret CLOUDFLARE_API_TOKEN or REFRESH_TOKEN is missing."
+            exit 1
+          fi
+          pnpm run deploy:workers
+
+      # Each worker stamps DEPLOYED_COMMIT and returns it on GET /version.
+      - name: Check each worker serves this commit
+        if: steps.deploy.outcome == 'success'
+        run: |
+          bun -e '
+            import { CMS_ORIGIN, MCP_ORIGIN, PRICES_ORIGIN, WEB_ORIGIN } from "./packages/shared/src/types"
+            const want = process.env.GITHUB_SHA
+            let failed = false
+            for (const origin of [CMS_ORIGIN, WEB_ORIGIN, MCP_ORIGIN, PRICES_ORIGIN]) {
+              let got = "no answer"
+              for (let attempt = 0; attempt < 12; attempt++) {
+                try {
+                  const response = await fetch(`${origin}/version`, { cache: "no-store", signal: AbortSignal.timeout(10_000) })
+                  got = response.ok ? String((await response.json()).commit) : `HTTP ${response.status}`
+                } catch (error) {
+                  got = String(error)
+                }
+                if (got === want) break
+                await Bun.sleep(5000)
+              }
+              console.log(`${origin}/version -> ${got}`)
+              if (got !== want) failed = true
+            }
+            if (failed) {
+              console.error(`::error::A worker does not serve ${want}.`)
+              process.exit(1)
+            }
+          '
+
+      - name: Deploy drift check
+        if: steps.deploy.outcome == 'success'
+        run: bun run scripts/drift.ts
+
+  ci-required:
+    name: ci-required
+    # The one check the branch ruleset requires.
+    # always() makes it report even when a job it needs failed; a skipped required check passes.
+    if: always()
+    needs: [ci, e2e]
+    runs-on: ubuntu-latest # hosted: PR-triggered in a public repository; fork code never reaches our runners
+    timeout-minutes: 2
+    steps:
+      - name: Every needed job passed or was skipped
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

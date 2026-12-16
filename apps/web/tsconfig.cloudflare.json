@@ -1,0 +1,27 @@
+{
+  "extends": "./tsconfig.json",
+  // `test/` sits in this project rather than one of its own: the vitest suite covers pure
+  // modules out of `app/lib`, and a separate composite project importing across the
+  // boundary would need a project reference and the declaration output that `noEmit`
+  // refuses to produce. The tests are node-only, so the worker lib set is a superset.
+  "include": [
+    ".react-router/types/**/*",
+    "app/**/*",
+    "test/**/*",
+    "workers/**/*",
+    "worker-configuration.d.ts"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    // Browser/worker globals; the base ships only the ES libs.
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    // `import.meta.env` in workers/app.ts comes from vite/client.
+    "types": ["vite/client"],
+    // Deliberately narrower than the base's ESNext: @cloudflare/vite-plugin emits an
+    // ES2022 worker bundle, so the checker should not green-light newer module syntax.
+    "module": "ES2022",
+    "jsx": "react-jsx",
+    // React Router's typegen writes ./+types/* siblings into .react-router/types.
+    "rootDirs": [".", "./.react-router/types"]
+  }
+}

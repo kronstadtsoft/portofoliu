@@ -1,0 +1,51 @@
+{
+  "name": "cms",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "cross-env NODE_OPTIONS=\"--no-deprecation --max-old-space-size=8000\" next build",
+    "deploy": "bun ../../scripts/deploy-guard.ts && pnpm run deploy:worker",
+    "deploy:worker": "pnpm run deploy:database && pnpm run ship:app",
+    "deploy:app": "bun ../../scripts/deploy-guard.ts && pnpm run ship:app",
+    "ship:app": "cross-env CLOUDFLARE_ENV= PAYLOAD_SECRET=build-only opennextjs-cloudflare build && cross-env CLOUDFLARE_ENV= opennextjs-cloudflare deploy --var DEPLOYED_COMMIT:$(git rev-parse HEAD)",
+    "deploy:database": "pnpm run backup:database && cross-env NODE_ENV=production CLOUDFLARE_ENV=remote PAYLOAD_SECRET=ignore payload migrate && wrangler d1 execute D1 --command 'PRAGMA optimize' --remote",
+    "backup:database": "bun run scripts/backup-database.ts",
+    "dev": "cross-env NODE_OPTIONS=--no-deprecation next dev",
+    "devsafe": "rm -rf .next .open-next && pnpm run dev",
+    "generate:importmap": "pnpm run payload generate:importmap",
+    "payload": "cross-env NODE_OPTIONS=--no-deprecation payload",
+    "preview": "cross-env CLOUDFLARE_ENV= opennextjs-cloudflare build && cross-env CLOUDFLARE_ENV= opennextjs-cloudflare preview",
+    "test": "vitest run",
+    "types": "pnpm run types:cloudflare && pnpm run types:payload && pnpm run generate:importmap",
+    "types:cloudflare": "wrangler types cloudflare-env.d.ts --env-interface CloudflareEnv --env-file typegen.env",
+    "types:payload": "pnpm run payload generate:types",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.0",
+    "@fontsource-variable/spline-sans": "^5.3.0",
+    "@fontsource-variable/spline-sans-mono": "^5.3.0",
+    "@opennextjs/cloudflare": "^1.20.20",
+    "@payloadcms/db-d1-sqlite": "3.90.0",
+    "@payloadcms/next": "3.90.0",
+    "@payloadcms/richtext-lexical": "3.90.0",
+    "@payloadcms/storage-r2": "3.90.0",
+    "@portfolio/shared": "workspace:*",
+    "cross-env": "^7.0.3",
+    "fflate": "^0.8.3",
+    "graphql": "^16.14.2",
+    "next": "16.4.5",
+    "payload": "3.90.0",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "typescript": "catalog:cms",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

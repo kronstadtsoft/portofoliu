@@ -1,0 +1,206 @@
+import {
+  API_PLAN_LABELS,
+  API_PLAN_LIMITS,
+  type ApiKeyScope,
+  type ApiPlan,
+  DEFAULT_API_PLAN,
+  isApiKeyScope,
+  MAX_API_KEY_LABEL,
+  usageDayOf,
+} from '@portfolio/shared'
+import { asNumber, asRecord, asText, docsOf, query } from './cms-json'
+import { formatNumber } from './formats'
+import type { FieldErrors } from './payload-errors'
+import { rawOf } from './settings-fields'
+
+export const API_KEYS_LEDE =
+  'A key lets a program or an assistant use your ledger without your password. Whatever it ' +
+  'may do, it reaches your ledger and no other.'
+
+export const MINTED_ONCE =
+  'This is the only time the key is shown. Copy it now. Nobody can read it back later, not ' +
+  'even the administrator.'
+
+export const API_KEY_REMOVE_NOTE =
+  'The key stops working at once. Anything that uses it is refused from then on.'
+
+export const MCP_CONNECTION_TAG = 'Connected application'
+
+export const MCP_CONNECTION_NOTE =
+  'A key marked as a connected application was created when you approved a connection. ' +
+  'Remove it and that application is disconnected at once. There is nothing else to disconnect.'
+
+export const CONNECTION_DECLINED_NOTE =
+  'You declined the connection. No key was created, and the application learned nothing about ' +
+  'your ledger.'
+
+export const LAST_USED_NOTE =
+  'Last use is recorded at most once every five minutes. A key used a moment ago may still say ' +
+  'never used.'
+
+export const API_KEY_LABEL_LABEL = 'What this key is for'
+
+export const API_KEY_SCOPE_LABEL = 'What it may do'
+
+export const UNRECOGNISED_SCOPE_LABEL =
+  'Unknown scope. Remove this key if you do not know what it is for.'
+
+const UNNAMED_KEY = 'Give the key a name, so you can tell it from the others later.'
+
+const OVERLONG_KEY_LABEL = `Use at most ${MAX_API_KEY_LABEL} characters.`
+
+const UNKNOWN_SCOPE = 'A key is read only, or read and write.'
+
+export interface ApiKeyRow {
+  readonly id: number
+  readonly label: string
+  readonly scope: ApiKeyScope | null
+  readonly keyPrefix: string
+  readonly lastUsedAt: string | null
+  readonly createdAt: string | null
+  readonly operationsToday: number
+  readonly connection: boolean
+}
+
+export interface MintedKey {
+  readonly key: string
+  readonly label: string
+  readonly scope: ApiKeyScope
+}
+
+interface ApiUsage {
+  readonly byKey: ReadonlyMap<number, number>
+  readonly total: number
+}
+
+export interface ApiKeySection {
+  readonly keys: readonly ApiKeyRow[]
+  readonly connected: boolean
+  readonly operationsToday: number
+  readonly plan: ApiPlan
+}
+
+const USAGE_PAGE_LIMIT = '50'
+
+function asScope(value: unknown): ApiKeyScope | null {
+  return isApiKeyScope(value) ? value : null
+}
+
+export function apiKeyUsageQuery(now: Date): string {
+  const params = query({
+    depth: '0',
+    limit: USAGE_PAGE_LIMIT,
+    'where[day][equals]': usageDayOf(now),
+  })
+  return `/api/api-key-usage?${params}`
+}
+
+function readApiKeyUsage(docs: readonly Record<string, unknown>[]): ApiUsage {
+  const byKey = new Map<number, number>()
+  let total = 0
+  for (const doc of docs) {
+    const operations = asNumber(doc['operations'])
+    if (operations !== null) {
+      total += operations
+      const keyId = asNumber(doc['apiKey'])
+      if (keyId !== null) {
+        byKey.set(keyId, (byKey.get(keyId) ?? 0) + operations)
+      }
+    }
+  }
+  return { byKey, total }
+}
+
+export function readApiKeys(
+  docs: readonly Record<string, unknown>[],
+  usage: ReadonlyMap<number, number>,
+): readonly ApiKeyRow[] {
+  return docs.flatMap((doc) => {
+    const id = asNumber(doc['id'])
+    const keyPrefix = asText(doc['keyPrefix'])
+    if (id === null || keyPrefix === null) {
+      return []
+    }
+    const label = asText(doc['label']) ?? keyPrefix
+    return [
+      {
+        id,
+        keyPrefix,
+        label,
+        connection: asText(doc['grantTxn']) !== null,
+        scope: asScope(doc['scope']),
+        lastUsedAt: asText(doc['lastUsedAt']),
+        createdAt: asText(doc['createdAt']),
+        operationsToday: usage.get(id) ?? 0,
+      },
+    ]
+  })
+}
+
+export const CONNECTION_QUERY = `/api/api-keys?${query({
+  depth: '0',
+  limit: '1',
+  'where[grantTxn][exists]': 'true',
+})}`
+
+export function hasConnection(keyPage: unknown): boolean {
+  return readApiKeys(docsOf(keyPage), new Map()).some((key) => key.connection)
+}
+
+export function apiKeySection(
+  keyPage: unknown,
+  usagePage: unknown,
+  plan: ApiPlan | undefined,
+): ApiKeySection {
+  const usage = readApiKeyUsage(docsOf(usagePage))
+  const keys = readApiKeys(docsOf(keyPage), usage.byKey)
+  return {
+    keys,
+    connected: keys.some((key) => key.connection),
+    operationsToday: usage.total,
+    plan: plan ?? DEFAULT_API_PLAN,
+  }
+}
+
+export function operationsNote(count: number): string {
+  if (count === 0) {
+    return 'No operations today'
+  }
+  return count === 1 ? '1 operation today' : `${formatNumber(count, 0)} operations today`
+}
+
+export function planNote(plan: ApiPlan, operationsToday: number): string {
+  const limits = API_PLAN_LIMITS[plan]
+  return (
+    `${API_PLAN_LABELS[plan]} plan: ${formatNumber(limits.burstPerMinute, 0)} requests a minute, ` +
+    `${formatNumber(limits.operationsPerDay, 0)} operations a day. You have used ` +
+    `${formatNumber(operationsToday, 0)} today. The count resets at midnight UTC. ` +
+    'Plans are set by hand, so there is nothing to buy.'
+  )
+}
+
+export function apiKeyProblem(form: FormData): FieldErrors {
+  const label = rawOf(form, 'label').trim()
+  if (label === '') {
+    return { label: UNNAMED_KEY }
+  }
+  if (label.length > MAX_API_KEY_LABEL) {
+    return { label: OVERLONG_KEY_LABEL }
+  }
+  return asScope(rawOf(form, 'scope')) === null ? { scope: UNKNOWN_SCOPE } : {}
+}
+
+export function apiKeyBody(form: FormData): Record<string, unknown> {
+  return { label: rawOf(form, 'label').trim(), scope: rawOf(form, 'scope') }
+}
+
+export function readMintedKey(body: unknown): MintedKey | null {
+  const record = asRecord(body)
+  const key = asText(record?.['key'])
+  const doc = asRecord(record?.['doc'])
+  const scope = asScope(doc?.['scope'])
+  if (key === null || scope === null) {
+    return null
+  }
+  return { key, scope, label: asText(doc?.['label']) ?? '' }
+}

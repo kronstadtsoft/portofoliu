@@ -1,0 +1,65 @@
+import { WorkerEntrypoint } from 'cloudflare:workers'
+import { getOAuthApi, type OAuthHelpers } from '@cloudflare/workers-oauth-provider'
+import type { GrantErasureRpc } from '@portfolio/shared'
+import { log } from './log'
+import { providerOptions } from './provider'
+
+const GRANT_PAGE = 100
+
+const GRANT_SWEEPS = 5
+
+const ACCOUNT_ID = /^\d+$/
+
+const NOT_AN_ACCOUNT =
+  'revokeUserGrants takes the numeric id of one account, and was called with something else'
+
+const notEmptied = (userId: string): string =>
+  `the OAuth grants of ${userId} were still listed after ${GRANT_SWEEPS} sweeps of ${GRANT_PAGE}`
+
+const sweep = async (
+  api: OAuthHelpers,
+  userId: string,
+  revoked: Set<string>,
+  left: number,
+): Promise<number> => {
+  const page = await api.listUserGrants(userId, { limit: GRANT_PAGE })
+
+  for (const grant of page.items) {
+    await api.revokeGrant(grant.id, userId)
+    revoked.add(grant.id)
+  }
+
+  if (page.items.length === 0) {
+    return revoked.size
+  }
+
+  if (left === 0) {
+    throw new Error(notEmptied(userId))
+  }
+
+  return sweep(api, userId, revoked, left - 1)
+}
+
+const revokeEveryGrant = (api: OAuthHelpers, userId: string): Promise<number> =>
+  sweep(api, userId, new Set(), GRANT_SWEEPS)
+
+class GrantErasure extends WorkerEntrypoint<Env> implements GrantErasureRpc {
+  async revokeUserGrants(userId: string): Promise<number> {
+    const asked = userId.trim()
+
+    if (!ACCOUNT_ID.test(asked)) {
+      throw new Error(NOT_AN_ACCOUNT)
+    }
+
+    const revoked = await revokeEveryGrant(getOAuthApi(providerOptions, this.env), asked)
+
+    log('info', 'revoked every OAuth grant held for an erased account', {
+      userId: asked,
+      revoked,
+    })
+
+    return revoked
+  }
+}
+
+export { GRANT_PAGE, GrantErasure }

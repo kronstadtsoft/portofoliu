@@ -1,0 +1,82 @@
+import type { CallToolResult, McpServer } from '@modelcontextprotocol/server'
+import { keyedCms } from '../../src/cms'
+import { registerDeleteTools } from '../../src/tools/delete'
+import { registerReadTools } from '../../src/tools/read'
+import { registerWriteTools } from '../../src/tools/write'
+import { type Answer, type FakeCms, fakeCms } from './cms'
+
+const KEY = `pat_${'b'.repeat(43)}`
+
+type Args = Record<string, unknown>
+
+interface Parser {
+  parse: (value: unknown) => Args
+}
+
+interface Registered {
+  readonly title: string | undefined
+  readonly description: string | undefined
+  readonly call: (args?: Args) => Promise<CallToolResult>
+}
+
+interface RecordingServer {
+  readonly server: McpServer
+  readonly tools: Map<string, Registered>
+}
+
+const recordingServer = (): RecordingServer => {
+  const tools = new Map<string, Registered>()
+
+  const server = {
+    registerTool: (
+      name: string,
+      config: { title?: string; description?: string; inputSchema?: unknown },
+      handler: (args: Args) => Promise<CallToolResult>,
+    ) => {
+      const schema = config.inputSchema as Parser | undefined
+
+      tools.set(name, {
+        title: config.title,
+        description: config.description,
+        call: (args = {}) => handler(schema === undefined ? args : schema.parse(args)),
+      })
+
+      return {}
+    },
+  }
+
+  return { server: server as unknown as McpServer, tools }
+}
+
+interface Wired {
+  readonly cms: FakeCms
+  readonly tools: Map<string, Registered>
+}
+
+const toolsAnswering = (answer: Answer): Wired => {
+  const cms = fakeCms(answer)
+  const { server, tools } = recordingServer()
+  const keyed = keyedCms(cms.fetcher, KEY)
+
+  registerReadTools(server, keyed)
+  registerWriteTools(server, keyed)
+  registerDeleteTools(server, keyed)
+
+  return { cms, tools }
+}
+
+const called = async (
+  tools: Map<string, Registered>,
+  name: string,
+  args?: Args,
+): Promise<CallToolResult> => (await tools.get(name)?.call(args)) ?? { content: [] }
+
+const textOf = (result: CallToolResult): string => {
+  const [first] = result.content
+
+  return first !== undefined && first.type === 'text' ? first.text : ''
+}
+
+const jsonOf = (result: CallToolResult): unknown => JSON.parse(textOf(result)) as unknown
+
+export { called, jsonOf, KEY, textOf, toolsAnswering }

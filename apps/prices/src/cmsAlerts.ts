@@ -1,0 +1,123 @@
+import {
+  ALERT_RULES,
+  type AlertRule,
+  asFiniteNumber,
+  asNonEmptyString,
+  asRecord,
+  type CurrencyCode,
+  DEFAULT_ALERT_COOLDOWN_HOURS,
+} from '@portfolio/shared'
+import { listByOwner, listLatestIn, query, type Requester } from './cmsQuery'
+import { allDocs, type PriceDoc, relationId, toPrice } from './cmsTypes'
+
+const EVENT_PRUNE_LIMIT = 500
+
+interface AlertDoc {
+  readonly id: number
+  readonly research: number | null
+  readonly holding: number | null
+  readonly rule: AlertRule
+  readonly threshold: number | null
+  readonly currency: CurrencyCode | null
+  readonly lastFiredAt: string | null
+  readonly cooldownHours: number
+}
+
+interface AlertEventInput {
+  readonly owner: number
+  readonly alert: number
+  readonly firedAt: string
+  readonly message: string
+  readonly price: number
+  readonly currency: CurrencyCode
+}
+
+interface AlertsApi {
+  readonly listActiveAlerts: (
+    owners: readonly number[],
+  ) => Promise<ReadonlyMap<number, readonly AlertDoc[]>>
+  readonly listPreviousCloses: (
+    symbols: readonly string[],
+    before: string,
+  ) => Promise<ReadonlyMap<string, PriceDoc>>
+  readonly alertEventExists: (alert: number, firedAt: string) => Promise<boolean>
+  readonly createAlertEvent: (input: AlertEventInput) => Promise<void>
+  readonly markAlertFired: (id: number, firedAt: string) => Promise<void>
+  readonly deleteAcknowledgedEvents: (owner: number, firedBefore: string) => Promise<number>
+}
+
+const toAlert = (value: unknown): AlertDoc | null => {
+  const record = asRecord(value)
+  const id = record === undefined ? undefined : asFiniteNumber(record['id'])
+  const rule = record === undefined ? undefined : asNonEmptyString(record['rule'])
+
+  if (record === undefined || id === undefined || !ALERT_RULES.includes(rule as AlertRule)) {
+    return null
+  }
+
+  return {
+    id,
+    research: relationId(record['research']) ?? null,
+    holding: relationId(record['holding']) ?? null,
+    rule: rule as AlertRule,
+    threshold: asFiniteNumber(record['threshold']) ?? null,
+    currency: (asNonEmptyString(record['currency']) as CurrencyCode | undefined) ?? null,
+    lastFiredAt: asNonEmptyString(record['lastFiredAt']) ?? null,
+    cooldownHours: asFiniteNumber(record['cooldownHours']) ?? DEFAULT_ALERT_COOLDOWN_HOURS,
+  }
+}
+
+const alertsApi = (request: Requester): AlertsApi => ({
+  listActiveAlerts: (owners) =>
+    listByOwner(request, 'alerts', { 'where[active][equals]': 'true' }, owners, toAlert),
+
+  listPreviousCloses: (symbols, before) =>
+    listLatestIn(
+      request,
+      'prices',
+      'symbol',
+      symbols,
+      { 'where[fetchedAt][less_than]': before },
+      toPrice,
+    ),
+
+  alertEventExists: async (alert, firedAt) => {
+    const payload = await request(
+      'GET',
+      `/api/alert-events?${query({
+        'where[alert][equals]': String(alert),
+        'where[firedAt][equals]': firedAt,
+        depth: '0',
+        limit: '1',
+      })}`,
+    )
+
+    return allDocs(payload).length > 0
+  },
+
+  createAlertEvent: async (input) => {
+    await request('POST', '/api/alert-events', input)
+  },
+
+  markAlertFired: async (id, firedAt) => {
+    await request('PATCH', `/api/alerts/${id}`, { lastFiredAt: firedAt })
+  },
+
+  deleteAcknowledgedEvents: async (owner, firedBefore) => {
+    const payload = await request(
+      'DELETE',
+      `/api/alert-events?${query({
+        'where[owner][equals]': String(owner),
+        'where[acknowledgedAt][exists]': 'true',
+        'where[firedAt][less_than]': firedBefore,
+        depth: '0',
+        limit: String(EVENT_PRUNE_LIMIT),
+      })}`,
+    )
+
+    return allDocs(payload).length
+  },
+})
+
+export type { AlertDoc, AlertEventInput, AlertsApi }
+export { alertsApi, toAlert }

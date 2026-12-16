@@ -1,0 +1,28 @@
+name: Deploy drift
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: deployed workers match main
+    # Forks inherit this schedule when they enable Actions. They have nothing deployed to compare.
+    if: github.repository == 'kronstadtsoft/portofoliu'
+    # No secret and no write: it only reads each worker's public GET /version.
+    runs-on: ubuntu-latest # hosted: scheduled read-only check; no self-hosted label in any workflow
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Compare each deployed commit with main
+        run: bun run scripts/drift.ts

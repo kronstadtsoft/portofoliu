@@ -1,0 +1,76 @@
+import { data, Form, redirect } from 'react-router'
+import { EventFields } from '../components/event-form'
+import { SubmitRow } from '../components/form'
+import { RouteErrorBoundary } from '../components/route-error'
+import { FormNotice, PageHeading } from '../components/ui'
+import { eventSubjects } from '../lib/cms-docs.server'
+import { cmsReader } from '../lib/cms-read.server'
+import { cloudflareContext } from '../lib/context'
+import { eventInput, eventMonthHref, monthOf } from '../lib/event-fields'
+import { dayToIso, todayIso } from '../lib/ledger-fields'
+import { writeDoc } from '../lib/ledger-write.server'
+import { draftOf, NO_FAILURE } from '../lib/payload-errors'
+import type { Route } from './+types/calendar.new'
+
+export function meta() {
+  return [{ title: 'Add event — Portofoliu' }]
+}
+
+function dayOf(url: URL, today: string): string {
+  const asked = url.searchParams.get('date') ?? ''
+  return dayToIso(asked) === null ? today : asked
+}
+
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const { env } = context.get(cloudflareContext)
+  const cms = cmsReader(env, request)
+  const day = dayOf(new URL(request.url), todayIso())
+  return { subjects: await eventSubjects(cms), day, month: monthOf(day) }
+}
+
+export async function action({ request, context }: Route.ActionArgs) {
+  const { env } = context.get(cloudflareContext)
+  const cms = cmsReader(env, request)
+  const form = await request.formData()
+  const input = eventInput(form)
+
+  if (Object.keys(input.fields).length > 0) {
+    return data(
+      { failure: { message: null, fields: input.fields }, draft: draftOf(form) },
+      { status: 400 },
+    )
+  }
+
+  const saved = await writeDoc(cms, '/api/events', 'POST', input.body)
+  if (!saved.ok) {
+    return data({ failure: saved.failure, draft: draftOf(form) }, { status: 400 })
+  }
+  throw redirect(eventMonthHref(input.day, 'added', saved.id))
+}
+
+export const ErrorBoundary = RouteErrorBoundary
+
+export default function NewEvent({ loaderData, actionData }: Route.ComponentProps) {
+  const failure = actionData?.failure ?? NO_FAILURE
+  const draft = actionData?.draft ?? { date: loaderData.day }
+  return (
+    <div className="max-w-xl space-y-6">
+      <PageHeading kicker="New" title="Add event" />
+
+      <p className="text-sm leading-relaxed text-ink-soft">
+        A dated marker on the calendar — a results day, a dividend date, a checkpoint you set
+        yourself.
+      </p>
+
+      <Form method="post" className="space-y-5">
+        <FormNotice message={failure.message} />
+        <EventFields draft={draft} errors={failure.fields} subjects={loaderData.subjects} />
+        <SubmitRow
+          label="Add event"
+          busyLabel="Adding…"
+          cancelTo={`/calendar?month=${loaderData.month}`}
+        />
+      </Form>
+    </div>
+  )
+}

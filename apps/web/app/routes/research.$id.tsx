@@ -1,0 +1,395 @@
+import { researchAlertsPath } from '@portfolio/shared'
+import { data, Link, redirect } from 'react-router'
+import { AlertsSection } from '../components/alert-ui'
+import { MarginBar } from '../components/bars'
+import { BuyZoneSection } from '../components/buy-zone-ui'
+import {
+  AddUpdateForm,
+  ArtifactList,
+  ArtifactUploadForm,
+  ChecklistGrid,
+  IndicatorGrid,
+  SectionTitle,
+  TagChips,
+  UpdatesTimeline,
+} from '../components/research-ui'
+import { ValuationTimelineSection } from '../components/revision-timeline'
+import { ProseSection } from '../components/richtext'
+import { RouteErrorBoundary } from '../components/route-error'
+import { AddScenariosForm, ScenarioPanel } from '../components/scenario-ui'
+import {
+  AccentLink,
+  Card,
+  Dash,
+  Money,
+  PageHeading,
+  SavedNotice,
+  Stat,
+  StatusPill,
+  toneFor,
+} from '../components/ui'
+import { watchBlockedBecause } from '../lib/alerts'
+import {
+  applyAlertIntent,
+  confirmBuyZone,
+  isAlertIntent,
+  readAlertBoard,
+} from '../lib/alerts.server'
+import type { ChecklistScore } from '../lib/checklist-items'
+import { asRelationId, latestPrices } from '../lib/cms-docs.server'
+import { asText } from '../lib/cms-json'
+import { cmsReader } from '../lib/cms-read.server'
+import { cloudflareContext } from '../lib/context'
+import { formatDay, formatNumber, formatSignedPct } from '../lib/formats'
+import { textOf, todayIso } from '../lib/ledger-fields'
+import { NO_FAILURE } from '../lib/payload-errors'
+import { savedNoticeFor, shapeResearchDetail, uncomparedBecause } from '../lib/research-detail'
+import { readRevisionTimeline } from '../lib/research-revisions.server'
+import {
+  attachArtifact,
+  logUpdate,
+  OVERSIZE,
+  oversizeRequest,
+  seedScenarios,
+} from '../lib/research-write.server'
+import { requireRow, requireRowId } from '../lib/row.server'
+import type { Route } from './+types/research.$id'
+
+const BAD_REQUEST = 400
+
+const TOO_LARGE = 413
+
+const NO_ERRORS = { error: null, updateError: null, zoneError: null, alert: NO_FAILURE }
+
+export function meta({ loaderData }: Route.MetaArgs) {
+  const company = loaderData === undefined ? 'Research' : loaderData.company
+  return [{ title: `${company} — Portofoliu` }]
+}
+
+export async function loader({ request, params, context }: Route.LoaderArgs) {
+  const { env } = context.get(cloudflareContext)
+  const cms = cmsReader(env, request)
+  const id = requireRowId(params.id)
+  const doc = requireRow(await cms.readMaybe(`/api/research/${id}?depth=1`))
+  const quoteSymbol = asText(doc['quoteSymbol'])
+  const prices = await latestPrices(cms, quoteSymbol === null ? [] : [quoteSymbol])
+  const detail = shapeResearchDetail(
+    id,
+    doc,
+    quoteSymbol === null ? undefined : prices.get(quoteSymbol),
+  )
+  const currency =
+    detail.quote?.currency ?? detail.valuation.currency ?? detail.buyZone?.currency ?? ''
+  const alerts = await readAlertBoard(
+    cms,
+    { field: 'research', id },
+    new Date(),
+    {
+      hasSymbol: quoteSymbol !== null,
+      quoteCurrency: detail.quote?.currency ?? null,
+      hasZone: detail.buyZone !== null,
+      zoneCurrency: detail.buyZone?.currency ?? null,
+    },
+    watchBlockedBecause(quoteSymbol !== null),
+  )
+  return {
+    ...detail,
+    alerts,
+    alertCurrency: currency,
+    timeline: await readRevisionTimeline(cms, {
+      id,
+      ownerId: asRelationId(doc['owner']),
+      quoteSymbol,
+      currency: detail.valuation.currency ?? '',
+    }),
+    notice: savedNoticeFor(new URL(request.url).searchParams, detail.company, alerts.zoneAlertLive),
+    today: todayIso(),
+  }
+}
+
+export async function action({ request, params, context }: Route.ActionArgs) {
+  const { env } = context.get(cloudflareContext)
+  const cms = cmsReader(env, request)
+  const id = requireRowId(params.id)
+
+  if (oversizeRequest(request)) {
+    return data({ ...NO_ERRORS, error: OVERSIZE }, { status: TOO_LARGE })
+  }
+
+  const form = await request.formData()
+  const intent = textOf(form, 'intent')
+
+  if (intent === 'confirm-zone') {
+    const refused = await confirmBuyZone(cms, id)
+    if (refused !== null) {
+      return data({ ...NO_ERRORS, zoneError: refused }, { status: BAD_REQUEST })
+    }
+    throw redirect(`/research/${id}?saved=confirmed`)
+  }
+
+  if (isAlertIntent(intent)) {
+    const failure = await applyAlertIntent(cms, { field: 'research', id }, intent, form)
+    if (failure !== null) {
+      return data({ ...NO_ERRORS, alert: failure }, { status: BAD_REQUEST })
+    }
+    throw redirect(researchAlertsPath(id))
+  }
+
+  if (intent === 'scenarios') {
+    const refused = await seedScenarios(cms, id)
+    if (refused !== null) {
+      return data({ ...NO_ERRORS, error: refused }, { status: BAD_REQUEST })
+    }
+    throw redirect(`/research/${id}/edit`)
+  }
+
+  if (intent === 'update') {
+    const refused = await logUpdate(cms, id, form)
+    if (refused !== null) {
+      return data({ ...NO_ERRORS, updateError: refused }, { status: BAD_REQUEST })
+    }
+    throw redirect(`/research/${id}?saved=logged`)
+  }
+
+  const attached = await attachArtifact(cms, id, form)
+  if (attached !== null) {
+    return data({ ...NO_ERRORS, error: attached.message }, { status: attached.status })
+  }
+  return NO_ERRORS
+}
+
+export const ErrorBoundary = RouteErrorBoundary
+
+function checklistAside(template: string | null, score: ChecklistScore): string {
+  const met = `${score.met} of ${score.total} met`
+  return template === null ? met : `${template} · ${met}`
+}
+
+function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['loaderData'] }) {
+  const { valuation, quote, quoteSymbol, comparable, margin, expectedReturn } = loaderData
+  const footnotes: string[] = []
+  if (valuation.methodLabel !== null) {
+    footnotes.push(valuation.methodLabel)
+  }
+  const valuedOn = formatDay(valuation.asOf)
+  if (valuedOn !== null) {
+    footnotes.push(`valued ${valuedOn}`)
+  }
+  const pricedOn = quote === null ? null : formatDay(quote.fetchedAt)
+  if (pricedOn !== null) {
+    footnotes.push(`priced ${pricedOn}`)
+  }
+  return (
+    <Card className="p-6">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto]">
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-ink-faint">
+            Margin of safety
+          </p>
+          {valuation.valuePerShare === null ? (
+            <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
+              No value per share recorded yet.{' '}
+              <AccentLink to={`/research/${loaderData.id}/edit`}>Write one</AccentLink> and the gap
+              to the market price is drawn here.
+            </p>
+          ) : (
+            <>
+              <p
+                className={`mt-1.5 font-display text-4xl font-medium tracking-tightest ${toneFor(margin)}`}
+              >
+                {margin === null ? '—' : formatSignedPct(margin)}
+              </p>
+              <div className="mt-6">
+                {quote !== null && comparable ? (
+                  <MarginBar
+                    price={quote.price}
+                    priceCurrency={quote.currency}
+                    value={valuation.valuePerShare}
+                    valueCurrency={valuation.currency ?? ''}
+                  />
+                ) : (
+                  <p className="text-sm leading-relaxed text-ink-soft">
+                    Intrinsic value{' '}
+                    <Money
+                      amount={valuation.valuePerShare}
+                      currency={valuation.currency ?? ''}
+                      className="text-ink"
+                    />
+                    {uncomparedBecause(quote?.currency ?? null, quoteSymbol)}
+                  </p>
+                )}
+              </div>
+              {footnotes.length === 0 ? null : (
+                <p className="mt-4 text-xs text-ink-faint">{footnotes.join(' · ')}</p>
+              )}
+              {valuation.notes === null ? null : (
+                <p className="mt-2 max-w-prose text-xs leading-relaxed text-ink-soft">
+                  {valuation.notes}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+        <div className="lg:w-44 lg:border-l lg:border-hairline lg:pl-8">
+          <Stat
+            label="Expected return"
+            footnote={
+              expectedReturn.horizonYears === null
+                ? undefined
+                : `over ${formatNumber(expectedReturn.horizonYears, 0)} years`
+            }
+          >
+            {expectedReturn.annualizedPct === null ? (
+              <Dash />
+            ) : (
+              <span className={`tnum font-mono ${toneFor(expectedReturn.annualizedPct)}`}>
+                {formatSignedPct(expectedReturn.annualizedPct)}
+              </span>
+            )}
+          </Stat>
+          {expectedReturn.notes === null ? null : (
+            <p className="mt-3 text-xs leading-relaxed text-ink-soft">{expectedReturn.notes}</p>
+          )}
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+export default function ResearchDetail({ loaderData, actionData }: Route.ComponentProps) {
+  const {
+    id,
+    company,
+    ticker,
+    status,
+    tags,
+    description,
+    thesis,
+    bullCase,
+    bearCase,
+    checklist,
+    checklistScore,
+    checklistTemplate,
+    indicators,
+    updates,
+    artifacts,
+    quote,
+    valuation,
+    scenarios,
+  } = loaderData
+  return (
+    <div className="space-y-10">
+      {loaderData.notice === null ? null : (
+        <SavedNotice to={`/research/${id}`}>{loaderData.notice}</SavedNotice>
+      )}
+
+      <div className="space-y-4">
+        <PageHeading
+          kicker={ticker ?? 'Research note'}
+          title={company}
+          aside={
+            <>
+              <StatusPill status={status} />
+              <Link
+                to={`/research/${id}/edit`}
+                className="text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
+              >
+                Edit
+              </Link>
+            </>
+          }
+        />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Link
+            to="/research"
+            className="text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
+          >
+            ← All research
+          </Link>
+          <TagChips tags={tags} />
+        </div>
+        {description === null ? null : (
+          <p className="max-w-prose font-display text-lg leading-[1.55] tracking-tightest text-ink-soft">
+            {description}
+          </p>
+        )}
+      </div>
+
+      <ValuationPanel loaderData={loaderData} />
+
+      <BuyZoneSection
+        id={id}
+        zone={loaderData.buyZone}
+        gap={loaderData.zoneGap}
+        quote={quote}
+        quoteSymbol={loaderData.quoteSymbol}
+        zoneAlert={loaderData.alerts.watchingZone}
+        error={actionData?.zoneError ?? null}
+      />
+
+      <AlertsSection
+        board={loaderData.alerts}
+        currency={loaderData.alertCurrency}
+        failure={actionData?.alert ?? NO_FAILURE}
+      />
+
+      <section>
+        <SectionTitle
+          aside={
+            scenarios.rows.length === 0 ? undefined : (
+              <Link
+                to={`/research/${id}/edit`}
+                className="underline-offset-2 hover:text-ink hover:underline"
+              >
+                Edit scenarios
+              </Link>
+            )
+          }
+        >
+          Scenarios
+        </SectionTitle>
+        {scenarios.rows.length === 0 ? (
+          <AddScenariosForm />
+        ) : (
+          <ScenarioPanel summary={scenarios} currency={valuation.currency ?? ''} />
+        )}
+      </section>
+
+      <ValuationTimelineSection timeline={loaderData.timeline} />
+
+      <ProseSection title="Thesis" value={thesis} />
+      <ProseSection title="Bull case" value={bullCase} />
+      <ProseSection title="Bear case" value={bearCase} />
+
+      {checklist.length === 0 ? null : (
+        <section>
+          <SectionTitle aside={checklistAside(checklistTemplate, checklistScore)}>
+            Checklist
+          </SectionTitle>
+          <ChecklistGrid items={checklist} />
+        </section>
+      )}
+
+      <section>
+        <SectionTitle>Indicators</SectionTitle>
+        <IndicatorGrid items={indicators} />
+      </section>
+
+      <section>
+        <SectionTitle>Updates</SectionTitle>
+        <AddUpdateForm today={loaderData.today} error={actionData?.updateError ?? null} />
+        <UpdatesTimeline updates={updates} currency={quote?.currency ?? valuation.currency ?? ''} />
+      </section>
+
+      <section>
+        <SectionTitle aside={artifacts.length === 0 ? undefined : `${artifacts.length} filed`}>
+          Documents
+        </SectionTitle>
+        <Card className="px-5 py-4">
+          <ArtifactList artifacts={artifacts} />
+          <ArtifactUploadForm error={actionData?.error ?? null} />
+        </Card>
+      </section>
+    </div>
+  )
+}

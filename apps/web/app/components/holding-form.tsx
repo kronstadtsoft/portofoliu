@@ -1,0 +1,247 @@
+import {
+  HOLDING_KIND_LABELS,
+  HOLDING_KINDS,
+  HOLDING_LIFECYCLE_LABELS,
+  HOLDING_LIFECYCLES,
+  LIABILITY_KIND,
+} from '@portfolio/shared'
+import { type ReactNode, useEffect, useState } from 'react'
+import {
+  type Draft,
+  defaultAccountFor,
+  defaultValuationFor,
+  HELD_DIRECTLY,
+  HELD_DIRECTLY_LABEL,
+} from '../lib/ledger-fields'
+import type { FieldErrors } from '../lib/payload-errors'
+import { type AccountOption, optionsFrom, type SelectOption } from '../lib/select-options'
+import { Disclosure, MoneyField, NumberField, SelectField, TextareaField, TextField } from './form'
+import { KICKER } from './ui'
+
+const KIND_OPTIONS = optionsFrom(HOLDING_KINDS, HOLDING_KIND_LABELS)
+
+const LIFECYCLE_OPTIONS = optionsFrom(HOLDING_LIFECYCLES, HOLDING_LIFECYCLE_LABELS)
+
+const LIFECYCLE_HINT =
+  'Delisted stops the last price counting toward net worth. Switch to valued by hand, zero included, to record what it ended up worth. Suspended keeps valuing it. Leave it trading normally if you are unsure.'
+
+const DIRECT_OPTION: SelectOption = { value: HELD_DIRECTLY, label: HELD_DIRECTLY_LABEL }
+
+const CHOICES = [
+  {
+    value: 'price-feed',
+    label: 'Priced by feed',
+    note: 'The price feed fetches the price of this symbol for you.',
+  },
+  { value: 'manual', label: 'Valued by hand', note: 'A figure you write down and revisit.' },
+] as const
+
+function ValuationChoice({
+  choice,
+  current,
+  onPick,
+}: {
+  choice: (typeof CHOICES)[number]
+  current: string
+  onPick: (value: string) => void
+}) {
+  const active = current === choice.value
+  return (
+    <label
+      htmlFor={`valuation-${choice.value}`}
+      className={`flex cursor-pointer items-start gap-2.5 rounded-md border px-3.5 py-3 transition-colors ${
+        active ? 'border-accent bg-accent-wash' : 'border-hairline hover:border-ink-faint'
+      }`}
+    >
+      <input
+        id={`valuation-${choice.value}`}
+        type="radio"
+        name="valuation"
+        value={choice.value}
+        aria-label={choice.label}
+        checked={active}
+        onChange={() => {
+          onPick(choice.value)
+        }}
+        className="mt-0.5 size-4 shrink-0 accent-accent"
+      />
+      <span>
+        <span className="block text-sm font-medium">{choice.label}</span>
+        <span className="mt-0.5 block text-xs text-ink-soft">{choice.note}</span>
+      </span>
+    </label>
+  )
+}
+
+function Branch({ shown, children }: { shown: boolean; children: ReactNode }) {
+  return (
+    <div hidden={!shown} className="space-y-5">
+      {children}
+    </div>
+  )
+}
+
+function quantityOf(draft: Draft, fallback: string): string {
+  const manual = draft['valuation'] === 'manual'
+  const candidates = [
+    manual ? draft['manualQuantity'] : draft['feedQuantity'],
+    manual ? draft['feedQuantity'] : draft['manualQuantity'],
+    draft['quantity'],
+  ]
+  return candidates.find((value) => value !== undefined && value !== '') ?? fallback
+}
+
+export function HoldingFields({
+  draft,
+  errors,
+  accounts,
+  baseCurrency,
+}: {
+  draft: Draft
+  errors: FieldErrors
+  accounts: readonly AccountOption[]
+  baseCurrency: string
+}) {
+  const initialKind = draft['kind'] ?? 'stock'
+  const [kind, setKind] = useState(initialKind)
+  const [valuation, setValuation] = useState(draft['valuation'] ?? defaultValuationFor(initialKind))
+  const [pickedAccount, setPickedAccount] = useState(draft['account'])
+  const [hydrated, setHydrated] = useState(false)
+  useEffect(() => {
+    setHydrated(true)
+  }, [])
+
+  const owed = kind === LIABILITY_KIND
+  const feed = !owed && (!hydrated || valuation === 'price-feed')
+  const manual = owed || !hydrated || valuation === 'manual'
+  const notes = draft['notes'] ?? ''
+  const cost = draft['costBasis.amount'] ?? ''
+  const multiplier = draft['unitMultiplier'] ?? '1'
+
+  return (
+    <>
+      <SelectField
+        label="Account"
+        name="account"
+        options={[DIRECT_OPTION, ...accounts]}
+        value={pickedAccount ?? defaultAccountFor(kind, accounts)}
+        onPick={setPickedAccount}
+        error={errors['account']}
+      />
+      <TextField
+        label="Name"
+        name="name"
+        required={true}
+        defaultValue={draft['name']}
+        error={errors['name']}
+      />
+      <SelectField
+        label="Kind"
+        name="kind"
+        options={KIND_OPTIONS}
+        defaultValue={initialKind}
+        error={errors['kind']}
+        onPick={(next) => {
+          setKind(next)
+          setValuation(defaultValuationFor(next))
+        }}
+      />
+
+      <SelectField
+        label="Status"
+        name="lifecycle"
+        options={LIFECYCLE_OPTIONS}
+        defaultValue={draft['lifecycle'] ?? 'active'}
+        hint={LIFECYCLE_HINT}
+        error={errors['lifecycle']}
+      />
+
+      {owed ? (
+        <p className="text-xs text-ink-soft">
+          A liability is always valued by hand — nothing prices a mortgage. Enter the balance still
+          owed as a positive figure; net worth subtracts it.
+        </p>
+      ) : (
+        <fieldset className="border-0 p-0">
+          <legend className={`mb-1.5 ${KICKER}`}>Valuation</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {CHOICES.map((choice) => (
+              <ValuationChoice
+                key={choice.value}
+                choice={choice}
+                current={valuation}
+                onPick={setValuation}
+              />
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      <Branch shown={feed}>
+        <TextField
+          label="Symbol"
+          name="symbol"
+          mono={true}
+          defaultValue={draft['symbol']}
+          hint="As the price feed knows it, e.g. VWRA.L. Checked against the price sources on save."
+          error={errors['symbol']}
+        />
+        <NumberField
+          label="Quantity"
+          name="feedQuantity"
+          min={0}
+          defaultValue={quantityOf(draft, '')}
+          error={errors['quantity']}
+        />
+        <Disclosure summary="Advanced" open={multiplier !== '1'}>
+          <NumberField
+            label="Unit multiplier"
+            name="unitMultiplier"
+            defaultValue={multiplier}
+            hint="value = price × quantity × multiplier. Gold held in grams against a per-ounce feed needs 0.0321507."
+            error={errors['unitMultiplier']}
+          />
+        </Disclosure>
+      </Branch>
+
+      <Branch shown={manual}>
+        <MoneyField
+          label={owed ? 'Balance owed' : 'Current value'}
+          name="manualValue"
+          amount={draft['manualValue.amount']}
+          currency={draft['manualValue.currency'] ?? baseCurrency}
+          hint={
+            owed
+              ? 'What is still outstanding today, as a positive number.'
+              : 'What the whole holding is worth today.'
+          }
+          errors={errors}
+        />
+        <Disclosure summary="Advanced">
+          <NumberField
+            label="Quantity"
+            name="manualQuantity"
+            min={0}
+            defaultValue={quantityOf(draft, '1')}
+            hint="Left at 1 for anything valued as a whole."
+          />
+        </Disclosure>
+      </Branch>
+
+      <Disclosure summary="Cost basis" open={cost !== ''}>
+        <MoneyField
+          label="Cost basis"
+          name="costBasis"
+          amount={cost}
+          currency={draft['costBasis.currency'] ?? baseCurrency}
+          hint="Total paid, not per unit."
+          errors={errors}
+        />
+      </Disclosure>
+
+      <Disclosure summary="Notes" open={notes !== ''}>
+        <TextareaField label="Notes" name="notes" defaultValue={notes} error={errors['notes']} />
+      </Disclosure>
+    </>
+  )
+}

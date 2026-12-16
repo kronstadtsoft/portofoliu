@@ -1,0 +1,133 @@
+/*
+ * The one public page this worker serves under its own origin. It is not the admin and
+ * not the app, so it restates the app's tokens rather than importing Payload's: the same
+ * paper/ink/accent as apps/web/app/app.css, in plain CSS.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  --paper: light-dark(oklch(97.6% 0.008 85), oklch(18.5% 0.01 75));
+  --ink: light-dark(oklch(24% 0.014 60), oklch(92.5% 0.01 85));
+  --ink-soft: light-dark(oklch(45% 0.016 70), oklch(70% 0.012 80));
+  --ink-faint: light-dark(oklch(59% 0.015 75), oklch(53% 0.01 80));
+  --hairline: light-dark(oklch(24% 0.014 60 / 0.13), oklch(92.5% 0.01 85 / 0.14));
+  --accent: light-dark(oklch(41% 0.08 170), oklch(74% 0.1 168));
+  --on-accent: light-dark(oklch(99% 0 0), oklch(18.5% 0.01 75));
+
+  --display: "Fraunces Variable", ui-serif, Georgia, serif;
+  --sans: "Spline Sans Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.home {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100dvh;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem;
+}
+
+.wordmark {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.125rem;
+  letter-spacing: -0.045em;
+  font-variation-settings:
+    "SOFT" 40,
+    "WONK" 0;
+  font-optical-sizing: auto;
+}
+
+.wordmark span {
+  color: var(--accent);
+}
+
+.kicker {
+  margin: 3.5rem 0 0.5rem;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: var(--ink-faint);
+}
+
+h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: clamp(2rem, 6vw, 2.75rem);
+  line-height: 1.06;
+  letter-spacing: -0.045em;
+  font-variation-settings:
+    "SOFT" 40,
+    "WONK" 0;
+  font-optical-sizing: auto;
+}
+
+.lede {
+  margin: 1.25rem 0 0;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+  margin-top: 2.5rem;
+  padding-top: 2.5rem;
+  border-top: 1px solid var(--hairline);
+}
+
+.admin {
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: opacity 150ms ease;
+}
+
+.admin:hover {
+  opacity: 0.9;
+}
+
+.away {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  text-decoration: none;
+  text-underline-offset: 2px;
+}
+
+.away:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.colophon {
+  margin: 3.5rem 0 0;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: var(--ink-faint);
+}
