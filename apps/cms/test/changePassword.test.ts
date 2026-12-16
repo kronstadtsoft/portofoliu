@@ -8,7 +8,12 @@ import {
 import { passwordMatches } from '../src/auth/passwordCheck'
 import { CHANGING_PASSWORD } from '../src/auth/passwordContext'
 import { Users } from '../src/collections/Users'
-import { HELD_PASSWORD, STORED_PASSWORD } from './fakes/password'
+import {
+  HELD_PASSWORD,
+  ROMANIAN_PASSWORD,
+  STORED_PASSWORD,
+  STORED_ROMANIAN_PASSWORD,
+} from './fakes/password'
 
 const CURRENT = HELD_PASSWORD
 
@@ -67,10 +72,24 @@ const staged = (body: unknown, user: unknown = { ...member, collection: 'users' 
 }
 
 describe('checking a password without signing in', () => {
-  it('accepts the password Payload hashed, however it is composed, and nothing else', async () => {
+  it('accepts the password Payload hashed, and nothing else', async () => {
     expect(await passwordMatches(STORED, CURRENT)).toBe(true)
     expect(await passwordMatches(STORED, `${CURRENT} `)).toBe(false)
     expect(await passwordMatches(null, CURRENT)).toBe(false)
+  })
+
+  it('accepts a Romanian password typed with combining marks as the composed one it stored', async () => {
+    const decomposed = ROMANIAN_PASSWORD.normalize('NFD')
+    const commaBelow = ROMANIAN_PASSWORD.replaceAll('ș', 's\u0326').replaceAll('ț', 't\u0326')
+
+    expect(decomposed).not.toBe(ROMANIAN_PASSWORD)
+    expect(commaBelow).not.toBe(ROMANIAN_PASSWORD)
+    for (const typed of [ROMANIAN_PASSWORD, decomposed, commaBelow]) {
+      expect(await passwordMatches(STORED_ROMANIAN_PASSWORD, typed)).toBe(true)
+    }
+    expect(await passwordMatches(STORED_ROMANIAN_PASSWORD, 'sedinta la banca din Brasov')).toBe(
+      false,
+    )
   })
 })
 
