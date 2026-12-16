@@ -1,11 +1,13 @@
 import { data, Form, redirect, useNavigation } from 'react-router'
 import { AuthErrorBoundary, AuthLayout } from '../components/auth-layout'
+import { TurnstileField } from '../components/turnstile'
 import { AccentLink, Button, Field, FormAlert, Notice } from '../components/ui'
 import { currentUser, safeNext } from '../lib/cms.server'
 import { login } from '../lib/cms-auth.server'
 import { cloudflareContext } from '../lib/context'
 import { sessionCookie } from '../lib/cookies.server'
 import { guardPublicForm } from '../lib/guard.server'
+import { turnstileSiteKey } from '../lib/turnstile.server'
 import type { Route } from './+types/login'
 
 const ENDED_NOTES = {
@@ -37,7 +39,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     }
     throw redirect(safeNext(url.searchParams.get('next')))
   }
-  return { ended: endedReason(url.searchParams) }
+  return { ended: endedReason(url.searchParams), siteKey: turnstileSiteKey(env) }
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -45,11 +47,17 @@ export async function action({ request, context }: Route.ActionArgs) {
   const guard = await guardPublicForm(env, request, {
     action: 'login',
     binding: 'LOGIN_LIMITER',
-    challenge: false,
+    challenge: 'busy-address',
+    address: 'LOGIN_ACCOUNT_LIMITER',
   })
   if (!guard.ok) {
     return data(
-      { error: guard.error, wrongCredentials: false, unverified: false },
+      {
+        error: guard.error,
+        wrongCredentials: false,
+        unverified: false,
+        challenged: guard.challenged,
+      },
       { status: guard.status },
     )
   }
@@ -65,6 +73,7 @@ export async function action({ request, context }: Route.ActionArgs) {
         error: result.message,
         wrongCredentials: result.kind === 'credentials',
         unverified: result.kind === 'unverified',
+        challenged: guard.challenged,
       },
       { status: result.kind === 'unavailable' ? 502 : 401 },
     )
@@ -116,6 +125,9 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
           autoComplete="current-password"
           invalid={invalid}
         />
+        {actionData?.challenged === true ? (
+          <TurnstileField siteKey={loaderData.siteKey} action="login" />
+        ) : null}
         {actionData === undefined ? null : (
           <FormAlert key={actionData.error}>
             {actionData.error}

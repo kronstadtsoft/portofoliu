@@ -1,10 +1,11 @@
+// biome-ignore lint/correctness/noNodejsModules: Workers' WebCrypto caps PBKDF2 at 100 000 iterations; Payload hashes with node:crypto at 600 000, and the decoy below must cost the same.
+import { pbkdf2 } from 'node:crypto'
 import {
-  type AfterErrorHook,
   APIError,
+  AuthenticationError,
   type CollectionBeforeChangeHook,
   type CollectionBeforeOperationHook,
   type CollectionBeforeValidateHook,
-  LockedAuth,
   type PayloadRequest,
 } from 'payload'
 import { isOwner } from '../access/owner'
@@ -83,35 +84,62 @@ const requireFrontDoorForRecovery: CollectionBeforeOperationHook = async (hookAr
   throw new APIError(PUBLIC_REFUSAL_MESSAGE, 403)
 }
 
-const GENERIC_LOGIN_ERROR = 'The email or password provided is incorrect.'
+// Payload's own hash parameters (pbkdf2-sha256-v1). A refused address spends one hash of the
+// same cost, so a member, an unknown address and the owner's wrong password all take as long.
+const HASH_ITERATIONS = 600_000
 
-const UNAUTHORIZED = 401
+const HASH_BYTES = 32
 
-// Direct POST /api/users/login on the public CMS origin must not distinguish locked accounts from
-// wrong credentials (which otherwise reveals whether an address is registered after 5 attempts).
-const maskLockedLoginError: AfterErrorHook = ({ error, req }) => {
-  if (!(error instanceof LockedAuth)) {
-    return
+const DECOY_SALT = 'portofoliu-public-login-decoy'
+
+const spendOneHash = (password: string): Promise<void> =>
+  new Promise((resolve) => {
+    pbkdf2(password, DECOY_SALT, HASH_ITERATIONS, HASH_BYTES, 'sha256', () => resolve())
+  })
+
+const loginAddress = (data: unknown): string => {
+  const email = (data as { email?: unknown } | undefined)?.email
+  return typeof email === 'string' ? email.trim().toLowerCase() : ''
+}
+
+const loginPassword = (data: unknown): string => {
+  const password = (data as { password?: unknown } | undefined)?.password
+  return typeof password === 'string' ? password : ''
+}
+
+// The public POST /api/users/login serves the owner's admin and nothing else: members sign in
+// through apps/web, which carries the front-door secret. Every other address gets Payload's own
+// wrong-credentials answer after the same work, so the endpoint tells nobody which addresses exist.
+const refusePublicMemberLogin: CollectionBeforeOperationHook = async (hookArgs) => {
+  const { args, operation, req } = hookArgs
+  if (operation !== 'login' || req.payloadAPI !== 'REST') {
+    return args
   }
-  const path =
-    typeof req.url === 'string'
-      ? new URL(req.url, 'https://cms.invalid').pathname.toLowerCase()
-      : ''
-  if (!path.endsWith('/users/login')) {
-    return
+  const password = loginPassword(args.data)
+  if (password.trim() === '' || (await carriesFrontDoorSecret(req.headers))) {
+    return args
   }
-  return {
-    response: { errors: [{ message: GENERIC_LOGIN_ERROR }] },
-    status: UNAUTHORIZED,
+  const email = loginAddress(args.data)
+  const holder =
+    email === ''
+      ? null
+      : ((await req.payload.db.findOne({
+          collection: 'users',
+          req,
+          where: { email: { equals: email } },
+        })) as User | null)
+  if (isOwner(holder)) {
+    return args
   }
+  await spendOneHash(password)
+  throw new AuthenticationError(req.t)
 }
 
 export {
   EMAIL_CHANGE_MESSAGE,
-  GENERIC_LOGIN_ERROR,
-  maskLockedLoginError,
   PASSWORD_PATCH_MESSAGE,
   refuseMemberCredentialWrites,
+  refusePublicMemberLogin,
   refuseUnverifiedReset,
   requireFrontDoorForRecovery,
   UNVERIFIED_RESET_MESSAGE,

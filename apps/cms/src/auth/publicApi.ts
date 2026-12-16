@@ -17,7 +17,7 @@ const MAX_DECODE_PASSES = 2
 // classifies differ from the one Payload serves.
 const PLAIN_LEADING_SEGMENTS = 3
 
-const ANONYMOUS_AUTH_SEGMENTS: ReadonlySet<string> = new Set(['login', 'unlock'])
+const ANONYMOUS_AUTH_SEGMENTS: ReadonlySet<string> = new Set(['login'])
 
 const SESSION_SEGMENTS: ReadonlySet<string> = new Set([
   'access',

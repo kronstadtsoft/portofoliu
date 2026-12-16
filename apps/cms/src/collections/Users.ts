@@ -37,8 +37,8 @@ import {
 } from '../access/owner'
 import { changePassword } from '../auth/changePassword'
 import {
-  maskLockedLoginError,
   refuseMemberCredentialWrites,
+  refusePublicMemberLogin,
   refuseUnverifiedReset,
   requireFrontDoorForRecovery,
 } from '../auth/credentialGuards'
@@ -189,8 +189,7 @@ export const Users: CollectionConfig = {
   auth: {
     useAPIKey: true,
     strategies: [personalApiKey],
-    maxLoginAttempts: 5,
-    lockTime: 600_000,
+    maxLoginAttempts: 0,
     cookies: { secure: true },
     verify: {
       generateEmailHTML: ({ token, user }) => verifyEmailHtml({ token: token ?? '', user }),
@@ -213,7 +212,6 @@ export const Users: CollectionConfig = {
   ],
   hooks: {
     afterChange: [provisionWhenUsable],
-    afterError: [maskLockedLoginError],
     beforeChange: [
       refuseMemberCredentialWrites,
       stampSignupDefaults,
@@ -227,7 +225,12 @@ export const Users: CollectionConfig = {
       grants: mcpGrantErasure,
       ledger: erasureLedger,
     }),
-    beforeOperation: [refuseBulkErasure, requireFrontDoorForRecovery, guardResetPassword],
+    beforeOperation: [
+      refuseBulkErasure,
+      refusePublicMemberLogin,
+      requireFrontDoorForRecovery,
+      guardResetPassword,
+    ],
     beforeValidate: [
       refuseUndeliverableAddress,
       requireStrongPassword,

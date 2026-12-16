@@ -52,14 +52,6 @@ const WRONG_CREDENTIALS: LoginFailure = {
 }
 
 function loginFailure(status: number, error: CmsError): LoginFailure {
-  // A CMS lockout is account-specific. Only the IP limiter may expose a 429.
-  if (
-    status === 429 ||
-    error.name === 'LockedAuth' ||
-    error.message.toLowerCase().includes('locked')
-  ) {
-    return WRONG_CREDENTIALS
-  }
   if (refusedAsSuspended(error)) {
     return { ok: false, kind: 'suspended', message: error.message }
   }

@@ -1,6 +1,7 @@
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
-import { cmsOrigin } from './dev-vars'
+import { FRONT_DOOR_HEADER } from '@portfolio/shared'
+import { cmsOrigin, frontDoorSecret } from './dev-vars'
 import { cmsContext, cmsRequest, type Playwright, sessionToken } from './fixtures'
 import { E2E_PORT } from './paths'
 
@@ -35,8 +36,12 @@ export async function createDoc(
   return id as number
 }
 
+// Members sign in through apps/web; the public CMS login serves the owner's admin alone.
 async function login(playwright: Playwright, email: string): Promise<APIRequestContext> {
-  const anonymous = await cmsRequest(playwright, { Origin: cmsOrigin() })
+  const anonymous = await cmsRequest(playwright, {
+    Origin: cmsOrigin(),
+    [FRONT_DOOR_HEADER]: frontDoorSecret(),
+  })
   try {
     const response = await anonymous.post('/api/users/login', {
       data: { email, password: TENANT_PASSWORD },

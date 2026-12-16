@@ -3,7 +3,6 @@ import {
   AuthenticationError,
   addDataAndFileToRequest,
   type Endpoint,
-  LockedAuth,
   type PayloadRequest,
 } from 'payload'
 import { authedByKey } from '../access/apiKey'
@@ -13,9 +12,6 @@ import { CHANGING_PASSWORD } from './passwordContext'
 const INVALID_CURRENT_PASSWORD_CODE = 'INVALID_CURRENT_PASSWORD'
 
 const INVALID_CURRENT_PASSWORD_MESSAGE = 'Current password is incorrect.'
-
-const LOCKED_MESSAGE =
-  'Too many wrong passwords. This account is locked for a few minutes; try again later.'
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' } as const
 
@@ -37,9 +33,8 @@ const passwordsFrom = (data: unknown): PasswordChange | null => {
     : null
 }
 
-// Payload's own login checks the password: the same hash parameters, the same failed-attempt
-// count and lockout as the sign-in form, so this endpoint is no faster a guessing oracle. The
-// session it opens is evicted with every other one when the password changes below. Use
+// Payload's own login checks the password, with the same hash parameters as the sign-in form.
+// The session it opens is evicted with every other one when the password changes below. Use
 // `instanceof` rather than `.name`, because production builds minify error class names.
 const currentPasswordVerdict = async (
   req: PayloadRequest,
@@ -50,9 +45,6 @@ const currentPasswordVerdict = async (
     await req.payload.login({ collection: 'users', data: { email, password }, depth: 0 })
     return null
   } catch (error) {
-    if (error instanceof LockedAuth) {
-      return refusal(LOCKED_MESSAGE, FORBIDDEN)
-    }
     if (error instanceof AuthenticationError) {
       return refusal(INVALID_CURRENT_PASSWORD_MESSAGE, BAD_REQUEST, INVALID_CURRENT_PASSWORD_CODE)
     }
@@ -100,9 +92,4 @@ const changePassword: Endpoint = {
   },
 }
 
-export {
-  changePassword,
-  INVALID_CURRENT_PASSWORD_CODE,
-  INVALID_CURRENT_PASSWORD_MESSAGE,
-  LOCKED_MESSAGE,
-}
+export { changePassword, INVALID_CURRENT_PASSWORD_CODE, INVALID_CURRENT_PASSWORD_MESSAGE }

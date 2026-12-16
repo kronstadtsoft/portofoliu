@@ -58,6 +58,13 @@
       "namespace_id": "1003",
       "simple": { "limit": 8, "period": 60 }
     },
+    // Keyed by a hash of the address typed into the sign-in form. Above it the form asks for
+    // the human check instead of refusing, so nobody can keep another person from signing in.
+    {
+      "name": "LOGIN_ACCOUNT_LIMITER",
+      "namespace_id": "1006",
+      "simple": { "limit": 10, "period": 60 }
+    },
     {
       "name": "SIGNUP_ALL_LIMITER",
       "namespace_id": "1005",

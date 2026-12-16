@@ -12,7 +12,9 @@ const EMAIL = 'member@example.invalid'
 const CURRENT = ' current password '
 const NEXT = ' new test password '
 
-function harness(status: number, body: unknown, allowed = true) {
+const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+
+function harness(status: number, body: unknown, allowed = true, addressAllowed = true) {
   const fetch = vi.fn((url: string, _init: RequestInit) => {
     if (new URL(url).pathname === '/api/users/me') {
       return Promise.resolve(
@@ -24,29 +26,31 @@ function harness(status: number, body: unknown, allowed = true) {
     return Promise.resolve(Response.json(body, { status }))
   })
   const limit = vi.fn(() => Promise.resolve({ success: allowed }))
-  const env = { CMS: { fetch }, LOGIN_LIMITER: { limit } } as unknown as Env
+  const addressLimit = vi.fn(() => Promise.resolve({ success: addressAllowed }))
+  const env = {
+    CMS: { fetch },
+    LOGIN_LIMITER: { limit },
+    LOGIN_ACCOUNT_LIMITER: { limit: addressLimit },
+    TURNSTILE_SITE_KEY: 'site-key',
+    TURNSTILE_SECRET: 'secret',
+  } as unknown as Env
   const context = new RouterContextProvider()
   context.set(cloudflareContext, { env, ctx: {} as ExecutionContext })
-  return { env, context, fetch, limit }
+  return { env, context, fetch, limit, addressLimit }
 }
 
-function signIn(context: RouterContextProvider) {
+function signIn(context: RouterContextProvider, email = EMAIL, extra: Record<string, string> = {}) {
   const request = new Request(`${ORIGIN}/login`, {
     method: 'POST',
     headers: { Origin: ORIGIN, 'CF-Connecting-IP': '192.0.2.1' },
-    body: new URLSearchParams({ email: EMAIL, password: CURRENT }),
+    body: new URLSearchParams({ email, password: CURRENT, ...extra }),
   })
   return action({ context, request, params: {} } as never)
 }
 
 describe('signing in', () => {
-  it.each([
-    { status: 401, message: 'Wrong password' },
-    { status: 429, message: 'Try again later' },
-    { status: 403, message: 'Account locked' },
-    { status: 400, message: 'Try again later', name: 'LockedAuth' },
-  ])('returns the same response for $status $message', async ({ status, ...error }) => {
-    const { env, context } = harness(status, { errors: [error] })
+  it('answers wrong credentials without a human check while the address is quiet', async () => {
+    const { env, context } = harness(401, { errors: [{ message: 'Wrong password' }] })
     expect(await login(env, EMAIL, CURRENT)).toEqual({
       ok: false,
       kind: 'credentials',
@@ -58,8 +62,51 @@ describe('signing in', () => {
       error: 'Wrong email or password.',
       wrongCredentials: true,
       unverified: false,
+      challenged: false,
     })
   })
+
+  it('keys the address limit on a hash of the address, however it was typed', async () => {
+    const { context, addressLimit } = harness(401, { errors: [{ message: 'Wrong' }] })
+    await signIn(context, `  ${EMAIL.toUpperCase()} `)
+    await signIn(context, EMAIL)
+    const [first, second] = addressLimit.mock.calls.map((call) => (call as unknown[])[0])
+    expect(first).toEqual(second)
+    expect(JSON.stringify(first)).not.toContain('member')
+  })
+
+  it('asks a busy address for the human check instead of refusing it', async () => {
+    const { context, fetch } = harness(401, { errors: [{ message: 'Wrong' }] }, true, false)
+    const response = await signIn(context)
+    expect(response.init?.status).toBe(403)
+    expect(response.data).toMatchObject({ challenged: true, wrongCredentials: false })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('signs a busy address in once the human check passes', async () => {
+    const { context, fetch } = harness(
+      200,
+      { token: 'jwt', exp: 0, user: { id: 7, email: EMAIL, role: 'member', status: 'active' } },
+      true,
+      false,
+    )
+    const siteverify = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        Response.json({ success: true, action: 'login', hostname: 'portofoliu.app' }),
+      )
+    try {
+      const thrown = await signIn(context, EMAIL, { 'cf-turnstile-response': 'token' }).catch(
+        (error: unknown) => error,
+      )
+      expect(siteverify).toHaveBeenCalledWith(SITEVERIFY, expect.anything())
+      expect(thrown).toBeInstanceOf(Response)
+      expect((thrown as Response).headers.get('Location')).toBe('/')
+      expect(fetch).toHaveBeenCalled()
+    } finally {
+      siteverify.mockRestore()
+    }
+  }, 10_000)
 
   it('keeps the IP-based 429 independent of the submitted email', async () => {
     const { context, fetch, limit } = harness(200, {}, false)

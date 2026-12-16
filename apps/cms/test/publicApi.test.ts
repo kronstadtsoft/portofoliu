@@ -78,7 +78,7 @@ describe('classifyPublicRequest', () => {
     expect(classifyPublicRequest('/api/users/logout', plain())).toBe('api')
     expect(classifyPublicRequest('/api/users/refresh-token', plain())).toBe('api')
     expect(classifyPublicRequest('/api/users/access/7', plain())).toBe('api')
-    expect(classifyPublicRequest('/api/users/unlock', plain())).toBe('auth')
+    expect(classifyPublicRequest('/api/users/unlock', plain())).toBe('refuse')
   })
 
   it('sorts a pat_ bearer into a verdict of its own', () => {
@@ -101,7 +101,6 @@ describe('classifyPublicRequest', () => {
 
   it('keeps login on the tighter ceiling however it is addressed', () => {
     expect(classifyPublicRequest('/api/users/login', withKey())).toBe('auth')
-    expect(classifyPublicRequest('/api/users/unlock', withKey())).toBe('auth')
   })
 })
 

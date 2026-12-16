@@ -46,6 +46,10 @@ export function cmsOrigin(): string {
   return devVar('CMS_DEV_URL').replace(/\/+$/, '')
 }
 
+export function frontDoorSecret(): string {
+  return devVar('SIGNUP_SECRET')
+}
+
 export function turnstileSiteKey(): string {
   return optionalDevVar('TURNSTILE_SITE_KEY')
 }
