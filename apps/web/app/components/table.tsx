@@ -12,7 +12,7 @@ const COLLAPSED: Record<Collapse, string> = { sm: 'max-sm:hidden', lg: 'max-lg:h
 export const FOLDED: Record<Collapse, string> = { sm: 'sm:hidden', lg: 'lg:hidden' }
 
 /** True while the element is wider inside than out, so it scrolls sideways. */
-export function useOverflow<T extends HTMLElement>() {
+function useOverflow<T extends HTMLElement>() {
   const ref = useRef<T>(null)
   const [overflows, setOverflows] = useState(false)
   useEffect(() => {
@@ -38,7 +38,7 @@ export function useOverflow<T extends HTMLElement>() {
  * only while it actually scrolls, so a keyboard can reach the hidden columns without every
  * ledger costing a tab stop and a landmark.
  */
-export function Scroller({ children, label }: { children: ReactNode; label: string }) {
+function Scroller({ children, label }: { children: ReactNode; label: string }) {
   const { ref, overflows } = useOverflow<HTMLDivElement>()
   const region = overflows ? { role: 'region', 'aria-label': label, tabIndex: 0 } : {}
   return (
