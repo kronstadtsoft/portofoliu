@@ -222,7 +222,7 @@ export function Stat({
 const PILL_TONES: Record<ResearchStatus, string> = {
   watchlist: 'bg-accent-wash text-accent',
   researching: 'bg-flag/8 text-flag-ink',
-  owned: 'bg-up/12 text-up',
+  owned: 'bg-up/8 text-up',
   passed: 'bg-hairline text-ink-soft',
 }
 
