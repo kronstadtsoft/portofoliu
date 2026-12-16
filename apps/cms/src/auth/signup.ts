@@ -149,11 +149,11 @@ const sendResetLink = async (req: PayloadRequest, user: User): Promise<void> => 
   if (recentlyAskedReset(user)) {
     return
   }
+  // Without `req`, so it runs as the Local API: the REST forgot-password stays refused.
   const token = await req.payload.forgotPassword({
     collection: 'users',
     data: { email: user.email },
     disableEmail: true,
-    req,
   })
   await sendEmail(req, user.email, resetPasswordEmail({ token, user }))
 }

@@ -220,9 +220,6 @@ const dominantSource = (marks: Marks): Source => {
   return PRECEDENCE.reduce((best, source) => (count(source) > count(best) ? source : best))
 }
 
-const isPasswordProblemCode = (value: unknown): value is PasswordProblemCode =>
-  typeof value === 'string' && Object.hasOwn(PASSWORD_MESSAGES, value)
-
 /** The code of a refusal message, for a caller that only received the words. */
 const passwordProblemCodeOf = (message: string): PasswordProblemCode | null =>
   (Object.keys(PASSWORD_MESSAGES) as PasswordProblemCode[]).find(
@@ -279,7 +276,6 @@ const passwordProblem = (password: string, context: PasswordContext = {}): strin
 
 export type { PasswordContext, PasswordProblemCode }
 export {
-  isPasswordProblemCode,
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
   normalisePassword,

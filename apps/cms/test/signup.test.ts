@@ -59,7 +59,11 @@ const request = (state: World, body: Record<string, unknown>, frontDoor = true):
       state.people.push({ id: 99, ...(args.data as { email: string }) })
       return Promise.resolve({ id: 99, ...args.data })
     },
-    forgotPassword: (args: { data: { email: string }; disableEmail?: boolean }) => {
+    forgotPassword: (args: { data: { email: string }; disableEmail?: boolean; req?: unknown }) => {
+      // The real REST guard refuses a forgot-password that carries the HTTP request.
+      if (args.req !== undefined) {
+        return Promise.reject(new Error('forgot-password ran on the REST request'))
+      }
       const person = state.people.find((candidate) => candidate.email === args.data.email)
       if (person !== undefined) {
         person.resetPasswordToken = 'reset-token'
