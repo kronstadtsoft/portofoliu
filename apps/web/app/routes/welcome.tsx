@@ -144,22 +144,24 @@ function Doors() {
   )
 }
 
+const COLUMN = 'mx-auto w-full max-w-2xl px-6'
+
 export default function Welcome() {
   const mainId = useId()
   return (
-    <main id={mainId} tabIndex={-1} className="flex flex-1 flex-col focus:outline-none">
+    <>
       <SkipLink target={mainId} />
-      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-6">
-        <header className="flex items-center justify-between py-6">
-          <Wordmark />
-          <Link
-            to="/login"
-            className="text-sm text-ink-soft underline-offset-2 transition-colors hover:text-ink hover:underline"
-          >
-            Sign in
-          </Link>
-        </header>
+      <header className={`${COLUMN} flex items-center justify-between py-6`}>
+        <Wordmark />
+        <Link
+          to="/login"
+          className="text-sm text-ink-soft underline-offset-2 transition-colors hover:text-ink hover:underline"
+        >
+          Sign in
+        </Link>
+      </header>
 
+      <main id={mainId} tabIndex={-1} className={`${COLUMN} flex-1 focus:outline-none`}>
         <section className="pt-10 pb-12 sm:pt-20 sm:pb-14">
           <p className={KICKER}>Private · Free · Works with Claude and ChatGPT</p>
           <h1 className="mt-2 font-display text-4xl font-medium leading-[1.06] tracking-tightest sm:text-5xl md:text-6xl">
@@ -194,12 +196,15 @@ export default function Welcome() {
         <section aria-label="Join" className="border-t border-hairline py-12">
           <Doors />
         </section>
+      </main>
 
-        <footer className="mt-auto flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-t border-hairline py-6">
+      {/* The page's contentinfo is the studio credit the root layout renders below this. */}
+      <div className={COLUMN}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-t border-hairline py-6">
           <Colophon />
           <p className="text-xs text-ink-soft">Nothing here is financial advice. It is a record.</p>
-        </footer>
+        </div>
       </div>
-    </main>
+    </>
   )
 }

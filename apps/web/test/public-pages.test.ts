@@ -2,6 +2,7 @@ import { type ComponentType, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createRoutesStub } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import { PHONE_ROWS, SPECIMEN_ETF, SPECIMEN_ROWS } from '../app/components/specimen'
 import Assistants from '../app/routes/assistants'
 import Welcome from '../app/routes/welcome'
 
@@ -23,6 +24,10 @@ const textOf = (html: string): string =>
     .replaceAll(/\s+/gu, ' ')
 
 const DASHES = /[–—]/u
+
+const WHOLE = new Intl.NumberFormat('en-IE', { maximumFractionDigits: 0 })
+
+const CENTS = new Intl.NumberFormat('en-IE', { minimumFractionDigits: 2 })
 
 describe('/assistants', () => {
   const html = render('/assistants', Assistants)
@@ -107,14 +112,33 @@ describe('/welcome', () => {
   })
 
   it('says on a phone how much the folded rows hold, so the specimen adds up by eye', () => {
-    expect(text).toContain('2 more holdings 19,300 EUR')
-    const amount = (raw: string): number => Number(raw.replaceAll(',', '').replace('\u2212', '-'))
-    const ledger = text.slice(text.indexOf('Holding Value Weight'))
-    const rows = [...ledger.matchAll(/([\u2212]?[\d,]+) EUR (?:owed|[\d.]+%)/gu)].map((m) =>
-      amount(m[1] ?? ''),
-    )
-    const phoneRows = rows.slice(0, 3)
-    expect(phoneRows.reduce((sum, value) => sum + value, 19_300)).toBe(146_220)
+    const signed = (row: (typeof SPECIMEN_ROWS)[number]): number =>
+      row.kind === 'liability' ? -row.value : row.value
+    const folded = SPECIMEN_ROWS.slice(PHONE_ROWS)
+    const foldedNet = folded.reduce((sum, row) => sum + signed(row), 0)
+    const shown = SPECIMEN_ROWS.slice(0, PHONE_ROWS).reduce((sum, row) => sum + signed(row), 0)
+
+    expect(text).toContain(`${folded.length} more holdings ${WHOLE.format(foldedNet)} EUR`)
+    expect(text).toContain(`Net worth ${WHOLE.format(shown + foldedNet)} EUR`)
+  })
+
+  it('has the assistant report the same position the ledger shows', () => {
+    const etf = SPECIMEN_ROWS.find((row) => row.name === SPECIMEN_ETF.name)
+    const value = SPECIMEN_ETF.units * SPECIMEN_ETF.price
+
+    expect(etf?.value).toBe(value)
+    expect(text).toContain(`${SPECIMEN_ETF.name} EUR ${WHOLE.format(value)} EUR`)
+    expect(text).toContain(`Updated ${SPECIMEN_ETF.name} to ${SPECIMEN_ETF.units} units.`)
+    expect(text).toContain(`that is ${CENTS.format(value)} EUR`)
+  })
+
+  it('puts the skip link and the banner before main, and the colophon after it', () => {
+    const main = html.indexOf('<main')
+    const end = html.indexOf('</main>')
+    expect(html.indexOf('Skip to content')).toBeLessThan(main)
+    expect(html.indexOf('<header')).toBeLessThan(main)
+    expect(html.indexOf('Nothing here is financial advice')).toBeGreaterThan(end)
+    expect(html.slice(main, end)).not.toMatch(/<header|<footer/u)
   })
 
   it('promises one email and nothing more than that', () => {

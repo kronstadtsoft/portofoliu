@@ -14,17 +14,24 @@ interface SpecimenRow {
 
 const CURRENCY = 'EUR'
 
+/** The one priced position, so the ledger row and the assistant's reply cannot disagree. */
+export const SPECIMEN_ETF = { name: 'World equity index ETF', units: 340, price: 113 } as const
+
+const PRICE_FORMAT = new Intl.NumberFormat('en-IE', { minimumFractionDigits: 2 })
+
 /** Invented figures, labelled as such wherever they are shown. No member's ledger looks like this. */
-const ROWS: readonly SpecimenRow[] = [
+export const SPECIMEN_ROWS: readonly SpecimenRow[] = [
   { name: 'Flat, two rooms', kind: 'real-estate', value: 185_000 },
   { name: 'Mortgage on the flat', kind: 'liability', value: 96_500 },
-  { name: 'World equity index ETF', kind: 'etf', value: 38_420 },
+  { name: SPECIMEN_ETF.name, kind: 'etf', value: SPECIMEN_ETF.units * SPECIMEN_ETF.price },
   { name: 'Savings account', kind: 'cash', value: 12_400 },
   { name: 'Gold, ten coins', kind: 'gold', value: 6900 },
 ]
 
+const ROWS = SPECIMEN_ROWS
+
 /** The rows a phone shows; the rest fold away so the figures stay legible. */
-const PHONE_ROWS = 3
+export const PHONE_ROWS = 3
 
 const owes = (row: SpecimenRow): boolean => row.kind === 'liability'
 
@@ -127,12 +134,13 @@ export function AssistantExchange() {
     <figure className="rounded-md border border-hairline bg-surface px-5 py-4 font-mono text-[13px] leading-relaxed">
       <figcaption className={`mb-2 font-sans ${KICKER}`}>With an assistant · invented</figcaption>
       <p>
-        <span className="text-ink-faint">You: </span>I bought 12 more units of the world equity ETF
-        at 108.20 today.
+        <span className="text-ink-faint">You: </span>I hold {SPECIMEN_ETF.units} units of the world
+        equity ETF now.
       </p>
       <p className="mt-1 text-ink-soft">
-        <span className="text-ink-faint">Assistant: </span>Recorded 12 units of World equity index
-        ETF at 108.20 EUR. The ledger now holds 322.
+        <span className="text-ink-faint">Assistant: </span>Updated {SPECIMEN_ETF.name} to{' '}
+        {SPECIMEN_ETF.units} units. At {PRICE_FORMAT.format(SPECIMEN_ETF.price)} {CURRENCY} that is{' '}
+        {PRICE_FORMAT.format(SPECIMEN_ETF.units * SPECIMEN_ETF.price)} {CURRENCY}.
       </p>
     </figure>
   )
