@@ -5,7 +5,8 @@ import { emailTemplateName, resetPasswordEmail, verifyEmail } from '../src/email
 
 const verifyEmailSubject = (): string => verifyEmail({ token: 't' }).subject
 
-const resetPasswordSubject = (): string => resetPasswordEmail({ token: 't', user: null }).subject
+const resetPasswordSubject = (): string =>
+  resetPasswordEmail({ minutesLeft: 60, token: 't', user: null }).subject
 
 const APPLICANT = 'applicant@gmail.com'
 

@@ -197,15 +197,26 @@ export const alreadyMemberEmail = ({ user }: { user: unknown }): Email =>
     footer: 'Did not try to sign up? Ignore this email. Nothing has changed.',
   })
 
-export const resetPasswordEmail = ({ token, user }: { token: string; user: unknown }): Email =>
+const minutesOf = (minutes: number): string =>
+  minutes === 1 ? '1 minute' : `${String(minutes)} minutes`
+
+export const resetPasswordEmail = ({
+  token,
+  user,
+  minutesLeft,
+}: {
+  token: string
+  user: unknown
+  minutesLeft: number
+}): Email =>
   render({
     subject: SUBJECTS.reset,
-    preheader: 'The link works once, for one hour.',
+    preheader: `The link works once, for the next ${minutesOf(minutesLeft)}.`,
     heading: 'Reset your password',
     greeting: greetingFor(user),
     paragraphs: [
       'Here is the link to set a new password for your Portofoliu membership. It works once ' +
-        'and stops working one hour from now.',
+        `and stops working ${minutesOf(minutesLeft)} from now.`,
       'Setting a new password signs out every other session and removes every assistant ' +
         'connection and API key.',
     ],

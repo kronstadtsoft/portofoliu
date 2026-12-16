@@ -26,6 +26,7 @@ interface Person {
   verificationRequestedAt?: string | null
   resetPasswordToken?: string | null
   resetPasswordExpiration?: string | null
+  resetPasswordRequestedAt?: string | null
   name?: string | null
 }
 
@@ -573,15 +574,20 @@ describe('asking for a reset link', () => {
     expect(state.subjects).toEqual(['Set your Portofoliu password'])
   })
 
-  it('sends no second reset link within ten minutes', async () => {
+  const inMinutes = (minutes: number): string =>
+    new Date(NOW.getTime() + minutes * 60_000).toISOString()
+
+  const holder = (fields: Partial<Person>): Person => ({
+    id: 4,
+    email: 'ana@qa.portofoliu.app',
+    _verified: true,
+    resetPasswordToken: 'first-token',
+    ...fields,
+  })
+
+  it('sends no second reset mail within ten minutes of the last', async () => {
     const state = world([
-      {
-        id: 4,
-        email: 'ana@qa.portofoliu.app',
-        _verified: true,
-        resetPasswordToken: 'first-token',
-        resetPasswordExpiration: new Date(NOW.getTime() + 51 * 60_000).toISOString(),
-      },
+      holder({ resetPasswordExpiration: inMinutes(55), resetPasswordRequestedAt: minutesAgo(9) }),
     ])
 
     await call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
@@ -590,24 +596,44 @@ describe('asking for a reset link', () => {
     expect(state.updated).toEqual([])
   })
 
-  it('sends the link that still works again, for another hour, so the first mail keeps working', async () => {
+  it('sends the link that still works again, with the minutes it truly has left', async () => {
     const state = world([
-      {
-        id: 4,
-        email: 'ana@qa.portofoliu.app',
-        _verified: true,
-        resetPasswordToken: 'first-token',
-        resetPasswordExpiration: new Date(NOW.getTime() + 45 * 60_000).toISOString(),
-      },
+      holder({ resetPasswordExpiration: inMinutes(38), resetPasswordRequestedAt: minutesAgo(22) }),
     ])
 
     await call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
 
     expect(state.texts[0]).toContain('/reset-password?token=first-token')
-    expect(state.people[0]?.resetPasswordToken).toBe('first-token')
-    expect(state.updated).toEqual([
-      { resetPasswordExpiration: new Date(NOW.getTime() + 60 * 60_000).toISOString() },
+    expect(state.texts[0]).toContain('stops working 38 minutes from now')
+    expect(state.people[0]?.resetPasswordExpiration).toBe(inMinutes(38))
+    expect(state.updated).toEqual([{ resetPasswordRequestedAt: NOW.toISOString() }])
+  })
+
+  it('never keeps a link alive past the hour it was issued for, however often it is asked for', async () => {
+    const state = world([
+      holder({ resetPasswordExpiration: inMinutes(40), resetPasswordRequestedAt: minutesAgo(20) }),
     ])
+    const ask = () => call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
+
+    for (let round = 0; round < 6; round += 1) {
+      await ask()
+      vi.setSystemTime(new Date(Date.now() + 11 * 60_000))
+    }
+
+    expect(state.people[0]?.resetPasswordExpiration).not.toBe(inMinutes(40))
+    expect(state.texts.filter((text) => text.includes('token=first-token'))).toHaveLength(3)
+    expect(state.texts.at(-1)).toContain('token=reset-token')
+  })
+
+  it('issues a new link when too little of the old one is left to use', async () => {
+    const state = world([
+      holder({ resetPasswordExpiration: inMinutes(14), resetPasswordRequestedAt: minutesAgo(46) }),
+    ])
+
+    await call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
+
+    expect(state.texts[0]).toContain('/reset-password?token=reset-token')
+    expect(state.texts[0]).toContain('stops working 60 minutes from now')
   })
 
   it('issues a new link once the last one has expired', async () => {

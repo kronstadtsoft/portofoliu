@@ -36,6 +36,8 @@ const RESET_COOLDOWN_MINUTES = 10
 
 const RESET_LINK_MINUTES = 60
 
+const RESET_REUSE_MIN_MINUTES = 15
+
 const ACCEPTED = { message: 'Success' }
 
 const REGISTRATION_FULL_MESSAGE =
@@ -55,19 +57,22 @@ const findUser = async (req: PayloadRequest, where: Where): Promise<User | null>
 const findByEmail = (req: PayloadRequest, email: string): Promise<User | null> =>
   findUser(req, { email: { equals: email } })
 
-// Payload stamps only the expiry of a reset link, an hour after it was asked for.
-const resetLinkExpiry = (user: User): number => Date.parse(user.resetPasswordExpiration ?? '')
+const minutesUntil = (at: string | null | undefined): number =>
+  Math.floor((Date.parse(at ?? '') - Date.now()) / 60_000)
 
-// Every send sets the expiry an hour ahead, so the expiry also dates the last send.
+// Payload's own field, which its forgot-password stamps only when it sends the mail itself; this
+// worker sends the mail, so it stamps the field, and every reset mail counts towards it.
 const recentlyAskedReset = (user: User): boolean => {
-  const askedAt = resetLinkExpiry(user) - RESET_LINK_MINUTES * 60_000
-  return !Number.isNaN(askedAt) && Date.now() - askedAt < RESET_COOLDOWN_MINUTES * 60_000
+  const sentAt = Date.parse(user.resetPasswordRequestedAt ?? '')
+  return !Number.isNaN(sentAt) && Date.now() - sentAt < RESET_COOLDOWN_MINUTES * 60_000
 }
 
-const liveResetToken = (user: User): string | null =>
+// A link is sent again only inside the hour it was first issued for, and only while enough of
+// that hour is left to use it; otherwise a fresh one is issued. Nothing ever extends a link.
+const reusableResetLink = (user: User): string | null =>
   typeof user.resetPasswordToken === 'string' &&
   user.resetPasswordToken !== '' &&
-  resetLinkExpiry(user) > Date.now()
+  minutesUntil(user.resetPasswordExpiration) >= RESET_REUSE_MIN_MINUTES
     ? user.resetPasswordToken
     : null
 
@@ -158,19 +163,17 @@ const newResetToken = (req: PayloadRequest, user: User): Promise<string> =>
     disableEmail: true,
   })
 
-const extendResetLink = async (req: PayloadRequest, user: User): Promise<void> => {
-  const expires = new Date(Date.now() + RESET_LINK_MINUTES * 60_000).toISOString()
-  await req.payload.db.updateOne({
+const stampResetMail = (req: PayloadRequest, user: User): Promise<unknown> =>
+  req.payload.db.updateOne({
     collection: 'users',
-    data: { resetPasswordExpiration: expires },
+    data: { resetPasswordRequestedAt: new Date().toISOString() },
     id: user.id,
     req,
     returning: false,
   })
-}
 
 // A link that still works is sent again rather than replaced, so asking twice never kills the
-// first message's link; the send gives it a fresh hour, as the mail says.
+// first message's link, and the mail says how many of its minutes are left.
 const sendResetLink = async (req: PayloadRequest, user: User): Promise<void> => {
   if (user._verified !== true) {
     await sendVerification(req, user, null)
@@ -179,12 +182,12 @@ const sendResetLink = async (req: PayloadRequest, user: User): Promise<void> => 
   if (recentlyAskedReset(user)) {
     return
   }
-  const live = liveResetToken(user)
-  if (live !== null) {
-    await extendResetLink(req, user)
-  }
-  const token = live ?? (await newResetToken(req, user))
-  await sendEmail(req, user.email, resetPasswordEmail({ token, user }))
+  const reusable = reusableResetLink(user)
+  const token = reusable ?? (await newResetToken(req, user))
+  const minutesLeft =
+    reusable === null ? RESET_LINK_MINUTES : minutesUntil(user.resetPasswordExpiration)
+  await stampResetMail(req, user)
+  await sendEmail(req, user.email, resetPasswordEmail({ minutesLeft, token, user }))
 }
 
 const inBackground = (req: PayloadRequest, label: string, work: () => Promise<void>): void => {
