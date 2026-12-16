@@ -32,7 +32,7 @@ const RESEND_COOLDOWN_MINUTES = 10
 
 const GONE = 410
 
-const RESET_COOLDOWN_MINUTES = 1
+const RESET_COOLDOWN_MINUTES = 10
 
 const RESET_LINK_MINUTES = 60
 
@@ -56,11 +56,20 @@ const findByEmail = (req: PayloadRequest, email: string): Promise<User | null> =
   findUser(req, { email: { equals: email } })
 
 // Payload stamps only the expiry of a reset link, an hour after it was asked for.
+const resetLinkExpiry = (user: User): number => Date.parse(user.resetPasswordExpiration ?? '')
+
+// Every send sets the expiry an hour ahead, so the expiry also dates the last send.
 const recentlyAskedReset = (user: User): boolean => {
-  const expires = Date.parse(user.resetPasswordExpiration ?? '')
-  const askedAt = expires - RESET_LINK_MINUTES * 60_000
-  return !Number.isNaN(expires) && Date.now() - askedAt < RESET_COOLDOWN_MINUTES * 60_000
+  const askedAt = resetLinkExpiry(user) - RESET_LINK_MINUTES * 60_000
+  return !Number.isNaN(askedAt) && Date.now() - askedAt < RESET_COOLDOWN_MINUTES * 60_000
 }
+
+const liveResetToken = (user: User): string | null =>
+  typeof user.resetPasswordToken === 'string' &&
+  user.resetPasswordToken !== '' &&
+  resetLinkExpiry(user) > Date.now()
+    ? user.resetPasswordToken
+    : null
 
 const linkAge = (
   user: User,
@@ -141,6 +150,28 @@ const welcome = async (req: PayloadRequest, email: string, next: string | null):
   }
 }
 
+// Without `req`, so it runs as the Local API: the REST forgot-password stays refused.
+const newResetToken = (req: PayloadRequest, user: User): Promise<string> =>
+  req.payload.forgotPassword({
+    collection: 'users',
+    data: { email: user.email },
+    disableEmail: true,
+  })
+
+const extendResetLink = async (req: PayloadRequest, user: User, token: string): Promise<string> => {
+  const expires = new Date(Date.now() + RESET_LINK_MINUTES * 60_000).toISOString()
+  await req.payload.db.updateOne({
+    collection: 'users',
+    data: { resetPasswordExpiration: expires },
+    id: user.id,
+    req,
+    returning: false,
+  })
+  return token
+}
+
+// A link that still works is sent again rather than replaced, so asking twice never kills the
+// first message's link; the send gives it a fresh hour, as the mail says.
 const sendResetLink = async (req: PayloadRequest, user: User): Promise<void> => {
   if (user._verified !== true) {
     await sendVerification(req, user, null)
@@ -149,12 +180,9 @@ const sendResetLink = async (req: PayloadRequest, user: User): Promise<void> => 
   if (recentlyAskedReset(user)) {
     return
   }
-  // Without `req`, so it runs as the Local API: the REST forgot-password stays refused.
-  const token = await req.payload.forgotPassword({
-    collection: 'users',
-    data: { email: user.email },
-    disableEmail: true,
-  })
+  const live = liveResetToken(user)
+  const token =
+    live === null ? await newResetToken(req, user) : await extendResetLink(req, user, live)
   await sendEmail(req, user.email, resetPasswordEmail({ token, user }))
 }
 

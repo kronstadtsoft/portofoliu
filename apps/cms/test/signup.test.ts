@@ -573,19 +573,57 @@ describe('asking for a reset link', () => {
     expect(state.subjects).toEqual(['Set your Portofoliu password'])
   })
 
-  it('sends no second reset link within a minute', async () => {
+  it('sends no second reset link within ten minutes', async () => {
     const state = world([
       {
         id: 4,
         email: 'ana@qa.portofoliu.app',
         _verified: true,
-        resetPasswordExpiration: new Date(NOW.getTime() + 59.5 * 60_000).toISOString(),
+        resetPasswordToken: 'first-token',
+        resetPasswordExpiration: new Date(NOW.getTime() + 51 * 60_000).toISOString(),
       },
     ])
 
     await call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
 
     expect(state.mailed).toEqual([])
+    expect(state.updated).toEqual([])
+  })
+
+  it('sends the link that still works again, for another hour, so the first mail keeps working', async () => {
+    const state = world([
+      {
+        id: 4,
+        email: 'ana@qa.portofoliu.app',
+        _verified: true,
+        resetPasswordToken: 'first-token',
+        resetPasswordExpiration: new Date(NOW.getTime() + 45 * 60_000).toISOString(),
+      },
+    ])
+
+    await call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
+
+    expect(state.texts[0]).toContain('/reset-password?token=first-token')
+    expect(state.people[0]?.resetPasswordToken).toBe('first-token')
+    expect(state.updated).toEqual([
+      { resetPasswordExpiration: new Date(NOW.getTime() + 60 * 60_000).toISOString() },
+    ])
+  })
+
+  it('issues a new link once the last one has expired', async () => {
+    const state = world([
+      {
+        id: 4,
+        email: 'ana@qa.portofoliu.app',
+        _verified: true,
+        resetPasswordToken: 'first-token',
+        resetPasswordExpiration: minutesAgo(1),
+      },
+    ])
+
+    await call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
+
+    expect(state.texts[0]).toContain('/reset-password?token=reset-token')
   })
 
   it('answers an unknown address exactly as a known one', async () => {
