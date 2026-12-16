@@ -38,29 +38,20 @@
     {
       "binding": "CMS",
       "service": "portfolio-cms"
-    }
-  ],
-  // Deliberately NOT `portfolio-artifacts`. That bucket holds user uploads served back
-  // through the CMS; this one holds full dumps of production. Different lifecycles
-  // (uploads live as long as the document, dumps expire on a retention schedule),
-  // different blast radius (a bad prune in one must not be able to reach the other), and
-  // different access — nothing but this worker ever reads or writes here.
-  //
-  // Created with `--jurisdiction eu`. R2 and D1 jurisdictions are fixed at creation and
-  // cannot be applied retroactively, which is why `portfolio-artifacts` and the database
-  // had to be recreated and reimported rather than converted — work this bucket was spared
-  // by being pinned on the day it was made. All three now carry `jurisdiction: eu`.
-  // The `jurisdiction` key below is not decoration: a binding that omits it resolves to
-  // the default (non-EU) namespace and will not find this bucket.
-  "r2_buckets": [
-    {
-      "binding": "BACKUPS",
-      "bucket_name": "portfolio-backups",
-      "jurisdiction": "eu"
     },
     {
-      "binding": "ERASURE_LEDGER",
-      "bucket_name": "portfolio-erasure-ledger",
+      "binding": "BACKUP",
+      "service": "portfolio-backup"
+    }
+  ],
+  // Dedicated operational state bucket (`portfolio-ops`, EU): alert book, retries, backoff,
+  // refresh/report heartbeats and weekly reports. D1 dumps live solely in `portfolio-backups`,
+  // bound only to the isolated `portfolio-backup` worker so this worker has zero access to
+  // database backups or Cloudflare D1 Edit API credentials.
+  "r2_buckets": [
+    {
+      "binding": "OPS",
+      "bucket_name": "portfolio-ops",
       "jurisdiction": "eu"
     }
   ],
@@ -87,7 +78,6 @@
   // what apps/cms already sends account mail from, so a member sees one sender for
   // everything the product says to them.
   "vars": {
-    "D1_DATABASE_ID": "c359d313-d7fd-4222-9ca4-ae82c4a20062",
     "ALERT_FROM": "alerts@portofoliu.app",
     "MEMBER_MAIL_FROM": "no-reply@portofoliu.app"
   }

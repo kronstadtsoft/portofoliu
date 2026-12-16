@@ -134,8 +134,8 @@ const refreshWithin = async (
   const cms = createCmsClient(env.CMS, apiKey, deadline)
   const closing = createCmsClient(env.CMS, apiKey)
   const snapshotDate = startOfUtcDayIso(startedAt)
-  const retriesRead = settleRetries(env.BACKUPS, errors)
-  const backoffRead = settleBackoff(env.BACKUPS, errors)
+  const retriesRead = settleRetries(env.OPS, errors)
+  const backoffRead = settleBackoff(env.OPS, errors)
   const works = await clock.time('gatherMs', async () => {
     const tenants = await cms.listUserSettings()
 
@@ -224,7 +224,7 @@ const refreshWithin = async (
   const failedWatched = priceStage.unresolved.filter((symbol) => !held.has(symbol))
   const nextBackoff = updateBackoff(priorBackoff, resolvedSymbols, failedWatched, startedAt)
 
-  await keepBackoff(env.BACKUPS, priorBackoff, nextBackoff, errors)
+  await keepBackoff(env.OPS, priorBackoff, nextBackoff, errors)
 
   const fx = await clock.time('fxMs', () =>
     settleSharedFx(
@@ -258,7 +258,7 @@ const refreshWithin = async (
   )
 
   await keepRetries(
-    env.BACKUPS,
+    env.OPS,
     retries,
     outcomes.flatMap((outcome) => outcome.pending),
     errors,

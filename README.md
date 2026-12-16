@@ -85,7 +85,8 @@ Four Workers, no other server.
 | `portfolio-web` | [`apps/web`](apps/web/README.md) | The app: dashboard, holdings, research, calendar, settings, OAuth consent |
 | `portfolio-cms` | [`apps/cms`](apps/cms/README.md) | Payload v3 CMS. Owns D1 and R2, enforces tenancy, quotas and API keys |
 | `portfolio-mcp` | [`apps/mcp`](apps/mcp/README.md) | MCP server and OAuth 2.1 provider. Owns no data; acts only as the member |
-| `portfolio-prices` | [`apps/prices`](apps/prices/README.md) | Price engine: quotes, FX, daily snapshots, price alerts, nightly backup |
+| `portfolio-prices` | [`apps/prices`](apps/prices/README.md) | Price engine: quotes, FX, daily snapshots, price alerts, daily housekeeping, weekly report |
+| `portfolio-backup` | [`apps/backup`](apps/backup/README.md) | Isolated nightly D1 backup, backup retention and erasure-ledger pruning |
 
 `packages/shared` holds the vocabularies and the valuation math every worker imports, so the
 dashboard and the stored snapshot cannot disagree about what a holding is worth.
@@ -114,45 +115,53 @@ and fill in your own values.
 ```bash
 npx wrangler d1 create portfolio-db-eu --jurisdiction eu
 npx wrangler r2 bucket create portfolio-artifacts --jurisdiction eu
+npx wrangler r2 bucket create portfolio-erasure-ledger --jurisdiction eu
+npx wrangler r2 bucket create portfolio-ops --jurisdiction eu
 npx wrangler r2 bucket create portfolio-backups --jurisdiction eu
 npx wrangler kv namespace create OAUTH_KV
 npx wrangler email sending enable example.com
 
-for app in web cms mcp prices; do
+for app in web cms mcp prices backup; do
   cp apps/$app/wrangler.example.jsonc apps/$app/wrangler.jsonc
 done
 ```
 
-Then set your hosts in `CMS_ORIGIN`, `WEB_ORIGIN`, `MCP_ORIGIN` and `PRICES_ORIGIN` in
-`packages/shared/src/types.ts`; they must match the `routes` in the configs. Search the repo for
-`portofoliu.app` to catch the remaining mentions of the hosted domain (sender addresses, the
-privacy page).
+Then set your hosts in `CMS_ORIGIN`, `WEB_ORIGIN`, `MCP_ORIGIN`, `PRICES_ORIGIN` and
+`BACKUP_ORIGIN` in `packages/shared/src/types.ts`; they must match the `routes` in the configs.
+Search the repo for `portofoliu.app` to catch the remaining mentions of the hosted domain
+(sender addresses, the privacy page).
 
 **3. Set the secrets.** Generate and install the worker secrets listed in
-[`docs/architecture.md`](docs/architecture.md#secrets) and
-[`apps/prices/README.md`](apps/prices/README.md#bindings-and-secrets) (including `PAYLOAD_SECRET`,
+[`docs/architecture.md`](docs/architecture.md#secrets),
+[`apps/prices/README.md`](apps/prices/README.md#bindings-and-secrets) and
+[`apps/backup/README.md`](apps/backup/README.md#bindings-and-secrets) (including `PAYLOAD_SECRET`,
 `SIGNUP_SECRET`, `MCP_FRONT_DOOR_SECRET`, `MCP_CONSENT_REQUEST_SECRET`, the Ed25519 grant
 keypair, Turnstile keys, `REFRESH_TOKEN`, `ADMIN_TOKEN`, `CF_ACCOUNT_ID`, `CF_API_TOKEN` and
 `ALERT_TO`). Generate `REFRESH_TOKEN` (shared between `portfolio-web` and `portfolio-prices`
-for `POST /refresh` only), `ADMIN_TOKEN` (operator-only on `portfolio-prices` for `/backup`,
-`/report`, `/housekeeping` and detailed `/health`), and `MCP_FRONT_DOOR_SECRET` (shared between
-`portfolio-cms` and `portfolio-mcp` for `/api/api-keys/grant` only) explicitly (for example
-`openssl rand -hex 32`). Never commit secrets; every local secrets file is gitignored.
+for `POST /refresh` only), `ADMIN_TOKEN` (operator-only on `portfolio-backup` for `/backup` and
+on `portfolio-prices` for `/report`, `/housekeeping` and detailed `/health`), and
+`MCP_FRONT_DOOR_SECRET` (shared between `portfolio-cms` and `portfolio-mcp` for
+`/api/api-keys/grant` only) explicitly (for example `openssl rand -hex 32`). Keep
+`CF_ACCOUNT_ID` and `CF_API_TOKEN` on `portfolio-backup` only. Never commit secrets; every local
+secrets file is gitignored.
 
 **4. Bootstrap and deploy.** Because `portfolio-cms` binds `portfolio-mcp` (`GrantErasure`),
-`portfolio-mcp` binds `portfolio-cms` (`CMS`), and `portfolio-web` binds `portfolio-prices`
-(`PRICES`), Cloudflare requires each target Worker to exist before another Worker can bind it.
-During first-time setup use `run deploy:worker` (which runs Wrangler directly; the top-level
-`pnpm run deploy` enforces a clean `origin/main` checkout):
+`portfolio-mcp` binds `portfolio-cms` (`CMS`), `portfolio-prices` binds `portfolio-backup`
+(`BACKUP`), and `portfolio-web` binds `portfolio-prices` (`PRICES`), Cloudflare requires each
+target Worker to exist before another Worker can bind it. During first-time setup use
+`run deploy:worker` (which runs Wrangler directly; the top-level `pnpm run deploy` enforces a
+clean `origin/main` checkout):
 
-1. Temporarily remove the `CMS` service binding from `apps/mcp/wrangler.jsonc` and deploy a stub
+1. Deploy `portfolio-backup` first (so `portfolio-prices` can bind `BACKUP`):
+   `pnpm --filter backup run deploy:worker`.
+2. Temporarily remove the `CMS` service binding from `apps/mcp/wrangler.jsonc` and deploy a stub
    `portfolio-mcp`: `pnpm --filter mcp run deploy:worker`.
-2. Restore the `CMS` service binding in `apps/mcp/wrangler.jsonc`.
-3. On an empty database, run the initial schema migration directly (skipping the pre-migration
-   backup call to `portfolio-prices`, which is not deployed yet) and deploy the CMS worker:
+3. Restore the `CMS` service binding in `apps/mcp/wrangler.jsonc`.
+4. On an empty database, run the initial schema migration directly (skipping the pre-migration
+   backup call) and deploy the CMS worker:
    `NODE_ENV=production CLOUDFLARE_ENV=remote PAYLOAD_SECRET=<your PAYLOAD_SECRET> pnpm --filter cms run payload migrate`,
    then `pnpm --filter cms run ship:app`.
-4. Deploy `portfolio-prices` next (so `portfolio-web` can bind it), then `portfolio-web`, then
+5. Deploy `portfolio-prices` next (so `portfolio-web` can bind it), then `portfolio-web`, then
    redeploy `portfolio-mcp` with its restored `CMS` binding:
    `pnpm --filter prices run deploy:worker`,
    `pnpm --filter web run deploy:worker`,
@@ -177,8 +186,9 @@ CMS_URL=https://cms.example.com bun run scripts/seed.ts --production
 ```
 
 Finally, install `AGENT_API_KEY` from `apps/cms/.admin-credentials.local` onto `portfolio-prices`
-(alongside the `REFRESH_TOKEN`, `ADMIN_TOKEN`, `CF_ACCOUNT_ID`, `CF_API_TOKEN` and `ALERT_TO`
-secrets you set in step 3), and open your web host.
+(alongside `REFRESH_TOKEN`, `ADMIN_TOKEN` and `ALERT_TO`), and verify `CF_ACCOUNT_ID`,
+`CF_API_TOKEN`, `ADMIN_TOKEN` and `ALERT_TO` are installed on `portfolio-backup`, then open your
+web host.
 
 ## Local development
 

@@ -1,0 +1,46 @@
+// Template for self-hosting. Copy it over wrangler.jsonc and replace every placeholder:
+//   cp apps/backup/wrangler.example.jsonc apps/backup/wrangler.jsonc
+// The live wrangler.jsonc beside it is the hosted instance's config, kept for its tests.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "portfolio-backup",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-07-31",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [
+    {
+      "pattern": "backup.example.com",
+      "custom_domain": true
+    }
+  ],
+  "workers_dev": false,
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true
+  },
+  "upload_source_maps": true,
+  "triggers": {
+    "crons": ["12 3 * * *"]
+  },
+  "r2_buckets": [
+    {
+      "binding": "BACKUPS",
+      "bucket_name": "portfolio-backups",
+      "jurisdiction": "eu"
+    },
+    {
+      "binding": "ERASURE_LEDGER",
+      "bucket_name": "portfolio-erasure-ledger",
+      "jurisdiction": "eu"
+    }
+  ],
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
+  "vars": {
+    "D1_DATABASE_ID": "00000000-0000-0000-0000-000000000000",
+    "ALERT_FROM": "alerts@example.com"
+  }
+}

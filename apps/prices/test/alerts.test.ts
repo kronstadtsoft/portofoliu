@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AlertBook } from '../src/alertPolicy'
-import { reportBackupFailure, reportRunFailure, reviewRun } from '../src/alerts'
+import { reportRunFailure, reviewRun } from '../src/alerts'
 import { storePrices } from '../src/stages'
 import { createFakeBucket, createFakeMailer, type FakeMailer } from './fakes/bindings'
 import { fakeCms } from './fakes/cms'
@@ -10,7 +10,7 @@ const HOUR_MS = 60 * 60_000
 
 const envWith = (bucket: R2Bucket, mailer: FakeMailer): { env: Env; mailer: FakeMailer } => ({
   env: {
-    BACKUPS: bucket,
+    OPS: bucket,
     EMAIL: mailer.binding,
     ALERT_FROM: 'alerts@example.invalid',
     ALERT_TO: 'owner@example.invalid',
@@ -28,7 +28,7 @@ const refusingEnv = (bucket: R2Bucket): { env: Env; attempts: () => number } => 
   let tried = 0
 
   const env = {
-    BACKUPS: bucket,
+    OPS: bucket,
     EMAIL: {
       send: () => {
         tried += 1
@@ -245,68 +245,77 @@ describe('reviewRun', () => {
 })
 
 describe('delivery failures', () => {
+  const primedRunFailure = () =>
+    createFakeBucket(
+      seededBook({
+        'run-failed': {
+          firstSeenAt: new Date(NOW.getTime() - HOUR_MS).toISOString(),
+          lastNotifiedAt: null,
+          occurrences: 1,
+        },
+      }),
+    )
+
   it('never lets a broken mail binding take the run down with it', async () => {
-    const { bucket } = createFakeBucket()
+    const { bucket } = primedRunFailure()
     const env = {
-      BACKUPS: bucket,
+      OPS: bucket,
       EMAIL: { send: () => Promise.reject(new Error('email is not onboarded')) },
       ALERT_FROM: 'alerts@example.invalid',
       ALERT_TO: 'owner@example.invalid',
     } as unknown as Env
 
-    await expect(reportBackupFailure(env, 'the export API answered 403')).resolves.toBeUndefined()
+    await expect(reportRunFailure(env, 'the CMS is unreachable')).resolves.toBeUndefined()
   })
 
-  it('never lets a missing ALERT_TO take the backup down with it', async () => {
-    const { bucket } = createFakeBucket()
+  it('never lets a missing ALERT_TO take the run down with it', async () => {
+    const { bucket } = primedRunFailure()
     const { env } = envWith(bucket, createFakeMailer())
     const without = { ...env, ALERT_TO: undefined } as unknown as Env
 
-    await expect(
-      reportBackupFailure(without, 'the export API answered 403'),
-    ).resolves.toBeUndefined()
+    await expect(reportRunFailure(without, 'the CMS is unreachable')).resolves.toBeUndefined()
   })
 
   it('does not write down a delivery that never happened', async () => {
-    const { bucket, objects } = createFakeBucket()
+    const { bucket, objects } = primedRunFailure()
     const { env, attempts } = refusingEnv(bucket)
 
-    await reportBackupFailure(env, 'the export API answered 403')
+    await reportRunFailure(env, 'the CMS is unreachable')
 
-    const record = bookIn(objects)['backup-failed']
+    const record = bookIn(objects)['run-failed']
 
     expect(attempts()).toBe(1)
     expect(record?.lastNotifiedAt).toBeNull()
   })
 
   it('keeps counting the occurrences a failed send could not report', async () => {
-    const { bucket, objects } = createFakeBucket()
+    const { bucket, objects } = primedRunFailure()
     const { env } = refusingEnv(bucket)
 
-    await reportBackupFailure(env, 'the export API answered 403')
-    await reportBackupFailure(env, 'the export API answered 403')
+    await reportRunFailure(env, 'the CMS is unreachable')
+    await reportRunFailure(env, 'the CMS is unreachable')
 
-    expect(bookIn(objects)['backup-failed']?.occurrences).toBe(2)
+    expect(bookIn(objects)['run-failed']?.occurrences).toBe(3)
   })
 
   it('tries again on the next tick instead of falling silent for the repeat window', async () => {
-    const { bucket } = createFakeBucket()
+    const { bucket } = primedRunFailure()
     const { env, attempts } = refusingEnv(bucket)
 
-    await reportBackupFailure(env, 'the export API answered 403')
-    await reportBackupFailure(env, 'the export API answered 403')
+    await reportRunFailure(env, 'the CMS is unreachable')
+    await reportRunFailure(env, 'the CMS is unreachable')
 
     expect(attempts()).toBe(2)
   })
 
   it('does stamp the delivery once one goes out', async () => {
-    const { bucket, objects } = createFakeBucket()
+    const { bucket, objects } = primedRunFailure()
     const { env, mailer } = envWith(bucket, createFakeMailer())
 
-    await reportBackupFailure(env, 'the export API answered 403')
-    await reportBackupFailure(env, 'the export API answered 403')
+    await reportRunFailure(env, 'the CMS is unreachable')
+    await reportRunFailure(env, 'the CMS is unreachable')
 
     expect(mailer.sent).toHaveLength(1)
-    expect(bookIn(objects)['backup-failed']?.lastNotifiedAt).not.toBeNull()
+    expect(bookIn(objects)['run-failed']?.lastNotifiedAt).not.toBeNull()
   })
 })

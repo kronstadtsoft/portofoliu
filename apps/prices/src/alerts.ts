@@ -17,7 +17,6 @@ import {
   noteHealthy,
   POLICIES,
 } from './alertPolicy'
-import type { BackupSummary } from './backup'
 import { log } from './log'
 import { sendAlertMail } from './mail'
 import type { RunSummary } from './run'
@@ -93,7 +92,7 @@ const raise = async (
   const at = new Date()
   const decision = noteFailing(book, kind, at)
 
-  await writeBook(env.BACKUPS, decision.book)
+  await writeBook(env.OPS, decision.book)
 
   if (!decision.notify) {
     log('info', 'alert withheld', { kind, occurrences: decision.seen.occurrences })
@@ -105,7 +104,7 @@ const raise = async (
     subject: mail.subject,
     lines: [...mail.lines, ...footer(kind, decision.seen)],
   })
-  await writeBook(env.BACKUPS, markNotified(decision.book, kind, at))
+  await writeBook(env.OPS, markNotified(decision.book, kind, at))
   log('info', 'alert sent', { kind, subject: mail.subject })
 }
 
@@ -121,7 +120,7 @@ const clear = async (
     return book
   }
 
-  await writeBook(env.BACKUPS, decision.book)
+  await writeBook(env.OPS, decision.book)
 
   if (!decision.recovered) {
     return decision.book
@@ -180,23 +179,9 @@ const runDegradedBody = (summary: RunSummary): readonly string[] => [
   `  price-fetch-log, newest failures first — ${LOG_DOC}`,
 ]
 
-const backupFailureBody = (message: string): readonly string[] => [
-  'The nightly D1 export to R2 failed. No new off-site copy was taken.',
-  '',
-  `error: ${message}`,
-  '',
-  'D1 Time Travel still covers the last 30 days at minute granularity, so this is',
-  'not yet a data-loss situation — but it is the only thing standing between you',
-  'and one, so fix it before the window matters.',
-  '',
-  'Where to look:',
-  `  ${TAIL}`,
-  '  docs/operations.md#backups-and-restore',
-]
-
 const reportRunFailure = (env: Env, message: string): Promise<void> =>
   guarded('run-failed', async () =>
-    raise(env, await readBook(env.BACKUPS), 'run-failed', {
+    raise(env, await readBook(env.OPS), 'run-failed', {
       subject: 'the price cron aborted',
       lines: runFailureBody(message),
     }),
@@ -204,7 +189,7 @@ const reportRunFailure = (env: Env, message: string): Promise<void> =>
 
 const reviewRun = (env: Env, summary: RunSummary): Promise<void> =>
   guarded('run-degraded', async () => {
-    const book = await clear(env, await readBook(env.BACKUPS), 'run-failed', [
+    const book = await clear(env, await readBook(env.OPS), 'run-failed', [
       'A scheduled price refresh completed again.',
     ])
 
@@ -220,19 +205,4 @@ const reviewRun = (env: Env, summary: RunSummary): Promise<void> =>
     })
   })
 
-const reportBackupFailure = (env: Env, message: string): Promise<void> =>
-  guarded('backup-failed', async () =>
-    raise(env, await readBook(env.BACKUPS), 'backup-failed', {
-      subject: 'the nightly D1 backup failed',
-      lines: backupFailureBody(message),
-    }),
-  )
-
-const reportBackupSuccess = (env: Env, summary: BackupSummary): Promise<void> =>
-  guarded('backup-failed', async () => {
-    await clear(env, await readBook(env.BACKUPS), 'backup-failed', [
-      `The D1 backup succeeded again: ${summary.key} (${summary.bytes} bytes).`,
-    ])
-  })
-
-export { readBook, reportBackupFailure, reportBackupSuccess, reportRunFailure, reviewRun }
+export { readBook, reportRunFailure, reviewRun }

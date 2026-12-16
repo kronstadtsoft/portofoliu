@@ -1,5 +1,4 @@
 import { describeError, versionResponse } from '@portfolio/shared'
-import { backupDatabase, listBackups } from './backup'
 import { readWatchdog } from './heartbeat'
 import { keepHouse } from './housekeeping'
 import { CRON_JOBS } from './jobs'
@@ -105,7 +104,7 @@ const handleHealth = async (request: Request, env: Env): Promise<Response> => {
 }
 
 const watchdogResponse = async (env: Env): Promise<Response> => {
-  const verdict = await readWatchdog(env.BACKUPS, new Date())
+  const verdict = await readWatchdog(env.OPS, new Date(), env.BACKUP)
 
   return Response.json(verdict, {
     status: verdict.status === 'ok' ? 200 : SERVICE_UNAVAILABLE,
@@ -139,47 +138,13 @@ const handleWatchdog = async (request: Request, env: Env): Promise<Response> => 
   return response
 }
 
-const handleBackup = async (request: Request, env: Env): Promise<Response> => {
-  if (!(await adminAuthorized(request, env))) {
-    return unauthorized()
-  }
-
-  if (request.method === 'GET') {
-    return Response.json({ service: SERVICE_NAME, backups: await listBackups(env.BACKUPS) })
-  }
-
-  if (request.method !== 'POST') {
-    return Response.json(
-      { service: SERVICE_NAME, error: 'method_not_allowed' },
-      { status: METHOD_NOT_ALLOWED, headers: { allow: 'GET, POST' } },
-    )
-  }
-
-  try {
-    const summary = await backupDatabase(env)
-
-    log('info', 'backup finished', { summary })
-
-    return Response.json(summary)
-  } catch (error) {
-    const message = describeError(error)
-
-    log('error', 'backup failed', { trigger: 'manual', error: message })
-
-    return Response.json(
-      { service: SERVICE_NAME, error: 'backup_failed', message },
-      { status: BAD_GATEWAY },
-    )
-  }
-}
-
 const handleReport = async (request: Request, env: Env): Promise<Response> => {
   if (!(await adminAuthorized(request, env))) {
     return unauthorized()
   }
 
   if (request.method === 'GET') {
-    const latest = await readLatestReport(env.BACKUPS)
+    const latest = await readLatestReport(env.OPS)
 
     return latest === null
       ? Response.json({ service: SERVICE_NAME, error: 'no_report' }, { status: NOT_FOUND })
@@ -236,10 +201,6 @@ export default {
 
     if (url.pathname === '/refresh') {
       return handleRefresh(request, env, ctx)
-    }
-
-    if (url.pathname === '/backup') {
-      return handleBackup(request, env)
     }
 
     if (url.pathname === '/report') {

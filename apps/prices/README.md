@@ -24,17 +24,14 @@ run over HTTP and reading the summary, see
 | Binding           | Kind          | Notes                                                     |
 | ----------------- | ------------- | --------------------------------------------------------- |
 | `CMS`             | Service       | `portfolio-cms`. Every CMS call goes through it.           |
-| `BACKUPS`         | R2 bucket     | `portfolio-backups`. D1 dumps, the alert book, alert retries, the heartbeat, the weekly reports. |
-| `ERASURE_LEDGER`  | R2 bucket     | `portfolio-erasure-ledger`. Dedicated EU bucket for account erasure records (separate from `portfolio-backups`, so `portfolio-cms` has zero access to full D1 dumps). |
+| `BACKUP`          | Service       | `portfolio-backup`. Read-only `GET /watchdog` lookup so `/watchdog` reports `refresh`, `backup` and `report` together. |
+| `OPS`             | R2 bucket     | `portfolio-ops` (EU). The alert book, `refresh`/`report` heartbeats, and weekly failure reports. Separate from `portfolio-backups`, so `portfolio-prices` has zero access to full D1 SQL dumps. |
 | `EMAIL`           | `send_email`  | Cloudflare Email Sending, same shape as `apps/cms`.        |
-| `D1_DATABASE_ID`  | Var           | Which database the backup job exports. Already public in `apps/cms/wrangler.jsonc`. |
 | `ALERT_FROM`      | Var           | `alerts@portofoliu.app`. Operator mail only — the service talking about itself. Must stay on the zone onboarded for Email Sending (see ADR-005). |
 | `MEMBER_MAIL_FROM`| Var           | `no-reply@portofoliu.app`. Member mail: the price alerts below, sent to the account's own address. Same zone, deliberately not the same sender. |
 | `AGENT_API_KEY`   | Worker secret | The `agent` user's Payload API key.                        |
 | `REFRESH_TOKEN`   | Worker secret | Shared secret with `portfolio-web` for `POST /refresh` only. |
-| `ADMIN_TOKEN`     | Worker secret | Operator-only secret for `/backup`, `/report`, `POST /housekeeping`, and the authenticated health payload (`X-Admin-Token`). |
-| `CF_ACCOUNT_ID`   | Worker secret | Account the D1 REST export is called against.              |
-| `CF_API_TOKEN`    | Worker secret | Cloudflare API token for the D1 REST export. Account-wide D1 permission — read the blast-radius note below before creating it. |
+| `ADMIN_TOKEN`     | Worker secret | Operator-only secret for `/report`, `POST /housekeeping`, and the authenticated health payload (`X-Admin-Token`). |
 | `ALERT_TO`        | Worker secret | Where alerts go. A secret, not a var — it is the owner's personal mailbox, and it is kept out of the repo for the same reason the auth screens stopped printing it. |
 
 The first two secrets live in `apps/cms/.admin-credentials.local` (gitignored) and are
@@ -47,47 +44,15 @@ grep '^AGENT_API_KEY=' apps/cms/.admin-credentials.local | cut -d= -f2- \
 grep '^REFRESH_TOKEN=' apps/cms/.admin-credentials.local | cut -d= -f2- \
   | wrangler secret put REFRESH_TOKEN --name portfolio-prices
 
-wrangler r2 bucket create portfolio-backups --jurisdiction eu
-wrangler secret put CF_ACCOUNT_ID --name portfolio-prices
-wrangler secret put CF_API_TOKEN  --name portfolio-prices
-wrangler secret put ALERT_TO      --name portfolio-prices
+wrangler r2 bucket create portfolio-ops --jurisdiction eu
+wrangler secret put ADMIN_TOKEN --name portfolio-prices
+wrangler secret put ALERT_TO    --name portfolio-prices
 ```
 
-`CF_API_TOKEN` is a **Cloudflare API token**, not the wrangler OAuth token: a Worker cannot
-borrow the operator's `wrangler login` grant. Create it under *My Profile → API Tokens*
-scoped to this account, with **Account → D1 → Edit** — Read is not enough for the export
-endpoint, verified against the live API; see below. The `d1:write` scope on
-the OAuth token documented in `docs/operations.md#token-scopes` is for the CLI and does not
-reach this worker.
-
-**"One permission" is not the same as "small".** D1 Edit is account-wide — Cloudflare
-describes it as "grants write access to D1" and it is not scoped to a single database — so
-the token in this worker is full read *and destroy* on `portfolio-db-eu` itself, not merely on
-the backups it takes. Whoever holds it can drop the production database. Compromising the
-prices worker therefore compromises production data, and the backups this token exists to
-create are stored in a bucket the same token's holder cannot touch only because R2 is a
-different permission. Treat `CF_API_TOKEN` as a production-database credential that happens
-to live in a price-fetching worker, and rotate it on that basis.
-
-**D1 Read is not enough — verified against the live API, 2026-08-04.** The export endpoint
-is semantically a read, but a Read-scoped token on this account was refused with HTTP `401`,
-code `10000` "Authentication error" on `POST …/d1/database/{id}/export`; switching the same
-token to **D1 Edit** (token value unchanged) made the export succeed immediately. Do not
-respend this experiment: Edit is the minimum, and the blast-radius paragraph above is the
-price of admission. Note that `401`/`10000` — nominally an *authentication* error — is also
-how the D1 API reports an under-scoped token, so do not read that status as "wrong token"
-before checking the scope.
-
-There is one genuinely tokenless design if the blast radius ever stops being acceptable:
-dump inside the `cms` worker through its D1 binding (serialise `sqlite_master` DDL plus all
-rows in one atomic `batch()` for a consistent read) into an R2 binding on `portfolio-backups`.
-No API token would exist at all. The cost is a hand-rolled dump instead of Cloudflare's
-purpose-built consistent-snapshot export — more custom code to trust during an incident —
-which is why the token path was chosen.
-
-Without `CF_ACCOUNT_ID`, `CF_API_TOKEN` or the bucket, the *refresh* still runs normally —
-only the backup and the alert bookkeeping fail, and they fail loudly with the secret's name
-in the message.
+Nightly D1 backups, `CF_ACCOUNT_ID`, `CF_API_TOKEN`, `BACKUPS` (`portfolio-backups`) and
+`ERASURE_LEDGER` (`portfolio-erasure-ledger`) live in the isolated
+[`apps/backup`](../backup/README.md) (`portfolio-backup`) worker so this outbound-scraping
+worker never holds production database export credentials or dump access.
 
 `wrangler types` is pointed at the empty, committed `typegen.env` rather than being left
 to discover `.dev.vars`. Otherwise the generated `worker-configuration.d.ts` would embed
@@ -101,15 +66,13 @@ same reason, as `apps/cms/typegen.env`.
 | Route          | Method | Auth                        | Purpose                                    |
 | -------------- | ------ | --------------------------- | ------------------------------------------ |
 | `/`, `/health` | GET    | none                        | Liveness only: `{service, status, time}`.  |
-| `/`, `/health` | GET    | `X-Refresh-Token` header    | The same, plus `lastRun` and `lastRunError`. |
+| `/`, `/health` | GET    | `X-Admin-Token` header      | The same, plus `lastRun` and `lastRunError`. |
 | `/version`     | GET    | none                        | `{ commit }`: the stamped `DEPLOYED_COMMIT`, or `null`. |
-| `/watchdog`    | GET    | none                        | Whether every cron job landed recently. `200`/`503`. |
+| `/watchdog`    | GET    | none                        | Whether `refresh`, `backup` (via `portfolio-backup`) and `report` landed recently. `200`/`503`. |
 | `/refresh`     | POST   | `X-Refresh-Token` header    | Run a refresh now. Returns the run summary. |
-| `/backup`      | GET    | `X-Refresh-Token` header    | List the dumps in R2, newest first.        |
-| `/backup`      | POST   | `X-Refresh-Token` header    | Export D1 to R2 now. Returns the key.      |
-| `/report`      | GET    | `X-Refresh-Token` header    | The newest weekly price-failure report. `404` before the first one. |
-| `/report`      | POST   | `X-Refresh-Token` header    | Build and store a report over the last 7 days now, and write the `report` heartbeat. Returns it. |
-| `/housekeeping` | POST | `X-Refresh-Token` header    | Run the nightly chores now: replay the erasure ledger, prune `price-fetch-log`, delete accounts past their retention. Returns each chore's answer. |
+| `/report`      | GET    | `X-Admin-Token` header      | The newest weekly price-failure report. `404` before the first one. |
+| `/report`      | POST   | `X-Admin-Token` header      | Build and store a report over the last 7 days now, and write the `report` heartbeat. Returns it. |
+| `/housekeeping` | POST | `X-Admin-Token` header      | Run the nightly chores now: replay the erasure ledger, prune `price-fetch-log`, delete accounts past their retention. Returns each chore's answer. |
 
 `/refresh` answers `200` on a clean run, `207` when the run finished but collected
 non-fatal errors (a symbol that no source could price, a rejected write), and `502` when

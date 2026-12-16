@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { PRICES_ORIGIN } from '@portfolio/shared'
+import { BACKUP_ORIGIN } from '@portfolio/shared'
 
 const ESC = String.fromCodePoint(27)
 const ANSI = new RegExp(`${ESC}\\[[0-9;]*m`, 'gu')
@@ -60,7 +60,7 @@ if (!hasPendingMigration(status)) {
   process.exit(0)
 }
 
-const origin = process.env['PRICES_ORIGIN']?.trim() || PRICES_ORIGIN
+const origin = process.env['BACKUP_ORIGIN']?.trim() || BACKUP_ORIGIN
 
 console.log(`Asking ${origin} for a pre-migration backup…`)
 

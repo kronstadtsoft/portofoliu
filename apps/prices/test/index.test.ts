@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { JOB_NAMES, recordHeartbeat } from '../src/heartbeat'
+import { recordHeartbeat } from '../src/heartbeat'
 import worker from '../src/index'
 import { createFakeBucket } from './fakes/bindings'
 
@@ -202,15 +202,29 @@ describe('/watchdog', () => {
     await caches.default.delete(new Request(`${ORIGIN}/watchdog`))
   })
 
-  const beatEveryJob = async (bucket: R2Bucket): Promise<void> => {
-    for (const job of JOB_NAMES) {
-      await recordHeartbeat(bucket, job, new Date())
-    }
+  const backupFetcher = (lastRunAt: string | null): Fetcher =>
+    ({
+      fetch: () =>
+        Promise.resolve(
+          Response.json({
+            service: 'portfolio-backup',
+            status: lastRunAt === null ? 'unknown' : 'ok',
+            jobs: [{ job: 'backup', status: lastRunAt === null ? 'unknown' : 'ok', lastRunAt }],
+          }),
+        ),
+    }) as unknown as Fetcher
+
+  const beatLocalJobs = async (bucket: R2Bucket): Promise<void> => {
+    await recordHeartbeat(bucket, 'refresh', new Date())
+    await recordHeartbeat(bucket, 'report', new Date())
   }
 
   it('fails the check before any run has completed', async () => {
     const { bucket } = createFakeBucket()
-    const response = await call(get('/watchdog?case=empty'), envWith({ BACKUPS: bucket }))
+    const response = await call(
+      get('/watchdog?case=empty'),
+      envWith({ OPS: bucket, BACKUP: backupFetcher(null) }),
+    )
     const body = (await response.json()) as Record<string, unknown>
 
     expect(response.status).toBe(503)
@@ -220,9 +234,12 @@ describe('/watchdog', () => {
   it('passes the check once every cron job has left a heartbeat, without a token', async () => {
     const { bucket } = createFakeBucket()
 
-    await beatEveryJob(bucket)
+    await beatLocalJobs(bucket)
 
-    const response = await call(get('/watchdog?case=beaten'), envWith({ BACKUPS: bucket }))
+    const response = await call(
+      get('/watchdog?case=beaten'),
+      envWith({ OPS: bucket, BACKUP: backupFetcher(new Date().toISOString()) }),
+    )
     const body = (await response.json()) as Record<string, unknown>
 
     expect(response.status).toBe(200)
@@ -234,9 +251,11 @@ describe('/watchdog', () => {
     const { bucket } = createFakeBucket()
 
     await recordHeartbeat(bucket, 'refresh', new Date())
-    await recordHeartbeat(bucket, 'backup', new Date())
 
-    const response = await call(get('/watchdog?case=no-report'), envWith({ BACKUPS: bucket }))
+    const response = await call(
+      get('/watchdog?case=no-report'),
+      envWith({ OPS: bucket, BACKUP: backupFetcher(new Date().toISOString()) }),
+    )
     const body = (await response.json()) as { jobs: { job: string; status: string }[] }
 
     expect(response.status).toBe(200)
@@ -248,7 +267,10 @@ describe('/watchdog', () => {
 
     await recordHeartbeat(bucket, 'refresh', new Date())
 
-    const response = await call(get('/watchdog?case=refresh-only'), envWith({ BACKUPS: bucket }))
+    const response = await call(
+      get('/watchdog?case=refresh-only'),
+      envWith({ OPS: bucket, BACKUP: backupFetcher(null) }),
+    )
 
     expect(response.status).toBe(503)
   })
@@ -256,9 +278,9 @@ describe('/watchdog', () => {
   it('answers a repeat check from cache rather than billing another R2 read', async () => {
     const { bucket } = createFakeBucket()
 
-    await beatEveryJob(bucket)
+    await beatLocalJobs(bucket)
 
-    const env = envWith({ BACKUPS: bucket })
+    const env = envWith({ OPS: bucket, BACKUP: backupFetcher(new Date().toISOString()) })
     const path = '/watchdog?case=cached'
     const first = await call(get(path), env)
 
@@ -282,9 +304,9 @@ describe('/watchdog', () => {
   it('normalizes query parameters so ?a=1 and ?b=2 hit the same edge cache entry', async () => {
     const { bucket } = createFakeBucket()
 
-    await beatEveryJob(bucket)
+    await beatLocalJobs(bucket)
 
-    const env = envWith({ BACKUPS: bucket })
+    const env = envWith({ OPS: bucket, BACKUP: backupFetcher(new Date().toISOString()) })
     const first = await call(get('/watchdog?a=1'), env)
 
     expect(first.status).toBe(200)
@@ -308,36 +330,9 @@ describe('/watchdog', () => {
 })
 
 describe('/backup', () => {
-  it('refuses an anonymous listing', async () => {
-    expect((await call(get('/backup'), envWith())).status).toBe(401)
-  })
-
-  it('refuses an anonymous run', async () => {
-    expect((await call(post('/backup'), envWith())).status).toBe(401)
-  })
-
-  it('refuses a caller holding only the refresh token', async () => {
-    expect((await call(get('/backup', TOKEN), envWith())).status).toBe(401)
-    expect((await call(post('/backup', TOKEN), envWith())).status).toBe(401)
-  })
-
-  it('lists what is in the bucket for a caller holding the admin token', async () => {
-    const { bucket } = createFakeBucket()
-    const response = await call(adminGet('/backup', ADMIN_TOKEN), envWith({ BACKUPS: bucket }))
-    const body = (await response.json()) as Record<string, unknown>
-
-    expect(response.status).toBe(200)
-    expect(body['backups']).toEqual([])
-  })
-
-  it('refuses a method it does not implement', async () => {
-    const response = await call(
-      requestFor('DELETE', '/backup', ADMIN_TOKEN, 'x-admin-token'),
-      envWith(),
-    )
-
-    expect(response.status).toBe(405)
-    expect(response.headers.get('allow')).toBe('GET, POST')
+  it('is no longer served by portfolio-prices (moved to portfolio-backup)', async () => {
+    expect((await call(adminGet('/backup', ADMIN_TOKEN), envWith())).status).toBe(404)
+    expect((await call(adminPost('/backup', ADMIN_TOKEN), envWith())).status).toBe(404)
   })
 })
 

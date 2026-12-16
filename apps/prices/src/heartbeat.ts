@@ -1,4 +1,11 @@
-import { asNonEmptyString, asRecord, describeError, parseJson } from '@portfolio/shared'
+import {
+  asArray,
+  asNonEmptyString,
+  asRecord,
+  BACKUP_ORIGIN,
+  describeError,
+  parseJson,
+} from '@portfolio/shared'
 import { log, SERVICE_NAME } from './log'
 
 const MS_PER_SECOND = 1000
@@ -47,7 +54,7 @@ const recordHeartbeat = async (bucket: R2Bucket, job: JobName, at: Date): Promis
 
 const beat = async (env: Env, job: JobName): Promise<void> => {
   try {
-    await recordHeartbeat(env.BACKUPS, job, new Date())
+    await recordHeartbeat(env.OPS, job, new Date())
   } catch (error) {
     log('error', 'could not record the heartbeat', { job, error: describeError(error) })
   }
@@ -97,12 +104,40 @@ const judge = (beats: ReadonlyMap<JobName, string | null>, now: Date): Watchdog 
   }
 }
 
-const readWatchdog = async (bucket: R2Bucket, now: Date): Promise<Watchdog> => {
-  const beats = await Promise.all(
-    JOB_NAMES.map(async (job) => [job, await readHeartbeat(bucket, job)] as const),
-  )
+const readBackupBeat = async (backup: Fetcher | undefined): Promise<string | null> => {
+  if (backup === undefined) {
+    return null
+  }
 
-  return judge(new Map(beats), now)
+  try {
+    const response = await backup.fetch(`${BACKUP_ORIGIN}/watchdog`)
+    const payload = asRecord(parseJson(await response.text()))
+    const jobs = asArray(payload?.['jobs'])
+    const backupJob = jobs?.find((entry) => asRecord(entry)?.['job'] === 'backup')
+
+    return asNonEmptyString(asRecord(backupJob)?.['lastRunAt']) ?? null
+  } catch (error) {
+    log('warn', 'could not read the backup watchdog heartbeat', { error: describeError(error) })
+
+    return null
+  }
+}
+
+const readWatchdog = async (ops: R2Bucket, now: Date, backup?: Fetcher): Promise<Watchdog> => {
+  const [refresh, backupBeat, report] = await Promise.all([
+    readHeartbeat(ops, 'refresh'),
+    readBackupBeat(backup),
+    readHeartbeat(ops, 'report'),
+  ])
+
+  return judge(
+    new Map<JobName, string | null>([
+      ['refresh', refresh],
+      ['backup', backupBeat],
+      ['report', report],
+    ]),
+    now,
+  )
 }
 
 export type { JobName, JobWatchdog, Watchdog, WatchdogStatus }

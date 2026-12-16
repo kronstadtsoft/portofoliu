@@ -11,7 +11,7 @@
     "dev": "pnpm --recursive --parallel --filter './apps/*' dev",
     "build": "pnpm --recursive --filter './apps/*' build",
     "deploy": "bun scripts/deploy-guard.ts && pnpm run deploy:workers",
-    "deploy:workers": "pnpm --filter cms deploy:worker && pnpm --filter web deploy:worker && pnpm --filter mcp deploy:worker && pnpm --filter prices deploy:worker",
+    "deploy:workers": "pnpm --filter backup deploy:worker && pnpm --filter cms deploy:worker && pnpm --filter web deploy:worker && pnpm --filter mcp deploy:worker && pnpm --filter prices deploy:worker",
     "types": "pnpm --recursive types",
     "typecheck": "pnpm --recursive typecheck",
     "test": "pnpm --recursive test && bun test ./scripts",

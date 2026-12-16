@@ -86,15 +86,12 @@ describe('noteFailing', () => {
     expect(noteFailing(notified, 'run-failed', later(7 * HOUR_MS)).notify).toBe(true)
   })
 
-  it('sends on the first failed backup, with no grace at all', () => {
-    expect(noteFailing({}, 'backup-failed', NOW).notify).toBe(true)
-  })
-
   it('hands back a book that claims no delivery, however loudly it wants one', () => {
-    const decision = noteFailing({}, 'backup-failed', NOW)
+    const first = noteFailing({}, 'run-failed', NOW)
+    const decision = noteFailing(first.book, 'run-failed', later(15 * MINUTE_MS))
 
     expect(decision.notify).toBe(true)
-    expect(decision.book['backup-failed']?.lastNotifiedAt).toBeNull()
+    expect(decision.book['run-failed']?.lastNotifiedAt).toBeNull()
   })
 })
 

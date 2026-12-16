@@ -1,6 +1,6 @@
 # System reference
 
-The long-form description of how Portofoliu is put together: the four workers, the Cloudflare
+The long-form description of how Portofoliu is put together: the five workers, the Cloudflare
 resources they bind, the public CMS origin and its limits, local development, deployment and
 secrets. The [README](../README.md) is the short version; the app READMEs and the rest of
 `docs/` go deeper on each part.
@@ -44,17 +44,17 @@ it. `prices` is the only worker that talks to the public internet outbound.
 | `portfolio-cms`    | <https://cms.portofoliu.app>                          | `apps/cms`    |
 | `portfolio-mcp`    | <https://mcp.portofoliu.app>                          | `apps/mcp`    |
 | `portfolio-prices` | <https://prices.portofoliu.app> (`PRICES_ORIGIN`)     | `apps/prices` |
+| `portfolio-backup` | <https://backup.portofoliu.app> (`BACKUP_ORIGIN`)     | `apps/backup` |
 
-All four workers (`web`, `cms`, `mcp` and `prices`) are Workers Custom Domains on the
+All five workers (`web`, `cms`, `mcp`, `prices` and `backup`) are Workers Custom Domains on the
 `portofoliu.app` zone, declared as `routes` in their own `wrangler.jsonc`; Cloudflare creates
 the DNS record and the certificate on deploy. For `mcp` that host is also a recorded decision —
 the MCP Registry namespace `app.portofoliu/portofoliu` is the reverse-DNS form of this zone and
 is proven by an apex TXT record on it, so the endpoint sits inside the namespace it claims
-([ADR-005](adr/005-rename-to-portofoliu.md)). That record is not published on this zone yet; see
-[`docs/operations.md`](operations.md#the-registry-txt-record-on-portofoliuapp). `web`, `cms` and
-`mcp` set `"workers_dev": false`, so their old `*.workers.dev` addresses answer **404** — each
-user-facing app has exactly one entrance. `prices` uses `https://prices.portofoliu.app` for
-health, watchdog, backup and version checks (and `PRICES` service binding from `portfolio-web`).
+([ADR-005](adr/005-rename-to-portofoliu.md)). `web`, `cms`, `mcp` and `backup` set
+`"workers_dev": false`, so their `*.workers.dev` addresses answer **404**. `prices` uses
+`https://prices.portofoliu.app` for health, watchdog, report, housekeeping and version checks
+(and `PRICES` service binding from `portfolio-web`).
 
 `web` sits on the apex and `cms` on a subdomain of it, which the session design does not
 lean on. `portfolio-web` issues `__Host-payload-token`, whose prefix forbids a `Domain`
@@ -83,7 +83,8 @@ and `/design` (the design-system reference page). The full table is in
 | ----------------- | ------------------------------------------------------------------- |
 | `apps/cms`        | Payload v3 + Next 16 on `@opennextjs/cloudflare`. Owns D1 and R2.    |
 | `apps/web`        | React Router v8 SSR front end. Reads and writes everything through the CMS. |
-| `apps/prices`     | Cron price engine. Owns no data.                                     |
+| `apps/prices`     | Cron price engine, housekeeping and weekly reports. Owns no ledger data. |
+| `apps/backup`     | Isolated nightly D1 backup worker and erasure-ledger pruner.          |
 | `apps/mcp`        | MCP server and OAuth provider. Owns no data; acts only as a member.   |
 | `packages/shared` | Closed vocabularies and the valuation math, consumed as raw TypeScript. |
 | `scripts/`        | One-off maintenance programs, run by hand with Bun.                  |
@@ -100,14 +101,17 @@ is worth.
 | Resource | Name                  | Binding | Bound in | Notes                                     |
 | -------- | --------------------- | ------- | -------- | ----------------------------------------- |
 | D1       | `portfolio-db-eu`     | `D1`    | cms      | EU jurisdiction; its id is in `apps/cms/wrangler.jsonc` |
-| R2       | `portfolio-artifacts` | `R2`    | cms      | EU jurisdiction; `artifacts` uploads      |
-| R2       | `portfolio-backups`   | `BACKUPS` | prices | EU jurisdiction; nightly D1 dumps         |
-| Assets   | `.open-next/assets`   | `ASSETS`| cms      | Static assets                             |
-| KV       | `OAUTH_KV`            | `OAUTH_KV` | mcp   | OAuth grants and tokens. **Cannot be EU-pinned** — see below |
-| Service  | `portfolio-cms`       | `CMS`   | web, prices, mcp | All data access                   |
-| Service  | `portfolio-prices`    | `PRICES`| web      | The dashboard's refresh button            |
-| Email    | Cloudflare Email Sending | `EMAIL` | cms   | Outbound mail from `portofoliu.app` |
-| Zone     | `portofoliu.app`      | —       | web, cms, mcp | Free plan. Custom domains, Email Sending and Email Routing; also the apex TXT record proving the registry namespace (ADR-005, not published yet) |
+| R2       | `portfolio-artifacts`      | `R2`             | cms            | EU jurisdiction; `artifacts` uploads      |
+| R2       | `portfolio-erasure-ledger` | `ERASURE_LEDGER` | cms, backup    | EU jurisdiction; account erasure records  |
+| R2       | `portfolio-ops`            | `OPS`            | prices         | EU jurisdiction; alert state, heartbeats, weekly reports |
+| R2       | `portfolio-backups`        | `BACKUPS`        | backup         | EU jurisdiction; nightly D1 SQL dumps     |
+| Assets   | `.open-next/assets`        | `ASSETS`         | cms            | Static assets                             |
+| KV       | `OAUTH_KV`                 | `OAUTH_KV`       | mcp            | OAuth grants and tokens. **Cannot be EU-pinned** — see below |
+| Service  | `portfolio-cms`            | `CMS`            | web, prices, mcp | All data access                         |
+| Service  | `portfolio-prices`         | `PRICES`         | web            | The dashboard's refresh button            |
+| Service  | `portfolio-backup`         | `BACKUP`         | prices         | Read-only `/watchdog` aggregation         |
+| Email    | Cloudflare Email Sending   | `EMAIL`          | cms, prices, backup | Outbound mail from `portofoliu.app`  |
+| Zone     | `portofoliu.app`           | —                | web, cms, mcp, prices, backup | Free plan. Custom domains, Email Sending, Email Routing and apex `v=MCPv1` TXT record |
 
 `OAUTH_KV` is the one store that is not in the EU, and it cannot be made so: Cloudflare's
 data-localization table states plainly that jurisdictional restrictions for Workers KV are
@@ -416,12 +420,17 @@ Three places, each with one job.
 | Secret           | Worker                              | Purpose                                 |
 | ---------------- | ----------------------------------- | --------------------------------------- |
 | `PAYLOAD_SECRET` | `portfolio-cms`                     | Signs sessions; also derives API keys   |
-| `SIGNUP_SECRET`  | `portfolio-cms`, `portfolio-web`, `portfolio-mcp` | Gates `POST /api/users/register` and the other front-door endpoints; same value on all three |
+| `SIGNUP_SECRET`  | `portfolio-cms`, `portfolio-web` | Gates `POST /api/users/register` and the web front-door endpoints; same value on both |
+| `MCP_FRONT_DOOR_SECRET` | `portfolio-cms`, `portfolio-mcp` | Gates `POST /api/api-keys/grant` only; separate from `SIGNUP_SECRET` |
 | `MCP_CONSENT_REQUEST_SECRET` | `portfolio-web`, `portfolio-mcp` | Seals the MCP consent *request*; same value on both |
 | `MCP_GRANT_SIGNING_KEY` | `portfolio-web` **only** | Ed25519 private key that signs the consent *grant* |
 | `MCP_GRANT_PUBLIC_KEY` | `portfolio-cms`, `portfolio-mcp` | The public half; verifies a grant, cannot make one |
 | `AGENT_API_KEY`  | `portfolio-prices`                  | Authenticates the cron worker to the CMS |
 | `REFRESH_TOKEN`  | `portfolio-prices`, `portfolio-web` | Authorises `POST /refresh`; same value on both |
+| `ADMIN_TOKEN`    | `portfolio-prices`, `portfolio-backup` | Operator-only secret (`X-Admin-Token`) for `/backup`, `/report`, `/housekeeping` and detailed `/health` |
+| `CF_ACCOUNT_ID`  | `portfolio-backup` **only**         | Cloudflare account ID for D1 REST export |
+| `CF_API_TOKEN`   | `portfolio-backup` **only**         | Least-privilege Cloudflare API token (`D1: Edit` only) for nightly exports |
+| `ALERT_TO`       | `portfolio-prices`, `portfolio-backup` | Operator mailbox for cron/backup failure notices |
 | `TURNSTILE_SITE_KEY` | `portfolio-web`                 | The widget's public key; rendered into the page |
 | `TURNSTILE_SECRET`   | `portfolio-web`                 | Server-side `siteverify`; never leaves the worker |
 
@@ -535,6 +544,7 @@ are encrypted with it. Plan for re-issuing `AGENT_API_KEY` in the same maintenan
 | [`apps/cms/README.md`](../apps/cms/README.md)         | Data-model rationale, migrations, the CMS worker           |
 | [`apps/web/README.md`](../apps/web/README.md)         | Routes, the dashboard's data path, the front end           |
 | [`apps/prices/README.md`](../apps/prices/README.md)   | The price engine: sources, FX, snapshots, the valuation module |
+| [`apps/backup/README.md`](../apps/backup/README.md)   | The isolated nightly D1 backup worker and erasure-ledger pruner |
 
 ## CI
 
@@ -545,5 +555,5 @@ request from a fork can never run code on a private machine.
 | -------- | ------- | ------------ |
 | `ci.yml`, job `ci` | every pull request and every push to `main` | Install, regenerate types, a bare `git diff --exit-code` (any drift in a committed generated file fails the build), lint, typecheck, test, build, then boot the CMS worker in local workerd and require `GET /version` to answer 200. A throwaway `PAYLOAD_SECRET`, no Cloudflare credentials. |
 | `ci.yml`, job `e2e` | every push to `main` | Playwright against a throwaway local stack it builds and seeds itself. |
-| `ci.yml`, job `deploy` | every push to `main` of `kronstadtsoft/portofoliu` | Deploys the four workers and checks each serves the new commit. The only job with deploy secrets, behind the `production` environment. |
+| `ci.yml`, job `deploy` | every push to `main` of `kronstadtsoft/portofoliu` | Deploys the five workers and checks each serves the new commit. The only job with deploy secrets, behind the `production` environment. |
 | `drift.yml` | daily, `kronstadtsoft/portofoliu` only | Compares each deployed worker's commit with `main`. Read-only. |
