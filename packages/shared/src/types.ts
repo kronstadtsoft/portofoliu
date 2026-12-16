@@ -319,4 +319,6 @@ export const MCP_URL = `${MCP_ORIGIN}${MCP_ROUTE}`
 
 export const PRICES_ORIGIN = 'https://prices.portofoliu.app'
 
+export const BACKUP_ORIGIN = 'https://backup.portofoliu.app'
+
 export const MCP_KEY_LABEL_PREFIX = 'MCP · '

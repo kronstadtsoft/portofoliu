@@ -9,7 +9,5 @@ interface Env {
   readonly AGENT_API_KEY?: string
   readonly REFRESH_TOKEN?: string
   readonly ADMIN_TOKEN?: string
-  readonly CF_ACCOUNT_ID?: string
-  readonly CF_API_TOKEN?: string
   readonly ALERT_TO?: string
 }

@@ -247,7 +247,7 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
 
     const env = {
       CMS: cms as Fetcher,
-      BACKUPS: bucket.bucket,
+      OPS: bucket.bucket,
       EMAIL: createFakeMailer().binding,
       MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
       AGENT_API_KEY: 'agent-key',
@@ -434,7 +434,7 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
 
     const env = {
       CMS: cms as Fetcher,
-      BACKUPS: createFakeBucket().bucket,
+      OPS: createFakeBucket().bucket,
       EMAIL: createFakeMailer().binding,
       MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
       AGENT_API_KEY: 'agent-key',
@@ -584,7 +584,7 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
 
     const env = {
       CMS: cms as Fetcher,
-      BACKUPS: createFakeBucket().bucket,
+      OPS: createFakeBucket().bucket,
       EMAIL: createFakeMailer().binding,
       MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
       AGENT_API_KEY: 'agent-key',

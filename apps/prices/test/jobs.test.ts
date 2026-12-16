@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { JOB_NAMES } from '../src/heartbeat'
 import worker from '../src/index'
 import { CRON_JOBS } from '../src/jobs'
 import wranglerSource from '../wrangler.jsonc?raw'
@@ -46,7 +45,7 @@ const alertingEnv = (): { env: Env; mailer: FakeMailer } => {
 
   return {
     env: {
-      BACKUPS: bucket,
+      OPS: bucket,
       EMAIL: mailer.binding,
       ALERT_FROM: 'alerts@example.invalid',
       ALERT_TO: 'owner@example.invalid',
@@ -64,25 +63,16 @@ describe('the cron dispatch table', () => {
     expect(Object.keys(CRON_JOBS).sort()).toEqual([...declaredCrons].sort())
   })
 
-  it('gives every cron a job with a heartbeat of its own', () => {
+  it('gives every cron a unique job name', () => {
     const named = Object.values(CRON_JOBS).map((job) => job.name)
 
-    expect(named.sort()).toEqual([...JOB_NAMES].sort())
+    expect(named.sort()).toEqual(['housekeeping', 'refresh', 'report'])
     expect(new Set(named).size).toBe(named.length)
   })
 })
 
 describe('scheduled', () => {
-  it('runs the backup on the backup cron rather than a third price refresh', async () => {
-    const { env, mailer } = alertingEnv()
-    const { tasks } = await tick('7 3 * * *', env)
-
-    expect(tasks).toHaveLength(1)
-    await expect(tasks[0]).rejects.toThrow()
-    expect(mailer.sent[0]?.subject).toContain('backup')
-  })
-
-  it('asks the CMS for the daily chores before the backup, and goes on when they fail', async () => {
+  it('asks the CMS for the daily chores on the 03:07 UTC cron without running a D1 backup', async () => {
     const { env, mailer } = alertingEnv()
     const asked: string[] = []
     const cms = {
@@ -97,13 +87,14 @@ describe('scheduled', () => {
       CMS: cms,
     } as unknown as Env)
 
-    await expect(tasks[0]).rejects.toThrow()
+    expect(tasks).toHaveLength(1)
+    await expect(tasks[0]).resolves.toBeUndefined()
     expect(asked).toEqual([
       '/api/erasure-ledger/replay',
       '/api/price-fetch-log/prune',
       '/api/account-retention/purge',
     ])
-    expect(mailer.sent[0]?.subject).toContain('backup')
+    expect(mailer.sent).toHaveLength(0)
   })
 
   it('stores the weekly report and its heartbeat on the Monday cron', async () => {
@@ -112,7 +103,7 @@ describe('scheduled', () => {
       fetch: () => Promise.resolve(Response.json({ docs: [], hasNextPage: false })),
     }
     const { tasks } = await tick('11 6 * * 1', {
-      BACKUPS: bucket,
+      OPS: bucket,
       AGENT_API_KEY: 'agent-key',
       CMS: cms,
     } as unknown as Env)

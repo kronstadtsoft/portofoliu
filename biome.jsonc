@@ -127,6 +127,7 @@
         "**/apps/web/workers/**",
         "**/apps/cms/src/app/**",
         "**/apps/prices/src/index.ts",
+        "**/apps/backup/src/index.ts",
         "**/apps/mcp/src/index.ts"
       ],
       "linter": {

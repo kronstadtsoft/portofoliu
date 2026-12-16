@@ -56,7 +56,7 @@ const envWith = (stub: Stub): Env => {
 
   return {
     CMS: cms as Fetcher,
-    BACKUPS: createFakeBucket().bucket,
+    OPS: createFakeBucket().bucket,
     AGENT_API_KEY: 'agent-key',
     REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
   } as unknown as Env
@@ -173,7 +173,7 @@ const recordingEnv = (settings: unknown, ledger: Ledger): Recorded => {
   return {
     env: {
       CMS: cms as Fetcher,
-      BACKUPS: (ledger.bucket ?? createFakeBucket()).bucket,
+      OPS: (ledger.bucket ?? createFakeBucket()).bucket,
       EMAIL: createFakeMailer().binding,
       MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
       AGENT_API_KEY: 'agent-key',

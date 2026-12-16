@@ -355,10 +355,10 @@ jobs:
         if: steps.deploy.outcome == 'success'
         run: |
           bun -e '
-            import { CMS_ORIGIN, MCP_ORIGIN, PRICES_ORIGIN, WEB_ORIGIN } from "./packages/shared/src/types"
+            import { BACKUP_ORIGIN, CMS_ORIGIN, MCP_ORIGIN, PRICES_ORIGIN, WEB_ORIGIN } from "./packages/shared/src/types"
             const want = process.env.GITHUB_SHA
             let failed = false
-            for (const origin of [CMS_ORIGIN, WEB_ORIGIN, MCP_ORIGIN, PRICES_ORIGIN]) {
+            for (const origin of [BACKUP_ORIGIN, CMS_ORIGIN, WEB_ORIGIN, MCP_ORIGIN, PRICES_ORIGIN]) {
               let got = "no answer"
               for (let attempt = 0; attempt < 12; attempt++) {
                 try {

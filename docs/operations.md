@@ -25,15 +25,14 @@ keep a change from breaking production.
 | The CMS and its API | <https://cms.portofoliu.app>                          |
 | The MCP server      | <https://mcp.portofoliu.app>                          |
 | The prices worker   | <https://prices.portofoliu.app> (`PRICES_ORIGIN` in `packages/shared/src/types.ts`) |
+| The backup worker   | <https://backup.portofoliu.app> (`BACKUP_ORIGIN` in `packages/shared/src/types.ts`) |
 
-All four are Workers Custom Domains on the `portofoliu.app` zone (Free plan), declared as `routes` in each app's
+All five are Workers Custom Domains on the `portofoliu.app` zone (Free plan), declared as `routes` in each app's
 `wrangler.jsonc`.
 Wrangler creates the proxied DNS record and provisions the certificate on the first deploy
 that mentions a new pattern; expect the host to refuse connections for a couple of minutes
-before the certificate is live, then answer normally. `web`, `cms` and `mcp` set
-`"workers_dev": false`, so the old `portfolio-web.*.workers.dev`,
-`portfolio-cms.*.workers.dev` and `portfolio-mcp.*.workers.dev` addresses now return 404 —
-there is one entrance per user-facing app and no fallback. `prices` keeps `"workers_dev": true`
+before the certificate is live, then answer normally. `web`, `cms`, `mcp` and `backup` set
+`"workers_dev": false`, so their `*.workers.dev` addresses return 404. `prices` keeps `"workers_dev": true`
 temporarily until external uptime checks migrate to `https://prices.portofoliu.app/watchdog`.
 
 Four places have to agree on the CMS host, and nothing checks them for you:
@@ -117,19 +116,24 @@ reissued token with the missing permission, set again with `gh secret set CLOUDF
 
 ## The cron
 
-`portfolio-prices` carries **three** schedules, all declared in `apps/prices/wrangler.jsonc`.
-`4,19,34,49 * * * *` is the price refresh, 96 times a day, kept off the top of the hour because the timeouts clustered there. `7 3 * * *` is the nightly D1 backup —
-see [Backups and restore](#backups-and-restore) for why that minute. `11 6 * * 1` is the
+`portfolio-prices` carries **three** schedules, declared in `apps/prices/wrangler.jsonc`:
+`4,19,34,49 * * * *` is the price refresh, 96 times a day, kept off the top of the hour because
+the timeouts clustered there; `7 3 * * *` runs the daily CMS housekeeping chores (five minutes
+before `portfolio-backup`'s `12 3 * * *` nightly D1 export); and `11 6 * * 1` is the
 [weekly price-failure report](#the-weekly-price-failure-report).
 
 `scheduled()` dispatches through `CRON_JOBS` in `apps/prices/src/jobs.ts`, a table keyed by
 the cron expression:
 
-| Cron            | Job       | Runs                              |
-| --------------- | --------- | --------------------------------- |
-| `4,19,34,49 * * * *` | `refresh` | The price refresh below.     |
-| `7 3 * * *`     | `backup`  | The housekeeping chores, then the nightly D1 export to R2. |
-| `11 6 * * 1`    | `report`  | The weekly price-failure report to R2. |
+| Cron                 | Job            | Runs                                      |
+| -------------------- | -------------- | ----------------------------------------- |
+| `4,19,34,49 * * * *` | `refresh`      | The price refresh below.                  |
+| `7 3 * * *`          | `housekeeping` | The daily CMS housekeeping chores.        |
+| `11 6 * * 1`         | `report`       | The weekly price-failure report to R2 (`OPS`). |
+
+Nightly D1 backups run in the isolated `portfolio-backup` worker on `12 3 * * *` (declared in
+`apps/backup/wrangler.jsonc`), and `portfolio-prices`'s `/watchdog` aggregates `backup` via the
+`BACKUP` service binding.
 
 **A cron with no entry in the table runs nothing.** It logs `no job is registered for this
 cron` and returns. It used to fall through to a refresh, which meant that editing the backup
@@ -328,7 +332,7 @@ same date replaces that date's object.
 To read an older week, fetch the object from R2:
 
 ```bash
-wrangler r2 object get portfolio-backups/reports/weekly/2026-10-19.json \
+wrangler r2 object get portfolio-ops/reports/weekly/2026-10-19.json \
   --jurisdiction eu --remote --pipe
 ```
 
@@ -655,8 +659,9 @@ Active; that clears `suspendedAt`.
 
 ## Backups and restore
 
-**One mechanism, one destination, one restore procedure.** `portfolio-prices` exports the
-production D1 to R2 at **03:07 UTC** every night, and the pre-migration restore point goes
+**One mechanism, one destination, one restore procedure.** The isolated `portfolio-backup` worker
+exports the production D1 to R2 at **03:12 UTC** every night (five minutes after
+`portfolio-prices`'s `03:07 UTC` housekeeping), and the pre-migration restore point goes
 through the same endpoint. There is no second exporter and no local `backups/` directory any
 more.
 
@@ -664,13 +669,13 @@ more.
 
 | What        | Where                                                            |
 | ----------- | ---------------------------------------------------------------- |
-| Schedule    | `7 3 * * *` in `apps/prices/wrangler.jsonc`                       |
-| Bucket      | `portfolio-backups` (R2, EU jurisdiction), bound as `BACKUPS`       |
-| Key         | `d1/portfolio-db/portfolio-db-20260801T030700Z.sql`                 |
-| Mechanism   | D1 REST export → signed URL → streamed into R2                     |
+| Schedule    | `12 3 * * *` in `apps/backup/wrangler.jsonc`                     |
+| Bucket      | `portfolio-backups` (R2, EU jurisdiction), bound as `BACKUPS`    |
+| Key         | `d1/portfolio-db/portfolio-db-20260801T031200Z.sql`              |
+| Mechanism   | D1 REST export → signed URL → streamed into R2                   |
 
 **The key still says `portfolio-db`, and that is on purpose.** The database it dumps is now
-`portfolio-db-eu`, but `BACKUP_PREFIX` in `apps/prices/src/backup.ts` is what the retention
+`portfolio-db-eu`, but `BACKUP_PREFIX` in `apps/backup/src/backup.ts` is what the retention
 pruner scans. Renaming it to match would leave every dump written before the rename outside
 the pruner's reach — copies of members' financial records with nothing left to expire them.
 A path that reads slightly stale is the cheaper of the two mistakes.
@@ -708,18 +713,18 @@ lost account. So:
 
 ### Taking and listing one by hand
 
-`POST /backup` and `GET /backup` on `portfolio-prices`, behind the operator-only
+`POST /backup` and `GET /backup` on `portfolio-backup`, behind the operator-only
 `X-Admin-Token` secret (`ADMIN_TOKEN`, separate from `portfolio-web`'s `REFRESH_TOKEN`):
 
 ```bash
 export ADMIN_TOKEN=$(grep '^ADMIN_TOKEN=' apps/cms/.admin-credentials.local | cut -d= -f2-)
-export PRICES=https://prices.portofoliu.app   # PRICES_ORIGIN in packages/shared/src/types.ts
+export BACKUP=https://backup.portofoliu.app   # BACKUP_ORIGIN in packages/shared/src/types.ts
 
 # take one now
-curl -sS -X POST -H "x-admin-token: $ADMIN_TOKEN" "$PRICES/backup"
+curl -sS -X POST -H "x-admin-token: $ADMIN_TOKEN" "$BACKUP/backup"
 
 # what is in the bucket, newest first
-curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$PRICES/backup"
+curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$BACKUP/backup"
 ```
 
 `pnpm --filter cms backup:database` still exists and still gates on
@@ -760,7 +765,7 @@ remotely. The fix is to load **all schema first, then all data**.
 
 ```bash
 # 1. find the dump
-curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$PRICES/backup"
+curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$BACKUP/backup"
 
 # 2. pull it out of R2
 #    `--jurisdiction eu` is not optional: the bucket lives in the EU namespace, and a command
@@ -804,7 +809,7 @@ wrangler 4.118.0 (locally, against miniflare's D1 — the remote leg has not bee
 against production, and rehearsing it is the point of step 5 creating a *new* database).
 
 **7. Erase again what the restore brought back.** Every erasure since the dump was taken is
-in the ledger at `erasures/` in `portfolio-backups`, and the accounts it names are now live
+in the ledger at `erasures/` in `portfolio-erasure-ledger`, and the accounts it names are now live
 again. As soon as the CMS points at the restored database:
 
 ```bash
@@ -825,7 +830,7 @@ dump still holds them. Run this once after the first deploy, with the same `REFR
 ```bash
 # every account any kept dump holds, as id|created_at
 rm -f /tmp/then.txt
-for KEY in $(curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$PRICES/backup" | jq -r '.backups[].key'); do
+for KEY in $(curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$BACKUP/backup" | jq -r '.backups[].key'); do
   wrangler r2 object get "portfolio-backups/$KEY" --jurisdiction eu --remote --file /tmp/dump.sql
   rm -f /tmp/dump.sqlite
   sqlite3 /tmp/dump.sqlite "PRAGMA foreign_keys=OFF" ".read /tmp/dump.sql"
@@ -839,7 +844,7 @@ wrangler d1 execute portfolio-db-eu --remote --json \
 
 # one ledger entry for each account a dump holds and the live database does not
 comm -23 /tmp/then.txt /tmp/now.txt | while IFS='|' read -r ID CREATED; do
-  wrangler r2 object put "portfolio-backups/erasures/$ID/$CREATED" --file /dev/null --jurisdiction eu --remote
+  wrangler r2 object put "portfolio-erasure-ledger/erasures/$ID/$CREATED" --file /dev/null --jurisdiction eu --remote
 done
 rm -f /tmp/dump.sql /tmp/dump.sqlite /tmp/then.txt /tmp/now.txt
 ```
@@ -1176,7 +1181,7 @@ when it happens.
 | -------------------------------- | ------------------------ | ---------------------------------------------- |
 | Worker bundle size               | 10 MB compressed (Paid)  | The `portfolio-cms` bundle exceeds the free-plan limit, which is why this project needs **Workers Paid**. Payload + Next is the bulk of it; watch the number after adding a Payload plugin. |
 | Subrequests per invocation       | 1000 (Paid)              | Every CMS call, every quote and every FX call spends one. The latest-price and latest-FX reads are batched into one query per 50 symbols, so the read cost grows by one subrequest per 50 symbols, not one per holding. The confirmations are batched the same way: one bulk `PATCH` per 50 prices a run confirmed. The per-symbol quote fetches are irreducible. The FX stage adds a fixed handful per distinct base currency — its latest-rate read, its provider call, its writes and one confirmation `PATCH`. The gather costs three reads, plus one for each further page or each further 50 accounts. The per-account loop then adds a roughly fixed handful per active account — its snapshot upsert, its alert stage and its prune — so the ceiling is a function of accounts *and* symbols. A few hundred price-feed holdings, or a few dozen accounts, is the scale at which to re-check. |
-| Cron expressions per Worker      | 5                        | `portfolio-prices` uses three: `4,19,34,49 * * * *` for the refresh, `7 3 * * *` for the backup and `11 6 * * 1` for the weekly report. They share an isolate and the same overlap guard, which is why the backup's minute is off the refresh's grid. Two left. |
+| Cron expressions per Worker      | 5                        | `portfolio-prices` uses three: `4,19,34,49 * * * *` for the refresh, `7 3 * * *` for daily housekeeping and `11 6 * * 1` for the weekly report. `portfolio-backup` uses one (`12 3 * * *`) in its own isolate. |
 | R2 single-part upload            | ~5 GiB via the binding   | The nightly dump is streamed from the signed export URL into `BACKUPS.put()` in one part. A database that outgrew this would need a multipart upload; at the current size (~75 KB) that is not close. |
 | D1 queries per invocation        | 1000 (Paid)              | One request to `portfolio-cms` is one invocation. Account erasure deletes one table per statement rather than one row per Payload delete for this reason, and the erasure replay and the account-retention purge of suspended accounts each stop at ten accounts a call. |
 | Service binding request timeout  | none by default          | A service binding is not a network call and will not time out on its own. Every CMS request carries `AbortSignal.timeout(5s)` and the run carries a 60-second deadline on top; a wedged CMS would otherwise hold the invocation until the platform killed it, with nothing written and nothing logged. |

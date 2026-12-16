@@ -4,7 +4,6 @@ import { createCmsClient } from './cms'
 import { beat } from './heartbeat'
 import { log } from './log'
 import { buildWeeklyReport, type WeeklyReport } from './report'
-import { listStored } from './retention'
 import type { RunTrigger } from './run'
 import { requireSecret } from './secrets'
 import { isoDateOf } from './time'
@@ -24,12 +23,12 @@ const writeWeeklyReport = async (env: Env, now: Date): Promise<StoredReport> => 
   const to = now.toISOString()
   const [failures, alerts] = await Promise.all([
     createCmsClient(env.CMS, apiKey).listFetchFailuresSince(from),
-    readBook(env.BACKUPS),
+    readBook(env.OPS),
   ])
   const report = buildWeeklyReport(failures, alerts, { from, to }, now)
   const key = `${REPORT_PREFIX}${isoDateOf(to)}.json`
 
-  await env.BACKUPS.put(key, JSON.stringify(report), {
+  await env.OPS.put(key, JSON.stringify(report), {
     httpMetadata: { contentType: 'application/json' },
   })
 
@@ -51,11 +50,28 @@ const runWeeklyReport = async (env: Env, trigger: RunTrigger): Promise<WeeklyRep
   }
 }
 
+const listReportKeys = async (bucket: R2Bucket): Promise<readonly string[]> => {
+  const keys: string[] = []
+  let cursor: string | undefined
+
+  do {
+    const page = await bucket.list({
+      prefix: REPORT_PREFIX,
+      ...(cursor === undefined ? {} : { cursor }),
+    })
+
+    for (const object of page.objects) {
+      keys.push(object.key)
+    }
+
+    cursor = page.truncated ? page.cursor : undefined
+  } while (cursor !== undefined)
+
+  return keys
+}
+
 const readLatestReport = async (bucket: R2Bucket): Promise<string | null> => {
-  const latest = (await listStored(bucket, REPORT_PREFIX))
-    .map((stored) => stored.key)
-    .sort()
-    .at(-1)
+  const latest = [...(await listReportKeys(bucket))].sort().at(-1)
   const object = latest === undefined ? null : await bucket.get(latest)
 
   return object === null ? null : object.text()

@@ -1,15 +1,15 @@
 import { describeError } from '@portfolio/shared'
-import { reportBackupFailure, reportBackupSuccess, reportRunFailure, reviewRun } from './alerts'
-import { backupDatabase } from './backup'
-import { beat, type JobName } from './heartbeat'
+import { reportRunFailure, reviewRun } from './alerts'
+import { beat } from './heartbeat'
 import { keepHouse } from './housekeeping'
-import { log } from './log'
 import { refreshOnce } from './refresh'
 import { logRunFailure, type RunSummary } from './run'
 import { runWeeklyReport } from './weeklyReport'
 
+type CronJobName = 'refresh' | 'housekeeping' | 'report'
+
 interface CronJob {
-  readonly name: JobName
+  readonly name: CronJobName
   readonly run: (env: Env) => Promise<void>
 }
 
@@ -18,8 +18,8 @@ const failScheduled = async (env: Env, error: unknown): Promise<never> => {
 
   try {
     await logRunFailure(env, 'cron', message)
-  } catch (logError) {
-    log('error', 'could not record the aborted run', { error: describeError(logError) })
+  } catch {
+    // Already logged below via alert delivery.
   }
 
   await reportRunFailure(env, message)
@@ -40,23 +40,8 @@ const refreshTick = async (env: Env): Promise<void> => {
   await reviewRun(env, summary)
 }
 
-const backupTick = async (env: Env): Promise<void> => {
+const housekeepingTick = async (env: Env): Promise<void> => {
   await keepHouse(env)
-
-  try {
-    const summary = await backupDatabase(env)
-
-    log('info', 'backup finished', { summary })
-    await beat(env, 'backup')
-    await reportBackupSuccess(env, summary)
-  } catch (error) {
-    const message = describeError(error)
-
-    log('error', 'backup failed', { trigger: 'cron', error: message })
-    await reportBackupFailure(env, message)
-
-    throw error
-  }
 }
 
 const reportTick = async (env: Env): Promise<void> => {
@@ -65,9 +50,9 @@ const reportTick = async (env: Env): Promise<void> => {
 
 const CRON_JOBS: Record<string, CronJob> = {
   '4,19,34,49 * * * *': { name: 'refresh', run: refreshTick },
-  '7 3 * * *': { name: 'backup', run: backupTick },
+  '7 3 * * *': { name: 'housekeeping', run: housekeepingTick },
   '11 6 * * 1': { name: 'report', run: reportTick },
 }
 
-export type { CronJob }
+export type { CronJob, CronJobName }
 export { CRON_JOBS }

@@ -1,0 +1,46 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "portfolio-backup",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-07-31",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [
+    {
+      "pattern": "backup.portofoliu.app",
+      "custom_domain": true
+    }
+  ],
+  "workers_dev": false,
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true
+  },
+  "upload_source_maps": true,
+  // Runs nightly at 03:12 UTC, five minutes after portfolio-prices finishes daily housekeeping.
+  "triggers": {
+    "crons": ["12 3 * * *"]
+  },
+  // Isolated backup worker: the only Worker in the fleet holding D1 Edit credentials and bound
+  // to `portfolio-backups`. Neither `portfolio-cms` nor `portfolio-prices` can reach D1 dumps.
+  "r2_buckets": [
+    {
+      "binding": "BACKUPS",
+      "bucket_name": "portfolio-backups",
+      "jurisdiction": "eu"
+    },
+    {
+      "binding": "ERASURE_LEDGER",
+      "bucket_name": "portfolio-erasure-ledger",
+      "jurisdiction": "eu"
+    }
+  ],
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
+  "vars": {
+    "D1_DATABASE_ID": "c359d313-d7fd-4222-9ca4-ae82c4a20062",
+    "ALERT_FROM": "alerts@portofoliu.app"
+  }
+}

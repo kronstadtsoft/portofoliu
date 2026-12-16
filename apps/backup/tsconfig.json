@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Node globals for the `nodejs_compat` surface. The Workers runtime globals and the
+    // `Env` interface come from worker-configuration.d.ts, which is already listed in
+    // `include` — it must not be repeated here (`types` takes package names, not paths).
+    "types": ["node"]
+  },
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "vitest.config.ts",
+    "env.d.ts",
+    "worker-configuration.d.ts"
+  ]
+}

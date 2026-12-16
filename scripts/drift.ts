@@ -1,7 +1,13 @@
 import process from 'node:process'
 import { $ } from 'bun'
 import { describeError } from '../packages/shared/src/http'
-import { CMS_ORIGIN, MCP_ORIGIN, PRICES_ORIGIN, WEB_ORIGIN } from '../packages/shared/src/types'
+import {
+  BACKUP_ORIGIN,
+  CMS_ORIGIN,
+  MCP_ORIGIN,
+  PRICES_ORIGIN,
+  WEB_ORIGIN,
+} from '../packages/shared/src/types'
 import type { DeployedVersion } from '../packages/shared/src/version'
 
 const FETCH_TIMEOUT_MS = 10_000
@@ -35,6 +41,7 @@ interface Report {
 }
 
 const WORKERS: readonly Worker[] = [
+  { app: 'backup', origin: BACKUP_ORIGIN },
   { app: 'cms', origin: CMS_ORIGIN },
   { app: 'web', origin: WEB_ORIGIN },
   { app: 'mcp', origin: MCP_ORIGIN },

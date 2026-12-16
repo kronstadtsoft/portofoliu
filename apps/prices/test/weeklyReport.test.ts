@@ -54,7 +54,7 @@ const logCms = (asked: URLSearchParams[]): Fetcher =>
 
 const reportEnv = (bucket: R2Bucket, asked: URLSearchParams[] = []): Env =>
   ({
-    BACKUPS: bucket,
+    OPS: bucket,
     CMS: logCms(asked),
     AGENT_API_KEY: 'agent-key',
     REFRESH_TOKEN,

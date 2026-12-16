@@ -4,7 +4,7 @@ const MINUTE_MS = 60_000
 
 const HOUR_MS = 60 * MINUTE_MS
 
-const ALERT_KINDS = ['run-failed', 'run-degraded', 'backup-failed'] as const
+const ALERT_KINDS = ['run-failed', 'run-degraded'] as const
 
 type AlertKind = (typeof ALERT_KINDS)[number]
 
@@ -37,7 +37,6 @@ interface HealthyDecision {
 const POLICIES: Record<AlertKind, AlertPolicy> = {
   'run-failed': { graceMs: 0, repeatMs: 6 * HOUR_MS, confirmWithinMs: 6 * HOUR_MS },
   'run-degraded': { graceMs: HOUR_MS, repeatMs: 24 * HOUR_MS },
-  'backup-failed': { graceMs: 0, repeatMs: 12 * HOUR_MS },
 }
 
 const degradedReasons = (summary: RunSummary): readonly string[] => {

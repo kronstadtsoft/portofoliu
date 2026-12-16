@@ -112,20 +112,31 @@ describe('judge', () => {
   })
 })
 
+const backupFetcher = (lastRunAt: string | null): Fetcher =>
+  ({
+    fetch: () =>
+      Promise.resolve(
+        Response.json({
+          service: 'portfolio-backup',
+          status: lastRunAt === null ? 'unknown' : 'ok',
+          jobs: [{ job: 'backup', status: lastRunAt === null ? 'unknown' : 'ok', lastRunAt }],
+        }),
+      ),
+  }) as unknown as Fetcher
+
 describe('the heartbeat round trip', () => {
-  it('reads back what each job wrote, under a key of its own', async () => {
+  it('reads back local heartbeats from OPS and the backup heartbeat from the backup worker', async () => {
     const { bucket, objects } = createFakeBucket()
 
     await recordHeartbeat(bucket, 'refresh', NOW)
-    await recordHeartbeat(bucket, 'backup', NOW)
     await recordHeartbeat(bucket, 'report', NOW)
 
-    const verdict = await readWatchdog(bucket, NOW)
+    const verdict = await readWatchdog(bucket, NOW, backupFetcher(NOW.toISOString()))
 
     expect(verdict.status).toBe('ok')
     expect(verdict.jobs.every((job) => job.lastRunAt === NOW.toISOString())).toBe(true)
     expect([...objects.keys()].sort()).toEqual(
-      [heartbeatKey('backup'), heartbeatKey('refresh'), heartbeatKey('report')].sort(),
+      [heartbeatKey('refresh'), heartbeatKey('report')].sort(),
     )
   })
 
@@ -134,9 +145,23 @@ describe('the heartbeat round trip', () => {
 
     await recordHeartbeat(bucket, 'refresh', NOW)
 
-    const verdict = await readWatchdog(bucket, NOW)
+    const verdict = await readWatchdog(bucket, NOW, backupFetcher(null))
 
     expect(verdict.status).not.toBe('ok')
+    expect(verdict.jobs.find((job) => job.job === 'backup')?.status).toBe('unknown')
+  })
+
+  it('fails closed when the backup worker binding is unreachable', async () => {
+    const { bucket } = createFakeBucket()
+    const failingBackup = {
+      fetch: () => Promise.reject(new Error('backup worker down')),
+    } as unknown as Fetcher
+
+    await recordHeartbeat(bucket, 'refresh', NOW)
+
+    const verdict = await readWatchdog(bucket, NOW, failingBackup)
+
+    expect(verdict.status).toBe('unknown')
     expect(verdict.jobs.find((job) => job.job === 'backup')?.status).toBe('unknown')
   })
 

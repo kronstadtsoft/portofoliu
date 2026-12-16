@@ -30,18 +30,18 @@
     {
       "binding": "CMS",
       "service": "portfolio-cms"
-    }
-  ],
-  // The bucket the nightly D1 dumps go to. Same jurisdiction as when you created it.
-  "r2_buckets": [
-    {
-      "binding": "BACKUPS",
-      "bucket_name": "portfolio-backups",
-      "jurisdiction": "eu"
     },
     {
-      "binding": "ERASURE_LEDGER",
-      "bucket_name": "portfolio-erasure-ledger",
+      "binding": "BACKUP",
+      "service": "portfolio-backup"
+    }
+  ],
+  // Operational state bucket (alert book, heartbeats, weekly reports). D1 dumps live in
+  // `portfolio-backups`, bound only to `apps/backup`.
+  "r2_buckets": [
+    {
+      "binding": "OPS",
+      "bucket_name": "portfolio-ops",
       "jurisdiction": "eu"
     }
   ],
@@ -54,7 +54,6 @@
   // zone onboarded for Cloudflare Email Sending. The operator's own address is the ALERT_TO
   // secret, never a var.
   "vars": {
-    "D1_DATABASE_ID": "00000000-0000-0000-0000-000000000000",
     "ALERT_FROM": "alerts@example.com",
     "MEMBER_MAIL_FROM": "no-reply@example.com"
   }
