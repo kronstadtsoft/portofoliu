@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const counted = new Map<string, number>()
 
-const PER_MINUTE = 30
+// Small on purpose: every refused guess spends a real password hash. The live number is in wrangler.jsonc.
+const PER_MINUTE = 4
 
 const env = {
   PUBLIC_LOGIN_ADDRESS_LIMITER: {
@@ -72,7 +73,7 @@ afterEach(() => {
 })
 
 describe('the owner sign-in on the public CMS origin', () => {
-  it('answers 429 past thirty attempts a minute at one address, before looking it up', async () => {
+  it('answers 429 past the limit at one address, before looking it up', async () => {
     const outcomes: string[] = []
     for (let attempt = 0; attempt < PER_MINUTE; attempt += 1) {
       outcomes.push(
