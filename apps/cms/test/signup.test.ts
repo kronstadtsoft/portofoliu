@@ -251,6 +251,21 @@ describe('registering an address', () => {
     expect(state.updated[0]).toMatchObject({ verificationRequestedAt: NOW.toISOString() })
   })
 
+  it('writes only the new link and its time, so a stranger signing up cannot undo a member', async () => {
+    const stale = { hash: 'the hash before a password change', status: 'active', name: 'Ana' }
+    const unconfirmed = { id: 4, email: 'ana@qa.portofoliu.app', _verified: false, ...stale }
+    const confirmed = { id: 5, email: 'bob@qa.portofoliu.app', _verified: true, ...stale }
+    const state = world([unconfirmed, confirmed])
+
+    await call(register, request(state, { email: 'ana@qa.portofoliu.app' }))
+    await call(register, request(state, { email: 'bob@qa.portofoliu.app' }))
+
+    expect(state.updated.map((data) => Object.keys(data).sort())).toEqual([
+      ['_verificationToken', 'updatedAt', 'verificationRequestedAt'],
+      ['updatedAt', 'verificationRequestedAt'],
+    ])
+  })
+
   it('refuses an address that is not one, or that can never receive mail', async () => {
     for (const email of ['not-an-address', 'ana@e2e.invalid', 'ana@example.com']) {
       const state = world()

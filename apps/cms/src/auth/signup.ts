@@ -80,7 +80,7 @@ const stampMail = async (req: PayloadRequest, user: User, data: Partial<User>): 
   await req.payload.db.updateOne({
     collection: 'users',
     id: user.id,
-    data: { ...user, ...data, verificationRequestedAt: now, updatedAt: now },
+    data: { ...data, verificationRequestedAt: now, updatedAt: now },
     req,
     returning: false,
   })
