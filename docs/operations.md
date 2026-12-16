@@ -99,7 +99,7 @@ the code alone — but only do that when `payload migrate:status` shows nothing 
 
 CI deploys every merge to main: the `deploy` job in `.github/workflows/ci.yml` runs after the
 `ci` job passes, in the order of `pnpm run deploy`, and fails when a worker's `GET /version` does
-not name the pushed commit or when `scripts/drift.ts` finds drift. To deploy, merge and watch that
+not name the pushed commit or when `scripts/drift.ts --wait` finds drift. To deploy, merge and watch that
 run. If a worker breaks production, roll it back at once with `wrangler rollback` from its app
 directory, then fix forward through a PR.
 
@@ -525,7 +525,10 @@ no secrets. For each worker, it fails when the deployed commit lacks the latest 
 to that worker's `apps/<app>` directory, `packages/shared` or `pnpm-lock.yaml`. Files no worker
 ships do not count: the test suites and their configuration (`NOT_SHIPPED` in the script) and
 the apps' READMEs. It also fails
-when `/version` does not answer or names no commit. The log lists the missing commits per
+when `/version` does not answer or names no commit. Passing `--wait` (as the post-deploy check in
+`.github/workflows/ci.yml` does) retries propagation and transient HTTP/fetch failures for up to a
+minute while Cloudflare Workers edge servers converge, while failing immediately on permanent
+local or format errors. The log lists the missing commits per
 worker. When it fails, deploy the named worker from main with `pnpm --filter <app> deploy`.
 Deploy `cms` and `web` together, in that order, as the Deploy section of `CLAUDE.md` states.
 
