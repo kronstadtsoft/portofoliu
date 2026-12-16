@@ -6,6 +6,7 @@ import { $, serve } from 'bun'
 import { report } from './drift'
 
 const NOT_FOUND = 404
+const SERVICE_UNAVAILABLE = 503
 
 let reply: () => Response = () => new Response(null, { status: NOT_FOUND })
 
@@ -124,5 +125,114 @@ describe('the drift report for one worker', () => {
     reply = () => new Response(null, { status: NOT_FOUND })
 
     expect((await report(web, repo)).line).toContain(`${web.origin}/version answered 404.`)
+  })
+
+  it('retries stale commits until edge propagation catches up', async () => {
+    let hits = 0
+    reply = () => {
+      hits += 1
+      return Response.json({ commit: hits < 3 ? commits.web : commits.shared })
+    }
+
+    expect(await report(web, repo, { attempts: 4, retryDelayMs: 0 })).toEqual({
+      ok: true,
+      line: `portfolio-web matches main: deployed ${commits.shared.slice(0, 7)} includes ${commits.shared.slice(0, 7)}.`,
+    })
+    expect(hits).toBe(3)
+  })
+
+  it('retries transient HTTP failures during rollout', async () => {
+    let hits = 0
+    reply = () => {
+      hits += 1
+      return hits === 1
+        ? new Response(null, { status: SERVICE_UNAVAILABLE })
+        : Response.json({ commit: commits.shared })
+    }
+
+    expect(await report(web, repo, { attempts: 3, retryDelayMs: 0 })).toEqual({
+      ok: true,
+      line: `portfolio-web matches main: deployed ${commits.shared.slice(0, 7)} includes ${commits.shared.slice(0, 7)}.`,
+    })
+    expect(hits).toBe(2)
+  })
+
+  it('fails with the drift message after exhausting retry attempts', async () => {
+    let hits = 0
+    reply = () => {
+      hits += 1
+      return Response.json({ commit: commits.web })
+    }
+
+    const { ok, line } = await report(web, repo, { attempts: 3, retryDelayMs: 0 })
+
+    expect(ok).toBe(false)
+    expect(hits).toBe(3)
+    expect(line).toContain(`portfolio-web drifted: deployed ${commits.web.slice(0, 7)} lacks`)
+  })
+
+  it('fails on the first attempt without retrying invalid SHA responses', async () => {
+    let hits = 0
+    reply = () => {
+      hits += 1
+      return Response.json({ commit: '--help' })
+    }
+
+    const { ok, line } = await report(web, repo, { attempts: 3, retryDelayMs: 0 })
+
+    expect(ok).toBe(false)
+    expect(hits).toBe(1)
+    expect(line).toContain('"--help", which is not a full commit SHA.')
+  })
+
+  it('fails on the first attempt without retrying when /version names no commit', async () => {
+    let hits = 0
+    reply = () => {
+      hits += 1
+      return Response.json({ commit: null })
+    }
+
+    const { ok, line } = await report(web, repo, { attempts: 3, retryDelayMs: 0 })
+
+    expect(ok).toBe(false)
+    expect(hits).toBe(1)
+    expect(line).toContain('names no commit')
+  })
+
+  it('fails on the first attempt without retrying when the commit is not in repo history', async () => {
+    let hits = 0
+    reply = () => {
+      hits += 1
+      return Response.json({ commit: 'a'.repeat(40) })
+    }
+
+    const { ok, line } = await report(web, repo, { attempts: 3, retryDelayMs: 0 })
+
+    expect(ok).toBe(false)
+    expect(hits).toBe(1)
+    expect(line).toContain(
+      `the deployed commit ${'a'.repeat(40)} is not on this repository's history.`,
+    )
+  })
+
+  it('fails immediately without retrying when origin/main is missing', async () => {
+    let hits = 0
+    reply = () => {
+      hits += 1
+      return Response.json({ commit: commits.shared })
+    }
+    await $`git update-ref -d refs/remotes/origin/main`.cwd(repo)
+
+    try {
+      const { ok, line } = await report(web, repo, { attempts: 3, retryDelayMs: 0 })
+
+      expect(ok).toBe(false)
+      expect(hits).toBe(0)
+      expect(line).toContain(
+        'origin/main names no commit for apps/web, packages/shared, pnpm-lock.yaml.',
+      )
+    } finally {
+      await $`git update-ref refs/remotes/origin/main HEAD`.cwd(repo)
+    }
   })
 })

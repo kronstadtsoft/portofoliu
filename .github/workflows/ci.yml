@@ -379,9 +379,12 @@ jobs:
             }
           '
 
+      # Seeing GITHUB_SHA once above only proves one edge server has the new isolate; retry
+      # during the propagation window so another PoP server still serving the previous deploy
+      # does not fail CI right after wrangler deploy (KFI-813).
       - name: Deploy drift check
         if: steps.deploy.outcome == 'success'
-        run: bun run scripts/drift.ts
+        run: bun run scripts/drift.ts --wait
 
   ci-required:
     name: ci-required
