@@ -9,6 +9,7 @@ import { r2Storage } from '@payloadcms/storage-r2'
 import { CMS_ORIGIN, IN_VALUES_PER_QUERY, WEB_ORIGIN } from '@portfolio/shared'
 import { buildConfig, type CollectionConfig } from 'payload'
 import type { GetPlatformProxyOptions } from 'wrangler'
+import { PASSWORD_HASH_ITERATIONS } from './auth/passwordCheck'
 import { Accounts } from './collections/Accounts'
 import { AlertEvents } from './collections/AlertEvents'
 import { Alerts } from './collections/Alerts'
@@ -67,10 +68,16 @@ if (!payloadSecret) {
 // type-checks that subset, and the widening happens in exactly one place.
 type PayloadLogger = NonNullable<Parameters<typeof buildConfig>[0]['logger']>
 
+const formatLogError = (value: unknown): unknown =>
+  value instanceof Error ? { name: value.name, message: value.message } : value
+
 const createLog = (level: string, fn: typeof console.log) => (objOrMsg: unknown, msg?: string) => {
-  const fields: { msg?: string } =
-    typeof objOrMsg === 'string' ? { msg: objOrMsg } : (objOrMsg as { msg?: string })
-  fn(JSON.stringify({ level, ...fields, msg: msg ?? fields.msg }))
+  const fields: Record<string, unknown> =
+    typeof objOrMsg === 'string' ? { msg: objOrMsg } : { ...(objOrMsg as Record<string, unknown>) }
+  if ('err' in fields) {
+    fields['err'] = formatLogError(fields['err'])
+  }
+  fn(JSON.stringify({ level, ...fields, msg: msg ?? (fields['msg'] as string | undefined) }))
 }
 
 const cloudflareLogger: Partial<PayloadLogger> = {
@@ -108,6 +115,12 @@ const trustedOrigins = [WEB_ORIGIN, ...(isProduction ? [] : ['http://localhost:3
 
 export default buildConfig({
   serverURL,
+  auth: {
+    // Cloudflare Workers enforces a hard 100,000-iteration ceiling on PBKDF2 across both
+    // WebCrypto and node:crypto, rejecting Payload's 600,000 default with NotSupportedError in
+    // production even though local miniflare accepts it.
+    passwordHashIterations: PASSWORD_HASH_ITERATIONS,
+  },
   cors: { origins: [serverURL, ...trustedOrigins] },
   csrf: trustedOrigins,
   endpoints: [replayErasures(erasureLedger), purgeExpiredAccounts],
