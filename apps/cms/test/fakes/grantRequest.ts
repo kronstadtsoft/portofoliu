@@ -4,6 +4,7 @@ import { type PayloadRequest, ValidationError } from 'payload'
 import { grant } from '../../src/auth/mcpGrant'
 import { mint } from '../../src/auth/mintKey'
 import { capDocuments } from '../../src/hooks/quota'
+import { HELD_PASSWORD, STORED_PASSWORD } from './password'
 import { type CountCall, createFakePayload, type OwnedRow, type WriteCall } from './payload'
 
 const FRONT_DOOR = 'a-front-door-secret-value'
@@ -21,6 +22,10 @@ const IMPOSTOR_SIGNING_KEY = IMPOSTOR_KEYS.signingKey
 const OTHER_SECRET = 'a-different-secret-of-the-very-same-length!'
 
 const BOB = 2
+
+const BOB_EMAIL = 'bob@qa.portofoliu.app'
+
+const BOB_JOINED = '2026-12-01T09:00:00.000Z'
 
 const AGENT = 3
 
@@ -52,6 +57,7 @@ const TWIN_CLIENT = 'client-2'
 
 const personRow = (id: number, role: string, status: string): OwnedRow => ({
   collection: 'users',
+  email: id === BOB ? BOB_EMAIL : `person-${id}@qa.portofoliu.app`,
   id,
   owner: id,
   role,
@@ -119,6 +125,7 @@ interface Attempt {
 }
 
 interface Sent {
+  readonly mailed: readonly string[]
   readonly creates: readonly WriteCall[]
   readonly deletes: readonly CountCall[]
   readonly surviving: () => readonly OwnedRow[]
@@ -128,14 +135,27 @@ interface Sent {
 const staged = (
   { body = {}, frontDoor = FRONT_DOOR, rows = [], refuses, refusesOnce }: Attempt,
   signedIn: boolean,
-): { readonly fake: ReturnType<typeof createFakePayload>; readonly req: PayloadRequest } => {
+): {
+  readonly fake: ReturnType<typeof createFakePayload>
+  readonly mailed: string[]
+  readonly req: PayloadRequest
+} => {
   const fake = createFakePayload([...PEOPLE, ...rows], null)
+  const mailed: string[] = []
   const text = JSON.stringify(body)
   const headers = new Headers({ 'Content-Type': 'application/json' })
   if (frontDoor !== '') {
     headers.set(MCP_FRONT_DOOR_HEADER, frontDoor)
   }
   const payload = { ...fake.req.payload } as Record<string, unknown>
+  payload['db'] = {
+    ...(fake.req.payload.db as object),
+    findOne: () => Promise.resolve({ id: BOB, ...STORED_PASSWORD }),
+  }
+  payload['sendEmail'] = (message: { subject: string }) => {
+    mailed.push(message.subject)
+    return Promise.resolve()
+  }
   const req = {
     ...fake.req,
     body: text,
@@ -143,7 +163,16 @@ const staged = (
     method: 'POST',
     payload,
     text: () => Promise.resolve(text),
-    user: signedIn ? { collection: 'users', id: BOB, role: 'member', status: 'active' } : null,
+    user: signedIn
+      ? {
+          collection: 'users',
+          createdAt: BOB_JOINED,
+          email: BOB_EMAIL,
+          id: BOB,
+          role: 'member',
+          status: 'active',
+        }
+      : null,
   } as unknown as PayloadRequest
   const minted = fake.req.payload.create as (args: unknown) => Promise<Record<string, unknown>>
   let pending = refusesOnce
@@ -164,13 +193,17 @@ const staged = (
     }
     return { ...(await minted(args)), createdAt: STAMP, id: NEW_ROW }
   }
-  return { fake, req }
+  return { fake, mailed, req }
 }
 
 const sentFrom = (
-  fake: ReturnType<typeof createFakePayload>,
+  {
+    fake,
+    mailed,
+  }: { readonly fake: ReturnType<typeof createFakePayload>; readonly mailed: string[] },
   run: () => Promise<Response>,
 ): Sent => ({
+  mailed,
   creates: fake.creates,
   deletes: fake.deletes,
   run,
@@ -178,13 +211,13 @@ const sentFrom = (
 })
 
 const attempt = (asked: Attempt): Sent => {
-  const { fake, req } = staged(asked, false)
-  return sentFrom(fake, () => grant.handler(req) as Promise<Response>)
+  const sent = staged(asked, false)
+  return sentFrom(sent, () => grant.handler(sent.req) as Promise<Response>)
 }
 
 const selfMint = (asked: Attempt): Sent => {
-  const { fake, req } = staged(asked, true)
-  return sentFrom(fake, () => mint.handler(req) as Promise<Response>)
+  const sent = staged({ ...asked, body: { currentPassword: HELD_PASSWORD, ...asked.body } }, true)
+  return sentFrom(sent, () => mint.handler(sent.req) as Promise<Response>)
 }
 
 const sealedFor = (
@@ -210,6 +243,8 @@ export {
   attempt,
   BAD_REQUEST,
   BOB,
+  BOB_EMAIL,
+  BOB_JOINED,
   CLAUDE,
   CLIENT,
   CONFLICT,

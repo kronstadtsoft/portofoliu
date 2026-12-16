@@ -4,7 +4,14 @@ import { mcpOrigin } from './support/dev-vars'
 import { cmsRequest, expect, type Playwright, test } from './support/fixtures'
 import { type Connection, connectClient, mcpConfigured, mcpStatus } from './support/mcp'
 import { tinyPdf } from './support/pdf'
-import { createDoc, createTenant, ownerContext, type Tenant, tenantPage } from './support/tenants'
+import {
+  createDoc,
+  createTenant,
+  ownerContext,
+  TENANT_PASSWORD,
+  type Tenant,
+  tenantPage,
+} from './support/tenants'
 
 type Estate = Readonly<Record<string, readonly number[]>>
 
@@ -15,6 +22,9 @@ interface World {
   readonly page: Page
   readonly mcp: APIRequestContext | null
 }
+
+const deletionForm = (page: Page) =>
+  page.locator('form').filter({ has: page.locator('input[name=intent][value=delete-account]') })
 
 const CLIENT_NAME = 'Portofoliu erasure e2e client'
 
@@ -109,7 +119,7 @@ async function versionCount(
 
 async function mintApiKey(tenant: Tenant): Promise<{ id: number; key: string }> {
   const response = await tenant.api.post('/api/api-keys/mint', {
-    data: { label: `${tenant.marker} key`, scope: 'read' },
+    data: { label: `${tenant.marker} key`, scope: 'read', currentPassword: TENANT_PASSWORD },
   })
   expect(response.ok(), `minting a key answered ${response.status()}`).toBe(true)
   const { doc, key } = (await response.json()) as { doc: { id: number }; key: string }
@@ -285,6 +295,7 @@ test.describe('deleting the account from settings', () => {
     ).toBeVisible()
 
     await page.getByLabel('Type your email address to confirm').fill('someone@e2e.invalid')
+    await deletionForm(page).getByLabel('Current password').fill(TENANT_PASSWORD)
     await page.getByRole('button', { name: 'Delete this membership' }).click()
 
     await expect(
@@ -296,12 +307,33 @@ test.describe('deleting the account from settings', () => {
     expect(still.ok(), 'the account was deleted by a mistyped confirmation').toBe(true)
   })
 
+  test('the right address without the password deletes nothing', async () => {
+    const { page } = world()
+    await page.goto('/settings')
+    await page.getByLabel('Type your email address to confirm').fill(world().tenant.email)
+    await deletionForm(page).getByLabel('Current password').fill('not the password at all')
+    await page.getByRole('button', { name: 'Delete this membership' }).click()
+
+    await expect(page.getByText('That is not the password you have now.')).toBeVisible()
+    await expect(page).toHaveURL('/settings')
+    const still = await world().owner.get(`/api/users/${world().tenant.id}`)
+    expect(still.ok(), 'the account was deleted without its password').toBe(true)
+  })
+
+  test('a plain DELETE of the own user row is refused', async () => {
+    const response = await world().tenant.api.delete(`/api/users/${world().tenant.id}`)
+    expect(response.ok(), 'the membership was deleted without the password').toBe(false)
+    const still = await world().owner.get(`/api/users/${world().tenant.id}`)
+    expect(still.ok()).toBe(true)
+  })
+
   test('typing the account email deletes it and lands on the farewell page', async () => {
     const { page } = world()
     await page.goto('/settings')
     const owned = await ownedRows(world().owner, world().tenant.id)
     erasure = { at: new Date().toISOString(), owned }
     await page.getByLabel('Type your email address to confirm').fill(world().tenant.email)
+    await deletionForm(page).getByLabel('Current password').fill(TENANT_PASSWORD)
     await page.getByRole('button', { name: 'Delete this membership' }).click()
 
     await expect(page).toHaveURL('/farewell')

@@ -1,8 +1,10 @@
+import { SIGNUP_LINK_HOURS } from '@portfolio/shared'
+
 const SESSION_COOKIE = '__Host-payload-token'
 const RESET_COOKIE = '__Host-reset-token'
-const RESET_COOKIE_MAX_AGE = 900
+const RESET_COOKIE_MAX_AGE = 60 * 60
 const SIGNUP_COOKIE = '__Host-signup-token'
-const SIGNUP_COOKIE_MAX_AGE = 3600
+const SIGNUP_COOKIE_MAX_AGE = SIGNUP_LINK_HOURS * 60 * 60
 const DEFAULT_SESSION_SECONDS = 7200
 const MIN_SESSION_SECONDS = 60
 

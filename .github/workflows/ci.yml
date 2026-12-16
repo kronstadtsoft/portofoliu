@@ -183,7 +183,7 @@ jobs:
       OWNER_EMAIL: e2e-owner@e2e.portofoliu.app
       # As much of a secret as TENANT_PASSWORD in e2e/support/tenants.ts, which is
       # committed for the same reason: it opens one database that dies with this runner.
-      OWNER_PASSWORD: e2e-owner-password-2026
+      OWNER_PASSWORD: the-e2e-owner-keeps-a-quiet-ledger
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

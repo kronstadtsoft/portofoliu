@@ -2,6 +2,8 @@ import {
   ACCOUNT_SUSPENDED_CODE,
   LINK_EXPIRED_CODE,
   LINK_INVALID_CODE,
+  type PasswordProblemCode,
+  passwordProblemCodeOf,
   REGISTRATION_FULL_CODE,
 } from '@portfolio/shared'
 import {
@@ -28,7 +30,7 @@ interface LoginSuccess {
   readonly user: CmsUser
 }
 
-type LoginFailureKind = 'credentials' | 'unverified' | 'suspended' | 'unavailable'
+type LoginFailureKind = 'credentials' | 'suspended' | 'unavailable'
 
 interface LoginFailure {
   readonly ok: false
@@ -52,24 +54,8 @@ const WRONG_CREDENTIALS: LoginFailure = {
 }
 
 function loginFailure(status: number, error: CmsError): LoginFailure {
-  // A CMS lockout is account-specific. Only the IP limiter may expose a 429.
-  if (
-    status === 429 ||
-    error.name === 'LockedAuth' ||
-    error.message.toLowerCase().includes('locked')
-  ) {
-    return WRONG_CREDENTIALS
-  }
   if (refusedAsSuspended(error)) {
     return { ok: false, kind: 'suspended', message: error.message }
-  }
-  if (status === 403 && error.message.toLowerCase().includes('verify your email')) {
-    return {
-      ok: false,
-      kind: 'unverified',
-      message:
-        'This membership is not set up yet. Open the link we emailed you to choose a password.',
-    }
   }
   if (status === 401) {
     return WRONG_CREDENTIALS
@@ -103,10 +89,18 @@ export async function login(env: Env, email: string, password: string): Promise<
 
 export type RegisterResult = 'sent' | 'full' | 'invalid' | 'unavailable'
 
-export async function register(env: Env, email: string): Promise<RegisterResult> {
+export async function register(
+  env: Env,
+  email: string,
+  next: string | null,
+): Promise<RegisterResult> {
   let response: Response
   try {
-    response = await postJson(env, '/api/users/register', { email })
+    response = await postJson(
+      env,
+      '/api/users/register',
+      next === null ? { email } : { email, next },
+    )
   } catch {
     return 'unavailable'
   }
@@ -130,8 +124,8 @@ async function emailIn(response: Response): Promise<string | null> {
   return asText(asRecord(body)?.['email'])
 }
 
-async function deadLinkIn(response: Response): Promise<DeadLink | null> {
-  const code = (await firstError(response)).data?.['code']
+function deadLinkOf(error: CmsError): DeadLink | null {
+  const code = error.data?.['code']
   if (code === LINK_EXPIRED_CODE) {
     return 'expired'
   }
@@ -140,7 +134,11 @@ async function deadLinkIn(response: Response): Promise<DeadLink | null> {
 
 export type CompleteSignupResult =
   | { readonly ok: true; readonly email: string }
-  | { readonly ok: false; readonly reason: DeadLink | 'password' | 'unavailable' }
+  | { readonly ok: false; readonly reason: DeadLink | PasswordProblemCode | 'unavailable' }
+
+/** The password rule a CMS refusal names, or null when the refusal was about something else. */
+export const refusedPassword = (status: number, error: CmsError): PasswordProblemCode | null =>
+  status === 400 ? passwordProblemCodeOf(error.message) : null
 
 export async function completeSignup(
   env: Env,
@@ -156,11 +154,12 @@ export async function completeSignup(
     const email = await emailIn(response)
     return email === null ? { ok: false, reason: 'unavailable' } : { ok: true, email }
   }
-  const dead = await deadLinkIn(response)
+  const error = await firstError(response)
+  const dead = deadLinkOf(error)
   if (dead !== null) {
     return { ok: false, reason: dead }
   }
-  return { ok: false, reason: response.status === 400 ? 'password' : 'unavailable' }
+  return { ok: false, reason: refusedPassword(response.status, error) ?? 'unavailable' }
 }
 
 export interface LinkOwner {
@@ -184,7 +183,7 @@ export async function linkAddress(
   if (response.ok) {
     return { email: await emailIn(response), link: null }
   }
-  return { email: null, link: await deadLinkIn(response) }
+  return { email: null, link: deadLinkOf(await firstError(response)) }
 }
 
 export async function resendVerification(env: Env, email: string): Promise<CmsActionResult> {
@@ -200,8 +199,8 @@ export async function resendVerification(env: Env, email: string): Promise<CmsAc
   }
 }
 
-export async function forgotPassword(env: Env, email: string): Promise<CmsActionResult> {
-  const response = await postJson(env, '/api/users/forgot-password', { email })
+export async function requestReset(env: Env, email: string): Promise<CmsActionResult> {
+  const response = await postJson(env, '/api/users/request-reset', { email })
   return {
     ok: response.ok,
     status: response.status,
@@ -213,6 +212,7 @@ export interface ResetResult extends CmsActionResult {
   readonly token: string | null
   readonly exp: number
   readonly user: CmsUser | null
+  readonly access: unknown
 }
 
 export async function resetPassword(
@@ -229,6 +229,7 @@ export async function resetPassword(
       token: null,
       exp: 0,
       user: null,
+      access: null,
     }
   }
   const body = (await response.json()) as Record<string, unknown>
@@ -241,5 +242,6 @@ export async function resetPassword(
     token: typeof issued === 'string' ? issued : null,
     exp: typeof exp === 'number' ? exp : 0,
     user: asUser(body['user']),
+    access: body['access'],
   }
 }

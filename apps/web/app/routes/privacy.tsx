@@ -53,8 +53,7 @@ export default function Privacy() {
           one, and a one-way hash of your password — the password itself is never stored and cannot
           be recovered from what is. Alongside those: whether your address was confirmed and when
           the last link was sent to it, your membership’s status (active or suspended, and when a
-          suspension began), the sessions you have open and when each expires, a running count of
-          failed sign-in attempts, which locks sign-in for ten minutes after five, the short-lived
+          suspension began), the sessions you have open and when each expires, the short-lived
           tokens behind the confirmation and reset links, and an API key if one was ever issued to
           you. If you have connected an application — an AI assistant, through the connection server
           — then the permission you granted is held too: which application, what you allowed it to
@@ -94,11 +93,14 @@ export default function Privacy() {
           banner. One session cookie keeps you signed in and is pinned to this hostname alone. Two
           short-lived cookies carry a token from an emailed link to the form it opens — one for
           choosing your first password, one for resetting it — each working once and cleared the
-          moment it is used. None follows you anywhere. The two forms that cause an email to be sent
-          — signing up, and asking for a password-reset link — also carry a Cloudflare Turnstile
-          check, the quiet box that tells people from robots. Cloudflare inspects the browser, and
-          is told the address the request came from, for that purpose alone; the check issues a
-          one-time token to the form and sets no cookie of its own.
+          moment it is used. None follows you anywhere. The three forms that cause an email to be
+          sent — signing up, asking for a new sign-up link, and asking for a password-reset link —
+          also carry a Cloudflare Turnstile check, the quiet box that tells people from robots, and
+          so does the sign-in form once one address has been tried several times in a minute. That
+          count is kept for a minute against a keyed hash of the address, not the address itself.
+          Cloudflare inspects the browser, and is told the address the request came from, for that
+          purpose alone; the check issues a one-time token to the form and sets no cookie of its
+          own.
         </LegalProse>
       </LegalSection>
 
@@ -122,7 +124,7 @@ export default function Privacy() {
             usable and safe for everyone else on it.
           </li>
           <li>
-            <LegalTerm>To keep it safe, and working</LegalTerm> — session records, sign-in lockouts,
+            <LegalTerm>To keep it safe, and working</LegalTerm> — session records, sign-in limits,
             rate limits, the bot check on the public forms, the seven-day operational log, and
             backups. Legal basis: legitimate interest — the company must keep the records it holds
             secure and be able to repair the service that holds them, and this is the least data
@@ -144,8 +146,8 @@ export default function Privacy() {
           <LegalTerm>Cloudflare</LegalTerm> hosts everything — the application (Workers), the
           database (D1), the document store (R2), the store that remembers which applications you
           have connected (Workers KV) — sends the service’s email (Cloudflare Email Service), holds
-          the operational log (Workers Logs), and runs the bot check on the signup and
-          password-reset request forms (Turnstile). It is a processor acting under{' '}
+          the operational log (Workers Logs), and runs the bot check on the public forms
+          (Turnstile). It is a processor acting under{' '}
           <AccentLink href="https://www.cloudflare.com/cloudflare-customer-dpa/">
             Cloudflare’s data processing addendum
           </AccentLink>

@@ -7,10 +7,13 @@ const SITEVERIFY_TIMEOUT_MS = 10_000
 
 const MAX_TOKEN_LENGTH = 2048
 
-export type TurnstileOutcome = 'ok' | 'failed' | 'unconfigured'
+export type TurnstileOutcome = 'ok' | 'failed' | 'missing' | 'unconfigured'
 
 export const TURNSTILE_FAILED_MESSAGE =
   'The human check did not pass. Reload the page and try once more.'
+
+export const TURNSTILE_PENDING_MESSAGE =
+  'The human check has not finished yet. Wait a second and press again.'
 
 export const TURNSTILE_UNCONFIGURED_MESSAGE =
   'This form is closed because its bot protection is not configured on this deployment. ' +
@@ -83,8 +86,11 @@ export async function verifyTurnstile(
   }
 
   const token = String(form.get(TURNSTILE_FIELD) ?? '')
+  if (token === '') {
+    return 'missing'
+  }
   const hostnames = expectedHostnames(env)
-  if (token === '' || token.length > MAX_TOKEN_LENGTH || hostnames.size === 0) {
+  if (token.length > MAX_TOKEN_LENGTH || hostnames.size === 0) {
     return 'failed'
   }
 

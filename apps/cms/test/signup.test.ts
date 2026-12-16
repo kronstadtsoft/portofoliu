@@ -1,7 +1,13 @@
 import { FRONT_DOOR_HEADER } from '@portfolio/shared'
 import type { Endpoint, PayloadRequest, Where } from 'payload'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { completeSignup, linkAddress, register, resendVerification } from '../src/auth/signup'
+import {
+  completeSignup,
+  linkAddress,
+  register,
+  requestReset,
+  resendVerification,
+} from '../src/auth/signup'
 import { matches } from './fakes/payload'
 
 const SECRET = 'front-door-secret-for-tests'
@@ -20,14 +26,17 @@ interface Person {
   verificationRequestedAt?: string | null
   resetPasswordToken?: string | null
   resetPasswordExpiration?: string | null
+  resetPasswordRequestedAt?: string | null
+  name?: string | null
 }
 
 interface World {
   readonly people: Person[]
-  readonly created: Record<string, unknown>[]
   readonly updated: Record<string, unknown>[]
   readonly mailed: string[]
   readonly subjects: string[]
+  readonly texts: string[]
+  readonly created: Record<string, unknown>[]
   members: number
 }
 
@@ -37,6 +46,7 @@ const world = (people: Person[] = [], members = 0): World => ({
   updated: [],
   mailed: [],
   subjects: [],
+  texts: [],
   members,
 })
 
@@ -45,22 +55,40 @@ const request = (state: World, body: Record<string, unknown>, frontDoor = true):
     count: () => Promise.resolve({ totalDocs: state.members }),
     find: () =>
       Promise.resolve({ docs: [{ id: 1, email: 'owner@portofoliu.app', role: 'owner' }] }),
-    create: (args: { data: Record<string, unknown> }) => {
-      state.created.push(args.data)
+    create: (args: { data: Record<string, unknown>; disableVerificationEmail?: boolean }) => {
+      state.created.push({ ...args.data, disableVerificationEmail: args.disableVerificationEmail })
+      state.people.push({ id: 99, ...(args.data as { email: string }) })
       return Promise.resolve({ id: 99, ...args.data })
+    },
+    forgotPassword: (args: { data: { email: string }; disableEmail?: boolean; req?: unknown }) => {
+      // The real REST guard refuses a forgot-password that carries the HTTP request.
+      if (args.req !== undefined) {
+        return Promise.reject(new Error('forgot-password ran on the REST request'))
+      }
+      const person = state.people.find((candidate) => candidate.email === args.data.email)
+      if (person !== undefined) {
+        person.resetPasswordToken = 'reset-token'
+        person.resetPasswordExpiration = new Date(Date.now() + 3_600_000).toISOString()
+      }
+      return Promise.resolve(args.disableEmail === true ? 'reset-token' : null)
     },
     db: {
       findOne: (args: { where: Where }) =>
         Promise.resolve(state.people.find((person) => matches(person, args.where)) ?? null),
-      updateOne: (args: { data: Record<string, unknown> }) => {
+      updateOne: (args: { id: number; data: Record<string, unknown> }) => {
         state.updated.push(args.data)
+        const person = state.people.find((candidate) => candidate.id === args.id)
+        if (person !== undefined) {
+          Object.assign(person, args.data)
+        }
         return Promise.resolve(null)
       },
     },
     logger: { error: () => undefined },
-    sendEmail: (message: { to: string; subject: string }) => {
+    sendEmail: (message: { to: string; subject: string; text?: string }) => {
       state.mailed.push(message.to)
       state.subjects.push(message.subject)
+      state.texts.push(message.text ?? '')
       return Promise.resolve()
     },
     update: (args: { id: number; data: Record<string, unknown> }) => {
@@ -76,9 +104,21 @@ const request = (state: World, body: Record<string, unknown>, frontDoor = true):
   return { context: {}, data: body, headers, payload, user: null } as unknown as PayloadRequest
 }
 
+const settle = async (): Promise<void> => {
+  for (let turn = 0; turn < 50; turn += 1) {
+    await Promise.resolve()
+  }
+}
+
+// Each endpoint answers first and does its address-dependent work after the response.
 const call = async (endpoint: Endpoint, req: PayloadRequest) => {
   const response = await endpoint.handler(req)
-  return { body: (await response.json()) as Record<string, unknown>, status: response.status }
+  const answer = {
+    body: (await response.json()) as Record<string, unknown>,
+    status: response.status,
+  }
+  await settle()
+  return answer
 }
 
 beforeEach(() => {
@@ -94,26 +134,49 @@ afterEach(() => {
 })
 
 describe('registering an address', () => {
-  it('creates an active member with an unusable password and stamps the link time', async () => {
+  it('creates an active member with an unusable password and mails the set-password link', async () => {
     const state = world()
 
-    const { status } = await call(register, request(state, { email: ' Ana@E2E.invalid ' }))
+    const { status } = await call(register, request(state, { email: ' Ana@QA.Portofoliu.app ' }))
 
     expect(status).toBe(200)
     expect(state.created).toHaveLength(1)
     expect(state.created[0]).toMatchObject({
-      email: 'ana@e2e.invalid',
+      email: 'ana@qa.portofoliu.app',
       role: 'member',
       status: 'active',
-      verificationRequestedAt: NOW.toISOString(),
+      disableVerificationEmail: true,
     })
     expect(String(state.created[0]?.['password'])).toMatch(/^[0-9a-f]{64}$/)
+    expect(state.subjects).toEqual(['Set your Portofoliu password'])
+    expect(state.texts[0]).toMatch(/Set your password: https:\/\/portofoliu\.app\/verify\?token=/)
+    expect(state.updated[0]).toMatchObject({ verificationRequestedAt: NOW.toISOString() })
+  })
+
+  it('carries an assistant connection request in the link, and nothing else', async () => {
+    const connect = world()
+    const elsewhere = world()
+
+    await call(
+      register,
+      request(connect, { email: 'ana@qa.portofoliu.app', next: '/connect?ask=abc.def-1_2' }),
+    )
+    await call(
+      register,
+      request(elsewhere, { email: 'ana@qa.portofoliu.app', next: 'https://evil.example/x' }),
+    )
+
+    expect(connect.texts[0]).toContain('next=%2Fconnect%3Fask%3Dabc.def-1_2')
+    expect(elsewhere.texts[0]).not.toContain('next=')
   })
 
   it('answers "full" and creates nothing once the member cap is reached', async () => {
     const state = world([], 150)
 
-    const { body, status } = await call(register, request(state, { email: 'ana@e2e.invalid' }))
+    const { body, status } = await call(
+      register,
+      request(state, { email: 'ana@qa.portofoliu.app' }),
+    )
 
     expect(status).toBe(409)
     expect(body).toMatchObject({ errors: [{ data: { code: 'registration-full' } }] })
@@ -121,30 +184,54 @@ describe('registering an address', () => {
   })
 
   it('answers "full" for a known address too, so a full door discloses no member', async () => {
-    const state = world([{ id: 4, email: 'ana@e2e.invalid', _verified: true }], 150)
+    const state = world([{ id: 4, email: 'ana@qa.portofoliu.app', _verified: true }], 150)
 
-    const { status } = await call(register, request(state, { email: 'ana@e2e.invalid' }))
+    const { status } = await call(register, request(state, { email: 'ana@qa.portofoliu.app' }))
 
     expect(status).toBe(409)
     expect(state.mailed).toEqual([])
   })
 
-  it('sends a confirmed address nothing and answers the same as for a new one', async () => {
-    const state = world([{ id: 4, email: 'ana@e2e.invalid', _verified: true }])
+  it('tells a confirmed address it already has a membership, and answers as for a new one', async () => {
+    const state = world([{ id: 4, email: 'ana@qa.portofoliu.app', _verified: true }])
 
-    const { status } = await call(register, request(state, { email: 'ana@e2e.invalid' }))
+    const { body, status } = await call(
+      register,
+      request(state, { email: 'ana@qa.portofoliu.app' }),
+    )
 
     expect(status).toBe(200)
-    expect(state.mailed).toEqual([])
+    expect(body).toEqual({ message: 'Success' })
+    expect(state.subjects).toEqual(['You already have a Portofoliu membership'])
     expect(state.created).toEqual([])
+  })
+
+  it('sends a confirmed address that reminder once every ten minutes', async () => {
+    const state = world([
+      {
+        id: 4,
+        email: 'ana@qa.portofoliu.app',
+        _verified: true,
+        verificationRequestedAt: minutesAgo(4),
+      },
+    ])
+
+    await call(register, request(state, { email: 'ana@qa.portofoliu.app' }))
+
+    expect(state.mailed).toEqual([])
   })
 
   it('sends an unconfirmed address no second link within ten minutes', async () => {
     const state = world([
-      { id: 4, email: 'ana@e2e.invalid', _verified: false, verificationRequestedAt: minutesAgo(9) },
+      {
+        id: 4,
+        email: 'ana@qa.portofoliu.app',
+        _verified: false,
+        verificationRequestedAt: minutesAgo(9),
+      },
     ])
 
-    await call(register, request(state, { email: 'ana@e2e.invalid' }))
+    await call(register, request(state, { email: 'ana@qa.portofoliu.app' }))
 
     expect(state.mailed).toEqual([])
   })
@@ -153,31 +240,51 @@ describe('registering an address', () => {
     const state = world([
       {
         id: 4,
-        email: 'ana@e2e.invalid',
+        email: 'ana@qa.portofoliu.app',
         _verified: false,
         verificationRequestedAt: minutesAgo(11),
       },
     ])
 
-    await call(register, request(state, { email: 'ana@e2e.invalid' }))
+    await call(register, request(state, { email: 'ana@qa.portofoliu.app' }))
 
-    expect(state.mailed).toEqual(['ana@e2e.invalid'])
+    expect(state.mailed).toEqual(['ana@qa.portofoliu.app'])
     expect(state.updated[0]).toMatchObject({ verificationRequestedAt: NOW.toISOString() })
   })
 
-  it('refuses an address that is not one', async () => {
-    const state = world()
+  it('writes only the new link and its time, so a stranger signing up cannot undo a member', async () => {
+    const stale = { hash: 'the hash before a password change', status: 'active', name: 'Ana' }
+    const unconfirmed = { id: 4, email: 'ana@qa.portofoliu.app', _verified: false, ...stale }
+    const confirmed = { id: 5, email: 'bob@qa.portofoliu.app', _verified: true, ...stale }
+    const state = world([unconfirmed, confirmed])
 
-    const { status } = await call(register, request(state, { email: 'not-an-address' }))
+    await call(register, request(state, { email: 'ana@qa.portofoliu.app' }))
+    await call(register, request(state, { email: 'bob@qa.portofoliu.app' }))
 
-    expect(status).toBe(400)
-    expect(state.created).toEqual([])
+    expect(state.updated.map((data) => Object.keys(data).sort())).toEqual([
+      ['_verificationToken', 'updatedAt', 'verificationRequestedAt'],
+      ['updatedAt', 'verificationRequestedAt'],
+    ])
+  })
+
+  it('refuses an address that is not one, or that can never receive mail', async () => {
+    for (const email of ['not-an-address', 'ana@e2e.invalid', 'ana@example.com']) {
+      const state = world()
+
+      const { status } = await call(register, request(state, { email }))
+
+      expect(status).toBe(400)
+      expect(state.created).toEqual([])
+    }
   })
 
   it('refuses a caller that is not the web app', async () => {
     const state = world()
 
-    const { status } = await call(register, request(state, { email: 'ana@e2e.invalid' }, false))
+    const { status } = await call(
+      register,
+      request(state, { email: 'ana@qa.portofoliu.app' }, false),
+    )
 
     expect(status).toBe(403)
     expect(state.created).toEqual([])
@@ -187,7 +294,7 @@ describe('registering an address', () => {
 describe('completing a signup from the link', () => {
   const waiting = (sentMinutesAgo: number): Person => ({
     id: 4,
-    email: 'ana@e2e.invalid',
+    email: 'ana@qa.portofoliu.app',
     status: 'active',
     _verified: false,
     _verificationToken: 'token-4',
@@ -203,7 +310,7 @@ describe('completing a signup from the link', () => {
     )
 
     expect(status).toBe(200)
-    expect(body).toEqual({ email: 'ana@e2e.invalid' })
+    expect(body).toEqual({ email: 'ana@qa.portofoliu.app' })
     expect(state.updated).toEqual([
       {
         id: 4,
@@ -224,7 +331,7 @@ describe('completing a signup from the link', () => {
 
     expect(first.status).toBe(200)
     expect(second.body).toMatchObject({ errors: [{ data: { code: 'link-invalid' } }] })
-    expect(state.subjects).toEqual(['New account: ana@e2e.invalid'])
+    expect(state.subjects).toEqual(['New membership: ana@qa.portofoliu.app'])
     expect(state.mailed).toEqual(['owner@portofoliu.app'])
   })
 
@@ -264,7 +371,7 @@ describe('completing a signup from the link', () => {
     expect(body).toMatchObject({ errors: [{ data: { code: 'link-invalid' } }] })
   })
 
-  it('refuses a short password before it looks the link up', async () => {
+  it('refuses a short password and changes nothing', async () => {
     const state = world([waiting(30)])
 
     const { status } = await call(
@@ -275,6 +382,19 @@ describe('completing a signup from the link', () => {
     expect(status).toBe(400)
     expect(state.updated).toEqual([])
   })
+
+  it('refuses a password built from the address the link belongs to, and says so', async () => {
+    const state = world([waiting(30)])
+
+    const { body, status } = await call(
+      completeSignup,
+      request(state, { token: 'token-4', password: 'ana@qa.portofoliu.app!' }),
+    )
+
+    expect(status).toBe(400)
+    expect(body).toMatchObject({ errors: [{ message: expect.stringMatching(/email address/) }] })
+    expect(state.updated).toEqual([])
+  })
 })
 
 describe('reading the address a link belongs to', () => {
@@ -283,7 +403,7 @@ describe('reading the address a link belongs to', () => {
   const people = (): Person[] => [
     {
       id: 4,
-      email: 'ana@e2e.invalid',
+      email: 'ana@qa.portofoliu.app',
       _verified: false,
       _verificationToken: 'signup-4',
       verificationRequestedAt: minutesAgo(30),
@@ -313,7 +433,7 @@ describe('reading the address a link belongs to', () => {
     )
 
     expect(status).toBe(200)
-    expect(body).toEqual({ email: 'ana@e2e.invalid' })
+    expect(body).toEqual({ email: 'ana@qa.portofoliu.app' })
     expect(state.updated).toEqual([])
   })
 
@@ -403,19 +523,147 @@ describe('reading the address a link belongs to', () => {
     )
 
     expect(status).toBe(403)
-    expect(JSON.stringify(body)).not.toContain('ana@e2e.invalid')
+    expect(JSON.stringify(body)).not.toContain('ana@qa.portofoliu.app')
   })
 })
 
 describe('asking for a new link', () => {
   it('honours the same ten-minute cooldown as registration', async () => {
     const state = world([
-      { id: 4, email: 'ana@e2e.invalid', _verified: false, verificationRequestedAt: minutesAgo(3) },
+      {
+        id: 4,
+        email: 'ana@qa.portofoliu.app',
+        _verified: false,
+        verificationRequestedAt: minutesAgo(3),
+      },
     ])
 
-    const { status } = await call(resendVerification, request(state, { email: 'ana@e2e.invalid' }))
+    const { status } = await call(
+      resendVerification,
+      request(state, { email: 'ana@qa.portofoliu.app' }),
+    )
 
     expect(status).toBe(200)
     expect(state.mailed).toEqual([])
+  })
+})
+
+describe('asking for a reset link', () => {
+  it('mails a confirmed member a one-hour reset link, with a plain-text part', async () => {
+    const state = world([{ id: 4, email: 'ana@qa.portofoliu.app', _verified: true }])
+
+    const { status } = await call(requestReset, request(state, { email: 'ANA@qa.portofoliu.app' }))
+
+    expect(status).toBe(200)
+    expect(state.subjects).toEqual(['Reset your Portofoliu password'])
+    expect(state.texts[0]).toContain('https://portofoliu.app/reset-password?token=reset-token')
+  })
+
+  it('mails a signup that never set its password the set-password link instead', async () => {
+    const state = world([
+      {
+        id: 4,
+        email: 'ana@qa.portofoliu.app',
+        _verified: false,
+        verificationRequestedAt: minutesAgo(30),
+      },
+    ])
+
+    await call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
+
+    expect(state.subjects).toEqual(['Set your Portofoliu password'])
+  })
+
+  const inMinutes = (minutes: number): string =>
+    new Date(NOW.getTime() + minutes * 60_000).toISOString()
+
+  const holder = (fields: Partial<Person>): Person => ({
+    id: 4,
+    email: 'ana@qa.portofoliu.app',
+    _verified: true,
+    resetPasswordToken: 'first-token',
+    ...fields,
+  })
+
+  it('sends no second reset mail within ten minutes of the last', async () => {
+    const state = world([
+      holder({ resetPasswordExpiration: inMinutes(55), resetPasswordRequestedAt: minutesAgo(9) }),
+    ])
+
+    await call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
+
+    expect(state.mailed).toEqual([])
+    expect(state.updated).toEqual([])
+  })
+
+  it('sends the link that still works again, with the minutes it truly has left', async () => {
+    const state = world([
+      holder({ resetPasswordExpiration: inMinutes(38), resetPasswordRequestedAt: minutesAgo(22) }),
+    ])
+
+    await call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
+
+    expect(state.texts[0]).toContain('/reset-password?token=first-token')
+    expect(state.texts[0]).toContain('stops working 38 minutes from now')
+    expect(state.people[0]?.resetPasswordExpiration).toBe(inMinutes(38))
+    expect(state.updated).toEqual([{ resetPasswordRequestedAt: NOW.toISOString() }])
+  })
+
+  it('never keeps a link alive past the hour it was issued for, however often it is asked for', async () => {
+    const state = world([
+      holder({ resetPasswordExpiration: inMinutes(40), resetPasswordRequestedAt: minutesAgo(20) }),
+    ])
+    const ask = () => call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
+
+    for (let round = 0; round < 6; round += 1) {
+      await ask()
+      vi.setSystemTime(new Date(Date.now() + 11 * 60_000))
+    }
+
+    expect(state.people[0]?.resetPasswordExpiration).not.toBe(inMinutes(40))
+    expect(state.texts.filter((text) => text.includes('token=first-token'))).toHaveLength(3)
+    expect(state.texts.at(-1)).toContain('token=reset-token')
+  })
+
+  it('issues a new link when too little of the old one is left to use', async () => {
+    const state = world([
+      holder({ resetPasswordExpiration: inMinutes(14), resetPasswordRequestedAt: minutesAgo(46) }),
+    ])
+
+    await call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
+
+    expect(state.texts[0]).toContain('/reset-password?token=reset-token')
+    expect(state.texts[0]).toContain('stops working 60 minutes from now')
+  })
+
+  it('issues a new link once the last one has expired', async () => {
+    const state = world([
+      {
+        id: 4,
+        email: 'ana@qa.portofoliu.app',
+        _verified: true,
+        resetPasswordToken: 'first-token',
+        resetPasswordExpiration: minutesAgo(1),
+      },
+    ])
+
+    await call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
+
+    expect(state.texts[0]).toContain('/reset-password?token=reset-token')
+  })
+
+  it('answers an unknown address exactly as a known one', async () => {
+    const known = await call(
+      requestReset,
+      request(world([{ id: 4, email: 'ana@qa.portofoliu.app', _verified: true }]), {
+        email: 'ana@qa.portofoliu.app',
+      }),
+    )
+    const unknown = await call(
+      requestReset,
+      request(world(), { email: 'nobody@qa.portofoliu.app' }),
+    )
+
+    expect(unknown).toEqual(known)
   })
 })

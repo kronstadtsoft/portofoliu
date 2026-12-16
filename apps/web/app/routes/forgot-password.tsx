@@ -1,12 +1,17 @@
+import { useState } from 'react'
 import { data, Form, redirect, useNavigation } from 'react-router'
 import { AuthErrorBoundary, AuthLayout, AuthOutcome } from '../components/auth-layout'
-import { TurnstileField } from '../components/turnstile'
+import { checkedLabel, TurnstileField } from '../components/turnstile'
 import { AccentLink, Button, Field, FormAlert } from '../components/ui'
-import { forgotPassword } from '../lib/cms-auth.server'
+import { requestReset } from '../lib/cms-auth.server'
 import { cloudflareContext } from '../lib/context'
 import { guardPublicForm } from '../lib/guard.server'
 import { turnstileSiteKey } from '../lib/turnstile.server'
 import type { Route } from './+types/forgot-password'
+
+const MAYBE_SENT =
+  'If that address has a membership, a link is in its inbox or on its way. We send one at most ' +
+  'every ten minutes, so look for an earlier one too.'
 
 export function meta() {
   return [{ title: 'Reset your password — Portofoliu' }]
@@ -30,20 +35,21 @@ export async function action({ request, context }: Route.ActionArgs) {
   if (!guard.ok) {
     return data({ error: guard.error }, { status: guard.status })
   }
-  await forgotPassword(env, String(guard.form.get('email') ?? '').trim())
+  await requestReset(env, String(guard.form.get('email') ?? '').trim())
   throw redirect('/forgot-password?sent=1')
 }
 
 export default function ForgotPassword({ loaderData, actionData }: Route.ComponentProps) {
   const navigation = useNavigation()
   const busy = navigation.state !== 'idle'
+  const [waiting, setWaiting] = useState(false)
 
   if (loaderData.sent) {
     return (
       <AuthOutcome
         title="Check your inbox"
-        lede="If that address belongs to a member, a reset link is on its way to it."
-        note="The link works once and stops working an hour from now. Opening it brings you back here to choose the new password."
+        lede={MAYBE_SENT}
+        note="A reset link works once, within the hour after it was first sent, and the email says how long it has left. If you never finished signing up, the email holds the link to set your first password instead. If nothing arrives within a few minutes, check your spam folder."
         footer={<AccentLink to="/login">Back to sign in</AccentLink>}
       />
     )
@@ -60,14 +66,20 @@ export default function ForgotPassword({ loaderData, actionData }: Route.Compone
           label="Email"
           name="email"
           type="email"
-          autoComplete="email"
+          autoComplete="username"
           placeholder="you@example.com"
         />
-        <TurnstileField siteKey={loaderData.siteKey} action="forgot-password" />
+        <TurnstileField
+          siteKey={loaderData.siteKey}
+          action="forgot-password"
+          onWaiting={setWaiting}
+        />
         {actionData === undefined ? null : (
           <FormAlert key={actionData.error}>{actionData.error}</FormAlert>
         )}
-        <Button disabled={busy}>{busy ? 'Sending…' : 'Send the link'}</Button>
+        <Button disabled={busy}>
+          {checkedLabel({ waiting, busy }, 'Send the link', 'Sending…')}
+        </Button>
       </Form>
     </AuthLayout>
   )

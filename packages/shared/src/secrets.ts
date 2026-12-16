@@ -56,7 +56,32 @@ const secretAccepted = async (
   return hexDigestsMatch(left, right)
 }
 
+const ADDRESS_LIMIT_DOMAIN = 'portofoliu/address-limit/v1'
+
+/**
+ * The key a per-address rate limit counts under: an HMAC of the normalised address under a
+ * secret the worker holds, separated by purpose. The limiter never sees the address, nor a plain
+ * hash of it that anyone could recompute from a list of addresses.
+ */
+const addressLimitKey = async (
+  secret: string,
+  purpose: string,
+  address: string,
+): Promise<string> => {
+  const encoder = new TextEncoder()
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
+  const message = `${ADDRESS_LIMIT_DOMAIN}\n${purpose}\n${address.trim().toLowerCase()}`
+  return `${purpose}:${hexOf(await crypto.subtle.sign('HMAC', key, encoder.encode(message)))}`
+}
+
 export {
+  addressLimitKey,
   base64Of,
   base64url,
   bytesFromBase64,

@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto'
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
-import { expect, test } from '@playwright/test'
-import { cmsOrigin } from './dev-vars'
+import { expect } from '@playwright/test'
+import { FRONT_DOOR_HEADER } from '@portfolio/shared'
+import { cmsOrigin, frontDoorSecret } from './dev-vars'
 import { cmsContext, cmsRequest, type Playwright, sessionToken } from './fixtures'
 import { E2E_PORT } from './paths'
 
@@ -35,8 +37,12 @@ export async function createDoc(
   return id as number
 }
 
+// Members sign in through apps/web; the public CMS login serves the owner's admin alone.
 async function login(playwright: Playwright, email: string): Promise<APIRequestContext> {
-  const anonymous = await cmsRequest(playwright, { Origin: cmsOrigin() })
+  const anonymous = await cmsRequest(playwright, {
+    Origin: cmsOrigin(),
+    [FRONT_DOOR_HEADER]: frontDoorSecret(),
+  })
   try {
     const response = await anonymous.post('/api/users/login', {
       data: { email, password: TENANT_PASSWORD },
@@ -74,6 +80,15 @@ export async function createTenant(
 }
 
 /**
+ * One address per tenant, from the range reserved for benchmarking (RFC 2544). Keyed on the
+ * email because D1 hands a deleted tenant's id to the next one.
+ */
+function tenantAddress(tenant: Tenant): string {
+  const [high, low] = createHash('sha256').update(tenant.email).digest()
+  return `198.18.${high}.${low}`
+}
+
+/**
  * A browser signed in as a scratch tenant. The saved storage state belongs to the owner,
  * so a spec that writes through the UI has to open its own context and sign in properly —
  * once per file, because `/login` is rate limited per minute.
@@ -83,8 +98,8 @@ export async function tenantPage(browser: Browser, tenant: Tenant): Promise<Page
     baseURL: `http://localhost:${E2E_PORT}`,
     storageState: { cookies: [], origins: [] },
     // The /login limiter keys on CF-Connecting-IP. Locally no edge sets it, so without this
-    // every worker would share one bucket of 8 per minute.
-    extraHTTPHeaders: { 'CF-Connecting-IP': `198.51.100.${test.info().parallelIndex + 1}` },
+    // every tenant would share one bucket of 8 per minute and a fast run would fill it.
+    extraHTTPHeaders: { 'CF-Connecting-IP': tenantAddress(tenant) },
   })
   const page = await context.newPage()
   await page.goto('/login')

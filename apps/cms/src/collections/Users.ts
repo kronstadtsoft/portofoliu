@@ -1,13 +1,9 @@
 import {
-  ACCOUNT_SUSPENDED_CODE,
-  type AccountSuspendedData,
   API_PLAN_LABELS,
   API_PLAN_LIMITS,
   API_PLANS,
   type ApiPlan,
   DEFAULT_API_PLAN,
-  MIN_PASSWORD_LENGTH,
-  SHORT_PASSWORD_MESSAGE,
   SIGNUP_LINK_HOURS,
   SUSPENDED_ACCOUNT_MONTHS,
   USER_ROLE_LABELS,
@@ -16,44 +12,43 @@ import {
   USER_STATUSES,
 } from '@portfolio/shared'
 import {
-  APIError,
   type CollectionAfterChangeHook,
   type CollectionBeforeChangeHook,
   type CollectionBeforeLoginHook,
   type CollectionBeforeOperationHook,
-  type CollectionBeforeValidateHook,
   type CollectionConfig,
   createLocalReq,
 } from 'payload'
 import { sessionOnly, sessionOnlyField } from '../access/apiKey'
-import {
-  isOwner,
-  owner,
-  ownerField,
-  ownerOrHumanSelf,
-  ownerOrSelf,
-  privilegedOrSelf,
-  selfField,
-} from '../access/owner'
+import { isOwner, ownerField, ownerOrSelf, privilegedOrSelf, selfField } from '../access/owner'
 import { changePassword } from '../auth/changePassword'
 import {
-  maskLockedLoginError,
   refuseMemberCredentialWrites,
+  refusePublicMemberLogin,
   refuseUnverifiedReset,
   requireFrontDoorForRecovery,
 } from '../auth/credentialGuards'
+import { deleteMembership, farewell, ownerOrConfirmedSelf } from '../auth/deleteMembership'
 import { exportAccount } from '../auth/exportAccount'
-import { RESETTING_PASSWORD } from '../auth/passwordContext'
+import {
+  endAccessOnReset,
+  endResetLink,
+  guardResetPassword,
+  normaliseIncomingPassword,
+  noticeOfReset,
+  requireStrongPassword,
+} from '../auth/passwordRules'
 import { keyHolderMe, personalApiKey } from '../auth/personalApiKey'
 import { provisionAccount } from '../auth/provision'
-import { completeSignup, linkAddress, register, resendVerification } from '../auth/signup'
-import { refuseUndeliverableAddress } from '../email/deliverable'
 import {
-  resetPasswordHtml,
-  resetPasswordSubject,
-  verifyEmailHtml,
-  verifyEmailSubject,
-} from '../email/templates'
+  completeSignup,
+  linkAddress,
+  register,
+  requestReset,
+  resendVerification,
+} from '../auth/signup'
+import { accountSuspended } from '../auth/suspended'
+import { refuseUndeliverableAddress } from '../email/deliverable'
 import { artifactBucket, database, erasureLedger, mcpGrantErasure } from '../env'
 import { toOptions } from '../fields/options'
 import { erasureChain, refuseBulkErasure } from '../hooks/cascade'
@@ -68,32 +63,10 @@ const PLAN_DESCRIPTION = `What this account's personal API keys may spend. ${API
   planAllowance,
 ).join('; ')}. Assigned by hand — there is nothing to buy.`
 
-const requireStrongPassword: CollectionBeforeValidateHook<User> = ({ data }) => {
-  const password = (data as { password?: unknown } | undefined)?.password
-  if (typeof password === 'string' && password.length < MIN_PASSWORD_LENGTH) {
-    throw new APIError(SHORT_PASSWORD_MESSAGE, 400)
-  }
-  return data
-}
-
-const guardResetPassword: CollectionBeforeOperationHook = (hookArgs) => {
-  if (hookArgs.operation !== 'resetPassword') {
-    return hookArgs.args
-  }
-  const password = (hookArgs.args.data as { password?: unknown } | undefined)?.password
-  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
-    throw new APIError(SHORT_PASSWORD_MESSAGE, 400)
-  }
-  hookArgs.req.context[RESETTING_PASSWORD] = true
-  return hookArgs.args
-}
-
-const evictSessionsOnReset: CollectionBeforeValidateHook<User> = ({ data, req }) => {
-  if (req.context[RESETTING_PASSWORD] === true && data !== undefined) {
-    data.sessions = []
-  }
-  return data
-}
+// Sign-up mail is sent by auth/signup.ts, with its plain-text part and its cooldown. Payload's
+// own would go out on every create, an owner's included, and say neither.
+const silencePayloadVerificationMail: CollectionBeforeOperationHook = ({ args, operation }) =>
+  operation === 'create' ? { ...args, disableVerificationEmail: true } : args
 
 const stampSignupDefaults: CollectionBeforeChangeHook<User> = ({ data, operation, req }) => {
   if (operation !== 'create' || isOwner(req.user)) {
@@ -147,7 +120,6 @@ const stampSuspension: CollectionBeforeChangeHook<User> = ({ data, originalDoc }
 // from the signup link, or when an owner creates one already confirmed. A failure is logged
 // with the account id and never undoes the save; the member then sees MISSING_SETTINGS.
 
-const SUSPENDED_LOGIN_MESSAGE = 'This account is suspended.'
 const provisionWhenUsable: CollectionAfterChangeHook<User> = async ({ doc, previousDoc, req }) => {
   if (!becameUsable(doc, previousDoc)) {
     return doc
@@ -167,17 +139,18 @@ const refuseSuspendedLogin: CollectionBeforeLoginHook<User> = ({ user }) => {
   if (user.status !== 'suspended') {
     return user
   }
-  const details: AccountSuspendedData = { code: ACCOUNT_SUSPENDED_CODE }
-  throw new APIError(SUSPENDED_LOGIN_MESSAGE, 403, details, true)
+  throw accountSuspended()
 }
 
 export const Users: CollectionConfig = {
   slug: 'users',
   access: {
     create: ({ req }) => isOwner(req.user),
-    delete: sessionOnly(ownerOrHumanSelf),
+    delete: sessionOnly(ownerOrConfirmedSelf),
     read: privilegedOrSelf,
-    unlock: sessionOnly(owner),
+    // No account is ever locked, so there is nothing to unlock. Left out, Payload's default would
+    // open the operation to every signed-in caller.
+    unlock: () => false,
     update: sessionOnly(ownerOrSelf),
     admin: ({ req }) => isOwner(req.user),
   },
@@ -189,18 +162,9 @@ export const Users: CollectionConfig = {
   auth: {
     useAPIKey: true,
     strategies: [personalApiKey],
-    maxLoginAttempts: 5,
-    lockTime: 600_000,
+    maxLoginAttempts: 0,
     cookies: { secure: true },
-    verify: {
-      generateEmailHTML: ({ token, user }) => verifyEmailHtml({ token: token ?? '', user }),
-      generateEmailSubject: () => verifyEmailSubject(),
-    },
-    forgotPassword: {
-      generateEmailHTML: (args) =>
-        resetPasswordHtml({ token: args?.token ?? '', user: args?.user }),
-      generateEmailSubject: () => resetPasswordSubject(),
-    },
+    verify: true,
   },
   disableBulkDelete: true,
   endpoints: [
@@ -208,17 +172,21 @@ export const Users: CollectionConfig = {
     completeSignup,
     linkAddress,
     resendVerification,
+    requestReset,
     exportAccount,
     changePassword,
+    deleteMembership,
   ],
   hooks: {
     afterChange: [provisionWhenUsable],
-    afterError: [maskLockedLoginError],
+    afterDelete: [farewell],
+    afterOperation: [noticeOfReset],
     beforeChange: [
       refuseMemberCredentialWrites,
       stampSignupDefaults,
       refuseSelfPrivilegeWrites,
       stampSuspension,
+      endResetLink,
       evictSessionsOnRevocation,
     ],
     beforeDelete: erasureChain({
@@ -227,12 +195,19 @@ export const Users: CollectionConfig = {
       grants: mcpGrantErasure,
       ledger: erasureLedger,
     }),
-    beforeOperation: [refuseBulkErasure, requireFrontDoorForRecovery, guardResetPassword],
+    beforeOperation: [
+      refuseBulkErasure,
+      normaliseIncomingPassword,
+      silencePayloadVerificationMail,
+      refusePublicMemberLogin,
+      requireFrontDoorForRecovery,
+      guardResetPassword,
+    ],
     beforeValidate: [
       refuseUndeliverableAddress,
       requireStrongPassword,
       refuseUnverifiedReset,
-      evictSessionsOnReset,
+      endAccessOnReset,
     ],
     beforeLogin: [refuseSuspendedLogin],
     me: [keyHolderMe],

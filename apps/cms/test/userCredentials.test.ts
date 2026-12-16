@@ -1,24 +1,17 @@
-import { FRONT_DOOR_HEADER, MIN_PASSWORD_LENGTH, SHORT_PASSWORD_MESSAGE } from '@portfolio/shared'
+import { FRONT_DOOR_HEADER } from '@portfolio/shared'
 import {
   AuthenticationError,
   type CollectionBeforeChangeHook,
   type CollectionBeforeOperationHook,
   type CollectionBeforeValidateHook,
-  LockedAuth,
-  type PayloadRequest,
 } from 'payload'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  changePassword,
-  INVALID_CURRENT_PASSWORD_CODE,
-  INVALID_CURRENT_PASSWORD_MESSAGE,
-} from '../src/auth/changePassword'
-import {
   EMAIL_CHANGE_MESSAGE,
-  GENERIC_LOGIN_ERROR,
-  maskLockedLoginError,
+  OWNER_PASSWORD_PATCH_MESSAGE,
   PASSWORD_PATCH_MESSAGE,
   refuseMemberCredentialWrites,
+  refusePublicMemberLogin,
   refuseUnverifiedReset,
   requireFrontDoorForRecovery,
   UNVERIFIED_RESET_MESSAGE,
@@ -48,12 +41,13 @@ const patch = (
   data: Record<string, unknown>,
   user: unknown = member,
   context: Record<string, unknown> = {},
+  original: Record<string, unknown> = member,
 ) =>
   Promise.resolve().then(() =>
     refuseMemberCredentialWrites({
       data,
       operation: 'update',
-      originalDoc: { ...member },
+      originalDoc: { ...original },
       req: { context, user },
     } as unknown as ChangeArgs),
   )
@@ -91,6 +85,22 @@ describe('what a member may change about their own login', () => {
   it('leaves the owner free to correct an address or set a password', async () => {
     await expect(
       patch({ email: 'new@e2e.invalid', password: STRONG }, ownerUser),
+    ).resolves.toBeDefined()
+  })
+
+  it('sends the owner to Settings for their own password, as a session alone is not enough', async () => {
+    await expect(patch({ password: STRONG }, ownerUser, {}, ownerUser)).rejects.toMatchObject({
+      message: OWNER_PASSWORD_PATCH_MESSAGE,
+      status: 403,
+    })
+    await expect(
+      patch({ name: 'Owner', email: 'owner@e2e.invalid' }, ownerUser, {}, ownerUser),
+    ).resolves.toBeDefined()
+    await expect(
+      patch({ password: STRONG }, ownerUser, { [CHANGING_PASSWORD]: true }, ownerUser),
+    ).resolves.toBeDefined()
+    await expect(
+      patch({ password: STRONG }, ownerUser, { [RESETTING_PASSWORD]: true }, ownerUser),
     ).resolves.toBeDefined()
   })
 
@@ -166,10 +176,18 @@ describe('account recovery over HTTP', () => {
     })
   })
 
-  it('is served when the front-door secret comes with it', async () => {
+  it('serves a reset when the front-door secret comes with it', async () => {
     const headers = new Headers({ [FRONT_DOOR_HEADER]: FRONT_DOOR })
 
-    await expect(recovery('forgotPassword', 'REST', headers)).resolves.toBeDefined()
+    await expect(recovery('resetPassword', 'REST', headers)).resolves.toBeDefined()
+  })
+
+  it('never serves Payload forgot-password over HTTP, which apps/web no longer uses', async () => {
+    const headers = new Headers({ [FRONT_DOOR_HEADER]: FRONT_DOOR })
+
+    await expect(recovery('forgotPassword', 'REST', headers)).rejects.toMatchObject({
+      status: 403,
+    })
   })
 
   it('leaves the Local API and every other operation alone', async () => {
@@ -179,179 +197,102 @@ describe('account recovery over HTTP', () => {
   })
 })
 
-interface Staged {
-  readonly logins: unknown[]
-  readonly updates: Record<string, unknown>[]
-  readonly run: () => Promise<Response>
+type LoginArgs = Parameters<CollectionBeforeOperationHook>[0]
+
+const publicLogin = (
+  data: Record<string, unknown>,
+  stored: unknown,
+  headers = new Headers(),
+  payloadAPI = 'REST',
+) => {
+  const lookups: unknown[] = []
+  const args = { data }
+  const run = Promise.resolve().then(() =>
+    refusePublicMemberLogin({
+      args,
+      collection: Users,
+      context: {},
+      operation: 'login',
+      req: {
+        headers,
+        payload: {
+          db: {
+            findOne: (query: unknown) => {
+              lookups.push(query)
+              return Promise.resolve(stored)
+            },
+          },
+        },
+        payloadAPI,
+        t: (key: string) => key,
+      },
+    } as unknown as LoginArgs),
+  )
+  return { args, lookups, run }
 }
 
-const staged = (
-  body: unknown,
-  user: unknown = { ...member, collection: 'users' },
-  loginFails?: Error,
-): Staged => {
-  const logins: unknown[] = []
-  const updates: Record<string, unknown>[] = []
-  const text = JSON.stringify(body)
-  const req = {
-    body: text,
-    context: {},
-    headers: new Headers({ 'Content-Type': 'application/json' }),
-    method: 'POST',
-    payload: {
-      login: (args: unknown) => {
-        logins.push(args)
-        return loginFails === undefined
-          ? Promise.resolve({ token: 't' })
-          : Promise.reject(loginFails)
-      },
-      update: (args: Record<string, unknown>) => {
-        updates.push(args)
-        return Promise.resolve(args['data'])
-      },
-    },
-    text: () => Promise.resolve(text),
-    user,
-  } as unknown as PayloadRequest
+describe('signing in on the public CMS origin', () => {
+  const asOwner = { ...ownerUser }
 
-  return { logins, run: () => changePassword.handler(req) as Promise<Response>, updates }
-}
+  it('is open to the owner, whose admin signs in there', async () => {
+    const { args, run } = publicLogin({ email: ' OWNER@e2e.invalid ', password: 'pw' }, asOwner)
 
-const asked = { currentPassword: 'the-current-password', newPassword: STRONG }
-
-describe('POST /api/users/change-password', () => {
-  it('is registered on the users collection', () => {
-    expect(Users.endpoints).toContain(changePassword)
-    expect(changePassword.path).toBe('/change-password')
-    expect(changePassword.method).toBe('post')
+    await expect(run).resolves.toBe(args)
   })
 
-  it('refuses a caller with no session', async () => {
-    const { run, updates } = staged(asked, null)
-
-    expect((await run()).status).toBe(401)
-    expect(updates).toHaveLength(0)
-  })
-
-  it('refuses a personal API key, a suspended account and the agent', async () => {
-    const keyed = { ...member, collection: 'users', _strategy: 'personal-api-key' }
-    const suspended = { ...member, collection: 'users', status: 'suspended' }
-    const agent = { ...member, collection: 'users', role: 'agent' }
-
-    for (const user of [keyed, suspended, agent]) {
-      const { run, updates } = staged(asked, user)
-      expect((await run()).status).toBe(403)
-      expect(updates).toHaveLength(0)
+  it('answers a member, an unknown address and a suspended owner as a wrong password', async () => {
+    const suspended = { ...ownerUser, status: 'suspended' }
+    for (const stored of [member, null, suspended]) {
+      const { run } = publicLogin({ email: 'someone@e2e.invalid', password: 'pw' }, stored)
+      await expect(run).rejects.toBeInstanceOf(AuthenticationError)
     }
   })
 
-  it('refuses a new password shorter than the minimum, before it checks the current one', async () => {
-    const { logins, run } = staged({ ...asked, newPassword: 'x'.repeat(MIN_PASSWORD_LENGTH - 1) })
+  it('spends one password hash before it answers, as a real wrong password does', async () => {
+    const started = performance.now()
+    await publicLogin({ email: 'bob@e2e.invalid', password: 'pw' }, member).run.catch(() => null)
 
-    const response = await run()
-
-    expect(response.status).toBe(400)
-    expect(await response.json()).toMatchObject({ errors: [{ message: SHORT_PASSWORD_MESSAGE }] })
-    expect(logins).toHaveLength(0)
+    expect(performance.now() - started).toBeGreaterThan(20)
   })
 
-  it('refuses a body without both passwords', async () => {
-    expect((await staged({ newPassword: STRONG }).run()).status).toBe(400)
-  })
+  it('looks the address up the way Payload does, trimmed and lower-cased', async () => {
+    const { lookups, run } = publicLogin({ email: ' Bob@E2E.invalid ', password: 'pw' }, member)
+    await run.catch(() => null)
 
-  it('answers a wrong current password with the code apps/web reads', async () => {
-    const { run, updates } = staged(asked, undefined, new AuthenticationError((key: string) => key))
-
-    const response = await run()
-
-    expect(response.status).toBe(400)
-    expect(await response.json()).toEqual({
-      errors: [{ message: INVALID_CURRENT_PASSWORD_MESSAGE }],
-      code: INVALID_CURRENT_PASSWORD_CODE,
-    })
-    expect(updates).toHaveLength(0)
-  })
-
-  it('refuses while the account is locked out by wrong passwords', async () => {
-    const { run, updates } = staged(asked, undefined, new LockedAuth((key: string) => key))
-
-    expect((await run()).status).toBe(403)
-    expect(updates).toHaveLength(0)
-  })
-
-  it('checks the current password against the signed-in account, not one the body names', async () => {
-    const { logins, run } = staged({ ...asked, email: 'carol@e2e.invalid' })
-
-    await run()
-
-    expect(logins).toEqual([
-      expect.objectContaining({
-        collection: 'users',
-        data: { email: member.email, password: asked.currentPassword },
-      }),
+    expect(lookups).toEqual([
+      expect.objectContaining({ where: { email: { equals: 'bob@e2e.invalid' } } }),
     ])
   })
 
-  it('sets the new password through the flow the PATCH guard recognises', async () => {
-    const { run, updates } = staged(asked)
+  it('spends the same hash on an unknown address through apps/web, and answers it the same', async () => {
+    const frontDoor = new Headers({ [FRONT_DOOR_HEADER]: FRONT_DOOR })
+    for (const email of ['nobody@e2e.invalid', '']) {
+      const started = performance.now()
+      const { run } = publicLogin({ email, password: 'pw' }, null, frontDoor)
 
-    const response = await run()
-
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ ok: true })
-    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
-    expect(updates).toEqual([
-      expect.objectContaining({
-        collection: 'users',
-        context: { [CHANGING_PASSWORD]: true },
-        data: { password: STRONG },
-        id: member.id,
-        overrideAccess: true,
-      }),
-    ])
-  })
-})
-
-describe('masking locked login errors on the CMS origin', () => {
-  const afterErrorArgs = (error: Error, url: string) =>
-    ({
-      collection: Users,
-      context: {},
-      error,
-      req: { url } as PayloadRequest,
-    }) as Parameters<typeof maskLockedLoginError>[0]
-
-  it('is wired onto Users.hooks.afterError', () => {
-    expect(Users.hooks?.afterError).toContain(maskLockedLoginError)
+      await expect(run).rejects.toBeInstanceOf(AuthenticationError)
+      expect(performance.now() - started).toBeGreaterThan(20)
+    }
   })
 
-  it('turns LockedAuth on /api/users/login into the same generic 401 as wrong credentials', () => {
-    const result = maskLockedLoginError(
-      afterErrorArgs(
-        new LockedAuth((key: string) => key),
-        'https://cms.portofoliu.app/api/users/login',
-      ),
+  it('lets apps/web sign a known address in, and leaves the Local API and other operations alone', async () => {
+    const frontDoor = new Headers({ [FRONT_DOOR_HEADER]: FRONT_DOOR })
+    const web = publicLogin({ email: 'bob@e2e.invalid', password: 'pw' }, member, frontDoor)
+    const local = publicLogin(
+      { email: 'bob@e2e.invalid', password: 'pw' },
+      member,
+      undefined,
+      'local',
     )
 
-    expect(result).toEqual({
-      response: { errors: [{ message: GENERIC_LOGIN_ERROR }] },
-      status: 401,
-    })
+    await expect(web.run).resolves.toBe(web.args)
+    await expect(local.run).resolves.toBe(local.args)
+    expect(local.lookups).toHaveLength(0)
   })
 
-  it('leaves non-login paths and non-lock errors alone', () => {
-    expect(
-      maskLockedLoginError(
-        afterErrorArgs(
-          new LockedAuth((key: string) => key),
-          'https://cms.portofoliu.app/api/users/unlock',
-        ),
-      ),
-    ).toBeUndefined()
-    expect(
-      maskLockedLoginError(
-        afterErrorArgs(new Error('boom'), 'https://cms.portofoliu.app/api/users/login'),
-      ),
-    ).toBeUndefined()
+  it('is wired ahead of the login, with no account lock left to trip', () => {
+    expect(Users.hooks?.beforeOperation).toContain(refusePublicMemberLogin)
+    expect(Users.auth).toMatchObject({ maxLoginAttempts: 0 })
+    expect(Users.hooks?.afterError).toBeUndefined()
   })
 })

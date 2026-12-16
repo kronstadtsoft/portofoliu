@@ -1,4 +1,5 @@
 import {
+  type AccessAfterChange,
   CMS_ORIGIN,
   SIGNUP_LINK_HOURS,
   UNVERIFIED_ACCOUNT_DAYS,
@@ -8,6 +9,13 @@ import {
 const FONT =
   "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, system-ui, sans-serif"
 
+const INK = '#1c1917'
+
+// The site's ink-soft: 7.6:1 on white, so the 12px footer still clears WCAG AA.
+const INK_SOFT = '#57534e'
+
+const SUPPORT_ADDRESS = 'contact@kronstadtsoft.ro'
+
 const escapeHtml = (value: string): string =>
   value
     .replaceAll('&', '&amp;')
@@ -15,78 +23,294 @@ const escapeHtml = (value: string): string =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
 
-interface Layout {
+interface Link {
+  readonly href: string
+  readonly label: string
+}
+
+interface Message {
+  readonly subject: string
+  readonly preheader: string
   readonly heading: string
-  readonly body: string
-  readonly action?: { readonly href: string; readonly label: string }
+  readonly greeting?: string | null
+  readonly paragraphs: readonly string[]
+  readonly action?: Link
+  readonly also?: Link
   readonly footer: string
 }
 
-const layout = ({ heading, body, action, footer }: Layout): string => `
-<div style="margin:0;padding:32px 16px;background:#faf9f7;font-family:${FONT};">
-  <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e7e3dd;border-radius:8px;padding:32px;">
-    <p style="margin:0 0 24px;font-size:17px;font-weight:600;letter-spacing:-0.02em;color:#1c1917;">
-      Portofoliu<span style="color:#8a6a3b;">.</span>
-    </p>
-    <h1 style="margin:0 0 12px;font-size:22px;font-weight:500;letter-spacing:-0.02em;color:#1c1917;">
-      ${heading}
-    </h1>
-    <p style="margin:0;font-size:15px;line-height:1.6;color:#57534e;">${body}</p>
-    ${
-      action === undefined
-        ? ''
-        : `<p style="margin:28px 0 0;">
-      <a href="${action.href}" style="display:inline-block;background:#1c1917;color:#ffffff;text-decoration:none;font-size:14px;font-weight:500;padding:11px 20px;border-radius:6px;">${action.label}</a>
-    </p>
-    <p style="margin:20px 0 0;font-size:12px;line-height:1.6;color:#a8a29e;word-break:break-all;">
+export interface Email {
+  readonly subject: string
+  readonly html: string
+  readonly text: string
+}
+
+const paragraph = (copy: string, top = 0): string =>
+  `<p style="margin:${top}px 0 0;font-size:15px;line-height:1.6;color:${INK_SOFT};">${escapeHtml(copy)}</p>`
+
+const actionHtml = (action: Link | undefined, also: Link | undefined): string => {
+  if (action === undefined) {
+    return ''
+  }
+  const second =
+    also === undefined
+      ? ''
+      : `<p style="margin:16px 0 0;font-size:14px;line-height:1.6;color:${INK_SOFT};"><a href="${also.href}" style="color:${INK};">${escapeHtml(also.label)}</a></p>`
+  return `<p style="margin:28px 0 0;">
+      <a href="${action.href}" style="display:inline-block;background:${INK};color:#ffffff;text-decoration:none;font-size:14px;font-weight:500;padding:11px 20px;border-radius:6px;">${escapeHtml(action.label)}</a>
+    </p>${second}
+    <p style="margin:20px 0 0;font-size:12px;line-height:1.6;color:${INK_SOFT};word-break:break-all;">
       Or paste this into your browser:<br />${action.href}
     </p>`
-    }
-    <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid #efece7;font-size:12px;line-height:1.6;color:#a8a29e;">
-      ${footer}
+}
+
+const html = (message: Message): string => {
+  const greeting = message.greeting ?? null
+  const body = [...(greeting === null ? [] : [greeting]), ...message.paragraphs].map(
+    (copy, index) => paragraph(copy, index === 0 ? 0 : 14),
+  )
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light" />
+<title>${escapeHtml(message.subject)}</title>
+</head>
+<body style="margin:0;padding:0;background:#faf9f7;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(message.preheader)}</div>
+<div style="margin:0;padding:32px 16px;background:#faf9f7;font-family:${FONT};">
+  <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e7e3dd;border-radius:8px;padding:32px;">
+    <p style="margin:0 0 24px;font-size:17px;font-weight:600;letter-spacing:-0.02em;color:${INK};">
+      Portofoliu<span style="color:#8a6a3b;">.</span>
+    </p>
+    <h1 style="margin:0 0 12px;font-size:22px;font-weight:500;letter-spacing:-0.02em;color:${INK};">
+      ${escapeHtml(message.heading)}
+    </h1>
+    ${body.join('\n    ')}
+    ${actionHtml(message.action, message.also)}
+    <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid #efece7;font-size:12px;line-height:1.6;color:${INK_SOFT};">
+      ${escapeHtml(message.footer)}
     </p>
   </div>
-</div>`
+</div>
+</body>
+</html>`
+}
 
-const greeting = (name: unknown): string =>
-  typeof name === 'string' && name.trim() !== '' ? `${escapeHtml(name.trim())}, ` : ''
+const text = (message: Message): string =>
+  [
+    message.heading,
+    ...(message.greeting === undefined || message.greeting === null ? [] : [message.greeting]),
+    ...message.paragraphs,
+    ...(message.action === undefined ? [] : [`${message.action.label}: ${message.action.href}`]),
+    ...(message.also === undefined ? [] : [`${message.also.label}: ${message.also.href}`]),
+    `--\n${message.footer}`,
+  ].join('\n\n')
 
-const VERIFY_EMAIL_SUBJECT = 'Set your password — Portofoliu'
+const render = (message: Message): Email => ({
+  subject: message.subject,
+  html: html(message),
+  text: `${text(message)}\n`,
+})
 
-const RESET_PASSWORD_SUBJECT = 'Reset your password — Portofoliu'
+const greetingFor = (user: unknown): string | null => {
+  const name = (user as { name?: unknown } | null | undefined)?.name
+  return typeof name === 'string' && name.trim() !== '' ? `Hello ${name.trim()},` : null
+}
 
-const NEW_ACCOUNT_SUBJECT_PREFIX = 'New account: '
+const stampOf = (at: Date): string =>
+  `${new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  }).format(at)} UTC`
+
+const SUBJECTS = {
+  verify: 'Set your Portofoliu password',
+  alreadyMember: 'You already have a Portofoliu membership',
+  reset: 'Reset your Portofoliu password',
+  passwordChanged: 'Your Portofoliu password was changed',
+  keyCreated: 'A new API key was created for your Portofoliu membership',
+  assistantConnected: 'An assistant was connected to your Portofoliu membership',
+  deleted: 'Your Portofoliu membership was deleted',
+} as const
+
+const NEW_ACCOUNT_SUBJECT_PREFIX = 'New membership: '
+
+const TEMPLATE_NAMES: Readonly<Record<string, string>> = {
+  [SUBJECTS.verify]: 'verify-email',
+  [SUBJECTS.alreadyMember]: 'already-member',
+  [SUBJECTS.reset]: 'reset-password',
+  [SUBJECTS.passwordChanged]: 'password-changed',
+  [SUBJECTS.keyCreated]: 'key-created',
+  [SUBJECTS.assistantConnected]: 'assistant-connected',
+  [SUBJECTS.deleted]: 'membership-deleted',
+}
 
 const UNNAMED_TEMPLATE = 'unnamed'
 
-export const verifyEmailSubject = (): string => VERIFY_EMAIL_SUBJECT
+export const emailTemplateName = (subject: string): string => {
+  if (subject.startsWith(NEW_ACCOUNT_SUBJECT_PREFIX)) {
+    return 'new-account'
+  }
+  return TEMPLATE_NAMES[subject] ?? UNNAMED_TEMPLATE
+}
 
-export const verifyEmailHtml = ({ token, user }: { token: string; user: unknown }): string => {
-  const name = (user as { name?: unknown } | null)?.name
-  return layout({
+export const verifyEmail = ({ token, next }: { token: string; next?: string | null }): Email => {
+  const link = new URL('/verify', WEB_ORIGIN)
+  link.searchParams.set('token', token)
+  if (next !== undefined && next !== null) {
+    link.searchParams.set('next', next)
+  }
+  return render({
+    subject: SUBJECTS.verify,
+    preheader: `Open the link within ${SIGNUP_LINK_HOURS} hours to finish signing up.`,
     heading: 'Set your password',
-    body: `${greeting(name)}someone asked for a Portofoliu account at this address. Choose a password from the link below, and the account is yours. The link works for ${SIGNUP_LINK_HOURS} hours.`,
-    action: { href: `${WEB_ORIGIN}/verify?token=${token}`, label: 'Set a password' },
-    footer: `If you did not sign up, ignore this message. Nobody can use the account without this link, and it is deleted after ${UNVERIFIED_ACCOUNT_DAYS} days.`,
-  })
-}
-
-export const resetPasswordSubject = (): string => RESET_PASSWORD_SUBJECT
-
-export const resetPasswordHtml = ({ token, user }: { token: string; user: unknown }): string => {
-  const name = (user as { name?: unknown } | null)?.name
-  return layout({
-    heading: 'Reset your password',
-    body: `${greeting(name)}here is the link that sets a new password on your Portofoliu account. It stops working one hour from now.`,
-    action: { href: `${WEB_ORIGIN}/reset-password?token=${token}`, label: 'Choose a new password' },
+    paragraphs: [
+      'Someone, probably you, asked to join Portofoliu with this address. Set a password from ' +
+        `the link below to finish. The link works for ${SIGNUP_LINK_HOURS} hours.`,
+    ],
+    action: { href: link.toString(), label: 'Set your password' },
     footer:
-      'If you did not ask for this, nothing has changed and no action is needed — the link expires on its own.',
+      'Did not sign up? Ignore this email. Nobody can use this address without the link, and ' +
+      `the unfinished sign-up is deleted after ${UNVERIFIED_ACCOUNT_DAYS} days.`,
   })
 }
 
-export const newAccountSubject = (email: string): string => `${NEW_ACCOUNT_SUBJECT_PREFIX}${email}`
+export const alreadyMemberEmail = ({ user }: { user: unknown }): Email =>
+  render({
+    subject: SUBJECTS.alreadyMember,
+    preheader: 'Sign in, or reset your password if you have forgotten it.',
+    heading: 'You already have a membership',
+    greeting: greetingFor(user),
+    paragraphs: [
+      'Someone, probably you, asked to join Portofoliu with this address. It already has a ' +
+        'membership, so nothing new was created. Sign in with your password, or reset it if you ' +
+        'have forgotten it.',
+    ],
+    action: { href: `${WEB_ORIGIN}/login`, label: 'Sign in' },
+    also: { href: `${WEB_ORIGIN}/forgot-password`, label: 'Reset your password' },
+    footer: 'Did not try to sign up? Ignore this email. Nothing has changed.',
+  })
 
-export const newAccountHtml = ({
+const minutesOf = (minutes: number): string =>
+  minutes === 1 ? '1 minute' : `${String(minutes)} minutes`
+
+export const resetPasswordEmail = ({
+  token,
+  user,
+  minutesLeft,
+}: {
+  token: string
+  user: unknown
+  minutesLeft: number
+}): Email =>
+  render({
+    subject: SUBJECTS.reset,
+    preheader: `The link works once, for the next ${minutesOf(minutesLeft)}.`,
+    heading: 'Reset your password',
+    greeting: greetingFor(user),
+    paragraphs: [
+      'Here is the link to set a new password for your Portofoliu membership. It works once ' +
+        `and stops working ${minutesOf(minutesLeft)} from now.`,
+      'Setting a new password signs out every other session and removes every assistant ' +
+        'connection and API key.',
+    ],
+    action: {
+      href: `${WEB_ORIGIN}/reset-password?token=${encodeURIComponent(token)}`,
+      label: 'Choose a new password',
+    },
+    footer:
+      'If you did not ask for this, ignore this email. Your password has not changed, and the ' +
+      'link expires on its own.',
+  })
+
+export type PasswordChange = 'changed' | 'reset'
+
+const ACCESS_AFTER_CHANGE: Record<AccessAfterChange, string> = {
+  ended:
+    'Every other session was signed out, and every assistant connection and API key was removed.',
+  'keys-only':
+    'Every other session was signed out and every API key was removed, so no assistant can ' +
+    'reach your ledger. The assistant connections themselves could not be closed just now, so ' +
+    'an assistant may still list Portofoliu until you remove it there.',
+  kept: 'Every other session was signed out. Assistant connections and API keys were kept.',
+}
+
+export const passwordChangedEmail = ({
+  user,
+  how,
+  access,
+  at = new Date(),
+}: {
+  user: unknown
+  how: PasswordChange
+  access: AccessAfterChange
+  at?: Date
+}): Email =>
+  render({
+    subject: SUBJECTS.passwordChanged,
+    preheader: 'If this was not you, reset your password now.',
+    heading: 'Your password was changed',
+    greeting: greetingFor(user),
+    paragraphs: [
+      `The password for your Portofoliu membership was ${
+        how === 'reset' ? 'reset from an emailed link' : 'changed in Settings'
+      } on ${stampOf(at)}.`,
+      ACCESS_AFTER_CHANGE[access],
+    ],
+    action: { href: `${WEB_ORIGIN}/forgot-password`, label: 'Reset your password' },
+    footer: `If you made this change, no action is needed. If you did not, reset your password now and write to ${SUPPORT_ADDRESS}.`,
+  })
+
+export const accessCreatedEmail = ({
+  user,
+  label,
+  writes,
+  assistant,
+  at = new Date(),
+}: {
+  user: unknown
+  label: string
+  writes: boolean
+  assistant: boolean
+  at?: Date
+}): Email => {
+  const reach = writes ? 'read and change your ledger' : 'read your ledger'
+  return render({
+    subject: assistant ? SUBJECTS.assistantConnected : SUBJECTS.keyCreated,
+    preheader: 'If this was not you, remove it and change your password.',
+    heading: assistant ? 'An assistant was connected' : 'A new API key was created',
+    greeting: greetingFor(user),
+    paragraphs: [
+      `${assistant ? 'The connection' : 'The key'} “${label}” was created on ${stampOf(at)}. ` +
+        `It can ${reach} until you remove it.`,
+    ],
+    action: { href: `${WEB_ORIGIN}/settings`, label: 'Review it in Settings' },
+    footer:
+      'If you did this, no action is needed. If you did not, remove it in Settings and change ' +
+      'your password.',
+  })
+}
+
+export const membershipDeletedEmail = ({ at = new Date() }: { at?: Date } = {}): Email =>
+  render({
+    subject: SUBJECTS.deleted,
+    preheader: 'Everything in your ledger has been erased.',
+    heading: 'Your membership was deleted',
+    paragraphs: [
+      `Your Portofoliu membership and everything in its ledger were deleted on ${stampOf(at)}. ` +
+        'Backup copies age out on their own, none kept beyond about twelve months.',
+      'Signing up again starts a new, empty ledger.',
+    ],
+    footer: `If you did not delete it, write to ${SUPPORT_ADDRESS}.`,
+  })
+
+export const newAccountEmail = ({
   email,
   name,
   id,
@@ -94,26 +318,17 @@ export const newAccountHtml = ({
   email: string
   name: string | null
   id: number | string
-}): string =>
-  layout({
-    heading: 'A new account is set up',
-    body: `<strong>${escapeHtml(email)}</strong>${
-      name === null || name.trim() === '' ? '' : ` (${escapeHtml(name)})`
-    } confirmed the address and set a password. The account is active and holds an empty ledger.`,
+}): Email =>
+  render({
+    subject: `${NEW_ACCOUNT_SUBJECT_PREFIX}${email}`,
+    preheader: 'A new member confirmed their address.',
+    heading: 'A new membership is set up',
+    paragraphs: [
+      `${email}${name === null || name.trim() === '' ? '' : ` (${name.trim()})`} confirmed the ` +
+        'address and set a password. The membership is active and holds an empty ledger.',
+    ],
     action: { href: `${CMS_ORIGIN}/admin/collections/users/${id}`, label: 'Open the user' },
     footer:
-      'For your records. Nothing needs doing: registration is open. To stop an account, set its status to Suspended.',
+      'For your records. Nothing needs doing: registration is open. To stop a membership, set ' +
+      'its status to Suspended.',
   })
-
-export const emailTemplateName = (subject: string): string => {
-  if (subject.startsWith(NEW_ACCOUNT_SUBJECT_PREFIX)) {
-    return 'new-account'
-  }
-  if (subject === VERIFY_EMAIL_SUBJECT) {
-    return 'verify-email'
-  }
-  if (subject === RESET_PASSWORD_SUBJECT) {
-    return 'reset-password'
-  }
-  return UNNAMED_TEMPLATE
-}

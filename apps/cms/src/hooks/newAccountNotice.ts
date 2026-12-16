@@ -1,5 +1,6 @@
 import type { PayloadRequest } from 'payload'
-import { newAccountHtml, newAccountSubject } from '../email/templates'
+import { sendEmail } from '../email/send'
+import { newAccountEmail } from '../email/templates'
 import type { User } from '../payload-types'
 
 const OWNER_LOOKUP_LIMIT = 10
@@ -18,11 +19,11 @@ const notifyOwnersOfNewAccount = async (req: PayloadRequest, member: User): Prom
       where: { role: { equals: 'owner' } },
     })
     for (const recipient of owners.docs) {
-      await req.payload.sendEmail({
-        to: recipient.email,
-        subject: newAccountSubject(member.email),
-        html: newAccountHtml({ email: member.email, id: member.id, name: member.name ?? null }),
-      })
+      await sendEmail(
+        req,
+        recipient.email,
+        newAccountEmail({ email: member.email, id: member.id, name: member.name ?? null }),
+      )
     }
   } catch (error) {
     req.payload.logger.error({ msg: 'new-account notice failed', err: error, userId: member.id })

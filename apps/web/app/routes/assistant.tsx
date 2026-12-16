@@ -32,6 +32,10 @@ import type { Route } from './+types/assistant'
 
 const FINE_PRINT = 'max-w-lg text-xs leading-relaxed text-ink-soft'
 
+const ASK_EXPIRED_NOTE =
+  'Your membership is ready. The connection request from your assistant expired while you were ' +
+  'setting your password. Go back to your assistant and press Connect again.'
+
 export function meta() {
   return [{ title: `${ASSISTANT_TITLE} — Portofoliu` }]
 }
@@ -39,7 +43,10 @@ export function meta() {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const keyPage = await cmsReader(env, request).read(CONNECTION_QUERY)
-  return { connected: hasConnection(keyPage) }
+  return {
+    connected: hasConnection(keyPage),
+    askExpired: new URL(request.url).searchParams.get('ask') === 'expired',
+  }
 }
 
 export const ErrorBoundary = RouteErrorBoundary
@@ -50,6 +57,7 @@ export default function Assistant({ loaderData }: Route.ComponentProps) {
       <PageHeading kicker={ASSISTANT_KICKER} title={ASSISTANT_TITLE} />
       <p className="max-w-lg text-sm leading-relaxed text-ink-soft">{ASSISTANT_LEDE}</p>
 
+      {loaderData.askExpired ? <Notice title="Connect again">{ASK_EXPIRED_NOTE}</Notice> : null}
       {loaderData.connected ? <Notice>{CONNECTED_NOTE}</Notice> : null}
 
       <Card className="px-5 py-4">

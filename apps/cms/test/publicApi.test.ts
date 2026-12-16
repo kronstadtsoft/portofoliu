@@ -78,7 +78,7 @@ describe('classifyPublicRequest', () => {
     expect(classifyPublicRequest('/api/users/logout', plain())).toBe('api')
     expect(classifyPublicRequest('/api/users/refresh-token', plain())).toBe('api')
     expect(classifyPublicRequest('/api/users/access/7', plain())).toBe('api')
-    expect(classifyPublicRequest('/api/users/unlock', plain())).toBe('auth')
+    expect(classifyPublicRequest('/api/users/unlock', plain())).toBe('refuse')
   })
 
   it('sorts a pat_ bearer into a verdict of its own', () => {
@@ -101,7 +101,6 @@ describe('classifyPublicRequest', () => {
 
   it('keeps login on the tighter ceiling however it is addressed', () => {
     expect(classifyPublicRequest('/api/users/login', withKey())).toBe('auth')
-    expect(classifyPublicRequest('/api/users/unlock', withKey())).toBe('auth')
   })
 })
 
@@ -109,6 +108,11 @@ describe('rateLimitKeyFor', () => {
   it('keys traffic from the edge by the connecting address', () => {
     expect(rateLimitKeyFor('api', fromEdge('203.0.113.7'))).toBe('api:203.0.113.7')
     expect(rateLimitKeyFor('auth', fromEdge('203.0.113.7'))).toBe('auth:203.0.113.7')
+  })
+
+  it('counts every address of one IPv6 /64 as one client', () => {
+    expect(rateLimitKeyFor('auth', fromEdge('2001:db8:5:6::1'))).toBe('auth:2001:db8:5:6::/64')
+    expect(rateLimitKeyFor('auth', fromEdge('2001:db8:5:6:a:b:c:d'))).toBe('auth:2001:db8:5:6::/64')
   })
 
   it('keeps the two verdicts in separate buckets', () => {

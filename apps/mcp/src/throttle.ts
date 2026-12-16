@@ -1,11 +1,9 @@
-import { withinRateLimit } from '@portfolio/shared'
+import { clientBucketOf, withinRateLimit } from '@portfolio/shared'
 import { log } from './log'
 
 const RATE_LIMITED = 429
 
 const RETRY_AFTER_SECONDS = 60
-
-const EDGE_CLIENT_HEADER = 'CF-Connecting-IP'
 
 type ThrottledRoute = 'authorize' | 'callback' | 'register' | 'token'
 
@@ -33,9 +31,9 @@ const throttledRoute = (request: Request): ThrottledRoute | null =>
   ROUTES[new URL(request.url).pathname] ?? null
 
 const rateLimitKey = (request: Request, route: ThrottledRoute): string | null => {
-  const client = request.headers.get(EDGE_CLIENT_HEADER)
+  const client = clientBucketOf(request.headers)
 
-  return client === null || client === '' ? null : `${route}:${client}`
+  return client === null ? null : `${route}:${client}`
 }
 
 const isJsonRoute = (route: ThrottledRoute): boolean => JSON_ROUTES.has(route)

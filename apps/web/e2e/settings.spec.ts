@@ -1,4 +1,5 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
+import { mcpOrigin } from './support/dev-vars'
 import { expect, test } from './support/fixtures'
 import {
   createDoc,
@@ -34,6 +35,9 @@ const world = (): World => {
 }
 
 const here = (): Page => world().page
+
+const passwordForm = (page: Page): Locator =>
+  page.locator('form').filter({ has: page.locator('input[name=intent][value=password]') })
 
 function tagRow(page: Page, label: string): Locator {
   return page.locator('li').filter({ has: page.getByLabel(`Name — ${label}`) })
@@ -131,29 +135,38 @@ test.describe('the settings page', () => {
   test('the wrong current password is refused against that field', async () => {
     const page = here()
     await page.goto('/settings')
-    await page.getByLabel('Current password').fill('not-the-password-2026')
-    await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD)
-    await page.getByLabel('Confirm new password').fill(NEW_PASSWORD)
+    const form = passwordForm(page)
+    await form.getByLabel('Current password').fill('not-the-password-2026')
+    await form.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD)
+    await form.getByLabel('Repeat the new password').fill(NEW_PASSWORD)
     await page.getByRole('button', { name: 'Change password' }).click()
 
     await expect(page.getByText('That is not the password you have now.')).toBeVisible()
     await expect(page).toHaveURL('/settings')
+    await expect(form.getByLabel('Current password')).toBeFocused()
   })
 
-  test('changing the password signs the session out, and the new one works', async () => {
+  test('changing the password keeps this device signed in, and the new one works', async () => {
     const page = here()
     await page.goto('/settings')
-    await page.getByLabel('Current password').fill(TENANT_PASSWORD)
-    await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD)
-    await page.getByLabel('Confirm new password').fill(NEW_PASSWORD)
+    const form = passwordForm(page)
+    await form.getByLabel('Current password').fill(TENANT_PASSWORD)
+    await form.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD)
+    await form.getByLabel('Repeat the new password').fill(NEW_PASSWORD)
+    await expect(form.getByLabel('Also disconnect assistants and API keys')).toBeChecked()
     await page.getByRole('button', { name: 'Change password' }).click()
 
-    await expect(page).toHaveURL('/login?reset=done')
-    await expect(page.getByText('Password changed. Sign in again.')).toBeVisible()
+    // Without an MCP worker the CMS cannot close the connections, and the notice says so.
+    const saved = mcpOrigin() === '' ? 'password-partial' : 'password-disconnected'
+    await expect(page).toHaveURL(`/settings?saved=${saved}`)
+    await expect(
+      page.getByText('Password changed. Every other device was signed out'),
+    ).toBeVisible()
 
-    await page.goto('/settings')
-    await expect(page).toHaveURL('/login?next=%2Fsettings')
+    await page.reload()
+    await expect(page).toHaveURL(`/settings?saved=${saved}`)
 
+    await page.getByRole('button', { name: 'Sign out' }).click()
     await page.goto('/login')
     await page.getByLabel('Email').fill(world().tenant.email)
     await page.getByLabel('Password').fill(NEW_PASSWORD)

@@ -233,6 +233,11 @@ describe('a read-write personal key the owner minted', () => {
     expect(normaliseOwner(invented)).toEqual({ name: 'Borrowed' })
   })
 
+  it('lets no one unlock an account, the owner included, as no account is ever locked', async () => {
+    expect(await ask(Users, 'unlock', direct(admin))).toBe(false)
+    expect(await ask(Users, 'unlock', fromApp(admin))).toBe(false)
+  })
+
   it('cannot promote an account, unlock one, or change a password', async () => {
     const keyed = withKey(admin, 'read-write')
 

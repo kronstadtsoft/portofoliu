@@ -1,3 +1,4 @@
+import { passwordProblemCodeOf } from '@portfolio/shared'
 import { apiKeyBody, apiKeyProblem, type MintedKey, readMintedKey } from './api-keys'
 import type { CmsUser } from './cms.server'
 import { asRecord } from './cms-json'
@@ -14,32 +15,49 @@ import {
   WRITE_FALLBACK,
 } from './payload-errors'
 import {
+  currentPasswordProblem,
   deletionProblem,
   MISSING_SETTINGS,
-  passwordProblem,
+  passwordChangeProblem,
   rawOf,
   readSettings,
   settingsInput,
   tagBody,
+  WRONG_CURRENT_PASSWORD,
 } from './settings-fields'
 
-const WRONG_CURRENT = 'That is not the password you have now.'
+const INVALID_CURRENT_PASSWORD = 'INVALID_CURRENT_PASSWORD'
 
 const NO_USER_TO_DELETE = 'This session does not name a member, so there is nothing to delete.'
 
-const MINT_REFUSED = 'No key was minted. Try again in a moment.'
+const MINT_REFUSED = 'No key was created. Try again in a moment.'
 
 const MINT_UNREADABLE =
-  'A key may have been minted, but the answer could not be read, so it is not shown here. ' +
+  'A key may have been created, but the answer could not be read, so it is not shown here. ' +
   'Check the list below and remove any key you did not mean to keep.'
 
 const DELETION_REFUSED =
   'The membership was not deleted. Some of its data may already be gone. Write to ' +
-  'privacy@portofoliu.app before trying again.'
+  'contact@kronstadtsoft.ro before trying again.'
 
 export interface WriteOutcome {
   readonly ok: boolean
   readonly failure: FormFailure
+}
+
+export type PasswordSaved = 'password' | 'password-disconnected' | 'password-partial'
+
+export type PasswordOutcome =
+  | { readonly ok: true; readonly saved: PasswordSaved }
+  | { readonly ok: false; readonly failure: FormFailure }
+
+// Anything but a plain 'ended' or 'kept' is reported as the partial case, so the confirmation
+// never claims more was ended than the CMS said.
+export function passwordSaved(access: unknown): PasswordSaved {
+  if (access === 'kept') {
+    return 'password'
+  }
+  return access === 'ended' ? 'password-disconnected' : 'password-partial'
 }
 
 const DONE: WriteOutcome = { ok: true, failure: NO_FAILURE }
@@ -48,7 +66,7 @@ function refused(message: string): WriteOutcome {
   return { ok: false, failure: { message, fields: {} } }
 }
 
-function invalid(fields: FieldErrors): WriteOutcome {
+function invalid(fields: FieldErrors): { readonly ok: false; readonly failure: FormFailure } {
   return { ok: false, failure: { message: null, fields } }
 }
 
@@ -92,16 +110,37 @@ async function readMinted(response: Response): Promise<MintedKey | null> {
   }
 }
 
+async function refusedCurrentPassword(response: Response): Promise<boolean> {
+  if (response.status !== 400) {
+    return false
+  }
+  const body = asRecord(
+    await response
+      .clone()
+      .json()
+      .catch(() => null),
+  )
+  return body?.['code'] === INVALID_CURRENT_PASSWORD
+}
+
+const WRONG_CURRENT: FormFailure = {
+  message: null,
+  fields: { currentPassword: WRONG_CURRENT_PASSWORD },
+}
+
 export async function mintApiKey(cms: CmsReader, form: FormData): Promise<MintOutcome> {
-  const problem = apiKeyProblem(form)
+  const problem = { ...apiKeyProblem(form), ...currentPasswordProblem(form) }
   if (Object.keys(problem).length > 0) {
     return { ok: false, failure: { message: null, fields: problem } }
   }
   const response = await cms.fetch('/api/api-keys/mint', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(apiKeyBody(form)),
+    body: JSON.stringify({ ...apiKeyBody(form), currentPassword: rawOf(form, 'currentPassword') }),
   })
+  if (await refusedCurrentPassword(response)) {
+    return { ok: false, failure: WRONG_CURRENT }
+  }
   if (!response.ok) {
     return { ok: false, failure: await readFailure(response, MINT_REFUSED) }
   }
@@ -115,8 +154,12 @@ export async function revokeApiKey(cms: CmsReader, id: string): Promise<WriteOut
   return outcomeOf(await writeDoc(cms, `/api/api-keys/${id}`, 'DELETE'))
 }
 
-export async function changePassword(cms: CmsReader, form: FormData): Promise<WriteOutcome> {
-  const problem = passwordProblem(form)
+export async function changePassword(
+  cms: CmsReader,
+  form: FormData,
+  email: string,
+): Promise<PasswordOutcome> {
+  const problem = passwordChangeProblem(form, email)
   if (Object.keys(problem).length > 0) {
     return invalid(problem)
   }
@@ -126,17 +169,20 @@ export async function changePassword(cms: CmsReader, form: FormData): Promise<Wr
     body: JSON.stringify({
       currentPassword: rawOf(form, 'currentPassword'),
       newPassword: rawOf(form, 'newPassword'),
+      disconnect: form.get('disconnect') === 'true',
     }),
   })
   const body = asRecord(await response.json().catch(() => null))
   if (response.ok && body?.['ok'] === true) {
-    return DONE
+    return { ok: true, saved: passwordSaved(body['access']) }
   }
-  if (body?.['code'] === 'INVALID_CURRENT_PASSWORD') {
-    return invalid({ currentPassword: WRONG_CURRENT })
+  if (body?.['code'] === INVALID_CURRENT_PASSWORD) {
+    return { ok: false, failure: WRONG_CURRENT }
   }
-  const fallback = isRefusal(response) ? REFUSAL_FALLBACK : WRITE_FALLBACK
-  return { ok: false, failure: payloadErrors(body, fallback) }
+  const failure = payloadErrors(body, isRefusal(response) ? REFUSAL_FALLBACK : WRITE_FALLBACK)
+  return failure.message !== null && passwordProblemCodeOf(failure.message) !== null
+    ? invalid({ newPassword: failure.message })
+    : { ok: false, failure }
 }
 
 export async function deleteAccount(
@@ -151,7 +197,13 @@ export async function deleteAccount(
   if (Object.keys(problem).length > 0) {
     return invalid(problem)
   }
-  return outcomeOf(
-    await writeDoc(cms, `/api/users/${user.id}`, 'DELETE', undefined, DELETION_REFUSED),
-  )
+  const response = await cms.fetch('/api/users/delete-membership', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ currentPassword: rawOf(form, 'currentPassword') }),
+  })
+  if (await refusedCurrentPassword(response)) {
+    return { ok: false, failure: WRONG_CURRENT }
+  }
+  return response.ok ? DONE : { ok: false, failure: await readFailure(response, DELETION_REFUSED) }
 }

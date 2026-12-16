@@ -120,7 +120,12 @@ describe('final Worker responses', () => {
     )
     const response = await serve('/settings.data', {
       ...POST,
-      body: new URLSearchParams({ intent: 'api-key-create', label: 'Calendar', scope: 'read' }),
+      body: new URLSearchParams({
+        intent: 'api-key-create',
+        label: 'Calendar',
+        scope: 'read',
+        currentPassword: 'the one in use',
+      }),
     })
     expect(response.status).toBe(200)
     expect(await response.text()).toContain('one-time-test-key')

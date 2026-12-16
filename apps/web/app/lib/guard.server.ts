@@ -1,8 +1,9 @@
-import { withinRateLimit } from '@portfolio/shared'
+import { addressLimitKey, clientBucketOf, withinRateLimit } from '@portfolio/shared'
 import { log } from './log.server'
-import type { TurnstileAction } from './turnstile'
+import { TURNSTILE_FIELD, type TurnstileAction } from './turnstile'
 import {
   TURNSTILE_FAILED_MESSAGE,
+  TURNSTILE_PENDING_MESSAGE,
   TURNSTILE_UNCONFIGURED_MESSAGE,
   verifyTurnstile,
 } from './turnstile.server'
@@ -40,9 +41,9 @@ type LimiterBinding = {
 }[keyof Env]
 
 const rateLimitKey = (request: Request, action: string): string =>
-  `${action}:${request.headers.get('CF-Connecting-IP') ?? UNKNOWN_CLIENT}`
+  `${action}:${clientBucketOf(request.headers) ?? UNKNOWN_CLIENT}`
 
-type PublicFormAction = TurnstileAction | 'login' | 'reset-password' | 'complete-signup'
+type PublicFormAction = TurnstileAction | 'reset-password' | 'complete-signup'
 
 type PublicFormGuard =
   | {
@@ -51,17 +52,92 @@ type PublicFormGuard =
       challenge: true
       everyone?: LimiterBinding
     }
+  // The human check is asked for only once the address typed into the form passes its own
+  // limit. Nobody is refused for it, so nobody can keep another person out by trying their
+  // address; the answer is the same whether or not the address belongs to anyone.
+  | {
+      action: TurnstileAction
+      binding: LimiterBinding
+      challenge: 'busy-address'
+      address: LimiterBinding
+    }
   | { action: PublicFormAction; binding: LimiterBinding; challenge: false }
 
 const EVERYONE_BUSY_MESSAGE = 'Too many people are doing this at once. Wait a minute and try again.'
 
-type PublicFormResult = { ok: true; form: FormData } | { ok: false; error: string; status: number }
+const BUSY_ADDRESS_MESSAGE =
+  'This address has been tried several times in the last minute. Complete the human check, ' +
+  'then sign in again.'
+
+type PublicFormResult =
+  | { ok: true; form: FormData; challenged: boolean }
+  | { ok: false; error: string; status: number; challenged: boolean }
+
+type Refusal = Extract<PublicFormResult, { ok: false }>
+
+const refusal = (error: string, status: number, challenged = false): Refusal => ({
+  ok: false,
+  error,
+  status,
+  challenged,
+})
+
+async function challengeRefusal(
+  env: Env,
+  request: Request,
+  form: FormData,
+  action: TurnstileAction,
+  missing: string,
+): Promise<Refusal | null> {
+  const outcome = await verifyTurnstile(env, request, form, action)
+  if (outcome === 'unconfigured') {
+    return refusal(TURNSTILE_UNCONFIGURED_MESSAGE, UNCONFIGURED, true)
+  }
+  if (outcome === 'missing') {
+    return refusal(missing, REFUSED, true)
+  }
+  return outcome === 'failed' ? refusal(TURNSTILE_FAILED_MESSAGE, REFUSED, true) : null
+}
+
+async function busyAddress(
+  env: Env,
+  form: FormData,
+  guard: { action: string; address: LimiterBinding },
+) {
+  const secret = env.SIGNUP_SECRET
+  if (secret === undefined || secret === '') {
+    log('error', 'SIGNUP_SECRET is not set, so sign-in is not limited per address.')
+    return false
+  }
+  const within = await withinRateLimit({
+    binding: guard.address,
+    key: await addressLimitKey(secret, guard.action, String(form.get('email') ?? '')),
+    limiter: env[guard.address],
+    log,
+  })
+  return !within
+}
 
 export async function guardPublicForm(
   env: Env,
   request: Request,
   guard: PublicFormGuard,
 ): Promise<PublicFormResult> {
+  const form = await request.formData()
+  // A form sent before its human check finished asks nothing of the CMS, so it is answered
+  // before the rate limit and does not use up one of the person's few attempts.
+  if (guard.challenge === true && String(form.get(TURNSTILE_FIELD) ?? '') === '') {
+    const refused = await challengeRefusal(
+      env,
+      request,
+      form,
+      guard.action,
+      TURNSTILE_PENDING_MESSAGE,
+    )
+    if (refused !== null) {
+      return refused
+    }
+  }
   const allowed = await withinRateLimit({
     binding: guard.binding,
     key: rateLimitKey(request, guard.action),
@@ -69,18 +145,21 @@ export async function guardPublicForm(
     log,
   })
   if (!allowed) {
-    return { ok: false, error: RATE_LIMITED_MESSAGE, status: RATE_LIMITED }
+    return refusal(RATE_LIMITED_MESSAGE, RATE_LIMITED)
   }
-  const form = await request.formData()
-  if (!guard.challenge) {
-    return { ok: true, form }
+  if (guard.challenge === false) {
+    return { ok: true, form, challenged: false }
   }
-  const outcome = await verifyTurnstile(env, request, form, guard.action)
-  if (outcome === 'unconfigured') {
-    return { ok: false, error: TURNSTILE_UNCONFIGURED_MESSAGE, status: UNCONFIGURED }
+  if (guard.challenge === 'busy-address') {
+    if (!(await busyAddress(env, form, guard))) {
+      return { ok: true, form, challenged: false }
+    }
+    const refused = await challengeRefusal(env, request, form, guard.action, BUSY_ADDRESS_MESSAGE)
+    return refused ?? { ok: true, form, challenged: true }
   }
-  if (outcome === 'failed') {
-    return { ok: false, error: TURNSTILE_FAILED_MESSAGE, status: REFUSED }
+  const refused = await challengeRefusal(env, request, form, guard.action, TURNSTILE_FAILED_MESSAGE)
+  if (refused !== null) {
+    return refused
   }
   // After Turnstile, so that only requests that passed it count against the shared limit and
   // a bot flood cannot lock real people out.
@@ -92,8 +171,8 @@ export async function guardPublicForm(
       log,
     })
     if (!room) {
-      return { ok: false, error: EVERYONE_BUSY_MESSAGE, status: RATE_LIMITED }
+      return refusal(EVERYONE_BUSY_MESSAGE, RATE_LIMITED)
     }
   }
-  return { ok: true, form }
+  return { ok: true, form, challenged: false }
 }

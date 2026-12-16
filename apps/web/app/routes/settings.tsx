@@ -26,10 +26,11 @@ import {
   ASSISTANT_TITLE,
 } from '../lib/assistant'
 import { currentUser } from '../lib/cms.server'
+import { login } from '../lib/cms-auth.server'
 import { listTags } from '../lib/cms-docs.server'
 import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { clearedSessionCookie } from '../lib/cookies.server'
+import { clearedSessionCookie, sessionCookie } from '../lib/cookies.server'
 import type { Draft } from '../lib/ledger-fields'
 import { draftOf, type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { requireRowId } from '../lib/row.server'
@@ -47,6 +48,7 @@ import {
   changePassword,
   deleteAccount,
   mintApiKey,
+  type PasswordSaved,
   removeTag,
   revokeApiKey,
   saveLedgerSettings,
@@ -66,6 +68,14 @@ const SAVED_COPY = {
   'tag-removed': 'Removed the tag.',
   'api-key-removed': 'Removed the key.',
   'connection-declined': CONNECTION_DECLINED_NOTE,
+  password: 'Password changed. Every other device was signed out.',
+  'password-disconnected':
+    'Password changed. Every other device was signed out, and your API keys and assistant ' +
+    'connections were removed. Create a key or reconnect an assistant when you need one again.',
+  'password-partial':
+    'Password changed. Every other device was signed out and your API keys were removed, so no ' +
+    'assistant can reach your ledger. The assistant connections themselves could not be closed ' +
+    'just now, so an assistant may still list Portofoliu until you remove it there.',
 } as const
 
 type SavedKey = keyof typeof SAVED_COPY
@@ -144,6 +154,23 @@ async function tagAction(cms: CmsReader, form: FormData, removing: boolean): Pro
   }
 }
 
+// The change ends every session, this one included; signing this browser straight back in with
+// the new password keeps the person where they were.
+async function signedBackIn(
+  env: Env,
+  email: string,
+  form: FormData,
+  saved: PasswordSaved,
+): Promise<Response> {
+  const signedIn = await login(env, email, String(form.get('newPassword') ?? ''))
+  if (!signedIn.ok) {
+    return redirect('/login?reset=done', { headers: { 'Set-Cookie': clearedSessionCookie() } })
+  }
+  return redirect(`/settings?saved=${saved}`, {
+    headers: { 'Set-Cookie': sessionCookie(signedIn.token, signedIn.exp) },
+  })
+}
+
 export async function action({ request, context }: Route.ActionArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
@@ -193,9 +220,13 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   if (intent === 'password') {
-    const changed = await changePassword(cms, form)
+    const user = await currentUser(env, request)
+    if (user === null) {
+      throw redirect('/login')
+    }
+    const changed = await changePassword(cms, form, user.email)
     if (changed.ok) {
-      throw redirect('/login?reset=done', { headers: { 'Set-Cookie': clearedSessionCookie() } })
+      throw await signedBackIn(env, user.email, form, changed.saved)
     }
     return data<ActionState>(
       { ...IDLE, section: 'password', failure: changed.failure },
@@ -283,9 +314,9 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
 
       <SettingsSection
         title="Security"
-        lede="Changing the password ends every session, including this one."
+        lede="Changing the password signs out every other device. This one stays signed in."
       >
-        <Form method="post" className="space-y-5">
+        <Form key={loaderData.notice ?? 'password'} method="post" className="space-y-5">
           <input type="hidden" name="intent" value="password" />
           <FormNotice message={password.message} />
           <PasswordFields email={loaderData.email} errors={password.fields} />

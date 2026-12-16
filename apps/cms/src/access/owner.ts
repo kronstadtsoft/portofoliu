@@ -26,13 +26,6 @@ const ownerOrSelf: Access = ({ req }) => (isOwner(req.user) ? true : selfRows(re
 const isHuman = (user: Actor): boolean =>
   isActive(user) && user?.role !== 'agent' && !authedByKey(user)
 
-const ownerOrHumanSelf: Access = ({ req }) => {
-  if (isOwner(req.user)) {
-    return true
-  }
-  return isHuman(req.user) ? selfRows(req.user?.id) : false
-}
-
 const mayEraseAccount = (user: Actor, id: number | string): boolean =>
   isOwner(user) || (isHuman(user) && String(user?.id) === String(id))
 
@@ -51,7 +44,6 @@ export {
   mayEraseAccount,
   owner,
   ownerField,
-  ownerOrHumanSelf,
   ownerOrSelf,
   privilegedOrSelf,
   selfField,
