@@ -1,3 +1,5 @@
+import { getCloudflareContext } from '@opennextjs/cloudflare'
+import { addressLimitKey, withinRateLimit, workerLog } from '@portfolio/shared'
 import {
   APIError,
   AuthenticationError,
@@ -7,6 +9,7 @@ import {
   type PayloadRequest,
 } from 'payload'
 import { isOwner } from '../access/owner'
+import { frontDoorSecret } from '../env'
 import type { User } from '../payload-types'
 import { carriesFrontDoorSecret } from './frontDoor'
 import { spendOneHash } from './passwordCheck'
@@ -94,6 +97,34 @@ const requireFrontDoorForRecovery: CollectionBeforeOperationHook = async (hookAr
   throw new APIError(PUBLIC_REFUSAL_MESSAGE, 403)
 }
 
+const PUBLIC_LOGIN_LIMIT_MESSAGE =
+  'Too many sign-in attempts for this address in the last minute. Wait a minute, then try again.'
+
+const TOO_MANY_REQUESTS = 429
+
+const log = workerLog('portfolio-cms')
+
+const publicLoginLimiter = (): RateLimit | undefined => {
+  try {
+    return getCloudflareContext().env.PUBLIC_LOGIN_ADDRESS_LIMITER
+  } catch {
+    return undefined
+  }
+}
+
+// The admin's sign-in is otherwise limited only per client address, which a spread of
+// addresses walks around. Counted before the lookup and the hash, so it is the same for every
+// address and costs a flood nothing to be refused.
+const withinPublicLoginLimit = async (email: string): Promise<boolean> => {
+  const keySecret = frontDoorSecret()
+  return withinRateLimit({
+    binding: 'PUBLIC_LOGIN_ADDRESS_LIMITER',
+    key: keySecret === '' ? '' : await addressLimitKey(keySecret, 'cms-login', email),
+    limiter: keySecret === '' ? undefined : publicLoginLimiter(),
+    log,
+  })
+}
+
 const loginAddress = (data: unknown): string => {
   const email = (data as { email?: unknown } | undefined)?.email
   return typeof email === 'string' ? email.trim().toLowerCase() : ''
@@ -118,6 +149,10 @@ const refusePublicMemberLogin: CollectionBeforeOperationHook = async (hookArgs) 
     return args
   }
   const email = loginAddress(args.data)
+  const frontDoor = await carriesFrontDoorSecret(req.headers)
+  if (!(frontDoor || (await withinPublicLoginLimit(email)))) {
+    throw new APIError(PUBLIC_LOGIN_LIMIT_MESSAGE, TOO_MANY_REQUESTS)
+  }
   const holder =
     email === ''
       ? null
@@ -126,7 +161,7 @@ const refusePublicMemberLogin: CollectionBeforeOperationHook = async (hookArgs) 
           req,
           where: { email: { equals: email } },
         })) as User | null)
-  if (holder !== null && (isOwner(holder) || (await carriesFrontDoorSecret(req.headers)))) {
+  if (holder !== null && (frontDoor || isOwner(holder))) {
     return args
   }
   await spendOneHash(password)
@@ -137,6 +172,7 @@ export {
   EMAIL_CHANGE_MESSAGE,
   OWNER_PASSWORD_PATCH_MESSAGE,
   PASSWORD_PATCH_MESSAGE,
+  PUBLIC_LOGIN_LIMIT_MESSAGE,
   refuseMemberCredentialWrites,
   refusePublicMemberLogin,
   refuseUnverifiedReset,

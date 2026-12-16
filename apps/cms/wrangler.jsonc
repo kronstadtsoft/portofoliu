@@ -71,7 +71,8 @@
     {
       // `/api/users/login` on the public origin, per client address. There is no
       // per-account lockout behind it on purpose: one would let anyone lock the owner out of
-      // the admin by guessing at their address.
+      // the admin by guessing at their address. PUBLIC_LOGIN_ADDRESS_LIMITER below caps the
+      // attempts at one address instead, which can delay the admin's sign-in but never close it.
       "name": "PUBLIC_AUTH_LIMITER",
       "namespace_id": "2001",
       "simple": { "limit": 8, "period": 60 }
@@ -115,6 +116,14 @@
       "name": "PASSWORD_CHECK_LIMITER",
       "namespace_id": "2005",
       "simple": { "limit": 5, "period": 60 }
+    },
+    {
+      // Per target address, under a keyed hash: sign-in on the public origin, which serves only
+      // the owner's admin. Checked before any lookup or hash, so an unknown address is counted
+      // the same. Well above what one person types; sign-in through apps/web does not count.
+      "name": "PUBLIC_LOGIN_ADDRESS_LIMITER",
+      "namespace_id": "2006",
+      "simple": { "limit": 30, "period": 60 }
     }
   ],
   "upload_source_maps": true,
