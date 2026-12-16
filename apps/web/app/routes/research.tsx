@@ -186,6 +186,22 @@ function ZoneCell({ gap }: { gap: BuyZoneGap | null }) {
   )
 }
 
+/** The zone gap where its column is folded away, said in words rather than a bare figure. */
+function FoldedZone({ gap }: { gap: BuyZoneGap | null }) {
+  if (gap === null) {
+    return null
+  }
+  if (gap.inside) {
+    return <span className="text-up">in buy zone</span>
+  }
+  return (
+    <span className="text-ink-faint">
+      <span className={`tnum font-mono ${toneFor(gap.pct)}`}>{formatSignedPct(gap.pct)}</span> vs
+      zone
+    </span>
+  )
+}
+
 /** Too long a header for a narrow column; the phone gets the short form. */
 function MarginLabel() {
   return (
@@ -225,7 +241,7 @@ function FilterBar({
         ))}
       </nav>
       <Form method="get" className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
-        <label className="block basis-full sm:hidden">
+        <label className="block basis-full sm:basis-auto lg:hidden">
           <span className="sr-only">Sort by</span>
           <select
             key={sortParam(sort.key, sort.desc)}
@@ -413,6 +429,7 @@ export default function Research({ loaderData }: Route.ComponentProps) {
                           {formatSignedPct(entry.expectedReturn)} a year
                         </span>
                       )}
+                      <FoldedZone gap={entry.zone} />
                     </span>
                     {entry.tags.length === 0 ? null : (
                       <span className="mt-1.5 block">

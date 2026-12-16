@@ -54,6 +54,24 @@ test('the list renders every seeded note', async ({ page }) => {
   }
 })
 
+test('a tablet, where the sortable columns fold away, still sorts by every key', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 900 })
+  await page.goto('/research')
+  const sort = page.getByLabel('Sort by')
+  await expect(sort).toBeVisible()
+  const keys = await sort
+    .locator('option')
+    .evaluateAll((options) =>
+      options.map((option) => (option as HTMLOptionElement).value.replace(/^-/u, '')),
+    )
+  expect(new Set(keys)).toEqual(new Set(['company', 'score', 'return', 'zone', 'margin']))
+  await sort.selectOption('-zone')
+  await expect(page).toHaveURL(/sort=-zone/u)
+  await expect(page.getByRole('link', { name: 'Vs zone' })).toBeHidden()
+})
+
 test('the status filter narrows the list', async ({ page }) => {
   await page.goto('/research')
   const { total } = await counts(page)
