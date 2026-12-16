@@ -158,7 +158,7 @@ const newResetToken = (req: PayloadRequest, user: User): Promise<string> =>
     disableEmail: true,
   })
 
-const extendResetLink = async (req: PayloadRequest, user: User, token: string): Promise<string> => {
+const extendResetLink = async (req: PayloadRequest, user: User): Promise<void> => {
   const expires = new Date(Date.now() + RESET_LINK_MINUTES * 60_000).toISOString()
   await req.payload.db.updateOne({
     collection: 'users',
@@ -167,7 +167,6 @@ const extendResetLink = async (req: PayloadRequest, user: User, token: string): 
     req,
     returning: false,
   })
-  return token
 }
 
 // A link that still works is sent again rather than replaced, so asking twice never kills the
@@ -181,8 +180,10 @@ const sendResetLink = async (req: PayloadRequest, user: User): Promise<void> => 
     return
   }
   const live = liveResetToken(user)
-  const token =
-    live === null ? await newResetToken(req, user) : await extendResetLink(req, user, live)
+  if (live !== null) {
+    await extendResetLink(req, user)
+  }
+  const token = live ?? (await newResetToken(req, user))
   await sendEmail(req, user.email, resetPasswordEmail({ token, user }))
 }
 
