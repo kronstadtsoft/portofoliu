@@ -1,6 +1,6 @@
 import { CMS_ORIGIN, type UserRole } from '@portfolio/shared'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { Form, Link, NavLink, useLocation, useNavigation } from 'react-router'
+import { Form, Link, useLocation, useNavigation } from 'react-router'
 import { FOOTER_LINK } from './ui'
 
 const NAV = [
@@ -47,30 +47,35 @@ export function Colophon() {
 const NAV_PILL =
   "block rounded-md px-3 py-1.5 text-sm max-md:relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1.5 max-md:after:content-['']"
 
-function navClass({ isActive }: { isActive: boolean }): string {
-  return isActive
+function navClass(current: boolean): string {
+  return current
     ? `${NAV_PILL} bg-accent-wash font-medium text-accent`
     : `${NAV_PILL} text-ink-soft transition-colors hover:bg-accent-wash hover:text-ink`
 }
 
-/** A section owns the pages filed under it too: accounts belong to Holdings. */
-function ownsPath(item: (typeof NAV)[number] | typeof SETTINGS, pathname: string): boolean {
+type Section = (typeof NAV)[number] | typeof SETTINGS
+
+const under = (pathname: string, prefix: string): boolean =>
+  pathname === prefix || pathname.startsWith(`${prefix}/`)
+
+/**
+ * The one test of which section a page belongs to, for the highlight and for `aria-current`
+ * alike. A section owns the pages filed under it too: accounts belong to Holdings.
+ */
+function isCurrent(item: Section, pathname: string): boolean {
+  if (item.to === '/') {
+    return pathname === '/'
+  }
   const also: readonly string[] = 'also' in item ? item.also : []
-  return also.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
+  return [item.to, ...also].some((prefix) => under(pathname, prefix))
 }
 
-function NavItem({ item }: { item: (typeof NAV)[number] | typeof SETTINGS }) {
-  const { pathname } = useLocation()
-  const owned = ownsPath(item, pathname)
+function NavItem({ item }: { item: Section }) {
+  const current = isCurrent(item, useLocation().pathname)
   return (
-    <NavLink
-      to={item.to}
-      end={item.to === '/'}
-      aria-current={owned ? 'page' : undefined}
-      className={({ isActive }) => navClass({ isActive: isActive || owned })}
-    >
+    <Link to={item.to} aria-current={current ? 'page' : undefined} className={navClass(current)}>
       {item.label}
-    </NavLink>
+    </Link>
   )
 }
 
@@ -88,17 +93,15 @@ function SignOut({ className }: { className: string }) {
 }
 
 function PhoneSettings() {
-  const owned = ownsPath(SETTINGS, useLocation().pathname)
+  const current = isCurrent(SETTINGS, useLocation().pathname)
   return (
-    <NavLink
+    <Link
       to={SETTINGS.to}
-      aria-current={owned ? 'page' : undefined}
-      className={({ isActive }) =>
-        `${TOP_LINK} ${isActive || owned ? 'font-medium text-accent' : ''}`
-      }
+      aria-current={current ? 'page' : undefined}
+      className={`${TOP_LINK} ${current ? 'font-medium text-accent' : ''}`}
     >
       {SETTINGS.label}
-    </NavLink>
+    </Link>
   )
 }
 
