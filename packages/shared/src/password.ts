@@ -282,13 +282,10 @@ type AccessAfterChange = 'ended' | 'keys-only' | 'kept'
 
 export type { AccessAfterChange, PasswordContext, PasswordProblemCode }
 export {
-  MAX_PASSWORD_LENGTH,
-  MIN_PASSWORD_LENGTH,
   normalisePassword,
   PASSWORD_MESSAGES,
   PASSWORD_RULE,
   passwordProblem,
-  passwordProblemCode,
   passwordProblemCodeOf,
   SHORT_PASSWORD_MESSAGE,
 }

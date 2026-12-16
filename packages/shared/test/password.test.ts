@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  MAX_PASSWORD_LENGTH,
-  normalisePassword,
-  passwordProblem,
-  SHORT_PASSWORD_MESSAGE,
-} from '../src/password'
+import { normalisePassword, passwordProblem, SHORT_PASSWORD_MESSAGE } from '../src/password'
 
 const member = { email: 'ana.popescu@example.ro', name: 'Ana Popescu' }
 
@@ -26,7 +21,7 @@ describe('passwordProblem', () => {
   it('counts characters, not bytes, against both limits', () => {
     expect(refusedFor('short one')).toBe(SHORT_PASSWORD_MESSAGE)
     expect(refusedFor('ăîșțâ ăîșțâ ă')).not.toBe(SHORT_PASSWORD_MESSAGE)
-    expect(refusedFor('x'.repeat(MAX_PASSWORD_LENGTH + 1))).toMatch(/at most 128/)
+    expect(refusedFor('x'.repeat(129))).toMatch(/at most 128/)
   })
 
   it.each([

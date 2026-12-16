@@ -23,14 +23,7 @@ import {
   createLocalReq,
 } from 'payload'
 import { sessionOnly, sessionOnlyField } from '../access/apiKey'
-import {
-  isOwner,
-  owner,
-  ownerField,
-  ownerOrSelf,
-  privilegedOrSelf,
-  selfField,
-} from '../access/owner'
+import { isOwner, ownerField, ownerOrSelf, privilegedOrSelf, selfField } from '../access/owner'
 import { changePassword } from '../auth/changePassword'
 import {
   refuseMemberCredentialWrites,
@@ -158,7 +151,9 @@ export const Users: CollectionConfig = {
     create: ({ req }) => isOwner(req.user),
     delete: sessionOnly(ownerOrConfirmedSelf),
     read: privilegedOrSelf,
-    unlock: sessionOnly(owner),
+    // No account is ever locked, so there is nothing to unlock. Left out, Payload's default would
+    // open the operation to every signed-in caller.
+    unlock: () => false,
     update: sessionOnly(ownerOrSelf),
     admin: ({ req }) => isOwner(req.user),
   },
