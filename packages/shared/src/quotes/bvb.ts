@@ -17,8 +17,6 @@ const ROW_SHAPE = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi
 
 const CELL_SHAPE = /<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi
 
-const TAG_SHAPE = /<[^>]*>/g
-
 const DIACRITIC_SHAPE = /\p{Diacritic}/gu
 
 const BLANK_SHAPE = /(?:&nbsp;|\s)+/g
@@ -41,8 +39,29 @@ const parseRomanianNumber = (raw: string): number =>
 const foldLabel = (value: string): string =>
   value.normalize('NFD').replace(DIACRITIC_SHAPE, '').toLowerCase()
 
-const cellText = (html: string): string =>
-  html.replace(TAG_SHAPE, ' ').replace(BLANK_SHAPE, ' ').trim()
+const stripTags = (html: string): string => {
+  let out = ''
+  let cursor = 0
+
+  while (cursor < html.length) {
+    const open = html.indexOf('<', cursor)
+    if (open === -1) {
+      out += html.slice(cursor)
+      break
+    }
+    const close = html.indexOf('>', open + 1)
+    if (close === -1) {
+      out += html.slice(cursor)
+      break
+    }
+    out += `${html.slice(cursor, open)} `
+    cursor = close + 1
+  }
+
+  return out
+}
+
+const cellText = (html: string): string => stripTags(html).replace(BLANK_SHAPE, ' ').trim()
 
 const labelledRows = (html: string): readonly LabelledRow[] => {
   const rows: LabelledRow[] = []

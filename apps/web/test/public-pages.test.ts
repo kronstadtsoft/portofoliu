@@ -10,12 +10,16 @@ const render = (path: string, Component: ComponentType): string => {
   return renderToStaticMarkup(createElement(Stub, { initialEntries: [path] }))
 }
 
+const HTML_ENTITIES: Readonly<Record<string, string>> = {
+  '&quot;': '"',
+  '&amp;': '&',
+  '&#x27;': "'",
+}
+
 const textOf = (html: string): string =>
   html
     .replaceAll(/<[^>]+>/gu, ' ')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&amp;', '&')
-    .replaceAll('&#x27;', "'")
+    .replaceAll(/&(?:quot|amp|#x27);/gu, (entity) => HTML_ENTITIES[entity] ?? entity)
     .replaceAll(/\s+/gu, ' ')
 
 const DASHES = /[–—]/u
