@@ -5,7 +5,8 @@ import { formatShare } from '../app/components/charts'
 import { Delta, Money } from '../app/components/ui'
 import { formatNumber, formatSignedPct } from '../app/lib/formats'
 
-const text = (html: string): string => html.replaceAll(/<[^>]+>/gu, '')
+/** The text between the tags our own components rendered. */
+const text = (html: string): string => html.split(/<[^>]*>/u).join('')
 
 describe('negative figures', () => {
   it('print a balance owed as a negative with a true minus sign', () => {
