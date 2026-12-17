@@ -1,14 +1,14 @@
 import { data, Form, redirect } from 'react-router'
 import { AccountFields } from '../components/account-form'
-import { CheckboxField, SubmitRow } from '../components/form'
+import { CheckboxField, EditedFrom, FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
-import { Button, FormNotice, PageHeading } from '../components/ui'
+import { Button, PageHeading } from '../components/ui'
 import { asFlag, asNumber, asRecord, asText, query } from '../lib/cms-json'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { accountBody, type Draft } from '../lib/ledger-fields'
-import { writeDoc } from '../lib/ledger-write.server'
-import { draftOf, NO_FAILURE } from '../lib/payload-errors'
+import { accountBody, type Draft, EDITED_FROM } from '../lib/ledger-fields'
+import { draftAfter, saveEdited, writeDoc } from '../lib/ledger-write.server'
+import { NO_FAILURE } from '../lib/payload-errors'
 import { requireRow, requireRowId } from '../lib/row.server'
 import type { Route } from './+types/accounts.$id.edit'
 
@@ -23,6 +23,7 @@ function toDraft(doc: Record<string, unknown>): Draft {
     currency: asText(doc['currency']) ?? 'EUR',
     institution: asText(doc['institution']) ?? '',
     notes: asText(doc['notes']) ?? '',
+    [EDITED_FROM]: asText(doc['updatedAt']) ?? '',
   }
 }
 
@@ -59,9 +60,9 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     throw redirect('/accounts?saved=deleted')
   }
 
-  const saved = await writeDoc(cms, `/api/accounts/${id}`, 'PATCH', accountBody(form, true))
+  const saved = await saveEdited(cms, `/api/accounts/${id}`, accountBody(form, true), form)
   if (!saved.ok) {
-    return data({ failure: saved.failure, draft: draftOf(form) }, { status: 400 })
+    return data({ failure: saved.failure, draft: draftAfter(form, saved) }, { status: 400 })
   }
   throw redirect(`/accounts?saved=updated&id=${id}`)
 }
@@ -105,8 +106,12 @@ export default function EditAccount({ loaderData, actionData }: Route.ComponentP
     <div className="max-w-xl space-y-6">
       <PageHeading kicker="Account" title={loaderData.name} />
 
-      <Form method="post" className="space-y-5">
-        <FormNotice message={failure.message} />
+      <Form method="post" className="space-y-5" key={loaderData.id}>
+        <FailureNotice failure={failure} />
+        <EditedFrom
+          opened={loaderData.draft[EDITED_FROM] ?? ''}
+          refused={actionData?.draft ?? null}
+        />
         <AccountFields draft={draft} errors={failure.fields} />
         <CheckboxField
           label="Archive this account"

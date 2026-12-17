@@ -4,6 +4,7 @@ import type { AlertDoc, AlertRuleInput } from './alerts'
 export interface WatchContext {
   readonly hasSymbol: boolean
   readonly quoteCurrency: string | null
+  readonly quotePrice: number | null
   readonly hasZone: boolean
   readonly zoneCurrency: string | null
 }
@@ -30,9 +31,25 @@ export function alertBlockedBecause(alert: AlertDoc, watch: WatchContext): strin
   const written = alert.currency
   const quote = watch.quoteCurrency
   if (!isPriceAlertRule(alert.rule) || written === '' || quote === null || written === quote) {
-    return null
+    return alreadyPastBecause(alert, watch)
   }
   return `This alert is written in ${written} and the latest price is in ${quote}, so it cannot fire.`
+}
+
+// A crossing alert fires on the move across its level, so one written on the far side of the
+// price waits for the price to come back first.
+function alreadyPastBecause(alert: AlertDoc, watch: WatchContext): string | null {
+  const price = watch.quotePrice
+  if (alert.threshold === null || price === null || !alert.active) {
+    return null
+  }
+  if (alert.rule === 'crosses-below' && price < alert.threshold) {
+    return 'The price is already below this level. The alert fires the next time the price rises above it and falls back below.'
+  }
+  if (alert.rule === 'crosses-above' && price > alert.threshold) {
+    return 'The price is already above this level. The alert fires the next time the price falls below it and rises back above.'
+  }
+  return null
 }
 
 export function zoneAlertLive(alerts: readonly AlertDoc[], watch: WatchContext): boolean {

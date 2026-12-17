@@ -1,8 +1,8 @@
 import { data, Form, redirect } from 'react-router'
 import { EventFields } from '../components/event-form'
-import { SubmitRow } from '../components/form'
+import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
-import { FormNotice, PageHeading } from '../components/ui'
+import { PageHeading } from '../components/ui'
 import { eventSubjects } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -63,7 +63,7 @@ export default function NewEvent({ loaderData, actionData }: Route.ComponentProp
       </p>
 
       <Form method="post" className="space-y-5">
-        <FormNotice message={failure.message} />
+        <FailureNotice failure={failure} />
         <EventFields draft={draft} errors={failure.fields} subjects={loaderData.subjects} />
         <SubmitRow
           label="Add event"

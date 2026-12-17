@@ -8,7 +8,14 @@ import {
   type Tenant,
   tenantPage,
 } from './support/tenants'
-import { ADD_ALERT_RULE, alertRow, alertRows, alertsSection, openSection } from './support/views'
+import {
+  ADD_ALERT_RULE,
+  alertRow,
+  alertRows,
+  alertsSection,
+  fieldError,
+  openSection,
+} from './support/views'
 
 const WATCHED = 'Alert Works'
 
@@ -160,7 +167,7 @@ test.describe('price alerts and the dashboard inbox', () => {
     await page.getByLabel('Currency').selectOption('')
     await page.getByRole('button', { name: 'Add rule' }).click()
 
-    await expect(page.getByText(NEEDS_CURRENCY)).toBeVisible()
+    await expect(fieldError(page, NEEDS_CURRENCY)).toBeVisible()
     await expect(alertRows(page), 'nothing was written').toHaveCount(2)
   })
 

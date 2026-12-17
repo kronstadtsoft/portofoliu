@@ -17,6 +17,7 @@ import {
 const WATCHED: WatchContext = {
   hasSymbol: true,
   quoteCurrency: 'EUR',
+  quotePrice: null,
   hasZone: true,
   zoneCurrency: 'EUR',
 }
@@ -156,5 +157,22 @@ describe('currencyRequiredMessage', () => {
     expect(currencyRequiredMessage('crosses-above')).toBe(
       'The "Crosses above a price" rule compares a price, so it needs the currency that price is quoted in.',
     )
+  })
+})
+
+describe('alertBlockedBecause, for a crossing written on the far side of the price', () => {
+  const priced = { ...WATCHED, quotePrice: 27.85 }
+  const below = alert({ rule: 'crosses-below', threshold: 30, currency: 'EUR' })
+  const above = alert({ rule: 'crosses-above', threshold: 25, currency: 'EUR' })
+
+  it('says the price is already past the level, and what makes the alert fire', () => {
+    expect(alertBlockedBecause(below, priced)).toMatch(/already below.*rises above it/)
+    expect(alertBlockedBecause(above, priced)).toMatch(/already above.*falls below it/)
+  })
+
+  it('says nothing for a level still ahead, a paused alert or an unknown price', () => {
+    expect(alertBlockedBecause({ ...below, threshold: 25 }, priced)).toBeNull()
+    expect(alertBlockedBecause({ ...below, active: false }, priced)).toBeNull()
+    expect(alertBlockedBecause(below, WATCHED)).toBeNull()
   })
 })

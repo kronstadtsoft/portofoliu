@@ -7,6 +7,7 @@ import { maxRichTextBytes } from '../fields/sizeCaps'
 import { MAX_VERSIONS_PER_DOC } from '../fields/versions'
 import { demoteOtherCurrent } from '../hooks/policyCurrent'
 import { capDocuments } from '../hooks/quota'
+import { refuseStaleWrite } from '../hooks/staleWrite'
 
 export const Policies: CollectionConfig = {
   slug: 'policies',
@@ -19,7 +20,7 @@ export const Policies: CollectionConfig = {
   hooks: {
     afterChange: [demoteOtherCurrent],
     beforeChange: [stampOwner],
-    beforeValidate: [normaliseOwner, capDocuments('policies')],
+    beforeValidate: [normaliseOwner, refuseStaleWrite, capDocuments('policies')],
   },
   versions: { maxPerDoc: MAX_VERSIONS_PER_DOC },
   fields: [

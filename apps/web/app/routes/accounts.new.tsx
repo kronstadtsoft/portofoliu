@@ -1,8 +1,8 @@
 import { data, Form, redirect } from 'react-router'
 import { AccountFields } from '../components/account-form'
-import { SubmitRow } from '../components/form'
+import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
-import { FormNotice, PageHeading } from '../components/ui'
+import { PageHeading } from '../components/ui'
 import { getSettings } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -46,7 +46,7 @@ export default function NewAccount({ loaderData, actionData }: Route.ComponentPr
       </p>
 
       <Form method="post" className="space-y-5">
-        <FormNotice message={failure.message} />
+        <FailureNotice failure={failure} />
         <AccountFields draft={draft} errors={failure.fields} />
         <SubmitRow label="Create account" busyLabel="Creating…" cancelTo="/accounts" />
       </Form>

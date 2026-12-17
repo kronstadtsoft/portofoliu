@@ -78,11 +78,13 @@ describe('the ceiling the owner is held to', () => {
     )
   })
 
-  it('tells the owner to raise the limit rather than to ask the owner for more', async () => {
+  it('tells the owner to raise the limit rather than to write in for more', async () => {
     await expect(holding(KEYS * OWNER_CEILING_FACTOR, admin).run()).rejects.toThrow(
       /raise the limit in the quota hook and redeploy/,
     )
-    await expect(holding(KEYS, bob).run()).rejects.toThrow(/ask the owner to raise the limit/)
+    await expect(holding(KEYS, bob).run()).rejects.toThrow(
+      /write to contact@kronstadtsoft\.ro to ask for a higher limit/,
+    )
   })
 
   it('leaves the agent exempt, and spends no count query proving it', async () => {

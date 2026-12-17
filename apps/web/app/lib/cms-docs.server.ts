@@ -162,8 +162,6 @@ export async function listAccounts(cms: CmsReader): Promise<readonly AccountDoc[
   })
 }
 
-const RESEARCH_LIMIT = 200
-
 const TAGS_LIMIT = 100
 
 /** Every tag the tenant owns, as raw docs — the research and settings pages read them differently. */
@@ -174,13 +172,11 @@ export async function listTags(cms: CmsReader): Promise<readonly Record<string, 
 }
 
 export async function eventSubjects(cms: CmsReader): Promise<SubjectGroups> {
-  const [holdings, body] = await Promise.all([
+  const [holdings, research] = await Promise.all([
     listHoldings(cms),
-    cms.read(
-      `/api/research?${query({ depth: '0', limit: String(RESEARCH_LIMIT), sort: 'company' })}`,
-    ),
+    readAllPages(cms, '/api/research', { depth: '0', sort: 'company,id' }),
   ])
-  const notes = docsOf(body).flatMap((doc) => {
+  const notes = research.docs.flatMap((doc) => {
     const id = asNumber(doc['id'])
     return id === null ? [] : [{ id, company: asText(doc['company']) ?? `Research ${id}` }]
   })

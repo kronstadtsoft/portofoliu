@@ -12,24 +12,27 @@ import {
   Money,
   PageHeading,
   QUIET_LINK,
+  SavedNotice,
   StaleFlag,
   StatusPill,
   toneFor,
 } from '../components/ui'
 import type { BuyZoneGap } from '../lib/buy-zone'
 import { getSettings, latestPrices } from '../lib/cms-docs.server'
-import { query } from '../lib/cms-json'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatNumber, formatShortDay, formatSignedPct, formatSince } from '../lib/formats'
+import { savedOf } from '../lib/ledger-fields'
 import {
   type Entry,
+  MARGIN_BASIS_TITLES,
   NUMERIC_FIRST_DESC,
   quoteSymbolsOf,
   type SortKey,
   type SortRef,
   shapeResearchList,
 } from '../lib/research-list'
+import { readResearchList } from '../lib/research-list.server'
 import type { Route } from './+types/research'
 
 export function meta() {
@@ -39,21 +42,22 @@ export function meta() {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
-  const [researchBody, tagsBody, settings] = await Promise.all([
-    cms.read(`/api/research?${query({ depth: '1', limit: '100', sort: 'company' })}`),
-    cms.read(`/api/tags?${query({ limit: '100', sort: 'name' })}`),
+  const [{ researchBody, tagsBody }, settings] = await Promise.all([
+    readResearchList(cms),
     getSettings(cms),
   ])
   const prices = await latestPrices(cms, quoteSymbolsOf(researchBody))
-  return shapeResearchList({
+  const url = new URL(request.url)
+  const list = shapeResearchList({
     researchBody,
     tagsBody,
     prices,
-    params: new URL(request.url).searchParams,
+    params: url.searchParams,
     staleAfterMinutes: settings.priceStaleAfterMinutes,
     upsideBasis: settings.ledgerUpsideBasis,
     now: new Date(),
   })
+  return { ...list, deleted: savedOf(url.searchParams)?.kind === 'deleted' }
 }
 
 export const ErrorBoundary = RouteErrorBoundary
@@ -354,6 +358,8 @@ export default function Research({ loaderData }: Route.ComponentProps) {
         }
       />
 
+      {loaderData.deleted ? <SavedNotice to="/research">Deleted the note.</SavedNotice> : null}
+
       <FilterBar filters={filters} sort={sort} params={params} tags={tags} />
 
       {entries.length === 0 ? (
@@ -469,11 +475,7 @@ export default function Research({ loaderData }: Route.ComponentProps) {
                     ) : (
                       <span
                         className={`tnum font-mono text-sm ${toneFor(entry.margin)}`}
-                        title={
-                          entry.marginBasis === 'ev'
-                            ? 'Against the probability-weighted scenario value'
-                            : 'Against the value per share'
-                        }
+                        title={MARGIN_BASIS_TITLES[entry.marginBasis]}
                       >
                         {formatNumber(entry.margin, 1)}%
                         {entry.marginBasis === 'ev' ? (

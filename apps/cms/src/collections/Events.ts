@@ -5,6 +5,7 @@ import { tenantAccess } from '../access/tenant'
 import { toOptions } from '../fields/options'
 import { normaliseOwner, ownedByRequester, stampOwner, tenantOwnerField } from '../fields/owner'
 import { capDocuments } from '../hooks/quota'
+import { refuseStaleWrite } from '../hooks/staleWrite'
 import type { Event as EventDoc } from '../payload-types'
 
 const LINKED_EVENT_TYPES = new Set<EventType>(['earnings', 'ex-dividend', 'agm', 'guidance'])
@@ -59,7 +60,13 @@ export const Events: CollectionConfig = {
   defaultSort: 'date',
   hooks: {
     beforeChange: [stampOwner],
-    beforeValidate: [normaliseOwner, capDocuments('events'), truncateToMidnightUtc, requireSubject],
+    beforeValidate: [
+      normaliseOwner,
+      refuseStaleWrite,
+      capDocuments('events'),
+      truncateToMidnightUtc,
+      requireSubject,
+    ],
   },
   fields: [
     tenantOwnerField(),

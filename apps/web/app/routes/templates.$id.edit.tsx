@@ -1,14 +1,15 @@
 import { data, Form, redirect } from 'react-router'
-import { SubmitRow } from '../components/form'
+import { EditedFrom, FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { TemplateFields } from '../components/template-ui'
-import { Button, FormNotice, PageHeading } from '../components/ui'
+import { Button, PageHeading } from '../components/ui'
 import { templateBody, templateDraft } from '../lib/checklist-templates'
 import { getTemplate } from '../lib/checklist-templates.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { writeDoc } from '../lib/ledger-write.server'
-import { draftOf, NO_FAILURE } from '../lib/payload-errors'
+import { EDITED_FROM } from '../lib/ledger-fields'
+import { draftAfter, saveEdited, writeDoc } from '../lib/ledger-write.server'
+import { NO_FAILURE } from '../lib/payload-errors'
 import { requireRowId } from '../lib/row.server'
 import type { Route } from './+types/templates.$id.edit'
 
@@ -57,9 +58,9 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     throw redirect(copy.id === null ? '/templates' : `/templates/${copy.id}/edit`)
   }
 
-  const saved = await writeDoc(cms, `/api/checklist-templates/${id}`, 'PATCH', templateBody(form))
+  const saved = await saveEdited(cms, `/api/checklist-templates/${id}`, templateBody(form), form)
   if (!saved.ok) {
-    return data({ failure: saved.failure, draft: draftOf(form) }, { status: BAD_REQUEST })
+    return data({ failure: saved.failure, draft: draftAfter(form, saved) }, { status: BAD_REQUEST })
   }
   throw redirect('/templates')
 }
@@ -93,7 +94,11 @@ export default function EditTemplate({ loaderData, actionData }: Route.Component
       <PageHeading kicker="Checklist template" title={loaderData.name} />
 
       <Form method="post" className="space-y-7" key={loaderData.id}>
-        <FormNotice message={failure.message} />
+        <FailureNotice failure={failure} />
+        <EditedFrom
+          opened={loaderData.draft[EDITED_FROM] ?? ''}
+          refused={actionData?.draft ?? null}
+        />
         <TemplateFields draft={draft} errors={failure.fields} />
         <SubmitRow label="Save template" busyLabel="Saving…" cancelTo="/templates" />
       </Form>

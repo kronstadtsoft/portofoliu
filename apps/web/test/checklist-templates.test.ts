@@ -42,6 +42,7 @@ describe('readTemplate', () => {
       name: 'Quality compounder',
       description: 'The tests worth asking.',
       items: [{ key: 'durableMoat', label: 'Durable moat', hint: null }],
+      updatedAt: null,
     })
   })
 
@@ -132,6 +133,7 @@ describe('templateItemSeeds', () => {
       { key: 'durableMoat', label: 'Durable moat', hint: null },
       { key: 'highRoic', label: 'High ROIC', hint: 'Above 20% through a cycle.' },
     ],
+    updatedAt: '2026-12-17T09:00:00.000Z',
   }
 
   it('round-trips a saved template through the draft the form re-renders from', () => {

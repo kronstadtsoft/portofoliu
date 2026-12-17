@@ -82,7 +82,7 @@ describe('ChecklistTemplates', () => {
     expect(
       ChecklistTemplates.fields.some((field) => 'name' in field && field.name === 'owner'),
     ).toBe(true)
-    expect(ChecklistTemplates.hooks?.beforeValidate).toHaveLength(2)
+    expect(ChecklistTemplates.hooks?.beforeValidate).toHaveLength(3)
     expect(ChecklistTemplates.hooks?.beforeChange).toHaveLength(1)
   })
 })

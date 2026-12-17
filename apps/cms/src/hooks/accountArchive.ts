@@ -12,14 +12,12 @@ type RowId = number | string
 const CLOSED_HOLDINGS = 'closedHoldings'
 
 const ATTACH_REFUSAL =
-  'That account is archived, and archiving an account closes the positions it holds. ' +
-  'A holding cannot sit open in it: unarchive the account first, or leave the holding ' +
-  'held directly by clearing the account.'
+  'That account is archived, and an archived account holds no open holdings. Unarchive the ' +
+  'account first, or set the holding to Held directly.'
 
 const REOPEN_REFUSAL =
-  'This holding sits in an archived account, which holds no open positions. Unarchive the ' +
-  'account first — unarchiving reopens nothing by itself — and then clear closedAt on the ' +
-  'holdings that are really open again.'
+  'This holding is in an archived account. Unarchive the account first, then reopen the ' +
+  'holding. Unarchiving reopens nothing by itself.'
 
 const UNPINNABLE_ARCHIVE =
   'This account is archived, but the positions it held could not be closed: the stored ' +
@@ -126,12 +124,17 @@ const refuseOpenInArchivedAccount: CollectionBeforeValidateHook<Holding> = async
 }) => {
   const merged: Partial<Holding> = { ...originalDoc, ...data }
   const account = rowId(merged.account)
-  const moved = operation === 'create' || touches(data, 'account')
+  // A REST update can carry every field of the row, changed or not, so a key being present
+  // says nothing: only a changed value counts as a move or a reopening.
+  const moved =
+    operation === 'create' ||
+    (touches(data, 'account') && rowId(data?.account) !== rowId(originalDoc?.account))
+  const reopened = touches(data, 'closedAt') && !stillOpen(originalDoc?.closedAt)
 
   if (
     account === null ||
     !stillOpen(merged.closedAt) ||
-    !(moved || touches(data, 'closedAt')) ||
+    !(moved || reopened) ||
     req.user === null
   ) {
     return data

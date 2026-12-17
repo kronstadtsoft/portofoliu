@@ -8,6 +8,7 @@ import {
   type Tenant,
   tenantPage,
 } from './support/tenants'
+import { fieldError } from './support/views'
 
 const ZONED = 'Zone Works'
 
@@ -180,7 +181,7 @@ test.describe('buy zones on a research note', () => {
     await expect(page, 'the refusal came back to the form, not to an error page').toHaveURL(
       /\/research\/\d+\/edit$/,
     )
-    await expect(page.getByText(LOW_ABOVE_HIGH)).toBeVisible()
+    await expect(fieldError(page, LOW_ABOVE_HIGH)).toBeVisible()
   })
 
   test('a zone with edges and no currency is refused rather than stored uncomparable', async () => {
@@ -197,7 +198,7 @@ test.describe('buy zones on a research note', () => {
 
     await expect(page).toHaveURL(/\/research\/\d+\/edit$/)
     await expect(
-      page.getByText(NEEDS_CURRENCY),
+      fieldError(page, NEEDS_CURRENCY),
       'the picker offers no empty currency, so the select is blanked to prove the server refuses it',
     ).toBeVisible()
   })

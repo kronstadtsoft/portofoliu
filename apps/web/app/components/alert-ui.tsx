@@ -10,10 +10,10 @@ import {
 import { useState } from 'react'
 import { Form } from 'react-router'
 import { type AlertBoard, type AlertLine, subjectNoun } from '../lib/alerts'
-import type { FieldErrors, FormFailure } from '../lib/payload-errors'
+import { type FormFailure, failureLines } from '../lib/payload-errors'
 import { CURRENCY_CHOICES } from '../lib/select-options'
 import { ConfirmForm, RowForm } from './alert-forms'
-import { Disclosure, NumberField, SelectField } from './form'
+import { DecimalField, Disclosure, FailureNotice, NumberField, SelectField } from './form'
 import { SectionTitle } from './research-ui'
 import { Button, Card, useBusy } from './ui'
 
@@ -84,21 +84,19 @@ function ZoneAlertAction({ blocked }: { blocked: string | null }) {
   )
 }
 
-function ThresholdRuleForm({
-  errors,
-  currency,
-  open,
-}: {
-  errors: FieldErrors
-  currency: string
-  open: boolean
-}) {
+function ThresholdRuleForm({ failure, currency }: { failure: FormFailure; currency: string }) {
+  const errors = failure.fields
   const busy = useBusy()
   const [rule, setRule] = useState<AlertRule>(FIRST_RULE)
   const priced = isPriceAlertRule(rule)
   return (
-    <Disclosure summary="Add an alert rule" open={open} className="border-t border-hairline pt-4">
-      <Form method="post">
+    <Disclosure
+      summary="Add an alert rule"
+      open={failureLines(failure).length > 0}
+      className="border-t border-hairline pt-4"
+    >
+      <Form method="post" className="space-y-4">
+        <FailureNotice failure={failure} />
         <input type="hidden" name="intent" value="alert-threshold" />
         <div className={priced ? PRICE_RULE_GRID : RULE_GRID}>
           <SelectField
@@ -111,13 +109,7 @@ function ThresholdRuleForm({
             }}
             error={errors['rule']}
           />
-          <NumberField
-            label="Threshold"
-            name="threshold"
-            step="0.01"
-            min={0.01}
-            error={errors['threshold']}
-          />
+          <DecimalField label="Threshold" name="threshold" error={errors['threshold']} />
           {priced ? (
             <SelectField
               label="Currency"
@@ -160,16 +152,10 @@ function AlertActions({
       {board.subject !== 'research' || board.watchingZone ? null : (
         <ZoneAlertAction blocked={board.zoneBlocked} />
       )}
-      {failure.message === null ? null : (
-        <p role="alert" className="text-sm leading-relaxed text-down">
-          {failure.message}
-        </p>
-      )}
       <ThresholdRuleForm
         key={board.rows.map((row) => row.id).join(',')}
-        errors={failure.fields}
+        failure={failure}
         currency={currency}
-        open={failure.message !== null || Object.keys(failure.fields).length > 0}
       />
     </>
   )

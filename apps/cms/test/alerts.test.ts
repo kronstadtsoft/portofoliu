@@ -1,15 +1,7 @@
-import type {
-  Access,
-  CollectionAfterDeleteHook,
-  CollectionBeforeValidateHook,
-  CollectionConfig,
-  FieldAccess,
-} from 'payload'
+import type { Access, CollectionBeforeValidateHook, FieldAccess } from 'payload'
 import { describe, expect, it } from 'vitest'
 import { AlertEvents } from '../src/collections/AlertEvents'
 import { Alerts } from '../src/collections/Alerts'
-import { Holdings } from '../src/collections/Holdings'
-import { Research } from '../src/collections/Research'
 import type { User } from '../src/payload-types'
 
 type Actor = Pick<User, 'id' | 'role' | 'status'> | null
@@ -228,52 +220,5 @@ describe('alert validation', () => {
     expect(refusal({ rule: 'crosses-below', holding: 1, threshold: 0.01, currency: 'EUR' })).toBe(
       '',
     )
-  })
-})
-
-describe('alert cascade', () => {
-  const deletions = (collection: CollectionConfig, doc: Record<string, unknown>, id: number) => {
-    const calls: { readonly collection: string; readonly where: unknown }[] = []
-    const req = {
-      context: {},
-      payload: {
-        delete: (args: { collection: string; where: unknown }) => {
-          calls.push({ collection: args.collection, where: args.where })
-
-          return Promise.resolve({ docs: [], errors: [] })
-        },
-      },
-    }
-    const hooks = (collection.hooks?.afterDelete ?? []) as readonly CollectionAfterDeleteHook[]
-
-    return Promise.all(
-      hooks.map((hook) =>
-        hook({ doc, id, req } as unknown as Parameters<CollectionAfterDeleteHook>[0]),
-      ),
-    ).then(() => calls)
-  }
-
-  it('takes a note’s alerts with it, so none is left orphaned against the quota', async () => {
-    expect(await deletions(Research, { id: 9, owner: 2 }, 9)).toEqual([
-      {
-        collection: 'alerts',
-        where: { and: [{ owner: { equals: 2 } }, { research: { equals: 9 } }] },
-      },
-    ])
-  })
-
-  it('takes a holding’s alerts with it on the same terms', async () => {
-    expect(await deletions(Holdings, { id: 4, owner: 2 }, 4)).toEqual([
-      {
-        collection: 'alerts',
-        where: { and: [{ owner: { equals: 2 } }, { holding: { equals: 4 } }] },
-      },
-    ])
-  })
-
-  it('falls back to the subject alone when the deleted row named no owner', async () => {
-    expect(await deletions(Research, { id: 9, owner: null }, 9)).toEqual([
-      { collection: 'alerts', where: { research: { equals: 9 } } },
-    ])
   })
 })

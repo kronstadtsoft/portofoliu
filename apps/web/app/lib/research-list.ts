@@ -127,12 +127,34 @@ function isStale(checkedAt: string, now: Date, staleAfterMinutes: number): boole
   return age === undefined || age > staleAfterMinutes
 }
 
+export interface UpsideValue {
+  readonly value: number | null
+  readonly basis: LedgerUpsideBasis
+}
+
+export const MARGIN_BASIS_TITLES: Record<LedgerUpsideBasis, string> = {
+  ev: 'Against the probability-weighted scenario value',
+  point: 'Against the value per share',
+}
+
+/** The value a margin of safety is measured against, by the member's chosen basis. A note
+ * with no usable scenarios falls back to its value per share, and says so through `basis`. */
+export function upsideValueOf(
+  doc: Record<string, unknown>,
+  upsideBasis: LedgerUpsideBasis,
+): UpsideValue {
+  const expectedValue = upsideBasis === 'ev' ? expectedValueOf(doc['scenarios']) : null
+  return expectedValue === null
+    ? { value: asNumber(asRecord(doc['intrinsicValue'])?.['valuePerShare']), basis: 'point' }
+    : { value: expectedValue, basis: 'ev' }
+}
+
 function toEntry(doc: Record<string, unknown>, input: ResearchListInput): Entry {
   const quoteSymbol = asText(doc['quoteSymbol'])
   const price = quoteSymbol === null ? undefined : input.prices.get(quoteSymbol)
   const intrinsic = asRecord(doc['intrinsicValue'])
   const expected = asRecord(doc['expectedReturn'])
-  const expectedValue = input.upsideBasis === 'ev' ? expectedValueOf(doc['scenarios']) : null
+  const upside = upsideValueOf(doc, input.upsideBasis)
   const score = checklistScore(readChecklistItems(doc['checklistItems']))
   return {
     id: asNumber(doc['id']) ?? 0,
@@ -154,12 +176,8 @@ function toEntry(doc: Record<string, unknown>, input: ResearchListInput): Entry 
             checkedAt: price.checkedAt,
             stale: isStale(price.checkedAt, input.now, input.staleAfterMinutes),
           },
-    margin: marginFor(
-      price,
-      expectedValue ?? asNumber(intrinsic?.['valuePerShare']),
-      asText(intrinsic?.['currency']),
-    ),
-    marginBasis: expectedValue === null ? 'point' : 'ev',
+    margin: marginFor(price, upside.value, asText(intrinsic?.['currency'])),
+    marginBasis: upside.basis,
     zone: buyZoneGap(price, readBuyZone(doc['buyZone'])),
   }
 }

@@ -7,7 +7,8 @@ import {
 import { buyZoneDraft, buyZoneOf } from './buy-zone'
 import { type ChecklistItemRow, checklistDraft, readChecklistItems } from './checklist-items'
 import { asArray, asNumber, asRecord, asText } from './cms-json'
-import { currencyOf, type Draft, numberOf, orNull, textOf } from './ledger-fields'
+import { plainDecimal } from './decimal'
+import { currencyOf, type Draft, EDITED_FROM, numberOf, orNull, textOf } from './ledger-fields'
 import { isPlainLexical, lexicalToText, textToLexical } from './lexical-text'
 import {
   readScenarios,
@@ -30,6 +31,38 @@ export const PROSE_HINTS: Record<ProseKey, string> = {
   thesis: 'Why this business, in your own words. A blank line starts a new paragraph.',
   bullCase: 'What has to go right, and what it is worth if it does.',
   bearCase: 'What would break the thesis, honestly stated.',
+}
+
+const VALUE_HINT = 'Per share. The gap to the latest price becomes the margin of safety.'
+
+const LONDON_SYMBOL = /\.L$/i
+
+/** London quotes come in pence and are stored in pounds, so a value typed in pence reads
+ * as a hundred times too high. */
+export function valueHintFor(quoteSymbol: string | undefined): string {
+  return quoteSymbol !== undefined && LONDON_SYMBOL.test(quoteSymbol.trim())
+    ? `${VALUE_HINT} London prices are kept in pounds, not pence: 900p is 9.00 GBP.`
+    : VALUE_HINT
+}
+
+const IMPLAUSIBLE_RATIO = 20
+
+export function implausibleValueNote(
+  valuePerShare: number | null,
+  price: number | null,
+  currency: string | null,
+): string | null {
+  if (valuePerShare === null || price === null || price <= 0) {
+    return null
+  }
+  if (valuePerShare <= price * IMPLAUSIBLE_RATIO) {
+    return null
+  }
+  const pence =
+    currency === 'GBP'
+      ? ' London prices are kept in pounds: a value typed in pence is a hundred times too high.'
+      : ''
+  return `The value per share is more than ${IMPLAUSIBLE_RATIO} times the latest price. Check it is per share and in the price's currency.${pence}`
 }
 
 export const REVISION_REASON_HINT =
@@ -178,7 +211,7 @@ function moneyDraft(doc: Record<string, unknown>): Draft {
   const intrinsic = asRecord(doc['intrinsicValue'])
   const value = asNumber(intrinsic?.['valuePerShare'])
   return {
-    'intrinsicValue.valuePerShare': value === null ? '' : String(value),
+    'intrinsicValue.valuePerShare': value === null ? '' : plainDecimal(value),
     'intrinsicValue.currency': asText(intrinsic?.['currency']) ?? '',
     'intrinsicValue.method': asText(intrinsic?.['method']) ?? '',
     'intrinsicValue.notes': asText(intrinsic?.['notes']) ?? '',
@@ -190,8 +223,8 @@ function groupDraft(doc: Record<string, unknown>): Draft {
   const annualized = asNumber(expected?.['annualizedPct'])
   const horizon = asNumber(expected?.['horizonYears'])
   return {
-    'expectedReturn.annualizedPct': annualized === null ? '' : String(annualized),
-    'expectedReturn.horizonYears': horizon === null ? '' : String(horizon),
+    'expectedReturn.annualizedPct': annualized === null ? '' : plainDecimal(annualized),
+    'expectedReturn.horizonYears': horizon === null ? '' : plainDecimal(horizon),
     'expectedReturn.notes': asText(expected?.['notes']) ?? '',
   }
 }
@@ -201,7 +234,7 @@ function indicatorDraft(doc: Record<string, unknown>): Draft {
   const draft: Record<string, string> = {}
   for (const field of INDICATOR_FIELDS) {
     const value = asNumber(indicators?.[field.key])
-    draft[`indicators.${field.key}`] = value === null ? '' : String(value)
+    draft[`indicators.${field.key}`] = value === null ? '' : plainDecimal(value)
   }
   return draft
 }
@@ -219,6 +252,7 @@ export function templateIdOf(doc: Record<string, unknown> | null): number | null
 export function researchDraft(doc: Record<string, unknown>): Draft {
   const template = templateIdOf(doc)
   return {
+    [EDITED_FROM]: asText(doc['updatedAt']) ?? '',
     company: asText(doc['company']) ?? '',
     ticker: asText(doc['ticker']) ?? '',
     quoteSymbol: asText(doc['quoteSymbol']) ?? '',

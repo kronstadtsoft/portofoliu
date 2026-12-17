@@ -3,6 +3,7 @@ import type { CollectionConfig } from 'payload'
 import { tenantAccess } from '../access/tenant'
 import { normaliseOwner, stampOwner, tenantOwnerField } from '../fields/owner'
 import { capDocuments } from '../hooks/quota'
+import { refuseStaleWrite } from '../hooks/staleWrite'
 
 export const ChecklistTemplates: CollectionConfig = {
   slug: 'checklist-templates',
@@ -14,7 +15,7 @@ export const ChecklistTemplates: CollectionConfig = {
   },
   hooks: {
     beforeChange: [stampOwner],
-    beforeValidate: [normaliseOwner, capDocuments('checklist-templates')],
+    beforeValidate: [normaliseOwner, refuseStaleWrite, capDocuments('checklist-templates')],
   },
   fields: [
     tenantOwnerField(),

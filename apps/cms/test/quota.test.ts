@@ -4,6 +4,7 @@ import {
   capDocuments,
   capQuoteSymbols,
   capUploadedBytes,
+  HISTORY_FACTOR,
   MEMBER_DOCUMENT_QUOTAS,
   MEMBER_RESEARCH_QUOTE_SYMBOLS,
   MEMBER_STORAGE_BYTES,
@@ -119,7 +120,7 @@ describe('capQuoteSymbols', () => {
       rows: watching(MEMBER_RESEARCH_QUOTE_SYMBOLS),
     })
 
-    await expect(run()).rejects.toThrow(/all this account can watch/)
+    await expect(run()).rejects.toThrow(/as many as one ledger can watch/)
   })
 
   it('honours a lower cap set on the account settings row', async () => {
@@ -170,7 +171,7 @@ describe('capQuoteSymbols', () => {
       rows: [...watching(MEMBER_RESEARCH_QUOTE_SYMBOLS), { id: SELF, owner: BOB }],
     })
 
-    await expect(run()).rejects.toThrow(/all this account can watch/)
+    await expect(run()).rejects.toThrow(/as many as one ledger can watch/)
   })
 
   it('lets a note already carrying a symbol change it at the cap', async () => {
@@ -252,7 +253,7 @@ describe('capUploadedBytes', () => {
       rows: [...filled(194), { id: SELF, owner: BOB, filesize: MEGABYTE }],
     })
 
-    await expect(run()).rejects.toThrow(/all this account has/)
+    await expect(run()).rejects.toThrow(/all the space your ledger has/)
   })
 
   it('does not charge twice for the file the update replaces', async () => {
@@ -313,12 +314,86 @@ describe('capUploadedBytes', () => {
       rows: [...filled(199), { id: 98, owner: BOB, filesize: -500 * MEGABYTE }],
     })
 
-    await expect(run()).rejects.toThrow(/all this account has/)
+    await expect(run()).rejects.toThrow(/all the space your ledger has/)
   })
 
   it('still refuses a first upload that would overflow the budget', async () => {
     const { run } = attempt({ incoming: MEGABYTE, rows: filled(MEMBER_STORAGE_BYTES / MEGABYTE) })
 
-    await expect(run()).rejects.toThrow(/all this account has/)
+    await expect(run()).rejects.toThrow(/all the space your ledger has/)
+  })
+})
+
+describe('the holdings and research quotas count only what is still live', () => {
+  type DocumentArgs = Parameters<ReturnType<typeof capDocuments>>[0]
+
+  const QUOTA = MEMBER_DOCUMENT_QUOTAS.holdings
+
+  const holdings = (open: number, closed: number): OwnedRow[] =>
+    Array.from({ length: open + closed }, (_, index) => ({
+      id: index + 1,
+      owner: BOB,
+      collection: 'holdings',
+      closedAt: index < open ? null : '2025-01-01T00:00:00.000Z',
+    }))
+
+  const notes = (following: number, passed: number): OwnedRow[] =>
+    Array.from({ length: following + passed }, (_, index) => ({
+      id: index + 1,
+      owner: BOB,
+      collection: 'research',
+      status: index < following ? 'watchlist' : 'passed',
+    }))
+
+  const run = (
+    collection: 'holdings' | 'research',
+    rows: readonly OwnedRow[],
+    operation: 'create' | 'update',
+    data: Record<string, unknown>,
+    originalDoc?: OwnedRow,
+  ) => {
+    const { req } = createFakePayload(rows, bob)
+    const args = { data, operation, originalDoc, req } as unknown as DocumentArgs
+    return Promise.resolve(capDocuments(collection)(args))
+  }
+
+  it('lets a member with a full quota of closed holdings add an open one', async () => {
+    await expect(run('holdings', holdings(10, QUOTA), 'create', {})).resolves.toEqual({})
+  })
+
+  it('refuses a new holding once the open ones reach the quota, and says what to do', async () => {
+    await expect(run('holdings', holdings(QUOTA, 0), 'create', {})).rejects.toThrow(
+      /limit of 300 open holdings in your ledger\. Close or delete one you no longer hold, or write to contact@kronstadtsoft\.ro/,
+    )
+  })
+
+  it('refuses reopening a holding when the open ones are at the quota', async () => {
+    const rows = holdings(QUOTA, 1)
+    const closed = rows.at(-1)
+    await expect(run('holdings', rows, 'update', { closedAt: null }, closed)).rejects.toThrow(
+      /300 open holdings/,
+    )
+  })
+
+  it('lets an ordinary edit through at the quota', async () => {
+    const rows = holdings(QUOTA, 0)
+    await expect(run('holdings', rows, 'update', { name: 'x' }, rows[0])).resolves.toEqual({
+      name: 'x',
+    })
+  })
+
+  it('keeps the table bounded at three times the quota, closed rows included', async () => {
+    await expect(
+      run('holdings', holdings(1, QUOTA * HISTORY_FACTOR - 1), 'create', {}),
+    ).rejects.toThrow(/keeps 900 holdings, counting closed and passed ones/)
+  })
+
+  it('does not count notes marked passed, and refuses un-passing one at the quota', async () => {
+    const quota = MEMBER_DOCUMENT_QUOTAS.research
+    await expect(run('research', notes(5, quota), 'create', {})).resolves.toEqual({})
+    const rows = notes(quota, 1)
+    await expect(
+      run('research', rows, 'update', { status: 'watchlist' }, rows.at(-1)),
+    ).rejects.toThrow(/200 research notes not marked passed/)
   })
 })

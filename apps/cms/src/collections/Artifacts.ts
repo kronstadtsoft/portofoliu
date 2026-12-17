@@ -3,18 +3,23 @@ import type { CollectionConfig } from 'payload'
 import { tenantAccess } from '../access/tenant'
 import { toOptions } from '../fields/options'
 import { normaliseOwner, ownedByRequester, stampOwner, tenantOwnerField } from '../fields/owner'
-import { artifactResponseHeaders, pinStoredFileMetadata } from '../hooks/artifactFile'
+import {
+  artifactResponseHeaders,
+  pinStoredFileMetadata,
+  randomiseObjectName,
+} from '../hooks/artifactFile'
 import { capDocuments, capUploadedBytes } from '../hooks/quota'
 
 export const Artifacts: CollectionConfig = {
   slug: 'artifacts',
   access: tenantAccess,
   admin: {
-    defaultColumns: ['filename', 'type', 'research', 'year', 'owner'],
+    defaultColumns: ['originalFilename', 'type', 'research', 'year', 'owner'],
     group: 'Research',
-    useAsTitle: 'filename',
+    useAsTitle: 'originalFilename',
   },
   hooks: {
+    beforeOperation: [randomiseObjectName],
     beforeChange: [stampOwner, pinStoredFileMetadata, capUploadedBytes],
     beforeValidate: [normaliseOwner, capDocuments('artifacts')],
   },
@@ -36,6 +41,14 @@ export const Artifacts: CollectionConfig = {
   },
   fields: [
     tenantOwnerField(),
+    {
+      name: 'originalFilename',
+      type: 'text',
+      admin: {
+        readOnly: true,
+        description: 'The name the file had when it was uploaded. It is offered on download.',
+      },
+    },
     {
       name: 'type',
       type: 'select',

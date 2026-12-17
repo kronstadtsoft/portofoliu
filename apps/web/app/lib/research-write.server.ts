@@ -4,9 +4,15 @@ import { type ChecklistItemRow, checklistItemsFor, checklistRowsOf } from './che
 import { templateItems } from './checklist-templates.server'
 import { asRecord, asText } from './cms-json'
 import type { CmsReader } from './cms-read.server'
-import { dayToIso, numberOf, textOf } from './ledger-fields'
+import { dayToIso, decimalOf, textOf } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
-import { type FormFailure, isRefusal, REFUSAL_FALLBACK, readFailure } from './payload-errors'
+import {
+  type FormFailure,
+  failureText,
+  isRefusal,
+  REFUSAL_FALLBACK,
+  readFailure,
+} from './payload-errors'
 import { chosenTemplateId, existingUpdates, newTagNames, tagIdsOf } from './research-fields'
 import { readScenarios, SEED_SCENARIOS } from './research-scenarios'
 import { requireRow } from './row.server'
@@ -24,6 +30,8 @@ const BAD_REQUEST = 400
 const TOO_LARGE = 413
 
 const BAD_GATEWAY = 502
+
+const INTERNAL_ERROR = 500
 
 const FORBIDDEN = 403
 
@@ -86,6 +94,35 @@ export async function resolveChecklist(
   return { template, items: checklistItemsFor(checklistRowsOf(form), copying) }
 }
 
+const LOG_ATTEMPTS = 3
+
+const LOG_REFUSED = 'That update was not saved.'
+
+const LOG_CONTESTED =
+  'That update was not saved, because the note kept changing at the same time. Add it again.'
+
+// The list is written back whole, so it only goes over the version it was read from. An entry
+// added in another tab meanwhile is picked up by reading again.
+async function appendUpdate(
+  cms: CmsReader,
+  id: string,
+  update: Record<string, unknown>,
+  attempts: number,
+): Promise<string | null> {
+  const path = `/api/research/${id}`
+  const doc = requireRow(await cms.readMaybe(`${path}?depth=0`))
+  const updates = [...existingUpdates(doc), update]
+  const stamp = asText(doc['updatedAt']) ?? ''
+  const saved = await writeDoc(cms, path, 'PATCH', { updates }, LOG_REFUSED, stamp)
+  if (saved.ok) {
+    return null
+  }
+  if (saved.current === null) {
+    return failureText(saved.failure, LOG_REFUSED)
+  }
+  return attempts > 1 ? appendUpdate(cms, id, update, attempts - 1) : LOG_CONTESTED
+}
+
 export async function logUpdate(
   cms: CmsReader,
   id: string,
@@ -99,13 +136,12 @@ export async function logUpdate(
   if (date === null) {
     return 'Pick the day this update belongs to.'
   }
-  const doc = requireRow(await cms.readMaybe(`/api/research/${id}?depth=0`))
-  const updates = [
-    ...existingUpdates(doc),
-    { date, note, priceAtUpdate: numberOf(form, 'priceAtUpdate') },
-  ]
-  const saved = await writeDoc(cms, `/api/research/${id}`, 'PATCH', { updates })
-  return saved.ok ? null : (saved.failure.message ?? 'That update was not saved.')
+  const price = decimalOf(form, 'priceAtUpdate')
+  if (price.kind === 'invalid') {
+    return `Price at the time: ${price.reason}`
+  }
+  const update = { date, note, priceAtUpdate: price.kind === 'number' ? price.value : null }
+  return await appendUpdate(cms, id, update, LOG_ATTEMPTS)
 }
 
 export async function seedScenarios(cms: CmsReader, id: string): Promise<string | null> {
@@ -116,7 +152,7 @@ export async function seedScenarios(cms: CmsReader, id: string): Promise<string 
   const saved = await writeDoc(cms, `/api/research/${id}`, 'PATCH', {
     scenarios: [...SEED_SCENARIOS],
   })
-  return saved.ok ? null : (saved.failure.message ?? 'Those scenarios were not saved.')
+  return saved.ok ? null : failureText(saved.failure, 'Those scenarios were not saved.')
 }
 
 export function oversizeRequest(request: Request): boolean {
@@ -200,7 +236,8 @@ export async function attachArtifact(
   }
   if (isRefusal(response)) {
     const failure = await readFailure(response, REFUSAL_FALLBACK)
-    return { message: failure.message ?? REFUSAL_FALLBACK, status: FORBIDDEN }
+    return { message: failureText(failure, REFUSAL_FALLBACK), status: FORBIDDEN }
   }
-  return { message: await cmsErrorMessage(response), status: BAD_GATEWAY }
+  const status = response.status < INTERNAL_ERROR ? response.status : BAD_GATEWAY
+  return { message: await cmsErrorMessage(response), status }
 }

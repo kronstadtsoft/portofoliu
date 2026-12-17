@@ -12,6 +12,7 @@ import {
   type Tenant,
   tenantPage,
 } from './support/tenants'
+import { fieldError } from './support/views'
 
 type Estate = Readonly<Record<string, readonly number[]>>
 
@@ -299,7 +300,7 @@ test.describe('deleting the account from settings', () => {
     await page.getByRole('button', { name: 'Delete this membership' }).click()
 
     await expect(
-      page.getByText('That is not the address you sign in with, so nothing was deleted.'),
+      fieldError(page, 'That is not the address you sign in with, so nothing was deleted.'),
     ).toBeVisible()
     await expect(page).toHaveURL('/settings')
 
@@ -314,7 +315,7 @@ test.describe('deleting the account from settings', () => {
     await deletionForm(page).getByLabel('Current password').fill('not the password at all')
     await page.getByRole('button', { name: 'Delete this membership' }).click()
 
-    await expect(page.getByText('That is not the password you have now.')).toBeVisible()
+    await expect(fieldError(page, 'That is not the password you have now.')).toBeVisible()
     await expect(page).toHaveURL('/settings')
     const still = await world().owner.get(`/api/users/${world().tenant.id}`)
     expect(still.ok(), 'the account was deleted without its password').toBe(true)

@@ -1,6 +1,7 @@
 import {
   ARTIFACT_TYPE_LABELS,
   type ArtifactType,
+  type LedgerUpsideBasis,
   type NetWorthPrice,
   VALUATION_METHOD_LABELS,
   type ValuationMethod,
@@ -11,7 +12,7 @@ import { checklistScore, readChecklistItems } from './checklist-items'
 import { asArray, asNumber, asRecord, asText, docsOf } from './cms-json'
 import { savedOf } from './ledger-fields'
 import { INDICATOR_FIELDS } from './research-fields'
-import { marginFor, readStatus, readTags } from './research-list'
+import { marginFor, readStatus, readTags, upsideValueOf } from './research-list'
 import { readScenarios, scenarioSummary } from './research-scenarios'
 
 function readIndicators(value: unknown): readonly IndicatorItem[] {
@@ -43,6 +44,12 @@ function readUpdates(value: unknown): readonly ResearchUpdate[] {
     .sort((left, right) => (right.date ?? '').localeCompare(left.date ?? ''))
 }
 
+// A row uploaded before the stored object got a random name keeps the member's name in
+// `filename` alone.
+export function artifactName(doc: Record<string, unknown>, id: number | string): string {
+  return asText(doc['originalFilename']) ?? asText(doc['filename']) ?? `artifact-${id}`
+}
+
 function readArtifacts(value: unknown): readonly ArtifactRow[] {
   return docsOf(value)
     .flatMap((doc) => {
@@ -57,7 +64,7 @@ function readArtifacts(value: unknown): readonly ArtifactRow[] {
           type,
           typeLabel: ARTIFACT_TYPE_LABELS[type as ArtifactType] ?? type,
           year: asNumber(doc['year']),
-          filename: asText(doc['filename']) ?? `artifact-${id}`,
+          filename: artifactName(doc, id),
           filesize: asNumber(doc['filesize']),
           notes: asText(doc['notes']),
         },
@@ -108,6 +115,7 @@ export function shapeResearchDetail(
   id: string,
   doc: Record<string, unknown>,
   price: NetWorthPrice | undefined,
+  upsideBasis: LedgerUpsideBasis,
 ) {
   const intrinsic = asRecord(doc['intrinsicValue'])
   const valuePerShare = asNumber(intrinsic?.['valuePerShare'])
@@ -122,6 +130,7 @@ export function shapeResearchDetail(
     comparable && price !== undefined ? price.price : null,
   )
   const buyZone = readBuyZone(doc['buyZone'])
+  const upside = upsideValueOf(doc, upsideBasis)
 
   return {
     id,
@@ -150,7 +159,8 @@ export function shapeResearchDetail(
     scenarios,
     buyZone,
     zoneGap: buyZoneGap(price, buyZone),
-    margin: marginFor(price, valuePerShare, valueCurrency),
+    upside,
+    margin: marginFor(price, upside.value, valueCurrency),
     expectedReturn: {
       annualizedPct: asNumber(expected?.['annualizedPct']),
       horizonYears: asNumber(expected?.['horizonYears']),

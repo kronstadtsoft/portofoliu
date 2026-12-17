@@ -40,6 +40,15 @@ describe('alertSentence', () => {
     )
   })
 
+  it('shows a sub-cent threshold as written instead of rounding it to 0.00', () => {
+    expect(alertSentence({ rule: 'crosses-above', threshold: 0.001, currency: 'USD' })).toBe(
+      'Alerts when the price crosses above 0.001 USD.',
+    )
+    expect(alertSentence({ rule: 'crosses-below', threshold: 27.855, currency: 'RON' })).toBe(
+      'Alerts when the price crosses below 27.855 RON.',
+    )
+  })
+
   it('leaves the currency out when the alert carries none', () => {
     expect(alertSentence({ rule: 'crosses-above', threshold: 95, currency: '' })).toBe(
       'Alerts when the price crosses above 95.00.',

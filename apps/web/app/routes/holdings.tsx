@@ -18,7 +18,7 @@ import { rounded } from '../lib/formats'
 import { type GainTotal, type GroupMode, groupModeOf, shapeHoldings } from '../lib/holdings-data'
 import { savedOf } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
-import { WRITE_FALLBACK } from '../lib/payload-errors'
+import { failureText, WRITE_FALLBACK } from '../lib/payload-errors'
 import { computePortfolio } from '../lib/portfolio.server'
 import { isRowId } from '../lib/row.server'
 import type { Route } from './+types/holdings'
@@ -29,6 +29,9 @@ export function meta() {
 
 function noticeFor(params: URLSearchParams, holdings: readonly HoldingDoc[]): string | null {
   const saved = savedOf(params)
+  if (saved?.kind === 'deleted') {
+    return 'Deleted the holding.'
+  }
   const holding = holdings.find((row) => row.id === saved?.id)
   if (saved === null || holding === undefined) {
     return null
@@ -65,7 +68,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
   const result = await writeDoc(cms, `/api/holdings/${id}`, 'PATCH', { closedAt: null })
   if (!result.ok) {
-    return data({ error: result.failure.message ?? WRITE_FALLBACK }, { status: 400 })
+    return data({ error: failureText(result.failure, WRITE_FALLBACK) }, { status: 400 })
   }
   throw redirect(`/holdings?saved=reopened&id=${id}`)
 }

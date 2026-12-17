@@ -10,7 +10,7 @@ import {
   type Tenant,
   tenantPage,
 } from './support/tenants'
-import { netWorthStat } from './support/views'
+import { fieldError, netWorthStat } from './support/views'
 
 const NEW_PASSWORD = 'scratch-tenant-2026-second'
 
@@ -141,7 +141,7 @@ test.describe('the settings page', () => {
     await form.getByLabel('Repeat the new password').fill(NEW_PASSWORD)
     await page.getByRole('button', { name: 'Change password' }).click()
 
-    await expect(page.getByText('That is not the password you have now.')).toBeVisible()
+    await expect(fieldError(page, 'That is not the password you have now.')).toBeVisible()
     await expect(page).toHaveURL('/settings')
     await expect(form.getByLabel('Current password')).toBeFocused()
   })

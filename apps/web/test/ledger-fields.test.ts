@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { defaultAccountFor, HELD_DIRECTLY, holdingBody } from '../app/lib/ledger-fields'
+import {
+  defaultAccountFor,
+  HELD_DIRECTLY,
+  holdingBody,
+  QUANTITY_REQUIRED,
+  readForm,
+} from '../app/lib/ledger-fields'
 import type { AccountOption } from '../app/lib/select-options'
 
 const accountOf = (value: string, archived: boolean): AccountOption => ({
@@ -148,5 +154,64 @@ describe('holdingBody lifecycle handling', () => {
     expect(body['symbol']).toBeNull()
     expect(body['quantity']).toBe(29_743)
     expect(body['manualValue']).toMatchObject({ amount: 0, currency: 'EUR' })
+  })
+})
+
+describe('holdingBody never turns an unreadable or missing number into a default', () => {
+  const priced = (quantity: string) =>
+    formOf({
+      name: 'AAPL',
+      account: '',
+      kind: 'stock',
+      valuation: 'price-feed',
+      symbol: 'AAPL',
+      feedQuantity: quantity,
+    })
+
+  it('refuses a priced holding with no quantity, against the quantity field', () => {
+    expect(readForm(() => holdingBody(priced(''), NO_MANUAL, NOW))).toEqual({
+      ok: false,
+      failure: { message: null, fields: { quantity: QUANTITY_REQUIRED } },
+    })
+  })
+
+  it('refuses an unreadable quantity instead of saving 1', () => {
+    const read = readForm(() => holdingBody(priced('1 000 shares'), NO_MANUAL, NOW))
+    expect(read.ok).toBe(false)
+    expect(read.ok ? null : Object.keys(read.failure.fields)).toEqual(['quantity'])
+  })
+
+  it.each([
+    ['1.234,56', 1234.56],
+    ['1 234,56', 1234.56],
+    ['1,5', 1.5],
+    ['0.00012345', 0.000_123_45],
+  ])('reads a typed quantity of %j as %d', (typed, expected) => {
+    const read = readForm(() => holdingBody(priced(typed), NO_MANUAL, NOW))
+    expect(read.ok ? read.value['quantity'] : null).toBe(expected)
+  })
+
+  it('refuses an unreadable value typed by hand, against the amount field', () => {
+    const form = formOf({
+      name: 'Flat',
+      kind: 'real-estate',
+      valuation: 'manual',
+      'manualValue.amount': '150k',
+      'manualValue.currency': 'EUR',
+    })
+    const read = readForm(() => holdingBody(form, NO_MANUAL, NOW))
+    expect(read.ok ? null : Object.keys(read.failure.fields)).toEqual(['manualValue.amount'])
+  })
+
+  it('still leaves a blank quantity at 1 for something valued as a whole', () => {
+    const form = formOf({
+      name: 'Flat',
+      kind: 'real-estate',
+      valuation: 'manual',
+      'manualValue.amount': '150.000',
+      'manualValue.currency': 'EUR',
+    })
+    const read = readForm(() => holdingBody(form, NO_MANUAL, NOW))
+    expect(read.ok ? read.value['quantity'] : null).toBe(1)
   })
 })

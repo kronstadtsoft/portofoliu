@@ -8,6 +8,8 @@ import {
   toHoldingLifecycle,
   type ValuationSource,
 } from '@portfolio/shared'
+import { type DecimalEntry, parseDecimal } from './decimal'
+import type { FormFailure } from './payload-errors'
 import type { AccountOption } from './select-options'
 
 export type Draft = Readonly<Partial<Record<string, string>>>
@@ -68,6 +70,9 @@ export function savedOf(params: URLSearchParams): Saved | null {
   return { kind: kind as SavedKind, id: Number.isInteger(id) && id > 0 ? id : null }
 }
 
+/** The hidden field every editor carries: the `updatedAt` of the row when the form was opened. */
+export const EDITED_FROM = 'updatedAt'
+
 export function textOf(form: FormData, name: string): string {
   const value = form.get(name)
   return typeof value === 'string' ? value.trim() : ''
@@ -77,13 +82,52 @@ export function orNull(value: string): string | null {
   return value === '' ? null : value
 }
 
-export function numberOf(form: FormData, name: string): number | null {
-  const raw = textOf(form, name)
-  if (raw === '') {
-    return null
+/** A typed value that cannot be saved as it stands, reported against the field it belongs to. */
+export class FieldProblem extends Error {
+  readonly field: string
+
+  constructor(field: string, message: string) {
+    super(message)
+    this.field = field
   }
-  const parsed = Number(raw)
-  return Number.isFinite(parsed) ? parsed : null
+}
+
+export function decimalOf(form: FormData, name: string): DecimalEntry {
+  return parseDecimal(textOf(form, name))
+}
+
+/**
+ * A typed number, or null when the field was left blank. One that cannot be read throws, so an
+ * unreadable entry can never fall through to a default; `readForm` turns it into a field error.
+ */
+export function numberOf(form: FormData, name: string, field: string = name): number | null {
+  const entry = decimalOf(form, name)
+  if (entry.kind === 'invalid') {
+    throw new FieldProblem(field, entry.reason)
+  }
+  return entry.kind === 'number' ? entry.value : null
+}
+
+export type FormRead<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly failure: FormFailure }
+
+export function readForm<T>(build: () => T): FormRead<T> {
+  try {
+    return { ok: true, value: build() }
+  } catch (error) {
+    if (error instanceof FieldProblem) {
+      return { ok: false, failure: { message: null, fields: { [error.field]: error.message } } }
+    }
+    throw error
+  }
+}
+
+/** A row id from a select. Ids are whole numbers, so they are never read as decimals. */
+export function idOf(form: FormData, name: string): number | null {
+  const raw = textOf(form, name)
+  const id = Number(raw)
+  return raw !== '' && Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
 export function currencyOf(form: FormData, name: string): CurrencyCode | null {
@@ -140,6 +184,17 @@ function manualValueOf(form: FormData, stored: StoredManualValue, now: Date): Mo
   return { ...money, asOf: unchanged ? stored.asOf : now.toISOString() }
 }
 
+export const QUANTITY_REQUIRED =
+  'Enter how many you hold. A priced holding is valued at price × quantity.'
+
+function feedQuantityOf(form: FormData): number {
+  const quantity = numberOf(form, 'feedQuantity', 'quantity')
+  if (quantity === null) {
+    throw new FieldProblem('quantity', QUANTITY_REQUIRED)
+  }
+  return quantity
+}
+
 const EMPTY_MANUAL: Money = { amount: null, currency: null, asOf: null }
 
 export function holdingBody(
@@ -150,11 +205,11 @@ export function holdingBody(
   const feed = textOf(form, 'valuation') === 'price-feed'
   const body: Record<string, unknown> = {
     name: textOf(form, 'name'),
-    account: numberOf(form, 'account'),
+    account: idOf(form, 'account'),
     kind: kindOf(form),
     valuation: feed ? 'price-feed' : 'manual',
     lifecycle: toHoldingLifecycle(textOf(form, 'lifecycle')),
-    quantity: numberOf(form, feed ? 'feedQuantity' : 'manualQuantity') ?? 1,
+    quantity: feed ? feedQuantityOf(form) : (numberOf(form, 'manualQuantity', 'quantity') ?? 1),
     costBasis: moneyOf(form, 'costBasis'),
     notes: orNull(textOf(form, 'notes')),
   }

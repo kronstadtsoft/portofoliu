@@ -33,8 +33,8 @@ const SERVICE_UNAVAILABLE = 503
 const LEDGER_WRITE_FAILED_LOG = 'account erasure could not record itself in the erasure ledger'
 
 const LEDGER_WRITE_REFUSAL =
-  'This account could not be deleted right now, because the deletion could not be recorded. ' +
-  'Nothing was removed. Try again in a few minutes.'
+  'Your membership was not deleted: the deletion could not be recorded. Nothing was ' +
+  'removed. Try again in a few minutes.'
 
 const LEDGER_UNBOUND_LOG = bindingMissing(
   'ERASURE_LEDGER',

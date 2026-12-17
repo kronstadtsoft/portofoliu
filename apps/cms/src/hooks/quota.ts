@@ -3,6 +3,7 @@ import type {
   CollectionBeforeChangeHook,
   CollectionBeforeValidateHook,
   PayloadRequest,
+  Where,
 } from 'payload'
 import { APIError } from 'payload'
 import { type Actor, isOwner, isPrivileged } from '../access/owner'
@@ -57,14 +58,53 @@ const NOUNS: Record<QuotaCollection, string> = {
 
 const megabytes = (bytes: number): string => `${Math.round(bytes / MEGABYTE)} MB`
 
+const SUPPORT_ADDRESS = 'contact@kronstadtsoft.ro'
+
 const raiseAdvice = (factor: number): string =>
   factor === MEMBER_CEILING_FACTOR
-    ? 'ask the owner to raise the limit.'
+    ? `write to ${SUPPORT_ADDRESS} to ask for a higher limit.`
     : 'raise the limit in the quota hook and redeploy.'
 
+// Rows a member keeps as history, closed holdings and notes marked passed, do not count toward
+// the quota: closing what was really owned must never lock a member out. They count toward a
+// total cap of HISTORY_FACTOR times the quota instead, so the table stays bounded.
+const HISTORY_FACTOR = 3
+
+type HistoryCollection = 'holdings' | 'research'
+
+const LIVE_ROWS: Record<HistoryCollection, Where> = {
+  holdings: { closedAt: { exists: false } },
+  research: { status: { not_equals: 'passed' } },
+}
+
+const isLive: Record<HistoryCollection, (row: Record<string, unknown>) => boolean> = {
+  holdings: (row) => row['closedAt'] === null || row['closedAt'] === undefined,
+  research: (row) => row['status'] !== 'passed',
+}
+
+const LIVE_NOUNS: Record<HistoryCollection, string> = {
+  holdings: 'open holdings',
+  research: 'research notes not marked passed',
+}
+
+const LIVE_ADVICE: Record<HistoryCollection, string> = {
+  holdings: 'Close or delete one you no longer hold',
+  research: 'Mark one as passed, or delete one',
+}
+
+const keepsHistory = (collection: QuotaCollection): collection is HistoryCollection =>
+  collection in LIVE_ROWS
+
 const countMessage = (collection: QuotaCollection, ceiling: number, factor: number): string =>
-  `You have reached the limit of ${ceiling} ${NOUNS[collection]} on ` +
-  `this account. Delete something you no longer need, or ${raiseAdvice(factor)}`
+  keepsHistory(collection)
+    ? `You have reached the limit of ${ceiling} ${LIVE_NOUNS[collection]} in your ledger. ` +
+      `${LIVE_ADVICE[collection]}, or ${raiseAdvice(factor)}`
+    : `You have reached the limit of ${ceiling} ${NOUNS[collection]} in your ledger. ` +
+      `Delete something you no longer need, or ${raiseAdvice(factor)}`
+
+const totalMessage = (collection: HistoryCollection, ceiling: number, factor: number): string =>
+  `Your ledger keeps ${ceiling} ${NOUNS[collection]}, counting closed and passed ones, which ` +
+  `is the most it can hold. Delete ones you no longer need to keep, or ${raiseAdvice(factor)}`
 
 interface QuotaBound {
   readonly owner: number
@@ -88,7 +128,15 @@ const ownedCount = (
   req: PayloadRequest,
   collection: QuotaCollection,
   owner: number,
-): Promise<number> => countOwnRows(req, collection, { owner: { equals: owner } })
+  only?: Where,
+): Promise<number> =>
+  countOwnRows(
+    req,
+    collection,
+    only === undefined
+      ? { owner: { equals: owner } }
+      : { and: [{ owner: { equals: owner } }, only] },
+  )
 
 // Set by a caller that creates a row it will replace older rows with straight after (an MCP
 // reconnect mints the new key before it retires the old one), so the swap fits at the quota.
@@ -101,11 +149,44 @@ const retiringRows = (req: PayloadRequest): number => {
     : 0
 }
 
+const asRow = (value: unknown): Record<string, unknown> =>
+  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+
+const capHistoryRows = async (
+  collection: HistoryCollection,
+  req: PayloadRequest,
+  bound: QuotaBound,
+  creating: boolean,
+  becomesLive: boolean,
+): Promise<void> => {
+  const ceiling = MEMBER_DOCUMENT_QUOTAS[collection] * bound.factor
+  if (becomesLive) {
+    const live = await ownedCount(req, collection, bound.owner, LIVE_ROWS[collection])
+    if (live >= ceiling) {
+      throw new APIError(countMessage(collection, ceiling, bound.factor), 400)
+    }
+  }
+  if (creating && (await ownedCount(req, collection, bound.owner)) >= ceiling * HISTORY_FACTOR) {
+    throw new APIError(totalMessage(collection, ceiling * HISTORY_FACTOR, bound.factor), 400)
+  }
+}
+
 const capDocuments =
   (collection: QuotaCollection): CollectionBeforeValidateHook =>
-  async ({ data, operation, req }) => {
-    const bound = operation === 'create' ? boundByQuota(req) : null
+  async ({ data, operation, originalDoc, req }) => {
+    const bound = operation === 'create' || operation === 'update' ? boundByQuota(req) : null
     if (bound === null) {
+      return data
+    }
+    if (keepsHistory(collection)) {
+      const before = asRow(originalDoc)
+      const after = { ...before, ...asRow(data) }
+      const creating = operation === 'create'
+      const becomesLive = isLive[collection](after) && (creating || !isLive[collection](before))
+      await capHistoryRows(collection, req, bound, creating, becomesLive)
+      return data
+    }
+    if (operation !== 'create') {
       return data
     }
     const ceiling = MEMBER_DOCUMENT_QUOTAS[collection] * bound.factor
@@ -150,7 +231,7 @@ const capQuoteSymbols: CollectionBeforeValidateHook = async ({ data, originalDoc
   ])
   if (watched >= cap) {
     throw new APIError(
-      `You are already pricing ${cap} research notes, which is all this account can watch. ` +
+      `You are already pricing ${cap} research notes, which is as many as one ledger can watch. ` +
         `Clear the quote symbol on one you no longer follow, or ${raiseAdvice(bound.factor)}`,
       400,
     )
@@ -222,8 +303,8 @@ const capUploadedBytes: CollectionBeforeChangeHook = async ({
   const replacing = replacedRow(operation, originalDoc)
   if (incoming > MEMBER_UPLOAD_BYTES) {
     throw new APIError(
-      `That file is larger than ${megabytes(MEMBER_UPLOAD_BYTES)}, which is the most this ` +
-        'account can upload at once.',
+      `That file is larger than ${megabytes(MEMBER_UPLOAD_BYTES)}, which is the most one ` +
+        'upload can be.',
       400,
     )
   }
@@ -231,7 +312,7 @@ const capUploadedBytes: CollectionBeforeChangeHook = async ({
   if ((await storedBytes(req, bound.owner, replacing)) + incoming > ceiling) {
     throw new APIError(
       `Your documents already take up close to ${megabytes(ceiling)}, which is ` +
-        `all this account has. Delete something you no longer need, or ${raiseAdvice(bound.factor)}`,
+        `all the space your ledger has. Delete something you no longer need, or ${raiseAdvice(bound.factor)}`,
       400,
     )
   }
@@ -242,6 +323,7 @@ export {
   capDocuments,
   capQuoteSymbols,
   capUploadedBytes,
+  HISTORY_FACTOR,
   MEMBER_CEILING_FACTOR,
   MEMBER_DOCUMENT_QUOTAS,
   MEMBER_RESEARCH_QUOTE_SYMBOLS,

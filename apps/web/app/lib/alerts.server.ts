@@ -33,9 +33,9 @@ import {
 import { readBuyZone } from './buy-zone'
 import { asText, query } from './cms-json'
 import type { CmsReader } from './cms-read.server'
-import { currencyOf, numberOf, textOf } from './ledger-fields'
+import { currencyOf, numberOf, readForm, textOf } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
-import type { FormFailure } from './payload-errors'
+import { type FormFailure, failureText } from './payload-errors'
 import { requireRow, requireRowId } from './row.server'
 
 const ALERTS_LIMIT = 50
@@ -173,12 +173,18 @@ async function addThresholdAlert(
   if (priced && currency === null) {
     return { message: null, fields: { currency: currencyRequiredMessage(rule) } }
   }
-  const threshold = numberOf(form, 'threshold')
+  const numbers = readForm(() => ({
+    threshold: numberOf(form, 'threshold'),
+    cooldownHours: numberOf(form, 'cooldownHours'),
+  }))
+  if (!numbers.ok) {
+    return numbers.failure
+  }
+  const { threshold, cooldownHours } = numbers.value
   const duplicate = await refusedAsDuplicate(cms, subject, rule, threshold, currency ?? '')
   if (duplicate !== null) {
     return duplicate
   }
-  const cooldownHours = numberOf(form, 'cooldownHours')
   const fields: Record<string, unknown> = { rule, threshold }
   if (priced) {
     fields['currency'] = currency
@@ -228,7 +234,7 @@ export async function acknowledgeEvent(cms: CmsReader, form: FormData): Promise<
     { acknowledgedAt: new Date().toISOString() },
     ACK_FALLBACK,
   )
-  return saved.ok ? null : (saved.failure.message ?? ACK_FALLBACK)
+  return saved.ok ? null : failureText(saved.failure, ACK_FALLBACK)
 }
 
 export async function confirmBuyZone(cms: CmsReader, researchId: string): Promise<string | null> {
@@ -256,5 +262,5 @@ export async function confirmBuyZone(cms: CmsReader, researchId: string): Promis
     },
     ZONE_FALLBACK,
   )
-  return saved.ok ? null : (saved.failure.message ?? ZONE_FALLBACK)
+  return saved.ok ? null : failureText(saved.failure, ZONE_FALLBACK)
 }

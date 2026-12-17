@@ -1,5 +1,6 @@
 import { POLICY_STATUSES, type PolicyStatus } from '@portfolio/shared'
 import { asNumber, asRecord, asText } from './cms-json'
+import { formatStamp } from './formats'
 import { isPlainLexical, lexicalToText } from './lexical-text'
 
 export interface PolicyDoc {
@@ -17,6 +18,20 @@ export interface PolicyVersion {
   readonly title: string
   readonly status: PolicyStatus
   readonly body: unknown
+}
+
+/** Newest first, as the versions are read. Two saves in one minute share a timestamp, so each
+ * label leads with its place in the kept history. */
+export function versionLabels(
+  versions: readonly PolicyVersion[],
+): readonly { readonly value: string; readonly label: string }[] {
+  return versions.map((version, index) => {
+    const stamp = formatStamp(version.savedAt) ?? 'Undated'
+    return {
+      value: String(version.id),
+      label: `${versions.length - index}. ${stamp} · ${version.title}`,
+    }
+  })
 }
 
 export function asPolicyStatus(value: unknown): PolicyStatus {

@@ -7,7 +7,7 @@ import type { FieldErrors } from '../lib/payload-errors'
 import { uncomparedBecause } from '../lib/research-detail'
 import { CURRENCY_OPTIONS } from '../lib/select-options'
 import { BuyZoneBand, ZoneEdges } from './bars'
-import { NumberField, SelectField, TextareaField } from './form'
+import { DecimalField, FieldError, SelectField, TextareaField } from './form'
 import { SectionTitle } from './research-ui'
 import { AccentLink, Card, KICKER, Money, toneFor, useBusy } from './ui'
 
@@ -25,6 +25,9 @@ function StampLine({ stamp, currency }: { stamp: ValuationStamp; currency: strin
   )
 }
 
+/** A refusal about the edges together lands on the group, not on one of its fields. */
+const GROUP = 'buyZone'
+
 export function BuyZoneFields({
   draft,
   errors,
@@ -37,18 +40,17 @@ export function BuyZoneFields({
   currency: string
 }) {
   const written = draft['buyZone.currency'] ?? ''
-  const group = errors['buyZone']
   return (
     <>
       <div>
         <div className="grid gap-5 sm:grid-cols-3">
-          <NumberField
+          <DecimalField
             label="Zone low"
             name="buyZone.low"
             defaultValue={draft['buyZone.low']}
             error={errors['buyZone.low']}
           />
-          <NumberField
+          <DecimalField
             label="Zone high"
             name="buyZone.high"
             defaultValue={draft['buyZone.high']}
@@ -62,7 +64,7 @@ export function BuyZoneFields({
             error={errors['buyZone.currency']}
           />
         </div>
-        {group === undefined ? null : <p className="mt-1.5 text-xs text-down">{group}</p>}
+        <FieldError id={`${GROUP}-error`} message={errors[GROUP]} />
       </div>
       <TextareaField
         label="Why this range"

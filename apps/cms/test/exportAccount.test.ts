@@ -117,6 +117,24 @@ describe('downloading a copy of the account', () => {
     expect(names.filter((name) => name.startsWith('versions/'))).toHaveLength(3)
   })
 
+  it('adds spreadsheet and Markdown copies of the member’s ledger beside the JSON', async () => {
+    const ledger: readonly Row[] = [
+      ...baseLedger,
+      { collection: 'holdings', owner: STRANGER, id: 21, name: 'Not hers' },
+      { collection: 'research', owner: MEMBER, id: 40, company: 'Banca Transilvania' },
+      { collection: 'research', owner: STRANGER, id: 41, company: 'Not hers either' },
+    ]
+    const files = unzipSync(new Uint8Array(await (await download(member, ledger)).arrayBuffer()))
+    const text = (name: string): string => strFromU8(files[name] ?? new Uint8Array())
+
+    expect(text('holdings.csv')).toContain('20,Ana holding,')
+    expect(text('holdings.csv')).not.toContain('Not hers')
+    expect(text('accounts.csv')).toContain('10,Ana broker,')
+    expect(text('snapshots.csv')).toContain('date,currency,net worth')
+    expect(text('research/40-banca-transilvania.md')).toMatch(/^# Banca Transilvania/)
+    expect(Object.keys(files).filter((name) => name.startsWith('research/'))).toHaveLength(1)
+  })
+
   it('holds the member’s own rows and version history, and nobody else’s', async () => {
     const { json } = await unpack(await download(member))
 

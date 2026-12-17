@@ -8,6 +8,7 @@ import {
   type Tenant,
   tenantPage,
 } from './support/tenants'
+import { fieldError } from './support/views'
 
 const MONTH = '2027-03'
 
@@ -90,7 +91,7 @@ test.describe('calendar events in the app', () => {
     await page.getByLabel('Type').selectOption('earnings')
     await page.getByRole('button', { name: 'Add event' }).click()
 
-    await expect(page.getByText(SUBJECT_ERROR)).toBeVisible()
+    await expect(fieldError(page, SUBJECT_ERROR)).toBeVisible()
     await expect(page).toHaveURL(`/calendar/new?date=${DAY}`)
     await expect(page.getByLabel('Title')).toHaveValue(TITLE)
   })

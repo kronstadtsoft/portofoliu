@@ -73,3 +73,9 @@ export async function openSection(page: Page, summary: string): Promise<void> {
     await toggle.click()
   }
 }
+
+/** A refusal is shown twice on purpose: in the notice above the form and under the field it
+ * names. This is the copy under the field. */
+export function fieldError(page: Page, message: string): Locator {
+  return page.locator('[id$="-error"]', { hasText: message })
+}

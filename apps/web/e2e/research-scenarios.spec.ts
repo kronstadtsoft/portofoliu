@@ -222,6 +222,13 @@ test.describe('scenarios and the upside basis', () => {
     await page.getByRole('link', { name: SCRATCH_COMPANY }).click()
     await page.getByRole('link', { name: 'Edit scenarios' }).click()
 
-    await expect(editorRows(page).nth(2).getByLabel('Probability %')).toHaveAttribute('max', '100')
+    const probability = editorRows(page).nth(2).getByLabel('Probability %')
+    await probability.fill('120')
+    await page.getByRole('button', { name: /^Save/ }).first().click()
+
+    await expect(page, 'the refusal came back to the form').toHaveURL(/\/edit/)
+    await expect(probability).toHaveAttribute('aria-invalid', 'true')
+    await expect(probability).toBeFocused()
+    await expect(probability, 'the typed figure is kept').toHaveValue('120')
   })
 })

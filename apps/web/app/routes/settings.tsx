@@ -1,5 +1,5 @@
 import { data, Form, redirect } from 'react-router'
-import { SubmitRow } from '../components/form'
+import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import {
   ApiKeyFields,
@@ -32,7 +32,7 @@ import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { clearedSessionCookie, sessionCookie } from '../lib/cookies.server'
 import type { Draft } from '../lib/ledger-fields'
-import { draftOf, type FormFailure, NO_FAILURE } from '../lib/payload-errors'
+import { draftOf, type FormFailure, failureText, NO_FAILURE } from '../lib/payload-errors'
 import { requireRowId } from '../lib/row.server'
 import {
   DELETION_LEDE,
@@ -266,7 +266,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
       ? {
           id: state.tagId,
           draft: state.draft,
-          message: state.failure.fields['name'] ?? state.failure.message ?? undefined,
+          message: state.failure.fields['name'] ?? (failureText(state.failure, '') || undefined),
         }
       : null
 
@@ -285,7 +285,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
         {loaderData.provisioned ? (
           <Form method="post" className="space-y-5">
             <input type="hidden" name="intent" value="ledger" />
-            <FormNotice message={ledger.message} />
+            <FailureNotice failure={ledger} />
             <LedgerFields draft={draft} errors={ledger.fields} />
             <div className="border-t border-hairline pt-5">
               <Button>Save valuation settings</Button>
@@ -318,7 +318,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
       >
         <Form key={loaderData.notice ?? 'password'} method="post" className="space-y-5">
           <input type="hidden" name="intent" value="password" />
-          <FormNotice message={password.message} />
+          <FailureNotice failure={password} />
           <PasswordFields email={loaderData.email} errors={password.fields} />
           <SubmitRow label="Change password" busyLabel="Changing…" cancelTo="/" intent="password" />
         </Form>
@@ -337,7 +337,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
         {minted === null ? null : <MintedKeyNotice minted={minted} />}
         <Form method="post" className="space-y-5">
           <input type="hidden" name="intent" value="api-key-create" />
-          <FormNotice message={apiKey.message} />
+          <FailureNotice failure={apiKey} />
           <ApiKeyFields errors={apiKey.fields} />
         </Form>
         <ApiKeyList section={loaderData.apiKeys} />
@@ -353,7 +353,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
       <SettingsSection title="Delete this membership" lede={DELETION_LEDE}>
         <Form method="post" className="space-y-5">
           <input type="hidden" name="intent" value="delete-account" />
-          <FormNotice message={account.message} />
+          <FailureNotice failure={account} />
           <DeleteAccountFields email={loaderData.email} errors={account.fields} />
         </Form>
       </SettingsSection>
