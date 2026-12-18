@@ -31,13 +31,15 @@ export function splitNotices(
   timeZone: string,
 ): readonly SplitNotice[] {
   return holdings.flatMap((holding) => {
-    const split = holding.symbol === null ? undefined : splits.get(holding.symbol)
     if (
-      split === undefined ||
       holding.symbol === null ||
       holding.valuation !== 'price-feed' ||
       holding.closedAt !== null
     ) {
+      return []
+    }
+    const split = splits.get(holding.symbol)
+    if (split === undefined) {
       return []
     }
     const decision: SplitDecision | undefined = holding.splitDecisions[split.at]

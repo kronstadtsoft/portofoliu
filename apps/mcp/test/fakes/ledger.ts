@@ -184,7 +184,6 @@ interface Row {
 
 interface Holdings {
   readonly rows: readonly Row[]
-  readonly lookupNote: string | null
 }
 
 const holdingsOf = async (answer: Answer): Promise<Holdings> => {

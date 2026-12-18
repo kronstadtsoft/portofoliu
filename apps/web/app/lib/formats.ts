@@ -12,38 +12,25 @@ const MULTIPLIER_FORMAT = new Intl.NumberFormat(LOCALE, { maximumFractionDigits:
 // read in UTC; only instants are shown in the member's zone.
 const CALENDAR_ZONE = 'UTC'
 
-const DAY_OPTIONS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }
+const DATE_FORMATS = {
+  day: { day: 'numeric', month: 'short', year: 'numeric' },
+  shortDay: { weekday: 'short', day: 'numeric', month: 'short' },
+  weekday: { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' },
+  time: { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
+  month: { month: 'long', year: 'numeric' },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>
 
-const SHORT_DAY_OPTIONS: Intl.DateTimeFormatOptions = {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-}
-
-const WEEKDAY_OPTIONS: Intl.DateTimeFormatOptions = {
-  weekday: 'short',
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-}
-
-const TIME_OPTIONS: Intl.DateTimeFormatOptions = {
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-}
-
-const MONTH_OPTIONS: Intl.DateTimeFormatOptions = { month: 'long', year: 'numeric' }
+type DateFormat = keyof typeof DATE_FORMATS
 
 const FORMATTERS = new Map<string, Intl.DateTimeFormat>()
 
-function formatterFor(options: Intl.DateTimeFormatOptions, timeZone: string): Intl.DateTimeFormat {
-  const key = `${JSON.stringify(options)}|${timeZone}`
+function formatterFor(format: DateFormat, timeZone: string): Intl.DateTimeFormat {
+  const key = `${format}|${timeZone}`
   const known = FORMATTERS.get(key)
   if (known !== undefined) {
     return known
   }
-  const made = new Intl.DateTimeFormat(LOCALE, { ...options, timeZone })
+  const made = new Intl.DateTimeFormat(LOCALE, { ...DATE_FORMATS[format], timeZone })
   FORMATTERS.set(key, made)
   return made
 }
@@ -118,31 +105,31 @@ export function formatSignedPct(value: number, digits = PERCENT_DIGITS): string 
 
 export function formatDay(iso: string | null): string | null {
   const at = parseDate(iso)
-  return at === null ? null : formatterFor(DAY_OPTIONS, CALENDAR_ZONE).format(at)
+  return at === null ? null : formatterFor('day', CALENDAR_ZONE).format(at)
 }
 
 /** The day an instant falls on in the member's zone. */
 export function formatDayOf(iso: string | null, timeZone: string): string | null {
   const at = parseDate(iso)
-  return at === null ? null : formatterFor(DAY_OPTIONS, timeZone).format(at)
+  return at === null ? null : formatterFor('day', timeZone).format(at)
 }
 
 export function formatDayLong(iso: string | null): string | null {
   const at = parseDate(iso)
-  return at === null ? null : formatterFor(WEEKDAY_OPTIONS, CALENDAR_ZONE).format(at)
+  return at === null ? null : formatterFor('weekday', CALENDAR_ZONE).format(at)
 }
 
 export function formatMonth(at: Date): string {
-  return formatterFor(MONTH_OPTIONS, CALENDAR_ZONE).format(at)
+  return formatterFor('month', CALENDAR_ZONE).format(at)
 }
 
 export function formatShortDay(iso: string | null, timeZone: string): string | null {
   const at = parseDate(iso)
-  return at === null ? null : formatterFor(SHORT_DAY_OPTIONS, timeZone).format(at)
+  return at === null ? null : formatterFor('shortDay', timeZone).format(at)
 }
 
 function stampOf(at: Date, timeZone: string): string {
-  return `${formatterFor(SHORT_DAY_OPTIONS, timeZone).format(at)}, ${formatterFor(TIME_OPTIONS, timeZone).format(at)}`
+  return `${formatterFor('shortDay', timeZone).format(at)}, ${formatterFor('time', timeZone).format(at)}`
 }
 
 export function formatStamp(iso: string | null, timeZone: string): string | null {
@@ -159,5 +146,5 @@ export function formatSince(iso: string | null, timeZone: string): Since | null 
   const at = parseDate(iso)
   return at === null
     ? null
-    : { stamp: stampOf(at, timeZone), day: formatterFor(SHORT_DAY_OPTIONS, timeZone).format(at) }
+    : { stamp: stampOf(at, timeZone), day: formatterFor('shortDay', timeZone).format(at) }
 }
