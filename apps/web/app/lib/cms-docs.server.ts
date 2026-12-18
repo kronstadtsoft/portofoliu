@@ -5,9 +5,11 @@ import {
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
+  type LatestMarket,
   type LedgerUpsideBasis,
-  type NetWorthFxRate,
+  type MarketReadOptions,
   type NetWorthPrice,
+  parseMarket,
   readLatestMarket,
   type SplitDecisions,
   splitDecisionsOf,
@@ -213,81 +215,21 @@ export function accountOptions(accounts: readonly AccountDoc[]): readonly Accoun
     }))
 }
 
-export interface StockSplit {
-  readonly at: string
-  /** Shares after the split for each share before it. */
-  readonly ratio: number
-}
-
-export interface Market {
-  readonly prices: ReadonlyMap<string, NetWorthPrice>
-  readonly fxRates: readonly NetWorthFxRate[]
-  /** The latest split the newest price of a symbol carries, by symbol. */
-  readonly splits: ReadonlyMap<string, StockSplit>
-}
-
-function toSplit(record: Record<string, unknown>): readonly [string, StockSplit][] {
-  const symbol = asText(record['symbol'])
-  const at = asText(record['splitAt'])
-  const ratio = asNumber(record['splitRatio'])
-  return symbol === null || at === null || ratio === null || !(ratio > 0)
-    ? []
-    : [[symbol, { at, ratio }]]
-}
-
-function toPrice(record: Record<string, unknown>): readonly NetWorthPrice[] {
-  const symbol = asText(record['symbol'])
-  const price = asNumber(record['price'])
-  const currency = asCurrency(record['currency'])
-  const fetchedAt = asText(record['fetchedAt'])
-  const checkedAt = asText(record['checkedAt'])
-  if (
-    symbol === null ||
-    price === null ||
-    currency === null ||
-    fetchedAt === null ||
-    checkedAt === null
-  ) {
-    return []
-  }
-  return [{ symbol, price, currency, fetchedAt, checkedAt, source: asText(record['source']) }]
-}
-
-function toFxRate(record: Record<string, unknown>): readonly NetWorthFxRate[] {
-  const base = asCurrency(record['base'])
-  const quote = asCurrency(record['quote'])
-  const rate = asNumber(record['rate'])
-  const fetchedAt = asText(record['fetchedAt'])
-  const checkedAt = asText(record['checkedAt'])
-  if (
-    base === null ||
-    quote === null ||
-    rate === null ||
-    fetchedAt === null ||
-    checkedAt === null
-  ) {
-    return []
-  }
-  return [{ base, quote, rate, fetchedAt, checkedAt }]
-}
-
 export async function readMarket(
   cms: CmsReader,
   symbols: readonly string[] | 'mine',
-): Promise<Market> {
-  const rows = await readLatestMarket((path) => cms.read(path), symbols)
-  return {
-    prices: new Map(rows.prices.flatMap(toPrice).map((price) => [price.symbol, price])),
-    fxRates: rows.fxRates.flatMap(toFxRate),
-    splits: new Map(rows.prices.flatMap(toSplit)),
-  }
+  options?: MarketReadOptions,
+): Promise<LatestMarket> {
+  return parseMarket(await readLatestMarket((path) => cms.read(path), symbols, options))
 }
 
 export async function latestPrices(
   cms: CmsReader,
   symbols: readonly string[],
 ): Promise<ReadonlyMap<string, NetWorthPrice>> {
-  return symbols.length === 0 ? new Map() : (await readMarket(cms, symbols)).prices
+  return symbols.length === 0
+    ? new Map()
+    : (await readMarket(cms, symbols, { rates: false })).prices
 }
 
 function toSnapshot(record: Record<string, unknown>): readonly SnapshotPoint[] {

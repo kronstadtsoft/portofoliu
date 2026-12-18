@@ -72,7 +72,7 @@ async function answerSplit(cms: CmsReader, id: string, form: FormData, intent: S
   if (holding === null || holding.symbol === null) {
     return data({ error: SPLIT_GONE }, { status: 400 })
   }
-  const { splits } = await readMarket(cms, [holding.symbol])
+  const { splits } = await readMarket(cms, [holding.symbol], { rates: false })
   const answer = splitAnswer(
     holding,
     splits.get(holding.symbol),

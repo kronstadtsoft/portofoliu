@@ -47,7 +47,10 @@ interface CmsClient extends AlertsApi {
   readonly listWatchedResearch: (
     owners: readonly number[],
   ) => Promise<ReadonlyMap<number, readonly ResearchDoc[]>>
-  readonly latestMarket: (symbols: readonly string[]) => Promise<StoredMarket>
+  readonly latestMarket: (
+    symbols: readonly string[],
+    options?: { readonly rates?: boolean },
+  ) => Promise<StoredMarket>
   readonly createPrice: (input: PriceInput) => Promise<PriceDoc>
   readonly createFxRate: (input: FxRateInput) => Promise<FxRateDoc>
   readonly confirmRows: (
@@ -177,7 +180,7 @@ const createCmsClient = (cms: Fetcher, apiKey: string, deadline?: AbortSignal): 
         toResearch,
       ),
 
-    latestMarket: (symbols) => readMarket(request, symbols),
+    latestMarket: (symbols, options) => readMarket(request, symbols, options),
 
     createPrice: (input) =>
       write('POST', '/api/prices', input, toPrice, `a price for ${input.symbol}`),

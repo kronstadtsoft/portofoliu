@@ -1,4 +1,10 @@
-import { asRecord, inBatches, readLatestMarket, readPages } from '@portfolio/shared'
+import {
+  asRecord,
+  inBatches,
+  type MarketReadOptions,
+  readLatestMarket,
+  readPages,
+} from '@portfolio/shared'
 import { allDocs, type FxRateDoc, type PriceDoc, relationId, toFxRate, toPrice } from './cmsTypes'
 
 type Requester = (method: string, path: string, body?: unknown) => Promise<unknown>
@@ -15,9 +21,9 @@ const present = <T>(value: T | null): readonly T[] => (value === null ? [] : [va
 const readMarket = async (
   request: Requester,
   symbols: readonly string[],
-  before?: string,
+  options: MarketReadOptions = {},
 ): Promise<StoredMarket> => {
-  const rows = await readLatestMarket((path) => request('GET', path), symbols, before)
+  const rows = await readLatestMarket((path) => request('GET', path), symbols, options)
 
   return {
     prices: new Map(

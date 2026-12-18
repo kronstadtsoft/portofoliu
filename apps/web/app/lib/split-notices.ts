@@ -1,5 +1,5 @@
-import type { SplitDecision } from '@portfolio/shared'
-import type { HoldingDoc, StockSplit } from './cms-docs.server'
+import type { SplitDecision, StockSplit } from '@portfolio/shared'
+import type { HoldingDoc } from './cms-docs.server'
 import { formatDayOf, formatQuantity } from './formats'
 
 export type SplitIntent = 'split-apply' | 'split-keep' | 'split-undo'

@@ -2,11 +2,12 @@ import {
   type CurrencyCode,
   type NetWorthFxRate,
   type NetWorthPrice,
+  parseMarket,
   readLatestMarket,
 } from '@portfolio/shared'
 import type { KeyedCms } from './cms'
 import { asCurrency, type HoldingDoc, type Listed, listed } from './docs'
-import { asIsoDate, asNumber, asText } from './json'
+import { asIsoDate, asNumber } from './json'
 
 const COUNT_ONLY = 1
 
@@ -39,38 +40,6 @@ const pricedSymbols = (holdings: readonly HoldingDoc[]): readonly string[] => {
   return [...symbols].sort()
 }
 
-const toPrice = (record: Record<string, unknown>): readonly NetWorthPrice[] => {
-  const symbol = asText(record['symbol'])
-  const price = asNumber(record['price'])
-  const currency = asCurrency(record['currency'])
-  const fetchedAt = asIsoDate(record['fetchedAt'])
-  const checkedAt = asIsoDate(record['checkedAt'])
-
-  return symbol === null ||
-    price === null ||
-    currency === null ||
-    fetchedAt === null ||
-    checkedAt === null
-    ? []
-    : [{ symbol, price, currency, fetchedAt, checkedAt, source: asText(record['source']) }]
-}
-
-const toFxRate = (record: Record<string, unknown>): readonly NetWorthFxRate[] => {
-  const base = asCurrency(record['base'])
-  const quote = asCurrency(record['quote'])
-  const rate = asNumber(record['rate'])
-  const fetchedAt = asIsoDate(record['fetchedAt'])
-  const checkedAt = asIsoDate(record['checkedAt'])
-
-  return base === null ||
-    quote === null ||
-    rate === null ||
-    fetchedAt === null ||
-    checkedAt === null
-    ? []
-    : [{ base, quote, rate, fetchedAt, checkedAt }]
-}
-
 const toSnapshot = (record: Record<string, unknown>): readonly SnapshotPoint[] => {
   const date = asIsoDate(record['date'])
   const totalValue = asNumber(record['totalValue'])
@@ -89,9 +58,9 @@ const toSnapshot = (record: Record<string, unknown>): readonly SnapshotPoint[] =
 }
 
 const readMarket = async (cms: KeyedCms, symbols: readonly string[] | 'mine'): Promise<Market> => {
-  const rows = await readLatestMarket(cms.read, symbols)
+  const market = parseMarket(await readLatestMarket(cms.read, symbols))
 
-  return { prices: rows.prices.flatMap(toPrice), fxRates: rows.fxRates.flatMap(toFxRate) }
+  return { prices: [...market.prices.values()], fxRates: market.fxRates }
 }
 
 const listSnapshots = (

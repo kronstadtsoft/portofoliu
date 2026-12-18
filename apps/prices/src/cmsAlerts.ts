@@ -72,7 +72,7 @@ const alertsApi = (request: Requester): AlertsApi => ({
     listByOwner(request, 'alerts', { 'where[active][equals]': 'true' }, owners, toAlert),
 
   listPreviousCloses: async (symbols, before) =>
-    (await readMarket(request, symbols, before)).prices,
+    (await readMarket(request, symbols, { before, rates: false })).prices,
 
   alertEventExists: async (alert, firedAt) => {
     const payload = await request(

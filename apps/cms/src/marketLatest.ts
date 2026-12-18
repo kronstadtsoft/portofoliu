@@ -52,20 +52,28 @@ const latestMarket = async (
   db: D1Database,
   symbols: readonly string[],
   before: string | null,
+  rates = true,
 ): Promise<LatestMarket> => {
   const bounded = before !== null
   const tail = bounded ? [before] : []
   const codes = JSON.stringify(CURRENCY_CODES)
-  const fx = db.prepare(fxSql(bounded)).bind(codes, codes, ...tail)
+  const statements = [
+    ...(symbols.length === 0
+      ? []
+      : [db.prepare(pricesSql(bounded)).bind(JSON.stringify(symbols), ...tail)]),
+    ...(rates ? [db.prepare(fxSql(bounded)).bind(codes, codes, ...tail)] : []),
+  ]
 
-  if (symbols.length === 0) {
-    return { prices: [], fxRates: (await fx.all<Record<string, unknown>>()).results }
+  if (statements.length === 0) {
+    return { prices: [], fxRates: [] }
   }
 
-  const prices = db.prepare(pricesSql(bounded)).bind(JSON.stringify(symbols), ...tail)
-  const [priceRows, fxRows] = await db.batch<Record<string, unknown>>([prices, fx])
+  const answers = await db.batch<Record<string, unknown>>(statements)
+  const [first, second] = answers.map((answer) => answer.results)
 
-  return { prices: priceRows?.results ?? [], fxRates: fxRows?.results ?? [] }
+  return symbols.length === 0
+    ? { prices: [], fxRates: first ?? [] }
+    : { prices: first ?? [], fxRates: (rates ? second : undefined) ?? [] }
 }
 
 const symbolsParam = (raw: string | null): readonly string[] | null =>
@@ -133,7 +141,7 @@ const marketLatest: Endpoint = {
     if (db === 'off-worker') {
       return refusal('The market data store is not reachable.', UNAVAILABLE)
     }
-    return Response.json(await latestMarket(db, symbols, before))
+    return Response.json(await latestMarket(db, symbols, before, params.get('fx') !== '0'))
   },
 }
 

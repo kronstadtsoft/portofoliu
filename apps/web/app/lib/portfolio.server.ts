@@ -1,5 +1,6 @@
 import {
   computeNetWorth,
+  type LatestMarket,
   type NetWorthBreakdown,
   type NetWorthHolding,
   PRICES_ORIGIN,
@@ -13,7 +14,6 @@ import {
   listAccounts,
   listHoldings,
   listSnapshots,
-  type Market,
   readMarket,
   type SnapshotPoint,
 } from './cms-docs.server'
@@ -33,7 +33,7 @@ export interface Portfolio {
   readonly accounts: readonly AccountDoc[]
   readonly snapshots: readonly SnapshotPoint[]
   readonly timeZone: string
-  readonly splits: Market['splits']
+  readonly splits: LatestMarket['splits']
   readonly previousClose: SnapshotPoint | null
 }
 

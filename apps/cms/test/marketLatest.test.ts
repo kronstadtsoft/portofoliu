@@ -165,6 +165,15 @@ describe('the newest stored price and rate', () => {
     expect(ledger.statements).toHaveLength(1)
   })
 
+  it('reads only the prices when the caller says fx=0', async () => {
+    const body = await bodyOf(await ask(agent, 'symbols=AAPL&fx=0'))
+
+    expect(body.prices.map((row) => row['symbol'])).toEqual(['AAPL'])
+    expect(body.fxRates).toEqual([])
+    expect(ledger.statements).toHaveLength(1)
+    expect(ledger.statements[0]).toContain('FROM json_each(?) AS wanted')
+  })
+
   it('probes the unique indexes rather than scanning either table', async () => {
     await latestMarket(ledger.db, ['AAPL'], '2026-12-05T00:00:00.000Z')
     const [prices = '', fx = ''] = ledger.statements
