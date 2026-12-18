@@ -46,6 +46,9 @@ import { CheckboxField, controlClass, NumberField, SelectField, TextField } from
 import { PasswordField } from './password-field'
 import { Button, CODE_VALUE, HiddenUsername, KICKER, useBusy } from './ui'
 
+const REMOVE_SUMMARY =
+  "relative cursor-pointer text-xs text-ink-faint transition-colors after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] hover:text-down"
+
 const UPSIDE_BASIS_OPTIONS = optionsFrom(LEDGER_UPSIDE_BASES, LEDGER_UPSIDE_BASIS_LABELS)
 
 const API_KEY_SCOPE_OPTIONS = optionsFrom(API_KEY_SCOPES, API_KEY_SCOPE_LABELS)
@@ -182,9 +185,7 @@ function TagRow({ tag, refused }: { tag: SettingsTag; refused: TagFailure | null
           <Button variant="quiet">Save</Button>
         </Form>
         <details className="shrink-0">
-          <summary className="cursor-pointer text-xs text-ink-faint transition-colors hover:text-down">
-            Remove
-          </summary>
+          <summary className={REMOVE_SUMMARY}>Remove</summary>
           <div className="mt-2.5 space-y-2.5">
             <p className="max-w-sm text-xs leading-relaxed text-ink-soft">{TAG_DELETE_NOTE}</p>
             <Form method="post">
@@ -295,9 +296,7 @@ function ApiKeyRowItem({ apiKey, timeZone }: { apiKey: ApiKeyRow; timeZone: stri
           </p>
         </div>
         <details className="shrink-0">
-          <summary className="cursor-pointer text-xs text-ink-faint transition-colors hover:text-down">
-            Remove
-          </summary>
+          <summary className={REMOVE_SUMMARY}>Remove</summary>
           <div className="mt-2.5 space-y-2.5">
             <p className="max-w-sm text-xs leading-relaxed text-ink-soft">{API_KEY_REMOVE_NOTE}</p>
             <Form method="post">
