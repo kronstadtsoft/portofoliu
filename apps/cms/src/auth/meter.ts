@@ -1,6 +1,6 @@
-import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { API_PLAN_LIMITS, type ApiPlan, secondsUntilNextUtcDay } from '@portfolio/shared'
 import type { Payload } from 'payload'
+import { database } from '../env'
 
 interface Budget {
   readonly limit: number
@@ -49,10 +49,8 @@ const meterHeaders = (budget: Budget, now: Date): Record<string, string> => ({
   'RateLimit-Reset': String(secondsUntilNextUtcDay(now)),
 })
 
-const ledger = (): D1Database => getCloudflareContext().env.D1
-
-const usedToday = async (ownerId: number, day: string): Promise<number> => {
-  const summed = await ledger()
+const usedToday = async (payload: Payload, ownerId: number, day: string): Promise<number> => {
+  const summed = await database(payload)
     .prepare(USAGE_SUM)
     .bind(ownerId, day)
     .first<{ used: number | null }>()
@@ -67,7 +65,7 @@ const recordOperation = async (
 ): Promise<void> => {
   const stamp = new Date().toISOString()
   try {
-    await ledger().prepare(USAGE_UPSERT).bind(ownerId, keyId, day, stamp, stamp).run()
+    await database(payload).prepare(USAGE_UPSERT).bind(ownerId, keyId, day, stamp, stamp).run()
   } catch (error) {
     payload.logger.error({ msg: 'api key usage write failed', err: error, keyId })
   }

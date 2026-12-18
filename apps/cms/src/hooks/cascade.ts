@@ -13,11 +13,12 @@ import {
   type CollectionBeforeDeleteHook,
   type CollectionBeforeOperationHook,
   Forbidden,
+  type Payload,
   type PayloadRequest,
   type Where,
 } from 'payload'
 import { isOwner, mayEraseAccount } from '../access/owner'
-import type { BucketSource, DatabaseReach, GrantErasureReach } from '../env'
+import type { BucketSource, GrantErasureReach } from '../env'
 import type { User } from '../payload-types'
 import { recordErasure, SYSTEM_ERASURE } from './erasureLedger'
 
@@ -195,9 +196,9 @@ const eraseCollection = async (
   collection: TenantCollectionSlug,
   id: RowId,
   req: PayloadRequest,
-  db: DatabaseReach,
+  db: D1Database,
 ): Promise<void> => {
-  if (isVersioned(collection) && db !== 'off-worker') {
+  if (isVersioned(collection)) {
     await attempt(() => eraseVersions(db, collection, id), collection, id, req)
   }
 
@@ -214,7 +215,7 @@ const eraseCollection = async (
 // No collection hook is skipped that an erasure needs: the alert cascade is moot when every
 // alert goes too, and the storage plugin's file delete is done here instead.
 const eraseTenantRows =
-  (files: BucketSource, database: () => DatabaseReach): CollectionBeforeDeleteHook =>
+  (files: BucketSource, database: (payload: Payload) => D1Database): CollectionBeforeDeleteHook =>
   async ({ id, req }) => {
     let filenames: readonly string[] = []
 
@@ -229,7 +230,7 @@ const eraseTenantRows =
     }
 
     req.context[ERASED_FILES] = filenames
-    const db = database()
+    const db = database(req.payload)
 
     for (const collection of ERASURE_ORDER) {
       await eraseCollection(collection, id, req, db)
@@ -400,7 +401,7 @@ const reportSurvivingRows =
   }
 
 interface ErasureStores {
-  readonly database: () => DatabaseReach
+  readonly database: (payload: Payload) => D1Database
   readonly files: BucketSource
   readonly grants: () => GrantErasureReach
   readonly ledger: BucketSource

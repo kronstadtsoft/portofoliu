@@ -1,14 +1,9 @@
 import { DatabaseSync } from 'node:sqlite'
 import { APP_SURFACE_HEADER, MEMBER_SURFACE } from '@portfolio/shared'
 import type { PayloadRequest } from 'payload'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { latestMarket, marketLatest } from '../src/marketLatest'
 import { createFakePayload, type OwnedRow } from './fakes/payload'
-
-const env: { D1?: D1Database } = {}
-
-vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: () => ({ env }) }))
-
-const { latestMarket, marketLatest } = await import('../src/marketLatest')
 
 const BOB = 2
 
@@ -105,7 +100,8 @@ const ask = async (
   headers: Headers = new Headers(),
 ): Promise<Response> => {
   const { req } = createFakePayload(holdingsOf, null)
-  const asked = { ...req, headers, searchParams: new URLSearchParams(search), user }
+  const payload = { ...req.payload, db: { ...req.payload.db, binding: ledger.db } }
+  const asked = { ...req, headers, payload, searchParams: new URLSearchParams(search), user }
   return await marketLatest.handler(asked as unknown as PayloadRequest)
 }
 
@@ -121,7 +117,6 @@ let ledger: Ledger
 
 beforeEach(() => {
   ledger = ledgerOf()
-  env.D1 = ledger.db
 })
 
 describe('the newest stored price and rate', () => {
