@@ -62,7 +62,8 @@ export default function Terms() {
         <LegalProse>
           Keep your password to yourself and your entries your own. One membership holds one
           person’s records. Test the isolation between ledgers only with memberships you hold
-          yourself, as the security policy in the source repository sets out.
+          yourself, as the security policy in the source repository sets out, and never reach for
+          another member’s data.
         </LegalProse>
       </LegalSection>
 
