@@ -1,11 +1,11 @@
-import { sealConsentRequest } from '@portfolio/shared'
+import { PASSWORD_SAVED_CODE, sealConsentRequest } from '@portfolio/shared'
 import { RouterContextProvider } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { cmsReader } from '../app/lib/cms-read.server'
 import { cloudflareContext } from '../app/lib/context'
 import { deleteAccount, mintApiKey } from '../app/lib/settings-write.server'
 import { TURNSTILE_PENDING_MESSAGE } from '../app/lib/turnstile.server'
-import { action as resetPassword } from '../app/routes/reset-password'
+import { loader as resetPage, action as resetPassword } from '../app/routes/reset-password'
 import { action as signup } from '../app/routes/signup'
 import { action as completeSignup } from '../app/routes/verify.complete'
 
@@ -226,14 +226,16 @@ describe('acts that take the current password', () => {
 })
 
 describe('finishing a reset', () => {
-  const reset = async (access: unknown) => {
-    const { context } = harness(() =>
-      Response.json({
-        access,
-        exp: 0,
-        token: 'jwt',
-        user: { id: 7, email: EMAIL, role: 'member', status: 'active' },
-      }),
+  const reset = async (access: unknown, answer?: () => Response) => {
+    const { context } = harness(
+      answer ??
+        (() =>
+          Response.json({
+            access,
+            exp: 0,
+            token: 'jwt',
+            user: { id: 7, email: EMAIL, role: 'member', status: 'active' },
+          })),
     )
     const request = new Request(`${ORIGIN}/reset-password`, {
       method: 'POST',
@@ -253,5 +255,22 @@ describe('finishing a reset', () => {
   it('says every connection ended only when the CMS ended them', async () => {
     expect(await reset('ended')).toBe('/settings?saved=password-disconnected')
     expect(await reset('keys-only')).toBe('/settings?saved=password-partial')
+  })
+
+  it('says the password changed when the CMS saved it but could not sign the member in', async () => {
+    const savedOnly = () =>
+      Response.json(
+        { errors: [{ message: 'saved', data: { code: PASSWORD_SAVED_CODE } }] },
+        { status: 500 },
+      )
+    expect(await reset(undefined, savedOnly)).toBe('/reset-password?saved=password')
+  })
+
+  it('then shows the page that says to sign in with the new password', async () => {
+    const { context } = harness(() => Response.json({}))
+    const request = new Request(`${ORIGIN}/reset-password?saved=password`)
+    expect(await resetPage({ context, params: {}, request } as never)).toMatchObject({
+      savedOnly: true,
+    })
   })
 })

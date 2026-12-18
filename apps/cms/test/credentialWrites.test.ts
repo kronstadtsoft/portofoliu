@@ -1,3 +1,4 @@
+import { PASSWORD_SAVED_CODE } from '@portfolio/shared'
 import {
   executeAuthStrategies,
   JWTAuthentication,
@@ -232,13 +233,24 @@ describe('a password reset', () => {
     expect(row['name']).toBe('Robert')
   })
 
-  it('still runs its afterOperation hooks when the sign-out after the write fails', async () => {
-    const { payload, row, failSecondSessionWrite } = withResetLink()
-    const ran: string[] = []
+  it('tries the sign-out after the write again once, so no older session outlives it', async () => {
+    const { payload, seed, sessions, landMidway, failSecondSessionWrite } = withResetLink()
+    landMidway(() => seed('signed-in-meanwhile', new Date(), new Date(Date.now() + HOUR)))
     failSecondSessionWrite()
-    await expect(resetFromLink(payload, [() => ran.push('notice')])).rejects.toThrow(
-      'D1 is unavailable',
-    )
+    await resetFromLink(payload)
+    expect(sessions().map((s) => s.id)).toEqual([
+      expect.not.stringMatching(/^(a|b|signed-in-meanwhile)$/),
+    ])
+  })
+
+  it('answers that the password was saved, and still tells the member, when it cannot sign in', async () => {
+    const { payload, row, failSessionWritesNumbered } = withResetLink()
+    const ran: string[] = []
+    failSessionWritesNumbered(2, 3)
+    await expect(resetFromLink(payload, [() => ran.push('notice')])).rejects.toMatchObject({
+      status: 500,
+      data: { code: PASSWORD_SAVED_CODE },
+    })
     expect(row['hash']).not.toBe('old-hash')
     expect(ran).toEqual(['notice'])
   })

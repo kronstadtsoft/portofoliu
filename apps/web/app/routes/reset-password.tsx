@@ -1,4 +1,9 @@
-import { PASSWORD_MESSAGES, PASSWORD_RULE, passwordProblem } from '@portfolio/shared'
+import {
+  PASSWORD_MESSAGES,
+  PASSWORD_RULE,
+  PASSWORD_SAVED_CODE,
+  passwordProblem,
+} from '@portfolio/shared'
 import { data, Form, redirect, useNavigation } from 'react-router'
 import { AuthErrorBoundary, AuthLayout, AuthOutcome } from '../components/auth-layout'
 import { MISMATCH_MESSAGE, PasswordField } from '../components/password-field'
@@ -25,8 +30,13 @@ import type { Route } from './+types/reset-password'
 
 const SERVER_ERROR = 500
 
-function titleOf(state: { hasToken: boolean; link: string | null; suspended: boolean }): string {
-  if (state.suspended) {
+function titleOf(state: {
+  hasToken: boolean
+  link: string | null
+  suspended: boolean
+  savedOnly: boolean
+}): string {
+  if (state.suspended || state.savedOnly) {
     return 'Password saved'
   }
   if (!state.hasToken) {
@@ -58,6 +68,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     ...owner,
     hasToken: token !== null,
     suspended: url.searchParams.get('saved') === 'suspended',
+    savedOnly: url.searchParams.get('saved') === 'password',
   }
 }
 
@@ -98,6 +109,13 @@ export async function action({ request, context }: Route.ActionArgs) {
     })
   }
 
+  // The CMS changed the password but could not sign the member in; the link is spent.
+  if (result.error.data?.['code'] === PASSWORD_SAVED_CODE) {
+    throw redirect('/reset-password?saved=password', {
+      headers: { 'Set-Cookie': clearedResetTokenCookie() },
+    })
+  }
+
   const refused = refusedPassword(result.status, result.error)
   if (refused !== null) {
     return data({ error: PASSWORD_MESSAGES[refused], invalid: true }, { status: 400 })
@@ -124,6 +142,17 @@ export default function ResetPassword({ loaderData, actionData }: Route.Componen
         lede={SUSPENDED_SAVED_COPY.lede}
         note={SUSPENDED_SAVED_COPY.note}
         footer={<AccentLink to="/account-suspended">What this means</AccentLink>}
+      />
+    )
+  }
+
+  if (loaderData.savedOnly) {
+    return (
+      <AuthOutcome
+        title="Password saved"
+        lede="Your password was changed. Sign in with the new one."
+        note="We could not sign you in just now, but the new password is in place and the reset link is used up."
+        footer={<AccentLink to="/login">Sign in</AccentLink>}
       />
     )
   }

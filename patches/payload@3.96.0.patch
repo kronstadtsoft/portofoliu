@@ -147,7 +147,7 @@ index 7ab34439344020cc8b1f7dfc3cd1e6c0d1d647d0..b64710a5a586bcf38e7d7e8aeb21c970
                  }
              })
 diff --git a/dist/auth/operations/resetPassword.js b/dist/auth/operations/resetPassword.js
-index 91853a4f88148c8b77c18d015653dd4db66a9a5b..f4f494675b401b384d14866bf8da77431b04c248 100644
+index 91853a4f88148c8b77c18d015653dd4db66a9a5b..b08404d83160cfe7bc17729ceb16c2f8a01d60e5 100644
 --- a/dist/auth/operations/resetPassword.js
 +++ b/dist/auth/operations/resetPassword.js
 @@ -9,7 +9,7 @@ import { killTransaction } from '../../utilities/killTransaction.js';
@@ -188,7 +188,7 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..f4f494675b401b384d14866bf8da7743
          // /////////////////////////////////////
          // beforeValidate - Collection
          // /////////////////////////////////////
-@@ -93,17 +88,59 @@ export const resetPasswordOperation = async (args)=>{
+@@ -93,17 +88,61 @@ export const resetPasswordOperation = async (args)=>{
          // /////////////////////////////////////
          // Update new password
          // /////////////////////////////////////
@@ -243,18 +243,20 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..f4f494675b401b384d14866bf8da7743
 +            throw new APIError('Token is either invalid or has expired.', httpStatus.FORBIDDEN);
 +        }
 +        written = doc;
-+        // A session that began with the old password between the first sign-out and the write.
++        // A session that began with the old password while the reset ran: the first sign-out
++        // spared it, so this one is tried a second time before the reset gives up.
 +        if (collectionConfig.auth.useSessions) {
-+            await endSessions({
-+                collectionConfig,
-+                payload,
-+                userId: user.id
-+            });
++            const endAll = ()=>endSessions({
++                    collectionConfig,
++                    payload,
++                    userId: user.id
++                });
++            await endAll().catch(endAll);
 +        }
          await authenticateLocalStrategy({
              doc,
              password: data.password,
-@@ -182,6 +219,7 @@ export const resetPasswordOperation = async (args)=>{
+@@ -182,6 +221,7 @@ export const resetPasswordOperation = async (args)=>{
          // /////////////////////////////////////
          // afterOperation - Collection
          // /////////////////////////////////////
@@ -262,7 +264,7 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..f4f494675b401b384d14866bf8da7743
          result = await buildAfterOperation({
              args,
              collection: args.collection?.config,
-@@ -191,6 +229,24 @@ export const resetPasswordOperation = async (args)=>{
+@@ -191,6 +231,24 @@ export const resetPasswordOperation = async (args)=>{
          });
          return result;
      } catch (error) {
@@ -287,6 +289,24 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..f4f494675b401b384d14866bf8da7743
          if (sid) {
              await revokeSession({
                  collectionConfig,
+@@ -201,6 +259,17 @@ export const resetPasswordOperation = async (args)=>{
+             });
+         }
+         await killTransaction(req);
++        if (written && !afterOperationRan) {
++            // The password is changed and the member is told, so the answer must not read as a
++            // failed reset: the link is spent, and a retry would only call it invalid.
++            payload.logger.error({
++                err: error,
++                msg: 'resetPassword could not sign the member in after the password was written'
++            });
++            throw new APIError('Your password was changed. Sign in with the new one.', httpStatus.INTERNAL_SERVER_ERROR, {
++                code: 'password-saved'
++            }, true);
++        }
+         throw error;
+     }
+ };
 diff --git a/dist/auth/sessions.js b/dist/auth/sessions.js
 index 820887e76b0c50d9be729da289394a843f564249..fd4ab882b84c7f51a4f134b45a13b9bcff4cb708 100644
 --- a/dist/auth/sessions.js

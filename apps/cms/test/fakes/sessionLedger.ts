@@ -81,7 +81,7 @@ const ledger = () => {
       .run(sessions().length + 1, ID, id, createdAt.toISOString(), expiresAt.toISOString())
   let pendingChange: (() => void) | null = null
   let batches = 0
-  let failingBatch = 0
+  let failingBatches: readonly number[] = []
   const landChange = () => {
     const change = pendingChange
     pendingChange = null
@@ -97,6 +97,7 @@ const ledger = () => {
     secret: SECRET,
     config: { routes: { graphQL: '/graphql' } },
     collections: {} as Record<string, unknown>,
+    logger: { error: () => undefined },
     db: {
       client: {
         prepare: client.prepare,
@@ -104,7 +105,7 @@ const ledger = () => {
           landChange()
           syncUser()
           batches += 1
-          if (batches === failingBatch) {
+          if (failingBatches.includes(batches)) {
             return Promise.reject(new Error('D1 is unavailable'))
           }
           return client.batch(statements)
@@ -167,7 +168,10 @@ const ledger = () => {
       }
     },
     failSecondSessionWrite: () => {
-      failingBatch = 2
+      failingBatches = [2]
+    },
+    failSessionWritesNumbered: (...numbers: number[]) => {
+      failingBatches = numbers
     },
     endSessionsMidway: () => {
       pendingChange = () => db.prepare('DELETE FROM users_sessions').run()
