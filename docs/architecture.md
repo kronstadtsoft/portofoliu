@@ -1,558 +1,489 @@
 # System reference
 
-The long-form description of how Portofoliu is put together: the five workers, the Cloudflare
-resources they bind, the public CMS origin and its limits, local development, deployment and
-secrets. The [README](../README.md) is the short version; the app READMEs and the rest of
-`docs/` go deeper on each part.
+How Portofoliu is put together: the five workers, the Cloudflare resources they bind, the
+public CMS origin and its limits, the deploy order, and the production secrets. The
+[README](../README.md) is the short version and carries the procedures to
+[run it locally](../README.md#run-it-locally) and to
+[self-host it](../README.md#self-host-on-your-own-cloudflare-account). The app READMEs and the
+rest of `docs/` go deeper on each part.
 
 ## Architecture
 
 ```
-   browser
-      |
-      | HTTPS (session cookie)
-      v
-+-------------------+        service binding CMS         +---------------------+
-|  portfolio-web    | --------------------------------->  |   portfolio-cms     |
-|  React Router v8  |                                     |   Payload v3 + Next |
-|  SSR, no database | <---------------------------------  |   (OpenNext)        |
-+-------------------+        JSON over /api/*             +----------+----------+
-      |                                                        |     |
-      | service binding PRICES (write-side only)               |     |
-      v                                                    D1  |     |  R2
-+-------------------+        service binding CMS         +-----v--+ +v---------------+
-| portfolio-prices  | --------------------------------->  |portfolio| |portfolio-     |
-| cron every 15 min |                                     |  -db    | |  artifacts    |
-+---------+---------+                                     +---------+ +---------------+
-          |
-          | public HTTPS, egress from the Worker
-          v
-   Yahoo Finance v8/finance/chart   (primary quotes, all exchanges)
-   quote.cnbc.com                   (quote fallback, US and western Europe)
-   bvb.ro                           (Bucharest scrape, third line)
-   api.gold-api.com                 (gold fallback)
-   frankfurter.dev -> open.er-api.com  (FX, primary then fallback)
+ browser ──▶ portfolio-web ──CMS──▶ portfolio-cms ──▶ D1 (portfolio-db-eu)
+                  │                   ▲  ▲  │      ──▶ R2 (artifacts, erasure ledger)
+                  │ PRICES            │  │  └─MCP (GrantErasure)─▶ portfolio-mcp
+                  ▼                   │  │
+          portfolio-prices ──CMS──────┘  └──CMS── portfolio-mcp ◀── MCP client
+             │       │                         (as the member, with their key)
+             │       └─BACKUP (/watchdog)─▶ portfolio-backup ──D1 REST export──▶ R2 (backups)
+             ▼
+   Yahoo Finance, quote.cnbc.com, bvb.ro, api.gold-api.com   (quotes)
+   frankfurter.dev, then open.er-api.com                     (FX)
 ```
 
-Only `portfolio-cms` holds the D1 and R2 bindings. `web` and `prices` reach it over a
-service binding, so the database is never exposed and neither worker needs credentials for
-it. `prices` is the only worker that talks to the public internet outbound.
+`portfolio-cms` is the only worker that binds D1 and the uploads bucket, and the only one that
+reads or writes the ledger. `web`, `mcp` and `prices` reach it over service bindings, so none of
+them holds a database credential. The other R2 bindings are narrow: `cms` and `backup` both bind
+the erasure ledger, `backup` binds the backup bucket, and `prices` binds its own operations
+bucket. `backup` reaches D1 only through Cloudflare's REST export API, with its own token.
 
-| Worker             | URL                                                   | Source        |
-| ------------------ | ----------------------------------------------------- | ------------- |
-| `portfolio-web`    | <https://portofoliu.app>                              | `apps/web`    |
-| `portfolio-cms`    | <https://cms.portofoliu.app>                          | `apps/cms`    |
-| `portfolio-mcp`    | <https://mcp.portofoliu.app>                          | `apps/mcp`    |
-| `portfolio-prices` | <https://prices.portofoliu.app> (`PRICES_ORIGIN`)     | `apps/prices` |
-| `portfolio-backup` | <https://backup.portofoliu.app> (`BACKUP_ORIGIN`)     | `apps/backup` |
+Outbound traffic to the price sources comes from `prices`, and from `cms` when it checks a new
+`holdings.symbol` against the same source chain (`@portfolio/shared/quotes`).
 
-All five workers (`web`, `cms`, `mcp`, `prices` and `backup`) are Workers Custom Domains on the
-`portofoliu.app` zone, declared as `routes` in their own `wrangler.jsonc`; Cloudflare creates
-the DNS record and the certificate on deploy. For `mcp` that host is also a recorded decision —
-the MCP Registry namespace `app.portofoliu/portofoliu` is the reverse-DNS form of this zone and
-is proven by an apex TXT record on it, so the endpoint sits inside the namespace it claims
-([ADR-005](adr/005-rename-to-portofoliu.md)). All five workers set
-`"workers_dev": false`, so their `*.workers.dev` addresses answer **404**. `prices` uses
-`https://prices.portofoliu.app` for health, watchdog, report, housekeeping and version checks
-(and `PRICES` service binding from `portfolio-web`).
+| Worker             | Host                                                | Source        |
+| ------------------ | --------------------------------------------------- | ------------- |
+| `portfolio-web`    | <https://portofoliu.app> (`WEB_ORIGIN`)             | `apps/web`    |
+| `portfolio-cms`    | <https://cms.portofoliu.app> (`CMS_ORIGIN`)         | `apps/cms`    |
+| `portfolio-mcp`    | <https://mcp.portofoliu.app> (`MCP_ORIGIN`)         | `apps/mcp`    |
+| `portfolio-prices` | <https://prices.portofoliu.app> (`PRICES_ORIGIN`)   | `apps/prices` |
+| `portfolio-backup` | <https://backup.portofoliu.app> (`BACKUP_ORIGIN`)   | `apps/backup` |
 
-`web` sits on the apex and `cms` on a subdomain of it, which the session design does not
-lean on. `portfolio-web` issues `__Host-payload-token`, whose prefix forbids a `Domain`
-attribute and pins the cookie to `portofoliu.app` alone; the browser never sends it to
-`cms.portofoliu.app`, and the CMS never sees a browser cookie at all. `web` forwards the
-token itself, over the service binding, as `payload-token`. Payload's own cookie config
-leaves `domain` unset for the same reason — setting it would widen the CMS session across
-the whole registrable domain and buy nothing.
+The origins are constants in `packages/shared/src/types.ts`. Every worker is a Workers Custom
+Domain, declared as `routes` in its own `wrangler.jsonc`; Cloudflare creates the DNS record and
+the certificate on deploy. Every worker sets `"workers_dev": false`, so its `*.workers.dev`
+address answers 404. That matters for the session: the cookie is `__Host-` prefixed, and a
+second entrance on a public suffix would mint sessions there. The choice of hosts is recorded in
+[ADR-008](adr/008-five-hosts-and-the-registry-listing.md).
 
-`.app` is on the HSTS preload list, so browsers refuse plaintext to any of these hosts before
-a request is made. That comes from the TLD. The workers send the HSTS header as well, for
-clients without the preload list and for a copy on another domain. Keeping every host on `.app` is
-part of what [ADR-005](adr/005-rename-to-portofoliu.md) buys: a
-TLD-level guarantee needs nobody to remember it, and a per-zone setting does.
+`web` sits on the apex and `cms` on a subdomain, and the session design does not depend on
+that. `portfolio-web` issues `__Host-payload-token`, whose prefix forbids a `Domain` attribute
+and pins the cookie to the apex alone; the browser never sends it to the CMS host, and the CMS
+never sees a member's browser cookie. `web` forwards the token itself, over the service
+binding, as `payload-token`. Payload's own cookie config leaves `domain` unset for the same
+reason: setting it would widen the CMS session across the registrable domain and buy nothing.
 
-Admin panel: <https://cms.portofoliu.app/admin>. It is the **owner's** door and nothing
-else — members do all their editing in `web` and are never shown this address; the app
-renders a link to it only when the signed-in role is `owner`.
+`.app` is on the HSTS preload list, so browsers refuse plaintext to these hosts before a request
+is made. The workers send the HSTS header as well, for clients without the preload list and for
+a copy on another domain.
 
-Web routes: `/` (net worth), `/holdings`, `/research`, `/research/:id`, `/calendar`,
-`/accounts`, `/settings`, the `new` and `:id/edit` page behind each of those collections,
-and `/design` (the design-system reference page). The full table is in
-[`apps/web/README.md`](../apps/web/README.md#routes).
+The admin panel at `/admin` on the CMS host is the owner's door and nothing else. Members do
+all their editing in `web` and are never shown this address; the app links to it only when the
+signed-in role is `owner`. On the hosted service, Cloudflare Access sits in front of `/admin`
+and `/api/users/login`, and `apps/cms/src/auth/accessGate.ts` repeats the check inside the
+worker when `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` are set: on the public origin a session is
+honoured only next to a valid Access token, while API keys and service-binding callers are not
+gated. With both variables unset the check is off. A self-hoster chooses their own protection
+for the admin.
 
-| Path              | What it is                                                          |
-| ----------------- | ------------------------------------------------------------------- |
-| `apps/cms`        | Payload v3 + Next 16 on `@opennextjs/cloudflare`. Owns D1 and R2.    |
-| `apps/web`        | React Router v8 SSR front end. Reads and writes everything through the CMS. |
-| `apps/prices`     | Cron price engine, housekeeping and weekly reports. Owns no ledger data. |
-| `apps/backup`     | Isolated nightly D1 backup worker and erasure-ledger pruner.          |
-| `apps/mcp`        | MCP server and OAuth provider. Owns no data; acts only as a member.   |
-| `packages/shared` | Closed vocabularies and the valuation math, consumed as raw TypeScript. |
-| `scripts/`        | One-off maintenance programs, run by hand with Bun.                  |
+The web routes are listed in [`apps/web/README.md`](../apps/web/README.md#routes).
 
-`packages/shared` is where a vocabulary (currencies, holding kinds, statuses), the starter
-content both workers have to agree on (the methodology skeleton, the two starter checklist
-templates) and the pure valuation math (`computeNetWorth`, the FX conversion, the
-`ageIn*` clock helpers) live. Both `apps/web` and `apps/prices` import it, which is what
-makes the dashboard and the stored snapshot incapable of disagreeing about what a holding
-is worth.
+| Path              | What it is                                                                  |
+| ----------------- | --------------------------------------------------------------------------- |
+| `apps/cms`        | Payload v3 + Next on `@opennextjs/cloudflare`. Owns D1 and the uploads.     |
+| `apps/web`        | React Router SSR front end. Reads and writes everything through the CMS.    |
+| `apps/mcp`        | MCP server and OAuth provider. Owns no data; acts only as a member.         |
+| `apps/prices`     | Price refresh, housekeeping, weekly report, alerting. Owns no ledger data.  |
+| `apps/backup`     | Nightly D1 export to R2 and the erasure-ledger pruner.                      |
+| `packages/shared` | Wire contracts, closed vocabularies, the valuation math and the quote sources. |
+| `scripts/`        | Maintenance programs run by hand with Bun, and the deploy guard and drift check. |
+
+`packages/shared` holds what more than one worker has to agree on: the vocabularies
+(currencies, holding kinds, statuses), the starter content (the methodology skeleton and the
+starter checklist templates), and the pure valuation math (`computeNetWorth`, the FX
+conversion, the `ageIn*` clock helpers). `web` and `prices` both run `computeNetWorth`, which is
+what keeps the dashboard and the stored snapshot from disagreeing about what a holding is worth.
+
+Shared dependency versions are pinned once in the `catalog:` block of `pnpm-workspace.yaml`.
+Change them there, not per package.
 
 ## Cloudflare resources
 
-| Resource | Name                  | Binding | Bound in | Notes                                     |
-| -------- | --------------------- | ------- | -------- | ----------------------------------------- |
-| D1       | `portfolio-db-eu`     | `D1`    | cms      | EU jurisdiction; its id is in `apps/cms/wrangler.jsonc` |
-| R2       | `portfolio-artifacts`      | `R2`             | cms            | EU jurisdiction; `artifacts` uploads      |
-| R2       | `portfolio-erasure-ledger` | `ERASURE_LEDGER` | cms, backup    | EU jurisdiction; account erasure records  |
-| R2       | `portfolio-ops`            | `OPS`            | prices         | EU jurisdiction; alert state, heartbeats, weekly reports |
-| R2       | `portfolio-backups`        | `BACKUPS`        | backup         | EU jurisdiction; nightly D1 SQL dumps     |
-| Assets   | `.open-next/assets`        | `ASSETS`         | cms            | Static assets                             |
-| KV       | `OAUTH_KV`                 | `OAUTH_KV`       | mcp            | OAuth grants and tokens. **Cannot be EU-pinned** — see below |
-| Service  | `portfolio-cms`            | `CMS`            | web, prices, mcp | All data access                         |
-| Service  | `portfolio-prices`         | `PRICES`         | web            | The dashboard's refresh button            |
-| Service  | `portfolio-backup`         | `BACKUP`         | prices         | Read-only `/watchdog` aggregation         |
-| Email    | Cloudflare Email Sending   | `EMAIL`          | cms, prices, backup | Outbound mail from `portofoliu.app`  |
-| Zone     | `portofoliu.app`           | —                | web, cms, mcp, prices, backup | Free plan. Custom domains, Email Sending, Email Routing and apex `v=MCPv1` TXT record |
+| Resource | Name                       | Binding          | Bound in              | Notes                                     |
+| -------- | -------------------------- | ---------------- | --------------------- | ----------------------------------------- |
+| D1       | `portfolio-db-eu`          | `D1`             | cms                   | EU jurisdiction. `backup` names its id in `D1_DATABASE_ID` for the REST export |
+| R2       | `portfolio-artifacts`      | `R2`             | cms                   | EU jurisdiction; uploaded documents       |
+| R2       | `portfolio-erasure-ledger` | `ERASURE_LEDGER` | cms, backup           | EU jurisdiction; account erasure records  |
+| R2       | `portfolio-ops`            | `OPS`            | prices                | EU jurisdiction; alert state, heartbeats, weekly reports |
+| R2       | `portfolio-backups`        | `BACKUPS`        | backup                | EU jurisdiction; nightly D1 dumps and the backup heartbeat |
+| Assets   | `.open-next/assets`        | `ASSETS`         | cms                   | Static assets                             |
+| KV       | `OAUTH_KV`                 | `OAUTH_KV`       | mcp                   | OAuth grants and tokens. Cannot be EU-pinned; see below |
+| Service  | `portfolio-cms`            | `CMS`            | web, mcp, prices      | All data access                           |
+| Service  | `portfolio-mcp`            | `MCP`            | cms                   | `GrantErasure` entrypoint: account erasure revokes the member's OAuth grants |
+| Service  | `portfolio-prices`         | `PRICES`         | web                   | The dashboard's refresh button            |
+| Service  | `portfolio-backup`         | `BACKUP`         | prices                | Read-only `/watchdog` aggregation         |
+| Email    | Cloudflare Email Sending   | `EMAIL`          | cms, prices, backup   | Outbound mail from the zone               |
+| Zone     | `portofoliu.app`           | —                | all five              | Free plan. Custom domains, Email Sending, Email Routing |
 
-`OAUTH_KV` is the one store that is not in the EU, and it cannot be made so: Cloudflare's
-data-localization table states plainly that jurisdictional restrictions for Workers KV are
-not supported today, and KV replicates globally by design. It holds OAuth grants, hashed
-tokens, client registrations and — encrypted inside a grant — the personal API key minted
-at consent. It holds **no ledger data**: every holding, valuation, note and document is read
-from D1 per request and never persisted by `mcp`. `docs/legal-copy.md` records this as row 6
-of the Art. 30 register, and `/privacy` says it in the member's own words.
+`OAUTH_KV` is the one store outside the EU, and it cannot be moved: Cloudflare does not support
+jurisdictional restrictions for Workers KV, which replicates globally by design. It holds OAuth
+grants, hashed tokens, client registrations and, encrypted inside a grant, the personal API key
+minted at consent. It holds no ledger data: `mcp` reads every holding, valuation, note and
+document from the CMS per request and stores none of it. The published privacy notice
+(`apps/web/app/routes/privacy.tsx`, served at `/privacy`) tells members this.
 
-Outbound email needs no secret: `send_email` is a binding, and the domain is onboarded
-once (`wrangler email sending enable portofoliu.app` — DKIM
-selector `cf-bounce`, DMARC `p=reject`). `portofoliu.app` is onboarded, and its Email Routing
-forwards `privacy@` and `contact@` to the operator's monitored inbox; every other address is
-dropped. Payload sends through the local adapter in
-`apps/cms/src/email/cloudflare.ts`; see [`apps/cms/README.md`](../apps/cms/README.md#email).
+Outbound email needs no secret: `send_email` is a binding, and the zone is onboarded once
+(`wrangler email sending enable <zone>`). On the hosted zone, Email Routing forwards `privacy@`
+and `contact@` to the operator's inbox and drops every other address. Payload sends through
+the adapter in `apps/cms/src/email/cloudflare.ts`; see
+[`apps/cms/README.md`](../apps/cms/README.md#email).
 
-| Resource | Name | Binding | Bound in | Notes |
-| -------- | ---- | ------- | -------- | ----- |
-| Rate limit | — | `PUBLIC_AUTH_LIMITER` | cms | 8/60s per IP on `/api/users/login`, `/unlock` |
-| Rate limit | — | `PUBLIC_API_LIMITER` | cms | 600/60s per IP on the rest of `/api` |
-| Rate limit | — | `FREE_KEY_LIMITER` | cms | 60/60s per personal API key on a `free` plan |
-| Rate limit | — | `PLUS_KEY_LIMITER` | cms | 300/60s per personal API key on a `plus` plan |
-| Rate limit | — | `SIGNUP_LIMITER` | web | 2/60s per IP on `POST /signup` |
-| Rate limit | — | `SIGNUP_ALL_LIMITER` | web | 10/60s on `POST /signup`, one key for every caller |
-| Rate limit | — | `RECOVERY_LIMITER` | web | 3/60s per IP on recovery actions |
-| Rate limit | — | `LOGIN_LIMITER` | web | 8/60s per IP on `POST /login` |
-| Rate limit | — | `PUBLIC_REGISTER_LIMITER` | mcp | 5/60s per IP on `POST /register` |
-| Rate limit | — | `PUBLIC_AUTHORIZE_LIMITER` | mcp | 20/60s per IP on `GET /authorize` |
-| Turnstile | one managed widget | — | web | Signup and forgot-password, siteverify server-side |
+Rate limits. The Workers binding accepts a period of 10 or 60 seconds and nothing else, so each
+of these is a per-minute ceiling. Namespace ids must be unique within the account.
+
+| Binding                        | Namespace | Worker | Limit and key                                              |
+| ------------------------------ | --------- | ------ | ---------------------------------------------------------- |
+| `SIGNUP_LIMITER`               | 1001      | web    | 2/60s per IP on `POST /signup`                             |
+| `RECOVERY_LIMITER`             | 1002      | web    | 3/60s per IP on recovery actions                           |
+| `LOGIN_LIMITER`                | 1003      | web    | 8/60s per IP on `POST /login`                              |
+| `EXPORT_LIMITER`               | 1004      | web    | 2/60s per member on the data export                        |
+| `SIGNUP_ALL_LIMITER`           | 1005      | web    | 10/60s on `POST /signup`, one key for every caller         |
+| `LOGIN_ACCOUNT_LIMITER`        | 1006      | web    | 10/60s per address on `POST /login`                        |
+| `PUBLIC_AUTH_LIMITER`          | 2001      | cms    | 8/60s per IP on the public `/api/users/login`              |
+| `PUBLIC_API_LIMITER`           | 2002      | cms    | 600/60s per IP on the rest of the public `/api`            |
+| `FREE_KEY_LIMITER`             | 2003      | cms    | 60/60s per personal API key on a `free` plan               |
+| `PLUS_KEY_LIMITER`             | 2004      | cms    | 300/60s per personal API key on a `plus` plan              |
+| `PASSWORD_CHECK_LIMITER`       | 2005      | cms    | 5/60s per account on current-password checks               |
+| `PUBLIC_LOGIN_ADDRESS_LIMITER` | 2006      | cms    | 30/60s per address on the public `/api/users/login`        |
+| `PUBLIC_REGISTER_LIMITER`      | 3001      | mcp    | 5/60s per IP on `POST /register`                           |
+| `PUBLIC_AUTHORIZE_LIMITER`     | 3002      | mcp    | 20/60s per IP on `GET /authorize` and the callback         |
+| `PUBLIC_TOKEN_LIMITER`         | 3003      | mcp    | 120/60s on `POST /token`                                   |
+
+Turnstile: one managed widget on `web`, on signup and forgot-password, verified server-side.
 
 ## The public CMS origin
 
-`cms.portofoliu.app` is reachable from the internet, and that is not going
-to change: the admin panel lives there, and so does the API-key surface `docs/api.md` is
-built on. The consequence is that Payload's anonymous auth endpoints could be called
-directly, which routes around every limiter in `apps/web` — those only guard `apps/web`'s
-own forms. An attacker did not need an account to burn the 3,000/month Cloudflare email
-quota or to spray passwords across every address at once (Payload's `maxLoginAttempts` is
-per account, so it cannot see one IP trying many accounts).
+The CMS host is reachable from the internet: the admin panel lives there, and so does the
+API-key surface [`docs/api.md`](api.md) describes. Without a guard, Payload's anonymous auth
+endpoints could be called directly, routing around every limiter in `apps/web` (those guard only
+`web`'s own forms). An anonymous caller could burn the Cloudflare email quota or spray passwords
+across many addresses; Payload's `maxLoginAttempts` is per account and cannot see one IP trying
+many accounts.
 
-`apps/web` reaches the CMS over a **service binding**, which never touches the public
-internet, and it puts a shared secret header on every call. `apps/cms/src/middleware.ts`
-uses that difference. It is Next middleware matched on `/api/:path*`, so it runs before
-Payload sees the request, and it does three things:
+`apps/web` reaches the CMS over a service binding, which never touches the public internet, and
+puts the front-door header (`SIGNUP_SECRET`) on every call. `apps/cms/src/middleware.ts` runs
+before Payload on every route except Next's static output and uses that difference:
 
 | Path | Front-door caller | Public caller |
 | ---- | ----------------- | ------------- |
-| `/api/users/forgot-password`, `/reset-password`, `/verify/*`, `/resend-verification`, `/first-register` | passes | **403, always** |
-| `/api/users/login`, `/api/users/unlock` | passes, unlimited | 8 per minute per IP |
-| everything else under `/api` | passes, unlimited | 600 per minute per IP, and per key per plan on top |
-| `/admin`, `/`, assets | untouched | untouched |
+| `/api/users/login` | passes, unlimited | 8 per minute per IP, 30 per minute per address |
+| `/api/users`, `/api/users/<id>`, `/me`, `/access`, `/logout`, `/refresh-token`, `/change-password`; every collection and root endpoint listed in `src/auth/publicApi.ts` | passes, unlimited | 600 per minute per IP, then the per-key plan limit for a personal API key |
+| every other `/api/users/*` (forgot-password, reset-password, verify, resend-verification, first-register, unlock, …), any other `/api` path, and any path that does not decode one unambiguous way | passes | **403** |
+| `/admin`, pages, assets | untouched | untouched (the Access gate applies to sessions) |
 
-The `apps/prices` cron is the third caller and sits in neither column: it reaches the CMS
-over a service binding but carries only its API key, never the front-door secret — that
-secret also unlocks `users.create` and the recovery endpoints, and a price refresh has no
-business holding it. It is nevertheless not metered, because the limiters are per IP and a
-service-binding request has no `CF-Connecting-IP` for them to count.
+`MCP_FRONT_DOOR_SECRET` is a second, narrower header. `mcp` carries it to
+`/api/api-keys/grant` (mint a member's key after consent) and `/api/api-keys/retire` (retire it
+when the connection ends), and those two endpoints check it themselves; it opens nothing else.
 
-The refused list is exactly the set of endpoints that only ever serve `apps/web`. Every
-emailed link points at the web app (`src/email/templates.ts` builds them from
-`WEB_ORIGIN`), so **password reset and email confirmation are not affected** — they arrive
-at `portofoliu.app`, which calls the CMS over the binding. Login is
-deliberately *not* refused: the admin panel's own sign-in form posts to
-`/api/users/login` from the browser, so refusing it would lock the owner out of `/admin`.
-`POST /api/users` is deliberately not refused either — it already carries its own check
-inside Payload (owner **or** front door), and that check is what keeps the admin's
-"create user" form working.
+`apps/prices` is a third caller and sits in neither column. It reaches the CMS over a service
+binding with its API key and never the front-door secret: that secret also unlocks account
+creation and recovery, which a price refresh has no business holding. It is still not metered,
+because the limiters are per IP and a service-binding request carries no `CF-Connecting-IP`.
+The edge sets that header on all public traffic and a client cannot suppress it, so its absence
+is how the middleware recognises a first-party caller.
 
-The WAF rate-limiting rules an earlier draft of the plan assumed do **not** exist and
-cannot be built. Their counting period is plan-gated: Free allows one rule at a 10-second
-period and nothing longer, Pro reaches one minute, Business ten, and an hour is
-Enterprise-only. `portofoliu.app` is on the Free plan, so an hourly cap is no more
-expressible there than in the Workers binding — a WAF rule would be *worse* than what
-already ships. The limits above are what the platform actually offers, and they are
-per-minute ceilings. `apps/web/README.md` records the same conclusion as an accepted
-residual risk.
+The refused paths are exactly the endpoints that serve only `apps/web`. Every emailed link
+points at the web app (`src/email/templates.ts` builds them from `WEB_ORIGIN`), so password
+reset and email confirmation work: they arrive at the web host, which calls the CMS over the
+binding. Login is not refused, because the admin's own sign-in form posts to `/api/users/login`
+from the browser. `POST /api/users` is not refused either; Payload's own access check on it
+(owner or front door) keeps the admin's "create user" form working.
+
+Cloudflare WAF rate-limiting rules cannot do better on a Free-plan zone: the counting period is
+plan-gated (Free allows 10 seconds, Pro one minute, Business ten, an hour is Enterprise-only).
+The per-minute limits above are what the platform offers. `apps/web/README.md` records this as
+an accepted residual risk.
 
 ### What this does not close
 
-Written down rather than glossed, because every one of these is real:
-
-- **A per-minute ceiling is not an hourly cap.** An attacker pacing at 7 logins a minute
-  from one IP, or spreading across many IPs, stays under it indefinitely. What the limits
-  stop is a loop, not a patient adversary. Neither the Workers binding (10s/60s only) nor
-  the Free-plan WAF can express "5 per hour".
-- **The rate limiter is per Cloudflare location and eventually consistent** by design.
-  Treat the numbers as a ceiling on sustained abuse, not an exact accounting.
-- **`SIGNUP_SECRET` is a shared bearer value, not authentication.** Anyone who learns it
-  can do everything `apps/web` can, including reaching the refused endpoints. It is a
-  Worker secret on two workers and never leaves them, but it is one value, not a per-request
-  signature, and there is no replay protection.
-- **Every limiter fails open.** If the binding is missing or throws, the request is allowed.
-  A limiter outage degrades to today's behaviour rather than to a locked-out site; that is a
-  deliberate availability-over-security choice at this scale. It is not a silent one: every
-  such request writes an error-severity line naming the binding, and a missing binding is
-  worded differently from one that failed, because one is fixed by a deploy and the other is
-  not. `withinRateLimit` in `packages/shared/src/rateLimits.ts` is the single place that
-  decides this, for all three workers. Read those lines in Workers Logs, or live
-  with `wrangler tail --status error`; see [Alerting](operations.md#alerting-and-what-it-cannot-see).
+- **A per-minute ceiling is not an hourly cap.** An attacker pacing at 7 logins a minute from
+  one IP, or spreading across many IPs, stays under it indefinitely. The limits stop a loop,
+  not a patient adversary.
+- **The rate limiter is per Cloudflare location and eventually consistent** by design. Treat
+  the numbers as a ceiling on sustained abuse, not an exact count.
+- **`SIGNUP_SECRET` is a shared bearer value, not authentication.** Anyone who learns it can do
+  everything `apps/web` can, including reaching the refused endpoints. It is a Worker secret on
+  `cms` and `web` and never leaves them, but it is one value, not a per-request signature, and
+  there is no replay protection.
+- **Every limiter fails open.** If the binding is missing or throws, the request is allowed: a
+  limiter outage degrades to an unmetered site rather than a locked-out one, an
+  availability-over-security choice at this scale. Every such request writes an error-severity
+  line naming the binding, and a missing binding is worded differently from one that failed.
+  `withinRateLimit` in `packages/shared/src/rateLimits.ts` decides this for every worker. Read
+  those lines in Workers Logs or with `wrangler tail --status error`; see
+  [Alerting](operations.md#alerting-and-what-it-cannot-see).
 - **The middleware fails open on rate limiting under `next dev`**, which has no Cloudflare
-  context. The refusals do not need a binding and work everywhere.
-- **`/admin` itself is not rate limited** — only `/api`. It is owner-gated and its login
-  goes through the limited endpoint, but an unauthenticated flood of admin page renders is
-  not counted.
-- **Email quota is still reachable through `apps/web`** at 3 forgot-password requests per
-  minute per IP, Turnstile notwithstanding. Turnstile raises the cost of automating that;
-  it does not make it impossible.
-- **Nothing here is a per-account limit.** A single active member can still exhaust
-  their own quotas (below) as fast as the rate limiter allows.
+  context. The refusals need no binding and work everywhere.
+- **`/admin` pages are not rate limited**, only `/api`. The admin's login goes through the
+  limited endpoint, but an unauthenticated flood of admin page renders is not counted by the
+  worker.
+- **The email quota is still reachable through `apps/web`** at 3 forgot-password requests per
+  minute per IP. Turnstile raises the cost of automating that; it does not make it impossible.
+- **None of these is a per-account limit.** A single active member can still exhaust their
+  own quotas (below) as fast as the rate limiter allows.
 
 ### Per-tenant quotas
 
-An active member cannot fill D1 or R2 without limit. `apps/cms/src/hooks/quota.ts`
-enforces, on create only, per tenant: **20 accounts, 300 holdings, 200 research notes,
-100 tags, 500 calendar entries, 50 documents, 10 personal API keys, 200 MB of uploads total,
-25 MB per file.**
-The refusal is a plain sentence naming the limit, not a stack trace. **The owner has the
-same ceilings multiplied by ten** — 200 accounts, 3,000 holdings, 100 keys, 2 GB — which is
-generous enough never to be met in practice and still finite, where it used to be no ceiling
-at all. That ceiling belongs to the *account*, not to the surface: the owner's own `pat_`
-key is bound by the owner's numbers, not by a member's. Only the `agent` identity is exempt,
-because it writes for no member. Updates are never blocked — a member at the ceiling must
-still be able to edit what they already have.
+`apps/cms/src/hooks/quota.ts` enforces per-tenant ceilings on create, so one active member
+cannot fill D1 or R2 without limit: among them 20 accounts, 300 holdings, 200 research notes,
+100 tags, 500 calendar entries, 50 documents, 10 personal API keys, 200 MB of uploads in total
+and 25 MB per file. The file holds the full list. The refusal is a plain sentence naming the
+limit. The owner's account has the same ceilings multiplied by ten, which is generous and still
+finite; the ceiling belongs to the account, not the surface, so the owner's own `pat_` key is
+bound by the owner's numbers. Only the `agent` identity is exempt, because it writes for no
+member. Updates are never blocked: a member at the ceiling can still edit what they have.
 
-The numbers are two orders of magnitude above real use (the owner's own tenant is 6
-accounts, 7 holdings, 2 research notes, 5 tags after a year) and far below what costs
-anything: 200 MB against R2's 10 GB free tier is fifty tenants before the bucket bills.
-They live in code, not in the schema, so raising one is a redeploy rather than a
-migration.
+The numbers sit far above ordinary use and far below what costs anything: 200 MB against R2's
+10 GB free tier is fifty tenants before the bucket bills. They live in code, not in the schema,
+so raising one is a redeploy, not a migration.
 
-## Prerequisites
+## Builds need no credentials
 
-- Node >= 22 (CI uses 24)
-- pnpm 11 — the exact version is pinned by `packageManager` in the root `package.json`
-- [Bun](https://bun.sh) for `scripts/` and for `apps/cms`'s pre-migration backup
-- A Cloudflare account on **Workers Paid** — the CMS bundle exceeds the free size limit
-- `wrangler login`, for anything that talks to Cloudflare
-
-## Quickstart
-
-```bash
-pnpm install
-pnpm dev          # every app in parallel
-```
-
-Before `pnpm dev` gives you a working admin, three files have to exist. None of them is
-committed; all are covered by `.gitignore`. **Create them from the app READMEs — the
-values are secrets and are not printed anywhere in this repo.**
-
-| File                             | Contains                                                    | How to create it |
-| -------------------------------- | ----------------------------------------------------------- | ---------------- |
-| `apps/cms/.env`                  | `PAYLOAD_SECRET`, `SIGNUP_SECRET`                            | [`apps/cms/README.md`](../apps/cms/README.md#local-development) |
-| `apps/cms/.dev.vars`             | both of the above — the **same values** as `.env`             | same |
-| `apps/prices/.dev.vars`          | `AGENT_API_KEY`, `REFRESH_TOKEN`                             | [`apps/prices/README.md`](../apps/prices/README.md#bindings-and-secrets) |
-| `apps/web/.dev.vars`             | `CMS_DEV_URL`, `SIGNUP_SECRET`, `REFRESH_TOKEN`, `DEV_LOGIN_EMAIL`, `DEV_LOGIN_PASSWORD` | [`apps/web/README.md`](../apps/web/README.md#local-development) |
-
-`apps/cms/.env.example` and `apps/cms/.dev.vars.example` exist as templates. `PAYLOAD_SECRET`
-has to be identical in both of its files or the local admin logs you out with "invalid
-token", and `SIGNUP_SECRET` has to be identical across all three files or local signup
-answers 403; that procedure is documented once, in the cms README.
-
-Shared dependency versions (react, typescript, wrangler, `@types/*`) are pinned once in the
-`catalog:` block of `pnpm-workspace.yaml`. Change them there, not per package.
-
-## Scripts
-
-Run from the repo root. Each fans out across the workspace.
-
-| Script           | What it does                                                                 |
-| ---------------- | ---------------------------------------------------------------------------- |
-| `pnpm dev`       | Every app's dev server, in parallel                                          |
-| `pnpm build`     | Builds every app in topological order                                        |
-| `pnpm run deploy` | Deploys cms, then prices, then web — **and runs its own builds**              |
-| `pnpm check`     | Biome lint + format with `--error-on-warnings`; identical to CI              |
-| `pnpm check:fix` | The same, applying safe fixes                                                |
-| `pnpm typecheck` | `tsc` across every package; assumes `pnpm types` has already run             |
-| `pnpm types`     | Regenerates every committed generated file — `worker-configuration.d.ts`, `cloudflare-env.d.ts`, `payload-types.ts`, `importMap.js`, React Router route types |
-| `pnpm test`      | `vitest` where a package declares it (today: `apps/prices`, inside workerd)  |
-
-Builds, typechecks, type generation and tests all run **without** Cloudflare credentials:
-no top-level binding is marked `remote`, so they use miniflare seeded from the committed
-migrations. CI therefore needs no Cloudflare secrets at all.
-
-Per-app scripts (`deploy:database`, `payload migrate:create`, `preview`, …) are documented
-in the app READMEs.
+Builds, typechecks, type generation and tests run without Cloudflare credentials. No top-level
+binding is marked `remote`, so they use miniflare seeded from the committed migrations, and the
+`ci` job holds no Cloudflare secret. The checks a change has to pass are in
+[`CONTRIBUTING.md`](../CONTRIBUTING.md).
 
 ### One-off scripts
 
-`scripts/` holds maintenance programs run by hand with Bun. They talk to the deployed CMS
-over its REST API using the key in `apps/cms/.admin-credentials.local`.
+`scripts/` holds maintenance programs run by hand with Bun. Those that talk to a deployed CMS
+use its REST API with the keys in `apps/cms/.admin-credentials.local`.
 
-```bash
-bun run scripts/seed.ts                                   # localhost:3000, the default
-CMS_URL=https://cms.portofoliu.app \
-  bun run scripts/seed.ts --production                    # the deployed CMS
-```
+`scripts/seed.ts` fills an empty CMS with clearly labelled sample data and provisions the `agent`
+machine user that `apps/prices` runs as. It is idempotent: every record is matched on its
+natural key, the agent user is skipped if it exists, and the `AGENT_*` block in the credentials
+file is rewritten in place, so no run can rotate a working key out from under `apps/prices`.
+Against a local CMS it also writes invented prices and FX rates for the sample symbols; against
+any other CMS it skips them and lets the price cron write real ones. `CMS_URL` defaults to
+`http://localhost:3000`; any other host is refused unless `--production` is passed as well, so
+writing sample data into a live database takes two deliberate acts. Its per-collection totals
+come from `COLLECTION_SLUGS` in `@portfolio/shared`: a collection added to
+`apps/cms/src/payload.config.ts` must be added there too, or it is missing from the report.
 
-`seed.ts` fills an empty CMS with clearly-labelled **sample** accounts, holdings, tags,
-research notes and events for the owner to edit into real data, and provisions the `agent`
-machine user. It is idempotent against the database: every record is matched on its natural
-key, the agent user is skipped if its email already exists, and the `AGENT_*` block in the
-credentials file is rewritten in place rather than appended — so no run can rotate a working
-key out from under `apps/prices`. It does not write `user-settings`; every field there
-has a `defaultValue`.
+## Deploy order
 
-Against a **local** CMS it also writes a price for each seeded symbol and the two FX rates
-the sample currencies need. Those numbers are invented, so a run against any other CMS
-skips them: there the price cron writes the real ones. Without them every price-feed holding reads as
-unvalued and every RON figure as unconvertible, which is a sample ledger that cannot show
-what the app is for.
+Production follows `main`: the `deploy` job of `.github/workflows/ci.yml` runs
+`pnpm run deploy:workers` and then checks that each worker serves the new commit on
+`GET /version`. `pnpm run deploy` runs the same script from a clean checkout of `main`, after
+`scripts/deploy-guard.ts` refuses a dirty tree or a HEAD that is not `origin/main`. Use
+`pnpm run deploy`: a bare `pnpm deploy` is pnpm's own command. The first deploy on a new
+account needs a bootstrap order of its own, because a service binding's target must exist
+before anything can bind it; that procedure is in the
+[README](../README.md#self-host-on-your-own-cloudflare-account).
 
-`CMS_URL` defaults to `http://localhost:3000`, and pointing it elsewhere is refused unless
-`--production` is passed as well. Writing sample data into the live database should take two
-deliberate acts, not one forgotten environment variable.
+The root script runs, in this order:
 
-The per-collection totals it prints come from `COLLECTION_SLUGS` in `@portfolio/shared` —
-**adding a collection to `apps/cms/src/payload.config.ts` means adding its slug there too**,
-or the new collection is silently missing from the report.
+1. **`backup`.** `prices` binds it, and the `cms` step calls its `POST /backup` for the
+   pre-migration restore point.
+2. **`web` build.** Built before `cms` ships, so the window between the `cms` and `web` uploads
+   is one upload long.
+3. **`cms`.** Builds the worker, then `deploy:database`: the pre-migration backup (skipped when
+   nothing is pending), `payload migrate` against the remote D1, and `PRAGMA optimize`. Only
+   then does it upload the worker. This is the only code path in the repo that changes
+   production data.
+4. **`web` upload.** Binds `cms` and `prices`. A `cms` that changes what the front door may
+   reach can refuse the older `web` until this lands, so the two go back to back. If a deploy
+   has to be abandoned between them, ship `web` before walking away.
+5. **`mcp`.** Binds `cms` and redirects members to `web` for consent, so it ships after both:
+   a member who reaches consent on a `web` without the new `/connect` route loses the OAuth
+   flow.
+6. **`prices`.** Binds `cms` and `backup`; nothing user-facing waits on it.
 
-## Deploying
-
-Production follows `main`: every push to `main` that passes CI is deployed by the `deploy`
-job in `.github/workflows/ci.yml`, in the order below, and each worker is then checked to
-serve the new commit on `GET /version`. The same steps run by hand from a clean checkout of
-`main`:
-
-```bash
-pnpm run deploy
-```
-
-Do **not** chain `pnpm build && pnpm run deploy`: the deploy scripts build for themselves and
-the extra build is pure waste.
-
-The order is spelled out explicitly in the root `deploy` script and it matters:
-
-1. **`cms`** — it owns the D1 schema and is the service-binding target of the other three.
-   Its `deploy:database` leg applies Payload migrations against the **remote** D1 (after
-   taking a backup) before the worker ships. This is the only code path in the repo that
-   touches production data.
-2. **`web`** — binds to `cms` and `prices`. Goes back to back with `cms`; see the window
-   below.
-3. **`mcp`** — binds to `cms`, and redirects members to `web` for consent, so it ships after
-   both. A member who reaches consent on a `web` that has no `/connect` route yet loses the
-   whole OAuth flow.
-4. **`prices`** — binds to `cms` only, and nothing user-facing waits on it.
-
-**One edge runs the other way, and it is a first-deploy problem only.** `cms` binds
-`portfolio-mcp`'s `GrantErasure` entrypoint so account erasure can revoke a member's OAuth
-grants (see the erasure section of [`apps/cms/README.md`](../apps/cms/README.md)). Wrangler
-rejects an upload that names an entrypoint the target worker does not export, so the change
-that *introduces or renames* that entrypoint must ship on `mcp` first:
+**One edge runs the other way.** `cms` binds `portfolio-mcp`'s `GrantErasure` entrypoint, and
+Wrangler rejects an upload that names an entrypoint the target does not export. A change that
+introduces or renames that entrypoint must ship `mcp` first:
 
 ```bash
 pnpm --filter mcp deploy   # only when the entrypoint is new or renamed
 pnpm run deploy
 ```
 
-**Forgetting that line is recoverable, but not free.** `pnpm --filter cms deploy` runs
-`deploy:database` *before* it uploads the worker, so a `cms` deploy that is about to be
-rejected has already taken the backup and applied the migrations against production D1. You
-are then holding a migrated database and the older worker code, which is the same state a
-half-finished deploy leaves and is fixed the same way: ship `mcp`, then re-run the `cms`
-deploy — `payload migrate` is a no-op the second time, and `pnpm --filter cms run deploy:app`
-skips the database leg entirely if there is nothing pending.
+Forgetting that is recoverable but not free. The `cms` step migrates before it uploads, so a
+rejected upload leaves a migrated database under the older worker code. Ship `mcp`, then rerun
+the `cms` deploy: `payload migrate` is a no-op the second time, and
+`pnpm --filter cms run deploy:app` ships the code alone when nothing is pending. The root script
+does not put `mcp` first in general, because the consent-route constraint in step 5 holds on
+every deploy.
 
-Once both sides are live the order above is unaffected: neither worker's entrypoint changes,
-and `mcp` keeps shipping after `web` for the consent-route reason in step 3. The root
-`deploy` script is deliberately **not** reordered to put `mcp` first — that would break the
-consent-route constraint in step 3, which holds on every deploy rather than on one.
+Deploying `web`, `mcp` or `prices` against a CMS that has not been migrated gives a worker that
+asks for fields that do not exist. The migration rules, backup and restore, and recovery from a
+half-applied migration are in [`docs/operations.md`](operations.md#migration-rules).
 
-Deploying `web`, `mcp` or `prices` against a CMS that has not been migrated yet gives you a
-worker calling for fields that do not exist. See [`docs/operations.md`](operations.md) for the
-migration rules, the backup/restore procedure, and what to do when a migration fails
-half-applied.
-
-**The `cms` → `web` window is not neutral for account recovery.** `cms` learns to refuse
-`forgot-password`, `reset-password`, `verify/*` and `resend-verification` to anything
-without the front-door header, and it is the older `web` — deployed two steps later — that
-does not yet send one. Between the two deploys those four flows answer `403`. Sign-in,
-the dashboard and everything else are unaffected. Run the two legs back to back and do not
-leave a half-deployed pair overnight; if a deploy has to be abandoned midway, ship `web`
-before walking away.
-
-Two things to expect when a deploy changes a hostname. A brand-new custom domain refuses
-connections for a minute or two while Cloudflare provisions its certificate — poll it
-rather than assuming the deploy failed. And `deploy:database` needs a Cloudflare token with
-a **D1 scope**, which a Workers-only token does not have; when there are no pending
-migrations, `pnpm --filter cms run deploy:app` ships the code on its own.
+A brand-new custom domain refuses connections for a minute or two while Cloudflare provisions
+its certificate; poll it rather than assuming the deploy failed. `deploy:database` needs a
+Cloudflare token with a D1 scope; see [Token scopes](operations.md#token-scopes).
 
 ## Secrets
 
 Three places, each with one job.
 
-| Where                                | Scope                     | What lives there                                       |
-| ------------------------------------ | ------------------------- | ------------------------------------------------------ |
-| `wrangler secret put … --name <worker>` | Deployed workers       | The real values. Set once per worker; not readable back. |
-| `<app>/.dev.vars` (+ `apps/cms/.env`) | Local dev only           | Local copies. Gitignored.                              |
-| `apps/cms/.admin-credentials.local`  | Your machine only         | Owner and agent credentials, and `REFRESH_TOKEN`.      |
+| Where                                   | Scope              | What lives there                                         |
+| --------------------------------------- | ------------------ | -------------------------------------------------------- |
+| `wrangler secret put … --name <worker>` | Deployed workers   | The real values. Set per worker; not readable back.      |
+| `<app>/.dev.vars` (+ `apps/cms/.env`)   | Local dev only     | Local copies, gitignored. See [Run it locally](../README.md#run-it-locally). |
+| `apps/cms/.admin-credentials.local`     | Your machine only  | Operator credentials, gitignored by the `*.local` rule.  |
 
-`apps/cms/.admin-credentials.local` is written by `scripts/seed.ts` and matched by the
-`*.local` rule in `.gitignore`. It holds `EMAIL` / `PASSWORD` / `API_KEY` for the owner,
-`AGENT_EMAIL` / `AGENT_PASSWORD` / `AGENT_API_KEY` for the machine user, and
-`REFRESH_TOKEN`. It is the source the `wrangler secret put` lines below read from.
+`apps/cms/.admin-credentials.local` collects the values the operator's scripts read:
+`scripts/create-first-owner.ts` writes the owner's `EMAIL`, `PASSWORD` and Payload `API_KEY`;
+`scripts/seed.ts` adds `AGENT_EMAIL`, `AGENT_PASSWORD` and `AGENT_API_KEY`; you add
+`REFRESH_TOKEN` and `ADMIN_TOKEN` when you generate them. `pnpm --filter cms backup:database`
+reads `ADMIN_TOKEN` from the environment first and from this file second.
 
-| Secret           | Worker                              | Purpose                                 |
-| ---------------- | ----------------------------------- | --------------------------------------- |
-| `PAYLOAD_SECRET` | `portfolio-cms`                     | Signs sessions; also derives API keys   |
-| `SIGNUP_SECRET`  | `portfolio-cms`, `portfolio-web` | Gates `POST /api/users/register` and the web front-door endpoints; same value on both |
-| `MCP_FRONT_DOOR_SECRET` | `portfolio-cms`, `portfolio-mcp` | Gates `POST /api/api-keys/grant` only; separate from `SIGNUP_SECRET` |
+Each worker reads exactly these:
+
+| Secret                       | Installed on                     | Purpose |
+| ---------------------------- | -------------------------------- | ------- |
+| `PAYLOAD_SECRET`             | `portfolio-cms`                  | Signs sessions and encrypts the stored Payload API keys |
+| `SIGNUP_SECRET`              | `portfolio-cms`, `portfolio-web` | The front-door header on every `web` → `cms` call; same value on both |
+| `MCP_FRONT_DOOR_SECRET`      | `portfolio-cms`, `portfolio-mcp` | Lets `mcp` call `/api/api-keys/grant` and `/api/api-keys/retire`; same value on both |
 | `MCP_CONSENT_REQUEST_SECRET` | `portfolio-web`, `portfolio-mcp` | Seals the MCP consent *request*; same value on both |
-| `MCP_GRANT_SIGNING_KEY` | `portfolio-web` **only** | Ed25519 private key that signs the consent *grant* |
-| `MCP_GRANT_PUBLIC_KEY` | `portfolio-cms`, `portfolio-mcp` | The public half; verifies a grant, cannot make one |
-| `AGENT_API_KEY`  | `portfolio-prices`                  | Authenticates the cron worker to the CMS |
-| `REFRESH_TOKEN`  | `portfolio-prices`, `portfolio-web` | Authorises `POST /refresh`; same value on both |
-| `ADMIN_TOKEN`    | `portfolio-prices`, `portfolio-backup` | Operator-only secret (`X-Admin-Token`) for `/backup`, `/report`, `/housekeeping` and detailed `/health` |
-| `CF_ACCOUNT_ID`  | `portfolio-backup` **only**         | Cloudflare account ID for D1 REST export |
-| `CF_API_TOKEN`   | `portfolio-backup` **only**         | Least-privilege Cloudflare API token (`D1: Edit` only) for nightly exports |
-| `ALERT_TO`       | `portfolio-prices`, `portfolio-backup` | Operator mailbox for cron/backup failure notices |
-| `TURNSTILE_SITE_KEY` | `portfolio-web`                 | The widget's public key; rendered into the page |
-| `TURNSTILE_SECRET`   | `portfolio-web`                 | Server-side `siteverify`; never leaves the worker |
+| `MCP_GRANT_SIGNING_KEY`      | `portfolio-web` **only**         | Ed25519 private key that signs the consent *grant* |
+| `MCP_GRANT_PUBLIC_KEY`       | `portfolio-cms`, `portfolio-mcp` | The public half; verifies a grant, cannot make one |
+| `TURNSTILE_SITE_KEY`         | `portfolio-web`                  | The widget's public key, rendered into the page |
+| `TURNSTILE_SECRET`           | `portfolio-web`                  | Server-side `siteverify` |
+| `REFRESH_TOKEN`              | `portfolio-web`, `portfolio-prices` | Authorises `POST /refresh` (`x-refresh-token`); same value on both |
+| `AGENT_API_KEY`              | `portfolio-prices`               | The `agent` user's Payload API key, for the CMS |
+| `ADMIN_TOKEN`                | `portfolio-prices`, `portfolio-backup` | Operator-only `x-admin-token`: `/report`, `/housekeeping` and detailed `/health` on prices; `/backup` on backup |
+| `ALERT_TO`                   | `portfolio-prices`, `portfolio-backup` | Operator mailbox for failure notices |
+| `CF_ACCOUNT_ID`              | `portfolio-backup` **only**      | The account that holds the D1 database |
+| `CF_API_TOKEN`               | `portfolio-backup` **only**      | Cloudflare API token with `D1: Edit` and nothing else, for the nightly export |
 
-`SIGNUP_SECRET` now does more than its name says. It is the **front-door header** on every
-call `apps/web` makes to the CMS, and the CMS treats a request carrying it as having come
-through the front door rather than off the public internet (see [The public CMS
-origin](#the-public-cms-origin)). The name is unchanged on purpose: renaming a header
-across two independently deployed workers breaks signup for the window between the two
-deploys and buys nothing.
+`portfolio-mcp` holds no `SIGNUP_SECRET`: the front door unlocks account creation and recovery,
+and `mcp` needs neither.
 
-**The MCP consent baton is deliberately asymmetric, and only on one of its two legs.** The
-*grant* — the token that names a `userId` and lets the CMS mint a key for that account — is
-signed by an Ed25519 private key `portfolio-web` alone holds, because `web` is the only
-worker with the member's session and so the only one that can honestly say "this person
-approved this". `cms` and `mcp` hold nothing but the public half, so neither can forge a
-grant naming an arbitrary account. The *request* leg — the token `mcp` redirects to
-`/connect` with — stays a symmetric HMAC, because forging one buys an attacker nothing
-except a consent screen the member still has to approve by hand. Generate the pair with
-`bun scripts/mcp-grant-keypair.ts`; both halves are base64 of the DER WebCrypto exports
-(PKCS#8 private, SPKI public). Never install `MCP_GRANT_SIGNING_KEY` on any worker but
-`portfolio-web`.
+The two workers check `ADMIN_TOKEN` independently and never send it to each other, so the
+values need not match. Use one value anyway: the commands in [`operations.md`](operations.md)
+read one `ADMIN_TOKEN`, and the pre-migration backup (the `ADMIN_TOKEN` repository secret in CI,
+or the credentials file on a laptop) presents it to `portfolio-backup`, so that copy must equal
+the one installed on `portfolio-backup`.
 
-```bash
-wrangler secret put PAYLOAD_SECRET --name portfolio-cms    # one time only
+`SIGNUP_SECRET` does more than its name says: it is the front-door header, and the CMS treats a
+request carrying it as coming from `web` rather than from the public internet (see
+[The public CMS origin](#the-public-cms-origin)).
 
-SIGNUP=$(openssl rand -hex 32)                             # one time only, all three workers
-printf '%s' "$SIGNUP" | wrangler secret put SIGNUP_SECRET --name portfolio-cms
-printf '%s' "$SIGNUP" | wrangler secret put SIGNUP_SECRET --name portfolio-web
-printf '%s' "$SIGNUP" | wrangler secret put SIGNUP_SECRET --name portfolio-mcp
+**The MCP consent baton is asymmetric on one of its two legs.** The *grant*, the token that
+names a `userId` and lets the CMS mint a key for that account, is signed by an Ed25519 private
+key only `portfolio-web` holds, because `web` is the only worker with the member's session and
+so the only one that can say "this person approved this". `cms` and `mcp` hold only the public
+half, so neither can forge a grant naming an arbitrary account. The *request* leg, the token
+`mcp` redirects to `/connect` with, stays a symmetric HMAC: forging one buys an attacker nothing
+but a consent screen the member still has to approve. `bun scripts/mcp-grant-keypair.ts` prints
+the pair, both halves base64 of the DER WebCrypto exports (PKCS#8 private, SPKI public).
 
-ASK=$(openssl rand -hex 32)                                # one time only, web and mcp
-printf '%s' "$ASK" | wrangler secret put MCP_CONSENT_REQUEST_SECRET --name portfolio-web
-printf '%s' "$ASK" | wrangler secret put MCP_CONSENT_REQUEST_SECRET --name portfolio-mcp
-
-bun scripts/mcp-grant-keypair.ts                           # prints the pair and these lines
-# MCP_GRANT_SIGNING_KEY  -> portfolio-web ONLY
-# MCP_GRANT_PUBLIC_KEY   -> portfolio-cms and portfolio-mcp
-
-grep '^AGENT_API_KEY=' apps/cms/.admin-credentials.local | cut -d= -f2- \
-  | wrangler secret put AGENT_API_KEY --name portfolio-prices
-grep '^REFRESH_TOKEN=' apps/cms/.admin-credentials.local | cut -d= -f2- \
-  | wrangler secret put REFRESH_TOKEN --name portfolio-prices
-grep '^REFRESH_TOKEN=' apps/cms/.admin-credentials.local | cut -d= -f2- \
-  | wrangler secret put REFRESH_TOKEN --name portfolio-web
-```
-
-**Turnstile provisioning.** The production widget is named
-`portofoliu`, allows `portofoliu.app` only, and runs at `mode: managed`, `clearance_level:
-no_clearance`. It was updated in place for the rename (ADR-005), so the sitekey and
-`TURNSTILE_SECRET` did not change. Only if provisioning from scratch on a new account does a
-new widget need to be created (requiring `Account.Turnstile:Edit` / `challenge-widgets.write`):
+The whole installation, once per environment. Run it from the repository root with
+`apps/cms/.admin-credentials.local` already holding `AGENT_API_KEY` (from `scripts/seed.ts`):
 
 ```bash
-wrangler turnstile widget create "portofoliu" \
-  --domain portofoliu.app \
-  --mode managed --json          # leave pre-clearance OFF — see below
+put() { printf '%s' "$2" | npx wrangler secret put "$1" --name "$3"; }
+cred() { grep "^$1=" apps/cms/.admin-credentials.local | cut -d= -f2-; }
+
+npx wrangler secret put PAYLOAD_SECRET --name portfolio-cms     # paste: openssl rand -hex 32
+
+SIGNUP=$(openssl rand -hex 32)
+put SIGNUP_SECRET "$SIGNUP" portfolio-cms
+put SIGNUP_SECRET "$SIGNUP" portfolio-web
+
+MCP_DOOR=$(openssl rand -hex 32)
+put MCP_FRONT_DOOR_SECRET "$MCP_DOOR" portfolio-cms
+put MCP_FRONT_DOOR_SECRET "$MCP_DOOR" portfolio-mcp
+
+ASK=$(openssl rand -hex 32)
+put MCP_CONSENT_REQUEST_SECRET "$ASK" portfolio-web
+put MCP_CONSENT_REQUEST_SECRET "$ASK" portfolio-mcp
+
+KEYPAIR=$(bun scripts/mcp-grant-keypair.ts)
+put MCP_GRANT_SIGNING_KEY "$(echo "$KEYPAIR" | grep -A1 'MCP_GRANT_SIGNING_KEY (' | tail -1)" portfolio-web
+GRANT_PUBLIC=$(echo "$KEYPAIR" | grep -A1 'MCP_GRANT_PUBLIC_KEY (' | tail -1)
+put MCP_GRANT_PUBLIC_KEY "$GRANT_PUBLIC" portfolio-cms
+put MCP_GRANT_PUBLIC_KEY "$GRANT_PUBLIC" portfolio-mcp
+unset KEYPAIR
+
+npx wrangler secret put TURNSTILE_SITE_KEY --name portfolio-web  # paste the sitekey
+npx wrangler secret put TURNSTILE_SECRET --name portfolio-web    # paste the secret
+
+echo "REFRESH_TOKEN=$(openssl rand -hex 32)" >> apps/cms/.admin-credentials.local
+echo "ADMIN_TOKEN=$(openssl rand -hex 32)" >> apps/cms/.admin-credentials.local
+put REFRESH_TOKEN "$(cred REFRESH_TOKEN)" portfolio-web
+put REFRESH_TOKEN "$(cred REFRESH_TOKEN)" portfolio-prices
+put ADMIN_TOKEN "$(cred ADMIN_TOKEN)" portfolio-prices
+put ADMIN_TOKEN "$(cred ADMIN_TOKEN)" portfolio-backup
+
+put AGENT_API_KEY "$(cred AGENT_API_KEY)" portfolio-prices
+
+read -r -p 'Alert mailbox: ' ALERT_TO
+put ALERT_TO "$ALERT_TO" portfolio-prices
+put ALERT_TO "$ALERT_TO" portfolio-backup
+
+npx wrangler secret put CF_ACCOUNT_ID --name portfolio-backup    # paste the account id
+npx wrangler secret put CF_API_TOKEN --name portfolio-backup     # paste a D1:Edit-only token
 ```
 
-Take `sitekey` and `secret` from the output and install them, never echoing the secret:
+The CMS does not start without `PAYLOAD_SECRET`, and an MCP consent cannot complete until
+`MCP_FRONT_DOOR_SECRET`, `MCP_CONSENT_REQUEST_SECRET` and the grant keypair all match. Never install `MCP_GRANT_SIGNING_KEY` on any
+worker but `portfolio-web`, and never put `CF_API_TOKEN` anywhere but `portfolio-backup`: it
+can export the whole database.
+
+For the CI deploy, set the repository secrets `CLOUDFLARE_API_TOKEN` (see
+[Deploy procedure](operations.md#deploy-procedure)) and `ADMIN_TOKEN` (the same value as on
+`portfolio-backup`), and change `CLOUDFLARE_ACCOUNT_ID` in `.github/workflows/ci.yml` to your
+account.
+
+**Turnstile.** Create one managed widget for your web host (the token needs
+`challenge-widgets.write`), and take `sitekey` and `secret` from the output:
 
 ```bash
-wrangler secret put TURNSTILE_SITE_KEY --name portfolio-web   # paste the sitekey
-wrangler secret put TURNSTILE_SECRET --name portfolio-web     # paste the secret
+npx wrangler turnstile widget create "portofoliu" --domain <your web host> --mode managed --json
 ```
 
-**Pre-clearance must stay off.** A new widget defaults to `pre_clearance: false` /
-`no_clearance`, which issues a one-time token per form and sets **no cookie**. Turning it
-on adds a `cf_clearance` cookie to the visitor's browser and would falsify the privacy
-notice's "exactly two cookies" claim. `apps/web/e2e/turnstile.spec.ts` asserts the
-browser holds no cookie at all on those two screens, and that Cloudflare is the only
-other host the pages talk to — re-run it after installing the real keys.
+**Pre-clearance must stay off** (`clearance_level: no_clearance`, the default). Off, the widget
+issues a one-time token per form and sets no cookie. On, it adds a `cf_clearance` cookie, and
+the privacy notice's list of cookies would no longer be true. `apps/web/e2e/turnstile.spec.ts`
+asserts the browser holds no cookie on those screens and that Cloudflare is the only other host
+the pages talk to; rerun it after installing real keys.
 
 Locally, `apps/web/.dev.vars` carries Cloudflare's public
-[testing keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)
-(`1x00000000000000000000AA` / `1x0000000000000000000000000000000AA`), which always pass.
-`turnstile.server.ts` accepts a testing-key result only under `import.meta.env.DEV`, and
-that branch is statically removed from the deployed bundle.
+[testing keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/), which
+always pass. `turnstile.server.ts` accepts a testing-key result only under
+`import.meta.env.DEV`, and that branch is removed from the deployed bundle.
 
-Rotating `PAYLOAD_SECRET` invalidates every session **and every API key** — the stored keys
-are encrypted with it. Plan for re-issuing `AGENT_API_KEY` in the same maintenance window.
+**Rotation.** Rotating `PAYLOAD_SECRET` invalidates every session and every Payload API key,
+because the stored keys are encrypted with it; re-issue `AGENT_API_KEY` in the same window.
+A secret shared by two workers is rotated on both, back to back; between the two `put`s, the
+calls that depend on it fail.
 
 ## A day in the life
 
-1. Every 15 minutes, Cloudflare fires the cron on `portfolio-prices`. The run reads
-   the tenant's `user-settings` row and its open holdings from the CMS, resolves a quote per price-feed symbol
-   through the source chain, and refreshes the FX rates those quotes need. A quote or a rate
-   that is genuinely new becomes a row; one that is not newer confirms the stored row instead
-   (see [Staleness thresholds](operations.md#staleness-thresholds)).
-2. It then calls `computeNetWorth` over the holdings, the latest prices and the latest FX
-   rates, and upserts **one `snapshots` row per UTC day**. Re-running within the same day
-   updates that row, always — a run that could value fewer holdings than the stored one
-   still writes, and records the degradation in `price-fetch-log`, because a day with a
-   known hole in it beats a day missing from the history. The only account that gets no row
-   is one whose holdings could not be read at all.
-3. The web dashboard does not read snapshots for today's number. It re-runs the same
+1. Every 15 minutes, the cron on `portfolio-prices` reads every account's `user-settings` row
+   and open holdings from the CMS, resolves a quote per price-feed symbol through the source
+   chain, and refreshes the FX rates those quotes need. A quote or rate that is new becomes a
+   row; one that is not newer confirms the stored row instead (see
+   [Staleness thresholds](operations.md#staleness-thresholds)).
+2. It runs `computeNetWorth` over the holdings, the latest prices and the latest FX rates, and
+   upserts one `snapshots` row per account per UTC day. A run that could value fewer holdings
+   than the stored row still writes, and records the degradation in `price-fetch-log`, because
+   a day with a known hole beats a day missing from the history. The only account that gets no
+   row is one whose holdings could not be read at all.
+3. The dashboard does not read snapshots for today's number. It runs the same
    `computeNetWorth` over live CMS reads on every page load, so the figure is current to the
    last successful refresh. Snapshots are the history behind the chart.
-4. A holding that cannot be valued is never silently dropped or counted as zero: it appears
-   in the ledger with its reason (`missing-price`, `missing-fx`, `invalid-multiplier`, …) and
-   is counted in `unvaluedCount`. A price or a rate is flagged stale only when no refresh has
-   confirmed it in time (see [Staleness thresholds](operations.md#staleness-thresholds)).
-5. You can force a run at any time — the dashboard's refresh button, or
-   `POST /refresh` on the prices worker. See [`docs/api.md`](api.md#triggering-a-price-refresh).
+4. A holding that cannot be valued is never dropped or counted as zero: it appears in the
+   ledger with its reason (`missing-price`, `missing-fx`, `invalid-multiplier`, …) and is
+   counted in `unvaluedCount`.
+5. You can force a run: the dashboard's refresh button, or `POST /refresh` on the prices
+   worker. See [`docs/api.md`](api.md#triggering-a-price-refresh).
 
 ## Documentation
 
-| Document                                          | Covers                                                    |
-| ------------------------------------------------- | --------------------------------------------------------- |
-| [`docs/api.md`](api.md)                       | The REST API: keys, roles, query syntax, every collection, worked examples |
-| [`docs/operations.md`](operations.md)         | Running it: cron, diagnosis, staleness, migrations, backups, limits |
-| [`apps/cms/README.md`](../apps/cms/README.md)         | Data-model rationale, migrations, the CMS worker           |
-| [`apps/web/README.md`](../apps/web/README.md)         | Routes, the dashboard's data path, the front end           |
-| [`apps/prices/README.md`](../apps/prices/README.md)   | The price engine: sources, FX, snapshots, the valuation module |
-| [`apps/backup/README.md`](../apps/backup/README.md)   | The isolated nightly D1 backup worker and erasure-ledger pruner |
+| Document                                            | Covers                                                    |
+| --------------------------------------------------- | --------------------------------------------------------- |
+| [`docs/api.md`](api.md)                             | The REST API: keys, roles, query syntax, every collection |
+| [`docs/operations.md`](operations.md)               | Running it: cron, diagnosis, staleness, alerting, backups, migrations, limits |
+| [`apps/cms/README.md`](../apps/cms/README.md)       | Data-model rationale, migrations, the CMS worker          |
+| [`apps/web/README.md`](../apps/web/README.md)       | Routes, the dashboard's data path, the front end          |
+| [`apps/mcp/README.md`](../apps/mcp/README.md)       | The MCP server and its OAuth provider                     |
+| [`apps/prices/README.md`](../apps/prices/README.md) | The price engine: sources, FX, snapshots, alerts          |
+| [`apps/backup/README.md`](../apps/backup/README.md) | The nightly D1 backup and the erasure-ledger pruner       |
 
 ## CI
 
-All workflows run on GitHub-hosted runners. None of them uses a self-hosted runner, so a pull
-request from a fork can never run code on a private machine.
+Every workflow runs on GitHub-hosted runners. None uses a self-hosted runner, so a pull request
+from a fork cannot run code on a private machine.
 
 | Workflow | Runs on | What it does |
 | -------- | ------- | ------------ |
-| `ci.yml`, job `ci` | every pull request and every push to `main` | Install, regenerate types, a bare `git diff --exit-code` (any drift in a committed generated file fails the build), lint, typecheck, test, build, then boot the CMS worker in local workerd and require `GET /version` to answer 200. A throwaway `PAYLOAD_SECRET`, no Cloudflare credentials. |
-| `ci.yml`, job `e2e` | every push to `main` | Playwright against a throwaway local stack it builds and seeds itself. |
-| `ci.yml`, job `deploy` | every push to `main` of `kronstadtsoft/portofoliu` | Deploys the five workers and checks each serves the new commit. The only job with deploy secrets, behind the `production` environment. |
-| `drift.yml` | daily, `kronstadtsoft/portofoliu` only | Compares each deployed worker's commit with `main`. Read-only. |
+| `ci.yml`, job `ci` | every pull request and every push to `main` | Install, regenerate types, `git diff --exit-code` (drift in any committed generated file fails), Biome, typecheck, unit tests, build, then build the CMS worker with OpenNext, boot it in local workerd, and require `GET /version` to answer 200 with the security headers and the front-door refusals in place. A throwaway `PAYLOAD_SECRET`, no Cloudflare credentials. |
+| `ci.yml`, job `e2e` | every push to `main` | Playwright against a throwaway local stack: migrations, a first owner and the seed on a local D1, the CMS under `next dev`, and the MCP worker under `wrangler dev` (the web app reaches it through `MCP_DEV_URL`). |
+| `ci.yml`, job `deploy` | every push to `main` of the canonical repository, after `ci` and `e2e` | Skips if `main` has moved on, runs the deploy guard and `pnpm run deploy:workers`, checks each of the five workers serves the new commit, then runs `scripts/drift.ts --wait`. The only job with deploy secrets, behind the `production` environment. |
+| `ci.yml`, job `ci-required` | always | Fails if `ci` or `e2e` failed or was cancelled. The one check a branch ruleset needs to require. |
+| `drift.yml` | daily at 06:17 UTC and on demand, canonical repository only | Compares each deployed worker's commit with `main`. Read-only. |
+| `codeql.yml` | see the workflow | CodeQL code scanning. |
