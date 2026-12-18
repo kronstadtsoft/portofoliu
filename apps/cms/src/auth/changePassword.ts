@@ -1,8 +1,6 @@
 import { type AccessAfterChange, passwordProblem, SHORT_PASSWORD_MESSAGE } from '@portfolio/shared'
 import { addDataAndFileToRequest, type Endpoint, type PayloadRequest } from 'payload'
 import { authedByKey } from '../access/apiKey'
-import { sendNotice } from '../email/send'
-import { passwordChangedEmail } from '../email/templates'
 import { currentPasswordOf, provenHash } from './currentPassword'
 import {
   BAD_REQUEST,
@@ -12,7 +10,7 @@ import {
   NOT_SIGNED_IN,
   UNAUTHORIZED,
 } from './mintKey'
-import { CHANGING_PASSWORD, CHECKED_HASH } from './passwordContext'
+import { ACCESS_AFTER_CHANGE, CHANGING_PASSWORD, CHECKED_HASH } from './passwordContext'
 import { revokeAccess } from './revokeAccess'
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' } as const
@@ -101,7 +99,11 @@ const changePassword: Endpoint = {
     try {
       await req.payload.update({
         collection: 'users',
-        context: { [CHANGING_PASSWORD]: true, [CHECKED_HASH]: checked },
+        context: {
+          [ACCESS_AFTER_CHANGE]: access,
+          [CHANGING_PASSWORD]: true,
+          [CHECKED_HASH]: checked,
+        },
         data: { password: asked.newPassword },
         id: holder.id,
         overrideAccess: true,
@@ -120,7 +122,6 @@ const changePassword: Endpoint = {
       })
       return refusal(DISCONNECTED_UNFINISHED_MESSAGE, SERVER_ERROR)
     }
-    sendNotice(req, holder.email, passwordChangedEmail({ user: holder, how: 'changed', access }))
     return answer({ ok: true, access }, 200)
   },
 }

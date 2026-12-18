@@ -36,6 +36,7 @@ import {
   endResetLink,
   guardResetPassword,
   normaliseIncomingPassword,
+  noticeOfChange,
   noticeOfReset,
   requireStrongPassword,
 } from '../auth/passwordRules'
@@ -54,6 +55,7 @@ import { refuseUndeliverableAddress } from '../email/deliverable'
 import { artifactBucket, database, erasureLedger, mcpGrantErasure } from '../env'
 import { toOptions } from '../fields/options'
 import { erasureChain, refuseBulkErasure } from '../hooks/cascade'
+import { announceNewAccount } from '../hooks/newAccountNotice'
 import type { User } from '../payload-types'
 import { becameUsable } from './standing'
 
@@ -200,7 +202,7 @@ export const Users: CollectionConfig = {
     deleteMembership,
   ],
   hooks: {
-    afterChange: [provisionWhenUsable, endSessionsOnSuspension],
+    afterChange: [provisionWhenUsable, endSessionsOnSuspension, announceNewAccount, noticeOfChange],
     afterDelete: [farewell],
     afterOperation: [noticeOfReset],
     beforeChange: [

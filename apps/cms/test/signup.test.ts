@@ -8,6 +8,7 @@ import {
   requestReset,
   resendVerification,
 } from '../src/auth/signup'
+import { Users } from '../src/collections/Users'
 import { matches } from './fakes/payload'
 
 const SECRET = 'front-door-secret-for-tests'
@@ -38,6 +39,7 @@ interface World {
   readonly texts: string[]
   readonly created: Record<string, unknown>[]
   members: number
+  failAfterSave?: boolean
 }
 
 const world = (people: Person[] = [], members = 0): World => ({
@@ -91,17 +93,46 @@ const request = (state: World, body: Record<string, unknown>, frontDoor = true):
       state.texts.push(message.text ?? '')
       return Promise.resolve()
     },
-    update: (args: { id: number; data: Record<string, unknown> }) => {
+    // Payload's update as the patch leaves it: the afterChange hooks run once the row is written,
+    // and a failed sign-out after the write is thrown only after them.
+    update: async (args: {
+      id: number
+      context?: Record<string, unknown>
+      data: Record<string, unknown>
+    }) => {
       state.updated.push({ id: args.id, ...args.data })
       const person = state.people.find((candidate) => candidate.id === args.id)
+      const previousDoc = { ...person }
       if (person !== undefined) {
         Object.assign(person, args.data)
       }
-      return Promise.resolve({ ...person })
+      Object.assign(req.context, args.context)
+      for (const hook of Users.hooks?.afterChange ?? []) {
+        await hook({
+          collection: Users,
+          context: req.context,
+          data: args.data,
+          doc: { ...person },
+          operation: 'update',
+          previousDoc,
+          req,
+        } as never)
+      }
+      if (state.failAfterSave) {
+        throw new Error('D1 is unavailable')
+      }
+      return { ...person }
     },
   }
   const headers = new Headers(frontDoor ? { [FRONT_DOOR_HEADER]: SECRET } : {})
-  return { context: {}, data: body, headers, payload, user: null } as unknown as PayloadRequest
+  const req = {
+    context: {},
+    data: body,
+    headers,
+    payload,
+    user: null,
+  } as unknown as PayloadRequest
+  return req
 }
 
 const settle = async (): Promise<void> => {
@@ -332,6 +363,19 @@ describe('completing a signup from the link', () => {
     expect(first.status).toBe(200)
     expect(second.body).toMatchObject({ errors: [{ data: { code: 'link-invalid' } }] })
     expect(state.subjects).toEqual(['New membership: ana@qa.portofoliu.app'])
+    expect(state.mailed).toEqual(['owner@portofoliu.app'])
+  })
+
+  it('still tells the owner when the save fails after the account was confirmed', async () => {
+    const state = { ...world([waiting(30)]), failAfterSave: true }
+
+    await expect(
+      completeSignup.handler(
+        request(state, { token: 'token-4', password: 'a long enough password' }),
+      ),
+    ).rejects.toThrow('D1 is unavailable')
+    await settle()
+
     expect(state.mailed).toEqual(['owner@portofoliu.app'])
   })
 

@@ -1,6 +1,7 @@
 import { type AccessAfterChange, normalisePassword, passwordProblem } from '@portfolio/shared'
 import {
   APIError,
+  type CollectionAfterChangeHook,
   type CollectionAfterOperationHook,
   type CollectionBeforeChangeHook,
   type CollectionBeforeOperationHook,
@@ -10,7 +11,7 @@ import {
 import { sendNotice } from '../email/send'
 import { passwordChangedEmail } from '../email/templates'
 import type { User } from '../payload-types'
-import { ACCESS_AFTER_RESET, RESETTING_PASSWORD } from './passwordContext'
+import { ACCESS_AFTER_CHANGE, ACCESS_AFTER_RESET, RESETTING_PASSWORD } from './passwordContext'
 import { revokeAccess } from './revokeAccess'
 import { accountSuspended } from './suspended'
 
@@ -107,6 +108,26 @@ const noticeOfReset: CollectionAfterOperationHook = ({ operation, req, result })
   return { ...result, access } as typeof result
 }
 
+const ACCESS_OUTCOMES: ReadonlySet<unknown> = new Set<AccessAfterChange>([
+  'ended',
+  'keys-only',
+  'kept',
+])
+
+// Sent from the save rather than by change-password once it returns: the save can fail after the
+// password is written, when the sessions are ended a second time, and the member must still hear.
+const noticeOfChange: CollectionAfterChangeHook<User> = ({ doc, req }) => {
+  const access = req.context[ACCESS_AFTER_CHANGE]
+  if (ACCESS_OUTCOMES.has(access)) {
+    sendNotice(
+      req,
+      doc.email,
+      passwordChangedEmail({ user: doc, how: 'changed', access: access as AccessAfterChange }),
+    )
+  }
+  return doc
+}
+
 const changesPassword = (data: Partial<User>): boolean =>
   typeof (data as { password?: unknown }).password === 'string' &&
   (data as { password: string }).password !== ''
@@ -138,6 +159,7 @@ export {
   endResetLink,
   guardResetPassword,
   normaliseIncomingPassword,
+  noticeOfChange,
   noticeOfReset,
   requireStrongPassword,
 }

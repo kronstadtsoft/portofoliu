@@ -17,12 +17,11 @@ import { isUndeliverableAddress, UNDELIVERABLE_ADDRESS_MESSAGE } from '../email/
 import { sendEmail } from '../email/send'
 import { alreadyMemberEmail, resetPasswordEmail, verifyEmail } from '../email/templates'
 import { memberCap } from '../env'
-import { notifyOwnersOfNewAccount } from '../hooks/newAccountNotice'
 import type { User } from '../payload-types'
 import { afterResponse } from './afterResponse'
 import { carriesFrontDoorSecret } from './frontDoor'
 import { BAD_REQUEST, CONFLICT, FORBIDDEN, NOT_ALLOWED, refusal } from './mintKey'
-import { CHANGING_PASSWORD } from './passwordContext'
+import { CHANGING_PASSWORD, COMPLETING_SIGNUP } from './passwordContext'
 
 const TOKEN_BYTES = 20
 
@@ -327,7 +326,7 @@ const completeSignup: Endpoint = {
 
     const member = await req.payload.update({
       collection: 'users',
-      context: { [CHANGING_PASSWORD]: true },
+      context: { [CHANGING_PASSWORD]: true, [COMPLETING_SIGNUP]: true },
       id: pending.id,
       data: {
         password,
@@ -338,10 +337,6 @@ const completeSignup: Endpoint = {
       overrideAccess: true,
       req,
     })
-    if (member.status === 'active') {
-      await notifyOwnersOfNewAccount(req, member)
-    }
-
     return Response.json({ email: member.email })
   }),
 }
