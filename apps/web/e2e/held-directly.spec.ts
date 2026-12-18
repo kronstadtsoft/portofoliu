@@ -108,15 +108,15 @@ test.describe('holdings held directly, outside any account', () => {
   test('a real-estate holding saves with no account at all', async () => {
     const { page } = world()
     await page.goto('/holdings/new')
-    await page.getByLabel('Name').fill('Apartament Brasov')
+    await page.getByLabel('Name').fill('Example flat')
     await page.getByLabel('Kind').selectOption('real-estate')
     await expect(accountPicker(page)).toHaveValue('')
     await page.getByLabel('Current value', { exact: true }).fill('120000')
     await page.getByLabel('Current value currency').selectOption('EUR')
     await page.getByRole('button', { name: 'Add holding' }).click()
 
-    await expect(page.getByText('Added Apartament Brasov.')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Apartament Brasov' })).toBeVisible()
+    await expect(page.getByText('Added Example flat.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Example flat' })).toBeVisible()
   })
 
   test('it groups under Held directly, and that group sits after the accounts', async () => {
@@ -128,21 +128,21 @@ test.describe('holdings held directly, outside any account', () => {
   test('the holding moves into a real account and back out again', async () => {
     const { page, accountName } = world()
     await page.goto('/holdings')
-    await page.getByRole('link', { name: 'Apartament Brasov' }).click()
+    await page.getByRole('link', { name: 'Example flat' }).click()
     await expect(page).toHaveURL(/\/holdings\/\d+\/edit/)
     await expect(accountPicker(page)).toHaveValue('')
 
     await accountPicker(page).selectOption({ label: accountName })
     await page.getByRole('button', { name: 'Save holding' }).click()
-    await expect(page.getByText('Updated Apartament Brasov.')).toBeVisible()
+    await expect(page.getByText('Updated Example flat.')).toBeVisible()
     expect(await openGroupTitles(page).allInnerTexts()).toEqual([accountName])
 
-    await page.getByRole('link', { name: 'Apartament Brasov' }).click()
+    await page.getByRole('link', { name: 'Example flat' }).click()
     await expect(page).toHaveURL(/\/holdings\/\d+\/edit/)
     await expect(accountPicker(page)).toHaveValue(/\d+/)
     await accountPicker(page).selectOption({ label: 'Held directly' })
     await page.getByRole('button', { name: 'Save holding' }).click()
-    await expect(page.getByText('Updated Apartament Brasov.')).toBeVisible()
+    await expect(page.getByText('Updated Example flat.')).toBeVisible()
     expect(await openGroupTitles(page).allInnerTexts()).toEqual([accountName, 'Held directly'])
   })
 })

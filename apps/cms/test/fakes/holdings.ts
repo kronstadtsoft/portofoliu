@@ -53,7 +53,7 @@ const stored = (over: Row = {}): Row => ({
   id: 12,
   owner: MEMBER.id,
   account: 3,
-  name: 'The flat in Brașov',
+  name: 'The example flat',
   kind: 'real-estate',
   valuation: 'manual',
   symbol: null,
