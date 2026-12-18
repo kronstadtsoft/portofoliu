@@ -1,4 +1,4 @@
-import { CURRENCY_CODES } from '@portfolio/shared'
+import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Answer, Call, FakeCms, Reply } from './fakes/cms'
 import {
@@ -7,7 +7,6 @@ import {
   appleRow,
   asml,
   cash,
-  crowdingUsdRows,
   fxRow,
   holdingsOf,
   ledger,
@@ -51,10 +50,7 @@ interface FxAnswer {
   readonly staleAfterHours: number
   readonly inPlayOnly: boolean
   readonly rows: readonly FxRow[]
-  readonly truncated: boolean
   readonly missingQuotes: readonly string[]
-  readonly lookupNote: string | null
-  readonly note?: string
 }
 
 interface Asked {
@@ -88,10 +84,11 @@ const holdingUsdAndRon = {
 
 const forgottenGbpRow = fxRow(97, 'EUR', 'GBP', 0.85, A_WEEK_BACK)
 
-const crowdedOut: Answer = ledger({
-  ...holdingUsdAndRon,
-  fxRates: [...crowdingUsdRows(CURRENCY_CODES.length), forgottenGbpRow],
-})
+const manyUsdRows = Array.from({ length: 200 }, (_, index) => ({
+  ...usdRow,
+  id: 1000 + index,
+  fetchedAt: new Date(Date.parse(NOW) - index * 60_000).toISOString(),
+}))
 
 const withThreshold =
   (base: Answer, fxStaleAfterHours: number): Answer =>
@@ -115,7 +112,7 @@ describe('list_fx_rates says which rates are in play', () => {
 
     expect(answer.inPlayOnly).toBe(true)
     expect(quotesOf(answer)).toEqual(['RON', 'USD'])
-    expect(requestsTo(cms, '/api/fx-rates')[0]?.search.get('where[quote][in]')).toBe('RON,USD')
+    expect(requestsTo(cms, MARKET_LATEST_PATH)).toHaveLength(1)
   })
 
   it('defaults to the rates in play, so an unheld currency needs asking for', async () => {
@@ -124,26 +121,21 @@ describe('list_fx_rates says which rates are in play', () => {
 
     expect(answer.inPlayOnly).toBe(false)
     expect(quotesOf(answer)).toEqual(['GBP', 'RON', 'USD'])
-    expect(answer.truncated).toBe(false)
-    expect('note' in answer).toBe(false)
-    expect(cms.calls.map((call) => call.path)).toEqual(['/api/user-settings/mine', '/api/fx-rates'])
-    expect(requestsTo(cms, '/api/fx-rates')[0]?.search.has('where[quote][in]')).toBe(false)
+    expect(new Set(cms.calls.map((call) => call.path))).toEqual(
+      new Set(['/api/user-settings/mine', MARKET_LATEST_PATH]),
+    )
+    expect(cms.calls).toHaveLength(2)
+    expect(requestsTo(cms, MARKET_LATEST_PATH)[0]?.search.get('symbols')).toBe('')
   })
 
-  it('admits the window rather than reporting a crowded-out pair as never stored', async () => {
-    const { cms, answer } = await askingFx(crowdedOut, { inPlayOnly: false })
+  it('lists a pair refreshed long ago beside one refreshed hundreds of times since', async () => {
+    const { answer } = await askingFx(
+      ledger({ ...holdingUsdAndRon, fxRates: [...manyUsdRows, forgottenGbpRow] }),
+      { inPlayOnly: false },
+    )
 
-    expect(quotesOf(answer)).toEqual(['USD'])
-    expect(answer.truncated).toBe(true)
-    expect(answer.note).toContain('not proof that no rate was ever stored')
-    expect(requestsTo(cms, '/api/fx-rates')).toHaveLength(1)
-  })
-
-  it('never truncates the default call, whose currencies are asked for by name', async () => {
-    const { answer } = await askingFx(crowdedOut)
-
-    expect(answer.truncated).toBe(false)
-    expect('note' in answer).toBe(false)
+    expect(quotesOf(answer)).toEqual(['GBP', 'USD'])
+    expect(rowFor(answer, 'USD')?.fetchedAt).toBe(NOW)
   })
 
   it('reports the pair as the account holds it, one row per currency', async () => {
@@ -207,22 +199,6 @@ describe('a rate never fetched is told apart from one fetched and gone stale', (
     expect(quotesOf(answer)).toEqual(['USD'])
     expect(rowFor(answer, 'USD')?.stale).toBe(true)
     expect(answer.missingQuotes).toEqual(['RON'])
-    expect(answer.lookupNote).toBeNull()
-  })
-
-  it('leaves a refused read out of that list, because it is unknown and not absent', async () => {
-    const inPlayQuotes = 2
-    const { answer } = await askingFx(
-      ledger({
-        ...holdingUsdAndRon,
-        fxRates: crowdingUsdRows(inPlayQuotes),
-        refuseFxFollowUp: true,
-      }),
-    )
-
-    expect(quotesOf(answer)).toEqual(['USD'])
-    expect(answer.missingQuotes).toEqual([])
-    expect(answer.lookupNote).toContain('EUR rate against RON')
   })
 })
 

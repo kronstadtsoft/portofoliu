@@ -34,6 +34,7 @@ import { clearedSessionCookie, sessionCookie } from '../lib/cookies.server'
 import type { Draft } from '../lib/ledger-fields'
 import { draftOf, type FormFailure, failureText, NO_FAILURE } from '../lib/payload-errors'
 import { requireRowId } from '../lib/row.server'
+import { timeZoneOptions } from '../lib/select-options'
 import {
   DELETION_LEDE,
   EXPORT_LEDE,
@@ -131,6 +132,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   return {
     provisioned: settings.id !== null,
     draft: settingsDraft(settings),
+    timeZone: settings.timeZone,
+    timeZones: timeZoneOptions(settings.timeZone),
     tags: readSettingsTags(tagDocs),
     apiKeys: apiKeySection(keyPage, usagePage, user?.plan),
     email: user?.email ?? '',
@@ -286,7 +289,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
           <Form method="post" className="space-y-5">
             <input type="hidden" name="intent" value="ledger" />
             <FailureNotice failure={ledger} />
-            <LedgerFields draft={draft} errors={ledger.fields} />
+            <LedgerFields draft={draft} errors={ledger.fields} timeZones={loaderData.timeZones} />
             <div className="border-t border-hairline pt-5">
               <Button>Save valuation settings</Button>
             </div>
@@ -340,7 +343,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
           <FailureNotice failure={apiKey} />
           <ApiKeyFields errors={apiKey.fields} />
         </Form>
-        <ApiKeyList section={loaderData.apiKeys} />
+        <ApiKeyList section={loaderData.apiKeys} timeZone={loaderData.timeZone} />
       </SettingsSection>
 
       <SettingsSection title="Download your data" lede={EXPORT_LEDE}>

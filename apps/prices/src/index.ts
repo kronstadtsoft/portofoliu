@@ -1,9 +1,16 @@
-import { describeError, versionResponse, withStrictTransport } from '@portfolio/shared'
+import {
+  asFiniteNumber,
+  asRecord,
+  describeError,
+  parseJson,
+  versionResponse,
+  withStrictTransport,
+} from '@portfolio/shared'
 import { readWatchdog } from './heartbeat'
 import { keepHouse } from './housekeeping'
 import { CRON_JOBS } from './jobs'
 import { log, SERVICE_NAME } from './log'
-import { type LastRun, lastRunDetail, refreshOnce } from './refresh'
+import { fleetRefreshScheduled, type LastRun, lastRunDetail, refreshOnce } from './refresh'
 import { readLatestReport, runWeeklyReport } from './weeklyReport'
 
 const REFRESH_TOKEN_HEADER = 'x-refresh-token'
@@ -12,7 +19,11 @@ const ADMIN_TOKEN_HEADER = 'x-admin-token'
 
 const WATCHDOG_TTL_SECONDS = 60
 
+const ACCEPTED = 202
+
 const MULTI_STATUS = 207
+
+const BAD_REQUEST = 400
 
 const UNAUTHORIZED = 401
 
@@ -54,6 +65,19 @@ const adminAuthorized = async (request: Request, env: Env): Promise<boolean> =>
 const unauthorized = (): Response =>
   Response.json({ service: SERVICE_NAME, error: 'unauthorized' }, { status: UNAUTHORIZED })
 
+// No body is the whole fleet; `{ "owner": <id> }` is one member's holdings and snapshot.
+const ownerOf = async (request: Request): Promise<number | null | undefined> => {
+  const text = await request.text()
+
+  if (text.trim() === '') {
+    return null
+  }
+
+  const owner = asFiniteNumber(asRecord(parseJson(text))?.['owner'])
+
+  return owner !== undefined && Number.isSafeInteger(owner) && owner > 0 ? owner : undefined
+}
+
 const handleRefresh = async (
   request: Request,
   env: Env,
@@ -70,7 +94,19 @@ const handleRefresh = async (
     return unauthorized()
   }
 
-  const run = refreshOnce(env, 'manual')
+  const owner = await ownerOf(request)
+
+  if (owner === undefined) {
+    return Response.json({ service: SERVICE_NAME, error: 'bad_owner' }, { status: BAD_REQUEST })
+  }
+
+  // The fleet run already prices this member; waiting up to its deadline would only hold the
+  // member's page open.
+  if (owner !== null && fleetRefreshScheduled()) {
+    return Response.json({ service: SERVICE_NAME, status: 'running' }, { status: ACCEPTED })
+  }
+
+  const run = refreshOnce(env, owner === null ? 'manual' : 'member', owner)
 
   // A caller that stops waiting (the web worker's own waitUntil ends) must not cancel the run.
   ctx.waitUntil(run.catch(() => undefined))

@@ -15,6 +15,7 @@ import {
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatStamp } from '../lib/formats'
+import { memberTimeZone } from '../lib/member-settings.server'
 import { failureText, WRITE_FALLBACK } from '../lib/payload-errors'
 import { createBlank, createFromSkeleton, listPolicies } from '../lib/policy.server'
 import { currentOf, othersOf, type PolicyDoc } from '../lib/policy-fields'
@@ -28,9 +29,10 @@ export function meta() {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
-  const policies = await listPolicies(cmsReader(env, request))
+  const cms = cmsReader(env, request)
+  const [policies, timeZone] = await Promise.all([listPolicies(cms), memberTimeZone(context)])
   const current = currentOf(policies)
-  return { current, others: othersOf(policies, current) }
+  return { current, others: othersOf(policies, current), timeZone }
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -55,12 +57,12 @@ function QuietLink({ to, children }: { to: string; children: string }) {
   )
 }
 
-function stampSuffix(updatedAt: string | null): string {
-  const stamp = formatStamp(updatedAt)
+function stampSuffix(updatedAt: string | null, timeZone: string): string {
+  const stamp = formatStamp(updatedAt, timeZone)
   return stamp === null ? '' : ` · ${stamp}`
 }
 
-function OtherPolicies({ others }: { others: readonly PolicyDoc[] }) {
+function OtherPolicies({ others, timeZone }: { others: readonly PolicyDoc[]; timeZone: string }) {
   if (others.length === 0) {
     return null
   }
@@ -74,7 +76,7 @@ function OtherPolicies({ others }: { others: readonly PolicyDoc[] }) {
               {policy.title}
               <span className="ml-2 text-xs text-ink-faint">
                 {POLICY_STATUS_LABELS[policy.status]}
-                {stampSuffix(policy.updatedAt)}
+                {stampSuffix(policy.updatedAt, timeZone)}
               </span>
             </span>
             <span className="flex gap-4">
@@ -92,7 +94,15 @@ const NONE_CURRENT =
   'None of your documents is marked current, so nothing shows on the dashboard. Open one and ' +
   'set its status to Current, or start another below.'
 
-function EmptyPolicy({ error, others }: { error: string | null; others: readonly PolicyDoc[] }) {
+function EmptyPolicy({
+  error,
+  others,
+  timeZone,
+}: {
+  error: string | null
+  others: readonly PolicyDoc[]
+  timeZone: string
+}) {
   const written = others.length > 0
   return (
     <div className="space-y-6">
@@ -101,7 +111,7 @@ function EmptyPolicy({ error, others }: { error: string | null; others: readonly
       {written ? (
         <p className="max-w-prose text-sm leading-relaxed text-ink-soft">{NONE_CURRENT}</p>
       ) : null}
-      <OtherPolicies others={others} />
+      <OtherPolicies others={others} timeZone={timeZone} />
       <Card className="max-w-2xl px-6 py-7">
         <p className={KICKER}>{written ? 'Start another' : 'Nothing written yet'}</p>
         <div className="mt-3 max-w-prose space-y-3 text-sm leading-relaxed text-ink-soft">
@@ -130,11 +140,11 @@ function EmptyPolicy({ error, others }: { error: string | null; others: readonly
 }
 
 export default function Policy({ loaderData, actionData }: Route.ComponentProps) {
-  const { current, others } = loaderData
+  const { current, others, timeZone } = loaderData
   if (current === null) {
-    return <EmptyPolicy error={actionData?.error ?? null} others={others} />
+    return <EmptyPolicy error={actionData?.error ?? null} others={others} timeZone={timeZone} />
   }
-  const stamp = formatStamp(current.updatedAt)
+  const stamp = formatStamp(current.updatedAt, timeZone)
   return (
     <div className="space-y-8">
       <PageHeading
@@ -161,7 +171,7 @@ export default function Policy({ loaderData, actionData }: Route.ComponentProps)
       ) : (
         <RichText value={current.body} className="max-w-prose" />
       )}
-      <OtherPolicies others={others} />
+      <OtherPolicies others={others} timeZone={timeZone} />
     </div>
   )
 }

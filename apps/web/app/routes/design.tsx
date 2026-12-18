@@ -32,9 +32,9 @@ const TREND = [138.2, 139.1, 138.7, 140.2, 141.8, 141.1, 142.2].map((value, inde
   value: value * 1000,
 }))
 
-const NET_WORTH_SINCE = { stamp: 'Fri 31 Jul, 23:45 UTC', day: 'Fri 31 Jul' }
+const NET_WORTH_SINCE = { stamp: 'Fri 31 Jul, 23:45', day: 'Fri 31 Jul' }
 
-const QUOTE_SINCE = { stamp: 'Sat 18 Apr, 09:00 UTC', day: 'Sat 18 Apr' }
+const QUOTE_SINCE = { stamp: 'Sat 18 Apr, 09:00', day: 'Sat 18 Apr' }
 
 export default function Design() {
   return (

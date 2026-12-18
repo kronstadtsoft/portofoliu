@@ -1,7 +1,6 @@
-import { CMS_ORIGIN } from '@portfolio/shared'
+import { CMS_ORIGIN, MARKET_LATEST_PATH } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import { alertsApi } from '../src/cmsAlerts'
-import { answerFrom, SYMBOLS, twoGenerations } from './fakes/storedPrices'
 
 const OWNER = 7
 
@@ -46,36 +45,36 @@ describe('listActiveAlerts', () => {
 })
 
 describe('listPreviousCloses', () => {
-  const closes = twoGenerations('2026-05-06T20:00:00.000Z', '2026-05-05T20:00:00.000Z')
-  const fromStore = (search: URLSearchParams) => {
-    const docs = answerFrom(closes, search)
+  it('reads the newest close before the cutoff through the market endpoint', async () => {
+    const calls: Call[] = []
+    const api = alertsApi((method, path) => {
+      const url = new URL(`${CMS_ORIGIN}${path}`)
 
-    if (docs === null) {
-      throw new Error('too many SQL variables')
-    }
+      calls.push({ method, path: url.pathname, search: url.searchParams })
 
-    return docs
-  }
+      return Promise.resolve({
+        prices: [
+          {
+            id: 4,
+            symbol: 'AAPL',
+            price: 301,
+            currency: 'USD',
+            source: 'yahoo',
+            fetchedAt: '2026-05-06T20:00:00.000Z',
+            checkedAt: '2026-05-06T21:00:00.000Z',
+          },
+        ],
+        fxRates: [],
+      })
+    })
+    const previous = await api.listPreviousCloses(['AAPL', 'SNN.RO'], CUTOFF)
 
-  it('reads the close before the cutoff for 120 symbols in queries of 50, 50 and 20', async () => {
-    const { api, calls } = capture(fromStore)
-    const previous = await api.listPreviousCloses(SYMBOLS, CUTOFF)
-
-    expect(
-      calls.map((call) => [
-        call.search.get('where[symbol][in]')?.split(',').length,
-        call.search.get('where[fetchedAt][less_than]'),
-        call.search.get('limit'),
-      ]),
-    ).toEqual([
-      [50, CUTOFF, '500'],
-      [50, CUTOFF, '500'],
-      [20, CUTOFF, '200'],
-    ])
-    expect(previous.size).toBe(120)
-    expect(['S001', 'S050', 'S051', 'S120'].map((s) => previous.get(s)?.price)).toEqual([
-      1, 50, 51, 120,
-    ])
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.path).toBe(MARKET_LATEST_PATH)
+    expect(calls[0]?.search.get('symbols')).toBe('AAPL,SNN.RO')
+    expect(calls[0]?.search.get('before')).toBe(CUTOFF)
+    expect(previous.get('AAPL')?.price).toBe(301)
+    expect(previous.has('SNN.RO')).toBe(false)
   })
 })
 

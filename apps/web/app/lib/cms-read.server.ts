@@ -171,24 +171,6 @@ export function cmsReader(env: Env, request: Request): CmsReader {
   }
 }
 
-export async function latestRows(
-  cms: CmsReader,
-  collection: string,
-  sort: string,
-  wheres: readonly Record<string, string>[],
-): Promise<readonly Record<string, unknown>[]> {
-  if (wheres.length === 0) {
-    return []
-  }
-  const pages = await Promise.all(
-    wheres.map(
-      async (where) =>
-        await cms.read(`/api/${collection}?${query({ ...where, sort, depth: '0', limit: '1' })}`),
-    ),
-  )
-  return pages.flatMap((page) => docsOf(page).slice(0, 1))
-}
-
 export async function readAllPages(
   cms: CmsReader,
   path: string,

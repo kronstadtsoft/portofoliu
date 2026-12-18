@@ -1,9 +1,9 @@
 import {
   dailyMovement,
   isLiabilityKind,
+  MS_PER_DAY,
   oldestOf,
   type ValuationIssue,
-  withinRateLimit,
 } from '@portfolio/shared'
 import { Form, Link, useNavigation } from 'react-router'
 import { AlertInboxCard } from '../components/alert-inbox'
@@ -44,6 +44,7 @@ import {
   ISSUE_LABELS,
   OWED_WEIGHT,
   type Since,
+  startOfDayIn,
 } from '../lib/formats'
 import {
   HISTORY_RANGE_LABELS,
@@ -107,11 +108,11 @@ function toRows(
 ): readonly LedgerRow[] {
   const names = new Map(portfolio.accounts.map((account) => [account.id, account.name]))
   const { holdings, grossAssets, asOf } = portfolio.breakdown
-  const valuedOn = formatShortDay(asOf)
+  const valuedOn = formatShortDay(asOf, portfolio.timeZone)
   return holdings
     .map((holding) => {
       const manual = holding.valuation === 'manual'
-      const tradedOn = formatShortDay(holding.pricedAt)
+      const tradedOn = formatShortDay(holding.pricedAt, portfolio.timeZone)
       return {
         id: holding.holdingId,
         name: holding.name,
@@ -129,7 +130,7 @@ function toRows(
           ? OWED_WEIGHT
           : formatWeight(holding.value, grossAssets),
         tradedOn: tradedOn === valuedOn ? null : tradedOn,
-        staleSince: formatSince(lastConfirmedAt(holding, manualAsOf)),
+        staleSince: formatSince(lastConfirmedAt(holding, manualAsOf), portfolio.timeZone),
         reason: holding.value === null ? reasonOf(holding.issues) : null,
       }
     })
@@ -161,6 +162,7 @@ const EMPTY_SPLIT: Record<EmptySplit, string> = {
 function dayTile(
   total: number,
   previousClose: Portfolio['previousClose'],
+  timeZone: string,
 ): { day: number | null; dayNote: string } {
   const { movement, note } = dailyMovement(total, previousClose)
   if (movement === null) {
@@ -174,7 +176,7 @@ function dayTile(
   }
   return {
     day: movement.changePct,
-    dayNote: `vs. ${formatStamp(movement.since) ?? movement.since}`,
+    dayNote: `vs. ${formatStamp(movement.since, timeZone) ?? movement.since}`,
   }
 }
 
@@ -234,20 +236,22 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const params = new URL(request.url).searchParams
   const range = historyRangeOf(params.get('range'))
   const now = new Date()
-  const since = rangeStart(range, now)
+  // The member's day is at most a day behind UTC's, so this read covers the range in any zone and
+  // the zone's own start is applied once the settings are in.
   const [portfolio, inbox, stored] = await Promise.all([
     computePortfolio(cms),
     readAlertInbox(cms, now),
-    readHistory(cms, since),
+    readHistory(cms, rangeStart(range, new Date(now.getTime() - MS_PER_DAY))),
   ])
-  const { breakdown, previousClose } = portfolio
+  const { breakdown, previousClose, timeZone } = portfolio
+  const since = rangeStart(range, new Date(startOfDayIn(now, timeZone)))
   if (breakdown.holdings.length === 0) {
     const connected = hasConnection(await cms.read(CONNECTION_QUERY).catch(() => null))
     return { empty: true as const, connected, accountCount: portfolio.accounts.length, inbox }
   }
   const history = stored === null ? null : historyOf(stored, breakdown.baseCurrency, since)
   const total = breakdown.netWorth
-  const asOf = formatStamp(breakdown.asOf) ?? 'an unknown time'
+  const asOf = formatStamp(breakdown.asOf, timeZone) ?? 'an unknown time'
   const manualAsOf = new Map(portfolio.holdings.map((row) => [row.id, row.manualValueAsOf]))
   const lastConfirmed = breakdown.holdings.map((holding) => lastConfirmedAt(holding, manualAsOf))
   const rows = toRows(portfolio, manualAsOf)
@@ -260,11 +264,11 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     grossAssets: breakdown.grossAssets,
     liabilities: breakdown.totalLiabilities,
     asOf,
-    staleSince: formatSince(oldestOf(lastConfirmed)),
+    staleSince: formatSince(oldestOf(lastConfirmed), timeZone),
     staleCount: breakdown.staleCount,
     valuedCount: breakdown.valuedCount,
     unvaluedCount: breakdown.unvaluedCount,
-    ...dayTile(total, previousClose),
+    ...dayTile(total, previousClose, timeZone),
     slices: categorySlices(breakdown.byKind),
     emptySplit: EMPTY_SPLIT[emptySplitOf(breakdown)],
     range,
@@ -286,19 +290,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   const user = await requireActiveUser(env, request)
   const form = await request.formData()
   if (textOf(form, 'intent') !== 'acknowledge') {
-    const allowed = await withinRateLimit({
-      binding: 'EXPORT_LIMITER',
-      key: `refresh:${user.id}`,
-      limiter: env.EXPORT_LIMITER,
-      log,
-    })
-    if (!allowed) {
-      return {
-        state: 'failed',
-        message: 'Please wait a minute before refreshing prices again.',
-      } satisfies RefreshResult
-    }
-    return await refreshPrices(env)
+    return await refreshPrices(env, user.id)
   }
   const refused = await acknowledgeEvent(cmsReader(env, request), form)
   const cleared: RefreshResult =

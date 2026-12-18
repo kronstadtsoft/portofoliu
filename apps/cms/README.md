@@ -623,6 +623,29 @@ the real collection fields, so the merge this rests on is pinned rather than ass
 change. `apps/mcp` sends the fields it was given, which is what made the switch impossible
 from a tool call — see `upsert_holding` in `apps/mcp/README.md`.
 
+### A save made from an older version is refused
+
+A caller that says which version it edited sends that row's `updatedAt` in the
+`X-Expected-Updated-At` header (`EXPECTED_UPDATED_AT_HEADER` in `packages/shared`). Accounts,
+holdings, research, events, policies and checklist templates check it. A save from a version
+that is no longer stored answers `409` with the stored stamp in `data.currentUpdatedAt`, so the
+editor can keep the draft and let the member save over the newer version on purpose. A caller
+that sends no header, such as the price run or the admin, is not checked.
+
+The check runs twice. `refuseStaleWrite` (`src/hooks/staleWrite.ts`) compares the stamps in
+`beforeValidate`, which refuses early and before any other hook runs. That comparison alone is
+not enough, because the write is a separate statement: two saves from the same version can
+both pass it. So the hook also leaves a claim in `req.context`, and the patched Payload update
+(`patches/payload@3.96.0.patch`, `update.js`) acts on it before the write. It moves the stamp
+in one conditional statement, `UPDATE … WHERE id = ? AND updated_at = <expected>`, and goes on
+only when that statement matched the row. Of two saves in flight, exactly one lands and the
+other gets the same `409`. The claim moves only the stamp, not the whole row: the adapter
+allows a `where`-only update on main-table columns alone, and research and checklist
+templates carry arrays. The claim names one collection and id, so rows that hooks write during
+the same request are not checked. `test/staleWriteRace.test.ts` runs two saves from the same
+version through Payload's update operation, and a Payload upgrade that drops the patch fails
+there.
+
 ### What is owed is a holding, and its balance is positive
 
 `holdings.kind` used to be a list of assets, so "net worth" was really gross assets and there

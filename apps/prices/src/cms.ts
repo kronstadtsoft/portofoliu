@@ -1,7 +1,14 @@
-import { CMS_ORIGIN, type CurrencyCode, isTimeout, parseJson } from '@portfolio/shared'
+import { CMS_ORIGIN, isTimeout, parseJson } from '@portfolio/shared'
 import { type AlertsApi, alertsApi } from './cmsAlerts'
 import type { FetchLogInput, FxRateInput, PriceInput, SnapshotInput } from './cmsInputs'
-import { latestQuery, listByOwner, listLatestIn, patchIn, query, readAllPages } from './cmsQuery'
+import {
+  listByOwner,
+  patchIn,
+  query,
+  readAllPages,
+  readMarket,
+  type StoredMarket,
+} from './cmsQuery'
 import {
   type FetchLogDoc,
   type FxRateDoc,
@@ -33,21 +40,18 @@ interface Sent {
 }
 
 interface CmsClient extends AlertsApi {
-  readonly listUserSettings: () => Promise<readonly UserSettingsDoc[]>
+  readonly listUserSettings: (owner?: number | null) => Promise<readonly UserSettingsDoc[]>
   readonly listOpenHoldings: (
     owners: readonly number[],
   ) => Promise<ReadonlyMap<number, readonly HoldingDoc[]>>
   readonly listWatchedResearch: (
     owners: readonly number[],
   ) => Promise<ReadonlyMap<number, readonly ResearchDoc[]>>
-  readonly getLatestPrice: (symbol: string) => Promise<PriceDoc | null>
-  readonly listLatestPrices: (symbols: readonly string[]) => Promise<ReadonlyMap<string, PriceDoc>>
+  readonly latestMarket: (
+    symbols: readonly string[],
+    options?: { readonly rates?: boolean },
+  ) => Promise<StoredMarket>
   readonly createPrice: (input: PriceInput) => Promise<PriceDoc>
-  readonly getLatestFxRate: (base: CurrencyCode, quote: CurrencyCode) => Promise<FxRateDoc | null>
-  readonly listLatestFxRates: (
-    base: CurrencyCode,
-    quotes: readonly CurrencyCode[],
-  ) => Promise<ReadonlyMap<string, FxRateDoc>>
   readonly createFxRate: (input: FxRateInput) => Promise<FxRateDoc>
   readonly confirmRows: (
     collection: ConfirmableCollection,
@@ -151,8 +155,16 @@ const createCmsClient = (cms: Fetcher, apiKey: string, deadline?: AbortSignal): 
     // `depth: 1` resolves the `owner` relationship, which is how the run learns the
     // address a member's alert mail goes to — one joined read instead of one `users`
     // fetch per tenant.
-    listUserSettings: async () =>
-      (await readAllPages(request, 'user-settings', { depth: '1', sort: 'owner' }))
+    listUserSettings: async (owner) =>
+      (
+        await readAllPages(request, 'user-settings', {
+          depth: '1',
+          sort: 'owner',
+          ...(owner === undefined || owner === null
+            ? {}
+            : { 'where[owner][equals]': String(owner) }),
+        })
+      )
         .map(toUserSettings)
         .filter((settings): settings is UserSettingsDoc => settings !== null),
 
@@ -168,36 +180,10 @@ const createCmsClient = (cms: Fetcher, apiKey: string, deadline?: AbortSignal): 
         toResearch,
       ),
 
-    getLatestPrice: async (symbol) =>
-      toPrice(
-        firstDoc(
-          await request(
-            'GET',
-            `/api/prices?${latestQuery({ 'where[symbol][equals]': symbol }, 1)}`,
-          ),
-        ),
-      ),
-
-    listLatestPrices: (symbols) => listLatestIn(request, 'prices', 'symbol', symbols, {}, toPrice),
+    latestMarket: (symbols, options) => readMarket(request, symbols, options),
 
     createPrice: (input) =>
       write('POST', '/api/prices', input, toPrice, `a price for ${input.symbol}`),
-
-    getLatestFxRate: async (base, quote) =>
-      toFxRate(
-        firstDoc(
-          await request(
-            'GET',
-            `/api/fx-rates?${latestQuery(
-              { 'where[base][equals]': base, 'where[quote][equals]': quote },
-              1,
-            )}`,
-          ),
-        ),
-      ),
-
-    listLatestFxRates: (base, quotes) =>
-      listLatestIn(request, 'fx-rates', 'quote', quotes, { 'where[base][equals]': base }, toFxRate),
 
     createFxRate: (input) =>
       write('POST', '/api/fx-rates', input, toFxRate, `the ${input.base}/${input.quote} rate`),

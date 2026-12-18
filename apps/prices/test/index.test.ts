@@ -189,6 +189,48 @@ describe('/refresh', () => {
     await expect(waits[0]).resolves.toBeUndefined()
   })
 
+  const memberPost = (body: string): WorkerRequest =>
+    new Request(`${ORIGIN}/refresh`, {
+      method: 'POST',
+      headers: { 'x-refresh-token': TOKEN, 'content-type': 'application/json' },
+      body,
+    }) as WorkerRequest
+
+  it.each(['{"owner":0}', '{"owner":"7"}', '{"owner":1.5}', 'not json', '{}'])(
+    'refuses a refresh scoped to %s',
+    async (body) => {
+      const response = await call(memberPost(body), envWith())
+
+      expect(response.status).toBe(400)
+      expect(await response.json()).toMatchObject({ error: 'bad_owner' })
+    },
+  )
+
+  it('answers a member at once while a fleet run is still going', async () => {
+    let release = (): void => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const hanging = {
+      fetch: async () => {
+        await held
+
+        throw new Error('the CMS binding is unreachable in this test')
+      },
+    } as unknown as Fetcher
+    const waits: Promise<unknown>[] = []
+    const env = envWith({ CMS: hanging })
+    const fleet = worker.fetch(post('/refresh', TOKEN), env, contextKeeping(waits))
+    const member = await call(memberPost('{"owner":7}'), env)
+
+    expect(member.status).toBe(202)
+    expect(await member.json()).toMatchObject({ status: 'running' })
+
+    release()
+    expect((await fleet).status).toBe(502)
+    await Promise.all(waits)
+  })
+
   it('names the missing secret rather than failing obscurely', async () => {
     const env = envWith({ AGENT_API_KEY: undefined })
     const response = await call(post('/refresh', TOKEN), env)

@@ -4,7 +4,9 @@ import {
   HOLDING_KINDS,
   HOLDING_LIFECYCLE_LABELS,
   HOLDING_LIFECYCLES,
+  isSplitDecisions,
   LIABILITY_SIGN_RULE,
+  SPLIT_DECISIONS_SHAPE,
   VALUATION_SOURCE_LABELS,
   VALUATION_SOURCES,
 } from '@portfolio/shared'
@@ -189,6 +191,16 @@ export const Holdings: CollectionConfig = {
       admin: {
         description:
           'Set when the position is sold or closed, and set for every open holding when its account is archived. Kept for history, excluded from current totals. It cannot be cleared while the account is archived.',
+      },
+    },
+    {
+      name: 'splitDecisions',
+      type: 'json',
+      validate: (value: unknown) => (isSplitDecisions(value) ? true : SPLIT_DECISIONS_SHAPE),
+      admin: {
+        description:
+          'What the member chose for each stock split of the symbol, keyed by the split time: ' +
+          '"applied" when the quantity was multiplied by the split ratio, "kept" when it was left.',
       },
     },
     {

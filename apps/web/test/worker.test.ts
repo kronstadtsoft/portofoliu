@@ -263,17 +263,9 @@ describe('manual refresh', () => {
     expect(refreshPrices).not.toHaveBeenCalled()
   })
 
-  it('limits requests by member independently of exports', async () => {
-    limit.mockResolvedValueOnce({ success: false })
-    const response = await serve('/', { ...POST, body: new URLSearchParams() })
-    expect(await response.text()).toContain('Please wait a minute')
-    expect(limit).toHaveBeenCalledWith({ key: 'refresh:7' })
-    expect(refreshPrices).not.toHaveBeenCalled()
-  })
-
   it('refreshes for an active member within the limit', async () => {
     const response = await serve('/', { ...POST, body: new URLSearchParams() })
     expect(response.status).toBe(200)
-    expect(refreshPrices).toHaveBeenCalledOnce()
+    expect(refreshPrices).toHaveBeenCalledExactlyOnceWith(expect.anything(), 7)
   })
 })

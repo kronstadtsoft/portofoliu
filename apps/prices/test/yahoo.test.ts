@@ -8,7 +8,7 @@ const NOW = new Date('2026-08-01T01:00:00.000Z')
 describe('yahooChartUrl', () => {
   it('encodes futures symbols safely in the chart path', () => {
     expect(yahooChartUrl('GC=F')).toBe(
-      'https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?interval=1d&range=1d',
+      'https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?interval=1d&range=1mo&events=split',
     )
   })
 })

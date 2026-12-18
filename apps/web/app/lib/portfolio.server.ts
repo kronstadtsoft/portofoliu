@@ -1,26 +1,31 @@
 import {
   computeNetWorth,
+  type LatestMarket,
   type NetWorthBreakdown,
   type NetWorthHolding,
   PRICES_ORIGIN,
   previousDayClose,
+  withinRateLimit,
 } from '@portfolio/shared'
+import { currentUser } from './cms.server'
 import {
   type AccountDoc,
   getSettings,
   type HoldingDoc,
-  latestFxRates,
-  latestPrices,
   listAccounts,
   listHoldings,
   listSnapshots,
+  readMarket,
   type SnapshotPoint,
 } from './cms-docs.server'
 import type { CmsReader } from './cms-read.server'
+import { log } from './log.server'
 
 const SNAPSHOT_DAYS = 30
 
 const OK = 200
+
+const ACCEPTED = 202
 
 const MULTI_STATUS = 207
 
@@ -29,6 +34,8 @@ export interface Portfolio {
   readonly holdings: readonly HoldingDoc[]
   readonly accounts: readonly AccountDoc[]
   readonly snapshots: readonly SnapshotPoint[]
+  readonly timeZone: string
+  readonly splits: LatestMarket['splits']
   readonly previousClose: SnapshotPoint | null
 }
 
@@ -59,34 +66,20 @@ function toNetWorthHolding(holding: HoldingDoc): NetWorthHolding {
   }
 }
 
-function pricedSymbols(holdings: readonly HoldingDoc[]): readonly string[] {
-  const symbols = new Set<string>()
-  for (const holding of holdings) {
-    const symbol = holding.symbol?.trim() ?? ''
-    if (holding.closedAt === null && holding.valuation === 'price-feed' && symbol !== '') {
-      symbols.add(symbol)
-    }
-  }
-  return [...symbols].sort()
-}
-
 export async function computePortfolio(cms: CmsReader): Promise<Portfolio> {
   const asOf = new Date()
-  const [settings, holdings, accounts, stored] = await Promise.all([
+  const [settings, holdings, accounts, stored, market] = await Promise.all([
     getSettings(cms),
     listHoldings(cms),
     listAccounts(cms),
     listSnapshots(cms, SNAPSHOT_DAYS),
-  ])
-  const [prices, fxRates] = await Promise.all([
-    latestPrices(cms, pricedSymbols(holdings)),
-    latestFxRates(cms, settings.baseCurrency),
+    readMarket(cms, 'mine'),
   ])
   const breakdown = computeNetWorth({
     baseCurrency: settings.baseCurrency,
     holdings: holdings.map(toNetWorthHolding),
-    prices: [...prices.values()],
-    fxRates,
+    prices: [...market.prices.values()],
+    fxRates: market.fxRates,
     thresholds: {
       priceStaleAfterMinutes: settings.priceStaleAfterMinutes,
       fxStaleAfterHours: settings.fxStaleAfterHours,
@@ -100,6 +93,8 @@ export async function computePortfolio(cms: CmsReader): Promise<Portfolio> {
     holdings,
     accounts,
     snapshots,
+    timeZone: settings.timeZone,
+    splits: market.splits,
     previousClose: previousDayClose(snapshots, asOf),
   }
 }
@@ -112,6 +107,13 @@ function devRefreshOrigin(env: Env): string | null {
 function summarize(status: number): RefreshResult {
   if (status === OK) {
     return { state: 'ok', message: 'Prices refreshed.' }
+  }
+  if (status === ACCEPTED) {
+    return {
+      state: 'skipped',
+      message:
+        'Prices are being refreshed for every account right now. Reload in a minute to see them.',
+    }
   }
   if (status === MULTI_STATUS) {
     return {
@@ -126,7 +128,16 @@ function summarize(status: number): RefreshResult {
   }
 }
 
-export async function refreshPrices(env: Env): Promise<RefreshResult> {
+export async function refreshPrices(env: Env, owner: number): Promise<RefreshResult> {
+  const allowed = await withinRateLimit({
+    binding: 'EXPORT_LIMITER',
+    key: `refresh:${owner}`,
+    limiter: env.EXPORT_LIMITER,
+    log,
+  })
+  if (!allowed) {
+    return { state: 'failed', message: 'Please wait a minute before refreshing prices again.' }
+  }
   const devOrigin = import.meta.env.DEV ? devRefreshOrigin(env) : null
   if (import.meta.env.DEV && devOrigin === null) {
     return {
@@ -142,7 +153,11 @@ export async function refreshPrices(env: Env): Promise<RefreshResult> {
       message: 'The price refresh is not set up on this server. Nothing was refreshed.',
     }
   }
-  const init: RequestInit = { method: 'POST', headers: { 'X-Refresh-Token': token } }
+  const init: RequestInit = {
+    method: 'POST',
+    headers: { 'X-Refresh-Token': token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ owner }),
+  }
   try {
     const response =
       devOrigin === null
@@ -154,5 +169,12 @@ export async function refreshPrices(env: Env): Promise<RefreshResult> {
       state: 'failed',
       message: 'The price refresh could not be reached. Nothing was refreshed.',
     }
+  }
+}
+
+export async function refreshAfterSave(env: Env, request: Request): Promise<void> {
+  const user = await currentUser(env, request)
+  if (user !== null) {
+    await refreshPrices(env, user.id)
   }
 }

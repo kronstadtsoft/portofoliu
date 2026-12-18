@@ -173,8 +173,7 @@ const fakeCms = (options: FakeOptions = {}): FakeCms => {
 
       return Promise.resolve(pruned.length)
     },
-    getLatestPrice: () => Promise.resolve(null),
-    listLatestPrices: () => Promise.resolve(new Map<string, PriceDoc>()),
+    latestMarket: () => Promise.resolve({ prices: new Map<string, PriceDoc>(), fxRates: [] }),
     createPrice: (input) => {
       if (options.failCreatePrice === true) {
         return Promise.reject(new Error('the CMS answered 500'))
@@ -184,8 +183,6 @@ const fakeCms = (options: FakeOptions = {}): FakeCms => {
 
       return Promise.resolve(priceDoc(input, prices.length))
     },
-    getLatestFxRate: () => Promise.resolve(null),
-    listLatestFxRates: () => Promise.resolve(new Map<string, FxRateDoc>()),
     createFxRate: (input) => {
       fxRates.push(input)
 

@@ -1,7 +1,8 @@
-import { data, Link, redirect } from 'react-router'
+import { data, Form, Link, redirect } from 'react-router'
 import { Gain, HoldingTable, QuietSection } from '../components/holdings-ledger'
 import { RouteErrorBoundary } from '../components/route-error'
 import {
+  Button,
   ButtonLink,
   EmptyState,
   KICKER,
@@ -11,8 +12,9 @@ import {
   QUIET_LINK,
   SavedNotice,
 } from '../components/ui'
-import type { HoldingDoc } from '../lib/cms-docs.server'
-import { cmsReader } from '../lib/cms-read.server'
+import { type HoldingDoc, readMarket, toHolding } from '../lib/cms-docs.server'
+import { asRecord } from '../lib/cms-json'
+import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { rounded } from '../lib/formats'
 import { type GainTotal, type GroupMode, groupModeOf, shapeHoldings } from '../lib/holdings-data'
@@ -21,6 +23,7 @@ import { writeDoc } from '../lib/ledger-write.server'
 import { failureText, WRITE_FALLBACK } from '../lib/payload-errors'
 import { computePortfolio } from '../lib/portfolio.server'
 import { isRowId } from '../lib/row.server'
+import { type SplitIntent, type SplitNotice, splitAnswer, splitNotices } from '../lib/split-notices'
 import type { Route } from './+types/holdings'
 
 export function meta() {
@@ -54,8 +57,38 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const portfolio = await computePortfolio(cmsReader(env, request))
   return {
     ...shapeHoldings(portfolio, mode),
+    splits: splitNotices(portfolio.holdings, portfolio.splits, portfolio.timeZone),
     notice: noticeFor(params, portfolio.holdings),
   }
+}
+
+const SPLIT_INTENTS: ReadonlySet<string> = new Set(['split-apply', 'split-keep', 'split-undo'])
+
+const SPLIT_GONE = 'That split was already answered, or the holding changed. Nothing was saved.'
+
+async function answerSplit(cms: CmsReader, id: string, form: FormData, intent: SplitIntent) {
+  const record = asRecord(await cms.readMaybe(`/api/holdings/${id}?depth=0`))
+  const holding = record === null ? null : toHolding(record)
+  if (holding === null || holding.symbol === null) {
+    return data({ error: SPLIT_GONE }, { status: 400 })
+  }
+  const { splits } = await readMarket(cms, [holding.symbol], { rates: false })
+  const answer = splitAnswer(
+    holding,
+    splits.get(holding.symbol),
+    String(form.get('splitAt') ?? ''),
+    intent,
+  )
+  if (answer === null) {
+    return data({ error: SPLIT_GONE }, { status: 400 })
+  }
+  const result = await writeDoc(cms, `/api/holdings/${id}`, 'PATCH', answer, {
+    editedFrom: holding.updatedAt ?? '',
+  })
+  if (!result.ok) {
+    return data({ error: failureText(result.failure, WRITE_FALLBACK) }, { status: 400 })
+  }
+  throw redirect('/holdings')
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -63,7 +96,11 @@ export async function action({ request, context }: Route.ActionArgs) {
   const cms = cmsReader(env, request)
   const form = await request.formData()
   const id = String(form.get('id') ?? '')
-  if (form.get('intent') !== 'reopen' || !isRowId(id)) {
+  const intent = String(form.get('intent') ?? '')
+  if (isRowId(id) && SPLIT_INTENTS.has(intent)) {
+    return answerSplit(cms, id, form, intent as SplitIntent)
+  }
+  if (intent !== 'reopen' || !isRowId(id)) {
     return data({ error: 'That holding makes no sense.' }, { status: 400 })
   }
   const result = await writeDoc(cms, `/api/holdings/${id}`, 'PATCH', { closedAt: null })
@@ -134,6 +171,56 @@ function GainSummary({ gain, baseCurrency }: { gain: GainTotal; baseCurrency: st
   )
 }
 
+function SplitAnswer({
+  split,
+  intent,
+  children,
+}: {
+  split: SplitNotice
+  intent: SplitIntent
+  children: string
+}) {
+  return (
+    <Form method="post" className="inline">
+      <input type="hidden" name="id" value={split.holdingId} />
+      <input type="hidden" name="splitAt" value={split.splitAt} />
+      <Button name="intent" value={intent} variant={intent === 'split-apply' ? 'primary' : 'quiet'}>
+        {children}
+      </Button>
+    </Form>
+  )
+}
+
+function SplitNoticeCard({ split }: { split: SplitNotice }) {
+  const tone = split.applied ? 'border-hairline' : 'border-flag/70'
+  return (
+    <section className={`rounded-md border bg-surface px-5 py-4 text-ink-soft ${tone}`}>
+      <h2 className={`mb-1 ${KICKER}`}>{`${split.symbol} split ${split.ratio} on ${split.day}`}</h2>
+      <p className="max-w-lg text-sm leading-relaxed">
+        {split.applied
+          ? `${split.name} now counts ${split.adjusted}, adjusted from ${split.quantity} for the split.`
+          : `${split.name} was recorded with ${split.quantity} before the split. If your broker now shows ${split.adjusted}, adjust it here; the cost basis stays the same.`}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {split.applied ? (
+          <SplitAnswer split={split} intent="split-undo">
+            {`Undo: back to ${split.quantity}`}
+          </SplitAnswer>
+        ) : (
+          <>
+            <SplitAnswer split={split} intent="split-apply">
+              {`Make it ${split.adjusted}`}
+            </SplitAnswer>
+            <SplitAnswer split={split} intent="split-keep">
+              {`Keep ${split.quantity}`}
+            </SplitAnswer>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function plural(count: number): string {
   return count === 1 ? '' : 's'
 }
@@ -171,6 +258,10 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
       </p>
 
       {actionData === undefined ? null : <Notice tone="alert">{actionData.error}</Notice>}
+
+      {loaderData.splits.map((split) => (
+        <SplitNoticeCard key={`${split.holdingId}:${split.splitAt}`} split={split} />
+      ))}
 
       {loaderData.notice === null ? null : <SavedNotice to={here}>{loaderData.notice}</SavedNotice>}
 

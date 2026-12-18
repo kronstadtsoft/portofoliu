@@ -88,4 +88,52 @@ const wallClockToUtc = (wallClockAsUtcMs: number, timeZone: string): Date => {
   return new Date(wallClockAsUtcMs - zoneOffsetMinutes(firstGuess, timeZone) * MS_PER_MINUTE)
 }
 
-export { ageInDays, ageInHours, ageInMinutes, MS_PER_DAY, oldestOf, wallClockToUtc }
+const pad = (value: number, width: number): string => String(value).padStart(width, '0')
+
+/** The calendar day `at` falls on in `timeZone`, as `YYYY-MM-DD`. */
+const dayIn = (at: Date, timeZone: string): string => {
+  const parts = zonePartsFormatter(timeZone).formatToParts(at)
+
+  return `${pad(partValue(parts, 'year'), 4)}-${pad(partValue(parts, 'month'), 2)}-${pad(partValue(parts, 'day'), 2)}`
+}
+
+/** The zones a member can pick from, with UTC first. */
+const timeZoneNames = (): readonly string[] => [
+  'UTC',
+  ...Intl.supportedValuesOf('timeZone').filter((zone) => zone !== 'UTC'),
+]
+
+let knownZones: ReadonlySet<string> | null = null
+
+/**
+ * The runtime's own name for a zone, or null when the value names no zone on the list. Other
+ * spellings and aliases resolve to the listed name (asia/kolkata to Asia/Calcutta in V8);
+ * offsets such as +02:00 and Etc/GMT-2 resolve to names that are not on the list.
+ */
+const canonicalTimeZone = (value: string): string | null => {
+  knownZones ??= new Set(timeZoneNames())
+  let resolved: string
+  try {
+    resolved = new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone
+  } catch {
+    return null
+  }
+
+  return knownZones.has(resolved) ? resolved : null
+}
+
+/** A zone name as it is stored: on the list and in the runtime's own spelling. */
+const isTimeZone = (value: string): boolean => canonicalTimeZone(value) === value
+
+export {
+  ageInDays,
+  ageInHours,
+  ageInMinutes,
+  canonicalTimeZone,
+  dayIn,
+  isTimeZone,
+  MS_PER_DAY,
+  oldestOf,
+  timeZoneNames,
+  wallClockToUtc,
+}

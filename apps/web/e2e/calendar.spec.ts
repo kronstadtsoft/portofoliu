@@ -1,4 +1,5 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
+import { DEFAULT_USER_SETTINGS } from '@portfolio/shared'
 import { expect, test } from './support/fixtures'
 import {
   createDoc,
@@ -44,12 +45,11 @@ function upcoming(page: Page): Locator {
 }
 
 function currentMonthLabel(): string {
-  const now = new Date()
   return new Intl.DateTimeFormat('en-IE', {
     month: 'long',
     year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)))
+    timeZone: DEFAULT_USER_SETTINGS.timeZone,
+  }).format(new Date())
 }
 
 test('the current month renders', async ({ page }) => {

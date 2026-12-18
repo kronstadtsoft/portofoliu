@@ -7,50 +7,116 @@ interface LastRun {
   readonly lastRunError: string | null
 }
 
+const EVERY_TENANT = 'all'
+
+const MEMBER_DEADLINE_MS = 20_000
+
 let lastRun: RunSummary | null = null
 
 let lastRunError: string | null = null
 
-let inFlight: Promise<RunSummary> | null = null
+const scheduled = new Map<string, Promise<RunSummary>>()
 
-const refresh = async (env: Env, trigger: RunTrigger): Promise<RunSummary> => {
+interface Waiting {
+  readonly owner: number | null
+  readonly start: () => Promise<void>
+}
+
+const waiting: Waiting[] = []
+
+let busy = false
+
+const refresh = async (
+  env: Env,
+  trigger: RunTrigger,
+  owner: number | null,
+): Promise<RunSummary> => {
   try {
-    const summary = await runRefresh(env, trigger)
+    const summary =
+      owner === null
+        ? await runRefresh(env, trigger)
+        : await runRefresh(env, trigger, MEMBER_DEADLINE_MS, owner)
 
-    lastRun = summary
-    lastRunError = summary.errors.length > 0 ? summary.errors.join(' | ') : null
+    if (owner === null) {
+      lastRun = summary
+      lastRunError = summary.errors.length > 0 ? summary.errors.join(' | ') : null
+    }
     log(summary.errors.length > 0 ? 'error' : 'info', 'refresh finished', { summary })
 
     return summary
   } catch (error) {
     const message = describeError(error)
 
-    lastRunError = message
-    log('error', 'refresh aborted', { trigger, error: message })
+    if (owner === null) {
+      lastRunError = message
+    }
+    log('error', 'refresh aborted', { trigger, owner, error: message })
 
     throw error
   }
 }
 
-const refreshOnce = (env: Env, trigger: RunTrigger): Promise<RunSummary> => {
-  const running = inFlight
+const keyOf = (owner: number | null): string =>
+  owner === null ? EVERY_TENANT : `owner:${String(owner)}`
 
-  if (running !== null) {
-    log('info', 'joined the refresh already in flight', { trigger })
-
-    return running
+// Runs never overlap, so no two runs write the same member's rows or add up their upstream
+// requests. When a run ends, a waiting fleet run goes next, ahead of any member's.
+const pump = (): void => {
+  if (busy) {
+    return
   }
 
-  const started = refresh(env, trigger).finally(() => {
-    inFlight = null
+  const fleet = waiting.findIndex((entry) => entry.owner === null)
+  const [next] = waiting.splice(Math.max(fleet, 0), 1)
+
+  if (next === undefined) {
+    return
+  }
+
+  busy = true
+  void next.start().finally(() => {
+    busy = false
+    pump()
+  })
+}
+
+// A request joins a run of the same scope that has not finished yet rather than queueing a
+// second one.
+const refreshOnce = (
+  env: Env,
+  trigger: RunTrigger,
+  owner: number | null = null,
+): Promise<RunSummary> => {
+  const key = keyOf(owner)
+  const joined = scheduled.get(key)
+
+  if (joined !== undefined) {
+    log('info', 'joined the refresh already scheduled', { trigger, owner })
+
+    return joined
+  }
+
+  const run = new Promise<RunSummary>((resolve, reject) => {
+    waiting.push({
+      owner,
+      start: () =>
+        refresh(env, trigger, owner)
+          .finally(() => {
+            scheduled.delete(key)
+          })
+          .then(resolve, reject),
+    })
   })
 
-  inFlight = started
+  scheduled.set(key, run)
+  pump()
 
-  return started
+  return run
 }
+
+const fleetRefreshScheduled = (): boolean => scheduled.has(EVERY_TENANT)
 
 const lastRunDetail = (): LastRun => ({ lastRun, lastRunError })
 
 export type { LastRun }
-export { lastRunDetail, refreshOnce }
+export { fleetRefreshScheduled, lastRunDetail, refreshOnce }

@@ -9,6 +9,7 @@ import { cloudflareContext } from '../lib/context'
 import { eventInput, eventMonthHref, monthOf } from '../lib/event-fields'
 import { dayToIso, todayIso } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
+import { memberTimeZone } from '../lib/member-settings.server'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
 import type { Route } from './+types/calendar.new'
 
@@ -24,8 +25,9 @@ function dayOf(url: URL, today: string): string {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
-  const day = dayOf(new URL(request.url), todayIso())
-  return { subjects: await eventSubjects(cms), day, month: monthOf(day) }
+  const [subjects, timeZone] = await Promise.all([eventSubjects(cms), memberTimeZone(context)])
+  const day = dayOf(new URL(request.url), todayIso(timeZone))
+  return { subjects, day, month: monthOf(day) }
 }
 
 export async function action({ request, context }: Route.ActionArgs) {

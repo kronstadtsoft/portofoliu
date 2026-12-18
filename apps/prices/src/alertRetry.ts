@@ -9,7 +9,11 @@ import {
 } from '@portfolio/shared'
 import type { AlertEventInput } from './cmsAlerts'
 
-const RETRY_KEY = 'state/alert-retries.json'
+// One object per member, so a member's own run reads and writes only their crossings and never
+// writes back another member's from a copy that a concurrent run has since changed.
+const RETRY_PREFIX = 'state/alert-retries/'
+
+const retryKey = (owner: number): string => `${RETRY_PREFIX}${String(owner)}.json`
 
 interface Firing extends AlertEventInput {
   readonly link: string
@@ -36,48 +40,78 @@ const toFiring = (value: unknown): readonly Firing[] => {
     : [{ owner, alert, firedAt, message, price, currency, link }]
 }
 
-const readRetries = async (bucket: R2Bucket): Promise<readonly Firing[]> => {
-  const object = await bucket.get(RETRY_KEY)
+const listRetryKeys = async (bucket: R2Bucket): Promise<readonly string[]> => {
+  const keys: string[] = []
+  let cursor: string | undefined
 
-  return object === null ? [] : (asArray(parseJson(await object.text())) ?? []).flatMap(toFiring)
-}
-
-const writeRetries = async (
-  bucket: R2Bucket,
-  before: readonly Firing[],
-  after: readonly Firing[],
-): Promise<void> => {
-  if (after.length > 0) {
-    await bucket.put(RETRY_KEY, JSON.stringify(after), {
-      httpMetadata: { contentType: 'application/json' },
+  do {
+    const page = await bucket.list({
+      prefix: RETRY_PREFIX,
+      ...(cursor === undefined ? {} : { cursor }),
     })
-  } else if (before.length > 0) {
-    await bucket.delete(RETRY_KEY)
-  }
+
+    keys.push(...page.objects.map((object) => object.key))
+    cursor = page.truncated ? page.cursor : undefined
+  } while (cursor !== undefined)
+
+  return keys
 }
 
-const settleRetries = async (bucket: R2Bucket, errors: string[]): Promise<readonly Firing[]> => {
+const readRetryObject = async (bucket: R2Bucket, key: string): Promise<readonly Firing[]> => {
+  const object = await bucket.get(key)
+
+  return object === null
+    ? []
+    : (asArray(parseJson(await object.text())) ?? [])
+        .flatMap(toFiring)
+        .filter((firing) => retryKey(firing.owner) === key)
+}
+
+/** The crossings owed to one member, or to every member when `owner` is null, by member. */
+const settleRetries = async (
+  bucket: R2Bucket,
+  owner: number | null,
+  errors: string[],
+): Promise<ReadonlyMap<number, readonly Firing[]>> => {
   try {
-    return await readRetries(bucket)
+    const keys = owner === null ? await listRetryKeys(bucket) : [retryKey(owner)]
+    const firings = await Promise.all(keys.map((key) => readRetryObject(bucket, key)))
+
+    return retriesByOwner(firings.flat())
   } catch (error) {
     errors.push(`alert retry read: ${describeError(error)}`)
 
-    return []
+    return new Map()
   }
 }
 
+/**
+ * Stores what each member of the run is still owed and drops the object of a member it read
+ * who is owed nothing now, a member who has left included.
+ */
 const keepRetries = async (
   bucket: R2Bucket,
-  before: readonly Firing[],
+  before: ReadonlyMap<number, readonly Firing[]>,
   after: readonly Firing[],
   errors: string[],
 ): Promise<void> => {
-  try {
-    await writeRetries(bucket, before, after)
-  } catch (error) {
-    errors.push(
-      `alert retry write, ${after.length} crossing(s) not kept for the next run: ${describeError(error)}`,
-    )
+  const owed = retriesByOwner(after)
+  const settled = [...before.keys()].filter((owner) => !owed.has(owner))
+  const results = await Promise.allSettled([
+    ...[...owed].map(([owner, firings]) =>
+      bucket.put(retryKey(owner), JSON.stringify(firings), {
+        httpMetadata: { contentType: 'application/json' },
+      }),
+    ),
+    ...(settled.length === 0 ? [] : [bucket.delete(settled.map(retryKey))]),
+  ])
+
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      errors.push(
+        `alert retry write, ${after.length} crossing(s) may not be kept for the next run: ${describeError(result.reason)}`,
+      )
+    }
   }
 }
 
@@ -92,4 +126,4 @@ const retriesByOwner = (firings: readonly Firing[]): ReadonlyMap<number, readonl
 }
 
 export type { Firing as PendingFiring }
-export { keepRetries, RETRY_KEY, retriesByOwner, settleRetries }
+export { keepRetries, retryKey, settleRetries }

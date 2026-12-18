@@ -79,10 +79,11 @@ function toRow(
   manual: boolean,
   owed: boolean,
   baseCurrency: string,
+  timeZone: string,
 ): { row: HoldingRowView; gainInBase: GainInBase | null } {
   const staleSince =
     valuation?.issues.includes('stale-price') === true
-      ? formatSince(valuation.priceCheckedAt)
+      ? formatSince(valuation.priceCheckedAt, timeZone)
       : null
   const cost = holding.costBasis
   const known =
@@ -231,7 +232,14 @@ export function shapeHoldings(portfolio: Portfolio, mode: GroupMode) {
       account: accountId === null ? null : (byId.get(accountId) ?? null),
       kind: holding.kind,
       closed: holding.closedAt !== null,
-      ...toRow(holding, valuation, holding.valuation === 'manual', owed, breakdown.baseCurrency),
+      ...toRow(
+        holding,
+        valuation,
+        holding.valuation === 'manual',
+        owed,
+        breakdown.baseCurrency,
+        portfolio.timeZone,
+      ),
     }
   })
 
@@ -245,7 +253,7 @@ export function shapeHoldings(portfolio: Portfolio, mode: GroupMode) {
   return {
     mode,
     baseCurrency: breakdown.baseCurrency,
-    valuedAt: formatStamp(breakdown.asOf),
+    valuedAt: formatStamp(breakdown.asOf, portfolio.timeZone),
     lastSnapshot: formatDay(portfolio.snapshots.at(-1)?.date ?? null),
     holdingCount: parsed.length,
     showCost: parsed.some((holding) => holding.row.cost !== null),

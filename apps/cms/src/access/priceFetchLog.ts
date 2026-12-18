@@ -1,46 +1,12 @@
 import { IN_VALUES_PER_QUERY } from '@portfolio/shared'
 import type { Access, FieldHook, PayloadRequest, Where } from 'payload'
-import { findOwnRows } from '../fields/owner'
 import { crossTenantReach } from './surface'
+import { ownedSymbols } from './symbols'
 import { ownRows } from './tenant'
 
 // The price fetch log is one table for every tenant. An owner and the prices worker see all of
 // it; a member sees only the symbols their own holdings and research notes carry, and never the
 // raw upstream text, which is neither theirs nor safe to hand to an agent as instructions.
-
-const OWNED_SYMBOLS = 'priceFetchLogOwnedSymbols'
-
-const ownedSymbols = async (req: PayloadRequest, owner: number): Promise<ReadonlySet<string>> => {
-  const cached = req.context[OWNED_SYMBOLS]
-  if (cached instanceof Set) {
-    return cached as ReadonlySet<string>
-  }
-  const [holdings, research] = await Promise.all([
-    findOwnRows(
-      req,
-      'holdings',
-      { and: [{ owner: { equals: owner } }, { symbol: { exists: true } }] },
-      { symbol: true },
-    ),
-    findOwnRows(
-      req,
-      'research',
-      { and: [{ owner: { equals: owner } }, { quoteSymbol: { exists: true } }] },
-      { quoteSymbol: true },
-    ),
-  ])
-  const symbols = new Set<string>()
-  for (const value of [
-    ...holdings.map((row) => row['symbol']),
-    ...research.map((row) => row['quoteSymbol']),
-  ]) {
-    if (typeof value === 'string' && value.trim() !== '') {
-      symbols.add(value.trim())
-    }
-  }
-  req.context[OWNED_SYMBOLS] = symbols
-  return symbols
-}
 
 const listedValues = (value: unknown): readonly string[] | null => {
   if (typeof value === 'string') {

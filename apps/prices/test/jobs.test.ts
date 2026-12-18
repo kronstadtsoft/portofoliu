@@ -92,6 +92,7 @@ describe('scheduled', () => {
     expect(asked).toEqual([
       '/api/erasure-ledger/replay',
       '/api/price-fetch-log/prune',
+      '/api/market/thin',
       '/api/account-retention/purge',
     ])
     expect(mailer.sent).toHaveLength(0)

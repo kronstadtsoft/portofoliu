@@ -5,6 +5,7 @@ import { AccentLink, EmptyState, KICKER, PageHeading } from '../components/ui'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatStamp } from '../lib/formats'
+import { memberTimeZone } from '../lib/member-settings.server'
 import { listVersions, readPolicy } from '../lib/policy.server'
 import { requireRowId } from '../lib/row.server'
 import type { Route } from './+types/policy.$id.history'
@@ -18,7 +19,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
-  const policy = await readPolicy(cms, id)
+  const [policy, timeZone] = await Promise.all([readPolicy(cms, id), memberTimeZone(context)])
   const versions = await listVersions(cms, policy)
   const newest = versions[0]?.id ?? null
   const runnerUp = versions[1]?.id ?? null
@@ -29,7 +30,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       id: version.id,
       title: version.title,
       status: version.status,
-      savedAt: formatStamp(version.savedAt),
+      savedAt: formatStamp(version.savedAt, timeZone),
       compareTo: otherSide(version.id, newest, runnerUp),
     })),
   }

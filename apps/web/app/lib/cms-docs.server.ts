@@ -5,18 +5,23 @@ import {
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
+  type LatestMarket,
   type LedgerUpsideBasis,
-  type NetWorthFxRate,
+  type MarketReadOptions,
   type NetWorthPrice,
+  parseMarket,
+  readLatestMarket,
+  type SplitDecisions,
+  splitDecisionsOf,
   toHoldingLifecycle,
   VALUATION_SOURCES,
   type ValuationSource,
 } from '@portfolio/shared'
 import { asFlag, asNumber, asRecord, asText, docsOf, query } from './cms-json'
-import { type CmsReader, latestRows, readAllPages } from './cms-read.server'
+import { type CmsReader, readAllPages } from './cms-read.server'
 import { type SubjectGroups, subjectGroups } from './event-fields'
 import type { AccountOption } from './select-options'
-import { asAnchoringFlag, asAnchoringThreshold, asUpsideBasis } from './settings-fields'
+import { asAnchoringFlag, asAnchoringThreshold, asTimeZone, asUpsideBasis } from './settings-fields'
 
 const ACCOUNTS_LIMIT = 200
 
@@ -28,6 +33,7 @@ export interface SettingsDoc {
   readonly ledgerUpsideBasis: LedgerUpsideBasis
   readonly anchoringStreakThreshold: number
   readonly anchoringFlagEnabled: boolean
+  readonly timeZone: string
 }
 
 export interface MoneyDoc {
@@ -49,6 +55,9 @@ export interface HoldingDoc {
   readonly manualValue: MoneyDoc | null
   readonly manualValueAsOf: string | null
   readonly closedAt: string | null
+  readonly createdAt: string | null
+  readonly updatedAt: string | null
+  readonly splitDecisions: SplitDecisions
 }
 
 export interface AccountDoc {
@@ -107,10 +116,11 @@ export async function getSettings(cms: CmsReader): Promise<SettingsDoc> {
       asUpsideBasis(record?.['ledgerUpsideBasis']) ?? DEFAULT_USER_SETTINGS.ledgerUpsideBasis,
     anchoringStreakThreshold: asAnchoringThreshold(record?.['anchoringStreakThreshold']),
     anchoringFlagEnabled: asAnchoringFlag(record?.['anchoringFlagEnabled']),
+    timeZone: asTimeZone(record?.['timeZone']),
   }
 }
 
-function toHolding(record: Record<string, unknown>): HoldingDoc | null {
+export function toHolding(record: Record<string, unknown>): HoldingDoc | null {
   const id = asNumber(record['id'])
   if (id === null) {
     return null
@@ -129,6 +139,9 @@ function toHolding(record: Record<string, unknown>): HoldingDoc | null {
     manualValue: asMoney(record['manualValue']),
     manualValueAsOf: asText(asRecord(record['manualValue'])?.['asOf']),
     closedAt: asText(record['closedAt']),
+    createdAt: asText(record['createdAt']),
+    updatedAt: asText(record['updatedAt']),
+    splitDecisions: splitDecisionsOf(record['splitDecisions']),
   }
 }
 
@@ -198,66 +211,21 @@ export function accountOptions(accounts: readonly AccountDoc[]): readonly Accoun
     }))
 }
 
+export async function readMarket(
+  cms: CmsReader,
+  symbols: readonly string[] | 'mine',
+  options?: MarketReadOptions,
+): Promise<LatestMarket> {
+  return parseMarket(await readLatestMarket((path) => cms.read(path), symbols, options))
+}
+
 export async function latestPrices(
   cms: CmsReader,
   symbols: readonly string[],
 ): Promise<ReadonlyMap<string, NetWorthPrice>> {
-  const rows = await latestRows(
-    cms,
-    'prices',
-    '-fetchedAt',
-    symbols.map((symbol) => ({ 'where[symbol][equals]': symbol })),
-  )
-  const latest = new Map<string, NetWorthPrice>()
-  for (const record of rows) {
-    const symbol = asText(record['symbol'])
-    const price = asNumber(record['price'])
-    const currency = asCurrency(record['currency'])
-    const fetchedAt = asText(record['fetchedAt'])
-    const checkedAt = asText(record['checkedAt'])
-    if (
-      symbol !== null &&
-      price !== null &&
-      currency !== null &&
-      fetchedAt !== null &&
-      checkedAt !== null
-    ) {
-      latest.set(symbol, {
-        symbol,
-        price,
-        currency,
-        fetchedAt,
-        checkedAt,
-        source: asText(record['source']),
-      })
-    }
-  }
-  return latest
-}
-
-export async function latestFxRates(
-  cms: CmsReader,
-  base: CurrencyCode,
-): Promise<readonly NetWorthFxRate[]> {
-  const rows = await latestRows(
-    cms,
-    'fx-rates',
-    '-fetchedAt',
-    CURRENCY_CODES.filter((quote) => quote !== base).map((quote) => ({
-      'where[base][equals]': base,
-      'where[quote][equals]': quote,
-    })),
-  )
-  return rows.flatMap((record) => {
-    const quote = asCurrency(record['quote'])
-    const rate = asNumber(record['rate'])
-    const fetchedAt = asText(record['fetchedAt'])
-    const checkedAt = asText(record['checkedAt'])
-    if (quote === null || rate === null || fetchedAt === null || checkedAt === null) {
-      return []
-    }
-    return [{ base: asCurrency(record['base']) ?? base, quote, rate, fetchedAt, checkedAt }]
-  })
+  return symbols.length === 0
+    ? new Map()
+    : (await readMarket(cms, symbols, { rates: false })).prices
 }
 
 function toSnapshot(record: Record<string, unknown>): readonly SnapshotPoint[] {

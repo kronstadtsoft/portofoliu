@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RETRY_KEY } from '../src/alertRetry'
+import { MARKET_LATEST_PATH } from '@portfolio/shared'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { retryKey } from '../src/alertRetry'
 import { runRefresh } from '../src/run'
 import { createFakeBucket, createFakeMailer, type FakeBucket } from './fakes/bindings'
 import { YAHOO_CHART_FIXTURES } from './fixtures/yahoo'
@@ -105,8 +106,11 @@ describe('runRefresh', () => {
 interface Ledger {
   readonly holdings: (owner: number) => readonly unknown[]
   readonly fxRates?: readonly unknown[]
+  readonly prices?: readonly unknown[]
   readonly bucket?: FakeBucket
   readonly failAlertEvents?: boolean
+  readonly failMarket?: boolean
+  readonly duringRun?: () => void
 }
 
 interface Written {
@@ -121,11 +125,13 @@ interface Recorded {
   readonly fxWrites: () => number
   readonly fxConfirms: () => readonly (string | null)[]
   readonly holdingsReads: () => number
+  readonly settingsOwners: () => readonly (string | null)[]
 }
 
 const recordingEnv = (settings: unknown, ledger: Ledger): Recorded => {
   let fxWrites = 0
   let holdingsReads = 0
+  const settingsOwners: (string | null)[] = []
   const fxConfirms: (string | null)[] = []
   const writes: Written[] = []
 
@@ -137,6 +143,10 @@ const recordingEnv = (settings: unknown, ledger: Ledger): Recorded => {
       url.pathname === '/api/alert-events' &&
       init?.method === 'POST'
     ) {
+      return new Response('{"errors":[{"message":"D1 is unavailable"}]}', { status: 503 })
+    }
+
+    if (ledger.failMarket === true && url.pathname === MARKET_LATEST_PATH) {
       return new Response('{"errors":[{"message":"D1 is unavailable"}]}', { status: 503 })
     }
 
@@ -152,18 +162,25 @@ const recordingEnv = (settings: unknown, ledger: Ledger): Recorded => {
     }
 
     if (url.pathname === '/api/user-settings') {
+      settingsOwners.push(url.searchParams.get('where[owner][equals]'))
+
       return Response.json(settings)
     }
 
     if (url.pathname === '/api/holdings') {
       holdingsReads += 1
+      ledger.duringRun?.()
 
       const owners = (url.searchParams.get('where[owner][in]') ?? '').split(',').map(Number)
 
       return Response.json({ docs: owners.flatMap(ledger.holdings) })
     }
 
-    return Response.json({ docs: url.pathname === '/api/fx-rates' ? (ledger.fxRates ?? []) : [] })
+    return Response.json(
+      url.pathname === MARKET_LATEST_PATH
+        ? { prices: ledger.prices ?? [], fxRates: ledger.fxRates ?? [] }
+        : { docs: [] },
+    )
   }
 
   const cms: Pick<Fetcher, 'fetch'> = {
@@ -183,6 +200,7 @@ const recordingEnv = (settings: unknown, ledger: Ledger): Recorded => {
     fxWrites: () => fxWrites,
     fxConfirms: () => fxConfirms,
     holdingsReads: () => holdingsReads,
+    settingsOwners: () => settingsOwners,
   }
 }
 
@@ -198,8 +216,12 @@ const appleHolding = (owner: number) => [
   },
 ]
 
-const stubProviders = (): { readonly fxCalls: () => readonly string[] } => {
+const stubProviders = (): {
+  readonly fxCalls: () => readonly string[]
+  readonly quoteCalls: () => readonly string[]
+} => {
   const fxCalls: string[] = []
+  const quoteCalls: string[] = []
 
   vi.stubGlobal('fetch', (input: unknown) => {
     const url = String(input)
@@ -213,13 +235,15 @@ const stubProviders = (): { readonly fxCalls: () => readonly string[] } => {
     }
 
     if (url.startsWith('https://query1.finance.yahoo.com/v8/finance/chart/AAPL')) {
+      quoteCalls.push(url)
+
       return Promise.resolve(Response.json(YAHOO_CHART_FIXTURES.aapl))
     }
 
     return Promise.resolve(new Response('not stubbed', { status: 404 }))
   })
 
-  return { fxCalls: () => fxCalls }
+  return { fxCalls: () => fxCalls, quoteCalls: () => quoteCalls }
 }
 
 const tenantsOf = (...owners: readonly number[]) => ({ docs: owners.map(settingsRow) })
@@ -302,7 +326,8 @@ describe('runRefresh across tenants', () => {
       link: `/holdings/${alert}/edit`,
     })
     const bucket = createFakeBucket([
-      [RETRY_KEY, { body: JSON.stringify([owed(1, 5), owed(99, 6)]), uploaded: new Date() }],
+      [retryKey(1), { body: JSON.stringify([owed(1, 5)]), uploaded: new Date() }],
+      [retryKey(99), { body: JSON.stringify([owed(99, 6)]), uploaded: new Date() }],
     ])
     const recorded = recordingEnv(tenantsOf(1, 2), { holdings: () => [], bucket })
     const summary = await runRefresh(recorded.env, 'manual')
@@ -323,7 +348,7 @@ describe('runRefresh across tenants', () => {
       { method: 'PATCH', path: '/api/alerts/5', body: { lastFiredAt: '2026-08-05T12:00:00.000Z' } },
     ])
     expect(summary.perTenant.map((tenant) => tenant.alertsFired)).toEqual([1, 0])
-    expect(bucket.objects.has(RETRY_KEY)).toBe(false)
+    expect([...bucket.objects.keys()]).toEqual([])
   })
 
   it('keeps a crossing for the next run when its event cannot be written', async () => {
@@ -338,7 +363,7 @@ describe('runRefresh across tenants', () => {
       link: '/research/3',
     }
     const bucket = createFakeBucket([
-      [RETRY_KEY, { body: JSON.stringify([firing]), uploaded: new Date() }],
+      [retryKey(2), { body: JSON.stringify([firing]), uploaded: new Date() }],
     ])
     const recorded = recordingEnv(tenantsOf(1, 2), {
       holdings: () => [],
@@ -347,10 +372,19 @@ describe('runRefresh across tenants', () => {
     })
     const summary = await runRefresh(recorded.env, 'manual')
 
-    expect(JSON.parse(bucket.objects.get(RETRY_KEY)?.body ?? '[]')).toEqual([firing])
+    expect(JSON.parse(bucket.objects.get(retryKey(2))?.body ?? '[]')).toEqual([firing])
     expect(summary.errors.some((entry) => entry.startsWith('tenant 2: alert 7 event write'))).toBe(
       true,
     )
+  })
+
+  it('stores no price, rate or snapshot when the stored market cannot be read', async () => {
+    const providers = stubProviders()
+    const recorded = recordingEnv(tenantsOf(1), { holdings: appleHolding, failMarket: true })
+
+    await expect(runRefresh(recorded.env, 'manual')).rejects.toThrow(/stored market lookup/)
+    expect(providers.quoteCalls()).toEqual([])
+    expect(recorded.writes).toEqual([])
   })
 
   it('names the stage a run threw in', async () => {
@@ -359,5 +393,130 @@ describe('runRefresh across tenants', () => {
     await expect(runRefresh(recorded.env, 'manual')).rejects.toThrow(
       /^no active member has a readable user-settings row — check the owner status and that the agent can read users \(threw in gather; gather \d+ ms, quotes 0 ms, fx 0 ms, tenants 0 ms, fetch log 0 ms\)$/,
     )
+  })
+})
+
+const storedApple = (checkedAt: string) => ({
+  id: 7,
+  symbol: 'AAPL',
+  price: 200,
+  currency: 'USD',
+  source: 'yahoo',
+  fetchedAt: '2026-07-31T00:00:00.000Z',
+  checkedAt,
+})
+
+const usdRate = {
+  id: 3,
+  base: 'EUR',
+  quote: 'USD',
+  rate: 1.25,
+  source: 'frankfurter',
+  fetchedAt: new Date().toISOString(),
+}
+
+describe('runRefresh for one member', () => {
+  let hour = 0
+
+  beforeEach(() => {
+    hour += 1
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.parse('2027-01-04T00:00:00.000Z') + hour * 3_600_000)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('reads only that member’s settings and writes only their snapshot', async () => {
+    stubProviders()
+    const recorded = recordingEnv(tenantsOf(2), { holdings: appleHolding })
+    const summary = await runRefresh(recorded.env, 'member', 20_000, 2)
+
+    expect(recorded.settingsOwners()).toEqual(['2'])
+    expect(summary.perTenant.map((tenant) => tenant.owner)).toEqual([2])
+    expect(
+      recorded.writes.filter((write) => write.path === '/api/snapshots').map((w) => w.body),
+    ).toEqual([expect.objectContaining({ owner: 2 })])
+  })
+
+  it('reuses a quote checked under two minutes ago instead of asking upstream', async () => {
+    const providers = stubProviders()
+    const recorded = recordingEnv(tenantsOf(1), {
+      holdings: appleHolding,
+      prices: [storedApple(new Date(Date.now() - 60_000).toISOString())],
+      fxRates: [usdRate],
+    })
+    const summary = await runRefresh(recorded.env, 'member', 20_000, 1)
+
+    expect(providers.quoteCalls()).toEqual([])
+    expect(recorded.writes.filter((write) => write.path === '/api/prices')).toEqual([])
+    expect(summary.perTenant[0]?.totalValue).toBeCloseTo(16_000, 6)
+  })
+
+  it('asks upstream again once the stored quote is two minutes old', async () => {
+    const providers = stubProviders()
+    const recorded = recordingEnv(tenantsOf(1), {
+      holdings: appleHolding,
+      prices: [storedApple(new Date(Date.now() - 120_000).toISOString())],
+      fxRates: [usdRate],
+    })
+
+    await runRefresh(recorded.env, 'member', 20_000, 1)
+
+    expect(providers.quoteCalls()).toHaveLength(1)
+  })
+
+  it('reuses an answer from a minute ago that left the stored row untouched', async () => {
+    const providers = stubProviders()
+    const recorded = recordingEnv(tenantsOf(1), {
+      holdings: appleHolding,
+      prices: [storedApple(new Date(Date.now() - 600_000).toISOString())],
+      fxRates: [usdRate],
+    })
+
+    await runRefresh(recorded.env, 'member', 20_000, 1)
+    vi.setSystemTime(Date.now() + 60_000)
+    await runRefresh(recorded.env, 'member', 20_000, 1)
+
+    expect(providers.quoteCalls()).toHaveLength(1)
+  })
+
+  it('leaves another member’s owed crossings as they stand when they change meanwhile', async () => {
+    stubProviders()
+    const firing = {
+      owner: 2,
+      alert: 7,
+      firedAt: '2026-08-05T12:00:00.000Z',
+      message: 'AAPL crossed below 150.00 at 140.00 USD',
+      price: 140,
+      currency: 'USD',
+      link: '/research/3',
+    }
+    const bucket = createFakeBucket([
+      [retryKey(2), { body: JSON.stringify([firing]), uploaded: new Date() }],
+    ])
+    const recorded = recordingEnv(tenantsOf(1), {
+      holdings: () => [],
+      bucket,
+      duringRun: () => bucket.objects.delete(retryKey(2)),
+    })
+
+    await runRefresh(recorded.env, 'member', 20_000, 1)
+
+    expect([...bucket.objects.keys()]).toEqual([])
+  })
+
+  it('still asks upstream for a fresh quote on a fleet run', async () => {
+    const providers = stubProviders()
+    const recorded = recordingEnv(tenantsOf(1), {
+      holdings: appleHolding,
+      prices: [storedApple(new Date().toISOString())],
+      fxRates: [usdRate],
+    })
+
+    await runRefresh(recorded.env, 'manual')
+
+    expect(providers.quoteCalls()).toHaveLength(1)
   })
 })

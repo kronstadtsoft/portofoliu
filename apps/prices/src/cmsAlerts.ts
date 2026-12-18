@@ -7,8 +7,8 @@ import {
   type CurrencyCode,
   DEFAULT_ALERT_COOLDOWN_HOURS,
 } from '@portfolio/shared'
-import { listByOwner, listLatestIn, query, type Requester } from './cmsQuery'
-import { allDocs, type PriceDoc, relationId, toPrice } from './cmsTypes'
+import { listByOwner, query, type Requester, readMarket } from './cmsQuery'
+import { allDocs, type PriceDoc, relationId } from './cmsTypes'
 
 const EVENT_PRUNE_LIMIT = 500
 
@@ -71,15 +71,8 @@ const alertsApi = (request: Requester): AlertsApi => ({
   listActiveAlerts: (owners) =>
     listByOwner(request, 'alerts', { 'where[active][equals]': 'true' }, owners, toAlert),
 
-  listPreviousCloses: (symbols, before) =>
-    listLatestIn(
-      request,
-      'prices',
-      'symbol',
-      symbols,
-      { 'where[fetchedAt][less_than]': before },
-      toPrice,
-    ),
+  listPreviousCloses: async (symbols, before) =>
+    (await readMarket(request, symbols, { before, rates: false })).prices,
 
   alertEventExists: async (alert, firedAt) => {
     const payload = await request(

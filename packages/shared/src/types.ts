@@ -295,6 +295,7 @@ export const DEFAULT_USER_SETTINGS = {
   ledgerUpsideBasis: 'point',
   anchoringStreakThreshold: 3,
   anchoringFlagEnabled: true,
+  timeZone: 'Europe/Bucharest',
 } as const satisfies {
   readonly baseCurrency: CurrencyCode
   readonly priceStaleAfterMinutes: number
@@ -303,6 +304,7 @@ export const DEFAULT_USER_SETTINGS = {
   readonly ledgerUpsideBasis: LedgerUpsideBasis
   readonly anchoringStreakThreshold: number
   readonly anchoringFlagEnabled: boolean
+  readonly timeZone: string
 }
 
 export const CMS_ORIGIN = 'https://cms.portofoliu.app'

@@ -1,4 +1,4 @@
-import type { ValuationIssue } from '@portfolio/shared'
+import { dayIn, type ValuationIssue } from '@portfolio/shared'
 
 const LOCALE = 'en-IE'
 
@@ -8,40 +8,32 @@ const QUANTITY_FORMAT = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 8
 
 const MULTIPLIER_FORMAT = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 7 })
 
-const DAY_FORMAT = new Intl.DateTimeFormat(LOCALE, {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-})
+// Calendar days (a trade date, a snapshot key, a calendar entry) are stored as midnight UTC and
+// read in UTC; only instants are shown in the member's zone.
+const CALENDAR_ZONE = 'UTC'
 
-const SHORT_DAY_FORMAT = new Intl.DateTimeFormat(LOCALE, {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-  timeZone: 'UTC',
-})
+const DATE_FORMATS = {
+  day: { day: 'numeric', month: 'short', year: 'numeric' },
+  shortDay: { weekday: 'short', day: 'numeric', month: 'short' },
+  weekday: { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' },
+  time: { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
+  month: { month: 'long', year: 'numeric' },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>
 
-const WEEKDAY_FORMAT = new Intl.DateTimeFormat(LOCALE, {
-  weekday: 'short',
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-})
+type DateFormat = keyof typeof DATE_FORMATS
 
-const TIME_FORMAT = new Intl.DateTimeFormat(LOCALE, {
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-  timeZone: 'UTC',
-})
+const FORMATTERS = new Map<string, Intl.DateTimeFormat>()
 
-const MONTH_FORMAT = new Intl.DateTimeFormat(LOCALE, {
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-})
+function formatterFor(format: DateFormat, timeZone: string): Intl.DateTimeFormat {
+  const key = `${format}|${timeZone}`
+  const known = FORMATTERS.get(key)
+  if (known !== undefined) {
+    return known
+  }
+  const made = new Intl.DateTimeFormat(LOCALE, { ...DATE_FORMATS[format], timeZone })
+  FORMATTERS.set(key, made)
+  return made
+}
 
 export const ISSUE_LABELS: Record<ValuationIssue, string> = {
   'missing-symbol': 'no symbol',
@@ -57,11 +49,9 @@ export const ISSUE_LABELS: Record<ValuationIssue, string> = {
   'delisted-unvalued': 'delisted',
 }
 
-/** Midnight UTC on the day `at` falls in, as an ISO stamp CMS date filters accept. */
-export function startOfUtcDay(at: Date): string {
-  const copy = new Date(at.getTime())
-  copy.setUTCHours(0, 0, 0, 0)
-  return copy.toISOString()
+/** The calendar day it is in `timeZone`, keyed the way calendar days are stored. */
+export function startOfDayIn(at: Date, timeZone: string): string {
+  return `${dayIn(at, timeZone)}T00:00:00.000Z`
 }
 
 function parseDate(iso: string | null): Date | null {
@@ -115,30 +105,36 @@ export function formatSignedPct(value: number, digits = PERCENT_DIGITS): string 
 
 export function formatDay(iso: string | null): string | null {
   const at = parseDate(iso)
-  return at === null ? null : DAY_FORMAT.format(at)
+  return at === null ? null : formatterFor('day', CALENDAR_ZONE).format(at)
+}
+
+/** The day an instant falls on in the member's zone. */
+export function formatDayOf(iso: string | null, timeZone: string): string | null {
+  const at = parseDate(iso)
+  return at === null ? null : formatterFor('day', timeZone).format(at)
 }
 
 export function formatDayLong(iso: string | null): string | null {
   const at = parseDate(iso)
-  return at === null ? null : WEEKDAY_FORMAT.format(at)
+  return at === null ? null : formatterFor('weekday', CALENDAR_ZONE).format(at)
 }
 
 export function formatMonth(at: Date): string {
-  return MONTH_FORMAT.format(at)
+  return formatterFor('month', CALENDAR_ZONE).format(at)
 }
 
-export function formatShortDay(iso: string | null): string | null {
+export function formatShortDay(iso: string | null, timeZone: string): string | null {
   const at = parseDate(iso)
-  return at === null ? null : SHORT_DAY_FORMAT.format(at)
+  return at === null ? null : formatterFor('shortDay', timeZone).format(at)
 }
 
-function stampOf(at: Date): string {
-  return `${SHORT_DAY_FORMAT.format(at)}, ${TIME_FORMAT.format(at)} UTC`
+function stampOf(at: Date, timeZone: string): string {
+  return `${formatterFor('shortDay', timeZone).format(at)}, ${formatterFor('time', timeZone).format(at)}`
 }
 
-export function formatStamp(iso: string | null): string | null {
+export function formatStamp(iso: string | null, timeZone: string): string | null {
   const at = parseDate(iso)
-  return at === null ? null : stampOf(at)
+  return at === null ? null : stampOf(at, timeZone)
 }
 
 export interface Since {
@@ -146,7 +142,9 @@ export interface Since {
   readonly day: string
 }
 
-export function formatSince(iso: string | null): Since | null {
+export function formatSince(iso: string | null, timeZone: string): Since | null {
   const at = parseDate(iso)
-  return at === null ? null : { stamp: stampOf(at), day: SHORT_DAY_FORMAT.format(at) }
+  return at === null
+    ? null
+    : { stamp: stampOf(at, timeZone), day: formatterFor('shortDay', timeZone).format(at) }
 }

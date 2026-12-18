@@ -66,7 +66,7 @@ same reason, as `apps/cms/typegen.env`.
 | Route          | Method | Auth                        | Purpose                                    |
 | -------------- | ------ | --------------------------- | ------------------------------------------ |
 | `/`, `/health` | GET    | none                        | Liveness only: `{service, status, time}`.  |
-| `/`, `/health` | GET    | `X-Admin-Token` header      | The same, plus `lastRun` and `lastRunError`. |
+| `/`, `/health` | GET    | `X-Admin-Token` header      | The same, plus `lastRun` and `lastRunError` of the last fleet run. |
 | `/version`     | GET    | none                        | `{ commit }`: the stamped `DEPLOYED_COMMIT`, or `null`. |
 | `/watchdog`    | GET    | none                        | Whether `refresh`, `backup` (via `portfolio-backup`) and `report` landed recently. `200`/`503`. |
 | `/refresh`     | POST   | `X-Refresh-Token` header    | Run a refresh now. Returns the run summary. |
@@ -404,43 +404,24 @@ last `checkedAt` unchanged, so it turns `stale-price` once that is older than th
 `priceStaleAfterMinutes`. A refresh never produces a snapshot with a hole in it just because
 one provider was down.
 
-Those reads are one request per 50 symbols, not one per symbol. `cms.listLatestPrices(symbols)`
-issues a `where[symbol][in]=…&sort=-fetchedAt&limit=10×|batch|` query for each batch of 50
-symbols and takes the *first* row it sees per symbol. That is exactly right, not an approximation: the page
-is the globally newest N rows by `fetchedAt`, so anything outside it is older than
-everything inside it, and a symbol's first appearance in the page is therefore its global
-maximum. The one case the batch cannot answer is a symbol that does not appear in the page
-at all — a dead feed whose last row has fallen far enough back — and for exactly those
-symbols `lookup.ts` falls back to the old per-symbol query. So the common case is **one**
-subrequest per 50 symbols instead of N, the pathological case adds one per unanswered symbol,
-and neither can silently lose a fallback price. `listLatestFxRates` does the same with
-`where[quote][in]` under a fixed `base`.
-
-**The fallback half is the load-bearing half, and it is not this worker's alone.** The
-batch was once copied into `apps/mcp/src/market.ts` without it, and the result was the bug
-this paragraph exists to prevent: whichever held symbol had the oldest last trade — a US
-name overnight, a European one after Amsterdam closed — fell off the page, came back
-`missing-price`, and dropped out of the net worth the MCP reported while this worker's
-snapshot still valued it correctly. The gap between the two paths then surfaced as a
-percentage movement. Any read that batches latest rows owes the same per-key fallback.
+Those reads go to one CMS endpoint, `GET /api/market/latest` (`apps/cms/src/marketLatest.ts`),
+through `readLatestMarket` in `packages/shared/src/market.ts`. For each symbol asked for, the
+CMS answers the row with the greatest `fetchedAt`. It also answers the newest rate of every
+stored currency pair, so one request answers both. Each key costs one probe of the unique
+`(symbol, fetched_at)` or `(base, quote, fetched_at)` index, not a scan of the rows stored.
+No page can drop a symbol whose last row is old, so no fallback query is needed. The reader
+sends 500 symbols per request (`MARKET_SYMBOLS_PER_REQUEST`). Only the first request asks for
+the rates; the later ones and every caller that wants prices only send `fx=0`. A failed request
+fails the whole read. A run whose held-symbol read fails stops before it writes anything (see
+`run.ts`), because an unknown price is not a price that was never stored.
+`listPreviousCloses` uses the same endpoint with `before`, for the newest row older than an
+instant. The web app and the MCP server read prices and rates the same way, so the three
+cannot disagree about which row is the newest.
 
 That matters because this is a Workers **Paid** account: 1000 subrequests per invocation,
-and every CMS call, every quote and every FX call spends one. The old shape cost
-`2N + …` for the reads alone; a portfolio that grew to a few hundred price-feed holdings
-would have started crowding the ceiling. The batched shape makes the read cost grow by one
-request per 50 symbols, not one per holding, and the remaining per-symbol spend is the quote fetches themselves,
-which is irreducible.
-
-**`sort=-fetchedAt` is not a detail of those four queries, it is the premise of the whole
-argument above**, so it is not written at the four call sites any more. `cmsQuery.ts` has one
-`latestQuery(where, limit)` helper that owns `sort: '-fetchedAt'`, `depth: '0'` and the
-limit, and the latest-row reads pass only their `where` clause and page size.
-`firstPerKey` — "take the first row per key and ignore the rest" — is correct *only*
-because the page arrives newest-first; a query that lost the sort would still return a
-plausible page, still yield a row per symbol, and quietly hand back an arbitrary one. That
-is a silent-wrongness bug of exactly the kind the rest of this file is about, and the fix
-is structural: there is now one place where the invariant can be broken, and it is a place
-whose name says what the invariant is.
+and every CMS call, every quote and every FX call spends one. The read now costs one request
+per 500 symbols, and the remaining per-symbol spend is the quote fetches themselves, which is
+irreducible.
 
 ### Every `[in]` list is split at 50
 
@@ -454,19 +435,12 @@ it:
 | Query | Function | Per batch |
 | --- | --- | --- |
 | `where[owner][in]` | `listByOwner` (holdings, research, alerts) | all pages, in `id` order |
-| `where[symbol][in]` | `listLatestPrices`, `listPreviousCloses` | `limit = 10 × batch size` |
-| `where[quote][in]` | `listLatestFxRates` | `limit = 10 × batch size` |
 | `where[id][in]` | `confirmRows` | one bulk `PATCH` |
 
-`listLatestIn` in `cmsQuery.ts` sends the latest-row reads and merges the batches into one map.
-A batch fails on its own: `batchLatest` in `lookup.ts` and `confirmStored` in `confirm.ts` send
-one batch at a time. A refused latest-row batch sends only its own symbols to the per-symbol
-fallback. A refused confirmation batch logs only its own symbols, and the batches before it
-stay confirmed.
-The `limit` is computed per batch, so the page factor still holds. The batches go one after
-another, not in parallel, so a large run does not open more connections than a small one. The
-FX quotes never pass 50, because `CURRENCY_CODES` has 14 entries; the split is there so no
-`[in]` query bypasses it.
+A batch fails on its own: `confirmStored` in `confirm.ts` sends one batch at a time. A refused
+confirmation batch logs only its own symbols, and the batches before it stay confirmed.
+The batches go one after another, not in parallel, so a large run does not open more
+connections than a small one.
 
 **The CMS refuses a list that skipped `inBatches`.** `src/inListGuard.ts` in `apps/cms` runs
 first in its middleware, before the front-door check, so it applies to `web`, `mcp`, this
@@ -717,12 +691,13 @@ the rule behind it has been edited or deleted.
 **A firing the CMS could not record is retried on the next run.** The run stores the new
 price before the alert stage, so the next run reads that price as `previous` and sees no
 crossing. A firing whose event write or cooldown stamp failed therefore goes to
-`state/alert-retries.json` in `BACKUPS`, with its original `firedAt`. The next run records
+`state/alert-retries/<owner>.json` in `BACKUPS`, with its original `firedAt`. The next run records
 it before it evaluates anything else: it looks for an event with that alert and `firedAt`,
 writes one only when none exists, then stamps the cooldown and mails the firing with its
-time. An alert with a retry pending is not evaluated again in that run. The file is rewritten
-at the end of every run and holds only accounts that run served, so a firing of an account
-that was erased or suspended is gone after one run. A `400` or `404` from the CMS (the alert
+time. An alert with a retry pending is not evaluated again in that run. Each member has their
+own object, so a member's own run touches only theirs. Every run rewrites or deletes the
+objects of the accounts it served, and a fleet run also deletes those of accounts it did not
+serve, so a firing of an account that was erased or suspended is gone after one fleet run. A `400` or `404` from the CMS (the alert
 was deleted) drops the firing and says so in `errors[]`; any other failure keeps it.
 
 **Member mail is not operator mail.** One mail per account per run lists every message that

@@ -1,11 +1,18 @@
 import { normalizeMinorUnits, toCurrencyCode } from '../currencies'
 import { fetchText, parseJson } from '../http'
 import { asArray, asFiniteNumber, asNonEmptyString, asRecord } from '../json'
-import { QUOTE_TIMEOUT_MS, type QuoteResult, type QuoteSource, quoteFailed, quoteOk } from './types'
+import {
+  QUOTE_TIMEOUT_MS,
+  type QuoteResult,
+  type QuoteSource,
+  type QuoteSplit,
+  quoteFailed,
+  quoteOk,
+} from './types'
 
 const YAHOO_CHART_ENDPOINT = 'https://query1.finance.yahoo.com/v8/finance/chart/'
 
-const YAHOO_CHART_QUERY = '?interval=1d&range=1d'
+const YAHOO_CHART_QUERY = '?interval=1d&range=1mo&events=split'
 
 const SAFE_SYMBOL_SHAPE = /^[A-Za-z0-9.=^_-]{1,24}$/
 
@@ -21,6 +28,28 @@ const marketTimeToIso = (seconds: number | undefined, fallback: Date): string =>
   seconds === undefined
     ? fallback.toISOString()
     : new Date(seconds * MILLISECONDS_PER_SECOND).toISOString()
+
+const splitsOf = (result: Record<string, unknown> | undefined): readonly QuoteSplit[] =>
+  Object.values(asRecord(asRecord(result?.['events'])?.['splits']) ?? {})
+    .flatMap((raw) => {
+      const split = asRecord(raw)
+      const seconds = asFiniteNumber(split?.['date'])
+      const numerator = asFiniteNumber(split?.['numerator'])
+      const denominator = asFiniteNumber(split?.['denominator'])
+
+      if (
+        seconds === undefined ||
+        numerator === undefined ||
+        denominator === undefined ||
+        !(numerator > 0 && denominator > 0) ||
+        numerator === denominator
+      ) {
+        return []
+      }
+
+      return [{ at: marketTimeToIso(seconds, new Date()), ratio: numerator / denominator }]
+    })
+    .sort((left, right) => left.at.localeCompare(right.at))
 
 const parseYahooChart = (symbol: string, payload: unknown, now: Date): QuoteResult => {
   const root = asRecord(payload)
@@ -38,8 +67,8 @@ const parseYahooChart = (symbol: string, payload: unknown, now: Date): QuoteResu
     return quoteFailed('no-price', description ?? 'yahoo returned an unspecified chart error')
   }
 
-  const meta = asRecord(asArray(chart['result'])?.[0])?.['meta']
-  const metaRecord = asRecord(meta)
+  const result = asRecord(asArray(chart['result'])?.[0])
+  const metaRecord = asRecord(result?.['meta'])
 
   if (metaRecord === undefined) {
     return quoteFailed('parse', 'response carried no result[0].meta')
@@ -67,11 +96,14 @@ const parseYahooChart = (symbol: string, payload: unknown, now: Date): QuoteResu
     )
   }
 
+  const splits = splitsOf(result)
+
   return quoteOk({
     symbol,
     price: normalized.amount,
     currency,
     at: marketTimeToIso(asFiniteNumber(metaRecord['regularMarketTime']), now),
+    ...(splits.length === 0 ? {} : { splits }),
   })
 }
 

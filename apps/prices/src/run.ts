@@ -1,5 +1,5 @@
 import { describeError } from '@portfolio/shared'
-import { keepRetries, retriesByOwner, settleRetries } from './alertRetry'
+import { keepRetries, settleRetries } from './alertRetry'
 import { symbolsNeedingCloses } from './alertsEval'
 import type { CmsClient } from './cms'
 import { createCmsClient } from './cms'
@@ -7,10 +7,11 @@ import type { FetchLogInput } from './cmsInputs'
 import type { PriceDoc } from './cmsTypes'
 import { fxConfirmWindows, priceConfirmWindows } from './confirm'
 import { currenciesByBase, settleSharedFx } from './fxStage'
-import { collectHeldSymbols, planSymbols, settleLatestPrices, settleQuotes } from './lookup'
+import { collectHeldSymbols, planSymbols, settleLatestMarket, settleQuotes } from './lookup'
 import { mapLimited } from './pool'
 import { backedOffSymbols, keepBackoff, settleBackoff, updateBackoff } from './quoteBackoff'
 import { requireSecret } from './secrets'
+import { withoutSplitJumps } from './splitJumps'
 import {
   describeTimings,
   STAGE_LABELS,
@@ -35,9 +36,11 @@ import {
 } from './tenantRun'
 import { startOfUtcDayIso } from './time'
 
-type RunTrigger = 'cron' | 'manual'
+type RunTrigger = 'cron' | 'manual' | 'member'
 
 const RUN_DEADLINE_MS = 60_000
+
+const REUSE_WITHIN_MS = 120_000
 
 const TENANT_CONCURRENCY = 3
 
@@ -118,10 +121,45 @@ const settleCloses = async (
   }
 }
 
+// When this isolate last had an answer per symbol. A stored row's checkedAt moves only when a
+// run writes or re-confirms it, and an agreeing answer inside the confirm window does neither.
+const answeredAt = new Map<string, number>()
+
+const forgetOldAnswers = (at: Date): void => {
+  for (const [known, when] of answeredAt) {
+    if (at.getTime() - when >= REUSE_WITHIN_MS) {
+      answeredAt.delete(known)
+    }
+  }
+}
+
+const checkedAtOf = (prices: ReadonlyMap<string, PriceDoc>): ReadonlyMap<string, string> =>
+  new Map([...prices].map(([symbol, doc]) => [symbol, doc.checkedAt ?? doc.fetchedAt]))
+
+// A member's run leaves out a quote some run had answered in the last two minutes: a second
+// press, or a symbol another member just refreshed, costs no upstream request.
+const dueForQuote = (
+  owner: number | null,
+  lastCheckedAt: ReadonlyMap<string, string>,
+  at: Date,
+): ((symbol: string) => boolean) => {
+  if (owner === null) {
+    return () => true
+  }
+
+  return (symbol) => {
+    const stored = Date.parse(lastCheckedAt.get(symbol) ?? '')
+    const checked = Math.max(Number.isNaN(stored) ? 0 : stored, answeredAt.get(symbol) ?? 0)
+
+    return at.getTime() - checked >= REUSE_WITHIN_MS
+  }
+}
+
 const refreshWithin = async (
   env: Env,
   trigger: RunTrigger,
   deadlineMs: number,
+  owner: number | null,
   clock: StageClock,
 ): Promise<RunSummary> => {
   const startedAt = new Date()
@@ -134,14 +172,16 @@ const refreshWithin = async (
   const cms = createCmsClient(env.CMS, apiKey, deadline)
   const closing = createCmsClient(env.CMS, apiKey)
   const snapshotDate = startOfUtcDayIso(startedAt)
-  const retriesRead = settleRetries(env.OPS, errors)
+  const retriesRead = settleRetries(env.OPS, owner, errors)
   const backoffRead = settleBackoff(env.OPS, errors)
   const works = await clock.time('gatherMs', async () => {
-    const tenants = await cms.listUserSettings()
+    const tenants = await cms.listUserSettings(owner)
 
     if (tenants.length === 0) {
       throw new Error(
-        'no active member has a readable user-settings row — check the owner status and that the agent can read users',
+        owner === null
+          ? 'no active member has a readable user-settings row — check the owner status and that the agent can read users'
+          : `member ${String(owner)} has no readable user-settings row`,
       )
     }
 
@@ -151,71 +191,85 @@ const refreshWithin = async (
   const backedOff = backedOffSymbols(priorBackoff, startedAt)
   const allHeldSymbols = collectHeldSymbols(works)
   const resolvedSymbols = new Set<string>()
-  const { latestPrices, planned, priceStage, closes } = await clock.time('quotesMs', async () => {
-    const closesPromise = settleCloses(cms, works, snapshotDate, errors)
-    const heldLatest = await settleLatestPrices(cms, allHeldSymbols, errors, deadline)
-    const lastCheckedAt = new Map<string, string>()
+  const { latestPrices, storedFx, planned, priceStage, closes } = await clock.time(
+    'quotesMs',
+    async () => {
+      const closesPromise = settleCloses(cms, works, snapshotDate, errors)
+      const heldMarket = await cms.latestMarket(allHeldSymbols).catch((error: unknown) => {
+        // Without the stored rows every quote would look like a first one: no magnitude guard,
+        // no confirmation, and a snapshot valued on nothing. Stop before anything is written.
+        throw new Error(`stored market lookup: ${describeError(error)}`, { cause: error })
+      })
+      const heldLatest = heldMarket.prices
+      const lastCheckedAt = checkedAtOf(heldLatest)
+      const plan = planSymbols(works, { backedOff, lastCheckedAt })
+      const held = new Set(plan.allHeldSymbols)
+      const confirmWindows = priceConfirmWindows(works)
+      const batches: PriceStageResult[] = []
 
-    for (const [symbol, doc] of heldLatest) {
-      lastCheckedAt.set(symbol, doc.checkedAt ?? doc.fetchedAt)
-    }
+      const settleAndStore = async (
+        targets: readonly string[],
+        reference: ReadonlyMap<string, PriceDoc>,
+      ): Promise<void> => {
+        if (targets.length === 0 || deadline.aborted) {
+          return
+        }
 
-    const plan = planSymbols(works, { backedOff, lastCheckedAt })
-    const held = new Set(plan.allHeldSymbols)
-    const confirmWindows = priceConfirmWindows(works)
-    const batches: PriceStageResult[] = []
+        await settleQuotes(
+          targets,
+          async (batchOutcomes) => {
+            for (const outcome of batchOutcomes) {
+              if (outcome.quote !== null) {
+                resolvedSymbols.add(outcome.symbol)
+                answeredAt.set(outcome.symbol, startedAt.getTime())
+              }
+            }
 
-    const settleAndStore = async (
-      targets: readonly string[],
-      reference: ReadonlyMap<string, PriceDoc>,
-    ): Promise<void> => {
-      if (targets.length === 0 || deadline.aborted) {
-        return
+            if (deadline.aborted) {
+              return
+            }
+
+            batches.push(
+              await storePrices(cms, batchOutcomes, reference, startedAt, held, confirmWindows),
+            )
+          },
+          { deadline },
+        )
       }
 
-      await settleQuotes(
-        targets,
-        async (batchOutcomes) => {
-          for (const outcome of batchOutcomes) {
-            if (outcome.quote !== null) {
-              resolvedSymbols.add(outcome.symbol)
-            }
-          }
-
-          if (deadline.aborted) {
-            return
-          }
-
-          batches.push(
-            await storePrices(cms, batchOutcomes, reference, startedAt, held, confirmWindows),
-          )
-        },
-        { deadline },
+      // Resolve and persist scheduled holdings BEFORE touching watchlist stored-price lookups so
+      // partially populated watchlists can never delay or starve held-symbol refreshes.
+      forgetOldAnswers(startedAt)
+      await settleAndStore(
+        plan.heldSymbols.filter(dueForQuote(owner, lastCheckedAt, startedAt)),
+        heldLatest,
       )
-    }
 
-    // Resolve and persist scheduled holdings BEFORE touching watchlist stored-price lookups so
-    // partially populated watchlists can never delay or starve held-symbol refreshes.
-    await settleAndStore(plan.heldSymbols, heldLatest)
+      const watchedOnly = plan.watchedSymbols.filter((symbol) => !heldLatest.has(symbol))
+      const watchedMarket =
+        watchedOnly.length > 0 && !deadline.aborted
+          ? await settleLatestMarket(cms, watchedOnly, errors, { rates: false })
+          : null
+      const latest = new Map<string, PriceDoc>([...heldLatest, ...(watchedMarket?.prices ?? [])])
 
-    const watchedOnly = plan.watchedSymbols.filter((symbol) => !heldLatest.has(symbol))
-    const watchedLatest =
-      watchedOnly.length > 0 && !deadline.aborted
-        ? await settleLatestPrices(cms, watchedOnly, errors, deadline)
-        : new Map<string, PriceDoc>()
-    const latest = new Map<string, PriceDoc>([...heldLatest, ...watchedLatest])
+      if (watchedOnly.length === 0 || watchedMarket !== null) {
+        await settleAndStore(
+          plan.watchedSymbols.filter(dueForQuote(owner, checkedAtOf(latest), startedAt)),
+          latest,
+        )
+      }
 
-    await settleAndStore(plan.watchedSymbols, latest)
+      const previousCloses = await closesPromise
 
-    const previousCloses = await closesPromise
-
-    return {
-      latestPrices: latest,
-      planned: plan,
-      priceStage: mergePriceStages(batches, latest),
-      closes: previousCloses,
-    }
-  })
+      return {
+        latestPrices: latest,
+        storedFx: heldMarket.fxRates,
+        planned: plan,
+        priceStage: mergePriceStages(batches, latest),
+        closes: previousCloses,
+      }
+    },
+  )
   const { heldSymbols, symbols } = planned
   const held = new Set(planned.allHeldSymbols)
 
@@ -230,6 +284,7 @@ const refreshWithin = async (
     settleSharedFx(
       cms,
       currenciesByBase(works, priceStage.prices),
+      storedFx,
       deadline,
       startedAt,
       fxConfirmWindows(works),
@@ -240,7 +295,7 @@ const refreshWithin = async (
 
   const shared: SharedPrices = {
     prices: priceStage.prices,
-    fresh: priceStage.fresh,
+    fresh: withoutSplitJumps(priceStage.fresh, priceStage.splits, closes, latestPrices),
     previous: latestPrices,
     closes,
     unresolved: new Set(priceStage.unresolved),
@@ -249,8 +304,7 @@ const refreshWithin = async (
     startedAt,
     snapshotDate,
   }
-  const retries = await retriesRead
-  const owed = retriesByOwner(retries)
+  const owed = await retriesRead
   const outcomes = await clock.time('tenantsMs', () =>
     mapLimited(works, TENANT_CONCURRENCY, (work) =>
       runTenant(env, closing, work, shared, owed.get(work.settings.owner)),
@@ -259,7 +313,7 @@ const refreshWithin = async (
 
   await keepRetries(
     env.OPS,
-    retries,
+    owed,
     outcomes.flatMap((outcome) => outcome.pending),
     errors,
   )
@@ -323,11 +377,12 @@ const runRefresh = async (
   env: Env,
   trigger: RunTrigger,
   deadlineMs: number = RUN_DEADLINE_MS,
+  owner: number | null = null,
 ): Promise<RunSummary> => {
   const clock = startStageClock()
 
   try {
-    return await refreshWithin(env, trigger, deadlineMs, clock)
+    return await refreshWithin(env, trigger, deadlineMs, owner, clock)
   } catch (error) {
     const stage = clock.failedIn()
 

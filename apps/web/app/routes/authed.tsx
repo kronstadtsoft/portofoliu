@@ -1,8 +1,11 @@
 import { Outlet } from 'react-router'
 import { Shell } from '../components/shell'
 import { cloudflareContext } from '../lib/context'
+import { provideMemberSettings } from '../lib/member-settings.server'
 import { requireActiveUser } from '../lib/session.server'
 import type { Route } from './+types/authed'
+
+export const middleware: Route.MiddlewareFunction[] = [provideMemberSettings]
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)

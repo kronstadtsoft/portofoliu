@@ -1,4 +1,10 @@
-import { DEFAULT_USER_SETTINGS, PASSWORD_MESSAGES, SHORT_PASSWORD_MESSAGE } from '@portfolio/shared'
+import {
+  canonicalTimeZone,
+  DEFAULT_USER_SETTINGS,
+  PASSWORD_MESSAGES,
+  SHORT_PASSWORD_MESSAGE,
+  timeZoneNames,
+} from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import {
   deletionProblem,
@@ -24,6 +30,7 @@ const thresholds = {
   fxStaleAfterHours: '24',
   manualValueStaleAfterDays: '120',
   anchoringStreakThreshold: '3',
+  timeZone: 'America/New_York',
 }
 
 describe('readSettings', () => {
@@ -38,6 +45,7 @@ describe('readSettings', () => {
         ledgerUpsideBasis: 'ev',
         anchoringStreakThreshold: 5,
         anchoringFlagEnabled: false,
+        timeZone: 'Asia/Tokyo',
       }),
     ).toEqual({
       id: 4,
@@ -48,7 +56,13 @@ describe('readSettings', () => {
       ledgerUpsideBasis: 'ev',
       anchoringStreakThreshold: 5,
       anchoringFlagEnabled: false,
+      timeZone: 'Asia/Tokyo',
     })
+  })
+
+  it('falls back to Bucharest for a zone the runtime does not know', () => {
+    expect(readSettings({ id: 1, timeZone: 'Mars/Olympus_Mons' }).timeZone).toBe('Europe/Bucharest')
+    expect(readSettings({ id: 1 }).timeZone).toBe('Europe/Bucharest')
   })
 
   it('falls back to the point estimate for an unknown upside basis', () => {
@@ -103,7 +117,26 @@ describe('settingsInput', () => {
       fxStaleAfterHours: 24,
       manualValueStaleAfterDays: 120,
       anchoringStreakThreshold: 3,
+      timeZone: 'America/New_York',
     })
+  })
+
+  it.each(['Mars/Olympus_Mons', '+02:00', 'Etc/GMT-2'])(
+    'refuses %s, which is not on the list',
+    (timeZone) => {
+      expect(
+        settingsInput(formOf({ baseCurrency: 'EUR', ...thresholds, timeZone })).fields,
+      ).toEqual({ timeZone: 'Pick a time zone from the list.' })
+    },
+  )
+
+  it('stores another spelling of a zone under the name on the list', () => {
+    const { body, fields } = settingsInput(
+      formOf({ baseCurrency: 'EUR', ...thresholds, timeZone: 'asia/kolkata' }),
+    )
+    expect(fields).toEqual({})
+    expect(body['timeZone']).toBe(canonicalTimeZone('Asia/Kolkata'))
+    expect(timeZoneNames()).toContain(body['timeZone'])
   })
 
   it('keeps an unknown upside basis out of the body', () => {
@@ -127,6 +160,7 @@ describe('settingsInput', () => {
       'fxStaleAfterHours',
       'manualValueStaleAfterDays',
       'anchoringStreakThreshold',
+      'timeZone',
     ])
     expect(body['priceStaleAfterMinutes']).toBeUndefined()
   })
@@ -166,6 +200,7 @@ describe('settingsDraft', () => {
       ledgerUpsideBasis: DEFAULT_USER_SETTINGS.ledgerUpsideBasis,
       anchoringStreakThreshold: String(DEFAULT_USER_SETTINGS.anchoringStreakThreshold),
       anchoringFlagEnabled: 'true',
+      timeZone: DEFAULT_USER_SETTINGS.timeZone,
     })
   })
 })

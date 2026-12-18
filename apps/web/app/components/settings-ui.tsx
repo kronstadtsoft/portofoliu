@@ -28,7 +28,7 @@ import {
 import { formatStamp } from '../lib/formats'
 import type { Draft } from '../lib/ledger-fields'
 import type { FieldErrors } from '../lib/payload-errors'
-import { CURRENCY_OPTIONS, optionsFrom } from '../lib/select-options'
+import { CURRENCY_OPTIONS, optionsFrom, type SelectOption } from '../lib/select-options'
 import {
   ANCHORING_FLAG_HINT,
   ANCHORING_FLAG_LABEL,
@@ -39,6 +39,7 @@ import {
   type SettingsTag,
   TAG_DELETE_NOTE,
   THRESHOLD_FIELDS,
+  TIME_ZONE_HINT,
   UPSIDE_BASIS_HINT,
 } from '../lib/settings-fields'
 import { CheckboxField, controlClass, NumberField, SelectField, TextField } from './form'
@@ -67,7 +68,15 @@ export function SettingsSection({
   )
 }
 
-export function LedgerFields({ draft, errors }: { draft: Draft; errors: FieldErrors }) {
+export function LedgerFields({
+  draft,
+  errors,
+  timeZones,
+}: {
+  draft: Draft
+  errors: FieldErrors
+  timeZones: readonly SelectOption[]
+}) {
   return (
     <>
       <SelectField
@@ -97,6 +106,14 @@ export function LedgerFields({ draft, errors }: { draft: Draft; errors: FieldErr
         defaultValue={draft['ledgerUpsideBasis']}
         hint={UPSIDE_BASIS_HINT}
         error={errors['ledgerUpsideBasis']}
+      />
+      <SelectField
+        label="Time zone"
+        name="timeZone"
+        options={timeZones}
+        defaultValue={draft['timeZone']}
+        hint={TIME_ZONE_HINT}
+        error={errors['timeZone']}
       />
       <ResearchFields draft={draft} errors={errors} />
     </>
@@ -254,8 +271,8 @@ export function ApiKeyFields({ errors }: { errors: FieldErrors }) {
   )
 }
 
-function ApiKeyRowItem({ apiKey }: { apiKey: ApiKeyRow }) {
-  const lastUsed = formatStamp(apiKey.lastUsedAt)
+function ApiKeyRowItem({ apiKey, timeZone }: { apiKey: ApiKeyRow; timeZone: string }) {
+  const lastUsed = formatStamp(apiKey.lastUsedAt, timeZone)
   return (
     <li className="border-b border-hairline py-3.5 last:border-b-0">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -297,7 +314,7 @@ function ApiKeyRowItem({ apiKey }: { apiKey: ApiKeyRow }) {
   )
 }
 
-export function ApiKeyList({ section }: { section: ApiKeySection }) {
+export function ApiKeyList({ section, timeZone }: { section: ApiKeySection; timeZone: string }) {
   return (
     <div className="space-y-2.5">
       {section.keys.length === 0 ? (
@@ -307,7 +324,7 @@ export function ApiKeyList({ section }: { section: ApiKeySection }) {
       ) : (
         <ul>
           {section.keys.map((apiKey) => (
-            <ApiKeyRowItem key={apiKey.id} apiKey={apiKey} />
+            <ApiKeyRowItem key={apiKey.id} apiKey={apiKey} timeZone={timeZone} />
           ))}
         </ul>
       )}

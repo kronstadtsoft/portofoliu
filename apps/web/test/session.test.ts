@@ -53,6 +53,7 @@ const SETTINGS = {
   fxStaleAfterHours: '24',
   manualValueStaleAfterDays: '30',
   anchoringStreakThreshold: '3',
+  timeZone: 'Europe/Bucharest',
 }
 
 const RULE = { rule: 'crosses-below', threshold: '10', currency: 'EUR' }

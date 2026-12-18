@@ -1,3 +1,4 @@
+import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { serverWithGrant } from '../src/server'
 import { type Answer, type Call, fakeCms, page, paginated, type Reply } from './fakes/cms'
@@ -83,12 +84,8 @@ const portfolioAnswer: Answer = (call: Call): Reply => {
     return page([holdingRow, cashRow])
   }
 
-  if (call.path === '/api/prices') {
-    return page([priceRow])
-  }
-
-  if (call.path === '/api/fx-rates') {
-    return page([fxRow])
+  if (call.path === MARKET_LATEST_PATH) {
+    return { body: { prices: [priceRow], fxRates: [fxRow] } }
   }
 
   if (call.path === '/api/snapshots') {
@@ -173,10 +170,8 @@ describe('portfolio_summary', () => {
         'issues',
         'movement',
         'movementNote',
-        'lookupNote',
       ].sort(),
     )
-    expect(summary['lookupNote']).toBeNull()
     expect(summary['movement']).toEqual({
       since: '2026-08-06T21:40:07.000Z',
       previousValue: 8000,

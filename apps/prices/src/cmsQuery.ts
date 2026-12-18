@@ -1,31 +1,36 @@
-import { asRecord, inBatches, readPages } from '@portfolio/shared'
-import { allDocs, relationId } from './cmsTypes'
-
-const LATEST_PAGE_FACTOR = 10
+import {
+  asRecord,
+  inBatches,
+  type MarketReadOptions,
+  readLatestMarket,
+  readPages,
+} from '@portfolio/shared'
+import { allDocs, type FxRateDoc, type PriceDoc, relationId, toFxRate, toPrice } from './cmsTypes'
 
 type Requester = (method: string, path: string, body?: unknown) => Promise<unknown>
 
+interface StoredMarket {
+  readonly prices: ReadonlyMap<string, PriceDoc>
+  readonly fxRates: readonly FxRateDoc[]
+}
+
 const query = (params: Record<string, string>): string => new URLSearchParams(params).toString()
 
-const latestQuery = (where: Record<string, string>, limit: number): string =>
-  query({ ...where, sort: '-fetchedAt', depth: '0', limit: String(limit) })
+const present = <T>(value: T | null): readonly T[] => (value === null ? [] : [value])
 
-const firstPerKey = <T>(
-  docs: readonly unknown[],
-  read: (doc: unknown) => T | null,
-  keyOf: (doc: T) => string,
-): ReadonlyMap<string, T> => {
-  const latest = new Map<string, T>()
+const readMarket = async (
+  request: Requester,
+  symbols: readonly string[],
+  options: MarketReadOptions = {},
+): Promise<StoredMarket> => {
+  const rows = await readLatestMarket((path) => request('GET', path), symbols, options)
 
-  for (const raw of docs) {
-    const doc = read(raw)
-
-    if (doc !== null && !latest.has(keyOf(doc))) {
-      latest.set(keyOf(doc), doc)
-    }
+  return {
+    prices: new Map(
+      rows.prices.flatMap((row) => present(toPrice(row))).map((doc) => [doc.symbol, doc]),
+    ),
+    fxRates: rows.fxRates.flatMap((row) => present(toFxRate(row))),
   }
-
-  return latest
 }
 
 const readAllPages = async (
@@ -71,31 +76,6 @@ const listByOwner = async <T>(
   return grouped
 }
 
-const listLatestIn = async <F extends string, T extends Record<F, string>>(
-  request: Requester,
-  collection: string,
-  field: F,
-  values: readonly string[],
-  where: Record<string, string>,
-  read: (doc: unknown) => T | null,
-): Promise<ReadonlyMap<string, T>> => {
-  const docs: unknown[] = []
-
-  for (const batch of inBatches(values)) {
-    const payload = await request(
-      'GET',
-      `/api/${collection}?${latestQuery(
-        { ...where, [`where[${field}][in]`]: batch.join(',') },
-        batch.length * LATEST_PAGE_FACTOR,
-      )}`,
-    )
-
-    docs.push(...allDocs(payload))
-  }
-
-  return firstPerKey(docs, read, (doc) => doc[field])
-}
-
 const patchIn = async (
   request: Requester,
   collection: string,
@@ -111,5 +91,5 @@ const patchIn = async (
   }
 }
 
-export type { Requester }
-export { latestQuery, listByOwner, listLatestIn, patchIn, query, readAllPages }
+export type { Requester, StoredMarket }
+export { listByOwner, patchIn, query, readAllPages, readMarket }

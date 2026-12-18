@@ -1,14 +1,11 @@
+import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
-  AMSTERDAM_ROWS,
-  amsterdamRow,
   amsterdamRows,
   apple,
   appleRow,
-  asml,
   cash,
-  crowdingUsdRows,
-  followUps,
+  fxRow,
   LAST_REFRESH,
   LAST_US_CLOSE,
   ledger,
@@ -16,14 +13,10 @@ import {
   outOfHours,
   requestsTo,
   ronOnUsdRow,
-  ronRow,
   rowsOf,
-  type Summary,
   summaryOf,
   summaryResultOf,
-  usdRow,
 } from './fakes/ledger'
-import { jsonOf } from './fakes/server'
 
 beforeAll(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -34,7 +27,7 @@ afterAll(() => {
   vi.useRealTimers()
 })
 
-describe('a stored price the batched page could not answer', () => {
+describe('a stored price from an earlier session', () => {
   it('values a US holding from its last stored close when newer rows crowd it off the page', async () => {
     const { summary } = await summaryOf(ledger(outOfHours))
 
@@ -69,78 +62,53 @@ describe('a stored price the batched page could not answer', () => {
     expect(held?.issues).toEqual(['stale-price'])
   })
 
-  it('spends one prices request when the batched page answers every symbol', async () => {
+  it('reads every stored price and rate in one request, with no collection reads', async () => {
     const { cms } = await summaryOf(
       ledger({ ...outOfHours, prices: [{ ...appleRow, fetchedAt: NOW }, ...amsterdamRows] }),
     )
 
-    expect(requestsTo(cms, '/api/prices')).toHaveLength(1)
+    expect(requestsTo(cms, MARKET_LATEST_PATH)).toHaveLength(1)
+    expect(requestsTo(cms, MARKET_LATEST_PATH)[0]?.search.has('symbols')).toBe(false)
+    expect(requestsTo(cms, '/api/prices')).toHaveLength(0)
+    expect(requestsTo(cms, '/api/fx-rates')).toHaveLength(0)
   })
 })
 
 describe('a symbol the ledger has never priced', () => {
-  it('reports missing-price without chasing a page that provably held every row', async () => {
-    const { cms, summary } = await summaryOf(ledger({ ...outOfHours, prices: amsterdamRows }))
+  it('reports missing-price', async () => {
+    const { summary } = await summaryOf(ledger({ ...outOfHours, prices: amsterdamRows }))
 
     expect(summary['netWorth']).toBe(8000)
     expect(summary['valuedCount']).toBe(1)
     expect(summary['unvaluedCount']).toBe(1)
     expect(summary['issues']).toEqual(['missing-price'])
-    expect(followUps(cms, '/api/prices', 'symbol')).toHaveLength(0)
   })
 
-  it('reports missing-price when a truncated page sends the follow-up away empty', async () => {
-    const crowded = [...amsterdamRows, amsterdamRow(AMSTERDAM_ROWS)]
-    const { cms, summary } = await summaryOf(ledger({ ...outOfHours, prices: crowded }))
+  it('fails the call when the market read fails, rather than report a partial net worth', async () => {
+    const failing = ledger(outOfHours)
+    const answer = await summaryResultOf((call) =>
+      call.path === MARKET_LATEST_PATH
+        ? { status: 503, body: { errors: [{ message: 'unavailable' }] } }
+        : failing(call),
+    )
 
-    expect(followUps(cms, '/api/prices', 'symbol')).toHaveLength(1)
-    expect(summary['unvaluedCount']).toBe(1)
-    expect(summary['issues']).toEqual(['missing-price'])
-  })
-
-  it('degrades one refused follow-up to missing-price rather than failing the whole call', async () => {
-    const answer = await summaryResultOf(ledger({ ...outOfHours, refusePriceFollowUp: true }))
-    const summary = jsonOf(answer) as Summary
-
-    expect(answer.isError).toBeUndefined()
-    expect(summary['netWorth']).toBe(8000)
-    expect(summary['unvaluedCount']).toBe(1)
-    expect(summary['issues']).toEqual(['missing-price'])
+    expect(answer.isError).toBe(true)
   })
 })
 
-describe('the FX read asks only for what the portfolio can consume', () => {
-  it('names the currencies actually in play, not the whole enum', async () => {
-    const { cms } = await summaryOf(ledger(outOfHours))
-    const [batched] = requestsTo(cms, '/api/fx-rates')
-
-    expect(requestsTo(cms, '/api/fx-rates')).toHaveLength(1)
-    expect(batched?.search.get('where[quote][in]')).toBe('USD')
-  })
-
-  it('spends no FX request at all when every position is already in the base currency', async () => {
-    const { cms, summary } = await summaryOf(
-      ledger({ holdings: [asml], prices: amsterdamRows, fxRates: [usdRow, ronRow] }),
+describe('a rate stored against another base still values a position', () => {
+  it('values a RON position across a USD-based rate when no EUR/RON row is stored', async () => {
+    const rows = await rowsOf(
+      ledger({
+        holdings: [apple, cash],
+        prices: [{ ...appleRow, fetchedAt: NOW }],
+        fxRates: [fxRow(98, 'USD', 'EUR', 0.867, NOW), ronOnUsdRow],
+      }),
     )
+    const held = rows.find((row) => row.id === cash.id)
 
-    expect(summary['netWorth']).toBe(8000)
-    expect(requestsTo(cms, '/api/fx-rates')).toHaveLength(0)
-  })
-
-  it('recovers an in-play rate whose row has fallen off the batched page', async () => {
-    const inPlayQuotes = 2
-    const crowded = ledger({
-      holdings: [apple, cash],
-      prices: [{ ...appleRow, fetchedAt: NOW }],
-      fxRates: [...crowdingUsdRows(inPlayQuotes), ronRow, ronOnUsdRow],
-    })
-    const { cms } = await summaryOf(crowded)
-    const [recovery] = followUps(cms, '/api/fx-rates', 'quote')
-    const rows = await rowsOf(crowded)
-
-    expect(recovery?.search.get('where[quote][equals]')).toBe('RON')
-    expect(recovery?.search.get('where[base][equals]')).toBe('EUR')
-    expect(rows.find((row) => row.id === cash.id)?.value).toBe(1000)
-    expect(rows.find((row) => row.id === cash.id)?.issues).not.toContain('missing-fx')
+    expect(held?.value).not.toBeNull()
+    expect(held?.fxBasis?.kind).toBe('cross')
+    expect(held?.issues).not.toContain('missing-fx')
   })
 })

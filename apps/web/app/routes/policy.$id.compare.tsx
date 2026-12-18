@@ -6,6 +6,7 @@ import { AccentLink, Button, Card, EmptyState, KICKER, PageHeading } from '../co
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatStamp } from '../lib/formats'
+import { memberTimeZone } from '../lib/member-settings.server'
 import { listVersions, readPolicy } from '../lib/policy.server'
 import { type PolicyVersion, versionLabels } from '../lib/policy-fields'
 import { requireRowId } from '../lib/row.server'
@@ -41,13 +42,14 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
-  const policy = await readPolicy(cms, id)
+  const [policy, timeZone] = await Promise.all([readPolicy(cms, id), memberTimeZone(context)])
   const versions = await listVersions(cms, policy)
   const asked = new URL(request.url).searchParams
   return {
     id,
     title: policy.title,
-    options: versionLabels(versions) satisfies readonly SelectOption[],
+    timeZone,
+    options: versionLabels(versions, timeZone) satisfies readonly SelectOption[],
     left: sideOf(versions, asked.get('a'), Math.min(1, versions.length - 1)),
     right: sideOf(versions, asked.get('b'), 0),
   }
@@ -55,10 +57,10 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
 
 export const ErrorBoundary = RouteErrorBoundary
 
-function Column({ side }: { side: Side }) {
+function Column({ side, timeZone }: { side: Side; timeZone: string }) {
   return (
     <Card className="min-w-0 px-5 py-4">
-      <p className={KICKER}>{formatStamp(side.savedAt) ?? 'Undated'}</p>
+      <p className={KICKER}>{formatStamp(side.savedAt, timeZone) ?? 'Undated'}</p>
       <p className="mt-1 text-sm text-ink-soft">{side.title}</p>
       <div className="mt-4 border-t border-hairline pt-4">
         {isRichTextEmpty(side.body) ? (
@@ -72,7 +74,7 @@ function Column({ side }: { side: Side }) {
 }
 
 export default function ComparePolicy({ loaderData }: Route.ComponentProps) {
-  const { id, options, left, right } = loaderData
+  const { id, options, left, right, timeZone } = loaderData
   return (
     <div className="space-y-7">
       <PageHeading
@@ -108,8 +110,8 @@ export default function ComparePolicy({ loaderData }: Route.ComponentProps) {
             <Button variant="quiet">Compare</Button>
           </Form>
           <div className="grid gap-5 lg:grid-cols-2">
-            <Column side={left} />
-            <Column side={right} />
+            <Column side={left} timeZone={timeZone} />
+            <Column side={right} timeZone={timeZone} />
           </div>
         </>
       )}

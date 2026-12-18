@@ -1,7 +1,7 @@
-import { type CurrencyCode, describeError, inBatches } from '@portfolio/shared'
+import { describeError } from '@portfolio/shared'
 import { type ChainOutcome, isSafeQuoteSymbol, resolveQuote } from '@portfolio/shared/quotes'
 import type { CmsClient } from './cms'
-import type { FxRateDoc, PriceDoc } from './cmsTypes'
+import type { StoredMarket } from './cmsQuery'
 import { mapLimited } from './pool'
 
 const QUOTE_CONCURRENCY = 8
@@ -218,93 +218,22 @@ const settleQuotes = async (
   return allOutcomes
 }
 
-const batchLatest = async <K extends string, T>(
-  keys: readonly K[],
-  errors: string[],
-  what: string,
-  list: (batch: readonly K[]) => Promise<ReadonlyMap<string, T>>,
-  one: (key: K) => Promise<T | null>,
-  deadline?: AbortSignal,
-): Promise<ReadonlyMap<string, T>> => {
-  const latest = new Map<string, T>()
-  const fallbackKeys: K[] = []
-
-  for (const batch of inBatches(keys)) {
-    if (deadline?.aborted === true) {
-      break
-    }
-
-    try {
-      const found = await list(batch)
-
-      for (const [key, doc] of found) {
-        latest.set(key, doc)
-      }
-
-      // An empty batch response means none of the requested keys exist yet, so single-key
-      // fallbacks cannot recover a crowded row and would only amplify CMS reads.
-      if (found.size > 0) {
-        for (const key of batch) {
-          if (!latest.has(key)) {
-            fallbackKeys.push(key)
-          }
-        }
-      }
-    } catch (error) {
-      errors.push(`latest ${what} lookup: ${describeError(error)}`)
-      fallbackKeys.push(...batch)
-    }
-  }
-
-  if (fallbackKeys.length > 0 && deadline?.aborted !== true) {
-    await mapLimited(fallbackKeys, QUOTE_CONCURRENCY, async (key) => {
-      if (deadline?.aborted === true) {
-        return
-      }
-
-      try {
-        const doc = await one(key)
-
-        if (doc !== null) {
-          latest.set(key, doc)
-        }
-      } catch (error) {
-        errors.push(`latest ${what} lookup for ${key}: ${describeError(error)}`)
-      }
-    })
-  }
-
-  return latest
-}
-
-const settleLatestPrices = (
+// Null when the read failed: an unknown stored price is not "never stored", and storing against
+// it would skip the magnitude guard and every confirmation, so the caller stores nothing instead.
+const settleLatestMarket = async (
   cms: CmsClient,
   symbols: readonly string[],
   errors: string[],
-  deadline?: AbortSignal,
-): Promise<ReadonlyMap<string, PriceDoc>> =>
-  batchLatest(
-    symbols,
-    errors,
-    'price',
-    (batch) => cms.listLatestPrices(batch),
-    (symbol) => cms.getLatestPrice(symbol),
-    deadline,
-  )
+  options?: { readonly rates?: boolean },
+): Promise<StoredMarket | null> => {
+  try {
+    return await cms.latestMarket(symbols, options)
+  } catch (error) {
+    errors.push(`stored market lookup: ${describeError(error)}`)
 
-const settleLatestFxRates = (
-  cms: CmsClient,
-  base: CurrencyCode,
-  quotes: readonly CurrencyCode[],
-  errors: string[],
-): Promise<ReadonlyMap<string, FxRateDoc>> =>
-  batchLatest(
-    quotes,
-    errors,
-    `fx for ${base}`,
-    (batch) => cms.listLatestFxRates(base, batch),
-    (quote) => cms.getLatestFxRate(base, quote),
-  )
+    return null
+  }
+}
 
 export type { PlannedSymbols, SettleQuotesOptions, SymbolPlanOptions, TenantSymbols }
 export {
@@ -315,7 +244,6 @@ export {
   planSymbols,
   QUOTE_BATCH_SIZE,
   QUOTE_CONCURRENCY,
-  settleLatestFxRates,
-  settleLatestPrices,
+  settleLatestMarket,
   settleQuotes,
 }

@@ -56,12 +56,13 @@ const PUBLIC_COLLECTION_SLUGS: ReadonlySet<string> = new Set([
   USERS_SLUG,
 ])
 
-// Root endpoints: Payload's own access summary, and the machine-only maintenance endpoints in
-// payload.config.ts, which check the caller themselves.
+// Root endpoints: Payload's own access summary, the market-data read and the machine-only
+// maintenance endpoints in payload.config.ts, which check the caller themselves.
 const PUBLIC_ROOT_SEGMENTS: ReadonlySet<string> = new Set([
   'access',
   'account-retention',
   'erasure-ledger',
+  'market',
 ])
 
 // The admin panel stores a signed-in owner's list columns and nav state here. A session may,

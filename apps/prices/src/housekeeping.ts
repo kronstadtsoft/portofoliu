@@ -22,6 +22,7 @@ interface ChoreOutcome {
 const CHORES: readonly Chore[] = [
   { name: 'erasure replay', path: '/api/erasure-ledger/replay' },
   { name: 'price fetch log prune', path: '/api/price-fetch-log/prune' },
+  { name: 'market data thinning', path: '/api/market/thin' },
   { name: 'account retention', path: '/api/account-retention/purge' },
 ]
 

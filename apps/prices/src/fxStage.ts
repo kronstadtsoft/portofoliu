@@ -12,7 +12,6 @@ import type { FetchLogInput } from './cmsInputs'
 import type { FxRateDoc } from './cmsTypes'
 import { type Confirmation, checkOlderAnswer, confirmedValue, confirmStored } from './confirm'
 import { type FxOutcome, type FxQuote, fetchFxRates } from './fx'
-import { settleLatestFxRates } from './lookup'
 import { isNewer, toNetWorthFxRate, toNetWorthHolding } from './mapping'
 import { pushDefined } from './stages'
 import type { TenantWork } from './tenantRun'
@@ -170,19 +169,29 @@ const storeFxRates = async (
   }
 }
 
+const storedAgainst = (
+  stored: readonly FxRateDoc[],
+  base: CurrencyCode,
+  wanted: readonly CurrencyCode[],
+): ReadonlyMap<string, FxRateDoc> =>
+  new Map(
+    stored
+      .filter((row) => row.base === base && wanted.includes(row.quote))
+      .map((row) => [row.quote, row]),
+  )
+
 const settleOneBase = async (
   cms: CmsClient,
   base: CurrencyCode,
   wanted: readonly CurrencyCode[],
+  stored: readonly FxRateDoc[],
   deadline: AbortSignal,
   at: Date,
   confirmWindow: number,
 ): Promise<FxStageResult> => {
   const errors: string[] = []
-  const [latest, outcome] = await Promise.all([
-    settleLatestFxRates(cms, base, wanted, errors),
-    deadline.aborted ? Promise.resolve(NO_FX) : fetchFxRates(base, wanted),
-  ])
+  const latest = storedAgainst(stored, base, wanted)
+  const outcome = deadline.aborted ? NO_FX : await fetchFxRates(base, wanted)
   const stage = await storeFxRates(cms, base, outcome, latest, at, confirmWindow)
 
   errors.push(...stage.errors)
@@ -215,6 +224,7 @@ const currenciesByBase = (
 const settleSharedFx = async (
   cms: CmsClient,
   wantedByBase: ReadonlyMap<CurrencyCode, readonly CurrencyCode[]>,
+  stored: readonly FxRateDoc[],
   deadline: AbortSignal,
   at: Date,
   confirmWindows: ReadonlyMap<CurrencyCode, number>,
@@ -222,7 +232,7 @@ const settleSharedFx = async (
   const stages = await Promise.all(
     [...wantedByBase].map(async ([base, wanted]) => {
       const confirmWindow = confirmWindows.get(base) ?? 0
-      const stage = await settleOneBase(cms, base, wanted, deadline, at, confirmWindow)
+      const stage = await settleOneBase(cms, base, wanted, stored, deadline, at, confirmWindow)
 
       return [base, stage] as const
     }),

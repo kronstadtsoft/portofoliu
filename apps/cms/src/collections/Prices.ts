@@ -19,7 +19,6 @@ export const Prices: CollectionConfig = {
       name: 'symbol',
       type: 'text',
       required: true,
-      index: true,
     },
     {
       name: 'price',
@@ -39,6 +38,21 @@ export const Prices: CollectionConfig = {
       index: true,
       admin: {
         description: "The provider's quote time, which is part of the unique index.",
+      },
+    },
+    {
+      name: 'splitAt',
+      type: 'date',
+      admin: {
+        description: 'The latest split the source reported in the month before this quote.',
+      },
+    },
+    {
+      name: 'splitRatio',
+      type: 'number',
+      min: 0,
+      admin: {
+        description: 'Shares after that split for each share before it.',
       },
     },
     {
