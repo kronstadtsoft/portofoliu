@@ -1,25 +1,37 @@
+import {
+  DELETE_DEPENDENTS,
+  type DeleteSubject,
+  type DependentCollection,
+  type DependentWhere,
+} from '@portfolio/shared'
 import { asNumber, asRecord, query } from './cms-json'
 import type { CmsReader } from './cms-read.server'
 
-export type DeleteSubject = 'holding' | 'research'
-
-/** What deleting a holding or a note takes with it, counted the way the CMS hook deletes it. */
+/** What deleting a holding or a note takes with it, counted by the rule the CMS hook deletes by. */
 export interface Dependents {
   readonly alerts: number
   readonly events: number
   readonly files: number
 }
 
-const OTHER: Record<DeleteSubject, DeleteSubject> = { holding: 'research', research: 'holding' }
+function whereParams(value: unknown, key: string, out: Record<string, string>): void {
+  if (typeof value === 'object' && value !== null) {
+    for (const [name, inner] of Object.entries(value)) {
+      whereParams(inner, `${key}[${name}]`, out)
+    }
+  } else {
+    out[key] = String(value)
+  }
+}
 
 async function countOf(
   cms: CmsReader,
-  collection: string,
-  where: Record<string, string>,
+  collection: DependentCollection,
+  where: DependentWhere,
 ): Promise<number> {
-  const body = asRecord(
-    await cms.read(`/api/${collection}?${query({ depth: '0', limit: '1', ...where })}`),
-  )
+  const params: Record<string, string> = {}
+  whereParams(where, 'where', params)
+  const body = asRecord(await cms.read(`/api/${collection}/count?${query(params)}`))
   return asNumber(body?.['totalDocs']) ?? 0
 }
 
@@ -28,11 +40,17 @@ export async function dependentsOf(
   subject: DeleteSubject,
   id: string,
 ): Promise<Dependents> {
-  const own = { [`where[${subject}][equals]`]: id }
-  const [alerts, events, files] = await Promise.all([
-    countOf(cms, 'alerts', own),
-    countOf(cms, 'events', { ...own, [`where[${OTHER[subject]}][exists]`]: 'false' }),
-    subject === 'research' ? countOf(cms, 'artifacts', own) : Promise.resolve(0),
-  ])
-  return { alerts, events, files }
+  const counts = new Map(
+    await Promise.all(
+      DELETE_DEPENDENTS[subject].map(
+        async ({ collection, where }) =>
+          [collection, await countOf(cms, collection, where(id))] as const,
+      ),
+    ),
+  )
+  return {
+    alerts: counts.get('alerts') ?? 0,
+    events: counts.get('events') ?? 0,
+    files: counts.get('artifacts') ?? 0,
+  }
 }

@@ -1,8 +1,7 @@
+import { SUPPORT_ADDRESS } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Wordmark } from './shell'
 import { KICKER } from './ui'
-
-export const SUPPORT_ADDRESS = 'contact@kronstadtsoft.ro'
 
 export function SupportLink() {
   return (

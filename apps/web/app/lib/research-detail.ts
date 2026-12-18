@@ -44,10 +44,8 @@ function readUpdates(value: unknown): readonly ResearchUpdate[] {
     .sort((left, right) => (right.date ?? '').localeCompare(left.date ?? ''))
 }
 
-// A row uploaded before the stored object got a random name keeps the member's name in
-// `filename` alone.
 export function artifactName(doc: Record<string, unknown>, id: number | string): string {
-  return asText(doc['originalFilename']) ?? asText(doc['filename']) ?? `artifact-${id}`
+  return asText(doc['originalFilename']) ?? `artifact-${id}`
 }
 
 function readArtifacts(value: unknown): readonly ArtifactRow[] {

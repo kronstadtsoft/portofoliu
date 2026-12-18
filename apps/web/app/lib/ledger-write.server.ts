@@ -1,5 +1,6 @@
 import { CURRENT_UPDATED_AT, EXPECTED_UPDATED_AT_HEADER } from '@portfolio/shared'
-import { asArray, asNumber, asRecord, asText } from './cms-json'
+import { firstError } from './cms.server'
+import { asNumber, asRecord, asText } from './cms-json'
 import type { CmsReader } from './cms-read.server'
 import { EDITED_FROM, textOf } from './ledger-fields'
 import {
@@ -30,27 +31,28 @@ async function idOf(response: Response): Promise<number | null> {
 }
 
 async function currentOf(response: Response): Promise<string | null> {
-  try {
-    const first = asRecord(asArray(asRecord(await response.json())?.['errors'])[0])
-    return asText(asRecord(first?.['data'])?.[CURRENT_UPDATED_AT])
-  } catch {
-    return null
-  }
+  return asText((await firstError(response)).data?.[CURRENT_UPDATED_AT])
 }
 
 /** What an editor tells the member when the row changed in another tab after they opened it. */
-export const STALE_DRAFT =
+const STALE_DRAFT =
   'This was saved somewhere else, perhaps in another tab, after you opened it, so your ' +
   'changes were not saved. They are still in the form below. Save again to replace the ' +
   'newer version with them, or cancel to keep the newer version.'
+
+export interface WriteOptions {
+  /** The message for a refusal the CMS gave no reason for. */
+  readonly fallback?: string
+  /** The `updatedAt` the form was opened on; a save over a newer row is refused. */
+  readonly editedFrom?: string
+}
 
 export async function writeDoc(
   cms: CmsReader,
   path: string,
   method: 'POST' | 'PATCH' | 'DELETE',
   body?: Record<string, unknown>,
-  fallback: string = WRITE_FALLBACK,
-  editedFrom = '',
+  { fallback = WRITE_FALLBACK, editedFrom = '' }: WriteOptions = {},
 ): Promise<WriteResult> {
   const headers = new Headers()
   if (body !== undefined) {
@@ -85,14 +87,19 @@ export function saveEdited(
   body: Record<string, unknown>,
   form: FormData,
 ): Promise<WriteResult> {
-  return writeDoc(cms, path, 'PATCH', body, WRITE_FALLBACK, textOf(form, EDITED_FROM))
+  return writeDoc(cms, path, 'PATCH', body, { editedFrom: textOf(form, EDITED_FROM) })
 }
 
 /**
  * The draft an editor shows after a refused save. After a stale refusal it carries the row's
  * current stamp, so saving again replaces the newer version on purpose rather than by accident.
  */
-export function draftAfter(form: FormData, result: WriteResult): Record<string, string> {
+export function draftAfter(
+  form: FormData,
+  result: { readonly ok: boolean; readonly current?: string | null },
+): Record<string, string> {
   const draft = draftOf(form)
-  return result.current === null ? draft : { ...draft, [EDITED_FROM]: result.current }
+  return result.current === undefined || result.current === null
+    ? draft
+    : { ...draft, [EDITED_FROM]: result.current }
 }

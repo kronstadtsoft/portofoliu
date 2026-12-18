@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Form, Link } from 'react-router'
 import { ambiguityNote, echoOf, parseDecimal } from '../lib/decimal'
 import { type Draft, EDITED_FROM } from '../lib/ledger-fields'
@@ -435,19 +435,19 @@ const INVALID_FIELD = ['input', 'select', 'textarea']
  * nothing the CMS refused is left for the member to find.
  */
 export function FailureNotice({ failure }: { failure: FormFailure }) {
-  const lines = failureLines(failure)
+  const lines = useMemo(() => failureLines(failure), [failure])
   const box = useRef<HTMLDivElement>(null)
   // Focus goes where the fix is: the first field the refusal marked in this form, or the notice
   // itself when the reason belongs to no field on the page.
   useEffect(() => {
-    if (failureLines(failure).length === 0) {
+    if (lines.length === 0) {
       return
     }
     const fields = box.current?.closest('form')?.querySelectorAll<HTMLElement>(INVALID_FIELD) ?? []
     const shown = [...fields].find((field) => field.closest('[hidden]') === null)
     const target = shown ?? box.current
     target?.focus()
-  }, [failure])
+  }, [lines])
   if (lines.length === 0) {
     return null
   }
@@ -516,7 +516,7 @@ export function ConfirmDelete({
   lines,
 }: {
   summary: string
-  advice: string
+  advice?: string | undefined
   lines: readonly string[]
 }) {
   return (
@@ -525,7 +525,7 @@ export function ConfirmDelete({
         {summary}
       </summary>
       <div className="mt-4 max-w-md space-y-3 text-sm leading-relaxed">
-        <p className="text-ink">{advice}</p>
+        {advice === undefined ? null : <p className="text-ink">{advice}</p>}
         {lines.map((line) => (
           <p key={line} className="text-ink-soft">
             {line}

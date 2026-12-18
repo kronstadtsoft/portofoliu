@@ -1,6 +1,6 @@
 import { EVENT_TYPE_LABELS, EVENT_TYPES, type EventType } from '@portfolio/shared'
 import { asNumber, asRecord, asText } from './cms-json'
-import { type Draft, dateInputValue, dayToIso, EDITED_FROM, orNull, textOf } from './ledger-fields'
+import { type Draft, dateInputValue, dayToIso, editedFromOf, orNull, textOf } from './ledger-fields'
 import type { FieldErrors } from './payload-errors'
 import type { SelectGroup, SelectOption } from './select-options'
 
@@ -65,7 +65,7 @@ export function eventDraft(doc: Record<string, unknown>): Draft {
     type: asText(doc['type']) ?? 'custom',
     subject: subjectValue(doc),
     notes: asText(doc['notes']) ?? '',
-    [EDITED_FROM]: asText(doc['updatedAt']) ?? '',
+    ...editedFromOf(doc),
   }
 }
 

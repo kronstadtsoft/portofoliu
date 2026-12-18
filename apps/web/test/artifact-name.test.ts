@@ -8,11 +8,7 @@ describe('artifactName', () => {
     ).toBe('Annual report.pdf')
   })
 
-  it('falls back to the stored name for a row written without one', () => {
-    expect(artifactName({ originalFilename: null, filename: 'report.pdf' }, 4)).toBe('report.pdf')
-  })
-
-  it('names a row with neither by its id', () => {
-    expect(artifactName({}, 4)).toBe('artifact-4')
+  it('names a row without one by its id, never by the stored object name', () => {
+    expect(artifactName({ filename: '3f1c0d2e.pdf' }, 4)).toBe('artifact-4')
   })
 })

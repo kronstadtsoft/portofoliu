@@ -120,7 +120,7 @@ async function createAlert(
     '/api/alerts',
     'POST',
     { ...fields, [subject.field]: Number(subject.id) },
-    ALERT_FALLBACK,
+    { fallback: ALERT_FALLBACK },
   )
   return saved.ok ? null : saved.failure
 }
@@ -214,13 +214,13 @@ export async function applyAlertIntent(
   const id = requireRowId(textOf(form, 'alertId'))
   const saved =
     intent === 'alert-delete'
-      ? await writeDoc(cms, `/api/alerts/${id}`, 'DELETE', undefined, ALERT_FALLBACK)
+      ? await writeDoc(cms, `/api/alerts/${id}`, 'DELETE', undefined, { fallback: ALERT_FALLBACK })
       : await writeDoc(
           cms,
           `/api/alerts/${id}`,
           'PATCH',
           { active: textOf(form, 'active') === 'true' },
-          ALERT_FALLBACK,
+          { fallback: ALERT_FALLBACK },
         )
   return saved.ok ? null : saved.failure
 }
@@ -232,7 +232,7 @@ export async function acknowledgeEvent(cms: CmsReader, form: FormData): Promise<
     `/api/alert-events/${id}`,
     'PATCH',
     { acknowledgedAt: new Date().toISOString() },
-    ACK_FALLBACK,
+    { fallback: ACK_FALLBACK },
   )
   return saved.ok ? null : failureText(saved.failure, ACK_FALLBACK)
 }
@@ -260,7 +260,7 @@ export async function confirmBuyZone(cms: CmsReader, researchId: string): Promis
         derivedFromValue: { value: effective.value, basis: effective.basis },
       },
     },
-    ZONE_FALLBACK,
+    { fallback: ZONE_FALLBACK },
   )
   return saved.ok ? null : failureText(saved.failure, ZONE_FALLBACK)
 }

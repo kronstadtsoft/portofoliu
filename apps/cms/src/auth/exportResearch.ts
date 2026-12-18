@@ -1,9 +1,13 @@
 import {
+  asArray,
+  asFiniteNumber,
+  asRecord,
   RESEARCH_STATUS_LABELS,
   type ResearchStatus,
   VALUATION_METHOD_LABELS,
 } from '@portfolio/shared'
-import { type Cell, dayOf, idOf, numberOf, type Row, recordOf, textOf } from './exportTables'
+import { rowId } from '../hooks/accountArchive'
+import { type Cell, dayOf, type Row, rowsOf, textOf } from './exportTables'
 
 const TABLE_BREAKS = /\r?\n|\r/g
 
@@ -29,10 +33,7 @@ const slugOf = (text: string): string => {
 const researchPath = (note: Row): string =>
   `research/${String(note['id'])}-${slugOf(textOf(note['company']) ?? '')}.md`
 
-const childrenOf = (node: Row): readonly Row[] => {
-  const children = node['children']
-  return Array.isArray(children) ? children.map(recordOf) : []
-}
+const childrenOf = (node: Row): readonly Row[] => rowsOf(node['children'])
 
 const inline = (node: Row): string => {
   switch (node['type']) {
@@ -44,7 +45,7 @@ const inline = (node: Row): string => {
       return '\t'
     case 'link':
     case 'autolink': {
-      const url = textOf(recordOf(node['fields'])['url']) ?? textOf(node['url'])
+      const url = textOf(asRecord(node['fields'])?.['url']) ?? textOf(node['url'])
       const label = childrenOf(node).map(inline).join('')
       return url === null ? label : `[${label}](${url})`
     }
@@ -97,7 +98,7 @@ const block = (node: Row): string => {
 }
 
 const markdownOf = (doc: unknown): string =>
-  childrenOf(recordOf(recordOf(doc)['root']))
+  childrenOf(asRecord(asRecord(doc)?.['root']) ?? {})
     .map(block)
     .filter((text) => text.trim() !== '')
     .join('\n\n')
@@ -122,25 +123,26 @@ const facts = (pairs: readonly (readonly [string, Cell])[]): string | null => {
   return lines.length === 0 ? null : lines.join('\n')
 }
 
-const amountWith = (amount: number | null, currency: string | null): string | null =>
-  amount === null ? null : `${amount}${currency === null ? '' : ` ${currency}`}`
+const amountWith = (amount: number | undefined, currency: string | null): string | null =>
+  amount === undefined ? null : `${amount}${currency === null ? '' : ` ${currency}`}`
 
 const valuationSection = (note: Row): string | null => {
-  const value = recordOf(note['intrinsicValue'])
-  const zone = recordOf(note['buyZone'])
-  const ret = recordOf(note['expectedReturn'])
-  const method = textOf(value['method'])
-  const low = numberOf(zone['low'])
-  const high = numberOf(zone['high'])
+  const value = asRecord(note['intrinsicValue'])
+  const zone = asRecord(note['buyZone'])
+  const ret = asRecord(note['expectedReturn'])
+  const method = textOf(value?.['method'])
+  const low = asFiniteNumber(zone?.['low'])
+  const high = asFiniteNumber(zone?.['high'])
+  const currency = textOf(zone?.['currency'])
   const zoneText =
-    low === null && high === null
+    low === undefined && high === undefined
       ? null
-      : `${low ?? '…'} to ${high ?? '…'}${textOf(zone['currency']) === null ? '' : ` ${textOf(zone['currency'])}`}`
-  const pct = numberOf(ret['annualizedPct'])
+      : `${low ?? '…'} to ${high ?? '…'}${currency === null ? '' : ` ${currency}`}`
+  const pct = asFiniteNumber(ret?.['annualizedPct'])
   return facts([
     [
       'Intrinsic value per share',
-      amountWith(numberOf(value['valuePerShare']), textOf(value['currency'])),
+      amountWith(asFiniteNumber(value?.['valuePerShare']), textOf(value?.['currency'])),
     ],
     [
       'Method',
@@ -148,18 +150,16 @@ const valuationSection = (note: Row): string | null => {
         ? null
         : (VALUATION_METHOD_LABELS[method as keyof typeof VALUATION_METHOD_LABELS] ?? method),
     ],
-    ['Valued on', dayOf(value['asOf'])],
-    ['Valuation notes', textOf(value['notes'])],
+    ['Valued on', dayOf(value?.['asOf'])],
+    ['Valuation notes', textOf(value?.['notes'])],
     ['Reason for the last revision', textOf(note['revisionReason'])],
     ['Buy zone', zoneText],
-    ['Buy zone rationale', textOf(zone['rationaleNote'])],
-    ['Expected annual return', pct === null ? null : `${pct} %`],
-    ['Horizon in years', numberOf(ret['horizonYears'])],
-    ['Return notes', textOf(ret['notes'])],
+    ['Buy zone rationale', textOf(zone?.['rationaleNote'])],
+    ['Expected annual return', pct === undefined ? null : `${pct} %`],
+    ['Horizon in years', asFiniteNumber(ret?.['horizonYears'])],
+    ['Return notes', textOf(ret?.['notes'])],
   ])
 }
-
-const rowsOf = (value: unknown): readonly Row[] => (Array.isArray(value) ? value.map(recordOf) : [])
 
 const INDICATORS = [
   ['pe', 'P/E'],
@@ -172,10 +172,10 @@ const INDICATORS = [
 
 const researchMarkdown = (note: Row, tagNames: ReadonlyMap<unknown, unknown>): string => {
   const status = textOf(note['status'])
-  const tags = (Array.isArray(note['tags']) ? note['tags'] : [])
-    .map((tag) => tagNames.get(idOf(tag)))
+  const tags = (asArray(note['tags']) ?? [])
+    .map((tag) => tagNames.get(rowId(tag)))
     .filter((name): name is string => typeof name === 'string')
-  const indicators = recordOf(note['indicators'])
+  const indicators = asRecord(note['indicators'])
   const scenarios = rowsOf(note['scenarios'])
   const checklist = rowsOf(note['checklistItems'])
   const updates = rowsOf(note['updates'])
@@ -204,15 +204,15 @@ const researchMarkdown = (note: Row, tagNames: ReadonlyMap<unknown, unknown>): s
             ['Scenario', 'Value per share', 'Probability %', 'Note'],
             scenarios.map((row) => [
               textOf(row['name']),
-              numberOf(row['valuePerShare']),
-              numberOf(row['probabilityPct']),
+              asFiniteNumber(row['valuePerShare']),
+              asFiniteNumber(row['probabilityPct']),
               textOf(row['note']),
             ]),
           ),
     ),
     ...section(
       'Indicators',
-      facts(INDICATORS.map(([key, label]) => [label, numberOf(indicators[key])])),
+      facts(INDICATORS.map(([key, label]) => [label, asFiniteNumber(indicators?.[key])])),
     ),
     ...section(
       'Checklist',
@@ -232,8 +232,8 @@ const researchMarkdown = (note: Row, tagNames: ReadonlyMap<unknown, unknown>): s
         ? null
         : updates
             .map((update) => {
-              const price = numberOf(update['priceAtUpdate'])
-              const heading = `### ${dayOf(update['date']) ?? ''}${price === null ? '' : ` (price ${price})`}`
+              const price = asFiniteNumber(update['priceAtUpdate'])
+              const heading = `### ${dayOf(update['date']) ?? ''}${price === undefined ? '' : ` (price ${price})`}`
               return `${heading}\n\n${textOf(update['note']) ?? ''}`
             })
             .join('\n\n'),

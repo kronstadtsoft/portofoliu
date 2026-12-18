@@ -1,5 +1,5 @@
 import { data, Form, redirect } from 'react-router'
-import { EditedFrom, FailureNotice, SubmitRow } from '../components/form'
+import { ConfirmDelete, EditedFrom, FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { TemplateFields } from '../components/template-ui'
 import { Button, PageHeading } from '../components/ui'
@@ -67,25 +67,6 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 
 export const ErrorBoundary = RouteErrorBoundary
 
-function DeleteSection() {
-  return (
-    <details className="border-t border-hairline pt-5">
-      <summary className="cursor-pointer text-sm text-ink-faint transition-colors hover:text-down">
-        Delete this template
-      </summary>
-      <div className="mt-4 space-y-3">
-        <p className="max-w-md text-sm leading-relaxed text-ink-soft">{DELETE_COPY}</p>
-        <Form method="post">
-          <input type="hidden" name="intent" value="delete" />
-          <Button variant="quiet" className="text-down hover:border-down">
-            Yes, delete it
-          </Button>
-        </Form>
-      </div>
-    </details>
-  )
-}
-
 export default function EditTemplate({ loaderData, actionData }: Route.ComponentProps) {
   const failure = actionData?.failure ?? NO_FAILURE
   const draft = actionData?.draft ?? loaderData.draft
@@ -111,7 +92,7 @@ export default function EditTemplate({ loaderData, actionData }: Route.Component
         <Button variant="quiet">Duplicate</Button>
       </Form>
 
-      <DeleteSection />
+      <ConfirmDelete summary="Delete this template" lines={[DELETE_COPY]} />
     </div>
   )
 }

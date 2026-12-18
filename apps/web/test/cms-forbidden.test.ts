@@ -199,13 +199,9 @@ describe('writeDoc on a 403', () => {
     const { env } = harness(403, PAYLOAD_FORBIDDEN_BODY, 'live')
     const cms = cmsReader(env, requestWithSession())
 
-    const result = await writeDoc(
-      cms,
-      '/api/users/7',
-      'DELETE',
-      undefined,
-      'This account cannot be erased from here.',
-    )
+    const result = await writeDoc(cms, '/api/users/7', 'DELETE', undefined, {
+      fallback: 'This account cannot be erased from here.',
+    })
 
     expect(result.ok).toBe(false)
     expect(result.failure.message).toBe('This account cannot be erased from here.')

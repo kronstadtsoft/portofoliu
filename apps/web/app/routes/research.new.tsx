@@ -72,13 +72,7 @@ async function create({ request, context }: Route.ActionArgs, form: FormData) {
       checklistItems: checklist.items,
     }),
   )
-  if (!read.ok) {
-    return data(
-      { failure: read.failure, draft: draftOf(form), tagIds: [...tags.ids] },
-      { status: 400 },
-    )
-  }
-  const result = await writeDoc(cms, '/api/research', 'POST', read.value)
+  const result = read.ok ? await writeDoc(cms, '/api/research', 'POST', read.value) : read
   if (!result.ok) {
     return data(
       { failure: result.failure, draft: draftOf(form), tagIds: [...tags.ids] },

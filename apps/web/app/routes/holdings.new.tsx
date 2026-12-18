@@ -36,15 +36,11 @@ export async function action({ request, context }: Route.ActionArgs) {
   const cms = cmsReader(env, request)
   const form = await request.formData()
   const read = readForm(() => holdingBody(form, NO_MANUAL_VALUE, new Date()))
-  if (!read.ok) {
-    return data({ failure: read.failure, draft: draftOf(form) }, { status: 400 })
-  }
-  const body = read.value
-  const result = await writeDoc(cms, '/api/holdings', 'POST', body)
+  const result = read.ok ? await writeDoc(cms, '/api/holdings', 'POST', read.value) : read
   if (!result.ok) {
     return data({ failure: result.failure, draft: draftOf(form) }, { status: 400 })
   }
-  if (body['valuation'] === 'price-feed') {
+  if (read.ok && read.value['valuation'] === 'price-feed') {
     ctx.waitUntil(refreshPrices(env))
   }
   throw redirect(`/holdings?saved=added&id=${result.id ?? ''}`)

@@ -156,7 +156,9 @@ describe('final Worker responses', () => {
 
 describe('artifact responses', () => {
   function artifact(mimeType: string | null, query = '') {
-    cms.mockResolvedValueOnce(Response.json({ mimeType, filename: 'report' }))
+    cms.mockResolvedValueOnce(
+      Response.json({ mimeType, filename: 'report', originalFilename: 'report' }),
+    )
     cms.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])))
     return serve(FILE + query)
   }

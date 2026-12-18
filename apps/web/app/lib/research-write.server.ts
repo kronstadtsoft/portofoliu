@@ -2,7 +2,8 @@ import { ARTIFACT_TYPES, type ArtifactType } from '@portfolio/shared'
 import { type ResearchTag, UPLOAD_CAP } from '../components/research-ui'
 import { type ChecklistItemRow, checklistItemsFor, checklistRowsOf } from './checklist-items'
 import { templateItems } from './checklist-templates.server'
-import { asRecord, asText } from './cms-json'
+import { firstError } from './cms.server'
+import { asArray, asRecord, asText } from './cms-json'
 import type { CmsReader } from './cms-read.server'
 import { dayToIso, decimalOf, textOf } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
@@ -55,7 +56,7 @@ export async function resolveTags(
   for (const name of newTagNames(form)) {
     const existing = byName.get(name.toLowerCase())
     if (existing === undefined) {
-      const created = await writeDoc(cms, '/api/tags', 'POST', { name }, TAG_FALLBACK)
+      const created = await writeDoc(cms, '/api/tags', 'POST', { name }, { fallback: TAG_FALLBACK })
       if (!created.ok) {
         const detail = created.failure.fields['name']
         return {
@@ -113,7 +114,16 @@ async function appendUpdate(
   const doc = requireRow(await cms.readMaybe(`${path}?depth=0`))
   const updates = [...existingUpdates(doc), update]
   const stamp = asText(doc['updatedAt']) ?? ''
-  const saved = await writeDoc(cms, path, 'PATCH', { updates }, LOG_REFUSED, stamp)
+  const saved = await writeDoc(
+    cms,
+    path,
+    'PATCH',
+    { updates },
+    {
+      fallback: LOG_REFUSED,
+      editedFrom: stamp,
+    },
+  )
   if (saved.ok) {
     return null
   }
@@ -164,23 +174,14 @@ export function oversizeRequest(request: Request): boolean {
   return Number.isInteger(length) && length > MAX_UPLOAD_BYTES + MULTIPART_ALLOWANCE
 }
 
-function firstError(value: unknown): Record<string, unknown> | null {
-  const errors = asRecord(value)?.['errors']
-  return Array.isArray(errors) ? asRecord(errors[0]) : null
-}
-
 async function cmsErrorMessage(response: Response): Promise<string> {
   const fallback = 'That upload was not saved.'
-  try {
-    const outer = firstError(await response.json())
-    if (outer === null) {
-      return fallback
-    }
-    const inner = firstError(outer['data'])
-    return asText(inner?.['message']) ?? asText(outer['message']) ?? fallback
-  } catch {
+  const outer = await firstError(response)
+  if (!outer.parsed) {
     return fallback
   }
+  const inner = asRecord(asArray(outer.data?.['errors'])[0])
+  return asText(inner?.['message']) ?? asText(outer.message) ?? fallback
 }
 
 export interface UploadRefusal {

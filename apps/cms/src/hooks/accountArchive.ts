@@ -163,5 +163,6 @@ export {
   closeHoldingsOnArchive,
   REOPEN_REFUSAL,
   refuseOpenInArchivedAccount,
+  rowId,
   UNPINNABLE_ARCHIVE,
 }

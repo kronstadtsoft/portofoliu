@@ -25,6 +25,7 @@ import {
   dateInputValue,
   dayToIso,
   EDITED_FROM,
+  editedFromOf,
   holdingBody,
   readForm,
   textOf,
@@ -62,7 +63,7 @@ function toDraft(doc: Record<string, unknown>): Draft {
     quantity: plainDecimal(asNumber(doc['quantity']) ?? 1),
     unitMultiplier: plainDecimal(multiplier ?? 1),
     notes: asText(doc['notes']) ?? '',
-    [EDITED_FROM]: asText(doc['updatedAt']) ?? '',
+    ...editedFromOf(doc),
     ...money(doc, 'manualValue'),
     ...money(doc, 'costBasis'),
   }
@@ -174,18 +175,14 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
 
   const stored = await storedManual(cms, id)
   const read = readForm(() => holdingBody(form, stored, new Date()))
-  if (!read.ok) {
-    return data({ ...NO_ERRORS, failure: read.failure, draft: draftOf(form) }, { status: 400 })
-  }
-  const body = read.value
-  const saved = await saveEdited(cms, `/api/holdings/${id}`, body, form)
+  const saved = read.ok ? await saveEdited(cms, `/api/holdings/${id}`, read.value, form) : read
   if (!saved.ok) {
     return data(
       { ...NO_ERRORS, failure: saved.failure, draft: draftAfter(form, saved) },
       { status: 400 },
     )
   }
-  if (body['valuation'] === 'price-feed') {
+  if (read.ok && read.value['valuation'] === 'price-feed') {
     ctx.waitUntil(refreshPrices(env))
   }
   throw redirect(`/holdings?saved=updated&id=${id}`)

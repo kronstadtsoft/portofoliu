@@ -9,7 +9,7 @@ import type { Endpoint, PayloadRequest, Where } from 'payload'
 import { isHuman } from '../access/owner'
 import { originalNameOf } from '../hooks/artifactFile'
 import { researchMarkdown, researchPath } from './exportResearch'
-import { accountsCsv, holdingsCsv, slimSnapshots, snapshotsCsv } from './exportTables'
+import { accountsCsv, holdingsCsv, type Row, slimSnapshots, snapshotsCsv } from './exportTables'
 import { carriesFrontDoorSecret } from './frontDoor'
 import { FORBIDDEN, NOT_ALLOWED, NOT_SIGNED_IN, refusal, UNAUTHORIZED } from './mintKey'
 
@@ -45,8 +45,6 @@ The CSV files use a comma between fields and a point for decimals. A cell that
 would start with =, +, -, @ or a tab starts with an apostrophe instead, so a
 spreadsheet shows it as text and never runs it as a formula.
 `
-
-type Row = Record<string, unknown>
 
 class DownloadCancelled extends Error {}
 

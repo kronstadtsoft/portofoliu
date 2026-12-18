@@ -24,13 +24,13 @@ const note = (over: Record<string, unknown>) => ({
 })
 
 const shape = (
-  docs: readonly unknown[],
+  docs: readonly Record<string, unknown>[],
   prices: readonly [string, NetWorthPrice][],
   upsideBasis: LedgerUpsideBasis = 'point',
 ) =>
   shapeResearchList({
-    researchBody: { docs },
-    tagsBody: { docs: [] },
+    notes: docs,
+    tags: [],
     prices: new Map(prices),
     params: new URLSearchParams(),
     staleAfterMinutes: 60,
@@ -50,13 +50,11 @@ const EUR_QUOTE: readonly [string, NetWorthPrice][] = [
 
 describe('quoteSymbolsOf', () => {
   it('collects the quote symbols, not the tickers, once each', () => {
-    const symbols = quoteSymbolsOf({
-      docs: [
-        { id: 1, ticker: 'ASML', quoteSymbol: 'ASML.AS' },
-        { id: 2, ticker: 'BT', quoteSymbol: 'ASML.AS' },
-        { id: 3, ticker: 'NOFEED' },
-      ],
-    })
+    const symbols = quoteSymbolsOf([
+      { id: 1, ticker: 'ASML', quoteSymbol: 'ASML.AS' },
+      { id: 2, ticker: 'BT', quoteSymbol: 'ASML.AS' },
+      { id: 3, ticker: 'NOFEED' },
+    ])
 
     expect(symbols).toEqual(['ASML.AS'])
   })
@@ -207,8 +205,8 @@ describe('shapeResearchList', () => {
     ]
     const sorted = (upsideBasis: LedgerUpsideBasis) =>
       shapeResearchList({
-        researchBody: { docs },
-        tagsBody: { docs: [] },
+        notes: docs,
+        tags: [],
         prices: new Map(EUR_QUOTE),
         params: new URLSearchParams({ sort: '-margin' }),
         staleAfterMinutes: 60,
@@ -235,10 +233,10 @@ const ticks = (met: number, total: number) =>
     checked: index < met,
   }))
 
-const byChecklist = (docs: readonly unknown[]) =>
+const byChecklist = (docs: readonly Record<string, unknown>[]) =>
   shapeResearchList({
-    researchBody: { docs },
-    tagsBody: { docs: [] },
+    notes: docs,
+    tags: [],
     prices: new Map(),
     params: new URLSearchParams({ sort: '-score' }),
     staleAfterMinutes: 60,

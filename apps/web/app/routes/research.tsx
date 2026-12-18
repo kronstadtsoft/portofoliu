@@ -42,15 +42,12 @@ export function meta() {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
-  const [{ researchBody, tagsBody }, settings] = await Promise.all([
-    readResearchList(cms),
-    getSettings(cms),
-  ])
-  const prices = await latestPrices(cms, quoteSymbolsOf(researchBody))
+  const [{ notes, tags }, settings] = await Promise.all([readResearchList(cms), getSettings(cms)])
+  const prices = await latestPrices(cms, quoteSymbolsOf(notes))
   const url = new URL(request.url)
   const list = shapeResearchList({
-    researchBody,
-    tagsBody,
+    notes,
+    tags,
     prices,
     params: url.searchParams,
     staleAfterMinutes: settings.priceStaleAfterMinutes,

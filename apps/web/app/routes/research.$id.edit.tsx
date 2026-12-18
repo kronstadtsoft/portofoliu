@@ -99,13 +99,7 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
       checklistItems: checklist.items,
     }),
   )
-  if (!read.ok) {
-    return data(
-      { failure: read.failure, draft: draftOf(form), tagIds: [...tags.ids] },
-      { status: 400 },
-    )
-  }
-  const saved = await saveEdited(cms, `/api/research/${id}`, read.value, form)
+  const saved = read.ok ? await saveEdited(cms, `/api/research/${id}`, read.value, form) : read
   if (!saved.ok) {
     return data(
       { failure: saved.failure, draft: draftAfter(form, saved), tagIds: [...tags.ids] },

@@ -8,7 +8,7 @@ import {
 import type { ResearchTag } from '../components/research-ui'
 import { type BuyZoneGap, buyZoneGap, readBuyZone } from './buy-zone'
 import { checklistScore, readChecklistItems } from './checklist-items'
-import { asNumber, asRecord, asText, docsOf } from './cms-json'
+import { asNumber, asRecord, asText } from './cms-json'
 import { expectedValueOf } from './research-scenarios'
 
 export const SORT_KEYS = ['company', 'score', 'return', 'margin', 'zone'] as const
@@ -63,8 +63,8 @@ export function readStatus(value: unknown): ResearchStatus {
     : 'watchlist'
 }
 
-export function quoteSymbolsOf(body: unknown): readonly string[] {
-  return [...new Set(docsOf(body).flatMap((doc) => asText(doc['quoteSymbol']) ?? []))]
+export function quoteSymbolsOf(notes: readonly Record<string, unknown>[]): readonly string[] {
+  return [...new Set(notes.flatMap((doc) => asText(doc['quoteSymbol']) ?? []))]
 }
 
 function parseSort(value: string | null): SortRef {
@@ -183,8 +183,8 @@ function toEntry(doc: Record<string, unknown>, input: ResearchListInput): Entry 
 }
 
 export interface ResearchListInput {
-  readonly researchBody: unknown
-  readonly tagsBody: unknown
+  readonly notes: readonly Record<string, unknown>[]
+  readonly tags: readonly Record<string, unknown>[]
   readonly prices: ReadonlyMap<string, NetWorthPrice>
   readonly params: URLSearchParams
   readonly staleAfterMinutes: number
@@ -193,7 +193,7 @@ export interface ResearchListInput {
 }
 
 export function shapeResearchList(input: ResearchListInput) {
-  const entries = docsOf(input.researchBody).map((doc) => toEntry(doc, input))
+  const entries = input.notes.map((doc) => toEntry(doc, input))
   const status = input.params.get('status') ?? ''
   const tag = input.params.get('tag') ?? ''
   const rawQuery = input.params.get('q') ?? ''
@@ -214,7 +214,7 @@ export function shapeResearchList(input: ResearchListInput) {
   return {
     entries: filtered,
     total: entries.length,
-    tags: docsOf(input.tagsBody).map((doc) => ({
+    tags: input.tags.map((doc) => ({
       id: asNumber(doc['id']) ?? 0,
       name: asText(doc['name']) ?? '',
     })),

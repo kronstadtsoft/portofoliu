@@ -14,7 +14,11 @@ const answer = (path: string): unknown => {
   const limit = Number(url.searchParams.get('limit') ?? 10)
   const start = (Number(url.searchParams.get('page') ?? 1) - 1) * limit
   const rows = url.pathname === '/api/research' ? notes : []
-  return { docs: rows.slice(start, start + limit), hasNextPage: start + limit < rows.length }
+  return {
+    docs: rows.slice(start, start + limit),
+    hasNextPage: start + limit < rows.length,
+    totalPages: Math.max(Math.ceil(rows.length / limit), 1),
+  }
 }
 
 const cms = {

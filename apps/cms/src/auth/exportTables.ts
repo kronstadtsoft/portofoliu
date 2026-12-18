@@ -1,3 +1,6 @@
+import { asArray, asFiniteNumber, asRecord } from '@portfolio/shared'
+import { rowId } from '../hooks/accountArchive'
+
 type Row = Record<string, unknown>
 
 type Cell = string | number | boolean | null | undefined
@@ -26,23 +29,18 @@ const csvCell = (value: Cell): string => {
 const toCsv = (header: readonly string[], rows: readonly (readonly Cell[])[]): string =>
   `${BYTE_ORDER_MARK}${[header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`
 
-const recordOf = (value: unknown): Row =>
-  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Row) : {}
-
 const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null)
-
-const numberOf = (value: unknown): number | null => (typeof value === 'number' ? value : null)
 
 const dayOf = (value: unknown): string | null => textOf(value)?.slice(0, 10) ?? null
 
-const idOf = (value: unknown): unknown =>
-  typeof value === 'object' ? recordOf(value)['id'] : value
+const rowsOf = (value: unknown): readonly Row[] =>
+  (asArray(value) ?? []).map((entry) => asRecord(entry) ?? {})
 
 const accountsCsv = (accounts: readonly Row[]): string =>
   toCsv(
     ['id', 'name', 'type', 'institution', 'currency', 'archived', 'notes'],
     accounts.map((account) => [
-      numberOf(account['id']),
+      asFiniteNumber(account['id']),
       textOf(account['name']),
       textOf(account['type']),
       textOf(account['institution']),
@@ -68,14 +66,13 @@ const slimSnapshots = (snapshots: readonly Row[]): readonly Row[] => {
     if (snapshot === latest) {
       return snapshot
     }
-    const { grossAssets, totalLiabilities } = recordOf(snapshot['breakdown'])
+    const { grossAssets, totalLiabilities } = asRecord(snapshot['breakdown']) ?? {}
     return { ...snapshot, breakdown: { grossAssets, totalLiabilities } }
   })
 }
 
 const valuationsOf = (snapshot: Row | null): Map<unknown, Row> => {
-  const holdings = recordOf(snapshot?.['breakdown'])['holdings']
-  const rows = Array.isArray(holdings) ? holdings.map(recordOf) : []
+  const rows = rowsOf(asRecord(snapshot?.['breakdown'])?.['holdings'])
   return new Map(rows.map((row) => [row['holdingId'], row]))
 }
 
@@ -114,31 +111,31 @@ const holdingsCsv = (
       'notes',
     ],
     holdings.map((holding) => {
-      const cost = recordOf(holding['costBasis'])
-      const manual = recordOf(holding['manualValue'])
+      const cost = asRecord(holding['costBasis'])
+      const manual = asRecord(holding['manualValue'])
       const valued = valuations.get(holding['id'])
-      const value = numberOf(valued?.['value'])
+      const value = asFiniteNumber(valued?.['value'])
       return [
-        numberOf(holding['id']),
+        asFiniteNumber(holding['id']),
         textOf(holding['name']),
-        textOf(accountNames.get(idOf(holding['account']))),
+        textOf(accountNames.get(rowId(holding['account']))),
         textOf(holding['kind']),
         textOf(holding['valuation']),
         textOf(holding['lifecycle']),
         textOf(holding['symbol']),
-        numberOf(holding['quantity']),
-        numberOf(holding['unitMultiplier']),
-        numberOf(cost['amount']),
-        textOf(cost['currency']),
-        numberOf(manual['amount']),
-        textOf(manual['currency']),
+        asFiniteNumber(holding['quantity']),
+        asFiniteNumber(holding['unitMultiplier']),
+        asFiniteNumber(cost?.['amount']),
+        textOf(cost?.['currency']),
+        asFiniteNumber(manual?.['amount']),
+        textOf(manual?.['currency']),
         dayOf(holding['closedAt']),
-        numberOf(valued?.['unitPrice']),
+        asFiniteNumber(valued?.['unitPrice']),
         textOf(valued?.['nativeCurrency']),
-        numberOf(valued?.['nativeValue']),
+        asFiniteNumber(valued?.['nativeValue']),
         value,
-        value === null ? null : base,
-        value === null ? null : valuedOn,
+        value === undefined ? null : base,
+        value === undefined ? null : valuedOn,
         textOf(holding['notes']),
       ]
     }),
@@ -151,15 +148,15 @@ const snapshotsCsv = (snapshots: readonly Row[]): string =>
     [...snapshots]
       .sort((a, b) => (textOf(a['date']) ?? '').localeCompare(textOf(b['date']) ?? ''))
       .map((snapshot) => {
-        const breakdown = recordOf(snapshot['breakdown'])
+        const breakdown = asRecord(snapshot['breakdown'])
         return [
           dayOf(snapshot['date']),
           textOf(snapshot['baseCurrency']),
-          numberOf(snapshot['totalValue']),
-          numberOf(breakdown['grossAssets']),
-          numberOf(breakdown['totalLiabilities']),
-          numberOf(snapshot['valuedCount']),
-          numberOf(snapshot['unvaluedCount']),
+          asFiniteNumber(snapshot['totalValue']),
+          asFiniteNumber(breakdown?.['grossAssets']),
+          asFiniteNumber(breakdown?.['totalLiabilities']),
+          asFiniteNumber(snapshot['valuedCount']),
+          asFiniteNumber(snapshot['unvaluedCount']),
         ]
       }),
   )
@@ -170,9 +167,7 @@ export {
   csvCell,
   dayOf,
   holdingsCsv,
-  idOf,
-  numberOf,
-  recordOf,
+  rowsOf,
   slimSnapshots,
   snapshotsCsv,
   textOf,

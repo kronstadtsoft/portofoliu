@@ -8,6 +8,7 @@ import {
   toHoldingLifecycle,
   type ValuationSource,
 } from '@portfolio/shared'
+import { asText } from './cms-json'
 import { type DecimalEntry, parseDecimal } from './decimal'
 import type { FormFailure } from './payload-errors'
 import type { AccountOption } from './select-options'
@@ -72,6 +73,11 @@ export function savedOf(params: URLSearchParams): Saved | null {
 
 /** The hidden field every editor carries: the `updatedAt` of the row when the form was opened. */
 export const EDITED_FROM = 'updatedAt'
+
+/** An editor's draft entry for `EDITED_FROM`, read off the row the form opens on. */
+export function editedFromOf(doc: Record<string, unknown>): Draft {
+  return { [EDITED_FROM]: asText(doc['updatedAt']) ?? '' }
+}
 
 export function textOf(form: FormData, name: string): string {
   const value = form.get(name)

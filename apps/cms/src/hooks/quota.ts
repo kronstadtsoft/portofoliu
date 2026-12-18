@@ -1,4 +1,9 @@
-import { MEMBER_ALERT_QUOTA, type TenantCollectionSlug } from '@portfolio/shared'
+import {
+  asRecord,
+  MEMBER_ALERT_QUOTA,
+  SUPPORT_ADDRESS,
+  type TenantCollectionSlug,
+} from '@portfolio/shared'
 import type {
   CollectionBeforeChangeHook,
   CollectionBeforeValidateHook,
@@ -58,8 +63,6 @@ const NOUNS: Record<QuotaCollection, string> = {
 
 const megabytes = (bytes: number): string => `${Math.round(bytes / MEGABYTE)} MB`
 
-const SUPPORT_ADDRESS = 'contact@kronstadtsoft.ro'
-
 const raiseAdvice = (factor: number): string =>
   factor === MEMBER_CEILING_FACTOR
     ? `write to ${SUPPORT_ADDRESS} to ask for a higher limit.`
@@ -72,33 +75,35 @@ const HISTORY_FACTOR = 3
 
 type HistoryCollection = 'holdings' | 'research'
 
-const LIVE_ROWS: Record<HistoryCollection, Where> = {
-  holdings: { closedAt: { exists: false } },
-  research: { status: { not_equals: 'passed' } },
+interface History {
+  readonly live: Where
+  readonly isLive: (row: Record<string, unknown>) => boolean
+  readonly noun: string
+  readonly advice: string
 }
 
-const isLive: Record<HistoryCollection, (row: Record<string, unknown>) => boolean> = {
-  holdings: (row) => row['closedAt'] === null || row['closedAt'] === undefined,
-  research: (row) => row['status'] !== 'passed',
-}
-
-const LIVE_NOUNS: Record<HistoryCollection, string> = {
-  holdings: 'open holdings',
-  research: 'research notes not marked passed',
-}
-
-const LIVE_ADVICE: Record<HistoryCollection, string> = {
-  holdings: 'Close or delete one you no longer hold',
-  research: 'Mark one as passed, or delete one',
+const HISTORY: Record<HistoryCollection, History> = {
+  holdings: {
+    live: { closedAt: { exists: false } },
+    isLive: (row) => row['closedAt'] === null || row['closedAt'] === undefined,
+    noun: 'open holdings',
+    advice: 'Close or delete one you no longer hold',
+  },
+  research: {
+    live: { status: { not_equals: 'passed' } },
+    isLive: (row) => row['status'] !== 'passed',
+    noun: 'research notes not marked passed',
+    advice: 'Mark one as passed, or delete one',
+  },
 }
 
 const keepsHistory = (collection: QuotaCollection): collection is HistoryCollection =>
-  collection in LIVE_ROWS
+  collection in HISTORY
 
 const countMessage = (collection: QuotaCollection, ceiling: number, factor: number): string =>
   keepsHistory(collection)
-    ? `You have reached the limit of ${ceiling} ${LIVE_NOUNS[collection]} in your ledger. ` +
-      `${LIVE_ADVICE[collection]}, or ${raiseAdvice(factor)}`
+    ? `You have reached the limit of ${ceiling} ${HISTORY[collection].noun} in your ledger. ` +
+      `${HISTORY[collection].advice}, or ${raiseAdvice(factor)}`
     : `You have reached the limit of ${ceiling} ${NOUNS[collection]} in your ledger. ` +
       `Delete something you no longer need, or ${raiseAdvice(factor)}`
 
@@ -149,9 +154,6 @@ const retiringRows = (req: PayloadRequest): number => {
     : 0
 }
 
-const asRow = (value: unknown): Record<string, unknown> =>
-  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
-
 const capHistoryRows = async (
   collection: HistoryCollection,
   req: PayloadRequest,
@@ -160,13 +162,14 @@ const capHistoryRows = async (
   becomesLive: boolean,
 ): Promise<void> => {
   const ceiling = MEMBER_DOCUMENT_QUOTAS[collection] * bound.factor
-  if (becomesLive) {
-    const live = await ownedCount(req, collection, bound.owner, LIVE_ROWS[collection])
-    if (live >= ceiling) {
-      throw new APIError(countMessage(collection, ceiling, bound.factor), 400)
-    }
+  const [live, total] = await Promise.all([
+    becomesLive ? ownedCount(req, collection, bound.owner, HISTORY[collection].live) : 0,
+    creating ? ownedCount(req, collection, bound.owner) : 0,
+  ])
+  if (becomesLive && live >= ceiling) {
+    throw new APIError(countMessage(collection, ceiling, bound.factor), 400)
   }
-  if (creating && (await ownedCount(req, collection, bound.owner)) >= ceiling * HISTORY_FACTOR) {
+  if (creating && total >= ceiling * HISTORY_FACTOR) {
     throw new APIError(totalMessage(collection, ceiling * HISTORY_FACTOR, bound.factor), 400)
   }
 }
@@ -179,10 +182,11 @@ const capDocuments =
       return data
     }
     if (keepsHistory(collection)) {
-      const before = asRow(originalDoc)
-      const after = { ...before, ...asRow(data) }
+      const { isLive } = HISTORY[collection]
+      const before = asRecord(originalDoc) ?? {}
+      const after = { ...before, ...asRecord(data) }
       const creating = operation === 'create'
-      const becomesLive = isLive[collection](after) && (creating || !isLive[collection](before))
+      const becomesLive = isLive(after) && (creating || !isLive(before))
       await capHistoryRows(collection, req, bound, creating, becomesLive)
       return data
     }

@@ -8,7 +8,7 @@ import { buyZoneDraft, buyZoneOf } from './buy-zone'
 import { type ChecklistItemRow, checklistDraft, readChecklistItems } from './checklist-items'
 import { asArray, asNumber, asRecord, asText } from './cms-json'
 import { plainDecimal } from './decimal'
-import { currencyOf, type Draft, EDITED_FROM, numberOf, orNull, textOf } from './ledger-fields'
+import { currencyOf, type Draft, editedFromOf, numberOf, orNull, textOf } from './ledger-fields'
 import { isPlainLexical, lexicalToText, textToLexical } from './lexical-text'
 import {
   readScenarios,
@@ -252,7 +252,7 @@ export function templateIdOf(doc: Record<string, unknown> | null): number | null
 export function researchDraft(doc: Record<string, unknown>): Draft {
   const template = templateIdOf(doc)
   return {
-    [EDITED_FROM]: asText(doc['updatedAt']) ?? '',
+    ...editedFromOf(doc),
     company: asText(doc['company']) ?? '',
     ticker: asText(doc['ticker']) ?? '',
     quoteSymbol: asText(doc['quoteSymbol']) ?? '',

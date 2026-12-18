@@ -1,8 +1,14 @@
 import { data, Form, redirect } from 'react-router'
 import { EventFields } from '../components/event-form'
-import { CheckboxField, EditedFrom, FailureNotice, SubmitRow } from '../components/form'
+import {
+  CheckboxField,
+  ConfirmDelete,
+  EditedFrom,
+  FailureNotice,
+  SubmitRow,
+} from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
-import { Button, PageHeading } from '../components/ui'
+import { PageHeading } from '../components/ui'
 import { eventSubjects } from '../lib/cms-docs.server'
 import { asFlag, asRecord, asText } from '../lib/cms-json'
 import { cmsReader } from '../lib/cms-read.server'
@@ -66,27 +72,6 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 
 export const ErrorBoundary = RouteErrorBoundary
 
-function DeleteSection() {
-  return (
-    <details className="border-t border-hairline pt-5">
-      <summary className="cursor-pointer text-sm text-ink-faint transition-colors hover:text-down">
-        Delete this event
-      </summary>
-      <div className="mt-4 space-y-3">
-        <p className="max-w-md text-sm leading-relaxed text-ink-soft">
-          The marker goes for good. Whatever it pointed at — a holding, a note — stays where it is.
-        </p>
-        <Form method="post">
-          <input type="hidden" name="intent" value="delete" />
-          <Button variant="quiet" className="text-down hover:border-down">
-            Yes, delete it
-          </Button>
-        </Form>
-      </div>
-    </details>
-  )
-}
-
 export default function EditEvent({ loaderData, actionData }: Route.ComponentProps) {
   const failure = actionData?.failure ?? NO_FAILURE
   const posted = actionData?.draft ?? null
@@ -116,7 +101,12 @@ export default function EditEvent({ loaderData, actionData }: Route.ComponentPro
         />
       </Form>
 
-      <DeleteSection />
+      <ConfirmDelete
+        summary="Delete this event"
+        lines={[
+          'The marker goes for good. Whatever it pointed at — a holding, a note — stays where it is.',
+        ]}
+      />
     </div>
   )
 }

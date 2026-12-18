@@ -7,6 +7,7 @@ import {
   MAX_ANCHORING_STREAK,
   MIN_ANCHORING_STREAK,
   passwordProblem,
+  SUPPORT_ADDRESS,
 } from '@portfolio/shared'
 import { asNumber, asRecord, asText } from './cms-json'
 import { currencyOf, type Draft, decimalOf, orNull, textOf } from './ledger-fields'
@@ -17,8 +18,7 @@ export const CURRENCY_WARNING =
 
 export const TAG_DELETE_NOTE = 'Notes keep working; they just lose this label.'
 
-export const MISSING_SETTINGS =
-  'Your valuation settings were not created when you signed up. Write to contact@kronstadtsoft.ro and they will be added. This page cannot create them.'
+export const MISSING_SETTINGS = `Your valuation settings were not created when you signed up. Write to ${SUPPORT_ADDRESS} and they will be added. This page cannot create them.`
 
 export const DEFAULT_TAG_COLOR = '#7a8ba6'
 
@@ -202,7 +202,7 @@ export const EXPORT_REFUSALS = {
   wait: 'One copy at a time. Wait a minute and download it again.',
   failed:
     'The copy could not be built, and nothing was changed. Try again, or write to ' +
-    'contact@kronstadtsoft.ro and a copy will be sent to you.',
+    `${SUPPORT_ADDRESS} and a copy will be sent to you.`,
 } as const
 
 export type ExportRefusal = keyof typeof EXPORT_REFUSALS

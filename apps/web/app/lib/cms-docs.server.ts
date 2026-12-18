@@ -174,7 +174,11 @@ export async function listTags(cms: CmsReader): Promise<readonly Record<string, 
 export async function eventSubjects(cms: CmsReader): Promise<SubjectGroups> {
   const [holdings, research] = await Promise.all([
     listHoldings(cms),
-    readAllPages(cms, '/api/research', { depth: '0', sort: 'company,id' }),
+    readAllPages(cms, '/api/research', {
+      depth: '0',
+      sort: 'company,id',
+      'select[company]': 'true',
+    }),
   ])
   const notes = research.docs.flatMap((doc) => {
     const id = asNumber(doc['id'])

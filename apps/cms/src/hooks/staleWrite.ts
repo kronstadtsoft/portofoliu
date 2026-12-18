@@ -1,7 +1,6 @@
 import { CURRENT_UPDATED_AT, EXPECTED_UPDATED_AT_HEADER } from '@portfolio/shared'
 import { APIError, type CollectionBeforeValidateHook, type PayloadRequest } from 'payload'
-
-const CONFLICT = 409
+import { CONFLICT } from '../auth/mintKey'
 
 const STALE_WRITE =
   'This was saved somewhere else after you opened it, so your changes were not saved.'

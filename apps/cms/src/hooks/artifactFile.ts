@@ -18,7 +18,7 @@ const PINNED_FILE_FIELDS = [
 
 const ORIGINAL_NAME_LIMIT = 200
 
-const EXTENSION = /\.([a-z0-9]{1,10})$/
+const EXTENSION = /\.[a-z0-9]{1,10}$/i
 
 const UNSAFE_NAME_CHARACTERS = /[\p{Cc}\p{Cf}"\\/:*?<>|]+/gu
 
@@ -28,14 +28,11 @@ const originalNameOf = (name: string): string => {
   if (cleaned.length <= ORIGINAL_NAME_LIMIT) {
     return cleaned === '' ? 'file' : cleaned
   }
-  const extension = /\.[^.]{1,10}$/u.exec(cleaned)?.[0] ?? ''
+  const extension = EXTENSION.exec(cleaned)?.[0] ?? ''
   return `${cleaned.slice(0, ORIGINAL_NAME_LIMIT - extension.length)}${extension}`
 }
 
-const extensionOf = (name: string): string => {
-  const match = EXTENSION.exec(name.toLowerCase())
-  return match === null ? '' : `.${match[1]}`
-}
+const extensionOf = (name: string): string => EXTENSION.exec(name)?.[0].toLowerCase() ?? ''
 
 // The stored object is named by a random key, not by the member: object names share one bucket
 // across every tenant, and Payload renames a clashing upload, so a member-chosen name would tell
