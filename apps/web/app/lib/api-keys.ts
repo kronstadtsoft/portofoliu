@@ -30,10 +30,6 @@ export const MCP_CONNECTION_NOTE =
   'A key marked as a connected application was created when you approved a connection. ' +
   'Remove it and that application is disconnected at once. There is nothing else to disconnect.'
 
-export const CONNECTION_DECLINED_NOTE =
-  'You declined the connection. No key was created, and the application learned nothing about ' +
-  'your ledger.'
-
 export const LAST_USED_NOTE =
   'Last use is recorded at most once every five minutes. A key used a moment ago may still say ' +
   'never used.'

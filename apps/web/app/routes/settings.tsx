@@ -13,13 +13,7 @@ import {
   TagList,
 } from '../components/settings-ui'
 import { AccentLink, Button, FormNotice, Notice, PageHeading, SavedNotice } from '../components/ui'
-import {
-  API_KEYS_LEDE,
-  apiKeySection,
-  apiKeyUsageQuery,
-  CONNECTION_DECLINED_NOTE,
-  type MintedKey,
-} from '../lib/api-keys'
+import { API_KEYS_LEDE, apiKeySection, apiKeyUsageQuery, type MintedKey } from '../lib/api-keys'
 import {
   ASSISTANT_SECTION_CONNECTED,
   ASSISTANT_SECTION_LEDE,
@@ -68,7 +62,6 @@ const SAVED_COPY = {
   tag: 'Saved the tag.',
   'tag-removed': 'Removed the tag.',
   'api-key-removed': 'Removed the key.',
-  'connection-declined': CONNECTION_DECLINED_NOTE,
   password: 'Password changed. Every other device was signed out.',
   'password-disconnected':
     'Password changed. Every other device was signed out, and your API keys and assistant ' +
