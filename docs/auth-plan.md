@@ -1,711 +1,256 @@
-# Authentication and multi-tenancy plan
+# Signup, verification and recovery
 
-Status: plan only — nothing in this document is implemented. Written August 2026 against
-Payload 3.87.0 (verified from `apps/cms/node_modules/payload`), the live repo, and
-current Cloudflare/provider documentation. Every claim marked **[verified]** was checked
-against source code or vendor docs while writing; where something could not be verified
-it says so.
+How a person becomes a member, proves their address, sets and changes a password, and gets
+back in after losing it. This document describes the code as it runs: the screens in
+`apps/web/app/routes/` (`signup`, `verify`, `verify/complete`, `forgot-password`,
+`reset-password`, `login`, `account-suspended`) and the CMS side in `apps/cms/src/auth/` and
+`apps/cms/src/collections/Users.ts`.
 
-> **The approval gate in this plan was removed on 2026-10-17** by
-> [ADR-003](adr/003-open-registration.md). Statuses are now `active | suspended`, signup takes
-> an address and the link sets the password, and `/awaiting-approval` is `/account-suspended`.
-> The section "Open registration (replaces the approval gate)" below describes what runs; the
-> rest of the plan keeps its original wording as the record of how the system was first built.
+Registration is open to anyone 18 or older; a confirmed address is the only gate. There is
+no approval step. [ADR-003](adr/003-open-registration.md) records that decision. What the
+service promises members about their data is the published privacy notice
+(`apps/web/app/routes/privacy.tsx`, served at `/privacy`).
 
-> **Two of this plan's prerequisites have since been met**, which invalidates some of the
-> "verified" statements below. They are left in place because the reasoning around them is
-> still the record of how the decision was reached.
->
-> - **The sender domain exists.** The apps moved off `*.workers.dev` onto
->   `portofoliu.app`: `portfolio-web` serves <https://portofoliu.app> and
->   `portfolio-cms` serves <https://cms.portofoliu.app>, both Workers Custom
->   Domains on that zone. Only `portfolio-prices` is still on workers.dev, reached solely
->   through a service binding. Everything below that reads "the repo has no domain" or
->   "these workers are on workers.dev with no zone" is out of date. The WAF rate-limiting
->   rules dismissed below are now *reachable* — there is a zone — but still not **usable**
->   for the hourly cap they were wanted for: the counting period is plan-gated and the Free
->   plan stops at 10 seconds. See `README.md` and `apps/web/README.md`.
-> - **Outbound email works, and it is Cloudflare's, not Resend's.** Cloudflare Email
->   Sending was enabled on the product's zone and, since the 2026-12-03 rename, runs on
->   `portofoliu.app` (DKIM selector `cf-bounce`, DMARC `p=reject`; see ADR-005).
->   `apps/cms` holds the `send_email` binding and Payload
->   sends through `apps/cms/src/email/cloudflare.ts`, a ~110-line local adapter written
->   because there is still no official `@payloadcms/email-cloudflare` and the community
->   packages are too young to trust with account recovery. The "no official Payload
->   adapter" objection to Email Service below therefore stands as stated but has been
->   answered rather than avoided. Sender: **Portofoliu &lt;no-reply@portofoliu.app&gt;**.
->   Only delivery is wired — no signup, no reset screens, no change to auth behaviour.
->
-> A third detail changed too: the plan below asks for a `WEB_ORIGIN` env var on the CMS
-> worker. It exists now as a plain exported constant in `@portfolio/shared`, next to
-> `CMS_ORIGIN`, and `payload.config.ts` already imports it for `cors`/`csrf`.
->
-> And a credential this plan never contemplated now exists. It assumes two — the session
-> cookie and Payload's built-in per-user API key — where there are three: members mint their
-> own **personal API keys** (`Authorization: Bearer pat_…`, scope `read` or `read-write`,
-> stored only as a SHA-256 hash) from `/settings`. They are the weakest credential in the
-> system: one tenant, no operator power, no `users` write, the owner's own key included.
-> Nothing below accounts for them — see
-> [`docs/api.md` § Personal API keys](./api.md#personal-api-keys) and
-> [`apps/cms/README.md` § Personal API keys](../apps/cms/README.md#personal-api-keys).
+- [Who signs in where](#who-signs-in-where)
+- [Open registration (replaces the approval gate)](#open-registration-replaces-the-approval-gate)
+- [Setting the password from the link](#setting-the-password-from-the-link)
+- [Resending a confirmation link](#resending-a-confirmation-link)
+- [Recovering a lost password](#recovering-a-lost-password)
+- [Changing a password or an address](#changing-a-password-or-an-address)
+- [Roles and statuses](#roles-and-statuses)
+- [Suspension and retention](#suspension-and-retention)
+- [Credentials other than the session](#credentials-other-than-the-session)
+- [Abuse surface](#abuse-surface)
+- [Email delivery](#email-delivery)
+- [Why Cloudflare Access is not the user system](#why-cloudflare-access-is-not-the-user-system)
+- [Traps](#traps)
 
-The owner's decision, which this plan is built around: **true multi-tenancy** — each
-approved user gets their own portfolio (accounts, holdings, research, artifacts, tags,
-events, snapshots, settings) and never sees anyone else's. Market data (prices, fx-rates)
-stays shared. Signup is public but **approval-gated**: a new user is inert until the
-owner approves them in the CMS admin.
+## Who signs in where
 
-- [Recommendation summary](#recommendation-summary)
-- [Ground truth: Payload 3.87 auth surface](#ground-truth-payload-387-auth-surface)
-- [Email: the 2026 landscape and the decision](#email-the-2026-landscape-and-the-decision)
-- [The approval gate](#the-approval-gate)
-- [Roles and the status field](#roles-and-the-status-field)
-- [Multi-tenancy: ownership model](#multi-tenancy-ownership-model)
-- [Row-level access design](#row-level-access-design)
-- [Replacing the settings global](#replacing-the-settings-global)
-- [The D1 migration](#the-d1-migration)
-- [The prices worker under multi-tenancy](#the-prices-worker-under-multi-tenancy)
-- [Web app changes](#web-app-changes)
-- [Email templates](#email-templates)
-- [Abuse surface and hardening](#abuse-surface-and-hardening)
-- [Cloudflare Access verdict](#cloudflare-access-verdict)
-- [Phased implementation plan](#phased-implementation-plan)
-- [Testing strategy](#testing-strategy)
-- [What could go wrong on D1/Workers specifically](#what-could-go-wrong-on-d1workers-specifically)
-- [Open questions for the owner](#open-questions-for-the-owner)
+Members sign in at `portofoliu.app` (`apps/web`). The web worker calls the CMS over a service
+binding and proves itself with the front-door header (`x-signup-secret`, value
+`SIGNUP_SECRET`). Every signup and recovery endpoint answers only to that header; see
+[`docs/api.md` § Registration and the auth endpoints](api.md#registration-and-the-auth-endpoints).
 
-## Recommendation summary
+The CMS's own `POST /api/users/login` on `cms.portofoliu.app` serves the owner's admin panel
+and nothing else. A member's address is refused there with the same `401` as a wrong
+password, after the same password hash a real check costs, so the timing does not show which
+addresses hold a membership (`refusePublicMemberLogin` in `auth/credentialGuards.ts`). On the
+hosted service, Cloudflare Access also guards `/admin` and `/api/users/login`, and the CMS
+honours a session on its public origin only next to a valid Access token for that
+application (`auth/accessGate.ts`). A self-hosted copy that leaves `ACCESS_TEAM_DOMAIN` and
+`ACCESS_AUD` unset runs without that check.
 
-**Build:**
-
-1. **Payload-native auth flows** — registration via public `create` on `users`, email
-   verification via `auth.verify`, forgot/reset via the built-in endpoints. All of it
-   exists in Payload 3.87 and runs on Workers; nothing needs to be hand-rolled except the
-   web screens and the email content.
-2. **A `status` field (`pending | approved | rejected | suspended`) enforced in the
-   access layer**, not only at login. A pending user holds a verified account and can do
-   nothing with it: every tenant access function requires `approved`. The `beforeLogin`
-   hook throw is the friendly error message; the access layer is the enforcement.
-3. **Email through Resend** with the official `@payloadcms/email-resend` adapter.
-   Cloudflare *does* now offer outbound email (Email Service, public beta April 2026, a
-   native `send_email` Worker binding, 3,000 sends/month included on Workers Paid) — it
-   is the close second and the answer to the owner's question, but it is beta and has no
-   official Payload adapter. Both options require a sender domain on Cloudflare DNS /
-   verified with Resend; **the repo has none today** (everything is `*.workers.dev`,
-   verified in both wrangler configs and `CMS_ORIGIN`). Buying one domain is a hard
-   prerequisite of any real email flow.
-4. **True multi-tenancy**: an `owner` relationship on accounts, holdings, snapshots,
-   tags, research, artifacts, events, plus a per-user settings collection replacing the
-   `settings` global. `prices`, `fx-rates` and `price-fetch-log` stay shared. Row-level
-   access via Where-returning access functions; cross-tenant reference attacks closed
-   with `filterOptions` (enforced server-side — verified).
-5. **Turnstile on signup and forgot-password**, the GA Workers rate-limiting binding on
-   both actions, per-tenant quotas on artifacts and document counts.
-
-**Skip:**
-
-- Cloudflare Access as the auth layer (verdict [below](#cloudflare-access-verdict): no).
-- OAuth/social login, magic links, 2FA — nothing here needs them yet; all are additive
-  later.
-- SMTP/nodemailer anywhere — SMTP transports are not usable from Workers (see email
-  section).
-
-**Honest cost statement:** the auth screens are the small half. The tenancy refactor —
-owner columns on seven tables plus two version tables, a rewritten access layer, the
-settings global replaced, the prices worker made per-tenant, and one careful D1
-migration — is the dominant cost and the only part carrying real risk. Rough shape:
-five phases, of which Phase 3 (tenancy) is bigger than the other four combined.
-
-## Ground truth: Payload 3.87 auth surface
-
-All checked against `apps/cms/node_modules/payload/dist` (v3.87.0). These run on the
-Workers runtime today — the same code paths already serve `/api/users/login` and
-`/api/users/me` in production.
-
-### REST endpoints on an auth collection **[verified: `dist/auth/endpoints/index.js`]**
-
-| Endpoint | Method | Notes |
-| --- | --- | --- |
-| `/api/users/login` | POST | in use today |
-| `/api/users/logout` | POST | in use today |
-| `/api/users/me` | GET | in use today |
-| `/api/users/refresh-token` | POST | |
-| `/api/users/forgot-password` | POST | `{email}` |
-| `/api/users/reset-password` | POST | `{token, password}` |
-| `/api/users/verify/:token` | POST | path segment is the token (`verify/:id` in source, handler passes `id` as token) |
-| `/api/users/unlock` | POST | owner-only unlock of a locked account |
-| `/api/users/first-register` | POST | only when the collection is empty; irrelevant here |
-
-Registration is not a special endpoint: it is `POST /api/users` — the ordinary `create`
-operation — gated by `users.access.create`. Today that is `owner`; public signup means
-opening it (with the traps below closed).
-
-### Behaviour verified in source
-
-| Fact | Where verified |
-| --- | --- |
-| `beforeLogin` hooks run **before** `jwtSign`; a hook that throws prevents token issuance, and the catch block revokes the session row that was just created | `dist/auth/operations/login.js` (hooks at ~L244, `jwtSign` at ~L254, `revokeSession` in catch) |
-| With `auth.verify` on, `_verified === false` fails login with `UnverifiedEmail` (HTTP 403) **before** `beforeLogin` runs | `login.js` L184 |
-| Order of login failures a user can see: bad credentials → locked → unverified → (custom `beforeLogin` throw) | `login.js` |
-| `maxLoginAttempts`/`lockTime` lockout is already active: defaults are applied to every `auth: true` collection — **5 attempts, 10-minute lock, 7200 s token expiration, cookies `SameSite=Lax; secure:false`, `useSessions: true`** | `dist/collections/config/defaults.js` `addDefaultsToAuthConfig` |
-| `create` on an auth collection generates `_verificationToken` (`crypto.randomBytes(20).hex`) and sends the verification email after the row is written | `dist/collections/operations/create.js` L184, L231 |
-| `auth.verify.generateEmailHTML({req, token, user})` and `generateEmailSubject` override the default email; the default link points at the **admin panel** (`/admin/users/verify/<token>`), so we must override it to point at the web app | `dist/auth/sendVerificationEmail.js` |
-| Verification tokens **do not expire** — the verify operation matches on token equality only | `dist/auth/operations/verifyEmail.js` (where clause has no expiration) |
-| `forgot-password` **fails silently for unknown emails** — the source comments this explicitly as enumeration protection; the endpoint returns success either way | `dist/auth/operations/forgotPassword.js` L71–77 |
-| Reset tokens expire after **1 hour** by default; configurable via `auth.forgotPassword.expiration` (ms) | `forgotPassword.js` L78 |
-| `auth.forgotPassword.generateEmailHTML/Subject({req, token, user})` override the reset email | `forgotPassword.js` L101–115 |
-| `reset-password` writes the new password (`db.updateOne`) **before** running `beforeLogin` and issuing a token — relevant to the approval gate, see below | `dist/auth/operations/resetPassword.js` L86 vs L116 |
-| The JWT strategy **re-reads the user from the DB on every request**; a status flip (approve, suspend) takes effect on the next request even with a live token. Unverified users resolve to `user: null`. Sessions are checked against the stored `sessions` array, so deleting them logs a user out everywhere | `dist/auth/strategies/jwt.js` |
-| Access functions may return a `Where` object; it is merged into the query with `combineQueries` — this is the row-level access mechanism | `dist/auth/executeAccess.js`, `dist/collections/operations/find.js` L74 |
-| Populated relationships (depth ≥ 1) go through the related collection's read access (the `overrideAccess: false` of the request propagates into the dataloader); a doc the requester cannot read populates as the **bare id**, not the document | `dist/fields/hooks/afterRead/relationshipPopulationPromise.js` (comment "ids are visible regardless of access controls") |
-| `filterOptions` on relationship fields is **enforced server-side at validation**, not just in the admin picker: values are re-queried with the filter and anything outside it is rejected | `dist/fields/validations.js` `validateFilterOptions` |
-| **The defaultValue trap:** when field-level access denies a write, Payload deletes the incoming value and then applies the field's `defaultValue`. `users.role` currently has `defaultValue: 'owner'` — with public signup enabled unchanged, **every anonymous signup would be created as an owner.** | `dist/fields/hooks/beforeValidate/promise.js` L217–236 + `getFallbackValue.js` |
-| `access.admin` on the users collection produces `canAccessAdmin`; the admin app redirects any user failing it out of every non-public admin route | `dist/auth/getAccessResults.js` L12; `@payloadcms/next` `dist/views/Root/index.js` L118 |
-| With no email adapter configured, Payload uses a console adapter that logs `Email attempted without being configured` and sends nothing — which is why forgot-password today would silently do nothing | `dist/email/consoleEmailAdapter.js` |
-| There is **no built-in resend-verification endpoint** — the endpoint list above is exhaustive. If the verification email is lost, either the owner re-triggers it or we add a small custom endpoint | `dist/auth/endpoints/index.js` |
-| Compound unique indexes are supported at collection level (`indexes: [{ fields, unique }]`) — needed for `snapshots (owner, date)` | `dist/collections/config/defaults.js` (`collection.indexes`), Payload docs |
-
-## Email: the 2026 landscape and the decision
-
-The current facts, because most of what is written about email-from-Workers is stale:
-
-- **Cloudflare Email Routing is inbound-only.** It forwards mail arriving at a custom
-  domain; it does not send. **[verified: Cloudflare docs + community]**
-- **MailChannels' free Workers relay is dead** — terminated 30 June 2024. Their
-  replacement is a standalone paid Email API with a 100/day free tier; not re-verified
-  for 2026 and not recommended here. **[verified for the EOL: MailChannels blog/support]**
-- **Cloudflare Email Service now exists** — this is the direct answer to "does
-  Cloudflare provide services for this". Public beta since 16 April 2026. Outbound
-  transactional email via a native `send_email` Worker binding (`env.EMAIL.send()`),
-  REST API, or SMTP. Requires **Workers Paid** (already paid for — the CMS needs it for
-  bundle size). **3,000 emails/month included, $0.35 per 1,000 after.** Sender addresses
-  must be on a domain onboarded to the account (Cloudflare DNS); DKIM/SPF are configured
-  automatically at onboarding. Without an onboarded domain you can only send to up to
-  200 pre-verified destination addresses (free, doesn't count against quota).
-  **[verified: developers.cloudflare.com/email-service pricing + limits pages, changelog 2026-04-16]**
-- **SMTP/nodemailer does not belong on Workers.** Payload's own docs recommend the
-  Resend adapter over nodemailer for serverless platforms; nodemailer's SMTP transport
-  needs Node `net`/`tls` behaviour that `nodejs_compat` does not fully provide. Not
-  verified by an actual test on workerd — treat SMTP adapters as unavailable and use
-  HTTP APIs only. **[Payload docs verified; workerd incompatibility asserted, not tested]**
-
-Providers with an HTTP API usable from a Worker, free tiers as of mid-2026:
-
-| Provider | Free tier | Works from Workers | Payload adapter | Custom domain needed |
-| --- | --- | --- | --- | --- |
-| **Resend** | 3,000/mo, 100/day, 1 domain | yes (HTTP) | `@payloadcms/email-resend` (official) | yes, to send to arbitrary recipients |
-| **Cloudflare Email Service** | 3,000/mo included on Workers Paid, then $0.35/1k | yes (native binding) | none official; community `WLF-Studios/payload-cloudflare-email-adapter` (tested w/ 3.84) or a ~40-line custom adapter | yes — domain must be a Cloudflare zone |
-| Brevo | 300/day | yes (HTTP) | none — custom adapter | yes for DKIM |
-| Amazon SES | 3,000/mo for 12 months, then $0.10/1k | yes (SigV4 HTTP, more work) | none — custom adapter | yes |
-| Postmark | 100/mo | yes (HTTP) | none | yes |
-| SendGrid | free plan retired 2025; 60-day trial then $19.95/mo | yes | none | yes |
-
-**[free tiers verified via provider pages / 2026 comparisons; Payload adapter list
-verified against payloadcms.com/docs/email/overview]**
-
-**Decision: Resend.** Reasons, in order: the adapter is official and maintained in the
-Payload monorepo; the service is GA, not beta; 3,000/month is ~30× this system's
-conceivable volume (a handful of users generating signup/reset mail measures in tens per
-month); the HTTP API is a plain `fetch`, no binding or wrangler change on the CMS worker
-beyond a secret. **Fallback:** Cloudflare Email Service once it leaves beta — the switch
-is contained entirely in `payload.config.ts` (swap the adapter) plus a wrangler binding,
-so choosing Resend now forecloses nothing. If the owner strongly prefers zero third
-parties today, Email Service works; accept beta limits ("new accounts start with
-conservative limits that scale with sending behaviour" — their words) and the community
-adapter.
-
-**Prerequisite either way: a sender domain.** Nothing in the repo has one — the CMS,
-web and prices workers are all `*.workers.dev` **[verified: both wrangler configs,
-`CMS_ORIGIN`, `PRICES_ORIGIN`]** and neither Resend nor Cloudflare will relay from a
-domain you don't control. Buy one (~$10/year), add it as a Cloudflare zone, verify it
-with Resend (DKIM/SPF records on that zone). The web app does **not** have to move to
-the domain for email to work — the `From:` domain and the app hostname are independent.
-Interim fallback with no domain at all: none worth building. Resend's sandbox sender
-(`onboarding@resend.dev`) only delivers to the account owner's own address — usable for
-development, not for real signups.
+Scripts do not sign in with a password. They use an API key; see
+[`docs/api.md`](api.md#authenticating).
 
 ## Open registration (replaces the approval gate)
 
-The approval gate this section used to describe was removed on 2026-10-17 by
-[ADR-003](adr/003-open-registration.md); git history holds the old text. What runs now:
+[ADR-003](adr/003-open-registration.md) replaced the earlier owner-approval gate with open
+registration. The flow:
 
-1. **Signup takes an address only.** `POST /api/users/register` (front door only) creates an
-   `active` member with an unusable random password and stamps `verificationRequestedAt`.
-   Payload's verify mail goes out with the link. An address that already exists gets a fresh
-   link if it is unconfirmed and the last one is older than 10 minutes, and nothing otherwise;
-   the answer is the same either way. At `MEMBER_CAP` confirmed active members it answers `409
-   registration-full` and creates nothing.
-2. **The link sets the password.** `/verify?token=` moves the token into a short-lived
-   `__Host-signup-token` cookie and shows a password form. `POST /api/users/complete-signup`
-   refuses a token older than 24 hours (`410 link-expired`) or unknown (`400 link-invalid`),
-   then sets the password, `_verified` and clears the token in one update. The web signs the
-   member in straight after.
-3. **The owner hears of each new account.** The save that completes sign-up runs the `afterChange`
-   hook `announceNewAccount`, which calls `notifyOwnersOfNewAccount`, which mails every owner once, even when the
-   sign-out that follows the save fails. A spent link cannot reach it again, and neither an account an
-   owner creates nor a suspended account made active again sends a notice.
-4. **Provisioning follows usability.** The `afterChange` hook `provisionWhenUsable` seeds the
-   settings row, the methodology document and the starter checklists the first time an
-   account is verified, active and not an agent — by the link, or by an owner creating one
-   already confirmed.
-5. **Status is `active` or `suspended`.** A suspended account is refused at login
-   (`account-suspended`), loses every session at once, is refused by every access rule, key and
-   MCP grant, and is deleted 12 months after `suspendedAt`.
-6. **Retention.** `POST /api/account-retention/purge`, called daily by `portfolio-prices`,
-   deletes never-verified members older than 7 days in one statement (they own no row), and
-   erases suspended members past 12 months, ten a call, through the normal erasure chain.
+1. **Signup takes an address only.** `/signup` (Turnstile, rate limits, origin check, and a
+   statement that the person is 18 or older) calls `POST /api/users/register`. The CMS
+   answers `{"message":"Success"}` at once and does the rest after the response, so the
+   answer and its timing are the same for a new address, an unconfirmed one and a member's.
+   In the background:
+   - an unknown address becomes an `active` `member` with a random unusable password,
+     `_verified: false`, and a confirmation link;
+   - an unconfirmed address gets a fresh link;
+   - a confirmed member's address gets a "you already have a membership" message instead.
 
-Why the password is not taken at signup: with no gate, a password chosen at signup lets an
-attacker register a victim's address with the attacker's password and own the account the
-moment the victim clicks the link. Taking the password from the link closes that.
+   One signup mail goes to an address at most every 10 minutes, whichever kind it is
+   (`verificationRequestedAt`). A malformed or undeliverable address answers `400`.
+2. **Registration has a ceiling.** At `MEMBER_CAP` confirmed, active members (a wrangler var
+   in `apps/cms/wrangler.jsonc`) `register` answers `409` with `data.code:
+   "registration-full"` and creates nothing. Unconfirmed signups do not count, so junk
+   signups cannot close registration.
+3. **The link sets the password.** See the next section.
+4. **The owners hear of each new membership.** The save that completes signup runs
+   `announceNewAccount` (`hooks/newAccountNotice.ts`), which mails every owner. An account an
+   owner creates, or a suspended account made active again, sends no notice.
+5. **Provisioning follows usability.** `provisionWhenUsable` in `Users.ts` seeds the settings
+   row, the methodology document and the starter checklists the first time an account is
+   verified, active and not an agent: by the signup link, or when an owner creates an account
+   already confirmed (`auth/provision.ts`). A failure is logged and never undoes the save.
 
-## Roles and the status field
+Why the password is not taken at signup: with no approval gate, a password chosen at signup
+would let an attacker register someone else's address with the attacker's password and own
+the account the moment the real holder clicks the link. Taking the password from the link
+closes that.
 
-`packages/shared/src/types.ts`:
+## Setting the password from the link
 
-```
-USER_ROLES = ['owner', 'agent', 'member']
-USER_STATUSES = ['pending', 'approved', 'rejected', 'suspended']
-```
+The confirmation mail links to `/verify?token=…`.
 
-| Role | Meaning | Tenancy scope |
-| --- | --- | --- |
-| `owner` | The human administrator. | Cross-tenant everything, `/admin`, user management. |
-| `agent` | Machine identity (prices worker). | Cross-tenant **read** everywhere it needs (holdings, users, settings); cross-tenant **write** on machine collections only (prices, fx-rates, snapshots, price-fetch-log). Loses its current write access to research/holdings/etc. — under multi-tenancy a machine that edits tenant content would need a tenant, and the prices worker doesn't edit content. If a future research agent needs write access, it runs as a member inside a tenant or as the owner. |
-| `member` | A signed-up, approved user. | Own rows only. No `/admin`. |
+- The loader moves the token into the `__Host-signup-token` cookie (lifetime: the link's 24
+  hours) and redirects to `/verify` without it, so the token does not stay in the address
+  bar or in the history.
+- The page asks `POST /api/users/link-address` (`purpose: "signup"`) for the address the link
+  belongs to and shows it, so a password manager saves the new password under the right
+  address. That endpoint changes nothing.
+- The form posts to `/verify/complete`, which calls `POST /api/users/complete-signup` with the
+  token, the password and an optional name. The CMS refuses a link older than 24 hours
+  (`410`, `link-expired`) or one that is unknown or already used (`400`, `link-invalid`),
+  checks the password rules, then sets the password, `_verified: true` and clears the token
+  in one update.
+- The web app then signs the member in and clears the signup cookie.
 
-`users` field changes (`apps/cms/src/collections/Users.ts`):
+Verification tokens are 20 random bytes. Payload's own verification mail is turned off
+(`silencePayloadVerificationMail`); the CMS sends its own, with a plain-text part and the
+cooldown above. Payload's `POST /api/users/verify/:token` stays front-door-only and the web
+app does not call it.
 
-- `role`: options from the new vocabulary; **`defaultValue: 'member'`** — this closes
-  the verified defaultValue-trap above and is the single most important line of the
-  whole auth phase. Field access stays owner-only for create/update.
-- `status`: select, required, `defaultValue: 'pending'`, `index: true`, field access
-  create/update owner-only (same trap applies: denied write → defaultValue `pending`,
-  which is exactly what we want for signups).
-- `enableAPIKey`, `apiKey`: add `create`/`update` field access = owner-only (read is
-  already self-only).
-- A collection `beforeChange` hook stamps `role: 'member', status: 'pending'` on any
-  create where `req.user?.role !== 'owner'` — redundant with field access + defaults,
-  kept because this is the one place a mistake mints an owner.
-- `access.create`: `() => true` (public signup — rate-limited and Turnstiled at the web
-  layer, see hardening).
-- `access.read`: owner/agent → `true`; else `{ id: { equals: req.user.id } }` — today
-  any authenticated user can list all users **[verified: `access/authenticated.ts` +
-  Users.ts]**, which becomes an email leak the moment strangers can sign up.
-- `access.admin`: owner only.
-- `auth.verify: { generateEmailHTML, generateEmailSubject }` pointing the link at
-  `https://<web>/verify?token=${token}`.
-- `auth.forgotPassword: { generateEmailHTML, generateEmailSubject }` pointing at
-  `https://<web>/reset-password?token=${token}`; keep the 1 h default expiration.
-- `auth.maxLoginAttempts: 5, lockTime: 600000` — write the current defaults explicitly
-  so they survive an upstream default change.
-- `auth.cookies: { secure: true }` — the admin's own cookie currently ships
-  `secure: false` (verified default). Irrelevant to the web app (which sets its own
-  `__Host-` cookie) but wrong for `/admin` on https.
-- `hooks.beforeLogin`: the status check. `hooks.afterChange`: approval email + settings
-  provisioning + new-signup notice to owner.
+## Resending a confirmation link
 
-Existing users backfill: owner and agent rows get `status: 'approved'` in the migration.
+`/verify` without a valid link offers a resend form, which calls
+`POST /api/users/resend-verification`. It answers `{"message":"Success"}` for every address
+and, in the background, sends a fresh link only to an unconfirmed address outside the
+10-minute cooldown.
 
-## Multi-tenancy: ownership model
+## Recovering a lost password
 
-The split that must not be gotten wrong:
+1. `/forgot-password` (Turnstile, rate limits) calls `POST /api/users/request-reset` and always
+   shows the same confirmation.
+2. In the background (`sendResetLink` in `auth/signup.ts`):
+   - an unknown address gets nothing;
+   - an unconfirmed address gets a confirmation link instead, because a password can be
+     reset only on a confirmed account;
+   - a confirmed member gets a reset link valid for 60 minutes. Asking again while the link
+     still has 15 minutes or more left sends the same link with the minutes remaining, so a
+     second request never kills the first mail's link. At most one reset mail goes out per
+     10 minutes.
+3. The link opens `/reset-password?token=…`. As with signup, the token moves into the
+   `__Host-reset-token` cookie (one hour) and leaves the address bar; the page shows the
+   address from `link-address` (`purpose: "reset"`).
+4. The form calls Payload's `POST /api/users/reset-password` with the front-door header. The
+   CMS, before writing anything:
+   - refuses a suspended account (`account-suspended`);
+   - applies the password rules against the link's address and name;
+   - refuses an unconfirmed account (`403`).
 
-| Collection | Tenant-scoped? | Why |
-| --- | --- | --- |
-| `accounts` | **yes** | user's custody structure |
-| `holdings` | **yes** | user's positions (versioned — version table too) |
-| `snapshots` | **yes** | one net-worth series *per user*; unique becomes `(owner, date)` |
-| `research` | **yes** | user's theses (versioned — version table too) |
-| `artifacts` | **yes** | user's uploads (R2 objects are already keyed by doc) |
-| `tags` | **yes** | `name` uniqueness becomes per-tenant in practice (see migration) |
-| `events` | **yes** | user's calendar |
-| `user-settings` (new) | **yes** | replaces the `settings` global, one row per user |
-| `prices` | **no — shared** | market data; identical for everyone; keyed by symbol. Duplicating it per user would multiply the largest, fastest-growing table by the user count for zero information. Members: read-only. |
-| `fx-rates` | **no — shared** | same argument | 
-| `price-fetch-log` | **no — shared** | machine diagnostics; contains symbols across all tenants, so members get **no read** — owner/agent only. Not worth an owner column. |
-| `users` | n/a | self-read for members, as above |
+   It then ends every API key and assistant connection on the account, writes the password,
+   ends every session, and signs the holder in. The answer carries `access` (`ended` or
+   `keys-only`), so the confirmation the member reads is the true one. A notice goes to the
+   address in every case.
 
-`owner` field on each tenant-scoped collection: `relationship` → `users`, `index: true`,
-**`required` enforced at the Payload validation layer, not in DDL** (nullable column in
-SQLite — this is what keeps the migration ALTER-only, and it matches the repo's existing
-"Payload-level constraint over DDL" rule in `docs/operations.md`). Immutability after
-create: field access `update: () => false` for everyone below owner-role, plus the
-stamping hook below. `admin.hidden` for members is automatic (they never see the admin);
-in the owner's admin the column is useful — leave it visible, read-only.
+Payload's own `POST /api/users/forgot-password` is not served at all, on either door
+(`requireFrontDoorForRecovery`): it sends an HTML-only mail and knows nothing of an
+unconfirmed signup. A reset link ends in the same write as a new password, a new address or a
+suspension (`endResetLink`).
 
-## Row-level access design
+## Changing a password or an address
 
-One new module, `apps/cms/src/access/tenant.ts`, replacing `authenticatedAccess` on the
-seven tenant collections, exporting:
+- **Password.** Settings calls `POST /api/users/change-password` with `currentPassword`,
+  `newPassword` and `disconnect` (whether to also end API keys and assistant connections;
+  required, never assumed). Only a signed-in person with a session may call it: a key, the
+  agent or a suspended account is refused before the password is checked. Every session ends
+  with the password; the web app signs the member's own browser back in.
+- **A plain `PATCH` cannot set a password.** For a member it answers `403` and points to
+  `change-password` or the reset link. The owner may set another account's password from the
+  admin, but not their own: that also answers `403` and points to Settings in the app
+  (`refuseMemberCredentialWrites`). A stolen session therefore cannot set a password without
+  knowing the current one.
+- **Address.** Only the owner may change an account's email address. A member's address is
+  where recovery mail goes, so letting a session change it would hand over the account.
 
-```
-tenantAccess: {
-  create: approvedMemberOrAbove,            // boolean
-  read:   ownRowsUnlessPrivileged,          // true | Where
-  update: ownRowsUnlessPrivileged,
-  delete: ownRowsUnlessPrivileged,
-}
-```
+Checking the current password (for a password change, minting a key and deleting the
+membership) is limited to 5 attempts a minute per account, counted before the hash; past that
+the answer is `429` with `Retry-After: 60` (`auth/currentPassword.ts`).
 
-- `ownRowsUnlessPrivileged({req})`: no user → `false`; owner → `true`; agent → `true`
-  for read (and for write only on the collections in its scope — snapshots); member with
-  `status === 'approved'` → `{ owner: { equals: req.user.id } }`; any other status →
-  `false`. The Where-return path is verified above.
-- **Create stamping:** a shared `beforeChange` hook `stampOwner` sets
-  `data.owner = req.user.id` whenever `req.user.role === 'member'`, discarding any
-  client-supplied value; owner/agent may set it explicitly (the prices worker writing a
-  member's snapshot needs to). Field access alone is not enough here because the agent
-  must be able to write *other* tenants' `owner` on snapshots.
-- `prices`/`fx-rates`: read = any approved authenticated user; create/update/delete =
-  owner/agent only (today any authenticated user can write prices — that has to close
-  before strangers hold accounts).
-- `price-fetch-log`: all four operations owner/agent only.
+Password rules (`packages/shared/src/password.ts`): 12 to 128 characters, not built from the
+address or the name, and not one of the common passwords that lead breach lists. The same
+rules apply at signup, reset and change.
 
-**The traps, each with its closure:**
+## Roles and statuses
 
-| Trap | Closure |
+`role` is `owner`, `agent` or `member`; `status` is `active` or `suspended`
+(`packages/shared/src/types.ts`). Only an owner writes either field, and never on their own
+account (`refuseSelfPrivilegeWrites`), so nobody lifts their own suspension or promotes
+themselves.
+
+- `owner` administers the deployment from `/admin`. In the web app the owner is a member like
+  any other, scoped to their own rows.
+- `agent` is the machine identity `portfolio-prices` uses. It reads across tenants and writes
+  market data and snapshots, but no tenant content.
+- `member` is a person who signed up. Own rows only, no `/admin`.
+
+`role` defaults to `member` and `status` to `active`, and a non-owner create is re-stamped
+`member`/`active` by `stampSignupDefaults`. This default matters: when field access denies a
+write, Payload drops the value and applies the field's `defaultValue`, so a default of
+`owner` would make every anonymous create an owner.
+
+The full access matrix is in [`docs/api.md`](api.md#roles-and-statuses).
+
+## Suspension and retention
+
+- A suspended account is refused at login (`account-suspended`; the web app shows
+  `/account-suspended`), loses every session at once, and is refused by every access rule,
+  key and MCP grant. `suspendedAt` records when.
+- `POST /api/account-retention/purge`, called daily by `portfolio-prices`, deletes members
+  whose address was never confirmed 7 days after signup (they own no row), and erases
+  suspended members 12 months after `suspendedAt`, ten a call, through the normal erasure
+  chain.
+- A member deletes their own membership from Settings, which calls
+  `POST /api/users/delete-membership` with the current password. That erases the whole
+  ledger; see [`docs/api.md`](api.md#deleting-a-user-erases-everything-it-owns).
+
+## Credentials other than the session
+
+- **Personal API keys** (`Authorization: Bearer pat_…`) are minted by a member from Settings,
+  with the current password, scoped `read` or `read-write`, and stored only as a SHA-256 hash.
+  They reach one tenant and never act on credentials or the membership. See
+  [`docs/api.md` § Personal API keys](./api.md#personal-api-keys) and
+  [`apps/cms/README.md` § Personal API keys](../apps/cms/README.md#personal-api-keys).
+- **Payload's built-in key** (`Authorization: users API-Key …`) is set only by an owner and is
+  what the `agent` identity uses.
+- **MCP connections** mint a personal key through a consent screen; see
+  [`docs/api.md` § The MCP server](api.md#the-mcp-server).
+
+## Abuse surface
+
+| Concern | Measure |
 | --- | --- |
-| Member attaches someone else's tag/account/research to their doc (`research.tags`, `holdings.account`, `artifacts.research`, `events.holding`, `events.research`) | `filterOptions: ({relationTo, user}) => user.role === 'member' ? { owner: { equals: user.id } } : true` on every tenant-to-tenant relationship field. Enforced server-side at validation — **verified** in `validateFilterOptions`, which re-queries the referenced ids with the filter and rejects mismatches. This also scopes the admin pickers for free. |
-| Populate leaking a foreign doc at `depth ≥ 1` | Non-issue by construction: population runs under the requester's access (verified), and after row-scoping a member cannot read a foreign doc, so it would populate as a bare id. And because `filterOptions` prevents cross-tenant references from existing, the case never arises in well-formed data. Residual leak: the numeric id itself, which is harmless. |
-| `research.artifacts` join field | The join resolves through `artifacts` read access — row-scoped, same tenant by construction. No extra work. |
-| Upload file route `/api/artifacts/file/:filename` | Payload applies the collection's read access to static file reads (`executeAccess` takes `isReadingStaticFile`); row-scoping covers it. The web proxy (`apps/web/app/routes/artifacts.$id.file.ts`) already forwards the user's own token, so nothing changes there. |
-| Admin panel queries | The admin runs as the owner (only owners reach it), whose access is `true`. Nothing leaks because nobody else gets in. |
-| API-key auth skipping `beforeLogin` | Approval enforced in access functions; members cannot hold keys. Covered above. |
-| Anonymous signup body injecting `role`/`status`/`owner` | defaultValue fix + field access + `beforeChange` stamp. Covered above. |
+| Bot signups, mail spam | Every anonymous form goes through `guardPublicForm` (`apps/web/app/lib/guard.server.ts`): origin check, rate limits, Turnstile. The CMS endpoints answer only to the front-door header, so nothing else can make the service send mail. One mail per address per 10 minutes. |
+| Address enumeration | `register`, `resend-verification` and `request-reset` answer the same, at the same speed, for every address; the work happens after the response. The public login spends a hash on every refused address. |
+| Password guessing | Rate limits on the web login (per client address and per account) and on the CMS's public login (per client address, and per address tried). Payload's lockout is off (`maxLoginAttempts: 0`), so a guesser cannot lock a member out; the rate limits do that job. Rate-limit windows are 10 or 60 seconds; see [`apps/web/README.md`](../apps/web/README.md#rate-limiting). |
+| A stolen session | Changing the password, minting a key or deleting the membership asks for the current password. Changing the address is owner-only. Every new key or assistant connection mails the member. |
+| Token lifetimes | Signup link 24 hours, reset link 60 minutes, session 8 hours (`SESSION_SECONDS`). |
+| Cookies | The web app sets three cookies, all its own and all `HttpOnly; Secure; SameSite=Lax; Path=/` with the `__Host-` prefix: `__Host-payload-token` (session), `__Host-signup-token`, `__Host-reset-token` (`apps/web/app/lib/cookies.server.ts`). |
+| Growth per member | Per-member quotas on every tenant collection and on upload storage; see [`docs/api.md`](api.md#responses-and-errors). |
 
-## Replacing the settings global
+## Email delivery
 
-A Payload global is a single document by definition — per-user `baseCurrency` and
-staleness thresholds cannot live there. Replacement: a **`user-settings` collection**
-(one row per user; `owner` relationship with a unique index), same four fields as the
-global today (`baseCurrency`, `priceStaleAfterMinutes`, `fxStaleAfterHours`,
-`manualValueStaleAfterDays`) plus `notes`. Chosen over fields-on-`users` because (a) the
-users table is Payload's auth surface and every added column rides along on auth
-queries, (b) access control stays the uniform tenant pattern, (c) the prices worker
-wants to list all settings rows in one query, which is awkward against `users` where
-field-level access rules apply.
+The CMS sends mail through Cloudflare Email Sending: the `send_email` binding `EMAIL` in
+`apps/cms/wrangler.jsonc`, and a small local Payload adapter in `apps/cms/src/email/cloudflare.ts`,
+because Payload has no official Cloudflare adapter. The sender is `no-reply@portofoliu.app`.
+SMTP adapters are not used: they need socket behaviour the Workers runtime does not fully
+provide. The binding exists only on the deployed worker, so local development does not send
+mail; see [`README.md`](../README.md#run-it-locally).
 
-- Provisioned by the `users.afterChange` hook on approval (`payload.create` with
-  `overrideAccess: true`), with defaults matching today's global.
-- The global itself is removed from `payload.config.ts`. Its D1 table stays (dropping it
-  is optional cleanup; leaving it is free and avoids DDL).
-- **Callers to change:** `apps/web/app/lib/cms-docs.server.ts:90` (`getSettings` reads
-  `/api/globals/settings` → becomes `GET /api/user-settings?limit=1` under the user's
-  token — row access returns only their row); `apps/prices/src/cms.ts` `getSettings` →
-  `listUserSettings()` returning all rows (agent reads all); `docs/api.md` settings
-  section rewritten.
+Templates are in `apps/cms/src/email/templates.ts`: confirmation, already a member, reset,
+password changed, new key or connection, membership deleted, and the owners' new-account
+notice.
 
-## The D1 migration
+## Why Cloudflare Access is not the user system
 
-One migration, written to the repo's rules (`docs/operations.md#migration-rules`:
-ALTER-only, no table rebuilds — D1 ignores `PRAGMA foreign_keys=OFF` and a rebuild dies
-half-applied in production while passing under miniflare). Sequence inside the single
-migration file, all statements individually safe:
+Access gates requests at the edge with Cloudflare's identity. It has no `users` row, no role
+and no tenant, and the application behind it would still need everything above. It would
+also turn every public API call into a redirect to a login page. So members are Payload users,
+and Access guards only the owner's admin and the CMS's public login on the hosted service.
 
-1. **Add nullable owner columns** — `ALTER TABLE <t> ADD COLUMN owner_id integer REFERENCES users(id)`
-   for `accounts`, `holdings`, `snapshots`, `research`, `artifacts`, `tags`, `events`,
-   **and the version tables `_holdings_v`, `_research_v`** (drizzle names the column
-   `version_owner_id` there — copy the generated spelling). SQLite allows ADD COLUMN
-   with a REFERENCES clause when the column is nullable with NULL default. No rebuild.
-2. **Users columns** — enabling `auth.verify` adds `_verified` (boolean) and
-   `_verification_token` (text); the `status` select adds one text column. All additive.
-   `loginAttempts`/`lockUntil`/`sessions` already exist (auth defaults were always on).
-3. **Backfill** — plain UPDATEs assigning every existing row to the current owner
-   (user id 1; **confirm the id against production before the migration ships** — the
-   seed script creates the agent second, but verify, don't assume):
-   `UPDATE accounts SET owner_id = 1; ...` for all seven tables and both version tables;
-   `UPDATE users SET status = 'approved', _verified = 1;` (existing owner + agent).
-   Today's row counts make this trivial: 6 accounts, 7 holdings, 2 research, 2 events,
-   5 tags, 1 snapshot.
-4. **Indexes** — `CREATE INDEX` on each `owner_id`; for snapshots:
-   `DROP INDEX <the existing unique index on date>` and
-   `CREATE UNIQUE INDEX snapshots_owner_date_idx ON snapshots (owner_id, date)`.
-   Index DDL touches no rows and is D1-safe. Payload side: remove `unique: true` from
-   the `date` field (keep `index: true` off — the compound covers it) and declare
-   `indexes: [{ fields: ['owner', 'date'], unique: true }]` on the collection.
-5. **`user-settings` table** — `CREATE TABLE` (new tables are safe), plus one seeded row
-   for user 1 copied from the global's current values, plus its unique owner index.
+## Traps
 
-Payload-side `required` on `owner` stays validation-level only (step 1 keeps the column
-nullable), exactly like the existing `NOT NULL`-tightening precedent documented in
-operations.md. `migrate:create` will *want* to generate rebuilds for the
-required-relationship and the uniqueness change — **expect to rewrite the generated SQL
-by hand**, as the repo has done twice before, and diff the `.json` snapshot to keep the
-drift gate honest.
-
-`tags.name` is globally unique today (DDL). Per-tenant uniqueness would need a rebuild
-to drop the old unique index — instead: keep the global unique index (harmless
-inter-tenant collision on tag *names*, which would otherwise be invisible anyway) or
-drop just the unique index (`DROP INDEX`) and enforce per-tenant uniqueness with a
-`beforeValidate` hook. Recommended: drop the index, hook-enforce `(owner, name)` — a
-member being told "tag name taken" by a stranger's invisible tag is a tenant leak, small
-but real.
-
-## The prices worker under multi-tenancy
-
-Current shape (verified in `apps/prices/src/run.ts`): one settings read, one open-
-holdings list, one symbol set, one `computeNetWorth`, one snapshot upsert per day.
-
-New shape:
-
-1. **Gather (unchanged cost):** list approved users' settings rows; list all open
-   holdings (agent reads cross-tenant, one paged query as today). Symbols to quote =
-   union across all tenants — the `prices` table stays exactly as is, one row per
-   `(symbol, fetchedAt)` regardless of how many tenants hold it.
-2. **FX:** wanted pairs become the union over per-tenant `(baseCurrency, currencies in
-   that tenant's play)`. One provider call still covers it (frankfurter returns full
-   tables per base; one call per distinct base). Distinct bases will realistically be
-   1–3.
-3. **Compute + snapshot (the per-tenant loop):** group holdings by `owner`, run
-   `computeNetWorth` per tenant with that tenant's thresholds/base (pure in-memory —
-   cost is microseconds per tenant), upsert one snapshot per `(owner, date)` with
-   `owner` in the body. `getSnapshotForDate` gains an owner filter. The degraded-run
-   guard stays per tenant. Tenants with zero open holdings are skipped (no zero-value
-   noise rows).
-4. **Run summary** becomes per-tenant in its totals section (or reports the owner's
-   tenant plus a per-tenant table; decide when writing it — the `/refresh` response
-   shape is only consumed by the dashboard toast).
-
-**Cost shape:** fixed part unchanged (quotes + FX). Variable part: ~2 CMS subrequests
-per tenant per run (snapshot read + write) + 1 settings list. At U tenants: ~2U + ~15.
-Workers paid allows 1,000 subrequests per invocation and the run deadline is 60 s of a
-much larger allowance — **the 15-minute cron holds comfortably to ~100+ tenants**, far
-beyond "a handful". No change recommended. If tenant count ever grows past that, the
-lever is batching snapshot upserts through a custom CMS endpoint, not a shorter cron.
-
-Files: `run.ts` (the loop), `cms.ts` (`listUserSettings`, owner-filtered snapshot
-get/create/update), `cmsTypes.ts`, `snapshot.ts` (owner passthrough), `mapping.ts`
-(group-by-owner helper), plus its tests.
-
-## Web app changes
-
-Routes (`apps/web/app/routes.ts`), all outside the authed layout except where noted:
-
-| Route | File | Behaviour |
-| --- | --- | --- |
-| `/signup` | `routes/signup.tsx` | Form: name, email, password. Action: rate-limit check → Turnstile `siteverify` → `POST /api/users` (anonymous, over the service binding). On duplicate email (400) show the same neutral "check your inbox" screen as success — no enumeration. Success screen: "verify your email, then wait for approval". |
-| `/verify` | `routes/verify.tsx` | Loader takes `?token=`, calls `POST /api/users/verify/:token`. Success → "verified — your account awaits approval" with a login link. Invalid token (403) → plain error, offer to contact the owner (no resend endpoint exists natively — see open questions). |
-| `/forgot-password` | `routes/forgot-password.tsx` | Form: email. Action: rate-limit → Turnstile → `POST /api/users/forgot-password`. Always the same confirmation regardless of outcome (the CMS is already silent on unknown emails — verified — so the web layer just must not add its own tell). |
-| `/reset-password` | `routes/reset-password.tsx` | Form: new password ×2, hidden token from `?token=`. Action: `POST /api/users/reset-password`. Success with token → set session cookie, redirect in. 403 "invalid or expired" → error with link back to forgot. 403 awaiting-approval → "password saved; account still awaiting approval" (the reset landed before the gate — verified above). |
-| `/awaiting-approval` | `routes/awaiting-approval.tsx` | Static screen naming the account status (pending/suspended/rejected phrased plainly), logout button. Rendered by `requireApprovedUser` instead of redirect-looping through `/login`. |
-| `/login` | existing | Action stops flattening every failure to "Wrong email or password." — map the CMS response: 401 → wrong credentials; 403 + UnverifiedEmail message → "verify your email first"; 403 + locked → "too many attempts, try again in a few minutes"; 403 + our approval message → redirect to `/awaiting-approval`. Match on our own known strings/status only (the API deliberately conflates unknown credentials — keep that). Add links to `/signup` and `/forgot-password`. |
-
-Library changes: `cms.server.ts` — `CmsUser` gains `status` (and `member` in
-`USER_ROLES` via shared); `signup()`, `verifyEmail()`, `forgotPassword()`,
-`resetPassword()` thin fetch wrappers; `session.server.ts` — `requireUser` becomes
-`requireApprovedUser` (authed layout) with the awaiting-approval branch. The dashboard,
-holdings, research, calendar loaders need **no query changes** — they already run under
-the user's own token, so row-level access scopes everything server-side. Two
-single-tenant assumptions to touch: `cms-docs.server.ts` `getSettings` (global → own
-settings row, above) and the dashboard's refresh button, which triggers a *global*
-price run — keep it working for members (the run is idempotent and shared) but
-rate-limit it, or restrict to owner; default: keep, it costs nothing extra.
-
-## Email templates
-
-Four, all defined next to the Users collection (`apps/cms/src/email/`), plain HTML
-matching the app's register, each a `generateEmailHTML`-shaped function:
-
-1. **Verify your email** — link to `https://<web>/verify?token=…`. (Must override the
-   default, which links to the admin panel — verified.)
-2. **Reset your password** — link to `https://<web>/reset-password?token=…`, states the
-   1-hour expiry.
-3. **Account approved** — sent by the `afterChange` status hook; links to `/login`.
-4. **New signup notice to the owner** — sent by the `afterChange` create hook to the
-   owner's address; names the email and links to the admin users list.
-
-The web origin comes from config (`CMS` side needs to know the web URL — one env var on
-the CMS worker, e.g. `WEB_ORIGIN`), not from `req` (requests arrive over the service
-binding with the CMS's own origin).
-
-## Abuse surface and hardening
-
-| Concern | Measure | Status of facts |
-| --- | --- | --- |
-| Bot signups / reset spam | **Cloudflare Turnstile** on `/signup` and `/forgot-password`. Free (up to 20 widgets), widget on the form, server-side `siteverify` from the web action (tokens single-use, 300 s). workers.dev hostnames are registrable in the widget config. | **[verified: Turnstile docs]** |
-| Brute force on login | Payload lockout already active (5 attempts / 10 min — verified defaults), made explicit in config. `unlock` endpoint is owner-only. | verified |
-| Request flooding | **Workers rate-limiting binding** (GA since 2025-09-19) on `portfolio-web`: key = client IP, e.g. 5/min on signup, 5/min on forgot-password, 10/min on login. WAF rate-limiting rules are *not* available here — they attach to a zone, and these workers are on workers.dev with no zone. If the sender domain later fronts the web app, WAF rules become an additional option. | **[verified: CF changelog/docs]** |
-| Email enumeration | forgot-password is silent server-side (verified); web signup collapses duplicate-email into the neutral success screen; login keeps credential conflation. | designed above |
-| Token lifetimes | Reset: 1 h default — keep. Session: 7200 s — keep. Verification: **never expires** (verified) — accept (the account it unlocks is still approval-gated and the token is 160-bit random), note as residual. | verified |
-| Cookie posture | `__Host-payload-token` already HttpOnly/Secure/SameSite=Lax/Path=/ with no Domain — the `__Host-` prefix guarantees exactly that contract. Add `auth.cookies.secure: true` for the CMS admin's own cookie. | verified in `cms.server.ts` |
-| Per-tenant storage growth (R2) | `artifacts`: cap upload size via Payload upload `limits` (check exact option name at implementation) and a `beforeChange` hook enforcing per-tenant caps: default **50 artifacts / 200 MB total** per member (count + sum query on the tenant's rows). | hook design; option name unverified |
-| Per-tenant row growth (D1) | `beforeValidate` count-caps for members: 20 accounts, 300 holdings, 200 research, 100 tags, 500 events. Generous for real use, fatal for a loop. | design |
-| Prices cost scaling with tenants | Symbol cap per tenant (e.g. 50 distinct price-feed symbols) enforced in the holdings hook; keeps the quote fan-out bounded. Union dedupe means popular symbols are free. | design |
-| A pending user creating data | impossible by access design (status check in every access function), which is the point of enforcing approval below the login layer. | designed above |
-
-## Cloudflare Access verdict
-
-**Do not use it for this.** What it is: Zero Trust gating at the edge with Cloudflare's
-own identity (free up to 50 users; one-click protection for workers.dev subdomains
-exists — both verified). What it is not: an application user system. There is no in-CMS
-approval queue, no `users` row, no role, no tenant — the app behind it still sees
-anonymous requests unless it parses the Access JWT, and Payload's data model would still
-need everything this plan builds. It would also break the public REST API workflow
-(`docs/api.md` is built on API keys against the public CMS URL; Access would 302 those
-calls to a login page unless every consumer adopts Access service tokens).
-
-**Alongside?** Technically possible as an extra moat in front of `/admin` only, at the
-cost of a second login for the owner and service-token churn for scripts. Not worth it
-while the admin is already owner-gated and lockout-protected. Revisit only if the admin
-URL starts drawing real attack traffic.
-
-**Not at all** is the verdict for the app itself: the entire point of this work is
-users who exist *inside* the system, approval-gated by the owner, owning rows. Access
-cannot express any of that.
-
-## Phased implementation plan
-
-Phases 1–2 (auth) and 3–4 (tenancy) are deliberately separable: 1–2 ship a working
-approval-gated signup while the system is still single-tenant-in-practice (a freshly
-approved member would see an empty-but-shared world — which is why 2 and 3 should ship
-close together, or approval simply be withheld until 3 lands). **Phase 3 carries the
-risk** — it is the one with a production D1 migration touching nine tables.
-
-### Phase 1 — email plumbing (small; ~0.5–1 day)
-
-- Buy/onboard the sender domain (owner action; Cloudflare zone + Resend verification).
-- `apps/cms`: add `@payloadcms/email-resend`; `email: resendAdapter({...})` in
-  `payload.config.ts`; `RESEND_API_KEY` as a worker secret + `.dev.vars`; `WEB_ORIGIN`
-  env var. Dev keeps the console fallback via a tiny dev-only adapter that logs full
-  message bodies (tokens included) — see testing.
-- Files: `payload.config.ts`, `wrangler.jsonc` (vars), `.dev.vars.example`, `README.md`.
-
-### Phase 2 — auth surface + approval gate (medium; ~2–4 days)
-
-- `packages/shared`: `USER_ROLES` + `member`, `USER_STATUSES` + labels.
-- `apps/cms`: `Users.ts` as specified (role default **member**, status field, verify
-  config, forgotPassword config, beforeLogin gate, afterChange hooks, access rewrite,
-  field-access on API-key fields, explicit lockout, secure cookies);
-  `src/email/*.ts` templates; migration for the users columns (`_verified`,
-  `_verification_token`, `status`) + approved backfill — additive, low risk.
-- `apps/web`: 5 new routes (`signup`, `verify`, `forgot-password`, `reset-password`,
-  `awaiting-approval`), `routes.ts`, `cms.server.ts` (status + 4 wrappers),
-  `session.server.ts` (`requireApprovedUser`), `login.tsx` error mapping + links.
-- `docs/api.md`: users section update.
-
-### Phase 3 — tenancy refactor (large; the risk phase; ~4–7 days)
-
-- `apps/cms`: `access/tenant.ts`; `owner` field + `stampOwner` hook on 7 collections;
-  `filterOptions` on 5 relationship fields; `prices`/`fx-rates`/`price-fetch-log`
-  access tightening; `user-settings` collection + provisioning hook; remove `settings`
-  global; snapshots compound unique; tags uniqueness hook; **the hand-rewritten
-  ALTER-only migration + backfill** (the section above is the spec); regenerate types.
-- `apps/web`: `cms-docs.server.ts` settings read; anything the type regen flags.
-- Docs: `apps/cms/README.md` data-model section, `docs/api.md` throughout (access
-  matrix, settings, snapshots uniqueness), `docs/operations.md` retention note.
-- Ship order within the phase: migration verified against a **copy** of the production
-  dump locally first (`backup:database` output restored into miniflare), then deploy.
-
-### Phase 4 — prices worker per-tenant (medium; ~2–3 days)
-
-- `apps/prices`: per-tenant loop as specified (`run.ts`, `cms.ts`, `cmsTypes.ts`,
-  `snapshot.ts`, `mapping.ts`) + test updates. Deploy after Phase 3's migration is live
-  (it writes `owner` on snapshots; a pre-migration worker version keeps working against
-  the nullable column in the interim — the backfilled unique index tolerates one
-  owner-1 row per day either way).
-
-### Phase 5 — hardening + quotas + e2e (medium; ~2–3 days)
-
-- Turnstile widget + secret, rate-limit bindings on `portfolio-web`, per-tenant quota
-  hooks, `apps/web/e2e/` coverage for the five new screens and the two-tenant isolation
-  matrix, `docs/` security notes.
-
-Total: roughly **2–3 weeks of focused work**; Phase 3 is over a third of it and the only
-part with a non-reversible production step.
-
-## Testing strategy
-
-- **Email without spamming anyone:** dev/local uses a custom console adapter that logs
-  the full HTML (the built-in console adapter logs only To/Subject — verified — which
-  hides the token links). Verification/reset tokens in e2e are read straight from local
-  D1 (`wrangler d1 execute --local` against `_verification_token` /
-  `reset_password_token`) rather than from any inbox — deterministic and offline.
-  Payload's local operations also accept `disableEmail` where needed. Staging sends via
-  Resend to owner-controlled addresses only; Resend's dashboard shows delivered bodies
-  for manual checks. Nothing in CI ever sends real mail.
-- **Approval-gate matrix (e2e, two seeded users + owner):** pending user: login → 403
-  awaiting-approval; verified-but-pending: same; direct API with a stolen-shape token:
-  no rows from any tenant collection; owner flips to approved: login works, settings
-  row exists; suspend mid-session: next navigation lands on `/awaiting-approval`.
-- **Tenant isolation matrix (the one that matters):** as member A — list every tenant
-  collection and see only A's rows; read B's doc by id → 404-shaped denial; create a
-  research note referencing B's tag id → 400 (filterOptions); upload artifact against
-  B's research id → 400; fetch B's artifact file → 403; PATCH a holding's `owner` →
-  value ignored. As agent: read-all holdings works, write research → 403.
-- **Migration rehearsal:** restore the latest production dump locally, run the Phase 3
-  migration against it, assert row counts and owner backfill, run the full e2e suite
-  against the migrated copy — before the production `deploy:database`.
-- **Prices worker:** unit tests for group-by-owner and per-tenant snapshot upsert;
-  one integration run against local CMS with two tenants asserting two snapshot rows
-  per day and a shared prices table.
-
-## What could go wrong on D1/Workers specifically
-
-- **The table rebuild trap** (the big one): drizzle will try to rebuild nine tables for
-  the owner columns/uniqueness changes; a rebuild passes under miniflare and dies
-  half-applied on production D1 (`PRAGMA foreign_keys=OFF` unsupported, no transaction).
-  Mitigation is procedural and already house style: hand-rewrite to ALTER-only, read
-  every generated line, rehearse against a restored dump. Documented precedent:
-  `20260801_001515_schema_v2` failed exactly this way once.
-- **No real transactions:** multi-statement backfills apply statement-by-statement; a
-  mid-migration failure leaves a partial state with no unwind. Order the statements so
-  every prefix is harmless (add columns → backfill → index) — the sequence above is
-  written to that rule. Same property affects `reset-password` (password lands even if
-  the gate throws after it — handled in UX).
-- **Unique-violation = HTTP 500:** the snapshots `(owner, date)` index inherits the
-  existing D1-driver behaviour where violations surface as bare 500s; the prices
-  worker's read-first upsert pattern already absorbs this, but the per-tenant loop must
-  keep it per tenant (one tenant's conflict must not abort the loop).
-- **Verification emails are sent inside the create request:** a Resend outage makes
-  signup slow or (if the send throws) fails the request *after* the user row exists —
-  leaving an account that can never receive its link, with **no native resend
-  endpoint** (verified). Mitigation: catch-and-log around the send is not available
-  (Payload owns that code path), so accept the rare stuck account; the owner deletes
-  the row and the user retries, or a small custom `resend-verification` endpoint is
-  added in Phase 5 (`payload.sendEmail` + stored token — trivial, just not free).
-- **Workers Paid limits:** subrequests (1,000/invocation) bound the per-tenant loop at
-  ~450 tenants in theory; the 60 s run deadline in `run.ts` binds earlier. Fine at this
-  scale; noted so nobody is surprised at three orders of magnitude more users.
-- **Email Service beta caveats (if chosen over Resend):** new accounts start with
-  unpublished "conservative" send limits that scale with reputation; sender domain must
-  be a Cloudflare zone; the community Payload adapter is third-party code tested against
-  3.84, not 3.87.
-- **Sessions accumulation:** `useSessions: true` appends a session per login to the
-  user row (JSON in D1). Whether Payload prunes expired sessions on login was **not
-  verified**; at this user count it is noise, flagged for a look during Phase 2.
-- **`compatibility_date` skew:** the CMS worker is pinned to 2025-08-15 by the Payload
-  template; the rate-limit binding and Turnstile need nothing newer, and the Resend
-  adapter is plain fetch — no compat change required anywhere in this plan.
-
-## Open questions for the owner
-
-| # | Question | Recommended default |
-| --- | --- | --- |
-| 1 | Buy a sender domain now? Which name? (Hard prerequisite for any email flow.) | Yes — any cheap name, added as a Cloudflare zone; used for `From:` only, app URLs unchanged. |
-| 2 | Resend or Cloudflare Email Service? | Resend now (GA + official adapter); revisit Email Service at GA — the swap is one adapter + one binding. |
-| 3 | What does approval grant? An empty portfolio immediately, or does the owner also assign anything? | Empty portfolio + default settings row auto-provisioned on approval; nothing else. |
-| 4 | Do member holdings drive the shared price fetcher? | Yes (union of symbols), with the 50-symbol per-tenant cap. |
-| 5 | Quota numbers per member (accounts/holdings/research/artifacts/storage). | 20 / 300 / 200 / 50 / 200 MB as starting values; all hook-enforced, changeable without migration. |
-| 6 | Does `agent` lose tenant-content write access (research etc.) as planned? Anything currently depending on it besides the prices worker? | Yes, restrict to machine collections; prices worker is the only agent consumer in the repo (verified: `AGENT_API_KEY` referenced only by `apps/prices`). |
-| 7 | May members trigger the global price refresh from the dashboard? | Yes, keep (idempotent, shared), rate-limited. |
-| 8 | Should signups notify the owner by email (template 4)? | Yes — approvals shouldn't depend on remembering to check the admin. |
-| 9 | Keep `rejected` users' rows, or delete? | Keep (status `rejected`) — cheap, auditable, and blocks re-signup with the same email. |
-| 10 | Add the custom resend-verification endpoint in Phase 5, or live with owner-deletes-row? | Live without it until a real user hits it once; then add. |
-
-## Sources
-
-Vendor facts verified while writing (August 2026): Cloudflare Email Service
-[docs](https://developers.cloudflare.com/email-service/) /
-[pricing](https://developers.cloudflare.com/email-service/platform/pricing/) /
-[limits](https://developers.cloudflare.com/email-service/platform/limits/) /
-[public-beta changelog](https://developers.cloudflare.com/changelog/post/2026-04-16-email-sending-public-beta/);
-[MailChannels EOL notice](https://support.mailchannels.com/hc/en-us/articles/26814255454093-End-of-Life-Notice-Cloudflare-Workers);
-[Email Routing (inbound-only)](https://developers.cloudflare.com/email-routing/);
-[Payload email docs](https://payloadcms.com/docs/email/overview);
-[Resend free tier](https://resend.com/blog/new-free-tier);
-[community Payload↔Cloudflare adapter](https://github.com/WLF-Studios/payload-cloudflare-email-adapter);
-[Turnstile](https://developers.cloudflare.com/turnstile/);
-[Workers rate-limiting GA](https://developers.cloudflare.com/changelog/2025-09-19-ratelimit-workers-ga/);
-[Zero Trust plans](https://www.cloudflare.com/plans/). Payload behaviour verified against
-`apps/cms/node_modules/payload/dist` (3.87.0) at the file/line references given inline.
+- **Payload's local API defaults to `overrideAccess: true`.** The signup and recovery code
+  uses it on purpose for acts that belong to no member (creating the row, setting the first
+  password). Do not copy that pattern into code that serves a member's request.
+- **Payload's `resetPassword` signs the holder in when it finishes.** Without
+  `refuseUnverifiedReset`, an unconfirmed signup could get in through a reset, past
+  confirmation, provisioning, the member cap and the owners' notice.
+- **A reset runs no `afterChange` hooks.** The patched reset writes through `db.updateOne`, so
+  the password-changed notice runs from an `afterOperation` hook (`noticeOfReset`).
+- **Session writes go through `auth/sessionStore.ts`.** Payload's own session code rewrote the
+  whole user row, so a sign-in overlapping a password change could restore the old hash. The
+  patched payload in `patches/` routes every session write through the store.
+- **Unlock is closed.** No account is ever locked, so `access.unlock` is `false`. Left out,
+  Payload's default would open the operation to every signed-in caller.
