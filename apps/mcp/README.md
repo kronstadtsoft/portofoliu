@@ -372,16 +372,18 @@ stops a model wasting an operation discovering the first.
 | --- | --- | --- | --- |
 | `portfolio_summary` | `read` | **3–5** | `grossAssets`, `totalLiabilities` and `netWorth` in the base currency, the split by holding kind, valued/unvalued counts, the `issues` present, and the move against the last valuation stored on an **earlier** day |
 | `net_worth_history` | `read` | 3 | The stored daily series behind that move: one point per UTC day over a window, with `observedAt` and the count of holdings that could not be valued that day. The third request is the count that makes `excludedForCurrencyChange` window-wide rather than page-local |
-| `list_accounts` | `read` | 1 | Banks, brokerages and other containers. Archived ones are excluded unless asked for |
-| `list_holdings` | `read` | **2–4** | Every position with its value, native price and currency, `pricedAt`, `priceCheckedAt`, `priceSource`, `fxRate`, the `fxBasis` that factor came from, and its valuation `issues` |
+| `list_accounts` | `read` | 1 | Banks, brokerages and other containers, a page at a time with `cursor`. Archived ones are excluded unless asked for |
+| `list_holdings` | `read` | **2–4** | Positions a page at a time (25 by default, 100 at most), found with `query` (name or symbol), `kind` or `accountId`. Each row has its value, native price and currency, `pricedAt`, `priceCheckedAt`, `priceSource`, `fxRate`, the `fxBasis` that factor came from and its valuation `issues`; a field with no value is left out and `baseCurrency` is stated once |
 | `list_fx_rates` | `read` | **2 or 3** | The stored rates behind every converted figure: the rate itself, `fetchedAt`, `checkedAt`, `ageHours` and `stale` against the account's own threshold. The default spends the `list_holdings` reads; `inPlayOnly: false` spends two |
-| `list_price_log` | `read` | 1 | The price refresh's own record of fetch **attempts**: `symbol`, `source`, `ok`, `message`, `at`, newest first. `ok: false` is the diagnostic case behind a `missing-price`; `symbol` follows one feed. Deployment-wide, not this account's |
-| `list_research` | `read` | 1 | The research ledger: effective valuation and its basis, the buy zone and whether it has gone stale. The long prose fields are deliberately not returned |
+| `list_price_log` | `read` | **3+** | The price refresh's own record of fetch **attempts** for this ledger's holding and research symbols: `symbol`, `source`, `ok`, `message`, `at`, newest first. It walks the holdings and the research first, then reads the log, one more request per 25 symbols |
+| `list_research` | `read` | 1 | The research ledger a page at a time: effective valuation and its basis, the buy zone and whether it has gone stale |
+| `get_research_note` | `read` | 1 | One note whole: estimates, scenarios with their notes, the checklist, dated updates, and the thesis, bull and bear case as plain Markdown under `memberText` |
+| `list_calendar` | `read` | 1 | Dated calendar markers from today (or `from`) onwards, oldest first, without the ones marked done unless asked |
 | `list_alerts` | `read` | 2 | The price rules, plus recent alert events as a separately paged set. `eventLimit: 0` spends 1 |
-| `upsert_holding` | `read-write` | 1 | Create (no `id`) or update (with one). An update touches only the fields present, `valuation` switches a position between a price feed and a hand-kept figure in that one request, and `lifecycle` marks a security suspended or delisted |
-| `upsert_account` | `read-write` | 1 | Same shape. Archiving is how an account is closed, and it closes the open holdings in it — the answer says how many as `closedHoldings`. Deleting is not offered |
-| `record_research_note` | `read-write` | 1 | Same shape, including scenarios and the buy zone |
-| `manage_alert` | `read-write` | 1 | One rule, one subject: `researchId` **or** `holdingId`, never both |
+| `upsert_holding` | `read-write` | **1–4** | Create (no `id`) or update (with one). An update touches only the fields present, `valuation` switches a position between a price feed and a hand-kept figure in that one request, and `lifecycle` marks a security suspended or delisted. `requestId` makes a create safe to repeat, `expectedQuantity` makes a relative change safe against a concurrent one, and an unconfirmed symbol comes back in `warnings` |
+| `upsert_account` | `read-write` | **1–2** | Same shape. Archiving is how an account is closed, and it closes the open holdings in it — the answer says how many as `closedHoldings`. Deleting is not offered |
+| `record_research_note` | `read-write` | **1–3** | Same shape, including scenarios, the buy zone and the thesis, bull and bear case as plain Markdown |
+| `manage_alert` | `read-write` | **1–2** | One rule, one subject: `researchId` **or** `holdingId`, never both |
 | `delete_alert` | `read-write` | 1 | The one irreversible act on this surface. Needs `confirm: true`; the events the rule fired are kept |
 
 **The request counts are the point of that column.** `portfolio_summary` at its widest is
