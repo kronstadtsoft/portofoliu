@@ -157,6 +157,7 @@ export interface UserAuthOperations {
  */
 export interface Account {
   id: number;
+  requestId?: string | null;
   /**
    * The account this row belongs to. Set on create, never changed after.
    */
@@ -234,6 +235,7 @@ export interface User {
  */
 export interface Holding {
   id: number;
+  requestId?: string | null;
   /**
    * The account this row belongs to. Set on create, never changed after.
    */
@@ -455,6 +457,7 @@ export interface Tag {
  */
 export interface Research {
   id: number;
+  requestId?: string | null;
   /**
    * The account this row belongs to. Set on create, never changed after.
    */
@@ -738,6 +741,7 @@ export interface Policy {
  */
 export interface Alert {
   id: number;
+  requestId?: string | null;
   /**
    * The account this row belongs to. Set on create, never changed after.
    */
@@ -1005,6 +1009,7 @@ export interface PayloadMigration {
  * via the `definition` "accounts_select".
  */
 export interface AccountsSelect<T extends boolean = true> {
+  requestId?: T;
   owner?: T;
   name?: T;
   type?: T;
@@ -1020,6 +1025,7 @@ export interface AccountsSelect<T extends boolean = true> {
  * via the `definition` "holdings_select".
  */
 export interface HoldingsSelect<T extends boolean = true> {
+  requestId?: T;
   owner?: T;
   name?: T;
   account?: T;
@@ -1127,6 +1133,7 @@ export interface TagsSelect<T extends boolean = true> {
  * via the `definition` "research_select".
  */
 export interface ResearchSelect<T extends boolean = true> {
+  requestId?: T;
   owner?: T;
   company?: T;
   ticker?: T;
@@ -1268,6 +1275,7 @@ export interface PoliciesSelect<T extends boolean = true> {
  * via the `definition` "alerts_select".
  */
 export interface AlertsSelect<T extends boolean = true> {
+  requestId?: T;
   owner?: T;
   research?: T;
   holding?: T;
