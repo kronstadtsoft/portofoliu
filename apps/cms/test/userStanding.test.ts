@@ -4,11 +4,13 @@ import type {
   CollectionBeforeLoginHook,
   Endpoint,
   PayloadRequest,
+  Where,
 } from 'payload'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { becameUsable } from '../src/collections/standing'
 import { Users } from '../src/collections/Users'
 import { purgeExpiredAccounts } from '../src/hooks/accountRetention'
+import { matches } from './fakes/payload'
 
 const provisioned = vi.hoisted((): unknown[] => [])
 
@@ -178,11 +180,16 @@ describe('the moment an account gets its ledger', () => {
 })
 
 describe('the retention purge', () => {
+  const longAgo = '2020-01-01T00:00:00.000Z'
+
+  // What the accounts look like by the time each is erased; listed accounts are long suspended
+  // unless a test changes one after the listing.
   const run = async (
     user: Record<string, unknown>,
     ids: readonly number[],
     total: number,
     unconfirmed = 0,
+    meanwhile: Record<number, Record<string, unknown>> = {},
   ) => {
     const deleted: { id: unknown; context: unknown }[] = []
     const bulk: unknown[] = []
@@ -194,6 +201,16 @@ describe('the retention purge', () => {
           deleteMany: (args: { where: unknown }) => {
             bulk.push(args.where)
             return Promise.resolve()
+          },
+          findOne: ({ where }: { where: Where }) => {
+            const now = ids.map((id) => ({
+              id,
+              role: 'member',
+              status: 'suspended',
+              suspendedAt: longAgo,
+              ...meanwhile[id],
+            }))
+            return Promise.resolve(now.find((row) => matches(row, where)) ?? null)
           },
         },
         delete: (args: { id: unknown; context: unknown }) => {
@@ -218,6 +235,14 @@ describe('the retention purge', () => {
       { context: { systemErasure: true }, id: 8 },
     ])
     expect(body).toEqual({ unconfirmed: 0, erased: [7, 8], failed: [], remaining: 10 })
+  })
+
+  it('leaves an account reactivated after it was listed', async () => {
+    const reactivated = { status: 'active', suspendedAt: null }
+    const { body, deleted } = await run(agent, [7, 8], 2, 0, { 8: reactivated })
+
+    expect(deleted).toEqual([{ context: { systemErasure: true }, id: 7 }])
+    expect(body).toMatchObject({ erased: [7], failed: [] })
   })
 
   it('removes never-confirmed signups in one statement, however many there are', async () => {
