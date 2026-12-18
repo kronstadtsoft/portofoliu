@@ -66,7 +66,7 @@ same reason, as `apps/cms/typegen.env`.
 | Route          | Method | Auth                        | Purpose                                    |
 | -------------- | ------ | --------------------------- | ------------------------------------------ |
 | `/`, `/health` | GET    | none                        | Liveness only: `{service, status, time}`.  |
-| `/`, `/health` | GET    | `X-Admin-Token` header      | The same, plus `lastRun` and `lastRunError`. |
+| `/`, `/health` | GET    | `X-Admin-Token` header      | The same, plus `lastRun` and `lastRunError` of the last fleet run. |
 | `/version`     | GET    | none                        | `{ commit }`: the stamped `DEPLOYED_COMMIT`, or `null`. |
 | `/watchdog`    | GET    | none                        | Whether `refresh`, `backup` (via `portfolio-backup`) and `report` landed recently. `200`/`503`. |
 | `/refresh`     | POST   | `X-Refresh-Token` header    | Run a refresh now. Returns the run summary. |

@@ -17,7 +17,14 @@ let lastRunError: string | null = null
 
 const scheduled = new Map<string, Promise<RunSummary>>()
 
-let tail: Promise<unknown> = Promise.resolve()
+interface Waiting {
+  readonly owner: number | null
+  readonly start: () => Promise<void>
+}
+
+const waiting: Waiting[] = []
+
+let busy = false
 
 const refresh = async (
   env: Env,
@@ -30,15 +37,19 @@ const refresh = async (
         ? await runRefresh(env, trigger)
         : await runRefresh(env, trigger, MEMBER_DEADLINE_MS, owner)
 
-    lastRun = summary
-    lastRunError = summary.errors.length > 0 ? summary.errors.join(' | ') : null
+    if (owner === null) {
+      lastRun = summary
+      lastRunError = summary.errors.length > 0 ? summary.errors.join(' | ') : null
+    }
     log(summary.errors.length > 0 ? 'error' : 'info', 'refresh finished', { summary })
 
     return summary
   } catch (error) {
     const message = describeError(error)
 
-    lastRunError = message
+    if (owner === null) {
+      lastRunError = message
+    }
     log('error', 'refresh aborted', { trigger, owner, error: message })
 
     throw error
@@ -48,9 +59,29 @@ const refresh = async (
 const keyOf = (owner: number | null): string =>
   owner === null ? EVERY_TENANT : `owner:${String(owner)}`
 
-// Runs in one isolate go one at a time, so a member's refresh never adds to the upstream
-// concurrency of a run already going. A request joins a run of the same scope that has not
-// finished yet rather than queueing a second one.
+// Runs never overlap, so no two runs write the same member's rows or add up their upstream
+// requests. When a run ends, a waiting fleet run goes next, ahead of any member's.
+const pump = (): void => {
+  if (busy) {
+    return
+  }
+
+  const fleet = waiting.findIndex((entry) => entry.owner === null)
+  const [next] = waiting.splice(Math.max(fleet, 0), 1)
+
+  if (next === undefined) {
+    return
+  }
+
+  busy = true
+  void next.start().finally(() => {
+    busy = false
+    pump()
+  })
+}
+
+// A request joins a run of the same scope that has not finished yet rather than queueing a
+// second one.
 const refreshOnce = (
   env: Env,
   trigger: RunTrigger,
@@ -65,16 +96,22 @@ const refreshOnce = (
     return joined
   }
 
-  const started = tail
-    .then(() => refresh(env, trigger, owner))
-    .finally(() => {
-      scheduled.delete(key)
+  const run = new Promise<RunSummary>((resolve, reject) => {
+    waiting.push({
+      owner,
+      start: () =>
+        refresh(env, trigger, owner)
+          .finally(() => {
+            scheduled.delete(key)
+          })
+          .then(resolve, reject),
     })
+  })
 
-  tail = started.catch(() => undefined)
-  scheduled.set(key, started)
+  scheduled.set(key, run)
+  pump()
 
-  return started
+  return run
 }
 
 const fleetRefreshScheduled = (): boolean => scheduled.has(EVERY_TENANT)
