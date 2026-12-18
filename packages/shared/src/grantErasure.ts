@@ -6,6 +6,7 @@ const GRANT_ERASURE_ENTRYPOINT = 'GrantErasure'
 
 interface GrantErasureRpc {
   readonly revokeUserGrants: (userId: string) => Promise<number>
+  readonly revokeKeyGrants: (userId: string, keyId: number) => Promise<number>
 }
 
 // `wrangler types` emits a bare `Service` for a service binding, so the caller narrows the

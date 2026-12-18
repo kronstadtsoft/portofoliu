@@ -15,6 +15,7 @@ interface OwnedRow {
   readonly label?: string
   readonly grantClient?: string
   readonly grantTxn?: string
+  readonly sessions?: readonly { id: string; createdAt: string; expiresAt: string }[]
   readonly owner: number
   readonly filesize?: number
   readonly quoteSymbol?: string | null

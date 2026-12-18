@@ -1,9 +1,23 @@
-import { MAX_API_KEY_LABEL, MCP_KEY_LABEL_PREFIX, openConsentGrant } from '@portfolio/shared'
-import { addDataAndFileToRequest, type Endpoint, type PayloadRequest } from 'payload'
-import { mcpGrantPublicKey } from '../env'
+import {
+  MAX_API_KEY_LABEL,
+  MCP_KEY_LABEL_PREFIX,
+  openConsentGrant,
+  openSessionApproval,
+  PASSWORD_FREE_CONSENT_SECONDS,
+  sealSessionApproval,
+} from '@portfolio/shared'
+import {
+  addDataAndFileToRequest,
+  type CollectionAfterDeleteHook,
+  type Endpoint,
+  type PayloadRequest,
+} from 'payload'
+import { mcpGrantErasure, mcpGrantPublicKey } from '../env'
 import { countOwnRows, findOwnRows } from '../fields/owner'
 import { QUOTA_RETIRING_ROWS } from '../hooks/quota'
-import type { User } from '../payload-types'
+import type { ApiKey, User } from '../payload-types'
+import { answer, signedInRefusal } from './changePassword'
+import { currentPasswordOf, provenHash } from './currentPassword'
 import { carriesMcpFrontDoorSecret } from './frontDoor'
 import {
   BAD_REQUEST,
@@ -15,13 +29,107 @@ import {
   mintOneKey,
   mintRefusal,
   NOT_ALLOWED,
+  NOT_SIGNED_IN,
   refusal,
   SPENT_GRANT,
+  UNAUTHORIZED,
 } from './mintKey'
 import { activeHolder } from './personalApiKey'
 
 const CONSENT_REFUSAL =
   'That approval could not be verified, or it has expired. Start the connection again.'
+
+const SIGN_IN_ENDED =
+  'The sign-in that approved this connection has ended, for example because the password was ' +
+  'changed. Nothing was connected. Start the connection again from your assistant.'
+
+const NO_TRANSACTION = 'Name the connection request this approval is for.'
+
+const NO_CONNECTION = 'Name the member, the key and the client of the connection to retire.'
+
+const MAX_TRANSACTION_LENGTH = 64
+
+const MS_PER_SECOND = 1000
+
+const OK = 200
+
+const NO_CONTENT = 204
+
+type Session = NonNullable<User['sessions']>[number]
+
+// Payload's JWT strategy stamps the session id of the request's own sign-in onto the user.
+const signedInSession = (holder: User, sid: unknown, now: Date): Session | null =>
+  holder.sessions?.find(
+    (session) => session.id === sid && new Date(session.expiresAt).getTime() > now.getTime(),
+  ) ?? null
+
+// A sign-in older than this approves only with the current password, so a browser left signed in
+// is not enough to hand an assistant the ledger.
+const asksForPassword = (session: Session, now: Date): boolean =>
+  now.getTime() - new Date(session.createdAt ?? 0).getTime() >
+  PASSWORD_FREE_CONSENT_SECONDS * MS_PER_SECOND
+
+const sessionOfRequest = (req: PayloadRequest, now: Date): Session | null => {
+  const holder = req.user as (User & { _sid?: unknown }) | null
+  return holder === null ? null : signedInSession(holder, holder._sid, now)
+}
+
+const transactionOf = (data: unknown): string | null => {
+  const txn = (data as { txn?: unknown } | undefined)?.txn
+  return typeof txn === 'string' && txn !== '' && txn.length <= MAX_TRANSACTION_LENGTH ? txn : null
+}
+
+const approvalNeeds: Endpoint = {
+  path: '/approval',
+  method: 'get',
+  handler: (req) => {
+    const refused = signedInRefusal(req)
+    if (refused !== null) {
+      return refused
+    }
+    const session = sessionOfRequest(req, new Date())
+    if (session === null) {
+      return refusal(NOT_SIGNED_IN, UNAUTHORIZED)
+    }
+    return answer({ passwordRequired: asksForPassword(session, new Date()) }, OK)
+  },
+}
+
+// The web app asks here before it signs a grant. What it gets back is bound to this member, this
+// sign-in and this one request, and only this worker can make one, so the grant endpoint can tell
+// that the checks below ran rather than trusting the web app's word for it.
+const approve: Endpoint = {
+  path: '/approval',
+  method: 'post',
+  handler: async (req) => {
+    const refused = signedInRefusal(req)
+    if (refused !== null || req.user === null) {
+      return refused ?? refusal(NOT_SIGNED_IN, UNAUTHORIZED)
+    }
+    await addDataAndFileToRequest(req)
+    const txn = transactionOf(req.data)
+    if (txn === null) {
+      return refusal(NO_TRANSACTION, BAD_REQUEST)
+    }
+    const now = new Date()
+    const session = sessionOfRequest(req, now)
+    if (session === null) {
+      return refusal(NOT_SIGNED_IN, UNAUTHORIZED)
+    }
+    if (asksForPassword(session, now)) {
+      const proven = await provenHash(req, req.user, currentPasswordOf(req.data))
+      if (proven instanceof Response) {
+        return proven
+      }
+    }
+    const approval = await sealSessionApproval(
+      { sid: session.id, txn, userId: req.user.id },
+      req.payload.secret,
+      now,
+    )
+    return answer({ approval }, OK)
+  },
+}
 
 interface GrantBody {
   readonly grant?: unknown
@@ -110,8 +218,18 @@ const grant: Endpoint = {
     await addDataAndFileToRequest(req)
     const asked = req.data as GrantBody | undefined
     const sealed = typeof asked?.grant === 'string' ? asked.grant : ''
-    const consented = await openConsentGrant(sealed, mcpGrantPublicKey(), new Date())
-    if (consented === null) {
+    const now = new Date()
+    const consented = await openConsentGrant(sealed, mcpGrantPublicKey(), now)
+    const approved =
+      consented === null
+        ? null
+        : await openSessionApproval(consented.approval, req.payload.secret, now)
+    if (
+      consented === null ||
+      approved === null ||
+      approved.userId !== consented.userId ||
+      approved.txn !== consented.txn
+    ) {
       return refusal(CONSENT_REFUSAL, FORBIDDEN)
     }
     const label = connectionLabel(asked?.label)
@@ -121,6 +239,9 @@ const grant: Endpoint = {
     const holder = await activeHolder(req.payload, consented.userId)
     if (holder === null) {
       return refusal(NOT_ALLOWED, FORBIDDEN)
+    }
+    if (signedInSession(holder, approved.sid, now) === null) {
+      return refusal(SIGN_IN_ENDED, FORBIDDEN)
     }
     req.user = actingAs(holder)
     try {
@@ -143,4 +264,82 @@ const grant: Endpoint = {
   },
 }
 
-export { CONSENT_REFUSAL, connectionLabel, grant }
+interface Retirement {
+  readonly clientId?: unknown
+  readonly keyId?: unknown
+  readonly userId?: unknown
+}
+
+// The assistant ended its own connection, so the key that only that connection held goes too.
+// Only a connection key of that client and member is ever removed here.
+const retire: Endpoint = {
+  path: '/retire',
+  method: 'post',
+  handler: async (req) => {
+    if (!(await carriesMcpFrontDoorSecret(req.headers))) {
+      return refusal(NOT_ALLOWED, FORBIDDEN)
+    }
+    await addDataAndFileToRequest(req)
+    const asked = (req.data ?? {}) as Retirement
+    const { clientId, keyId, userId } = asked
+    if (
+      typeof clientId !== 'string' ||
+      clientId === '' ||
+      typeof keyId !== 'number' ||
+      typeof userId !== 'number'
+    ) {
+      return refusal(NO_CONNECTION, BAD_REQUEST)
+    }
+    await req.payload.db.deleteMany({
+      collection: 'api-keys',
+      req,
+      where: {
+        and: [
+          { id: { equals: keyId } },
+          { owner: { equals: userId } },
+          { grantClient: { equals: clientId } },
+        ],
+      },
+    })
+    return new Response(null, { status: NO_CONTENT })
+  },
+}
+
+const ownerIdOf = (owner: ApiKey['owner']): number | null =>
+  typeof owner === 'number' ? owner : (owner?.id ?? null)
+
+// Removing a connection's key in Settings ends the OAuth grant that carried it, so the assistant
+// is answered 401 and asks to connect again rather than failing call after call.
+const endConnectionOfKey: CollectionAfterDeleteHook<ApiKey> = async ({ doc, req }) => {
+  const owner = ownerIdOf(doc.owner)
+  if (doc.grantClient === null || doc.grantClient === undefined || owner === null) {
+    return doc
+  }
+  const reach = mcpGrantErasure()
+  if (typeof reach === 'string') {
+    if (reach !== 'off-worker') {
+      req.payload.logger.warn({ msg: 'could not end the connection of a removed key', reach })
+    }
+    return doc
+  }
+  try {
+    await reach.revokeKeyGrants(String(owner), doc.id)
+  } catch (error) {
+    req.payload.logger.warn({
+      msg: 'could not end the connection of a removed key',
+      err: error instanceof Error ? error.message : String(error),
+    })
+  }
+  return doc
+}
+
+export {
+  approvalNeeds,
+  approve,
+  CONSENT_REFUSAL,
+  connectionLabel,
+  endConnectionOfKey,
+  grant,
+  retire,
+  SIGN_IN_ENDED,
+}

@@ -1,13 +1,19 @@
 import * as shared from '@portfolio/shared'
 import { sealConsentGrant } from '@portfolio/shared/consent-signing'
 import { describe, expect, it } from 'vitest'
-import { CLIENT_ID, callback, consentEnv, IMPOSTOR_SIGNING_KEY } from './fakes/consent'
+import { APPROVAL, CLIENT_ID, callback, consentEnv, IMPOSTOR_SIGNING_KEY } from './fakes/consent'
 
 const FORBIDDEN = 403
 
 const USER_ID = 7
 
-const GRANT = { clientId: CLIENT_ID, scope: 'read-write', txn: 'txn-abc', userId: USER_ID } as const
+const GRANT = {
+  approval: APPROVAL,
+  clientId: CLIENT_ID,
+  scope: 'read-write',
+  txn: 'txn-abc',
+  userId: USER_ID,
+} as const
 
 describe('the package barrel this worker imports from', () => {
   it('exports no way to seal a consent grant', () => {

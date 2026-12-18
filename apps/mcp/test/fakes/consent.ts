@@ -28,6 +28,9 @@ const MCP_FRONT_DOOR_SECRET = 'mcp-front-door-secret-not-a-real-one'
 
 const CLIENT_ID = 'client-1'
 
+// The CMS seals and opens this; the MCP worker only carries it inside the grant.
+const APPROVAL = 'an-approval-only-the-cms-can-open'
+
 interface Staging {
   readonly asked?: Partial<AuthRequest>
   readonly client?: ClientInfo | null
@@ -79,6 +82,9 @@ const authorize = (env: Env): Promise<Response> => at(env, `/authorize?client_id
 const callback = (env: Env, grant: string): Promise<Response> =>
   at(env, `/callback?grant=${encodeURIComponent(grant)}`)
 
+const declineAt = (env: Env, declined: string): Promise<Response> =>
+  at(env, `/callback?declined=${encodeURIComponent(declined)}`)
+
 const askIn = (response: Response): string =>
   new URL(response.headers.get('location') ?? '').searchParams.get('ask') ?? ''
 
@@ -89,12 +95,14 @@ const txnOf = (kv: FakeKv): string =>
   ([...kv.store.keys()][0] ?? '').slice(transactionKey('').length)
 
 export {
+  APPROVAL,
   askedBy,
   at,
   authorize,
   CLIENT_ID,
   callback,
   consentEnv,
+  declineAt,
   GRANT_PUBLIC_KEY,
   GRANT_SIGNING_KEY,
   IMPOSTOR_SIGNING_KEY,

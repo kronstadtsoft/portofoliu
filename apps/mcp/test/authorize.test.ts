@@ -6,6 +6,7 @@ import { transactionKey } from '../src/authorize'
 import { REDIRECT_BACK } from './fakes/bindings'
 import { fakeCms } from './fakes/cms'
 import {
+  APPROVAL,
   askedBy,
   at,
   authorize,
@@ -110,7 +111,7 @@ describe('GET /authorize', () => {
 describe('GET /callback', () => {
   const approve = (txn: string, scope: 'read' | 'read-write' = 'read') =>
     sealConsentGrant(
-      { clientId: CLIENT_ID, scope, txn, userId: USER_ID },
+      { approval: APPROVAL, clientId: CLIENT_ID, scope, txn, userId: USER_ID },
       GRANT_SIGNING_KEY,
       new Date(),
     )
@@ -183,7 +184,7 @@ describe('GET /callback', () => {
     await authorize(env)
 
     const forged = await sealConsentGrant(
-      { clientId: CLIENT_ID, scope: 'read-write', txn: txnOf(kv), userId: 99 },
+      { approval: APPROVAL, clientId: CLIENT_ID, scope: 'read-write', txn: txnOf(kv), userId: 99 },
       IMPOSTOR_SIGNING_KEY,
       new Date(),
     )
@@ -202,7 +203,7 @@ describe('GET /callback', () => {
       const { env, kv, cms } = staged(['read'])
       await authorize(env)
       const grant = await sealConsentGrant(
-        { clientId, scope, txn: txnOf(kv), userId: USER_ID },
+        { approval: APPROVAL, clientId, scope, txn: txnOf(kv), userId: USER_ID },
         GRANT_SIGNING_KEY,
         new Date(),
       )

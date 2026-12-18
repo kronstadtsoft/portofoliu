@@ -4,11 +4,21 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createRoutesStub } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import {
+  ALLOW_READ_ONLY_LABEL,
+  ALLOW_READ_WRITE_LABEL,
+  APPROVE_LABEL,
   CLIENT_NAME_NOTE,
+  CONNECT_APPROVED_TITLE,
+  CONNECT_DECLINED,
+  CONNECT_DECLINED_TITLE,
+  connectApproved,
+  DECLINE_LABEL,
   DESTINATION_LABEL,
   DESTINATION_NOTE,
   GRANT_ALLOWED,
   GRANT_REFUSED,
+  PASSWORD_LABEL,
+  WRONG_PASSWORD,
 } from '../app/lib/connect'
 import Connect from '../app/routes/connect'
 
@@ -22,6 +32,7 @@ interface Asking {
   readonly clientName: string
   readonly redirectHost: string
   readonly scope: ApiKeyScope
+  readonly passwordRequired: boolean
 }
 
 interface LoaderData {
@@ -33,16 +44,18 @@ const ASKING: Asking = {
   clientName: BORROWED_NAME,
   redirectHost: HOSTILE_HOST,
   scope: 'read-write',
+  passwordRequired: false,
 }
 
-const screenFor = (asking: Asking | null): string => {
+const screenFor = (asking: Asking | null, actionData?: unknown): string => {
   const Stub = createRoutesStub([
     {
       path: '/connect',
       Component: () =>
-        createElement(Connect as unknown as ComponentType<{ loaderData: LoaderData }>, {
-          loaderData: { asking, email: EMAIL },
-        }),
+        createElement(
+          Connect as unknown as ComponentType<{ loaderData: LoaderData; actionData?: unknown }>,
+          { loaderData: { asking, email: EMAIL }, actionData },
+        ),
     },
   ])
 
@@ -126,5 +139,74 @@ describe('what the consent screen puts in front of the member', () => {
 
     expect(html).not.toContain(DESTINATION_LABEL)
     expect(html).not.toContain(HOSTILE_HOST)
+  })
+})
+
+const BUTTON = /<button[^>]*value="([^"]+)"[^>]*>([^<]+)<\/button>/g
+
+const buttonsOn = (html: string): string[][] =>
+  [...html.matchAll(BUTTON)].map((match) => [match[1] ?? '', match[2] ?? ''])
+
+describe('the answers the consent screen offers', () => {
+  it('offers read and write, read only, and decline when writing was asked for', () => {
+    expect(buttonsOn(screenFor(ASKING))).toEqual([
+      ['approve-read-write', ALLOW_READ_WRITE_LABEL],
+      ['approve-read', ALLOW_READ_ONLY_LABEL],
+      ['decline', DECLINE_LABEL],
+    ])
+  })
+
+  it('preselects nothing', () => {
+    const html = screenFor(ASKING)
+
+    expect(html).not.toMatch(/<input[^>]*type="radio"/)
+    expect(html).not.toMatch(/\bautofocus\b|\bchecked=""/i)
+  })
+
+  it('keeps two answers when only reading was asked for', () => {
+    expect(buttonsOn(screenFor({ ...ASKING, scope: 'read' }))).toEqual([
+      ['approve-read', APPROVE_LABEL],
+      ['decline', DECLINE_LABEL],
+    ])
+  })
+
+  it('asks for the password only when the sign-in is old enough to need it', () => {
+    expect(screenFor(ASKING)).not.toContain(PASSWORD_LABEL)
+    expect(screenFor({ ...ASKING, passwordRequired: true })).toContain(PASSWORD_LABEL)
+  })
+
+  it('shows a wrong password against the field', () => {
+    const html = screenFor(
+      { ...ASKING, passwordRequired: true },
+      { outcome: 'refused', field: WRONG_PASSWORD, message: null },
+    )
+
+    expect(html).toContain(WRONG_PASSWORD)
+    expect(html).toContain(HOSTILE_HOST)
+  })
+})
+
+describe('the page the consent screen ends on', () => {
+  const continueTo = 'https://mcp.portofoliu.app/callback?grant=x'
+
+  it('says the connection was approved, for which destination and scope', () => {
+    const html = screenFor(ASKING, {
+      outcome: 'approved',
+      continueTo,
+      host: HOSTILE_HOST,
+      scope: 'read',
+    })
+
+    expect(html).toContain(CONNECT_APPROVED_TITLE)
+    expect(html).toContain(connectApproved(HOSTILE_HOST, 'read'))
+    expect(buttonsOn(html)).toEqual([])
+  })
+
+  it('says the connection was declined, even when there is nowhere to send the decline', () => {
+    const html = screenFor(ASKING, { outcome: 'declined', continueTo: null })
+
+    expect(html).toContain(CONNECT_DECLINED_TITLE)
+    expect(html).toContain(CONNECT_DECLINED)
+    expect(buttonsOn(html)).toEqual([])
   })
 })

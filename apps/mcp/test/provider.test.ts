@@ -7,7 +7,7 @@ import { providerOptions } from '../src/provider'
 import wranglerJsonc from '../wrangler.jsonc?raw'
 import { executionContext } from './fakes/bindings'
 import { fakeCms, page } from './fakes/cms'
-import { consentEnv, GRANT_SIGNING_KEY } from './fakes/consent'
+import { APPROVAL, consentEnv, GRANT_SIGNING_KEY } from './fakes/consent'
 import { KEY } from './fakes/server'
 
 const ask = (path: string, init?: RequestInit): Promise<Response> =>
@@ -194,7 +194,7 @@ describe('OAuth authorization with a dynamically registered client', () => {
     const txn =
       [...kv.store.keys()].find((key) => key.startsWith('mcp-txn:'))?.slice('mcp-txn:'.length) ?? ''
     const grant = await sealConsentGrant(
-      { clientId: client_id, scope: 'read-write', userId: 1, txn },
+      { approval: APPROVAL, clientId: client_id, scope: 'read-write', userId: 1, txn },
       GRANT_SIGNING_KEY,
       new Date(),
     )
@@ -231,7 +231,7 @@ describe('OAuth authorization with a dynamically registered client', () => {
     const txn =
       [...kv.store.keys()].find((key) => key.startsWith('mcp-txn:'))?.slice('mcp-txn:'.length) ?? ''
     const grant = await sealConsentGrant(
-      { clientId: client_id, scope: 'read', userId: 1, txn },
+      { approval: APPROVAL, clientId: client_id, scope: 'read', userId: 1, txn },
       GRANT_SIGNING_KEY,
       new Date(),
     )

@@ -1,4 +1,8 @@
-import { AuthorizationError, type AuthRequest } from '@cloudflare/workers-oauth-provider'
+import {
+  AuthorizationError,
+  type AuthRequest,
+  CimdFetchError,
+} from '@cloudflare/workers-oauth-provider'
 import {
   type ApiKeyScope,
   CONSENT_REQUEST_TTL_SECONDS,
@@ -7,6 +11,7 @@ import {
   MCP_ORIGIN,
   MCP_URL,
   newTransactionId,
+  openConsentDecline,
   openConsentGrant,
   sealConsentRequest,
   versionResponse,
@@ -50,6 +55,12 @@ const REFUSED_GRANT =
 const NO_CONSENT = 'No approval was presented. Start the connection again from your MCP client.'
 
 const UNREGISTERED = 'This client is not registered with Portofoliu.'
+
+const UNREADABLE_CLIENT =
+  'The metadata document this client names as its id could not be read, so Portofoliu cannot ' +
+  'tell who is asking. Nothing was connected.'
+
+const DECLINED = 'The member declined this connection.'
 
 const NOWHERE = 'There is nothing at this address.'
 
@@ -222,8 +233,43 @@ const mintFor = async (env: Env, sealed: string, label: string): Promise<Granted
   }
 }
 
+// RFC 6749 §4.1.2.1: a refusal goes back to the client, so it stops waiting for an answer.
+const handleDecline = async (env: Env, sealed: string): Promise<Response> => {
+  const declined = await openConsentDecline(
+    sealed,
+    requireSecret(env.MCP_CONSENT_REQUEST_SECRET, 'MCP_CONSENT_REQUEST_SECRET'),
+    new Date(),
+  )
+
+  if (declined === null) {
+    return text(REFUSED_GRANT, FORBIDDEN)
+  }
+
+  const asked = await consumeTransaction(env, declined.txn)
+
+  if (asked === null || asked.clientId !== declined.clientId) {
+    return text(REFUSED_GRANT, FORBIDDEN)
+  }
+
+  return authorizationFailure(
+    new AuthorizationError('access_denied', {
+      description: DECLINED,
+      redirectUri: asked.redirectUri,
+      state: asked.state,
+      issuer: MCP_ORIGIN,
+    }),
+  )
+}
+
 const handleCallback = async (request: Request, env: Env): Promise<Response> => {
-  const sealed = new URL(request.url).searchParams.get('grant')
+  const { searchParams } = new URL(request.url)
+  const declined = searchParams.get('declined')
+
+  if (declined !== null && declined !== '') {
+    return handleDecline(env, declined)
+  }
+
+  const sealed = searchParams.get('grant')
 
   if (sealed === null || sealed === '') {
     return text(NO_CONSENT, BAD_REQUEST)
@@ -315,6 +361,15 @@ const consentHandler = {
     } catch (error) {
       if (error instanceof AuthorizationError) {
         return authorizationFailure(error)
+      }
+
+      if (error instanceof CimdFetchError) {
+        log('warn', 'a client metadata document could not be read', {
+          clientId: error.metadataUrl,
+          detail: error.detail,
+        })
+
+        return text(UNREADABLE_CLIENT, BAD_REQUEST)
       }
 
       log('error', 'the MCP consent handler failed', {

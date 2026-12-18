@@ -10,6 +10,7 @@ import { CONSENT_REFUSAL, connectionLabel } from '../src/auth/mcpGrant'
 import { MEMBER_DOCUMENT_QUOTAS } from '../src/hooks/quota'
 import {
   AGENT,
+  approvalFor,
   attempt,
   BAD_REQUEST,
   BOB,
@@ -95,7 +96,13 @@ describe('the front door on POST /api/api-keys/grant', () => {
 describe('the consent grant on POST /api/api-keys/grant', () => {
   it('refuses a token signed by any private key other than the web app one', async () => {
     const sealed = await sealConsentGrant(
-      { clientId: CLIENT, scope: 'read', txn: 'txn-abc', userId: BOB },
+      {
+        approval: await approvalFor(BOB),
+        clientId: CLIENT,
+        scope: 'read',
+        txn: 'txn-abc',
+        userId: BOB,
+      },
       IMPOSTOR_SIGNING_KEY,
       new Date(),
     )

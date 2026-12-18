@@ -35,7 +35,7 @@ export const GRANT_ALLOWED_LABEL = 'It can'
 export const GRANT_REFUSED_LABEL = 'It cannot'
 
 const READS: GrantLine = {
-  headline: 'Read your ledger through MCP',
+  headline: 'Read your ledger',
   detail:
     'Net worth and daily history, accounts, holdings and debts, exchange rates, research note ' +
     'summaries, price alerts and the price fetch log. (The underlying API key belongs strictly to ' +
@@ -45,8 +45,8 @@ const READS: GrantLine = {
 const WRITES: GrantLine = {
   headline: 'Create and update holdings, accounts, research notes and price alerts',
   detail:
-    'Only price alerts can be deleted through MCP, and only with explicit confirmation. ' +
-    'Full thesis text stays in the web app.',
+    'Only price alerts can be deleted, and only with explicit confirmation. Nothing else is ' +
+    'ever deleted this way.',
 }
 
 const NO_WRITES: GrantLine = { headline: 'Change or delete anything' }
@@ -69,9 +69,44 @@ export const ACCOUNT_LABEL = 'Signed in as'
 
 export const APPROVE_LABEL = 'Approve the connection'
 
+export const ALLOW_READ_WRITE_LABEL = 'Allow read and write'
+
+export const ALLOW_READ_ONLY_LABEL = 'Allow read only'
+
 export const APPROVING_LABEL = 'Approving…'
 
 export const DECLINE_LABEL = 'Decline'
+
+export const DECLINING_LABEL = 'Declining…'
+
+export const SCOPE_CHOICE_NOTE =
+  'It asked to read and write. Allow read only and it can read your ledger but change nothing.'
+
+export const PASSWORD_LABEL = 'Current password'
+
+export const PASSWORD_NOTE =
+  'You signed in more than an hour ago, so approving asks for your password.'
+
+export const PASSWORD_NEEDED = 'Type the password you use now.'
+
+export const WRONG_PASSWORD = 'That is not the password you have now.'
+
+export const CONNECT_UNAVAILABLE =
+  'Portofoliu could not approve this connection just now. Nothing was connected. Try again in ' +
+  'a moment.'
+
+export const CONNECT_APPROVED_TITLE = 'Connection approved'
+
+export const connectApproved = (host: string, scope: ApiKeyScope): string =>
+  `Portofoliu is sending ${scope === 'read' ? 'read-only' : 'read and write'} access to ${host}. ` +
+  'You can close this tab and go back to the application. Settings lists the connection under ' +
+  'API keys.'
+
+export const CONNECT_DECLINED_TITLE = 'Connection declined'
+
+export const CONNECT_DECLINED =
+  'Nothing was connected and no key was created. The application has been told. You can close ' +
+  'this tab.'
 
 export const REVOCATION_NOTE =
   'Approving creates a key on your membership. Settings lists it under API keys as a connected ' +
@@ -84,4 +119,4 @@ export const CONNECT_REFUSED =
   `${ASK_MINUTES} minutes old. Nothing was connected and no key was created. ` +
   'Start again from the application that sent you here.'
 
-export const CONNECT_BACK = 'Go to settings'
+export const CONNECT_BACK = 'Open Settings'
