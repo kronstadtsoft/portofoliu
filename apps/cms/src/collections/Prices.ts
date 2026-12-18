@@ -41,6 +41,21 @@ export const Prices: CollectionConfig = {
       },
     },
     {
+      name: 'splitAt',
+      type: 'date',
+      admin: {
+        description: 'The latest split the source reported in the month before this quote.',
+      },
+    },
+    {
+      name: 'splitRatio',
+      type: 'number',
+      min: 0,
+      admin: {
+        description: 'Shares after that split for each share before it.',
+      },
+    },
+    {
       name: 'checkedAt',
       type: 'date',
       required: true,

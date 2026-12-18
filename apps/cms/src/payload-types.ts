@@ -292,6 +292,18 @@ export interface Holding {
    * Set when the position is sold or closed, and set for every open holding when its account is archived. Kept for history, excluded from current totals. It cannot be cleared while the account is archived.
    */
   closedAt?: string | null;
+  /**
+   * What the member chose for each stock split of the symbol, keyed by the split time: "applied" when the quantity was multiplied by the split ratio, "kept" when it was left.
+   */
+  splitDecisions?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   notes?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -357,6 +369,14 @@ export interface Price {
    * The provider's quote time, which is part of the unique index.
    */
   fetchedAt: string;
+  /**
+   * The latest split the source reported in the month before this quote.
+   */
+  splitAt?: string | null;
+  /**
+   * Shares after that split for each share before it.
+   */
+  splitRatio?: number | null;
   /**
    * The last refresh that confirmed this price, which is what staleness is measured against.
    */
@@ -1025,6 +1045,7 @@ export interface HoldingsSelect<T extends boolean = true> {
         asOf?: T;
       };
   closedAt?: T;
+  splitDecisions?: T;
   notes?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -1054,6 +1075,8 @@ export interface PricesSelect<T extends boolean = true> {
   currency?: T;
   source?: T;
   fetchedAt?: T;
+  splitAt?: T;
+  splitRatio?: T;
   checkedAt?: T;
   updatedAt?: T;
   createdAt?: T;
