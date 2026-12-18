@@ -1,5 +1,6 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { type GrantErasureRpc, isGrantErasureRpc } from '@portfolio/shared'
+import type { Payload } from 'payload'
 
 type SecretName = 'SIGNUP_SECRET' | 'MCP_FRONT_DOOR_SECRET' | 'MCP_GRANT_PUBLIC_KEY'
 
@@ -75,15 +76,12 @@ export type BucketReach = R2Bucket | 'unbound' | 'off-worker'
 
 export type BucketSource = () => BucketReach
 
-export type DatabaseReach = D1Database | 'off-worker'
-
-export const database = (): DatabaseReach => {
-  try {
-    return getCloudflareContext().env.D1
-  } catch {
-    return 'off-worker'
-  }
-}
+// In development Payload's D1 comes from wrangler's platform proxy, and getCloudflareContext()
+// opens a second local emulator on the same SQLite file, so writes through one lock out reads
+// through the other (SQLITE_BUSY_SNAPSHOT). Raw SQL runs on the binding Payload holds, which in
+// production is the same D1.
+export const database = (payload: Payload): D1Database =>
+  (payload.db as unknown as { binding: D1Database }).binding
 
 const bucket = (name: 'R2' | 'ERASURE_LEDGER'): BucketReach => {
   let env: CloudflareEnv

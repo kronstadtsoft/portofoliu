@@ -8,8 +8,6 @@ const KEEP_EVERY_ROW_DAYS = 90
 
 const ROWS_PER_RUN = 10_000
 
-const UNAVAILABLE = 503
-
 // A row goes only when a later row of the same key falls on the same UTC day, so the last row
 // of every day stays, and the newest row of a key, which has nothing later, can never go.
 // Payload stores dates as ISO text, so `<date>U` sorts after every stamp of that day ('U' > 'T').
@@ -55,13 +53,7 @@ const marketThin: Endpoint = {
       return refusal(NOT_ALLOWED, FORBIDDEN)
     }
 
-    const db = database()
-
-    if (db === 'off-worker') {
-      return refusal('The market data store is not reachable.', UNAVAILABLE)
-    }
-
-    return Response.json(await thinMarket(db, new Date()))
+    return Response.json(await thinMarket(database(req.payload), new Date()))
   },
 }
 

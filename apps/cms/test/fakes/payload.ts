@@ -239,7 +239,7 @@ const createFakePayload = (
     },
     countVersions: (args: Record<string, unknown>) =>
       Promise.resolve({ totalDocs: versionsOf(args).length }),
-    db: { deleteMany },
+    db: { binding: d1, deleteMany },
     create: record(creates),
     delete: remove,
     find: (args: Record<string, unknown>) => {

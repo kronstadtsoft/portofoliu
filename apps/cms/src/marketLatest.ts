@@ -10,8 +10,6 @@ const BAD_REQUEST = 400
 
 const UNAUTHORIZED = 401
 
-const UNAVAILABLE = 503
-
 const NOT_SIGNED_IN = 'You must be logged in to make this request.'
 
 const TOO_MANY_SYMBOLS = `Ask for at most ${MARKET_SYMBOLS_PER_REQUEST} symbols at once.`
@@ -137,11 +135,9 @@ const marketLatest: Endpoint = {
     if (symbols === null) {
       return refusal(NOT_ALLOWED, FORBIDDEN)
     }
-    const db = database()
-    if (db === 'off-worker') {
-      return refusal('The market data store is not reachable.', UNAVAILABLE)
-    }
-    return Response.json(await latestMarket(db, symbols, before, params.get('fx') !== '0'))
+    return Response.json(
+      await latestMarket(database(req.payload), symbols, before, params.get('fx') !== '0'),
+    )
   },
 }
 
