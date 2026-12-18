@@ -166,10 +166,10 @@ const note = (over: Record<string, unknown>) => ({
   ...over,
 })
 
-const ledger = (docs: readonly unknown[], sort: string) =>
+const ledger = (docs: readonly Record<string, unknown>[], sort: string) =>
   shapeResearchList({
-    researchBody: { docs },
-    tagsBody: { docs: [] },
+    notes: docs,
+    tags: [],
     prices: new Map(QUOTE),
     params: new URLSearchParams(sort === '' ? {} : { sort }),
     staleAfterMinutes: 60,

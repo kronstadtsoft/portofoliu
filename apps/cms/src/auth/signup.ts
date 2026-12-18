@@ -41,7 +41,7 @@ const RESET_REUSE_MIN_MINUTES = 15
 const ACCEPTED = { message: 'Success' }
 
 const REGISTRATION_FULL_MESSAGE =
-  'Registration is full for now. Portofoliu admits a limited number of accounts while it grows.'
+  'Registration is full for now. Portofoliu admits a limited number of members while it grows.'
 
 const randomHex = (bytes: number): string =>
   hexOf(crypto.getRandomValues(new Uint8Array(bytes)).buffer)

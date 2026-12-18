@@ -15,6 +15,7 @@ import {
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatStamp } from '../lib/formats'
+import { failureText, WRITE_FALLBACK } from '../lib/payload-errors'
 import { createBlank, createFromSkeleton, listPolicies } from '../lib/policy.server'
 import { currentOf, othersOf, type PolicyDoc } from '../lib/policy-fields'
 import type { Route } from './+types/policy'
@@ -39,7 +40,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   const blank = form.get('intent') === 'blank'
   const written = blank ? await createBlank(cms) : await createFromSkeleton(cms)
   if (!written.ok) {
-    return data({ error: written.failure.message }, { status: BAD_REQUEST })
+    return data({ error: failureText(written.failure, WRITE_FALLBACK) }, { status: BAD_REQUEST })
   }
   throw redirect(blank && written.id !== null ? `/policy/${written.id}/edit` : '/policy')
 }

@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react'
-import { Link } from 'react-router'
-import type { FieldErrors } from '../lib/payload-errors'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { Form, Link } from 'react-router'
+import { ambiguityNote, ECHOED_FIELD, echoOf, parseDecimal } from '../lib/decimal'
+import { type Draft, EDITED_FROM } from '../lib/ledger-fields'
+import { type FieldErrors, type FormFailure, failureLines } from '../lib/payload-errors'
 import { CURRENCY_OPTIONS, type SelectGroup, type SelectOption } from '../lib/select-options'
 import { Button, KICKER, useBusy } from './ui'
 
@@ -26,7 +28,7 @@ export interface FieldProps {
   readonly required?: boolean | undefined
 }
 
-function FieldError({ id, message }: { id: string; message: string | undefined }) {
+export function FieldError({ id, message }: { id: string; message: string | undefined }) {
   if (message === undefined) {
     return null
   }
@@ -182,13 +184,136 @@ export function TextareaField({ rows = 3, ...props }: FieldProps & { rows?: numb
   )
 }
 
+/**
+ * What the field understood, under the field as the member types: the plain reading in quiet
+ * text, an ambiguous one in a warning they cannot miss, and an unreadable one as an error.
+ */
+function DecimalEcho({ id, raw }: { id: string; raw: string }) {
+  const entry = parseDecimal(raw)
+  if (entry.kind === 'empty') {
+    return <p id={id} aria-live="polite" className="sr-only" />
+  }
+  if (entry.kind === 'invalid') {
+    return (
+      <p id={id} aria-live="polite" className="mt-1.5 text-xs text-down">
+        {entry.reason}
+      </p>
+    )
+  }
+  if (entry.ambiguous !== null) {
+    return (
+      <p
+        id={id}
+        aria-live="polite"
+        className="mt-1.5 rounded-md border border-flag px-3 py-2 text-xs font-medium text-flag-ink"
+      >
+        {ambiguityNote(entry.value, entry.ambiguous)}
+      </p>
+    )
+  }
+  return (
+    <p id={id} aria-live="polite" className="mt-1.5 text-xs text-ink-faint">
+      Read as <span className="tnum font-mono">{echoOf(entry.value)}</span>
+    </p>
+  )
+}
+
+/** The live reading of a decimal field: what it echoes and how its border marks it. */
+function useDecimal(initial: string | undefined, error: string | undefined) {
+  const [raw, setRaw] = useState(initial ?? '')
+  const entry = parseDecimal(raw)
+  const invalid = error !== undefined || entry.kind === 'invalid'
+  const ambiguous = entry.kind === 'number' && entry.ambiguous !== null
+  return { raw, setRaw, invalid, tone: ambiguous ? 'border-flag' : borderClass(invalid) }
+}
+
+function DecimalInput({
+  id,
+  name,
+  defaultValue,
+  required,
+  invalid,
+  describedBy: described,
+  className,
+  onRaw,
+}: {
+  id: string
+  name: string
+  defaultValue: string | undefined
+  required: boolean
+  invalid: boolean
+  describedBy: string | undefined
+  className: string
+  onRaw: (raw: string) => void
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const [echoed, setEchoed] = useState(false)
+  useEffect(() => {
+    if (input.current !== null) {
+      onRaw(input.current.value)
+    }
+    setEchoed(true)
+  }, [onRaw])
+  return (
+    <>
+      <input
+        ref={input}
+        id={id}
+        name={name}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        spellCheck={false}
+        required={required}
+        defaultValue={defaultValue}
+        aria-invalid={invalid ? true : undefined}
+        aria-describedby={described}
+        onChange={(event) => {
+          onRaw(event.currentTarget.value)
+        }}
+        className={className}
+      />
+      {echoed ? <input type="hidden" name={ECHOED_FIELD} value={name} /> : null}
+    </>
+  )
+}
+
+function joined(...ids: (string | undefined)[]): string | undefined {
+  const present = ids.filter((id) => id !== undefined)
+  return present.length === 0 ? undefined : present.join(' ')
+}
+
+/**
+ * Money and quantities are typed as text and read by `parseDecimal`, never by the browser: a
+ * number input silently drops or rewrites `1.234,56` depending on the browser's locale.
+ */
+export function DecimalField(props: FieldProps) {
+  const { raw, setRaw, invalid, tone } = useDecimal(props.defaultValue, props.error)
+  return (
+    <Shell {...props}>
+      <DecimalInput
+        id={props.name}
+        name={props.name}
+        defaultValue={props.defaultValue}
+        required={props.required ?? false}
+        invalid={invalid}
+        describedBy={joined(describedBy(props.name, props.hint, props.error), `${props.name}-echo`)}
+        className={`${CONTROL_CLASS} ${tone} tnum font-mono`}
+        onRaw={setRaw}
+      />
+      <DecimalEcho id={`${props.name}-echo`} raw={raw} />
+    </Shell>
+  )
+}
+
 interface Bounds {
   readonly step?: string | undefined
   readonly min?: number | undefined
   readonly max?: number | undefined
 }
 
-export function NumberField({ step = 'any', min, max, ...props }: FieldProps & Bounds) {
+/** For whole counts, such as hours or days. Money and quantities use `DecimalField`. */
+export function NumberField({ step = '1', min, max, ...props }: FieldProps & Bounds) {
   return (
     <Shell {...props}>
       <input
@@ -197,7 +322,7 @@ export function NumberField({ step = 'any', min, max, ...props }: FieldProps & B
         step={step}
         min={min}
         max={max}
-        inputMode="decimal"
+        inputMode="numeric"
         defaultValue={props.defaultValue}
         className={controlClass(props.error !== undefined, 'tnum font-mono')}
       />
@@ -276,22 +401,22 @@ export function MoneyField({
   const amountError = errors[amountName]
   const currencyError = errors[`${name}.currency`] ?? errors[name]
   const error = amountError ?? currencyError
+  const { raw, setRaw, invalid, tone } = useDecimal(amount, error)
   return (
     <div>
       <label htmlFor={amountName} className={`mb-1.5 block ${KICKER}`}>
         {label}
       </label>
       <div className="flex gap-2">
-        <input
+        <DecimalInput
           id={amountName}
           name={amountName}
-          type="number"
-          step="any"
-          inputMode="decimal"
           defaultValue={amount}
-          aria-invalid={error === undefined ? undefined : true}
-          aria-describedby={describedBy(name, hint, error)}
-          className={controlClass(error !== undefined, 'min-w-0 flex-1 tnum font-mono')}
+          required={false}
+          invalid={invalid}
+          describedBy={joined(describedBy(name, hint, error), `${amountName}-echo`)}
+          className={`${CONTROL_BASE} ${tone} w-full min-w-0 flex-1 tnum font-mono`}
+          onRaw={setRaw}
         />
         <select
           name={`${name}.currency`}
@@ -302,12 +427,61 @@ export function MoneyField({
           {optionTags(CURRENCY_OPTIONS)}
         </select>
       </div>
+      <DecimalEcho id={`${amountName}-echo`} raw={raw} />
       {hint === undefined ? null : (
         <p id={`${name}-hint`} className="mt-1.5 text-xs text-ink-faint">
           {hint}
         </p>
       )}
       <FieldError id={`${name}-error`} message={error} />
+    </div>
+  )
+}
+
+const INVALID_FIELD = ['input', 'select', 'textarea']
+  .map((control) => `${control}[aria-invalid="true"]`)
+  .join(', ')
+
+/**
+ * The top of every form after a refused save: the general message and every field message, so
+ * nothing the CMS refused is left for the member to find.
+ */
+export function FailureNotice({ failure }: { failure: FormFailure }) {
+  const lines = useMemo(() => failureLines(failure), [failure])
+  const box = useRef<HTMLDivElement>(null)
+  // Focus goes where the fix is: the first field the refusal marked in this form, or the notice
+  // itself when the reason belongs to no field on the page.
+  useEffect(() => {
+    if (lines.length === 0) {
+      return
+    }
+    const fields = box.current?.closest('form')?.querySelectorAll<HTMLElement>(INVALID_FIELD) ?? []
+    const shown = [...fields].find((field) => field.closest('[hidden]') === null)
+    const target = shown ?? box.current
+    target?.focus()
+  }, [lines])
+  if (lines.length === 0) {
+    return null
+  }
+  return (
+    <div
+      ref={box}
+      tabIndex={-1}
+      role="alert"
+      className="rounded-md border border-flag/70 bg-surface px-5 py-4 text-ink-soft outline-none"
+    >
+      {lines.length === 1 ? (
+        <p className="max-w-lg text-sm leading-relaxed">{lines[0]}</p>
+      ) : (
+        <>
+          <p className="max-w-lg text-sm leading-relaxed">That was not saved, for these reasons:</p>
+          <ul className="mt-2 max-w-lg list-disc space-y-1 pl-5 text-sm leading-relaxed">
+            {lines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   )
 }
@@ -329,6 +503,53 @@ export function Disclosure({
         {summary}
       </summary>
       <div className="mt-4 space-y-4">{children}</div>
+    </details>
+  )
+}
+
+/**
+ * Carries the row's `updatedAt` from when the form opened, so a save over a newer one is caught.
+ * A reload of the page's data while the form is open (adding an alert beside it, say) must not
+ * move the stamp: the typed values are still the old ones. Only a refused save moves it.
+ */
+export function EditedFrom({ opened, refused }: { opened: string; refused: Draft | null }) {
+  const returned = refused?.[EDITED_FROM] ?? ''
+  const [stamp, setStamp] = useState(returned === '' ? opened : returned)
+  if (returned !== '' && returned !== stamp) {
+    setStamp(returned)
+  }
+  return <input type="hidden" name={EDITED_FROM} value={stamp} />
+}
+
+/** Delete behind a disclosure: it opens on what will go, and only then offers the button. */
+export function ConfirmDelete({
+  summary,
+  advice,
+  lines,
+}: {
+  summary: string
+  advice?: string | undefined
+  lines: readonly string[]
+}) {
+  return (
+    <details className="border-t border-hairline pt-5">
+      <summary className="cursor-pointer text-sm text-ink-faint transition-colors hover:text-down">
+        {summary}
+      </summary>
+      <div className="mt-4 max-w-md space-y-3 text-sm leading-relaxed">
+        {advice === undefined ? null : <p className="text-ink">{advice}</p>}
+        {lines.map((line) => (
+          <p key={line} className="text-ink-soft">
+            {line}
+          </p>
+        ))}
+        <Form method="post">
+          <input type="hidden" name="intent" value="delete" />
+          <Button variant="quiet" className="text-down hover:border-down">
+            Yes, delete it
+          </Button>
+        </Form>
+      </div>
     </details>
   )
 }

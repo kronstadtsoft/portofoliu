@@ -24,7 +24,13 @@ import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { startOfUtcDay } from '../lib/formats'
 import { savedOf } from '../lib/ledger-fields'
-import { isRefusal, REFUSAL_FALLBACK, readFailure, WRITE_FALLBACK } from '../lib/payload-errors'
+import {
+  failureText,
+  isRefusal,
+  REFUSAL_FALLBACK,
+  readFailure,
+  WRITE_FALLBACK,
+} from '../lib/payload-errors'
 import type { Route } from './+types/calendar'
 
 export function meta() {
@@ -115,7 +121,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   })
   if (isRefusal(response)) {
     const failure = await readFailure(response, REFUSAL_FALLBACK)
-    return data({ error: failure.message ?? REFUSAL_FALLBACK }, { status: FORBIDDEN })
+    return data({ error: failureText(failure, REFUSAL_FALLBACK) }, { status: FORBIDDEN })
   }
   if (!response.ok) {
     return data({ error: WRITE_FALLBACK }, { status: BAD_GATEWAY })

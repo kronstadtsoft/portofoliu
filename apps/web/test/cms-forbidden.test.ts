@@ -199,13 +199,9 @@ describe('writeDoc on a 403', () => {
     const { env } = harness(403, PAYLOAD_FORBIDDEN_BODY, 'live')
     const cms = cmsReader(env, requestWithSession())
 
-    const result = await writeDoc(
-      cms,
-      '/api/users/7',
-      'DELETE',
-      undefined,
-      'This account cannot be erased from here.',
-    )
+    const result = await writeDoc(cms, '/api/users/7', 'DELETE', undefined, {
+      fallback: 'This account cannot be erased from here.',
+    })
 
     expect(result.ok).toBe(false)
     expect(result.failure.message).toBe('This account cannot be erased from here.')
@@ -290,5 +286,21 @@ describe('attachArtifact on a refused write', () => {
 
     expect(refusal?.status).toBe(403)
     expect(refusal?.message).toBe(REFUSAL_FALLBACK)
+  })
+
+  it('keeps the status of a file the cms turned down, so it does not read as an outage', async () => {
+    const body = { errors: [{ message: 'File type text/html is not allowed.' }] }
+    const cms = cmsReader(harness(400, body, 'live').env, requestWithSession())
+
+    const refusal = await attachArtifact(cms, '1', uploadForm())
+
+    expect(refusal?.status).toBe(400)
+    expect(refusal?.message).toContain('text/html is not allowed')
+  })
+
+  it('answers 502 when the cms itself failed', async () => {
+    const cms = cmsReader(harness(500, {}, 'live').env, requestWithSession())
+
+    expect((await attachArtifact(cms, '1', uploadForm()))?.status).toBe(502)
   })
 })

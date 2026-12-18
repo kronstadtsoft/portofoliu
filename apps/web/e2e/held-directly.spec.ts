@@ -8,7 +8,7 @@ import {
   type Tenant,
   tenantPage,
 } from './support/tenants'
-import { openGroupTitles } from './support/views'
+import { fieldError, openGroupTitles } from './support/views'
 
 interface World {
   readonly owner: APIRequestContext
@@ -96,10 +96,11 @@ test.describe('holdings held directly, outside any account', () => {
     await page.getByLabel('Kind').selectOption('etf')
     await page.getByLabel('Account').selectOption({ label: 'Held directly' })
     await page.getByLabel('Name').fill('Latch check ETF')
+    await page.getByRole('textbox', { name: 'Quantity' }).fill('1')
     await expect(page.getByRole('radio', { name: 'Priced by feed' })).toBeChecked()
     await page.getByRole('button', { name: 'Add holding' }).click()
 
-    await expect(page.getByText('A price-feed holding needs a symbol.')).toBeVisible()
+    await expect(fieldError(page, 'A price-feed holding needs a symbol.')).toBeVisible()
     await expect(page.getByLabel('Account')).toHaveValue('')
   })
 

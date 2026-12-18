@@ -1,20 +1,16 @@
 import { POLICY_TITLE, type PolicyStatus, policySkeletonDoc } from '@portfolio/shared'
 import { docsOf, query } from './cms-json'
-import type { CmsReader } from './cms-read.server'
+import { type CmsReader, readAllPages } from './cms-read.server'
 import { type WriteResult, writeDoc } from './ledger-write.server'
 import { textToLexical } from './lexical-text'
 import { type PolicyDoc, type PolicyVersion, toPolicy, toVersion } from './policy-fields'
 import { requireRow } from './row.server'
 
-const POLICY_LIMIT = 100
-
 const VERSION_LIMIT = 50
 
 export async function listPolicies(cms: CmsReader): Promise<readonly PolicyDoc[]> {
-  const body = await cms.read(
-    `/api/policies?${query({ depth: '0', limit: String(POLICY_LIMIT), sort: '-updatedAt' })}`,
-  )
-  return docsOf(body).flatMap((record) => {
+  const { docs } = await readAllPages(cms, '/api/policies', { depth: '0', sort: '-updatedAt' })
+  return docs.flatMap((record) => {
     const policy = toPolicy(record)
     return policy === null ? [] : [policy]
   })

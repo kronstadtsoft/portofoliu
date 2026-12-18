@@ -15,7 +15,7 @@ import {
 } from '../lib/ledger-fields'
 import type { FieldErrors } from '../lib/payload-errors'
 import { type AccountOption, optionsFrom, type SelectOption } from '../lib/select-options'
-import { Disclosure, MoneyField, NumberField, SelectField, TextareaField, TextField } from './form'
+import { DecimalField, Disclosure, MoneyField, SelectField, TextareaField, TextField } from './form'
 import { KICKER } from './ui'
 
 const KIND_OPTIONS = optionsFrom(HOLDING_KINDS, HOLDING_KIND_LABELS)
@@ -186,15 +186,15 @@ export function HoldingFields({
           hint="As the price feed knows it, e.g. VWRA.L. Checked against the price sources on save."
           error={errors['symbol']}
         />
-        <NumberField
+        <DecimalField
           label="Quantity"
           name="feedQuantity"
-          min={0}
+          required={feed}
           defaultValue={quantityOf(draft, '')}
-          error={errors['quantity']}
+          error={feed ? errors['quantity'] : undefined}
         />
         <Disclosure summary="Advanced" open={multiplier !== '1'}>
-          <NumberField
+          <DecimalField
             label="Unit multiplier"
             name="unitMultiplier"
             defaultValue={multiplier}
@@ -217,13 +217,13 @@ export function HoldingFields({
           }
           errors={errors}
         />
-        <Disclosure summary="Advanced">
-          <NumberField
+        <Disclosure summary="Advanced" open={errors['quantity'] !== undefined}>
+          <DecimalField
             label="Quantity"
             name="manualQuantity"
-            min={0}
             defaultValue={quantityOf(draft, '1')}
             hint="Left at 1 for anything valued as a whole."
+            error={manual ? errors['quantity'] : undefined}
           />
         </Disclosure>
       </Branch>

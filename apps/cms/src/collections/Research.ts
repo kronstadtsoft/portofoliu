@@ -19,48 +19,15 @@ import {
 } from '../fields/sizeCaps'
 import { MAX_VERSIONS_PER_DOC } from '../fields/versions'
 import { stampBuyZone } from '../hooks/buyZone'
-import { cascadeAlerts } from '../hooks/cascade'
+import { removeDependents } from '../hooks/ledgerDelete'
 import { capDocuments, capQuoteSymbols } from '../hooks/quota'
+import { refuseStaleWrite } from '../hooks/staleWrite'
 import { checkQuoteSymbolResolves, validateQuoteSymbol } from '../hooks/symbolCheck'
-
-const PROBABILITY_TOLERANCE = 0.5
 
 const MAX_UPDATES = 100
 
 // The bear/base/bull trio and a few variants; the cap was 6 before and stays there.
 const MAX_SCENARIOS = 6
-
-const asRecord = (value: unknown): Record<string, unknown> | null =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-
-const probabilitySum = (rows: readonly unknown[]): number => {
-  let total = 0
-
-  for (const row of rows) {
-    const probability = asRecord(row)?.['probabilityPct']
-    total += typeof probability === 'number' && Number.isFinite(probability) ? probability : 0
-  }
-
-  return total
-}
-
-const sumTo100 = (value: unknown): string | true => {
-  const rows = Array.isArray(value) ? value : []
-
-  if (rows.length === 0) {
-    return true
-  }
-
-  const sum = Math.round(probabilitySum(rows) * 100) / 100
-
-  if (Math.abs(sum - 100) <= PROBABILITY_TOLERANCE) {
-    return true
-  }
-
-  return `The scenario probabilities sum to ${sum}%, not 100%. They must sum to 100 within a tolerance of 0.5.`
-}
 
 export const Research: CollectionConfig = {
   slug: 'research',
@@ -71,10 +38,11 @@ export const Research: CollectionConfig = {
     useAsTitle: 'company',
   },
   hooks: {
-    afterDelete: [cascadeAlerts('research')],
+    beforeDelete: [removeDependents('research')],
     beforeChange: [stampOwner, stampBuyZone],
     beforeValidate: [
       normaliseOwner,
+      refuseStaleWrite,
       capDocuments('research'),
       capQuoteSymbols,
       capDocumentBytes(),
@@ -174,10 +142,9 @@ export const Research: CollectionConfig = {
       admin: {
         description:
           'Bear, base and bull, each with what a share is worth there. Scenario values are ' +
-          "expressed in the intrinsic value's currency. Probabilities must sum to 100 within " +
-          'half a point.',
+          "expressed in the intrinsic value's currency. Each probability is 0 to 100; they " +
+          'need not sum to 100, and the note says so and normalises when they do not.',
       },
-      validate: sumTo100,
       fields: [
         {
           name: 'name',
@@ -316,5 +283,3 @@ export const Research: CollectionConfig = {
     },
   ],
 }
-
-export { sumTo100 }

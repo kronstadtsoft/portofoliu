@@ -1,7 +1,7 @@
 import type { PayloadRequest } from 'payload'
 import { beforeValidateTraverseFields } from 'payload'
 import { describe, expect, it } from 'vitest'
-import { Research, sumTo100 } from '../src/collections/Research'
+import { Research } from '../src/collections/Research'
 
 const MEMBER = { id: 2, role: 'member', status: 'active' }
 
@@ -38,47 +38,19 @@ const validateNote = async (
   })
 }
 
-const row = (probabilityPct: number | null) => ({ name: 's', probabilityPct })
+const scenariosField = Research.fields.find(
+  (field) => 'name' in field && field.name === 'scenarios',
+) as unknown as { validate?: unknown; fields: readonly Record<string, unknown>[] }
 
-describe('the scenario probability sum', () => {
-  it('refuses a distribution that sums to 30', () => {
-    expect(sumTo100([row(30)])).toContain('30')
+describe('the scenario probabilities', () => {
+  it('are not required to sum to 100: the note reports and normalises the sum instead', () => {
+    expect(scenariosField.validate).toBeUndefined()
   })
 
-  it('refuses a distribution that sums to 200', () => {
-    expect(sumTo100([row(100), row(100)])).toContain('200')
-  })
-
-  it('accepts a distribution that sums to 100', () => {
-    expect(sumTo100([row(50), row(50)])).toBe(true)
-  })
-
-  it('accepts a distribution inside the 0.5 tolerance', () => {
-    expect(sumTo100([row(49.9), row(49.9)])).toBe(true)
-  })
-
-  it('treats a note with no scenarios as untouched', () => {
-    expect(sumTo100([])).toBe(true)
-    expect(sumTo100(undefined)).toBe(true)
-  })
-
-  it('refuses all-zero probabilities, since sum 0 is outside tolerance', () => {
-    expect(sumTo100([row(0), row(0)])).toContain('0')
-  })
-
-  it('states the sum rounded to two decimals, not a raw float', () => {
-    expect(sumTo100([row(33.3), row(33.3), row(3.7)])).toContain('sum to 70.3%')
-  })
-})
-
-describe('the scenarios field wires the sum check', () => {
-  const scenarios = Research.fields.find(
-    (field) => 'name' in field && field.name === 'scenarios',
-  ) as unknown as { validate?: (value: unknown) => string | true }
-
-  it('is enforced by the field validate', () => {
-    expect(scenarios.validate?.([row(30)])).toContain('30')
-    expect(scenarios.validate?.([row(100)])).toBe(true)
+  it('are each bounded to 0..100', () => {
+    const probability = scenariosField.fields.find((field) => field['name'] === 'probabilityPct')
+    expect(probability?.['min']).toBe(0)
+    expect(probability?.['max']).toBe(100)
   })
 })
 

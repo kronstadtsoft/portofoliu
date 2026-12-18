@@ -110,6 +110,7 @@ describe('eventDraft', () => {
         type: 'agm',
         holding: { id: 6 },
         notes: null,
+        updatedAt: '2026-05-01T08:00:00.000Z',
       }),
     ).toEqual({
       title: 'AGM',
@@ -117,6 +118,7 @@ describe('eventDraft', () => {
       type: 'agm',
       subject: 'holding:6',
       notes: '',
+      updatedAt: '2026-05-01T08:00:00.000Z',
     })
   })
 })

@@ -1,4 +1,4 @@
-import { passwordProblemCodeOf } from '@portfolio/shared'
+import { passwordProblemCodeOf, SUPPORT_ADDRESS } from '@portfolio/shared'
 import { apiKeyBody, apiKeyProblem, type MintedKey, readMintedKey } from './api-keys'
 import type { CmsUser } from './cms.server'
 import { asRecord } from './cms-json'
@@ -38,7 +38,7 @@ const MINT_UNREADABLE =
 
 const DELETION_REFUSED =
   'The membership was not deleted. Some of its data may already be gone. Write to ' +
-  'contact@kronstadtsoft.ro before trying again.'
+  `${SUPPORT_ADDRESS} before trying again.`
 
 export interface WriteOutcome {
   readonly ok: boolean

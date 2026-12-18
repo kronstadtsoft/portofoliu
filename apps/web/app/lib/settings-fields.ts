@@ -7,9 +7,10 @@ import {
   MAX_ANCHORING_STREAK,
   MIN_ANCHORING_STREAK,
   passwordProblem,
+  SUPPORT_ADDRESS,
 } from '@portfolio/shared'
 import { asNumber, asRecord, asText } from './cms-json'
-import { currencyOf, type Draft, numberOf, orNull, textOf } from './ledger-fields'
+import { currencyOf, type Draft, decimalOf, orNull, textOf } from './ledger-fields'
 import type { FieldErrors } from './payload-errors'
 
 export const CURRENCY_WARNING =
@@ -17,8 +18,7 @@ export const CURRENCY_WARNING =
 
 export const TAG_DELETE_NOTE = 'Notes keep working; they just lose this label.'
 
-export const MISSING_SETTINGS =
-  'Your valuation settings were not created when you signed up. Write to privacy@portofoliu.app and they will be added. This page cannot create them.'
+export const MISSING_SETTINGS = `Your valuation settings were not created when you signed up. Write to ${SUPPORT_ADDRESS} and they will be added. This page cannot create them.`
 
 export const DEFAULT_TAG_COLOR = '#7a8ba6'
 
@@ -138,6 +138,11 @@ export interface SettingsInput {
   readonly fields: FieldErrors
 }
 
+function wholeOf(form: FormData, name: string): number | null {
+  const entry = decimalOf(form, name)
+  return entry.kind === 'number' && Number.isInteger(entry.value) ? entry.value : null
+}
+
 export function settingsInput(form: FormData): SettingsInput {
   const body: Record<string, unknown> = {
     baseCurrency: currencyOf(form, 'baseCurrency') ?? DEFAULT_USER_SETTINGS.baseCurrency,
@@ -147,14 +152,14 @@ export function settingsInput(form: FormData): SettingsInput {
   }
   const fields: Record<string, string> = {}
   for (const field of THRESHOLD_FIELDS) {
-    const value = numberOf(form, field.name)
-    if (value === null || !Number.isInteger(value) || value < 1) {
+    const value = wholeOf(form, field.name)
+    if (value === null || value < 1) {
       fields[field.name] = WHOLE_NUMBER
     } else {
       body[field.name] = value
     }
   }
-  const streak = numberOf(form, 'anchoringStreakThreshold')
+  const streak = wholeOf(form, 'anchoringStreakThreshold')
   if (isAnchoringStreak(streak)) {
     body['anchoringStreakThreshold'] = streak
   } else {
@@ -197,7 +202,7 @@ export const EXPORT_REFUSALS = {
   wait: 'One copy at a time. Wait a minute and download it again.',
   failed:
     'The copy could not be built, and nothing was changed. Try again, or write to ' +
-    'privacy@portofoliu.app and a copy will be sent to you.',
+    `${SUPPORT_ADDRESS} and a copy will be sent to you.`,
 } as const
 
 export type ExportRefusal = keyof typeof EXPORT_REFUSALS

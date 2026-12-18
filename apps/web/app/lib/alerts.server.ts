@@ -33,9 +33,9 @@ import {
 import { readBuyZone } from './buy-zone'
 import { asText, query } from './cms-json'
 import type { CmsReader } from './cms-read.server'
-import { currencyOf, numberOf, textOf } from './ledger-fields'
+import { currencyOf, numberOf, readForm, textOf } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
-import type { FormFailure } from './payload-errors'
+import { type FormFailure, failureText } from './payload-errors'
 import { requireRow, requireRowId } from './row.server'
 
 const ALERTS_LIMIT = 50
@@ -120,7 +120,7 @@ async function createAlert(
     '/api/alerts',
     'POST',
     { ...fields, [subject.field]: Number(subject.id) },
-    ALERT_FALLBACK,
+    { fallback: ALERT_FALLBACK },
   )
   return saved.ok ? null : saved.failure
 }
@@ -173,12 +173,18 @@ async function addThresholdAlert(
   if (priced && currency === null) {
     return { message: null, fields: { currency: currencyRequiredMessage(rule) } }
   }
-  const threshold = numberOf(form, 'threshold')
+  const numbers = readForm(() => ({
+    threshold: numberOf(form, 'threshold'),
+    cooldownHours: numberOf(form, 'cooldownHours'),
+  }))
+  if (!numbers.ok) {
+    return numbers.failure
+  }
+  const { threshold, cooldownHours } = numbers.value
   const duplicate = await refusedAsDuplicate(cms, subject, rule, threshold, currency ?? '')
   if (duplicate !== null) {
     return duplicate
   }
-  const cooldownHours = numberOf(form, 'cooldownHours')
   const fields: Record<string, unknown> = { rule, threshold }
   if (priced) {
     fields['currency'] = currency
@@ -208,13 +214,13 @@ export async function applyAlertIntent(
   const id = requireRowId(textOf(form, 'alertId'))
   const saved =
     intent === 'alert-delete'
-      ? await writeDoc(cms, `/api/alerts/${id}`, 'DELETE', undefined, ALERT_FALLBACK)
+      ? await writeDoc(cms, `/api/alerts/${id}`, 'DELETE', undefined, { fallback: ALERT_FALLBACK })
       : await writeDoc(
           cms,
           `/api/alerts/${id}`,
           'PATCH',
           { active: textOf(form, 'active') === 'true' },
-          ALERT_FALLBACK,
+          { fallback: ALERT_FALLBACK },
         )
   return saved.ok ? null : saved.failure
 }
@@ -226,9 +232,9 @@ export async function acknowledgeEvent(cms: CmsReader, form: FormData): Promise<
     `/api/alert-events/${id}`,
     'PATCH',
     { acknowledgedAt: new Date().toISOString() },
-    ACK_FALLBACK,
+    { fallback: ACK_FALLBACK },
   )
-  return saved.ok ? null : (saved.failure.message ?? ACK_FALLBACK)
+  return saved.ok ? null : failureText(saved.failure, ACK_FALLBACK)
 }
 
 export async function confirmBuyZone(cms: CmsReader, researchId: string): Promise<string | null> {
@@ -254,7 +260,7 @@ export async function confirmBuyZone(cms: CmsReader, researchId: string): Promis
         derivedFromValue: { value: effective.value, basis: effective.basis },
       },
     },
-    ZONE_FALLBACK,
+    { fallback: ZONE_FALLBACK },
   )
-  return saved.ok ? null : (saved.failure.message ?? ZONE_FALLBACK)
+  return saved.ok ? null : failureText(saved.failure, ZONE_FALLBACK)
 }

@@ -1,10 +1,12 @@
-import type { CollectionBeforeChangeHook } from 'payload'
+import type { CollectionBeforeChangeHook, CollectionBeforeOperationHook } from 'payload'
 import { describe, expect, it } from 'vitest'
 import { Artifacts } from '../src/collections/Artifacts'
 import {
   artifactResponseHeaders,
   DOWNLOAD_CSP,
+  originalNameOf,
   pinStoredFileMetadata,
+  randomiseObjectName,
 } from '../src/hooks/artifactFile'
 import { capUploadedBytes } from '../src/hooks/quota'
 
@@ -118,5 +120,74 @@ describe('artifactResponseHeaders', () => {
     })
 
     expect(headers.get('Cache-Control')).toBe('private, no-store')
+  })
+})
+
+describe('randomiseObjectName', () => {
+  type OperationArgs = Parameters<CollectionBeforeOperationHook>[0]
+  const RANDOM_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/
+
+  const upload = (name: string, operation: 'create' | 'update' = 'create') => {
+    const file = { name, mimetype: 'application/pdf', size: 10, data: new Uint8Array() }
+    const args = { data: { type: 'other', originalFilename: 'forged.pdf' }, req: { file } }
+    const result = randomiseObjectName({
+      args,
+      operation,
+      req: args.req,
+    } as unknown as OperationArgs) as { data: Record<string, unknown> }
+    return { file, data: result.data }
+  }
+
+  it('stores the object under a random name and keeps the member name beside it', () => {
+    const { file, data } = upload('Annual Report 2025.PDF')
+    expect(file.name).toMatch(RANDOM_NAME)
+    expect(data['originalFilename']).toBe('Annual Report 2025.PDF')
+    expect(data['type']).toBe('other')
+  })
+
+  it('names two uploads of the same file differently', () => {
+    expect(upload('a.pdf').file.name).not.toBe(upload('a.pdf').file.name)
+  })
+
+  it('renames a replacement file on update too', () => {
+    const { file, data } = upload('new.pdf', 'update')
+    expect(file.name).toMatch(RANDOM_NAME)
+    expect(data['originalFilename']).toBe('new.pdf')
+  })
+
+  it('leaves an update without a file alone, so the stored name stays pinned', () => {
+    const args = { data: { notes: 'x' }, req: {} }
+    expect(
+      randomiseObjectName({ args, operation: 'update', req: args.req } as unknown as OperationArgs),
+    ).toEqual(args)
+    expect(patch({ originalFilename: 'forged.pdf' })['originalFilename']).toBeUndefined()
+    expect(
+      pinStoredFileMetadata({
+        data: { originalFilename: 'forged.pdf' },
+        operation: 'update',
+        originalDoc: { ...stored, originalFilename: 'statement.pdf' },
+        req: { file: undefined },
+      } as unknown as HookArgs),
+    ).toMatchObject({ originalFilename: 'statement.pdf' })
+  })
+})
+
+describe('originalNameOf', () => {
+  it.each([
+    ['report.pdf', 'report.pdf'],
+    ['C:\\Users\\me\\report.pdf', 'report.pdf'],
+    ['../../etc/passwd', 'passwd'],
+    ['a"b<c>.pdf', 'a_b_c_.pdf'],
+    [`tab${String.fromCodePoint(9)}name.pdf`, 'tab_name.pdf'],
+    [`rtl${String.fromCodePoint(0x20_2e)}fdp.exe`, 'rtl_fdp.exe'],
+    [`${'a'.repeat(400)}.pdf`, `${'a'.repeat(196)}.pdf`],
+    ['   ', 'file'],
+    ['', 'file'],
+  ])('reads %j as %j', (raw, expected) => {
+    expect(originalNameOf(raw)).toBe(expected)
+  })
+
+  it('caps a very long name', () => {
+    expect(originalNameOf(`${'a'.repeat(500)}.pdf`)).toHaveLength(200)
   })
 })

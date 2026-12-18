@@ -257,6 +257,27 @@ describe('refuseOpenInArchivedAccount', () => {
     expect(message).toContain(REOPEN_REFUSAL)
   })
 
+  it('names the reopening, not a move, when the update carries the unchanged account', async () => {
+    const { run } = writing([account(BROKER, true)], {
+      operation: 'update',
+      data: { account: BROKER, closedAt: null, name: 'Holding 1' },
+      originalDoc: { account: BROKER, closedAt: CLOSED_ON, owner: BOB },
+    })
+
+    expect(await refusalOf(run)).toContain(REOPEN_REFUSAL)
+  })
+
+  it('does not look the account up for an edit that resends an open holding unchanged', async () => {
+    const { calls, run } = writing([account(BROKER, true)], {
+      operation: 'update',
+      data: { account: BROKER, closedAt: null, quantity: 3 },
+      originalDoc: { account: BROKER, closedAt: null, owner: BOB },
+    })
+
+    await expect(run()).resolves.toEqual({ account: BROKER, closedAt: null, quantity: 3 })
+    expect(calls).toHaveLength(0)
+  })
+
   it('accepts the closing write the archive itself makes', async () => {
     const { run } = writing([account(BROKER, true)], {
       operation: 'update',

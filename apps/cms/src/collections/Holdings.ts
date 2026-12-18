@@ -1,4 +1,5 @@
 import {
+  closeDateProblem,
   HOLDING_KIND_LABELS,
   HOLDING_KINDS,
   HOLDING_LIFECYCLE_LABELS,
@@ -14,15 +15,21 @@ import { toOptions } from '../fields/options'
 import { normaliseOwner, ownedByRequester, stampOwner, tenantOwnerField } from '../fields/owner'
 import { MAX_VERSIONS_PER_DOC } from '../fields/versions'
 import { refuseOpenInArchivedAccount } from '../hooks/accountArchive'
-import { cascadeAlerts } from '../hooks/cascade'
+import { removeDependents } from '../hooks/ledgerDelete'
 import { guardLiability } from '../hooks/liability'
 import { stampLifecycleChange } from '../hooks/lifecycle'
 import { capDocuments } from '../hooks/quota'
+import { refuseStaleWrite } from '../hooks/staleWrite'
 import { checkSymbolResolves, validateQuoteSymbol } from '../hooks/symbolCheck'
 import { settleValuationMode } from '../hooks/valuationMode'
 import type { Holding } from '../payload-types'
 
 const MIN_UNIT_MULTIPLIER = 0.000_001
+
+const closedOnRealDay = (value: unknown, { previousValue }: { previousValue?: unknown }) =>
+  value === null || value === undefined || value === previousValue
+    ? true
+    : (closeDateProblem(value, new Date()) ?? true)
 
 const shownFor =
   (source: Holding['valuation']) =>
@@ -38,10 +45,11 @@ export const Holdings: CollectionConfig = {
     useAsTitle: 'name',
   },
   hooks: {
-    afterDelete: [cascadeAlerts('holding')],
+    beforeDelete: [removeDependents('holding')],
     beforeChange: [stampOwner, stampLifecycleChange],
     beforeValidate: [
       normaliseOwner,
+      refuseStaleWrite,
       capDocuments('holdings'),
       guardLiability,
       settleValuationMode,
@@ -177,6 +185,7 @@ export const Holdings: CollectionConfig = {
       name: 'closedAt',
       type: 'date',
       index: true,
+      validate: closedOnRealDay,
       admin: {
         description:
           'Set when the position is sold or closed, and set for every open holding when its account is archived. Kept for history, excluded from current totals. It cannot be cleared while the account is archived.',

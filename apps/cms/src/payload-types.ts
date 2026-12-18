@@ -544,7 +544,7 @@ export interface Research {
     stale?: boolean | null;
   };
   /**
-   * Bear, base and bull, each with what a share is worth there. Scenario values are expressed in the intrinsic value's currency. Probabilities must sum to 100 within half a point.
+   * Bear, base and bull, each with what a share is worth there. Scenario values are expressed in the intrinsic value's currency. Each probability is 0 to 100; they need not sum to 100, and the note says so and normalises when they do not.
    */
   scenarios?:
     | {
@@ -654,6 +654,10 @@ export interface Artifact {
    * The account this row belongs to. Set on create, never changed after.
    */
   owner: number | User;
+  /**
+   * The name the file had when it was uploaded. It is offered on download.
+   */
+  originalFilename?: string | null;
   type: 'annual-report' | 'quarterly-report' | 'dcf' | 'news' | 'transcript' | 'presentation' | 'other';
   /**
    * The note this document backs up. Leave empty for unfiled material.
@@ -1204,6 +1208,7 @@ export interface ChecklistTemplatesSelect<T extends boolean = true> {
  */
 export interface ArtifactsSelect<T extends boolean = true> {
   owner?: T;
+  originalFilename?: T;
   type?: T;
   research?: T;
   year?: T;

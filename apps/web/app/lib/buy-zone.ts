@@ -5,6 +5,7 @@ import {
   type ValuationStamp,
 } from '@portfolio/shared'
 import { asFlag, asNumber, asRecord, asText } from './cms-json'
+import { plainDecimal } from './decimal'
 import { currencyOf, type Draft, numberOf, orNull, textOf } from './ledger-fields'
 
 export interface BuyZone {
@@ -91,8 +92,8 @@ export function buyZoneDraft(doc: Record<string, unknown>): Draft {
   const low = asNumber(zone?.['low'])
   const high = asNumber(zone?.['high'])
   return {
-    'buyZone.low': low === null ? '' : String(low),
-    'buyZone.high': high === null ? '' : String(high),
+    'buyZone.low': low === null ? '' : plainDecimal(low),
+    'buyZone.high': high === null ? '' : plainDecimal(high),
     'buyZone.currency': asText(zone?.['currency']) ?? '',
     'buyZone.rationaleNote': asText(zone?.['rationaleNote']) ?? '',
   }

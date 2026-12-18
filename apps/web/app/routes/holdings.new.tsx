@@ -1,12 +1,12 @@
 import { data, Form, redirect } from 'react-router'
-import { SubmitRow } from '../components/form'
+import { FailureNotice, SubmitRow } from '../components/form'
 import { HoldingFields } from '../components/holding-form'
 import { RouteErrorBoundary } from '../components/route-error'
-import { AccentLink, FormNotice, PageHeading } from '../components/ui'
+import { AccentLink, PageHeading } from '../components/ui'
 import { accountOptions, getSettings, listAccounts } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { holdingBody } from '../lib/ledger-fields'
+import { holdingBody, readForm } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
 import { refreshPrices } from '../lib/portfolio.server'
@@ -35,12 +35,12 @@ export async function action({ request, context }: Route.ActionArgs) {
   const { env, ctx } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const form = await request.formData()
-  const body = holdingBody(form, NO_MANUAL_VALUE, new Date())
-  const result = await writeDoc(cms, '/api/holdings', 'POST', body)
+  const read = readForm(() => holdingBody(form, NO_MANUAL_VALUE, new Date()))
+  const result = read.ok ? await writeDoc(cms, '/api/holdings', 'POST', read.value) : read
   if (!result.ok) {
     return data({ failure: result.failure, draft: draftOf(form) }, { status: 400 })
   }
-  if (body['valuation'] === 'price-feed') {
+  if (read.ok && read.value['valuation'] === 'price-feed') {
     ctx.waitUntil(refreshPrices(env))
   }
   throw redirect(`/holdings?saved=added&id=${result.id ?? ''}`)
@@ -61,7 +61,7 @@ export default function NewHolding({ loaderData, actionData }: Route.ComponentPr
       </p>
 
       <Form method="post" className="space-y-5">
-        <FormNotice message={failure.message} />
+        <FailureNotice failure={failure} />
         <HoldingFields
           draft={draft}
           errors={failure.fields}

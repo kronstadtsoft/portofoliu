@@ -37,14 +37,16 @@ import {
   readAlertBoard,
 } from '../lib/alerts.server'
 import type { ChecklistScore } from '../lib/checklist-items'
-import { asRelationId, latestPrices } from '../lib/cms-docs.server'
+import { asRelationId, getSettings, latestPrices } from '../lib/cms-docs.server'
 import { asText } from '../lib/cms-json'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatDay, formatNumber, formatSignedPct } from '../lib/formats'
 import { textOf, todayIso } from '../lib/ledger-fields'
-import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
+import { type FormFailure, failureText, NO_FAILURE, WRITE_FALLBACK } from '../lib/payload-errors'
 import { savedNoticeFor, shapeResearchDetail, uncomparedBecause } from '../lib/research-detail'
+import { implausibleValueNote } from '../lib/research-fields'
+import { MARGIN_BASIS_TITLES } from '../lib/research-list'
 import { readRevisionTimeline } from '../lib/research-revisions.server'
 import {
   attachArtifact,
@@ -73,11 +75,15 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const id = requireRowId(params.id)
   const doc = requireRow(await cms.readMaybe(`/api/research/${id}?depth=1`))
   const quoteSymbol = asText(doc['quoteSymbol'])
-  const prices = await latestPrices(cms, quoteSymbol === null ? [] : [quoteSymbol])
+  const [prices, settings] = await Promise.all([
+    latestPrices(cms, quoteSymbol === null ? [] : [quoteSymbol]),
+    getSettings(cms),
+  ])
   const detail = shapeResearchDetail(
     id,
     doc,
     quoteSymbol === null ? undefined : prices.get(quoteSymbol),
+    settings.ledgerUpsideBasis,
   )
   const currency =
     detail.quote?.currency ?? detail.valuation.currency ?? detail.buyZone?.currency ?? ''
@@ -88,6 +94,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     {
       hasSymbol: quoteSymbol !== null,
       quoteCurrency: detail.quote?.currency ?? null,
+      quotePrice: detail.quote === null ? null : detail.quote.price,
       hasZone: detail.buyZone !== null,
       zoneCurrency: detail.buyZone?.currency ?? null,
     },
@@ -125,7 +132,7 @@ function refusalOf(intent: string, failure: FormFailure) {
   if (isAlertIntent(intent)) {
     return { ...NO_ERRORS, alert: failure }
   }
-  const error = failure.message
+  const error = failureText(failure, WRITE_FALLBACK)
   if (intent === 'confirm-zone') {
     return { ...NO_ERRORS, zoneError: error }
   }
@@ -184,7 +191,11 @@ function checklistAside(template: string | null, score: ChecklistScore): string 
 }
 
 function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['loaderData'] }) {
-  const { valuation, quote, quoteSymbol, comparable, margin, expectedReturn } = loaderData
+  const { valuation, quote, quoteSymbol, comparable, margin, upside, expectedReturn } = loaderData
+  const valueLabel = upside.basis === 'ev' ? 'Expected value' : 'Intrinsic value'
+  const implausible = comparable
+    ? implausibleValueNote(valuation.valuePerShare, quote?.price ?? null, valuation.currency)
+    : null
   const footnotes: string[] = []
   if (valuation.methodLabel !== null) {
     footnotes.push(valuation.methodLabel)
@@ -204,7 +215,7 @@ function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['load
           <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-ink-faint">
             Margin of safety
           </p>
-          {valuation.valuePerShare === null ? (
+          {upside.value === null ? (
             <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
               No value per share recorded yet.{' '}
               <AccentLink to={`/research/${loaderData.id}/edit`}>Write one</AccentLink> and the gap
@@ -217,19 +228,21 @@ function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['load
               >
                 {margin === null ? '—' : formatSignedPct(margin)}
               </p>
+              <p className="mt-1 text-xs text-ink-soft">{MARGIN_BASIS_TITLES[upside.basis]}</p>
               <div className="mt-6">
                 {quote !== null && comparable ? (
                   <MarginBar
                     price={quote.price}
                     priceCurrency={quote.currency}
-                    value={valuation.valuePerShare}
+                    value={upside.value}
                     valueCurrency={valuation.currency ?? ''}
+                    valueLabel={valueLabel}
                   />
                 ) : (
                   <p className="text-sm leading-relaxed text-ink-soft">
-                    Intrinsic value{' '}
+                    {valueLabel}{' '}
                     <Money
-                      amount={valuation.valuePerShare}
+                      amount={upside.value}
                       currency={valuation.currency ?? ''}
                       className="text-ink"
                     />
@@ -237,6 +250,11 @@ function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['load
                   </p>
                 )}
               </div>
+              {implausible === null ? null : (
+                <p className="mt-4 max-w-prose rounded-md border border-flag px-3 py-2 text-xs font-medium text-flag-ink">
+                  {implausible}
+                </p>
+              )}
               {footnotes.length === 0 ? null : (
                 <p className="mt-4 text-xs text-ink-faint">{footnotes.join(' · ')}</p>
               )}

@@ -2,6 +2,7 @@ import { cmsOrigin } from '../lib/cms.server'
 import { asRecord, asText } from '../lib/cms-json'
 import { cmsReader, readRefused } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
+import { artifactName } from '../lib/research-detail'
 import type { Route } from './+types/artifacts.$id.file'
 
 const ID_PATTERN = /^[1-9]\d*$/
@@ -71,7 +72,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const type = asText(doc['mimeType']) ?? fileResponse.headers.get('Content-Type')
   const mime = type?.split(';', 1)[0]?.trim().toLowerCase() ?? ''
   const download = new URL(request.url).searchParams.has('download') || !INLINE_TYPES.has(mime)
-  const filename = asText(doc['filename']) ?? `artifact-${id}`
+  const filename = artifactName(doc, id)
   const out = new Headers()
   out.set('Content-Type', download ? 'application/octet-stream' : mime)
   const length = fileResponse.headers.get('Content-Length')

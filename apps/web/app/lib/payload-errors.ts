@@ -66,6 +66,27 @@ export async function readFailure(response: Response, fallback: string): Promise
   }
 }
 
+/**
+ * Every message a refused save carries: the general one first, then one per field. A form shows
+ * all of them above its fields, so a refusal about a field the form does not render, or renders
+ * out of sight, is never silent.
+ */
+export function failureLines(failure: FormFailure): readonly string[] {
+  const lines = failure.message === null ? [] : [failure.message]
+  for (const message of Object.values(failure.fields)) {
+    if (message !== undefined && !lines.includes(message)) {
+      lines.push(message)
+    }
+  }
+  return lines
+}
+
+/** The same, as one sentence for the places that have room for only one line. */
+export function failureText(failure: FormFailure, fallback: string): string {
+  const lines = failureLines(failure)
+  return lines.length === 0 ? fallback : lines.join(' ')
+}
+
 export function draftOf(form: FormData): Readonly<Record<string, string>> {
   const draft: Record<string, string> = {}
   for (const [key, value] of form.entries()) {

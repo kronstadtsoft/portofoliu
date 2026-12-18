@@ -1,11 +1,24 @@
-import { asNumber, asRecord } from './cms-json'
+import { CURRENT_UPDATED_AT, EXPECTED_UPDATED_AT_HEADER } from '@portfolio/shared'
+import { firstError } from './cms.server'
+import { asNumber, asRecord, asText } from './cms-json'
 import type { CmsReader } from './cms-read.server'
-import { type FormFailure, NO_FAILURE, readFailure, WRITE_FALLBACK } from './payload-errors'
+import { EDITED_FROM, textOf } from './ledger-fields'
+import {
+  draftOf,
+  type FormFailure,
+  NO_FAILURE,
+  readFailure,
+  WRITE_FALLBACK,
+} from './payload-errors'
+
+const CONFLICT = 409
 
 export interface WriteResult {
   readonly ok: boolean
   readonly id: number | null
   readonly failure: FormFailure
+  /** Set when the save was refused because the row changed after the form was opened. */
+  readonly current: string | null
 }
 
 async function idOf(response: Response): Promise<number | null> {
@@ -17,20 +30,76 @@ async function idOf(response: Response): Promise<number | null> {
   }
 }
 
+async function currentOf(response: Response): Promise<string | null> {
+  return asText((await firstError(response)).data?.[CURRENT_UPDATED_AT])
+}
+
+/** What an editor tells the member when the row changed in another tab after they opened it. */
+const STALE_DRAFT =
+  'This was saved somewhere else, perhaps in another tab, after you opened it, so your ' +
+  'changes were not saved. They are still in the form below. Save again to replace the ' +
+  'newer version with them, or cancel to keep the newer version.'
+
+export interface WriteOptions {
+  /** The message for a refusal the CMS gave no reason for. */
+  readonly fallback?: string
+  /** The `updatedAt` the form was opened on; a save over a newer row is refused. */
+  readonly editedFrom?: string
+}
+
 export async function writeDoc(
   cms: CmsReader,
   path: string,
   method: 'POST' | 'PATCH' | 'DELETE',
   body?: Record<string, unknown>,
-  fallback: string = WRITE_FALLBACK,
+  { fallback = WRITE_FALLBACK, editedFrom = '' }: WriteOptions = {},
 ): Promise<WriteResult> {
-  const init: RequestInit =
-    body === undefined
-      ? { method }
-      : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-  const response = await cms.fetch(path, init)
-  if (!response.ok) {
-    return { ok: false, id: null, failure: await readFailure(response, fallback) }
+  const headers = new Headers()
+  if (body !== undefined) {
+    headers.set('Content-Type', 'application/json')
   }
-  return { ok: true, id: await idOf(response), failure: NO_FAILURE }
+  if (editedFrom !== '') {
+    headers.set(EXPECTED_UPDATED_AT_HEADER, editedFrom)
+  }
+  const init: RequestInit = {
+    method,
+    headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  }
+  const response = await cms.fetch(path, init)
+  if (response.status === CONFLICT) {
+    const current = await currentOf(response.clone())
+    if (current !== null) {
+      return { ok: false, id: null, failure: { message: STALE_DRAFT, fields: {} }, current }
+    }
+  }
+  if (!response.ok) {
+    const failure = await readFailure(response, fallback)
+    return { ok: false, id: null, failure, current: null }
+  }
+  return { ok: true, id: await idOf(response), failure: NO_FAILURE, current: null }
+}
+
+/** An editor's save: refused by the CMS if the row was saved again after the form was opened. */
+export function saveEdited(
+  cms: CmsReader,
+  path: string,
+  body: Record<string, unknown>,
+  form: FormData,
+): Promise<WriteResult> {
+  return writeDoc(cms, path, 'PATCH', body, { editedFrom: textOf(form, EDITED_FROM) })
+}
+
+/**
+ * The draft an editor shows after a refused save. After a stale refusal it carries the row's
+ * current stamp, so saving again replaces the newer version on purpose rather than by accident.
+ */
+export function draftAfter(
+  form: FormData,
+  result: { readonly ok: boolean; readonly current?: string | null },
+): Record<string, string> {
+  const draft = draftOf(form)
+  return result.current === undefined || result.current === null
+    ? draft
+    : { ...draft, [EDITED_FROM]: result.current }
 }

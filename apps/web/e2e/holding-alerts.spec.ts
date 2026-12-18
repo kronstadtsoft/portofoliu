@@ -111,6 +111,25 @@ test.describe('alerts on a holding', () => {
     await expect(alertRow(page, AGENT_RULE)).not.toContainText('paused')
   })
 
+  test('pausing an alert does not hide that the holding was saved somewhere else meanwhile', async () => {
+    const { page, priced, tenant } = world()
+    await page.goto(`/holdings/${priced}/edit`)
+    await page.getByLabel('Name').fill('Typed here')
+    const elsewhere = await tenant.api.patch(`/api/holdings/${priced}`, {
+      data: { notes: 'Written in another tab' },
+    })
+    expect(elsewhere.ok()).toBe(true)
+
+    await alertRow(page, AGENT_RULE).getByRole('button', { name: 'Pause' }).click()
+    await expect(alertRow(page, AGENT_RULE)).toContainText('paused')
+    await alertRow(page, AGENT_RULE).getByRole('button', { name: 'Resume' }).click()
+    await expect(alertRow(page, AGENT_RULE)).not.toContainText('paused')
+
+    await page.getByRole('button', { name: 'Save holding' }).click()
+    await expect(page.getByText('This was saved somewhere else')).toBeVisible()
+    await expect(page.getByLabel('Name')).toHaveValue('Typed here')
+  })
+
   test('a threshold rule written on the holding page joins the list', async () => {
     const { page } = world()
     await addBelowTen(page)

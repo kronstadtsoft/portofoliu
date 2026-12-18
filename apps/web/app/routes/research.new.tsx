@@ -1,12 +1,13 @@
 import { data, Form, redirect } from 'react-router'
-import { SubmitRow } from '../components/form'
+import { FailureNotice, SubmitRow } from '../components/form'
 import { ResearchFields } from '../components/research-form'
 import { RouteErrorBoundary } from '../components/route-error'
-import { FormNotice, PageHeading } from '../components/ui'
+import { PageHeading } from '../components/ui'
 import { listTemplates } from '../lib/checklist-templates.server'
 import { getSettings, listTags } from '../lib/cms-docs.server'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
+import { readForm } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
 import {
@@ -61,15 +62,17 @@ async function create({ request, context }: Route.ActionArgs, form: FormData) {
   }
 
   const checklist = await resolveChecklist(cms, form, null)
-  const body = researchBody(form, {
-    tags: tags.ids,
-    prose: PROSE_KEYS,
-    stored: NO_VALUATION,
-    now: new Date(),
-    checklistTemplate: checklist.template,
-    checklistItems: checklist.items,
-  })
-  const result = await writeDoc(cms, '/api/research', 'POST', body)
+  const read = readForm(() =>
+    researchBody(form, {
+      tags: tags.ids,
+      prose: PROSE_KEYS,
+      stored: NO_VALUATION,
+      now: new Date(),
+      checklistTemplate: checklist.template,
+      checklistItems: checklist.items,
+    }),
+  )
+  const result = read.ok ? await writeDoc(cms, '/api/research', 'POST', read.value) : read
   if (!result.ok) {
     return data(
       { failure: result.failure, draft: draftOf(form), tagIds: [...tags.ids] },
@@ -95,7 +98,7 @@ export default function NewResearch({ loaderData, actionData }: Route.ComponentP
       </p>
 
       <Form method="post" className="space-y-7">
-        <FormNotice message={failure.message} />
+        <FailureNotice failure={failure} />
         <ResearchFields
           draft={draft}
           errors={failure.fields}

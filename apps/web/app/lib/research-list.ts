@@ -8,7 +8,7 @@ import {
 import type { ResearchTag } from '../components/research-ui'
 import { type BuyZoneGap, buyZoneGap, readBuyZone } from './buy-zone'
 import { checklistScore, readChecklistItems } from './checklist-items'
-import { asNumber, asRecord, asText, docsOf } from './cms-json'
+import { asNumber, asRecord, asText } from './cms-json'
 import { expectedValueOf } from './research-scenarios'
 
 export const SORT_KEYS = ['company', 'score', 'return', 'margin', 'zone'] as const
@@ -63,8 +63,8 @@ export function readStatus(value: unknown): ResearchStatus {
     : 'watchlist'
 }
 
-export function quoteSymbolsOf(body: unknown): readonly string[] {
-  return [...new Set(docsOf(body).flatMap((doc) => asText(doc['quoteSymbol']) ?? []))]
+export function quoteSymbolsOf(notes: readonly Record<string, unknown>[]): readonly string[] {
+  return [...new Set(notes.flatMap((doc) => asText(doc['quoteSymbol']) ?? []))]
 }
 
 function parseSort(value: string | null): SortRef {
@@ -127,12 +127,34 @@ function isStale(checkedAt: string, now: Date, staleAfterMinutes: number): boole
   return age === undefined || age > staleAfterMinutes
 }
 
+export interface UpsideValue {
+  readonly value: number | null
+  readonly basis: LedgerUpsideBasis
+}
+
+export const MARGIN_BASIS_TITLES: Record<LedgerUpsideBasis, string> = {
+  ev: 'Against the probability-weighted scenario value',
+  point: 'Against the value per share',
+}
+
+/** The value a margin of safety is measured against, by the member's chosen basis. A note
+ * with no usable scenarios falls back to its value per share, and says so through `basis`. */
+export function upsideValueOf(
+  doc: Record<string, unknown>,
+  upsideBasis: LedgerUpsideBasis,
+): UpsideValue {
+  const expectedValue = upsideBasis === 'ev' ? expectedValueOf(doc['scenarios']) : null
+  return expectedValue === null
+    ? { value: asNumber(asRecord(doc['intrinsicValue'])?.['valuePerShare']), basis: 'point' }
+    : { value: expectedValue, basis: 'ev' }
+}
+
 function toEntry(doc: Record<string, unknown>, input: ResearchListInput): Entry {
   const quoteSymbol = asText(doc['quoteSymbol'])
   const price = quoteSymbol === null ? undefined : input.prices.get(quoteSymbol)
   const intrinsic = asRecord(doc['intrinsicValue'])
   const expected = asRecord(doc['expectedReturn'])
-  const expectedValue = input.upsideBasis === 'ev' ? expectedValueOf(doc['scenarios']) : null
+  const upside = upsideValueOf(doc, input.upsideBasis)
   const score = checklistScore(readChecklistItems(doc['checklistItems']))
   return {
     id: asNumber(doc['id']) ?? 0,
@@ -154,19 +176,15 @@ function toEntry(doc: Record<string, unknown>, input: ResearchListInput): Entry 
             checkedAt: price.checkedAt,
             stale: isStale(price.checkedAt, input.now, input.staleAfterMinutes),
           },
-    margin: marginFor(
-      price,
-      expectedValue ?? asNumber(intrinsic?.['valuePerShare']),
-      asText(intrinsic?.['currency']),
-    ),
-    marginBasis: expectedValue === null ? 'point' : 'ev',
+    margin: marginFor(price, upside.value, asText(intrinsic?.['currency'])),
+    marginBasis: upside.basis,
     zone: buyZoneGap(price, readBuyZone(doc['buyZone'])),
   }
 }
 
 export interface ResearchListInput {
-  readonly researchBody: unknown
-  readonly tagsBody: unknown
+  readonly notes: readonly Record<string, unknown>[]
+  readonly tags: readonly Record<string, unknown>[]
   readonly prices: ReadonlyMap<string, NetWorthPrice>
   readonly params: URLSearchParams
   readonly staleAfterMinutes: number
@@ -175,7 +193,7 @@ export interface ResearchListInput {
 }
 
 export function shapeResearchList(input: ResearchListInput) {
-  const entries = docsOf(input.researchBody).map((doc) => toEntry(doc, input))
+  const entries = input.notes.map((doc) => toEntry(doc, input))
   const status = input.params.get('status') ?? ''
   const tag = input.params.get('tag') ?? ''
   const rawQuery = input.params.get('q') ?? ''
@@ -196,7 +214,7 @@ export function shapeResearchList(input: ResearchListInput) {
   return {
     entries: filtered,
     total: entries.length,
-    tags: docsOf(input.tagsBody).map((doc) => ({
+    tags: input.tags.map((doc) => ({
       id: asNumber(doc['id']) ?? 0,
       name: asText(doc['name']) ?? '',
     })),

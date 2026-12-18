@@ -1,15 +1,21 @@
 import { data, Form, redirect } from 'react-router'
 import { EventFields } from '../components/event-form'
-import { CheckboxField, SubmitRow } from '../components/form'
+import {
+  CheckboxField,
+  ConfirmDelete,
+  EditedFrom,
+  FailureNotice,
+  SubmitRow,
+} from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
-import { Button, FormNotice, PageHeading } from '../components/ui'
+import { PageHeading } from '../components/ui'
 import { eventSubjects } from '../lib/cms-docs.server'
 import { asFlag, asRecord, asText } from '../lib/cms-json'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { eventDraft, eventInput, eventMonthHref, monthOf } from '../lib/event-fields'
-import { dateInputValue } from '../lib/ledger-fields'
-import { writeDoc } from '../lib/ledger-write.server'
+import { dateInputValue, EDITED_FROM } from '../lib/ledger-fields'
+import { draftAfter, saveEdited, writeDoc } from '../lib/ledger-write.server'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
 import { requireRow, requireRowId } from '../lib/row.server'
 import type { Route } from './+types/calendar.$id.edit'
@@ -57,35 +63,14 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     )
   }
 
-  const saved = await writeDoc(cms, `/api/events/${id}`, 'PATCH', input.body)
+  const saved = await saveEdited(cms, `/api/events/${id}`, input.body, form)
   if (!saved.ok) {
-    return data({ failure: saved.failure, draft: draftOf(form) }, { status: 400 })
+    return data({ failure: saved.failure, draft: draftAfter(form, saved) }, { status: 400 })
   }
   throw redirect(eventMonthHref(input.day, 'updated', Number(id)))
 }
 
 export const ErrorBoundary = RouteErrorBoundary
-
-function DeleteSection() {
-  return (
-    <details className="border-t border-hairline pt-5">
-      <summary className="cursor-pointer text-sm text-ink-faint transition-colors hover:text-down">
-        Delete this event
-      </summary>
-      <div className="mt-4 space-y-3">
-        <p className="max-w-md text-sm leading-relaxed text-ink-soft">
-          The marker goes for good. Whatever it pointed at — a holding, a note — stays where it is.
-        </p>
-        <Form method="post">
-          <input type="hidden" name="intent" value="delete" />
-          <Button variant="quiet" className="text-down hover:border-down">
-            Yes, delete it
-          </Button>
-        </Form>
-      </div>
-    </details>
-  )
-}
 
 export default function EditEvent({ loaderData, actionData }: Route.ComponentProps) {
   const failure = actionData?.failure ?? NO_FAILURE
@@ -96,8 +81,12 @@ export default function EditEvent({ loaderData, actionData }: Route.ComponentPro
     <div className="max-w-xl space-y-6">
       <PageHeading kicker="Event" title={loaderData.title} />
 
-      <Form method="post" className="space-y-5">
-        <FormNotice message={failure.message} />
+      <Form method="post" className="space-y-5" key={loaderData.id}>
+        <FailureNotice failure={failure} />
+        <EditedFrom
+          opened={loaderData.draft[EDITED_FROM] ?? ''}
+          refused={actionData?.draft ?? null}
+        />
         <EventFields draft={draft} errors={failure.fields} subjects={loaderData.subjects} />
         <CheckboxField
           label="Done"
@@ -112,7 +101,12 @@ export default function EditEvent({ loaderData, actionData }: Route.ComponentPro
         />
       </Form>
 
-      <DeleteSection />
+      <ConfirmDelete
+        summary="Delete this event"
+        lines={[
+          'The marker goes for good. Whatever it pointed at — a holding, a note — stays where it is.',
+        ]}
+      />
     </div>
   )
 }

@@ -10,7 +10,6 @@ import {
 } from '@portfolio/shared'
 import {
   APIError,
-  type CollectionAfterDeleteHook,
   type CollectionBeforeDeleteHook,
   type CollectionBeforeOperationHook,
   Forbidden,
@@ -19,11 +18,8 @@ import {
 } from 'payload'
 import { isOwner, mayEraseAccount } from '../access/owner'
 import type { BucketSource, DatabaseReach, GrantErasureReach } from '../env'
-import { ownerIdOf } from '../fields/owner'
 import type { User } from '../payload-types'
 import { recordErasure, SYSTEM_ERASURE } from './erasureLedger'
-
-type AlertSubject = 'research' | 'holding'
 
 type RowId = number | string
 
@@ -76,28 +72,6 @@ const ERASURE_ORDER = [
   'accounts',
   'user-settings',
 ] as const satisfies readonly TenantCollectionSlug[]
-
-const subjectWhere = (field: AlertSubject, id: RowId, owner: number | null): Where => {
-  const subject: Where = { [field]: { equals: id } }
-
-  return owner === null ? subject : { and: [{ owner: { equals: owner } }, subject] }
-}
-
-const cascadeAlerts =
-  (field: AlertSubject): CollectionAfterDeleteHook =>
-  async ({ doc, id, req }) => {
-    const owner = ownerIdOf((doc as { owner?: unknown } | null)?.owner)
-
-    await req.payload.delete({
-      collection: 'alerts',
-      depth: 0,
-      overrideAccess: true,
-      req,
-      where: subjectWhere(field, id, owner),
-    })
-
-    return doc
-  }
 
 const ownedBy = (owner: RowId): Where => ({ owner: { equals: owner } })
 
@@ -443,9 +417,7 @@ const erasureChain = (stores: ErasureStores): CollectionBeforeDeleteHook[] => [
   reportSurvivingRows(stores.files),
 ]
 
-export type { AlertSubject }
 export {
-  cascadeAlerts,
   ERASURE_ORDER,
   eraseTenantRows,
   erasureChain,
@@ -456,5 +428,4 @@ export {
   reportSurvivingRows,
   revokeGrantsOf,
   revokeOauthGrants,
-  subjectWhere,
 }

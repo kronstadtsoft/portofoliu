@@ -1,5 +1,6 @@
 import { expectedScenarioValue } from '@portfolio/shared'
 import { asArray, asNumber, asRecord, asText } from './cms-json'
+import { plainDecimal } from './decimal'
 import type { Draft } from './ledger-fields'
 import { numberOf, orNull, textOf } from './ledger-fields'
 
@@ -128,8 +129,9 @@ export function scenarioRowsOf(form: FormData): readonly ScenarioInput[] {
   for (let index = 0; index < MAX_SCENARIOS; index += 1) {
     const prefix = `scenarios.${index}`
     const name = textOf(form, `${prefix}.name`)
-    const valuePerShare = numberOf(form, `${prefix}.valuePerShare`)
-    const probabilityPct = numberOf(form, `${prefix}.probabilityPct`)
+    const posted = `scenarios.${rows.length}`
+    const valuePerShare = numberOf(form, `${prefix}.valuePerShare`, `${posted}.valuePerShare`)
+    const probabilityPct = numberOf(form, `${prefix}.probabilityPct`, `${posted}.probabilityPct`)
     const note = orNull(textOf(form, `${prefix}.note`))
     if (name !== '' || valuePerShare !== null || probabilityPct !== null || note !== null) {
       rows.push({
@@ -148,9 +150,10 @@ export function scenarioDraft(rows: readonly ScenarioRow[]): Draft {
   rows.slice(0, MAX_SCENARIOS).forEach((row, index) => {
     const prefix = `scenarios.${index}`
     draft[`${prefix}.name`] = row.name
-    draft[`${prefix}.valuePerShare`] = row.valuePerShare === null ? '' : String(row.valuePerShare)
+    draft[`${prefix}.valuePerShare`] =
+      row.valuePerShare === null ? '' : plainDecimal(row.valuePerShare)
     draft[`${prefix}.probabilityPct`] =
-      row.probabilityPct === null ? '' : String(row.probabilityPct)
+      row.probabilityPct === null ? '' : plainDecimal(row.probabilityPct)
     draft[`${prefix}.note`] = row.note ?? ''
   })
   return draft

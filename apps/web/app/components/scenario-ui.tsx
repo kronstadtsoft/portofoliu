@@ -4,7 +4,7 @@ import { formatNumber, formatSignedPct } from '../lib/formats'
 import type { Draft } from '../lib/ledger-fields'
 import type { FieldErrors } from '../lib/payload-errors'
 import { MAX_SCENARIOS, type ScenarioSeed, scenarioSeeds } from '../lib/research-scenarios'
-import { NumberField, TextField } from './form'
+import { DecimalField, TextField } from './form'
 import { Button, Dash, KICKER, Money, toneFor, useBusy } from './ui'
 
 const EMPTY_SEED = {
@@ -194,17 +194,15 @@ function ScenarioEditorRow({
           placeholder="Bear"
           error={errorFor('name')}
         />
-        <NumberField
+        <DecimalField
           label="Value per share"
           name={`${prefix}.valuePerShare`}
           defaultValue={seed.valuePerShare}
           error={errorFor('valuePerShare')}
         />
-        <NumberField
+        <DecimalField
           label="Probability %"
           name={`${prefix}.probabilityPct`}
-          min={0}
-          max={100}
           defaultValue={seed.probabilityPct}
           error={errorFor('probabilityPct')}
         />

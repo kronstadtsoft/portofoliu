@@ -16,11 +16,12 @@ import {
   PROSE_HINTS,
   type ProseSection,
   REVISION_REASON_HINT,
+  valueHintFor,
 } from '../lib/research-fields'
 import { optionsFrom, type SelectOption } from '../lib/select-options'
 import { BUY_ZONE_HINT, BuyZoneFields } from './buy-zone-ui'
 import { ChecklistFields } from './checklist-ui'
-import { MoneyField, NumberField, SelectField, TextareaField, TextField } from './form'
+import { DecimalField, MoneyField, SelectField, TextareaField, TextField } from './form'
 import { type ResearchTag, SectionTitle } from './research-ui'
 import { RichText } from './richtext'
 import { ScenarioFields } from './scenario-ui'
@@ -152,7 +153,7 @@ export function IndicatorFields({ draft, errors }: { draft: Draft; errors: Field
   return (
     <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
       {INDICATOR_FIELDS.map((field) => (
-        <NumberField
+        <DecimalField
           key={field.key}
           label={INDICATOR_FORM_LABELS[field.key]}
           name={`indicators.${field.key}`}
@@ -239,7 +240,7 @@ export function ResearchFields({
           field="valuePerShare"
           amount={draft['intrinsicValue.valuePerShare']}
           currency={shownCurrency}
-          hint="Per share. The gap to the latest price becomes the margin of safety."
+          hint={valueHintFor(draft['quoteSymbol'])}
           errors={errors}
         />
         <SelectField
@@ -265,17 +266,16 @@ export function ResearchFields({
           error={errors['revisionReason']}
         />
         <div className="grid gap-5 sm:grid-cols-2">
-          <NumberField
+          <DecimalField
             label="Expected return %"
             name="expectedReturn.annualizedPct"
             defaultValue={draft['expectedReturn.annualizedPct']}
             hint="Annualized."
             error={errors['expectedReturn.annualizedPct']}
           />
-          <NumberField
+          <DecimalField
             label="Horizon years"
             name="expectedReturn.horizonYears"
-            min={0}
             defaultValue={draft['expectedReturn.horizonYears']}
             error={errors['expectedReturn.horizonYears']}
           />

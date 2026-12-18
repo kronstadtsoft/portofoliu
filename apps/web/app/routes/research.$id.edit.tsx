@@ -1,15 +1,18 @@
 import { data, Form, redirect } from 'react-router'
-import { SubmitRow } from '../components/form'
+import { ConfirmDelete, EditedFrom, FailureNotice, SubmitRow } from '../components/form'
 import { ResearchFields } from '../components/research-form'
 import { RouteErrorBoundary } from '../components/route-error'
-import { AccentLink, FormNotice, PageHeading } from '../components/ui'
+import { AccentLink, PageHeading } from '../components/ui'
 import { readBuyZone } from '../lib/buy-zone'
 import { listTemplates } from '../lib/checklist-templates.server'
 import { getSettings, listTags } from '../lib/cms-docs.server'
 import { asText } from '../lib/cms-json'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { writeDoc } from '../lib/ledger-write.server'
+import { deleteDisclosure } from '../lib/ledger-delete'
+import { dependentsOf } from '../lib/ledger-delete.server'
+import { EDITED_FROM, readForm } from '../lib/ledger-fields'
+import { draftAfter, saveEdited, writeDoc } from '../lib/ledger-write.server'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
 import {
   editableProse,
@@ -34,10 +37,11 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
   const doc = requireRow(await cms.readMaybe(`/api/research/${id}?depth=1`))
-  const [tagDocs, settings, templates] = await Promise.all([
+  const [tagDocs, settings, templates, dependents] = await Promise.all([
     listTags(cms),
     getSettings(cms),
     listTemplates(cms),
+    dependentsOf(cms, 'research', id),
   ])
   return {
     id,
@@ -49,6 +53,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     baseCurrency: settings.baseCurrency,
     templates: templates.map((template) => ({ id: template.id, name: template.name })),
     zoneStamp: readBuyZone(doc['buyZone'])?.stamp ?? null,
+    deleteLines: deleteDisclosure(dependents),
   }
 }
 
@@ -66,6 +71,14 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
 
+  if (form.get('intent') === 'delete') {
+    const removed = await writeDoc(cms, `/api/research/${id}`, 'DELETE')
+    if (!removed.ok) {
+      return data({ failure: removed.failure, draft: null, tagIds: null }, { status: 400 })
+    }
+    throw redirect('/research?saved=deleted')
+  }
+
   const stored = requireRow(await cms.readMaybe(`/api/research/${id}?depth=0`))
   const tags = await resolveTags(cms, form, readTags(await listTags(cms)))
   if (tags.failure !== null) {
@@ -76,18 +89,20 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
   }
 
   const checklist = await resolveChecklist(cms, form, templateIdOf(stored))
-  const body = researchBody(form, {
-    tags: tags.ids,
-    prose: editableProse(stored),
-    stored: storedValuation(stored),
-    now: new Date(),
-    checklistTemplate: checklist.template,
-    checklistItems: checklist.items,
-  })
-  const saved = await writeDoc(cms, `/api/research/${id}`, 'PATCH', body)
+  const read = readForm(() =>
+    researchBody(form, {
+      tags: tags.ids,
+      prose: editableProse(stored),
+      stored: storedValuation(stored),
+      now: new Date(),
+      checklistTemplate: checklist.template,
+      checklistItems: checklist.items,
+    }),
+  )
+  const saved = read.ok ? await saveEdited(cms, `/api/research/${id}`, read.value, form) : read
   if (!saved.ok) {
     return data(
-      { failure: saved.failure, draft: draftOf(form), tagIds: [...tags.ids] },
+      { failure: saved.failure, draft: draftAfter(form, saved), tagIds: [...tags.ids] },
       { status: 400 },
     )
   }
@@ -95,6 +110,10 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
 }
 
 export const ErrorBoundary = RouteErrorBoundary
+
+const DELETE_ADVICE =
+  'Delete a note written by mistake or twice. To stop following a company, set the status to ' +
+  'Passed instead: the note and its reasoning stay.'
 
 export default function EditResearch({ loaderData, actionData }: Route.ComponentProps) {
   const failure = actionData?.failure ?? NO_FAILURE
@@ -108,8 +127,12 @@ export default function EditResearch({ loaderData, actionData }: Route.Component
         aside={<AccentLink to="/policy">Methodology</AccentLink>}
       />
 
-      <Form method="post" className="space-y-7">
-        <FormNotice message={failure.message} />
+      <Form method="post" className="space-y-7" key={loaderData.id}>
+        <FailureNotice failure={failure} />
+        <EditedFrom
+          opened={loaderData.draft[EDITED_FROM] ?? ''}
+          refused={actionData?.draft ?? null}
+        />
         <ResearchFields
           draft={draft}
           errors={failure.fields}
@@ -122,6 +145,12 @@ export default function EditResearch({ loaderData, actionData }: Route.Component
         />
         <SubmitRow label="Save note" busyLabel="Saving…" cancelTo={`/research/${loaderData.id}`} />
       </Form>
+
+      <ConfirmDelete
+        summary="Delete this note"
+        advice={DELETE_ADVICE}
+        lines={loaderData.deleteLines}
+      />
     </div>
   )
 }

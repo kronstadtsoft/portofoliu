@@ -52,7 +52,7 @@ export async function addStarterTemplates(cms: CmsReader): Promise<FormFailure |
       '/api/checklist-templates',
       'POST',
       { ...template, items: [...template.items] },
-      STARTER_FALLBACK,
+      { fallback: STARTER_FALLBACK },
     )
     if (!written.ok) {
       return written.failure

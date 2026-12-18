@@ -2,7 +2,7 @@ import { MAX_CHECKLIST_TEMPLATE_ITEMS } from '@portfolio/shared'
 import { settleKey, type TemplateItem } from './checklist-items'
 import { asArray, asNumber, asRecord, asText } from './cms-json'
 import type { Draft } from './ledger-fields'
-import { orNull, textOf } from './ledger-fields'
+import { EDITED_FROM, orNull, textOf } from './ledger-fields'
 
 export interface TemplateChoice {
   readonly id: number
@@ -12,6 +12,7 @@ export interface TemplateChoice {
 export interface TemplateDoc extends TemplateChoice {
   readonly description: string | null
   readonly items: readonly TemplateItem[]
+  readonly updatedAt: string | null
 }
 
 export function readTemplateItems(value: unknown): readonly TemplateItem[] {
@@ -41,6 +42,7 @@ export function readTemplate(doc: Record<string, unknown>): TemplateDoc | null {
     name: asText(doc['name']) ?? `Checklist ${id}`,
     description: asText(doc['description']),
     items: readTemplateItems(doc['items']),
+    updatedAt: asText(doc['updatedAt']),
   }
 }
 
@@ -70,6 +72,7 @@ export function templateBody(form: FormData): Record<string, unknown> {
 
 export function templateDraft(template: TemplateDoc): Draft {
   const draft: Record<string, string> = {
+    [EDITED_FROM]: template.updatedAt ?? '',
     name: template.name,
     description: template.description ?? '',
   }

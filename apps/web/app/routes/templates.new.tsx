@@ -1,8 +1,8 @@
 import { data, Form, redirect } from 'react-router'
-import { SubmitRow } from '../components/form'
+import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { TemplateFields } from '../components/template-ui'
-import { FormNotice, PageHeading } from '../components/ui'
+import { PageHeading } from '../components/ui'
 import { templateBody } from '../lib/checklist-templates'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -35,7 +35,7 @@ export default function NewTemplate({ actionData }: Route.ComponentProps) {
     <div className="max-w-2xl space-y-7">
       <PageHeading kicker="Checklists" title="New template" />
       <Form method="post" className="space-y-7">
-        <FormNotice message={failure.message} />
+        <FailureNotice failure={failure} />
         <TemplateFields draft={actionData?.draft ?? {}} errors={failure.fields} />
         <SubmitRow label="Save template" busyLabel="Saving…" cancelTo="/templates" />
       </Form>

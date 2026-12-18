@@ -1,13 +1,20 @@
 import { POLICY_STATUS_LABELS, POLICY_STATUSES } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
-import { SelectField, SubmitRow, TextareaField, TextField } from '../components/form'
+import {
+  EditedFrom,
+  FailureNotice,
+  SelectField,
+  SubmitRow,
+  TextareaField,
+  TextField,
+} from '../components/form'
 import { RichText } from '../components/richtext'
 import { RouteErrorBoundary } from '../components/route-error'
-import { Button, FormNotice, KICKER, PageHeading } from '../components/ui'
+import { Button, KICKER, PageHeading } from '../components/ui'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { textOf } from '../lib/ledger-fields'
-import { writeDoc } from '../lib/ledger-write.server'
+import { draftAfter, saveEdited, writeDoc } from '../lib/ledger-write.server'
 import { textToLexical } from '../lib/lexical-text'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
 import { readPolicy } from '../lib/policy.server'
@@ -40,6 +47,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     title: policy.title,
     status: policy.status,
     body: policy.body,
+    updatedAt: policy.updatedAt ?? '',
     ...editableBody(policy.body),
   }
 }
@@ -59,7 +67,7 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
   if (form.get('intent') === 'delete') {
     const removed = await writeDoc(cms, `/api/policies/${id}`, 'DELETE')
     if (!removed.ok) {
-      return data({ failure: removed.failure, draft: draftOf(form) }, { status: BAD_REQUEST })
+      return data({ failure: removed.failure, draft: null }, { status: BAD_REQUEST })
     }
     throw redirect('/policy')
   }
@@ -71,9 +79,9 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
   if (editableBody(stored.body).editable) {
     body['body'] = textToLexical(String(form.get('body') ?? ''))
   }
-  const saved = await writeDoc(cms, `/api/policies/${id}`, 'PATCH', body)
+  const saved = await saveEdited(cms, `/api/policies/${id}`, body, form)
   if (!saved.ok) {
-    return data({ failure: saved.failure, draft: draftOf(form) }, { status: BAD_REQUEST })
+    return data({ failure: saved.failure, draft: draftAfter(form, saved) }, { status: BAD_REQUEST })
   }
   throw redirect('/policy')
 }
@@ -108,8 +116,9 @@ export default function EditPolicy({ loaderData, actionData }: Route.ComponentPr
   return (
     <div className="max-w-2xl space-y-7">
       <PageHeading kicker="Methodology" title={loaderData.title} />
-      <Form method="post" className="space-y-6">
-        <FormNotice message={failure.message} />
+      <Form method="post" className="space-y-6" key={loaderData.id}>
+        <FailureNotice failure={failure} />
+        <EditedFrom opened={loaderData.updatedAt} refused={actionData?.draft ?? null} />
         <TextField
           label="Title"
           name="title"

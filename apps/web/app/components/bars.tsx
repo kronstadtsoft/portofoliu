@@ -24,11 +24,13 @@ export function MarginBar({
   priceCurrency,
   value,
   valueCurrency,
+  valueLabel,
 }: {
   price: number
   priceCurrency: string
   value: number
   valueCurrency: string
+  valueLabel: string
 }) {
   const scale = barScale([price, value])
   return (
@@ -50,7 +52,7 @@ export function MarginBar({
         </span>
         <span className="inline-flex items-center gap-2">
           <span aria-hidden={true} className="h-3.5 w-px bg-ink" />
-          Intrinsic value <Money amount={value} currency={valueCurrency} className="text-ink" />
+          {valueLabel} <Money amount={value} currency={valueCurrency} className="text-ink" />
         </span>
       </BarLegend>
     </div>

@@ -2,6 +2,7 @@ import {
   type AccessAfterChange,
   CMS_ORIGIN,
   SIGNUP_LINK_HOURS,
+  SUPPORT_ADDRESS,
   UNVERIFIED_ACCOUNT_DAYS,
   WEB_ORIGIN,
 } from '@portfolio/shared'
@@ -13,8 +14,6 @@ const INK = '#1c1917'
 
 // The site's ink-soft: 7.6:1 on white, so the 12px footer still clears WCAG AA.
 const INK_SOFT = '#57534e'
-
-const SUPPORT_ADDRESS = 'contact@kronstadtsoft.ro'
 
 const escapeHtml = (value: string): string =>
   value

@@ -5,6 +5,7 @@ import { currencyField, toOptions } from '../fields/options'
 import { normaliseOwner, stampOwner, tenantOwnerField } from '../fields/owner'
 import { closeHoldingsOnArchive } from '../hooks/accountArchive'
 import { capDocuments } from '../hooks/quota'
+import { refuseStaleWrite } from '../hooks/staleWrite'
 
 export const Accounts: CollectionConfig = {
   slug: 'accounts',
@@ -17,7 +18,7 @@ export const Accounts: CollectionConfig = {
   hooks: {
     afterChange: [closeHoldingsOnArchive],
     beforeChange: [stampOwner],
-    beforeValidate: [normaliseOwner, capDocuments('accounts')],
+    beforeValidate: [normaliseOwner, refuseStaleWrite, capDocuments('accounts')],
   },
   fields: [
     tenantOwnerField(),

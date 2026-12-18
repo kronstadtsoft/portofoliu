@@ -1,6 +1,7 @@
 import { RESEARCH_STATUS_LABELS, RESEARCH_STATUSES } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Form, Link } from 'react-router'
+import { SortSelect, sortParam } from '../components/research-sort'
 import { ScoreBadge, TagChips } from '../components/research-ui'
 import { RouteErrorBoundary } from '../components/route-error'
 import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
@@ -12,24 +13,27 @@ import {
   Money,
   PageHeading,
   QUIET_LINK,
+  SavedNotice,
   StaleFlag,
   StatusPill,
   toneFor,
 } from '../components/ui'
 import type { BuyZoneGap } from '../lib/buy-zone'
 import { getSettings, latestPrices } from '../lib/cms-docs.server'
-import { query } from '../lib/cms-json'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatNumber, formatShortDay, formatSignedPct, formatSince } from '../lib/formats'
+import { savedOf } from '../lib/ledger-fields'
 import {
   type Entry,
+  MARGIN_BASIS_TITLES,
   NUMERIC_FIRST_DESC,
   quoteSymbolsOf,
   type SortKey,
   type SortRef,
   shapeResearchList,
 } from '../lib/research-list'
+import { readResearchList } from '../lib/research-list.server'
 import type { Route } from './+types/research'
 
 export function meta() {
@@ -39,21 +43,19 @@ export function meta() {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
-  const [researchBody, tagsBody, settings] = await Promise.all([
-    cms.read(`/api/research?${query({ depth: '1', limit: '100', sort: 'company' })}`),
-    cms.read(`/api/tags?${query({ limit: '100', sort: 'name' })}`),
-    getSettings(cms),
-  ])
-  const prices = await latestPrices(cms, quoteSymbolsOf(researchBody))
-  return shapeResearchList({
-    researchBody,
-    tagsBody,
+  const [{ notes, tags }, settings] = await Promise.all([readResearchList(cms), getSettings(cms)])
+  const prices = await latestPrices(cms, quoteSymbolsOf(notes))
+  const url = new URL(request.url)
+  const list = shapeResearchList({
+    notes,
+    tags,
     prices,
-    params: new URL(request.url).searchParams,
+    params: url.searchParams,
     staleAfterMinutes: settings.priceStaleAfterMinutes,
     upsideBasis: settings.ledgerUpsideBasis,
     now: new Date(),
   })
+  return { ...list, deleted: savedOf(url.searchParams)?.kind === 'deleted' }
 }
 
 export const ErrorBoundary = RouteErrorBoundary
@@ -76,25 +78,6 @@ function tabClass(active: boolean): string {
     active ? 'bg-accent-wash text-accent' : 'text-ink-faint hover:text-ink'
   }`
 }
-
-type SortParam = SortKey | `-${SortKey}`
-
-function sortParam(key: SortKey, desc: boolean): SortParam {
-  return desc ? `-${key}` : key
-}
-
-const SORT_OPTIONS: readonly { readonly value: SortParam; readonly label: string }[] = [
-  { value: 'company', label: 'Company, A to Z' },
-  { value: '-company', label: 'Company, Z to A' },
-  { value: '-score', label: 'Checklist, most met first' },
-  { value: 'score', label: 'Checklist, fewest met first' },
-  { value: '-return', label: 'Expected return, high to low' },
-  { value: 'return', label: 'Expected return, low to high' },
-  { value: '-zone', label: 'Vs zone, high to low' },
-  { value: 'zone', label: 'Vs zone, low to high' },
-  { value: '-margin', label: 'Margin of safety, high to low' },
-  { value: 'margin', label: 'Margin of safety, low to high' },
-]
 
 function SortLink({
   label,
@@ -241,24 +224,7 @@ function FilterBar({
         ))}
       </nav>
       <Form method="get" className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
-        <label className="block basis-full sm:basis-auto lg:hidden">
-          <span className="sr-only">Sort by</span>
-          <select
-            key={sortParam(sort.key, sort.desc)}
-            name="sort"
-            defaultValue={sortParam(sort.key, sort.desc)}
-            onChange={(event) => {
-              event.currentTarget.form?.requestSubmit()
-            }}
-            className="w-full rounded-md border border-hairline bg-surface px-2.5 py-1.5 text-sm transition-colors"
-          >
-            {SORT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SortSelect key={sortParam(sort.key, sort.desc)} value={sortParam(sort.key, sort.desc)} />
         {filters.status === '' ? null : (
           <input type="hidden" name="status" value={filters.status} />
         )}
@@ -353,6 +319,8 @@ export default function Research({ loaderData }: Route.ComponentProps) {
           </>
         }
       />
+
+      {loaderData.deleted ? <SavedNotice to="/research">Deleted the note.</SavedNotice> : null}
 
       <FilterBar filters={filters} sort={sort} params={params} tags={tags} />
 
@@ -469,11 +437,7 @@ export default function Research({ loaderData }: Route.ComponentProps) {
                     ) : (
                       <span
                         className={`tnum font-mono text-sm ${toneFor(entry.margin)}`}
-                        title={
-                          entry.marginBasis === 'ev'
-                            ? 'Against the probability-weighted scenario value'
-                            : 'Against the value per share'
-                        }
+                        title={MARGIN_BASIS_TITLES[entry.marginBasis]}
                       >
                         {formatNumber(entry.margin, 1)}%
                         {entry.marginBasis === 'ev' ? (

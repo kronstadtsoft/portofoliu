@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { defaultAccountFor, HELD_DIRECTLY, holdingBody } from '../app/lib/ledger-fields'
+import { ECHOED_FIELD } from '../app/lib/decimal'
+import {
+  defaultAccountFor,
+  HELD_DIRECTLY,
+  holdingBody,
+  QUANTITY_REQUIRED,
+  readForm,
+} from '../app/lib/ledger-fields'
 import type { AccountOption } from '../app/lib/select-options'
 
 const accountOf = (value: string, archived: boolean): AccountOption => ({
@@ -148,5 +155,102 @@ describe('holdingBody lifecycle handling', () => {
     expect(body['symbol']).toBeNull()
     expect(body['quantity']).toBe(29_743)
     expect(body['manualValue']).toMatchObject({ amount: 0, currency: 'EUR' })
+  })
+})
+
+describe('holdingBody never turns an unreadable or missing number into a default', () => {
+  const priced = (quantity: string) =>
+    formOf({
+      name: 'AAPL',
+      account: '',
+      kind: 'stock',
+      valuation: 'price-feed',
+      symbol: 'AAPL',
+      feedQuantity: quantity,
+    })
+
+  it('refuses a priced holding with no quantity, against the quantity field', () => {
+    expect(readForm(() => holdingBody(priced(''), NO_MANUAL, NOW))).toEqual({
+      ok: false,
+      failure: { message: null, fields: { quantity: QUANTITY_REQUIRED } },
+    })
+  })
+
+  it('refuses an unreadable quantity instead of saving 1', () => {
+    const read = readForm(() => holdingBody(priced('1 000 shares'), NO_MANUAL, NOW))
+    expect(read.ok).toBe(false)
+    expect(read.ok ? null : Object.keys(read.failure.fields)).toEqual(['quantity'])
+  })
+
+  it.each([
+    ['1.234,56', 1234.56],
+    ['1 234,56', 1234.56],
+    ['1,5', 1.5],
+    ['0.00012345', 0.000_123_45],
+  ])('reads a typed quantity of %j as %d', (typed, expected) => {
+    const read = readForm(() => holdingBody(priced(typed), NO_MANUAL, NOW))
+    expect(read.ok ? read.value['quantity'] : null).toBe(expected)
+  })
+
+  it('refuses an unreadable value typed by hand, against the amount field', () => {
+    const form = formOf({
+      name: 'Flat',
+      kind: 'real-estate',
+      valuation: 'manual',
+      'manualValue.amount': '150k',
+      'manualValue.currency': 'EUR',
+    })
+    const read = readForm(() => holdingBody(form, NO_MANUAL, NOW))
+    expect(read.ok ? null : Object.keys(read.failure.fields)).toEqual(['manualValue.amount'])
+  })
+
+  it('still leaves a blank quantity at 1 for something valued as a whole', () => {
+    const form = formOf({
+      name: 'Flat',
+      kind: 'real-estate',
+      valuation: 'manual',
+      'manualValue.amount': '150000',
+      'manualValue.currency': 'EUR',
+    })
+    const read = readForm(() => holdingBody(form, NO_MANUAL, NOW))
+    expect(read.ok ? read.value['quantity'] : null).toBe(1)
+  })
+})
+
+describe('an amount that reads two ways', () => {
+  const flat = (amount: string, echoed: boolean): FormData => {
+    const form = formOf({
+      name: 'Flat',
+      kind: 'real-estate',
+      valuation: 'manual',
+      'manualValue.amount': amount,
+      'manualValue.currency': 'EUR',
+    })
+    if (echoed) {
+      form.append(ECHOED_FIELD, 'manualValue.amount')
+    }
+    return form
+  }
+  const amountOf = (form: FormData): unknown => {
+    const read = readForm(() => holdingBody(form, NO_MANUAL, NOW))
+    return read.ok ? read.value['manualValue'] : read.failure
+  }
+
+  it('is refused when the field never showed how it was read', () => {
+    for (const amount of ['150.000', '2,500']) {
+      const read = readForm(() => holdingBody(flat(amount, false), NO_MANUAL, NOW))
+      expect(read.ok).toBe(false)
+      expect(JSON.stringify(read.ok ? null : read.failure)).toContain('reads one way only')
+    }
+  })
+
+  it('is saved as shown once the field has shown its reading', () => {
+    expect(amountOf(flat('150.000', true))).toMatchObject({ amount: 150 })
+    expect(amountOf(flat('2,500', true))).toMatchObject({ amount: 2500 })
+  })
+
+  it('needs no reading when it can only mean one thing', () => {
+    expect(amountOf(flat('150000', false))).toMatchObject({ amount: 150_000 })
+    expect(amountOf(flat('1.234,56', false))).toMatchObject({ amount: 1234.56 })
   })
 })

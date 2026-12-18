@@ -7,7 +7,7 @@ import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatStamp } from '../lib/formats'
 import { listVersions, readPolicy } from '../lib/policy.server'
-import type { PolicyVersion } from '../lib/policy-fields'
+import { type PolicyVersion, versionLabels } from '../lib/policy-fields'
 import { requireRowId } from '../lib/row.server'
 import type { SelectOption } from '../lib/select-options'
 import type { Route } from './+types/policy.$id.compare'
@@ -47,10 +47,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   return {
     id,
     title: policy.title,
-    options: versions.map((version) => ({
-      value: String(version.id),
-      label: formatStamp(version.savedAt) ?? `Version ${version.id}`,
-    })) satisfies readonly SelectOption[],
+    options: versionLabels(versions) satisfies readonly SelectOption[],
     left: sideOf(versions, asked.get('a'), Math.min(1, versions.length - 1)),
     right: sideOf(versions, asked.get('b'), 0),
   }

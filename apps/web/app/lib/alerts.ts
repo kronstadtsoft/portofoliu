@@ -8,7 +8,12 @@ import {
 import { asFlag, asNumber, asRecord, asText, docsOf } from './cms-json'
 import { formatNumber } from './formats'
 
-const PRICE_DIGITS = 2
+// A threshold is shown as written: a sub-cent level for a penny stock or a coin must not
+// read as 0.00.
+const THRESHOLD_FORMAT = new Intl.NumberFormat('en-IE', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 8,
+})
 
 const PCT_DIGITS = 1
 
@@ -152,7 +157,7 @@ function thresholdText(rule: AlertRule, threshold: number, currency: string): st
   if (rule === 'day-move-exceeds-pct') {
     return `${formatNumber(Math.abs(threshold), PCT_DIGITS)}%`
   }
-  const amount = formatNumber(threshold, PRICE_DIGITS)
+  const amount = THRESHOLD_FORMAT.format(threshold)
   return currency === '' ? amount : `${amount} ${currency}`
 }
 

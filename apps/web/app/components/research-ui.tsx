@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Form, Link } from 'react-router'
 import type { ChecklistItemRow, ChecklistScore } from '../lib/checklist-items'
 import { formatDay, formatNumber } from '../lib/formats'
-import { controlClass, DateField, Disclosure, NumberField, TextareaField } from './form'
+import { controlClass, DateField, DecimalField, Disclosure, TextareaField } from './form'
 import { Button, Dash, Money, useBusy } from './ui'
 
 export const UPLOAD_CAP = 'Files up to 25 MB.'
@@ -259,7 +259,7 @@ export function AddUpdateForm({ today, error }: { today: string; error: string |
             required={true}
             hint="What changed, and what it means for the thesis."
           />
-          <NumberField label="Price at the time" name="priceAtUpdate" hint="Optional." />
+          <DecimalField label="Price at the time" name="priceAtUpdate" hint="Optional." />
         </div>
         {error === null ? null : (
           <p role="alert" className="mt-3 rounded-md bg-down/10 px-3 py-2 text-sm text-down">

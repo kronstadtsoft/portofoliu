@@ -93,7 +93,8 @@ const matchesClause = (row: object, clause: Where): boolean =>
         : equalsNumber(value, expected)
     }
 
-    return !equalsNumber(value, rule['not_equals'])
+    const unwanted = rule['not_equals']
+    return typeof unwanted === 'string' ? value !== unwanted : !equalsNumber(value, unwanted)
   })
 
 const matches = (row: object, where: Where | undefined): boolean => {

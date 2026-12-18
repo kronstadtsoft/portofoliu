@@ -72,6 +72,24 @@ test('a tablet, where the sortable columns fold away, still sorts by every key',
   await expect(page.getByRole('link', { name: 'Vs zone' })).toBeHidden()
 })
 
+test('a sort picked before the page is ready is applied once it is', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 900 })
+  let release = (): void => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(/\/app\/root\.tsx|\/assets\/root-/u, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/research', { waitUntil: 'commit' })
+  const sort = page.getByLabel('Sort by')
+  await sort.selectOption('-margin')
+  await expect(page).not.toHaveURL(/sort=/u)
+  release()
+  await expect(page).toHaveURL(/sort=-margin/u)
+})
+
 test('the status filter narrows the list', async ({ page }) => {
   await page.goto('/research')
   const { total } = await counts(page)
