@@ -32,8 +32,9 @@ Support: ${SUPPORT_ADDRESS} · Privacy: privacy@portofoliu.app
 
 Portofoliu runs a remote Model Context Protocol server at ${MCP_URL} (Streamable HTTP, OAuth 2.1 with PKCE and dynamic client registration, so there is no key to copy). It works with Claude, ChatGPT, Claude Code, Cursor and other MCP clients that support remote servers with OAuth. The member approves each connection on a Portofoliu screen and can end it at any time in Settings.
 
-- Read access: portfolio summary in the base currency, accounts, holdings with valuations, exchange rates, net worth history, research note summaries, price alerts with recent alert events, and the price fetch log.
-- Read and write access adds: create or update holdings and debts, accounts, research note records (short description, status, valuation estimates, scenarios and buy zone) and price alerts. The only thing it can delete is a price alert, and only with explicit confirmation.
+- Read access: portfolio summary in the base currency, accounts, holdings with valuations (paged, and searchable by name or symbol), exchange rates, net worth history, research notes in full, the calendar, price alerts with recent alert events, and the price fetch log.
+- Read and write access adds: create or update holdings and debts, accounts, research notes (including the thesis, bull and bear case, valuation estimates, scenarios and buy zone) and price alerts. The only thing it can delete is a price alert, and only with explicit confirmation.
+- When an assistant asks for read and write access, the member can allow it, allow reading only, or decline.
 - An assistant cannot move money, place trades, reach another member's ledger, or delete the membership.
 
 ## Pages
