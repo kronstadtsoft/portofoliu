@@ -374,7 +374,7 @@ stops a model wasting an operation discovering the first.
 | `net_worth_history` | `read` | 3 | The stored daily series behind that move: one point per UTC day over a window, with `observedAt` and the count of holdings that could not be valued that day. The third request is the count that makes `excludedForCurrencyChange` window-wide rather than page-local |
 | `list_accounts` | `read` | 1 | Banks, brokerages and other containers. Archived ones are excluded unless asked for |
 | `list_holdings` | `read` | **2–4** | Every position with its value, native price and currency, `pricedAt`, `priceCheckedAt`, `priceSource`, `fxRate`, the `fxBasis` that factor came from, and its valuation `issues` |
-| `list_fx_rates` | `read` | **2 or 4** | The stored rates behind every converted figure: the rate itself, `fetchedAt`, `checkedAt`, `ageHours` and `stale` against the account's own threshold. The default spends the `list_holdings` fan-out; `inPlayOnly: false` spends two and can come back `truncated` |
+| `list_fx_rates` | `read` | **2 or 3** | The stored rates behind every converted figure: the rate itself, `fetchedAt`, `checkedAt`, `ageHours` and `stale` against the account's own threshold. The default spends the `list_holdings` reads; `inPlayOnly: false` spends two |
 | `list_price_log` | `read` | 1 | The price refresh's own record of fetch **attempts**: `symbol`, `source`, `ok`, `message`, `at`, newest first. `ok: false` is the diagnostic case behind a `missing-price`; `symbol` follows one feed. Deployment-wide, not this account's |
 | `list_research` | `read` | 1 | The research ledger: effective valuation and its basis, the buy zone and whether it has gone stale. The long prose fields are deliberately not returned |
 | `list_alerts` | `read` | 2 | The price rules, plus recent alert events as a separately paged set. `eventLimit: 0` spends 1 |
@@ -408,56 +408,19 @@ is worth about eleven requests a call. `currenciesInPlay` lives in `packages/sha
 exactly this reason — the prices worker and the MCP must agree on the key set, or one of
 them asks for rows the other never writes.
 
-The batched reads themselves are the shape `apps/prices/README.md` § Idempotency describes:
-`where[symbol][in]` sorted `-fetchedAt` over a page of `10 × |symbols|` rows, taking the
-first row per symbol. A member can hold up to 300 holdings, so `latestWithFallback` sends one such
-read per 50 symbols (see
-[Every `[in]` list is split at 50](../prices/README.md#every-in-list-is-split-at-50)), then
-one fallback round for every symbol the pages did not answer. That page is the globally newest N rows, so a symbol's first
-appearance in it is its global maximum — but a symbol that does not appear in the page **at
-all** is not answered by it. That is not a dead feed; it is any symbol whose market has
-closed while others keep writing rows every run, which is every US name for seventeen hours
-of a weekday and every European name overnight. Left unhandled the position loses its stored
-price entirely and reports `missing-price` — net worth silently shrinks and the hole
-surfaces as a market movement. So `market.ts` does what `lookup.ts` does: the symbols and
-quote currencies the page did not answer are queried one at a time and merged in.
-`missing-price` therefore means one of two things — no stored price exists, or the follow-up
-that would have found one was refused — and `lookupNote` says which. A stored row that is
+The reads themselves go through `readMarket` in `market.ts`, which asks the CMS's
+`GET /api/market/latest` the same way `apps/prices` does (see `apps/prices/README.md`
+§ Idempotency). One request answers the newest stored price of every symbol the member holds or
+watches (`symbols=mine`) and the newest rate of every stored currency pair. The CMS picks the
+newest row per key itself, so a symbol whose market closed hours ago cannot fall off a page, and
+there is no fallback round. `missing-price` therefore means that no stored price exists. A read
+that fails fails the tool call; it is never reported as a missing price. A stored row that is
 merely old comes back valued with its real `pricedAt`; whether it is `stale-price` follows
 `priceCheckedAt` (see [Staleness thresholds](../../docs/operations.md#staleness-thresholds)).
 
 Neither of those says *why* no price exists, and that is the question a member actually asks.
 [`list_price_log`](#list_price_log-is-the-attempt-log-not-a-price-history) is where the answer
 is: the fetch that failed, and what each source said when it did.
-
-**Two guards keep that fallback from becoming the cost model.** The first is
-`totalDocs`: if the page returned every row that matched, a key absent from it provably has
-no stored row, and the fan-out is skipped entirely rather than sending N requests to
-discover N nothings. That is the case that would otherwise hurt most — a new account, or a
-prices outage, with `list_holdings` at its ceiling of 300 — and it costs one comparison. The
-second is a per-key `catch`: a follow-up that is refused degrades that one key to
-`missing-price` instead of failing the whole tool call through `Promise.all`. So the common
-case is one request, the truncated case is at most N+1, the empty case is one, and none of
-them can lose a fallback price or turn one 429 into a dead answer.
-
-**A refused follow-up is not a missing row, and the read path now says so.** The per-key
-`catch` above is a real degradation: the key is dropped, the position values at nothing, and
-`missing-price` is exactly the issue code an empty ledger produces. Left there, a `429` in
-the middle of a summary is indistinguishable from a symbol nobody has ever priced — and the
-advice a model should give differs completely between the two ("the price feed has never
-answered for this symbol" versus "ask again in a moment"). So `latestWithFallback` returns
-the keys it was refused alongside the rows it recovered, `readPortfolio` turns them into one
-sentence, and `portfolio_summary` and `list_holdings` both carry it as `lookupNote`: **null**
-when nothing was refused, and otherwise naming the symbols or the quote currencies whose
-stored row could not be read at all. The issue code stays `missing-price`; the note is what
-tells the model not to report the price as gone.
-
-`lookupNote` was chosen over a distinct per-holding issue code deliberately. `ValuationIssue`
-lives in `packages/shared` and is produced by `computeNetWorth`, which is also what
-`apps/prices` and `apps/web` run — and neither of them can ever be in this state, because
-they value from quotes they have just fetched. Threading a "this key was refused" set through
-`NetWorthInput` to mint a code only one of three callers can emit would put an MCP transport
-failure into the shared valuation model. The note is MCP-local because the condition is.
 
 `limitArg` gives every list tool a `limit` with a stated default and a hard ceiling of 300,
 and `paged()` tells the model when it did not reach the end of the ledger, in a sentence,
@@ -861,36 +824,19 @@ them is in [Staleness thresholds](../../docs/operations.md#staleness-thresholds)
 **`inPlayOnly` defaults to true, and that is deliberately the expensive branch.** Which
 currencies are in play cannot be known from the holdings alone — a price-feed position says
 nothing about the currency its symbol is quoted in until the price is in hand — so the default
-is `readPortfolio` and the same 2–4 requests `list_holdings` spends. What it buys is that the
+is `readPortfolio` and the same three requests `list_holdings` spends. What it buys is that the
 rows returned are exactly the rows the valuation used, so `fxRate` on a position and `rate`
 here are two views of one number rather than two reads that might disagree. `inPlayOnly:
-false` is the cheap one: settings, then a single page of the most recently fetched rate rows
-against the base currency, newest first, one row per pair. It deliberately does **not** name
-`CURRENCY_CODES` in a `where[quote][in]` — that is the fan-out trap the in-play section above
-describes, eleven follow-up requests for eleven currencies that have never had a row.
+false` is the cheap one: settings, and one market read that names no symbol, so the CMS answers
+only the newest rate of every stored pair. The pairs against the base currency are kept, one
+row per pair, and none can be missing because it is old.
 
-**That page is a window on an append-only table, and the answer says so rather than implying
-completeness.** `fx-rates` accumulates a row per pair per refresh and is never pruned, so the
-newest `STORED_FX_PAGE` rows against a base currency are the pairs refreshed *most recently*,
-not every pair ever stored: a currency the member sold out of months ago has its newest row
-sitting far behind the window, and it drops out of the list silently. Left unsaid, that turns
-the paragraph below into a false claim the moment the table is big enough. So `storedFxRates`
-keeps the `whole` flag off the page it already reads — `totalDocs` against the rows returned,
-no second request — and the answer carries `truncated` with a `note` that says what a gap in
-the list can and cannot mean. Per-currency follow-ups would close it properly and cost eleven
-metered requests to do it; the flag costs one comparison and is honest about the same thing.
-
-**Absent, stale and refused are three different answers, and onboarding needs to tell them
-apart.** On an untruncated list a pair missing from `rows` has never had a rate stored. A pair
-present with `stale: true` has one that is merely too old. A pair that could not be read on
-this call is named by `lookupNote`, which is the existing refused-read note reused rather than
-a second vocabulary for the same condition. `truncated` is what says which of the three a gap
-may be read as, and it is always `false` on the default call, where every currency in play is
-asked for by name. `missingQuotes` is the first answer made explicit: the currencies this
+**Absent and stale are different answers, and onboarding needs to tell them apart.** A pair
+missing from `rows` has never had a rate stored. A pair present with `stale: true` has one that
+is merely too old. `missingQuotes` is the first answer made explicit: the currencies this
 account holds something in that have no stored rate at all — the set that produces
-`missing-fx` — with anything `lookupNote` names deliberately excluded, because unknown is not
-the same as absent. It is never affected by the window, because those currencies are named in
-the query; it is empty on an `inPlayOnly: false` call, which never works out what is in play.
+`missing-fx`. It is empty on an `inPlayOnly: false` call, which never works out what is in
+play.
 
 ### `fxBasis` puts the answer where the question is asked
 
