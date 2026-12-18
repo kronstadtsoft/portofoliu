@@ -43,15 +43,17 @@ export function LegalPage({
 }) {
   const sibling = SIBLING[title]
   return (
-    <main className="mx-auto w-full max-w-2xl px-6 py-12 sm:py-16">
-      <Link to="/" className="inline-block">
-        <Wordmark />
-      </Link>
-      <div className="mt-10">
+    <div className="mx-auto w-full max-w-2xl px-6 py-12 sm:py-16">
+      <header>
+        <Link to="/" className="inline-block">
+          <Wordmark />
+        </Link>
+      </header>
+      <main className="mt-10">
         <PageHeading kicker="Portofoliu" title={title} />
-      </div>
-      <p className="mt-3 text-xs text-ink-faint">Last updated {LEGAL_UPDATED}</p>
-      {children}
+        <p className="mt-3 text-xs text-ink-faint">Last updated {LEGAL_UPDATED}</p>
+        {children}
+      </main>
       <footer className="mt-12 flex flex-wrap gap-x-5 gap-y-2 border-t border-hairline pt-5 text-sm text-ink-soft">
         <Link to={sibling.to} className={FOOTER_LINK}>
           {sibling.label}
@@ -60,6 +62,6 @@ export function LegalPage({
           To the front page
         </Link>
       </footer>
-    </main>
+    </div>
   )
 }

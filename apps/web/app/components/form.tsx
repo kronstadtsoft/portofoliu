@@ -213,7 +213,7 @@ function DecimalEcho({ id, raw }: { id: string; raw: string }) {
   }
   return (
     <p id={id} aria-live="polite" className="mt-1.5 text-xs text-ink-faint">
-      Read as <span className="tnum font-mono">{echoOf(entry.value)}</span>
+      Read as <span className="tnum font-medium text-ink-soft">{echoOf(entry.value)}</span>
     </p>
   )
 }
