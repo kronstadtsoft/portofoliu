@@ -79,7 +79,7 @@ describe('the content security policy of a production page', () => {
     expect(policy).toContain("default-src 'none'")
     expect(policy).toContain("form-action 'self';")
     expect(policy).toContain("frame-ancestors 'none'")
-    const scripts = html.match(/<script\b[^>]*>/g) ?? []
+    const scripts = html.match(/<script\b[^>]*>/gi) ?? []
     expect(scripts.length).toBeGreaterThan(0)
     for (const tag of scripts) {
       expect(tag).toContain(`nonce="${nonce}"`)
