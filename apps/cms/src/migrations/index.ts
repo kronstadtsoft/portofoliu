@@ -22,6 +22,7 @@ import * as migration_20261016_143711_prices_fx_checked_at from './20261016_1437
 import * as migration_20261017_062209_open_registration from './20261017_062209_open_registration';
 import * as migration_20261018_150000_drop_non_positive_crossing_alerts from './20261018_150000_drop_non_positive_crossing_alerts';
 import * as migration_20261205_202137_payload_3_90 from './20261205_202137_payload_3_90';
+import * as migration_20261216_233052_drop_login_lock from './20261216_233052_drop_login_lock';
 
 export const migrations = [
   {
@@ -143,5 +144,10 @@ export const migrations = [
     up: migration_20261205_202137_payload_3_90.up,
     down: migration_20261205_202137_payload_3_90.down,
     name: '20261205_202137_payload_3_90',
+  },
+  {
+    up: migration_20261216_233052_drop_login_lock.up,
+    down: migration_20261216_233052_drop_login_lock.down,
+    name: '20261216_233052_drop_login_lock'
   },
 ];
