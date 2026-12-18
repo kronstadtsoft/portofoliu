@@ -21,11 +21,9 @@ import {
 } from './docs'
 import {
   comparableTo,
-  latestFxRates,
-  latestPrices,
   listSnapshots,
-  type Market,
   pricedSymbols,
+  readMarket,
   type SnapshotPoint,
 } from './market'
 
@@ -39,34 +37,8 @@ interface Portfolio {
   readonly settings: SettingsDoc
   readonly holdings: Listed<HoldingDoc>
   readonly breakdown: NetWorthBreakdown
-  readonly fxRates: Market<NetWorthFxRate>
+  readonly fxRates: readonly NetWorthFxRate[]
   readonly quotesInPlay: readonly CurrencyCode[]
-  readonly lookupNote: string | null
-}
-
-const refusedPricesNote = (symbols: readonly string[]): string =>
-  `Portofoliu refused the follow-up read for the stored price of ${symbols.join(', ')}, so ` +
-  'those positions are reported here as missing-price. That is a refused read, not proof ' +
-  'that no stored price exists: do not tell the member the price is gone, and ask again in ' +
-  'a moment.'
-
-const refusedRatesNote = (base: string, quotes: readonly string[]): string =>
-  `Portofoliu refused the follow-up read for the stored ${base} rate against ` +
-  `${quotes.join(', ')}, so anything held in those currencies is reported here as ` +
-  'missing-fx. That is a refused read, not proof that no stored rate exists. Ask again in ' +
-  'a moment.'
-
-const lookupNoteFor = (
-  base: string,
-  symbols: readonly string[],
-  quotes: readonly string[],
-): string | null => {
-  const notes = [
-    ...(symbols.length === 0 ? [] : [refusedPricesNote(symbols)]),
-    ...(quotes.length === 0 ? [] : [refusedRatesNote(base, quotes)]),
-  ]
-
-  return notes.length === 0 ? null : notes.join(' ')
 }
 
 const toNetWorthHolding = (holding: HoldingDoc): NetWorthHolding => {
@@ -94,25 +66,28 @@ const readPortfolio = async (
   cms: KeyedCms,
   listing: Promise<Listed<HoldingDoc>> = listOpenHoldings(cms),
 ): Promise<Portfolio> => {
-  const [settings, holdings] = await Promise.all([readSettings(cms), listing])
+  const [settings, holdings, market] = await Promise.all([
+    readSettings(cms),
+    listing,
+    readMarket(cms, 'mine'),
+  ])
   const { baseCurrency } = settings
   const rows = holdings.rows.map(toNetWorthHolding)
   const symbols = pricedSymbols(holdings.rows)
-  const prices = await latestPrices(cms, symbols)
-  const quotesInPlay = currenciesInPlay(prices.rows, rows, baseCurrency, new Set(symbols))
-  const fxRates = await latestFxRates(cms, baseCurrency, quotesInPlay)
+  const quotesInPlay = currenciesInPlay(market.prices, rows, baseCurrency, new Set(symbols))
 
   return {
     settings,
     holdings,
-    fxRates,
+    fxRates: market.fxRates.filter(
+      (rate) => rate.base === baseCurrency && quotesInPlay.includes(rate.quote),
+    ),
     quotesInPlay,
-    lookupNote: lookupNoteFor(baseCurrency, prices.refused, fxRates.refused),
     breakdown: computeNetWorth({
       baseCurrency,
       holdings: rows,
-      prices: prices.rows,
-      fxRates: fxRates.rows,
+      prices: market.prices,
+      fxRates: market.fxRates,
       thresholds: {
         priceStaleAfterMinutes: settings.priceStaleAfterMinutes,
         fxStaleAfterHours: settings.fxStaleAfterHours,
@@ -146,8 +121,10 @@ const movementFor = (
 }
 
 const summarize = async (cms: KeyedCms) => {
-  const { breakdown, settings, lookupNote } = await readPortfolio(cms)
-  const snapshots = await listSnapshots(cms, SNAPSHOT_DAYS)
+  const [{ breakdown, settings }, snapshots] = await Promise.all([
+    readPortfolio(cms),
+    listSnapshots(cms, SNAPSHOT_DAYS),
+  ])
   const daily = movementFor(
     breakdown.netWorth,
     snapshots.rows,
@@ -173,7 +150,6 @@ const summarize = async (cms: KeyedCms) => {
     issues: breakdown.issues,
     movement: daily.movement,
     movementNote: daily.note,
-    lookupNote,
   }
 }
 

@@ -1,3 +1,4 @@
+import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import type { ChainOutcome } from '@portfolio/shared/quotes'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { planSymbols, settleQuotes } from '../src/lookup'
@@ -178,7 +179,7 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
       fetch: (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(typeof input === 'string' ? input : input.toString())
 
-        if ((init?.method ?? 'GET') === 'GET' && url.pathname === '/api/prices') {
+        if ((init?.method ?? 'GET') === 'GET' && url.pathname === MARKET_LATEST_PATH) {
           priceReads += 1
         }
 
@@ -393,15 +394,13 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
           )
         }
 
-        if (url.pathname === '/api/prices') {
-          const inParam = url.searchParams.get('where[symbol][in]')
-          const eqParam = url.searchParams.get('where[symbol][equals]')
-          const wanted = inParam ? inParam.split(',') : eqParam ? [eqParam] : [...stored.keys()]
-          const docs = wanted.flatMap((symbol) => {
+        if (url.pathname === MARKET_LATEST_PATH) {
+          const wanted = (url.searchParams.get('symbols') ?? '').split(',')
+          const prices = wanted.flatMap((symbol) => {
             const doc = stored.get(symbol)
             return doc ? [doc] : []
           })
-          return Promise.resolve(Response.json({ docs }))
+          return Promise.resolve(Response.json({ prices, fxRates: [] }))
         }
 
         if (url.pathname === '/api/user-settings') {
@@ -499,16 +498,15 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
         )
         const method = init?.method ?? 'GET'
 
-        if (method === 'GET' && url.pathname === '/api/prices') {
-          const inParam = url.searchParams.get('where[symbol][in]') ?? ''
-          const eqParam = url.searchParams.get('where[symbol][equals]') ?? ''
-          if (inParam.includes('WATCH') || eqParam.startsWith('WATCH')) {
+        if (method === 'GET' && url.pathname === MARKET_LATEST_PATH) {
+          const symbols = url.searchParams.get('symbols') ?? ''
+          if (symbols.includes('WATCH')) {
             await new Promise((resolve) => setTimeout(resolve, 40))
           }
-          // One stored watched symbol forces fallback reads for the remaining 49 watched symbols.
-          if (inParam.includes('WATCH0')) {
+          if (symbols.includes('WATCH0')) {
             return Response.json({
-              docs: [
+              fxRates: [],
+              prices: [
                 {
                   id: 9000,
                   symbol: 'WATCH0',
@@ -521,7 +519,7 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
               ],
             })
           }
-          return Response.json({ docs: [] })
+          return Response.json({ prices: [], fxRates: [] })
         }
 
         if (method === 'POST' && url.pathname === '/api/prices') {

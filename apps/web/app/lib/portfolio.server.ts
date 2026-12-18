@@ -9,11 +9,10 @@ import {
   type AccountDoc,
   getSettings,
   type HoldingDoc,
-  latestFxRates,
-  latestPrices,
   listAccounts,
   listHoldings,
   listSnapshots,
+  readMarket,
   type SnapshotPoint,
 } from './cms-docs.server'
 import type { CmsReader } from './cms-read.server'
@@ -59,34 +58,20 @@ function toNetWorthHolding(holding: HoldingDoc): NetWorthHolding {
   }
 }
 
-function pricedSymbols(holdings: readonly HoldingDoc[]): readonly string[] {
-  const symbols = new Set<string>()
-  for (const holding of holdings) {
-    const symbol = holding.symbol?.trim() ?? ''
-    if (holding.closedAt === null && holding.valuation === 'price-feed' && symbol !== '') {
-      symbols.add(symbol)
-    }
-  }
-  return [...symbols].sort()
-}
-
 export async function computePortfolio(cms: CmsReader): Promise<Portfolio> {
   const asOf = new Date()
-  const [settings, holdings, accounts, stored] = await Promise.all([
+  const [settings, holdings, accounts, stored, market] = await Promise.all([
     getSettings(cms),
     listHoldings(cms),
     listAccounts(cms),
     listSnapshots(cms, SNAPSHOT_DAYS),
-  ])
-  const [prices, fxRates] = await Promise.all([
-    latestPrices(cms, pricedSymbols(holdings)),
-    latestFxRates(cms, settings.baseCurrency),
+    readMarket(cms, 'mine'),
   ])
   const breakdown = computeNetWorth({
     baseCurrency: settings.baseCurrency,
     holdings: holdings.map(toNetWorthHolding),
-    prices: [...prices.values()],
-    fxRates,
+    prices: [...market.prices.values()],
+    fxRates: market.fxRates,
     thresholds: {
       priceStaleAfterMinutes: settings.priceStaleAfterMinutes,
       fxStaleAfterHours: settings.fxStaleAfterHours,

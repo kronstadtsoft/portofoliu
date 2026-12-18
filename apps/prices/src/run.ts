@@ -7,7 +7,7 @@ import type { FetchLogInput } from './cmsInputs'
 import type { PriceDoc } from './cmsTypes'
 import { fxConfirmWindows, priceConfirmWindows } from './confirm'
 import { currenciesByBase, settleSharedFx } from './fxStage'
-import { collectHeldSymbols, planSymbols, settleLatestPrices, settleQuotes } from './lookup'
+import { collectHeldSymbols, planSymbols, settleLatestMarket, settleQuotes } from './lookup'
 import { mapLimited } from './pool'
 import { backedOffSymbols, keepBackoff, settleBackoff, updateBackoff } from './quoteBackoff'
 import { requireSecret } from './secrets'
@@ -151,71 +151,76 @@ const refreshWithin = async (
   const backedOff = backedOffSymbols(priorBackoff, startedAt)
   const allHeldSymbols = collectHeldSymbols(works)
   const resolvedSymbols = new Set<string>()
-  const { latestPrices, planned, priceStage, closes } = await clock.time('quotesMs', async () => {
-    const closesPromise = settleCloses(cms, works, snapshotDate, errors)
-    const heldLatest = await settleLatestPrices(cms, allHeldSymbols, errors, deadline)
-    const lastCheckedAt = new Map<string, string>()
+  const { latestPrices, storedFx, planned, priceStage, closes } = await clock.time(
+    'quotesMs',
+    async () => {
+      const closesPromise = settleCloses(cms, works, snapshotDate, errors)
+      const heldMarket = await settleLatestMarket(cms, allHeldSymbols, errors)
+      const heldLatest = heldMarket.prices
+      const lastCheckedAt = new Map<string, string>()
 
-    for (const [symbol, doc] of heldLatest) {
-      lastCheckedAt.set(symbol, doc.checkedAt ?? doc.fetchedAt)
-    }
-
-    const plan = planSymbols(works, { backedOff, lastCheckedAt })
-    const held = new Set(plan.allHeldSymbols)
-    const confirmWindows = priceConfirmWindows(works)
-    const batches: PriceStageResult[] = []
-
-    const settleAndStore = async (
-      targets: readonly string[],
-      reference: ReadonlyMap<string, PriceDoc>,
-    ): Promise<void> => {
-      if (targets.length === 0 || deadline.aborted) {
-        return
+      for (const [symbol, doc] of heldLatest) {
+        lastCheckedAt.set(symbol, doc.checkedAt ?? doc.fetchedAt)
       }
 
-      await settleQuotes(
-        targets,
-        async (batchOutcomes) => {
-          for (const outcome of batchOutcomes) {
-            if (outcome.quote !== null) {
-              resolvedSymbols.add(outcome.symbol)
+      const plan = planSymbols(works, { backedOff, lastCheckedAt })
+      const held = new Set(plan.allHeldSymbols)
+      const confirmWindows = priceConfirmWindows(works)
+      const batches: PriceStageResult[] = []
+
+      const settleAndStore = async (
+        targets: readonly string[],
+        reference: ReadonlyMap<string, PriceDoc>,
+      ): Promise<void> => {
+        if (targets.length === 0 || deadline.aborted) {
+          return
+        }
+
+        await settleQuotes(
+          targets,
+          async (batchOutcomes) => {
+            for (const outcome of batchOutcomes) {
+              if (outcome.quote !== null) {
+                resolvedSymbols.add(outcome.symbol)
+              }
             }
-          }
 
-          if (deadline.aborted) {
-            return
-          }
+            if (deadline.aborted) {
+              return
+            }
 
-          batches.push(
-            await storePrices(cms, batchOutcomes, reference, startedAt, held, confirmWindows),
-          )
-        },
-        { deadline },
-      )
-    }
+            batches.push(
+              await storePrices(cms, batchOutcomes, reference, startedAt, held, confirmWindows),
+            )
+          },
+          { deadline },
+        )
+      }
 
-    // Resolve and persist scheduled holdings BEFORE touching watchlist stored-price lookups so
-    // partially populated watchlists can never delay or starve held-symbol refreshes.
-    await settleAndStore(plan.heldSymbols, heldLatest)
+      // Resolve and persist scheduled holdings BEFORE touching watchlist stored-price lookups so
+      // partially populated watchlists can never delay or starve held-symbol refreshes.
+      await settleAndStore(plan.heldSymbols, heldLatest)
 
-    const watchedOnly = plan.watchedSymbols.filter((symbol) => !heldLatest.has(symbol))
-    const watchedLatest =
-      watchedOnly.length > 0 && !deadline.aborted
-        ? await settleLatestPrices(cms, watchedOnly, errors, deadline)
-        : new Map<string, PriceDoc>()
-    const latest = new Map<string, PriceDoc>([...heldLatest, ...watchedLatest])
+      const watchedOnly = plan.watchedSymbols.filter((symbol) => !heldLatest.has(symbol))
+      const watchedLatest =
+        watchedOnly.length > 0 && !deadline.aborted
+          ? (await settleLatestMarket(cms, watchedOnly, errors)).prices
+          : new Map<string, PriceDoc>()
+      const latest = new Map<string, PriceDoc>([...heldLatest, ...watchedLatest])
 
-    await settleAndStore(plan.watchedSymbols, latest)
+      await settleAndStore(plan.watchedSymbols, latest)
 
-    const previousCloses = await closesPromise
+      const previousCloses = await closesPromise
 
-    return {
-      latestPrices: latest,
-      planned: plan,
-      priceStage: mergePriceStages(batches, latest),
-      closes: previousCloses,
-    }
-  })
+      return {
+        latestPrices: latest,
+        storedFx: heldMarket.fxRates,
+        planned: plan,
+        priceStage: mergePriceStages(batches, latest),
+        closes: previousCloses,
+      }
+    },
+  )
   const { heldSymbols, symbols } = planned
   const held = new Set(planned.allHeldSymbols)
 
@@ -230,6 +235,7 @@ const refreshWithin = async (
     settleSharedFx(
       cms,
       currenciesByBase(works, priceStage.prices),
+      storedFx,
       deadline,
       startedAt,
       fxConfirmWindows(works),

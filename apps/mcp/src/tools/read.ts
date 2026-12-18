@@ -31,8 +31,8 @@ const registerSummaryTool = (server: McpServer, cms: KeyedCms): void => {
         'Summarize all open holdings in the base currency using stored prices and rates. Takes ' +
         'no arguments. `grossAssets` is everything owned, `totalLiabilities` is everything owed ' +
         'as a positive number and `netWorth` is the first minus the second. `byKind` shows each ' +
-        'share of gross assets, with `sharePct` null for debt. Check `issues`, `unvaluedCount` ' +
-        'and `lookupNote` for gaps. Delisted feed positions count as `delisted-unvalued`, never ' +
+        'share of gross assets, with `sharePct` null for debt. Check `issues` and ' +
+        '`unvaluedCount` for gaps. Delisted feed positions count as `delisted-unvalued`, never ' +
         'as stale. `movement` compares with a previous comparable day when available.',
       inputSchema: z.strictObject({}),
     },
@@ -97,7 +97,7 @@ const registerHoldingsTool = (server: McpServer, cms: KeyedCms): void => {
         'rows without valuations. A liability is a debt recorded as a positive balance. For a ' +
         'mortgage of 60000 EUR, the native value is 60000 EUR. For price feeds, `lifecycle` ' +
         'marks a `suspended` holding valued at its last quote or a delisted holding with no ' +
-        'value and a `delisted-unvalued` issue. Check `lookupNote` for failed reads.',
+        'value and a `delisted-unvalued` issue.',
       inputSchema: z.strictObject({
         limit: limitArg(HOLDING_LIMIT),
         includeClosed: z
@@ -124,10 +124,7 @@ const registerHoldingsTool = (server: McpServer, cms: KeyedCms): void => {
           valued(holding, valuations.get(holding.id), portfolio.settings.baseCurrency),
         )
 
-        return {
-          ...paged(rows, portfolio.holdings.total, limit, BY_ACCOUNT),
-          lookupNote: portfolio.lookupNote,
-        }
+        return paged(rows, portfolio.holdings.total, limit, BY_ACCOUNT)
       }),
   )
 }
@@ -140,14 +137,13 @@ const registerFxRatesTool = (server: McpServer, cms: KeyedCms): void => {
       description:
         'Read stored exchange rates against the base currency and check their age. One unit of ' +
         'base equals `rate` units of quote. By default `inPlayOnly` limits results to portfolio ' +
-        'currencies. `missingQuotes` lists missing rates and `lookupNote` flags failed lookups. ' +
-        'No live request is made.',
+        'currencies. `missingQuotes` lists missing rates. No live request is made.',
       inputSchema: z.strictObject({
         inPlayOnly: z
           .boolean()
           .default(true)
           .describe(
-            'Defaults to true. False shows recent shared rates, which may be truncated, and leaves missingQuotes empty. These rates do not establish ownership.',
+            'Defaults to true. False shows every stored rate against the base currency and leaves missingQuotes empty. These rates do not establish ownership.',
           ),
       }),
     },

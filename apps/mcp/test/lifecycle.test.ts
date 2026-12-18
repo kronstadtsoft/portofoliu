@@ -1,3 +1,4 @@
+import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { serverWithGrant } from '../src/server'
 import { type Answer, type Call, fakeCms, page, type Reply, written } from './fakes/cms'
@@ -83,8 +84,8 @@ const ledger =
       return page([...holdings])
     }
 
-    if (call.path === '/api/prices') {
-      return page(prices)
+    if (call.path === MARKET_LATEST_PATH) {
+      return { body: { prices, fxRates: [] } }
     }
 
     return page([])

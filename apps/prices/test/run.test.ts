@@ -1,3 +1,4 @@
+import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RETRY_KEY } from '../src/alertRetry'
 import { runRefresh } from '../src/run'
@@ -163,7 +164,11 @@ const recordingEnv = (settings: unknown, ledger: Ledger): Recorded => {
       return Response.json({ docs: owners.flatMap(ledger.holdings) })
     }
 
-    return Response.json({ docs: url.pathname === '/api/fx-rates' ? (ledger.fxRates ?? []) : [] })
+    return Response.json(
+      url.pathname === MARKET_LATEST_PATH
+        ? { prices: [], fxRates: ledger.fxRates ?? [] }
+        : { docs: [] },
+    )
   }
 
   const cms: Pick<Fetcher, 'fetch'> = {

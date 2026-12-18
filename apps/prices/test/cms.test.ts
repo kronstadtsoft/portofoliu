@@ -1,7 +1,6 @@
-import { CMS_ORIGIN } from '@portfolio/shared'
+import { CMS_ORIGIN, MARKET_LATEST_PATH } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import { CmsError, createCmsClient } from '../src/cms'
-import { answerFrom, priceRow, SYMBOLS, twoGenerations } from './fakes/storedPrices'
 
 const API_KEY = 'test-api-key-not-a-real-secret'
 
@@ -199,51 +198,57 @@ describe('createCmsClient', () => {
     ])
   })
 
-  it('reads every latest price in one [in] query', async () => {
+  it('reads the stored prices and rates in one market request', async () => {
     const calls: Capture[] = []
     const { fetcher } = stubFetcher(
       [
         {
           body: {
-            docs: [
-              priceRow('AAPL', 310, '2026-08-01T00:30:00.000Z'),
-              priceRow('AAPL', 300, '2026-07-31T00:30:00.000Z'),
-              priceRow('ASML.AS', 1434, '2026-07-31T18:00:00.000Z'),
+            prices: [priceRow('AAPL', 310), priceRow('ASML.AS', 1434)],
+            fxRates: [
+              {
+                id: 3,
+                base: 'EUR',
+                quote: 'USD',
+                rate: 1.1485,
+                source: 'frankfurter',
+                fetchedAt: '2026-07-31T00:00:00.000Z',
+                checkedAt: '2026-07-31T16:10:00.000Z',
+              },
             ],
           },
         },
       ],
       calls,
     )
-    const latest = await createCmsClient(fetcher, API_KEY).listLatestPrices(['AAPL', 'ASML.AS'])
+    const latest = await createCmsClient(fetcher, API_KEY).latestMarket(['ASML.AS', 'AAPL', 'GONE'])
 
     expect(calls).toHaveLength(1)
-    expect(calls[0]?.search.get('where[symbol][in]')).toBe('AAPL,ASML.AS')
-    expect(calls[0]?.search.get('sort')).toBe('-fetchedAt')
-    expect(calls[0]?.search.get('limit')).toBe('20')
-    expect(latest.get('AAPL')?.price).toBe(310)
-    expect(latest.get('ASML.AS')?.price).toBe(1434)
+    expect(calls[0]?.path).toBe(MARKET_LATEST_PATH)
+    expect(calls[0]?.search.get('symbols')).toBe('AAPL,ASML.AS,GONE')
+    expect(latest.prices.get('AAPL')?.price).toBe(310)
+    expect(latest.prices.get('ASML.AS')?.price).toBe(1434)
+    expect(latest.prices.has('GONE')).toBe(false)
+    expect(latest.fxRates.map((rate) => [rate.base, rate.quote, rate.checkedAt])).toEqual([
+      ['EUR', 'USD', '2026-07-31T16:10:00.000Z'],
+    ])
   })
 
-  it('leaves a symbol out of the map when the page did not reach it', async () => {
+  it('splits a long symbol list into requests of 500', async () => {
     const calls: Capture[] = []
-    const { fetcher } = stubFetcher(
-      [{ body: { docs: [priceRow('AAPL', 310, '2026-08-01T00:30:00.000Z')] } }],
-      calls,
-    )
-    const latest = await createCmsClient(fetcher, API_KEY).listLatestPrices(['AAPL', 'GONE'])
+    const { fetcher } = stubFetcher([{ body: { prices: [], fxRates: [] } }], calls)
+    const symbols = Array.from({ length: 600 }, (_, index) => `S${String(index).padStart(3, '0')}`)
 
-    expect(latest.has('GONE')).toBe(false)
+    await createCmsClient(fetcher, API_KEY).latestMarket(symbols)
+
+    expect(calls.map((call) => call.search.get('symbols')?.split(',').length)).toEqual([500, 100])
   })
 
-  it('spends no subrequest when there is nothing to look up', async () => {
+  it('spends no subrequest when there is nothing to confirm', async () => {
     const calls: Capture[] = []
     const { fetcher } = stubFetcher([{ body: { docs: [] } }], calls)
-    const client = createCmsClient(fetcher, API_KEY)
 
-    await client.listLatestPrices([])
-    await client.listLatestFxRates('EUR', [])
-    await client.confirmRows('prices', [], '2026-08-01T01:00:00.000Z')
+    await createCmsClient(fetcher, API_KEY).confirmRows('prices', [], '2026-08-01T01:00:00.000Z')
 
     expect(calls).toHaveLength(0)
   })
@@ -286,36 +291,6 @@ describe('createCmsClient', () => {
     await expect(
       createCmsClient(fetcher, API_KEY).confirmRows('prices', [42], '2026-08-01T01:00:00.000Z'),
     ).rejects.toBeInstanceOf(CmsError)
-  })
-
-  it('pins the fx batch to one base and the wanted quotes', async () => {
-    const calls: Capture[] = []
-    const { fetcher } = stubFetcher(
-      [
-        {
-          body: {
-            docs: [
-              {
-                id: 3,
-                base: 'EUR',
-                quote: 'USD',
-                rate: 1.1485,
-                source: 'frankfurter',
-                fetchedAt: '2026-07-31T00:00:00.000Z',
-                checkedAt: '2026-07-31T16:10:00.000Z',
-              },
-            ],
-          },
-        },
-      ],
-      calls,
-    )
-    const latest = await createCmsClient(fetcher, API_KEY).listLatestFxRates('EUR', ['USD', 'RON'])
-
-    expect(calls[0]?.search.get('where[base][equals]')).toBe('EUR')
-    expect(calls[0]?.search.get('where[quote][in]')).toBe('USD,RON')
-    expect(latest.get('USD')?.checkedAt).toBe('2026-07-31T16:10:00.000Z')
-    expect(latest.has('RON')).toBe(false)
   })
 
   it('sends the snapshot counts as top-level fields', async () => {
@@ -548,38 +523,17 @@ describe('a CMS request that times out', () => {
   })
 })
 
-const storedPrices = twoGenerations('2026-08-01T00:30:00.000Z', '2026-07-31T00:30:00.000Z')
-
-const pricesFromD1 = (search: URLSearchParams): Reply => {
-  const docs = answerFrom(storedPrices, search)
-
-  return docs === null
-    ? { status: 500, body: { errors: [{ message: 'too many SQL variables' }] } }
-    : { body: { docs } }
-}
+const priceRow = (symbol: string, price: number) => ({
+  id: 1,
+  symbol,
+  price,
+  currency: 'USD',
+  source: 'yahoo',
+  fetchedAt: '2026-08-01T00:30:00.000Z',
+  checkedAt: '2026-08-01T01:00:00.000Z',
+})
 
 describe('a list past 50 values', () => {
-  it('reads the latest price of 120 symbols in queries of 50, 50 and 20', async () => {
-    const calls: Capture[] = []
-    const { fetcher } = stubFetcher(pricesFromD1, calls)
-    const latest = await createCmsClient(fetcher, API_KEY).listLatestPrices(SYMBOLS)
-
-    expect(
-      calls.map((call) => [
-        call.search.get('where[symbol][in]')?.split(',').length,
-        call.search.get('limit'),
-      ]),
-    ).toEqual([
-      [50, '500'],
-      [50, '500'],
-      [20, '200'],
-    ])
-    expect(latest.size).toBe(120)
-    expect(
-      ['S001', 'S050', 'S051', 'S100', 'S101', 'S120'].map((s) => latest.get(s)?.price),
-    ).toEqual([1, 50, 51, 100, 101, 120])
-  })
-
   it('confirms 120 rows in patches of 50, 50 and 20 ids, each carrying checkedAt', async () => {
     const calls: Capture[] = []
     const { fetcher } = stubFetcher([{ body: { docs: [], errors: [] } }], calls)

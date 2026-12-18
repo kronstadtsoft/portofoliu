@@ -8,12 +8,13 @@ import {
   type LedgerUpsideBasis,
   type NetWorthFxRate,
   type NetWorthPrice,
+  readLatestMarket,
   toHoldingLifecycle,
   VALUATION_SOURCES,
   type ValuationSource,
 } from '@portfolio/shared'
 import { asFlag, asNumber, asRecord, asText, docsOf, query } from './cms-json'
-import { type CmsReader, latestRows, readAllPages } from './cms-read.server'
+import { type CmsReader, readAllPages } from './cms-read.server'
 import { type SubjectGroups, subjectGroups } from './event-fields'
 import type { AccountOption } from './select-options'
 import { asAnchoringFlag, asAnchoringThreshold, asUpsideBasis } from './settings-fields'
@@ -198,66 +199,63 @@ export function accountOptions(accounts: readonly AccountDoc[]): readonly Accoun
     }))
 }
 
+export interface Market {
+  readonly prices: ReadonlyMap<string, NetWorthPrice>
+  readonly fxRates: readonly NetWorthFxRate[]
+}
+
+function toPrice(record: Record<string, unknown>): readonly NetWorthPrice[] {
+  const symbol = asText(record['symbol'])
+  const price = asNumber(record['price'])
+  const currency = asCurrency(record['currency'])
+  const fetchedAt = asText(record['fetchedAt'])
+  const checkedAt = asText(record['checkedAt'])
+  if (
+    symbol === null ||
+    price === null ||
+    currency === null ||
+    fetchedAt === null ||
+    checkedAt === null
+  ) {
+    return []
+  }
+  return [{ symbol, price, currency, fetchedAt, checkedAt, source: asText(record['source']) }]
+}
+
+function toFxRate(record: Record<string, unknown>): readonly NetWorthFxRate[] {
+  const base = asCurrency(record['base'])
+  const quote = asCurrency(record['quote'])
+  const rate = asNumber(record['rate'])
+  const fetchedAt = asText(record['fetchedAt'])
+  const checkedAt = asText(record['checkedAt'])
+  if (
+    base === null ||
+    quote === null ||
+    rate === null ||
+    fetchedAt === null ||
+    checkedAt === null
+  ) {
+    return []
+  }
+  return [{ base, quote, rate, fetchedAt, checkedAt }]
+}
+
+export async function readMarket(
+  cms: CmsReader,
+  symbols: readonly string[] | 'mine',
+): Promise<Market> {
+  const rows = await readLatestMarket((path) => cms.read(path), symbols)
+  return {
+    prices: new Map(rows.prices.flatMap(toPrice).map((price) => [price.symbol, price])),
+    fxRates: rows.fxRates.flatMap(toFxRate),
+  }
+}
+
 export async function latestPrices(
   cms: CmsReader,
   symbols: readonly string[],
 ): Promise<ReadonlyMap<string, NetWorthPrice>> {
-  const rows = await latestRows(
-    cms,
-    'prices',
-    '-fetchedAt',
-    symbols.map((symbol) => ({ 'where[symbol][equals]': symbol })),
-  )
-  const latest = new Map<string, NetWorthPrice>()
-  for (const record of rows) {
-    const symbol = asText(record['symbol'])
-    const price = asNumber(record['price'])
-    const currency = asCurrency(record['currency'])
-    const fetchedAt = asText(record['fetchedAt'])
-    const checkedAt = asText(record['checkedAt'])
-    if (
-      symbol !== null &&
-      price !== null &&
-      currency !== null &&
-      fetchedAt !== null &&
-      checkedAt !== null
-    ) {
-      latest.set(symbol, {
-        symbol,
-        price,
-        currency,
-        fetchedAt,
-        checkedAt,
-        source: asText(record['source']),
-      })
-    }
-  }
-  return latest
-}
-
-export async function latestFxRates(
-  cms: CmsReader,
-  base: CurrencyCode,
-): Promise<readonly NetWorthFxRate[]> {
-  const rows = await latestRows(
-    cms,
-    'fx-rates',
-    '-fetchedAt',
-    CURRENCY_CODES.filter((quote) => quote !== base).map((quote) => ({
-      'where[base][equals]': base,
-      'where[quote][equals]': quote,
-    })),
-  )
-  return rows.flatMap((record) => {
-    const quote = asCurrency(record['quote'])
-    const rate = asNumber(record['rate'])
-    const fetchedAt = asText(record['fetchedAt'])
-    const checkedAt = asText(record['checkedAt'])
-    if (quote === null || rate === null || fetchedAt === null || checkedAt === null) {
-      return []
-    }
-    return [{ base: asCurrency(record['base']) ?? base, quote, rate, fetchedAt, checkedAt }]
-  })
+  return symbols.length === 0 ? new Map() : (await readMarket(cms, symbols)).prices
 }
 
 function toSnapshot(record: Record<string, unknown>): readonly SnapshotPoint[] {
