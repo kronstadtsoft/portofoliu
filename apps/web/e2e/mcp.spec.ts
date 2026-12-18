@@ -1,9 +1,14 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { MCP_KEY_LABEL_PREFIX, WEB_ORIGIN } from '@portfolio/shared'
 import {
+  ALLOW_READ_ONLY_LABEL,
+  ALLOW_READ_WRITE_LABEL,
   APPROVE_LABEL,
   CLIENT_NAME_NOTE,
+  CONNECT_APPROVED_TITLE,
+  CONNECT_DECLINED_TITLE,
   CONNECT_TITLE,
+  DECLINE_LABEL,
   DESTINATION_NOTE,
   GRANT_ALLOWED,
   GRANT_REFUSED,
@@ -14,6 +19,7 @@ import { expect, type Playwright, test } from './support/fixtures'
 import {
   CONNECT_REDIRECT_URI,
   MCP_PATH,
+  mcpAnswer,
   mcpConfigured,
   type Pkce,
   pkcePair,
@@ -48,6 +54,8 @@ const FOUND = 302
 const FORBIDDEN = 403
 
 const NOT_FOUND = 404
+
+const UNAUTHORIZED = 401
 
 interface KeyRow {
   readonly id: number
@@ -95,13 +103,16 @@ const pair = (): Pkce => {
   return pkce
 }
 
-const authorizeQuery = (challenge: string): string =>
+const authorizeQuery = (
+  challenge: string,
+  asked = { client: clientId, scope: ASKED_SCOPE, state },
+): string =>
   new URLSearchParams({
     response_type: 'code',
-    client_id: clientId,
+    client_id: asked.client,
     redirect_uri: CONNECT_REDIRECT_URI,
-    scope: ASKED_SCOPE,
-    state,
+    scope: asked.scope,
+    state: asked.state,
     code_challenge: challenge,
     code_challenge_method: 'S256',
     resource: `${mcpOrigin()}${MCP_PATH}`,
@@ -114,6 +125,29 @@ async function keyRows(api: APIRequestContext): Promise<readonly KeyRow[]> {
   const response = await api.get('/api/api-keys?depth=0&limit=50&sort=-createdAt')
   expect(response.ok(), `listing the tenant's keys answered ${response.status()}`).toBe(true)
   return ((await response.json()) as { docs: readonly KeyRow[] }).docs
+}
+
+async function askedOn(
+  page: Page,
+  asked: { client: string; scope: string; state: string },
+  challenge: string,
+): Promise<void> {
+  const response = await world().mcp.get(`/authorize?${authorizeQuery(challenge, asked)}`, {
+    maxRedirects: 0,
+  })
+  expect(response.status(), 'the MCP worker did not redirect the authorization').toBe(FOUND)
+  const sealed = new URL(response.headers()['location'] ?? '').searchParams.get('ask') ?? ''
+  await page.goto(`/connect?ask=${encodeURIComponent(sealed)}`)
+}
+
+async function handedBack(page: Page, button: string): Promise<URL> {
+  await page.route(
+    (url) => url.pathname === '/callback',
+    (route) => route.fulfill({ status: 200, contentType: 'text/plain', body: 'e2e' }),
+  )
+  const handed = page.waitForRequest((request) => new URL(request.url()).pathname === '/callback')
+  await page.getByRole('button', { name: button }).click()
+  return new URL((await handed).url())
 }
 
 function mcpContext(playwright: Playwright): Promise<APIRequestContext> {
@@ -206,6 +240,7 @@ test.describe('the MCP server, from consent to revocation', () => {
     )
     const handed = page.waitForRequest((request) => new URL(request.url()).pathname === '/callback')
     await page.getByRole('button', { name: APPROVE_LABEL }).click()
+    await expect(page.getByRole('heading', { name: CONNECT_APPROVED_TITLE })).toBeVisible()
     const grant = new URL((await handed).url()).searchParams.get('grant') ?? ''
     expect(grant !== '', 'the consent screen handed back no sealed grant').toBe(true)
     callbackPath = `/callback?grant=${encodeURIComponent(grant)}`
@@ -276,9 +311,12 @@ test.describe('the MCP server, from consent to revocation', () => {
     const revoked = await world().tenant.api.delete(`/api/api-keys/${String(keyId)}`)
     expect(revoked.ok(), `revoking the connection answered ${revoked.status()}`).toBe(true)
 
-    const result = await callTool(READ_TOOL)
-    expect(toolFailed(result), 'a revoked connection still answered a tool call').toBe(true)
-    expect(toolText(result), 'a revoked connection still returned account rows').not.toContain(
+    const answer = await mcpAnswer(world().mcp, accessToken)
+    expect(answer.status(), 'a revoked connection still answered a tool call').toBe(UNAUTHORIZED)
+    expect(answer.headers()['www-authenticate'], 'the client was not told to reconnect').toContain(
+      'invalid_token',
+    )
+    expect(await answer.text(), 'a revoked connection still returned account rows').not.toContain(
       world().accountName,
     )
   })
@@ -297,5 +335,61 @@ test.describe('the MCP server, from consent to revocation', () => {
       data: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
     })
     expect(response.status(), 'the MCP route matched more than its own path').toBe(NOT_FOUND)
+  })
+
+  test('lets the member narrow a read and write request to reading only', async () => {
+    const { mcp, page, tenant } = world()
+    const client = await registerClient(mcp, `${CLIENT_NAME} narrowed`, CONNECT_REDIRECT_URI)
+    const narrowed = pkcePair()
+    const asked = { client, scope: 'read-write', state: randomToken() }
+    await askedOn(page, asked, narrowed.challenge)
+    for (const label of [ALLOW_READ_WRITE_LABEL, ALLOW_READ_ONLY_LABEL, DECLINE_LABEL]) {
+      await expect(page.getByRole('button', { name: label })).toBeVisible()
+    }
+    const back = await handedBack(page, ALLOW_READ_ONLY_LABEL)
+    const grant = encodeURIComponent(back.searchParams.get('grant') ?? '')
+    const redeemed = await mcp.get(`/callback?grant=${grant}`, {
+      maxRedirects: 0,
+    })
+    const narrowedCode = new URL(redeemed.headers()['location'] ?? '').searchParams.get('code')
+    const token = await mcp.post('/token', {
+      form: {
+        grant_type: 'authorization_code',
+        code: narrowedCode ?? '',
+        redirect_uri: CONNECT_REDIRECT_URI,
+        client_id: client,
+        code_verifier: narrowed.verifier,
+      },
+    })
+    const minted = (await token.json()) as { scope?: string; refresh_token?: string }
+    expect(minted.scope, 'reading only was widened back to writing').toBe('read')
+
+    const revoked = await mcp.post('/token', {
+      form: { token: minted.refresh_token ?? '', client_id: client },
+    })
+    expect(revoked.ok(), `revoking from the client answered ${revoked.status()}`).toBe(true)
+    await expect
+      .poll(
+        async () =>
+          (await keyRows(tenant.api)).filter((key) => key.label.includes(`${CLIENT_NAME} narrowed`))
+            .length,
+        { message: 'revoking from the client left its key in Settings' },
+      )
+      .toBe(0)
+  })
+
+  test('answers the client access_denied when the member declines', async () => {
+    const { mcp, page } = world()
+    const client = await registerClient(mcp, `${CLIENT_NAME} declined`, CONNECT_REDIRECT_URI)
+    const asked = { client, scope: 'read', state: randomToken() }
+    await askedOn(page, asked, pkcePair().challenge)
+    const back = await handedBack(page, DECLINE_LABEL)
+    await expect(page.getByRole('heading', { name: CONNECT_DECLINED_TITLE })).toBeVisible()
+    const answered = await mcp.get(`${back.pathname}${back.search}`, { maxRedirects: 0 })
+    expect(answered.status(), 'the decline did not go back to the client').toBe(FOUND)
+    const sent = new URL(answered.headers()['location'] ?? '')
+    expect(`${sent.origin}${sent.pathname}`).toBe(CONNECT_REDIRECT_URI)
+    expect(sent.searchParams.get('error')).toBe('access_denied')
+    expect(sent.searchParams.get('state')).toBe(asked.state)
   })
 })

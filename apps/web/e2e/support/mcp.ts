@@ -12,10 +12,14 @@ export const CONNECT_REDIRECT_URI = 'https://e2e-mcp-client.invalid/redirect'
 
 export const READ_TOOLS = [
   'portfolio_summary',
+  'net_worth_history',
   'list_accounts',
   'list_holdings',
   'list_fx_rates',
+  'list_price_log',
   'list_research',
+  'get_research_note',
+  'list_calendar',
   'list_alerts',
 ] as const
 
@@ -229,7 +233,11 @@ export async function connectClient(
 }
 
 export async function mcpStatus(mcp: APIRequestContext, token: string): Promise<number> {
-  const response = await mcp.post(MCP_PATH, {
+  return (await mcpAnswer(mcp, token)).status()
+}
+
+export function mcpAnswer(mcp: APIRequestContext, token: string): Promise<APIResponse> {
+  return mcp.post(MCP_PATH, {
     headers: {
       authorization: `Bearer ${token}`,
       'content-type': 'application/json',
@@ -248,5 +256,4 @@ export async function mcpStatus(mcp: APIRequestContext, token: string): Promise<
       },
     },
   })
-  return response.status()
 }

@@ -9,6 +9,7 @@
   "include": [
     "src/**/*.ts",
     "test/**/*.ts",
+    "dev/**/*.ts",
     "vitest.config.ts",
     "env.d.ts",
     "worker-configuration.d.ts"
