@@ -18,6 +18,9 @@ const NOW = new Date('2026-10-17T12:00:00.000Z')
 const minutesAgo = (minutes: number): string =>
   new Date(NOW.getTime() - minutes * 60_000).toISOString()
 
+const inMinutes = (minutes: number): string =>
+  new Date(NOW.getTime() + minutes * 60_000).toISOString()
+
 interface Person {
   id: number
   email: string
@@ -62,28 +65,20 @@ const request = (state: World, body: Record<string, unknown>, frontDoor = true):
       state.people.push({ id: 99, ...(args.data as { email: string }) })
       return Promise.resolve({ id: 99, ...args.data })
     },
-    forgotPassword: (args: { data: { email: string }; disableEmail?: boolean; req?: unknown }) => {
-      // The real REST guard refuses a forgot-password that carries the HTTP request.
-      if (args.req !== undefined) {
-        return Promise.reject(new Error('forgot-password ran on the REST request'))
-      }
-      const person = state.people.find((candidate) => candidate.email === args.data.email)
-      if (person !== undefined) {
-        person.resetPasswordToken = 'reset-token'
-        person.resetPasswordExpiration = new Date(Date.now() + 3_600_000).toISOString()
-      }
-      return Promise.resolve(args.disableEmail === true ? 'reset-token' : null)
-    },
     db: {
       findOne: (args: { where: Where }) =>
         Promise.resolve(state.people.find((person) => matches(person, args.where)) ?? null),
-      updateOne: (args: { id: number; data: Record<string, unknown> }) => {
-        state.updated.push(args.data)
-        const person = state.people.find((candidate) => candidate.id === args.id)
-        if (person !== undefined) {
-          Object.assign(person, args.data)
+      // As the adapter does: with no id, the write is conditional on `where`.
+      updateOne: (args: { id?: number; data: Record<string, unknown>; where?: Where }) => {
+        const person = state.people.find((candidate) =>
+          args.id === undefined ? matches(candidate, args.where) : candidate.id === args.id,
+        )
+        if (person === undefined) {
+          return Promise.resolve(null)
         }
-        return Promise.resolve(null)
+        state.updated.push(args.data)
+        Object.assign(person, args.data)
+        return Promise.resolve({ ...person })
       },
     },
     logger: { error: () => undefined },
@@ -600,7 +595,10 @@ describe('asking for a reset link', () => {
 
     expect(status).toBe(200)
     expect(state.subjects).toEqual(['Reset your Portofoliu password'])
-    expect(state.texts[0]).toContain('https://portofoliu.app/reset-password?token=reset-token')
+    const token = state.people[0]?.resetPasswordToken
+    expect(token).toMatch(/^[0-9a-f]{40}$/)
+    expect(state.texts[0]).toContain(`https://portofoliu.app/reset-password?token=${token}`)
+    expect(state.people[0]?.resetPasswordExpiration).toBe(inMinutes(60))
   })
 
   it('mails a signup that never set its password the set-password link instead', async () => {
@@ -617,9 +615,6 @@ describe('asking for a reset link', () => {
 
     expect(state.subjects).toEqual(['Set your Portofoliu password'])
   })
-
-  const inMinutes = (minutes: number): string =>
-    new Date(NOW.getTime() + minutes * 60_000).toISOString()
 
   const holder = (fields: Partial<Person>): Person => ({
     id: 4,
@@ -666,7 +661,8 @@ describe('asking for a reset link', () => {
 
     expect(state.people[0]?.resetPasswordExpiration).not.toBe(inMinutes(40))
     expect(state.texts.filter((text) => text.includes('token=first-token'))).toHaveLength(3)
-    expect(state.texts.at(-1)).toContain('token=reset-token')
+    expect(state.texts.at(-1)).toContain(`token=${state.people[0]?.resetPasswordToken}`)
+    expect(state.people[0]?.resetPasswordToken).not.toBe('first-token')
   })
 
   it('issues a new link when too little of the old one is left to use', async () => {
@@ -676,7 +672,8 @@ describe('asking for a reset link', () => {
 
     await call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
 
-    expect(state.texts[0]).toContain('/reset-password?token=reset-token')
+    expect(state.texts[0]).toContain(`/reset-password?token=${state.people[0]?.resetPasswordToken}`)
+    expect(state.people[0]?.resetPasswordToken).not.toBe('first-token')
     expect(state.texts[0]).toContain('stops working 60 minutes from now')
   })
 
@@ -693,7 +690,26 @@ describe('asking for a reset link', () => {
 
     await call(requestReset, request(state, { email: 'ana@qa.portofoliu.app' }))
 
-    expect(state.texts[0]).toContain('/reset-password?token=reset-token')
+    expect(state.texts[0]).toContain(`/reset-password?token=${state.people[0]?.resetPasswordToken}`)
+    expect(state.people[0]?.resetPasswordToken).not.toBe('first-token')
+  })
+
+  it('sends nothing when the address was replaced after the account was found by it', async () => {
+    for (const fields of [{}, { resetPasswordExpiration: inMinutes(38) }]) {
+      const state = world([holder({ ...fields, resetPasswordRequestedAt: minutesAgo(22) })])
+      const req = request(state, { email: 'ana@qa.portofoliu.app' })
+      const { findOne } = req.payload.db
+      req.payload.db.findOne = (async (args: never) => {
+        const found = structuredClone(await findOne(args))
+        Object.assign(state.people[0] ?? {}, { email: 'ana@new.portofoliu.app' })
+        return found
+      }) as typeof findOne
+
+      await call(requestReset, req)
+
+      expect(state.mailed).toEqual([])
+      expect(state.people[0]?.resetPasswordToken).toBe('first-token')
+    }
   })
 
   it('answers an unknown address exactly as a known one', async () => {
