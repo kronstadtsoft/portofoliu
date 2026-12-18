@@ -1,6 +1,7 @@
 import { RESEARCH_STATUS_LABELS, RESEARCH_STATUSES } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Form, Link } from 'react-router'
+import { SortSelect, sortParam } from '../components/research-sort'
 import { ScoreBadge, TagChips } from '../components/research-ui'
 import { RouteErrorBoundary } from '../components/route-error'
 import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
@@ -77,25 +78,6 @@ function tabClass(active: boolean): string {
     active ? 'bg-accent-wash text-accent' : 'text-ink-faint hover:text-ink'
   }`
 }
-
-type SortParam = SortKey | `-${SortKey}`
-
-function sortParam(key: SortKey, desc: boolean): SortParam {
-  return desc ? `-${key}` : key
-}
-
-const SORT_OPTIONS: readonly { readonly value: SortParam; readonly label: string }[] = [
-  { value: 'company', label: 'Company, A to Z' },
-  { value: '-company', label: 'Company, Z to A' },
-  { value: '-score', label: 'Checklist, most met first' },
-  { value: 'score', label: 'Checklist, fewest met first' },
-  { value: '-return', label: 'Expected return, high to low' },
-  { value: 'return', label: 'Expected return, low to high' },
-  { value: '-zone', label: 'Vs zone, high to low' },
-  { value: 'zone', label: 'Vs zone, low to high' },
-  { value: '-margin', label: 'Margin of safety, high to low' },
-  { value: 'margin', label: 'Margin of safety, low to high' },
-]
 
 function SortLink({
   label,
@@ -242,24 +224,7 @@ function FilterBar({
         ))}
       </nav>
       <Form method="get" className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
-        <label className="block basis-full sm:basis-auto lg:hidden">
-          <span className="sr-only">Sort by</span>
-          <select
-            key={sortParam(sort.key, sort.desc)}
-            name="sort"
-            defaultValue={sortParam(sort.key, sort.desc)}
-            onChange={(event) => {
-              event.currentTarget.form?.requestSubmit()
-            }}
-            className="w-full rounded-md border border-hairline bg-surface px-2.5 py-1.5 text-sm transition-colors"
-          >
-            {SORT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SortSelect key={sortParam(sort.key, sort.desc)} value={sortParam(sort.key, sort.desc)} />
         {filters.status === '' ? null : (
           <input type="hidden" name="status" value={filters.status} />
         )}
