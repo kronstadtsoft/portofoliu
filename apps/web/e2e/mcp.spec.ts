@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { MCP_KEY_LABEL_PREFIX, WEB_ORIGIN } from '@portfolio/shared'
+import { MCP_KEY_LABEL_PREFIX, MCP_URL, WEB_ORIGIN } from '@portfolio/shared'
 import {
   ALLOW_READ_ONLY_LABEL,
   ALLOW_READ_WRITE_LABEL,
@@ -115,7 +115,7 @@ const authorizeQuery = (
     state: asked.state,
     code_challenge: challenge,
     code_challenge_method: 'S256',
-    resource: `${mcpOrigin()}${MCP_PATH}`,
+    resource: MCP_URL,
   }).toString()
 
 const callTool = (name: string): Promise<Record<string, unknown>> =>

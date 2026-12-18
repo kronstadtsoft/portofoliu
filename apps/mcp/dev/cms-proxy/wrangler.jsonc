@@ -1,7 +1,8 @@
 // Local stand-in for the portfolio-cms service binding. `next dev` serves the CMS on a port, not
 // as a worker, so `wrangler dev` runs this beside the MCP worker and forwards each binding call to
 // that port, named by CMS_DEV_URL in dev/cms-proxy/.dev.vars. Never deployed. Usage:
-//   wrangler dev -c wrangler.jsonc -c dev/cms-proxy/wrangler.jsonc --local-protocol http
+//   wrangler dev -c wrangler.jsonc -c dev/cms-proxy/wrangler.jsonc --local-protocol http \
+//     --upstream-protocol https
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "portfolio-cms",

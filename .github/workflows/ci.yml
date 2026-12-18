@@ -262,13 +262,15 @@ jobs:
         run: bun run scripts/seed.ts
 
       # The MCP specs drive the real worker. The proxy config stands in for the CMS service
-      # binding, which `next dev` cannot offer.
+      # binding, which `next dev` cannot offer. The worker sees its production https origin, which
+      # every token's audience names.
       - name: Start the MCP worker
         working-directory: apps/mcp
         run: |
           echo "CMS_DEV_URL=$CMS_URL" > dev/cms-proxy/.dev.vars
           (exec ./node_modules/.bin/wrangler dev -c wrangler.jsonc -c dev/cms-proxy/wrangler.jsonc \
-            --port 8787 --ip 127.0.0.1 --local-protocol http > ../../mcp-dev.log 2>&1) &
+            --port 8787 --ip 127.0.0.1 --local-protocol http --upstream-protocol https \
+            > ../../mcp-dev.log 2>&1) &
           curl -sf -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors "$MCP_URL/version"
 
       - name: End-to-end tests

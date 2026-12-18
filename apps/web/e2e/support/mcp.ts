@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { APIRequestContext, APIResponse, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
+import { MCP_URL } from '@portfolio/shared'
 import { APPROVE_LABEL } from '../../app/lib/connect'
 import { mcpOrigin } from './dev-vars'
 
@@ -175,7 +176,7 @@ async function sealedAsk(
     state: randomToken(),
     code_challenge: challenge,
     code_challenge_method: 'S256',
-    resource: `${mcpOrigin()}${MCP_PATH}`,
+    resource: MCP_URL,
   })
   const response = await mcp.get(`/authorize?${query.toString()}`, { maxRedirects: 0 })
   expect(response.status(), `/authorize answered ${response.status()}`).toBe(FOUND)
