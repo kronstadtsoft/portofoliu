@@ -1,6 +1,12 @@
-import { POLICY_SECTIONS, policySkeletonDoc, policySkeletonText } from '@portfolio/shared'
+import {
+  lexicalFromText,
+  POLICY_SECTIONS,
+  policySkeletonDoc,
+  policySkeletonText,
+  textFromLexical,
+} from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
-import { isPlainLexical, lexicalToText, textToLexical } from '../app/lib/lexical-text'
+import { isPlainLexical } from '../app/lib/lexical-text'
 
 const text = (value: string, format = 0, style = '') => ({
   type: 'text',
@@ -100,46 +106,46 @@ describe('isPlainLexical', () => {
   })
 })
 
-describe('lexicalToText', () => {
+describe('textFromLexical', () => {
   it('is empty for an absent or empty document', () => {
-    expect(lexicalToText(null)).toBe('')
-    expect(lexicalToText(doc())).toBe('')
-    expect(lexicalToText(doc(paragraph()))).toBe('')
+    expect(textFromLexical(null)).toBe('')
+    expect(textFromLexical(doc())).toBe('')
+    expect(textFromLexical(doc(paragraph()))).toBe('')
   })
 
   it('separates paragraphs with a blank line', () => {
-    expect(lexicalToText(doc(paragraph(text('One.')), paragraph(text('Two.'))))).toBe(
+    expect(textFromLexical(doc(paragraph(text('One.')), paragraph(text('Two.'))))).toBe(
       'One.\n\nTwo.',
     )
   })
 
   it('turns a line break into a single newline', () => {
-    expect(lexicalToText(doc(paragraph(text('One.'), { type: 'linebreak' }, text('Two.'))))).toBe(
+    expect(textFromLexical(doc(paragraph(text('One.'), { type: 'linebreak' }, text('Two.'))))).toBe(
       'One.\nTwo.',
     )
   })
 
   it('joins the runs inside one paragraph', () => {
-    expect(lexicalToText(doc(paragraph(text('Half '), text('and half.'))))).toBe('Half and half.')
+    expect(textFromLexical(doc(paragraph(text('Half '), text('and half.'))))).toBe('Half and half.')
   })
 })
 
-describe('textToLexical', () => {
+describe('lexicalFromText', () => {
   it('writes one paragraph per blank-line-separated block', () => {
-    const built = textToLexical('One.\n\nTwo.')
+    const built = lexicalFromText('One.\n\nTwo.')
     expect(built.root.children).toHaveLength(2)
-    expect(lexicalToText(built)).toBe('One.\n\nTwo.')
+    expect(textFromLexical(built)).toBe('One.\n\nTwo.')
   })
 
   it('writes an empty paragraph for empty text, which reads back as empty', () => {
-    const built = textToLexical('')
+    const built = lexicalFromText('')
     expect(built.root.children).toHaveLength(1)
-    expect(lexicalToText(built)).toBe('')
+    expect(textFromLexical(built)).toBe('')
   })
 
   it('produces a document the plain check accepts', () => {
-    expect(isPlainLexical(textToLexical('One.\n\nTwo.\nStill two.'))).toBe(true)
-    expect(isPlainLexical(textToLexical(''))).toBe(true)
+    expect(isPlainLexical(lexicalFromText('One.\n\nTwo.\nStill two.'))).toBe(true)
+    expect(isPlainLexical(lexicalFromText(''))).toBe(true)
   })
 
   it('round-trips text without loss', () => {
@@ -152,46 +158,46 @@ describe('textToLexical', () => {
       'One.\n\n\n\n\n\nTwo.',
       'One.\n\n\nTwo.',
     ]) {
-      expect(lexicalToText(textToLexical(sample))).toBe(sample)
+      expect(textFromLexical(lexicalFromText(sample))).toBe(sample)
     }
   })
 
   it('normalises carriage returns and surrounding blank lines away', () => {
-    expect(lexicalToText(textToLexical('\n\nOne.\r\n\r\nTwo.\n\n'))).toBe('One.\n\nTwo.')
+    expect(textFromLexical(lexicalFromText('\n\nOne.\r\n\r\nTwo.\n\n'))).toBe('One.\n\nTwo.')
   })
 
   it('keeps a blank paragraph between two blocks', () => {
-    const built = textToLexical('One.\n\n\n\nTwo.')
+    const built = lexicalFromText('One.\n\n\n\nTwo.')
     expect(built.root.children).toHaveLength(3)
     expect(isPlainLexical(built)).toBe(true)
-    expect(lexicalToText(built)).toBe('One.\n\n\n\nTwo.')
+    expect(textFromLexical(built)).toBe('One.\n\n\n\nTwo.')
   })
 
   it('writes a blank paragraph as a paragraph node with no children', () => {
-    const [, blank] = textToLexical('One.\n\n\n\nTwo.').root.children
+    const [, blank] = lexicalFromText('One.\n\n\n\nTwo.').root.children
     expect(blank?.type).toBe('paragraph')
     expect(blank?.['children']).toEqual([])
   })
 
   it('round-trips a document that already holds an empty paragraph', () => {
     const stored = doc(paragraph(text('a')), paragraph(), paragraph(text('b')))
-    expect(lexicalToText(stored)).toBe('a\n\n\n\nb')
-    expect(lexicalToText(textToLexical(lexicalToText(stored)))).toBe('a\n\n\n\nb')
+    expect(textFromLexical(stored)).toBe('a\n\n\n\nb')
+    expect(textFromLexical(lexicalFromText(textFromLexical(stored)))).toBe('a\n\n\n\nb')
   })
 })
 
 describe('headings round-trip markdown-style', () => {
   it('reads an h2 and an h3 back with their prefixes', () => {
-    expect(lexicalToText(doc(heading('h2', text('Purpose')), paragraph(text('Why.'))))).toBe(
+    expect(textFromLexical(doc(heading('h2', text('Purpose')), paragraph(text('Why.'))))).toBe(
       '## Purpose\n\nWhy.',
     )
-    expect(lexicalToText(doc(heading('h3', text('Detail'))))).toBe('### Detail')
+    expect(textFromLexical(doc(heading('h3', text('Detail'))))).toBe('### Detail')
   })
 
   it('writes a prefixed line as a heading node', () => {
-    const [node] = textToLexical('## Purpose').root.children as readonly Record<string, unknown>[]
+    const [node] = lexicalFromText('## Purpose').root.children as readonly Record<string, unknown>[]
     expect(node).toMatchObject({ type: 'heading', tag: 'h2' })
-    const [smaller] = textToLexical('### Detail').root.children as readonly Record<
+    const [smaller] = lexicalFromText('### Detail').root.children as readonly Record<
       string,
       unknown
     >[]
@@ -199,7 +205,7 @@ describe('headings round-trip markdown-style', () => {
   })
 
   it('leaves a prefix that heads a multi-line block as ordinary text', () => {
-    const [node] = textToLexical('## Purpose\nand more').root.children as readonly Record<
+    const [node] = lexicalFromText('## Purpose\nand more').root.children as readonly Record<
       string,
       unknown
     >[]
@@ -214,8 +220,8 @@ describe('headings round-trip markdown-style', () => {
       '##\n\nNot a heading — nothing follows the hashes.',
       '## Purpose\nand more',
     ]) {
-      expect(lexicalToText(textToLexical(sample))).toBe(sample)
-      expect(isPlainLexical(textToLexical(sample))).toBe(true)
+      expect(textFromLexical(lexicalFromText(sample))).toBe(sample)
+      expect(isPlainLexical(lexicalFromText(sample))).toBe(true)
     }
   })
 })
@@ -224,8 +230,8 @@ describe('the seeded methodology skeleton', () => {
   it('is a document the textarea editor can hold and give back unchanged', () => {
     const seeded = policySkeletonDoc()
     expect(isPlainLexical(seeded)).toBe(true)
-    expect(lexicalToText(seeded)).toBe(policySkeletonText())
-    expect(lexicalToText(textToLexical(lexicalToText(seeded)))).toBe(policySkeletonText())
+    expect(textFromLexical(seeded)).toBe(policySkeletonText())
+    expect(textFromLexical(lexicalFromText(textFromLexical(seeded)))).toBe(policySkeletonText())
   })
 
   it('opens every section with an h2 heading node', () => {

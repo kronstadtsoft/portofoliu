@@ -1,8 +1,12 @@
-import { POLICY_TITLE, type PolicyStatus, policySkeletonDoc } from '@portfolio/shared'
+import {
+  lexicalFromText,
+  POLICY_TITLE,
+  type PolicyStatus,
+  policySkeletonDoc,
+} from '@portfolio/shared'
 import { docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
 import { type WriteResult, writeDoc } from './ledger-write.server'
-import { textToLexical } from './lexical-text'
 import { type PolicyDoc, type PolicyVersion, toPolicy, toVersion } from './policy-fields'
 import { requireRow } from './row.server'
 
@@ -60,5 +64,5 @@ export function createFromSkeleton(cms: CmsReader): Promise<WriteResult> {
 }
 
 export function createBlank(cms: CmsReader): Promise<WriteResult> {
-  return createPolicy(cms, { title: POLICY_TITLE, status: 'current', body: textToLexical('') })
+  return createPolicy(cms, { title: POLICY_TITLE, status: 'current', body: lexicalFromText('') })
 }

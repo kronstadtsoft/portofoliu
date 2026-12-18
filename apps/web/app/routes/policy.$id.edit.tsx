@@ -1,4 +1,4 @@
-import { POLICY_STATUS_LABELS, POLICY_STATUSES } from '@portfolio/shared'
+import { lexicalFromText, POLICY_STATUS_LABELS, POLICY_STATUSES } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import {
   EditedFrom,
@@ -15,7 +15,6 @@ import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { textOf } from '../lib/ledger-fields'
 import { draftAfter, saveEdited, writeDoc } from '../lib/ledger-write.server'
-import { textToLexical } from '../lib/lexical-text'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
 import { readPolicy } from '../lib/policy.server'
 import { asPolicyStatus, editableBody } from '../lib/policy-fields'
@@ -77,7 +76,7 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
     status: asPolicyStatus(textOf(form, 'status')),
   }
   if (editableBody(stored.body).editable) {
-    body['body'] = textToLexical(String(form.get('body') ?? ''))
+    body['body'] = lexicalFromText(String(form.get('body') ?? ''))
   }
   const saved = await saveEdited(cms, `/api/policies/${id}`, body, form)
   if (!saved.ok) {
