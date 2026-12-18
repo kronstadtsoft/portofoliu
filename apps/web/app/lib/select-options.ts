@@ -30,14 +30,34 @@ export const UNSET_OPTION: SelectOption = { value: '', label: 'Pick one' }
 
 export const CURRENCY_CHOICES: readonly SelectOption[] = [UNSET_OPTION, ...CURRENCY_OPTIONS]
 
+/** The current names of zones the runtime still lists under an older spelling. */
+const RENAMED_ZONES: Readonly<Record<string, string>> = {
+  'Africa/Asmera': 'Africa/Asmara',
+  'America/Godthab': 'America/Nuuk',
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Katmandu': 'Asia/Kathmandu',
+  'Asia/Rangoon': 'Asia/Yangon',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Atlantic/Faeroe': 'Atlantic/Faroe',
+  'Europe/Kiev': 'Europe/Kyiv',
+  'Pacific/Enderbury': 'Pacific/Kanton',
+  'Pacific/Ponape': 'Pacific/Pohnpei',
+  'Pacific/Truk': 'Pacific/Chuuk',
+}
+
 /**
  * Built on the server and sent with the page: the browser's own zone list can differ from the
  * worker's, and two lists would not hydrate as one.
  */
 export function timeZoneOptions(current: string): readonly SelectOption[] {
-  const names = timeZoneNames()
-  return (names.includes(current) ? names : [current, ...names]).map((zone) => ({
-    value: zone,
-    label: zone.replaceAll('_', ' '),
-  }))
+  const options = timeZoneNames()
+    .map((zone) => ({ value: zone, label: (RENAMED_ZONES[zone] ?? zone).replaceAll('_', ' ') }))
+    .sort(
+      (a, b) =>
+        Number(b.value === 'UTC') - Number(a.value === 'UTC') || a.label.localeCompare(b.label),
+    )
+
+  return options.some((option) => option.value === current)
+    ? options
+    : [{ value: current, label: current }, ...options]
 }
