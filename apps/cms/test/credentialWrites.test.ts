@@ -3,12 +3,14 @@ import {
   JWTAuthentication,
   jwtSign,
   type Payload,
+  resetPasswordOperation,
   type SanitizedCollectionConfig,
   updateByIDOperation,
 } from 'payload'
 import { beforeAll, describe, expect, it } from 'vitest'
 // Payload does not export this strategy, and the patch changes it.
 import { APIKeyAuthentication } from '../node_modules/payload/dist/auth/strategies/apiKey.js'
+import { CHECKED_HASH } from '../src/auth/passwordContext'
 import { personalApiKey } from '../src/auth/personalApiKey'
 import { config, HOUR, ID, ledger, NEW, request, SECRET } from './fakes/sessionLedger'
 
@@ -22,6 +24,7 @@ const collection = (): SanitizedCollectionConfig => {
     'status',
     'suspendedAt',
     'resetPasswordToken',
+    'resetPasswordExpiration',
     'hash',
     'salt',
     'sessions',
@@ -45,17 +48,25 @@ const collection = (): SanitizedCollectionConfig => {
   } as unknown as SanitizedCollectionConfig
 }
 
+const preparedRequest = (payload: ReturnType<typeof ledger>['payload'], sid: string) => {
+  const users = collection()
+  Object.assign(payload.collections, { users: { config: users } })
+  Object.assign(payload.config, { auth: { passwordHashIterations: 1000 } })
+  const req = request(payload, sid)
+  Object.assign(req, { payloadDataLoader: undefined, query: {} })
+  return { req, users }
+}
+
 const saveUser = (
   payload: ReturnType<typeof ledger>['payload'],
   data: Record<string, unknown>,
   sid = 'a',
   afterChange: (() => void)[] = [],
+  context: Record<string, unknown> = {},
 ) => {
-  const users = collection()
+  const { req, users } = preparedRequest(payload, sid)
   users.hooks.afterChange = afterChange
-  Object.assign(payload.collections, { users: { config: users } })
-  Object.assign(payload.config, { auth: { passwordHashIterations: 1000 } })
-  const req = Object.assign(request(payload, sid), { payloadDataLoader: undefined, query: {} })
+  Object.assign(req.context, context)
   return updateByIDOperation({
     collection: { config: users } as never,
     data: data as never,
@@ -155,6 +166,79 @@ describe('saving a user', () => {
     const before = row['hash']
     await saveUser(payload, { password: 'a-long-enough-new-password' }, 'a')
     expect(row['hash']).not.toBe(before)
+    expect(sessions()).toEqual([])
+  })
+})
+
+describe('changing a password after checking the current one', () => {
+  const NEWER = 'a-long-enough-new-password'
+
+  it('saves while the hash it checked is still the stored one', async () => {
+    const { payload, row } = twoSessions()
+    await saveUser(payload, { password: NEWER }, 'a', [], { [CHECKED_HASH]: 'old-hash' })
+    expect(row['hash']).not.toBe('old-hash')
+  })
+
+  it('refuses, and keeps the newer password, when a reset finished after the check', async () => {
+    const { payload, row, changePasswordMidway } = twoSessions()
+    changePasswordMidway()
+    await expect(
+      saveUser(payload, { password: NEWER }, 'a', [], { [CHECKED_HASH]: 'old-hash' }),
+    ).rejects.toMatchObject({ status: 409 })
+    expect(row).toMatchObject(NEW)
+  })
+})
+
+const LINK = 'the-link-in-the-mail'
+
+const withResetLink = () => {
+  const made = twoSessions()
+  Object.assign(made.row, {
+    name: 'Bob',
+    resetPasswordToken: LINK,
+    resetPasswordExpiration: new Date(Date.now() + HOUR).toISOString(),
+  })
+  return made
+}
+
+const resetFromLink = (payload: ReturnType<typeof ledger>['payload']) => {
+  const { req, users } = preparedRequest(payload, '')
+  return resetPasswordOperation({
+    collection: { config: users } as never,
+    data: { password: 'a-long-enough-new-password', token: LINK },
+    depth: 0,
+    overrideAccess: true,
+    req: Object.assign(req, { user: null }),
+  })
+}
+
+describe('a password reset', () => {
+  it('sets the password, spends the link and leaves only its own session', async () => {
+    const { payload, row, sessions } = withResetLink()
+    await resetFromLink(payload)
+    expect(row['hash']).not.toBe('old-hash')
+    expect(row).toMatchObject({ resetPasswordToken: null, resetPasswordExpiration: null })
+    expect(sessions().map((s) => s.id)).toEqual([expect.not.stringMatching(/^[ab]$/)])
+  })
+
+  it('keeps a change to the account that finished while it ran', async () => {
+    const { payload, row, changeMidway } = withResetLink()
+    changeMidway({ name: 'Robert' })
+    await resetFromLink(payload)
+    expect(row['name']).toBe('Robert')
+  })
+
+  it('is refused, and changes nothing, once a suspension has ended the link meanwhile', async () => {
+    const { payload, row, sessions, changeMidway } = withResetLink()
+    const suspension = {
+      status: 'suspended',
+      suspendedAt: 'now',
+      resetPasswordToken: null,
+      resetPasswordExpiration: null,
+    }
+    changeMidway(suspension)
+    await expect(resetFromLink(payload)).rejects.toMatchObject({ status: 403 })
+    expect(row).toMatchObject({ ...suspension, hash: 'old-hash' })
     expect(sessions()).toEqual([])
   })
 })

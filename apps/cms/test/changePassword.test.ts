@@ -1,12 +1,16 @@
-import type { PayloadRequest } from 'payload'
+import { APIError, type PayloadRequest } from 'payload'
 import { describe, expect, it } from 'vitest'
-import { changePassword, DISCONNECT_MISSING_MESSAGE } from '../src/auth/changePassword'
+import {
+  changePassword,
+  DISCONNECT_MISSING_MESSAGE,
+  DISCONNECTED_UNSAVED_MESSAGE,
+} from '../src/auth/changePassword'
 import {
   INVALID_CURRENT_PASSWORD_CODE,
   INVALID_CURRENT_PASSWORD_MESSAGE,
 } from '../src/auth/currentPassword'
 import { passwordMatches } from '../src/auth/passwordCheck'
-import { CHANGING_PASSWORD } from '../src/auth/passwordContext'
+import { CHANGING_PASSWORD, CHECKED_HASH } from '../src/auth/passwordContext'
 import { Users } from '../src/collections/Users'
 import {
   HELD_PASSWORD,
@@ -23,7 +27,11 @@ const STRONG = 'a quiet ledger by the harbour'
 
 const member = { id: 2, email: 'bob@qa.portofoliu.app', role: 'member', status: 'active' }
 
-const staged = (body: unknown, user: unknown = { ...member, collection: 'users' }) => {
+const staged = (
+  body: unknown,
+  user: unknown = { ...member, collection: 'users' },
+  failure?: { error: Error },
+) => {
   const lookups: unknown[] = []
   const updates: Record<string, unknown>[] = []
   const deleted: unknown[] = []
@@ -57,7 +65,7 @@ const staged = (body: unknown, user: unknown = { ...member, collection: 'users' 
       },
       update: (args: Record<string, unknown>) => {
         updates.push(args)
-        return Promise.resolve(args['data'])
+        return failure === undefined ? Promise.resolve(args['data']) : Promise.reject(failure.error)
       },
     },
     text: () => Promise.resolve(text),
@@ -201,7 +209,7 @@ describe('POST /api/users/change-password', () => {
     expect(await response.json()).toEqual({ ok: true, access: 'ended' })
     expect(updates).toEqual([
       expect.objectContaining({
-        context: { [CHANGING_PASSWORD]: true },
+        context: { [CHANGING_PASSWORD]: true, [CHECKED_HASH]: STORED.hash },
         data: { password: STRONG },
         id: member.id,
       }),
@@ -249,5 +257,27 @@ describe('POST /api/users/change-password', () => {
 
     expect((await run()).status).toBe(200)
     expect(rowWrites).toEqual([])
+  })
+
+  it('refuses with a clear answer when a reset replaced the password after the check', async () => {
+    const refused = new APIError(
+      'The password was changed elsewhere after the current one was checked, so this change was not saved.',
+      409,
+      null,
+      true,
+    )
+    const { mailed, run } = staged(
+      { currentPassword: CURRENT, newPassword: STRONG, disconnect: true },
+      { ...member, collection: 'users' },
+      { error: refused },
+    )
+
+    const response = await run()
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({
+      errors: [{ message: DISCONNECTED_UNSAVED_MESSAGE }],
+    })
+    expect(mailed).toEqual([])
   })
 })

@@ -9,4 +9,8 @@ const CHANGING_PASSWORD = 'changingPassword'
 // answer that follow it.
 const ACCESS_AFTER_RESET = 'accessAfterReset'
 
-export { ACCESS_AFTER_RESET, CHANGING_PASSWORD, RESETTING_PASSWORD }
+// The stored hash the current password was checked against. The patched payload writes a new
+// password only while this is still the stored hash, so a reset that finished meanwhile stands.
+const CHECKED_HASH = 'checkedHash'
+
+export { ACCESS_AFTER_RESET, CHANGING_PASSWORD, CHECKED_HASH, RESETTING_PASSWORD }

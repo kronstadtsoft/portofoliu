@@ -11,7 +11,7 @@ import { sendNotice } from '../email/send'
 import { passwordChangedEmail } from '../email/templates'
 import type { User } from '../payload-types'
 import { ACCESS_AFTER_RESET, RESETTING_PASSWORD } from './passwordContext'
-import { NO_PAYLOAD_API_KEY, revokeAccess } from './revokeAccess'
+import { revokeAccess } from './revokeAccess'
 import { accountSuspended } from './suspended'
 
 const BAD_REQUEST = 400
@@ -80,14 +80,12 @@ const guardResetPassword: CollectionBeforeOperationHook = async (hookArgs) => {
 }
 
 // A reset is what a member does after losing control of the membership, so it ends every way
-// in: sessions, API keys and assistant connections alike. Payload writes this whole row back
-// when the reset finishes, so what it must not keep is cleared on the row too.
+// in: API keys and assistant connections here, before the password is written, and sessions in
+// the patched reset itself.
 const endAccessOnReset: CollectionBeforeValidateHook<User> = async ({ data, req }) => {
   if (req.context[RESETTING_PASSWORD] !== true || data === undefined) {
     return data
   }
-  data.sessions = []
-  Object.assign(data, NO_PAYLOAD_API_KEY)
   if (typeof data.id === 'number') {
     req.context[ACCESS_AFTER_RESET] = await revokeAccess(req, data.id)
   }

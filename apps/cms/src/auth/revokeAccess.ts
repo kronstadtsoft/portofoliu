@@ -29,4 +29,4 @@ const revokeAccess = async (
   return (await revokeGrantsOf(mcpGrantErasure, owner, req)) ? 'ended' : 'keys-only'
 }
 
-export { NO_PAYLOAD_API_KEY, revokeAccess }
+export { revokeAccess }

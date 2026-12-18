@@ -3,9 +3,16 @@ import { addDataAndFileToRequest, type Endpoint, type PayloadRequest } from 'pay
 import { authedByKey } from '../access/apiKey'
 import { sendNotice } from '../email/send'
 import { passwordChangedEmail } from '../email/templates'
-import { currentPasswordOf, currentPasswordRefusal } from './currentPassword'
-import { BAD_REQUEST, FORBIDDEN, NOT_ALLOWED, NOT_SIGNED_IN, UNAUTHORIZED } from './mintKey'
-import { CHANGING_PASSWORD } from './passwordContext'
+import { currentPasswordOf, provenHash } from './currentPassword'
+import {
+  BAD_REQUEST,
+  CONFLICT,
+  FORBIDDEN,
+  NOT_ALLOWED,
+  NOT_SIGNED_IN,
+  UNAUTHORIZED,
+} from './mintKey'
+import { CHANGING_PASSWORD, CHECKED_HASH } from './passwordContext'
 import { revokeAccess } from './revokeAccess'
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' } as const
@@ -37,6 +44,11 @@ interface PasswordChange {
 
 const DISCONNECTED_UNFINISHED_MESSAGE =
   'Your assistants and API keys were disconnected, but the change did not finish. Sign in again: if the new password is refused, the old one still works.'
+
+// The patched payload refuses the write with this status when the hash it was checked against
+// is no longer stored: a reset finished in between, and its password stands.
+const DISCONNECTED_UNSAVED_MESSAGE =
+  'Your assistants and API keys were disconnected, but the password was changed elsewhere after you entered the current one, so this change was not saved. Sign in with the newer password.'
 
 const SERVER_ERROR = 500
 
@@ -79,9 +91,9 @@ const changePassword: Endpoint = {
     if (problem !== null) {
       return refusal(problem, BAD_REQUEST)
     }
-    const unproven = await currentPasswordRefusal(req, holder, asked.currentPassword)
-    if (unproven !== null) {
-      return unproven
+    const checked = await provenHash(req, holder, asked.currentPassword)
+    if (checked instanceof Response) {
+      return checked
     }
     // Access ends before the password changes, as in a reset: a failure in between leaves the
     // old password standing with fewer ways in, never a new password with the old keys.
@@ -89,7 +101,7 @@ const changePassword: Endpoint = {
     try {
       await req.payload.update({
         collection: 'users',
-        context: { [CHANGING_PASSWORD]: true },
+        context: { [CHANGING_PASSWORD]: true, [CHECKED_HASH]: checked },
         data: { password: asked.newPassword },
         id: holder.id,
         overrideAccess: true,
@@ -98,6 +110,9 @@ const changePassword: Endpoint = {
     } catch (error) {
       if (access === 'kept') {
         throw error
+      }
+      if ((error as { status?: unknown }).status === CONFLICT) {
+        return refusal(DISCONNECTED_UNSAVED_MESSAGE, CONFLICT)
       }
       req.payload.logger.error({
         msg: 'password change did not finish after access ended',
@@ -115,6 +130,7 @@ export {
   changePassword,
   DISCONNECT_MISSING_MESSAGE,
   DISCONNECTED_UNFINISHED_MESSAGE,
+  DISCONNECTED_UNSAVED_MESSAGE,
   refusal,
   signedInRefusal,
 }

@@ -146,11 +146,103 @@ index 7ab34439344020cc8b1f7dfc3cd1e6c0d1d647d0..b64710a5a586bcf38e7d7e8aeb21c970
                      }
                  }
              })
+diff --git a/dist/auth/operations/resetPassword.js b/dist/auth/operations/resetPassword.js
+index 91853a4f88148c8b77c18d015653dd4db66a9a5b..8790ff872979d7d8b8fe412d51eba9d3a1d945ac 100644
+--- a/dist/auth/operations/resetPassword.js
++++ b/dist/auth/operations/resetPassword.js
+@@ -9,7 +9,7 @@ import { killTransaction } from '../../utilities/killTransaction.js';
+ import { applyUserReadAccess } from '../applyUserReadAccess.js';
+ import { getFieldsToSign } from '../getFieldsToSign.js';
+ import { jwtSign } from '../jwt.js';
+-import { addSessionToUser, revokeSession } from '../sessions.js';
++import { addSessionToUser, endSessions, revokeSession } from '../sessions.js';
+ import { authenticateLocalStrategy } from '../strategies/local/authenticate.js';
+ import { generatePasswordSaltHash } from '../strategies/local/generatePasswordSaltHash.js';
+ export const resetPasswordOperation = async (args)=>{
+@@ -66,16 +66,6 @@ export const resetPasswordOperation = async (args)=>{
+             password: data.password,
+             req
+         });
+-        user.salt = salt;
+-        user.hash = hash;
+-        user.resetPasswordExpiration = new Date().toISOString();
+-        if (collectionConfig.auth.maxLoginAttempts > 0) {
+-            user.lockUntil = null;
+-            user.loginAttempts = 0;
+-        }
+-        if (collectionConfig.auth.verify) {
+-            user._verified = Boolean(user._verified);
+-        }
+         // /////////////////////////////////////
+         // beforeValidate - Collection
+         // /////////////////////////////////////
+@@ -93,17 +83,55 @@ export const resetPasswordOperation = async (args)=>{
+         // /////////////////////////////////////
+         // Update new password
+         // /////////////////////////////////////
+-        // Ensure updatedAt date is always updated
+-        user.updatedAt = new Date().toISOString();
++        // The row read above may be stale by now, so only the password and the link are written,
++        // and only while the link is still the one this reset was given: a suspension, a new
++        // address or another password that ended the link meanwhile stands.
+         if (collectionConfig.auth.useSessions) {
+-            user.sessions = [];
++            await endSessions({
++                collectionConfig,
++                payload,
++                userId: user.id
++            });
+         }
+         const doc = await payload.db.updateOne({
+-            id: user.id,
+             collection: collectionConfig.slug,
+-            data: user,
+-            req
++            data: {
++                hash,
++                salt,
++                resetPasswordExpiration: null,
++                resetPasswordToken: null,
++                updatedAt: new Date().toISOString(),
++                ...collectionConfig.auth.maxLoginAttempts > 0 ? {
++                    lockUntil: null,
++                    loginAttempts: 0
++                } : {}
++            },
++            options: {
++                atomic: true
++            },
++            req,
++            where: {
++                and: [
++                    {
++                        id: {
++                            equals: user.id
++                        }
++                    },
++                    where
++                ]
++            }
+         });
++        if (!doc) {
++            throw new APIError('Token is either invalid or has expired.', httpStatus.FORBIDDEN);
++        }
++        // A session that began with the old password between the first sign-out and the write.
++        if (collectionConfig.auth.useSessions) {
++            await endSessions({
++                collectionConfig,
++                payload,
++                userId: user.id
++            });
++        }
+         await authenticateLocalStrategy({
+             doc,
+             password: data.password,
 diff --git a/dist/auth/sessions.js b/dist/auth/sessions.js
-index 820887e76b0c50d9be729da289394a843f564249..c66ecca7503ad9e8079a7715e188895631e0ab46 100644
+index 820887e76b0c50d9be729da289394a843f564249..efa58896d9bcbb5c20367a2d3f26c6a953e25509 100644
 --- a/dist/auth/sessions.js
 +++ b/dist/auth/sessions.js
-@@ -8,39 +8,40 @@ import { v4 as uuid } from 'uuid';
+@@ -8,39 +8,42 @@ import { v4 as uuid } from 'uuid';
          return expiry > now;
      });
  };
@@ -199,10 +291,12 @@ index 820887e76b0c50d9be729da289394a843f564249..c66ecca7503ad9e8079a7715e1888956
 -            data: user,
 -            req,
 -            returning: false
++        // The store adds the session only while the account still holds the hash read with
++        // `user`, and throws otherwise: a password changed since the check ends this sign-in.
 +        await sessionStore(collectionConfig).add({
 +            payload,
 +            session,
-+            userId: user.id
++            user
          });
 +        user.sessions = [
 +            ...removeExpiredSessions(user.sessions ?? []),
@@ -211,7 +305,7 @@ index 820887e76b0c50d9be729da289394a843f564249..c66ecca7503ad9e8079a7715e1888956
          user.collection = collectionConfig.slug;
          user._strategy = 'local-jwt';
      }
-@@ -48,16 +49,35 @@ import { v4 as uuid } from 'uuid';
+@@ -48,16 +51,35 @@ import { v4 as uuid } from 'uuid';
          sid
      };
  };
@@ -318,17 +412,19 @@ index d2e8a963401608c9abee02cbf7f18af04ce53ade..1bc4ae006c3362b21ce0fee654e1f9e4
              return await autoLogin({
                  fallbackLocale: requestFallbackLocale,
 diff --git a/dist/collections/operations/utilities/update.js b/dist/collections/operations/utilities/update.js
-index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..95ef9231246a14f468e7c1df8f252ed27543ab5a 100644
+index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..19d4aa296513c529a06649d8ccfd19dd08309c19 100644
 --- a/dist/collections/operations/utilities/update.js
 +++ b/dist/collections/operations/utilities/update.js
-@@ -1,5 +1,5 @@
+@@ -1,6 +1,7 @@
  import { ensureUsernameOrEmail } from '../../../auth/ensureUsernameOrEmail.js';
 -import { removeExpiredSessions } from '../../../auth/sessions.js';
 +import { endSessions } from '../../../auth/sessions.js';
  import { generatePasswordSaltHash } from '../../../auth/strategies/local/generatePasswordSaltHash.js';
++import { APIError } from '../../../errors/APIError.js';
  import { afterChange } from '../../../fields/hooks/afterChange/index.js';
  import { afterRead } from '../../../fields/hooks/afterRead/index.js';
-@@ -124,7 +124,7 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
+ import { beforeChange } from '../../../fields/hooks/beforeChange/index.js';
+@@ -124,7 +125,7 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
          req
      });
      const password = data?.password;
@@ -337,7 +433,7 @@ index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..95ef9231246a14f468e7c1df8f252ed2
      const publicationStatusIsAuthorized = statusFieldAccess && data._status === allLocalesPublicationStatus;
      const publicationHookDoc = buildAllLocalesPublicationHookDoc({
          doc: originalDoc,
-@@ -309,18 +309,39 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
+@@ -309,25 +310,86 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
          dataToUpdate.hash = hash;
          delete dataToUpdate.password;
          delete data.password;
@@ -368,6 +464,7 @@ index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..95ef9231246a14f468e7c1df8f252ed2
      if (!isSavingDraft) {
          // Ensure updatedAt date is always updated
          dataToUpdate.updatedAt = new Date().toISOString();
+-        result = await req.payload.db.updateOne({
 +        // A new password ends every session, the caller's own included: before the write, so that
 +        // an outage changes nothing, and after it, for a session that began with the old password.
 +        const endsSessions = shouldSavePassword && collectionConfig.auth.useSessions;
@@ -378,13 +475,41 @@ index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..95ef9231246a14f468e7c1df8f252ed2
 +                userId: id
 +            });
 +        }
-         result = await req.payload.db.updateOne({
++        // A caller that checked the current password names the hash it checked, and the new one
++        // is written only over that hash: a reset that finished since then is not overwritten.
++        const checkedHash = shouldSavePassword ? req.context?.checkedHash : undefined;
++        result = await req.payload.db.updateOne(typeof checkedHash === 'string' ? {
++            collection: collectionConfig.slug,
++            data: dataToUpdate,
++            locale,
++            options: {
++                atomic: true
++            },
++            req,
++            where: {
++                and: [
++                    {
++                        id: {
++                            equals: id
++                        }
++                    },
++                    {
++                        hash: {
++                            equals: checkedHash
++                        }
++                    }
++                ]
++            }
++        } : {
              id,
              collection: collectionConfig.slug,
-@@ -328,6 +349,18 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
+             data: dataToUpdate,
              locale,
              req
          });
++        if (!result && typeof checkedHash === 'string') {
++            throw new APIError('The password was changed elsewhere after the current one was checked, so this change was not saved.', 409, null, true);
++        }
 +        if (endsSessions) {
 +            // The password is saved by now: a failure here waits until the hooks below have run.
 +            try {
@@ -400,7 +525,7 @@ index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..95ef9231246a14f468e7c1df8f252ed2
      }
      if (jobClaim) {
          result.processing = claimProcessing;
-@@ -412,6 +445,9 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
+@@ -412,6 +474,9 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
              }) || result;
          }
      }
