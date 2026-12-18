@@ -19,12 +19,12 @@ import {
   shapeCalendar,
   UPCOMING_LIMIT,
 } from '../lib/calendar-data'
-import { readTimeZone } from '../lib/cms-docs.server'
 import { asNumber, asRecord, query } from '../lib/cms-json'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { startOfDayIn } from '../lib/formats'
 import { savedOf } from '../lib/ledger-fields'
+import { memberTimeZone } from '../lib/member-settings.server'
 import {
   failureText,
   isRefusal,
@@ -68,7 +68,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const params = new URL(request.url).searchParams
   // Calendar entries are keyed by UTC midnight of their day, so "today" is the member's own day
   // carried on the same key.
-  const now = new Date(startOfDayIn(new Date(), await readTimeZone(cms)))
+  const now = new Date(startOfDayIn(new Date(), await memberTimeZone(context)))
   const ref = parseMonth(params.get('month'), now)
   const type = parseType(params.get('type'))
   const { start, end } = monthWindow(ref)

@@ -3,10 +3,10 @@ import { SelectField } from '../components/form'
 import { isRichTextEmpty, RichText } from '../components/richtext'
 import { RouteErrorBoundary } from '../components/route-error'
 import { AccentLink, Button, Card, EmptyState, KICKER, PageHeading } from '../components/ui'
-import { readTimeZone } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatStamp } from '../lib/formats'
+import { memberTimeZone } from '../lib/member-settings.server'
 import { listVersions, readPolicy } from '../lib/policy.server'
 import { type PolicyVersion, versionLabels } from '../lib/policy-fields'
 import { requireRowId } from '../lib/row.server'
@@ -42,7 +42,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
-  const [policy, timeZone] = await Promise.all([readPolicy(cms, id), readTimeZone(cms)])
+  const [policy, timeZone] = await Promise.all([readPolicy(cms, id), memberTimeZone(context)])
   const versions = await listVersions(cms, policy)
   const asked = new URL(request.url).searchParams
   return {

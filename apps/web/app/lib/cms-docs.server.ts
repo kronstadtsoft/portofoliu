@@ -101,10 +101,6 @@ function asMoney(value: unknown): MoneyDoc | null {
   return amount === null ? null : { amount, currency: asCurrency(record?.['currency']) }
 }
 
-export async function readTimeZone(cms: CmsReader): Promise<string> {
-  return (await getSettings(cms)).timeZone
-}
-
 export async function getSettings(cms: CmsReader): Promise<SettingsDoc> {
   const record = asRecord(await cms.read('/api/user-settings/mine'))
   return {

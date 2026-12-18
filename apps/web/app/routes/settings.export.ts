@@ -1,10 +1,10 @@
 import { withinRateLimit } from '@portfolio/shared'
 import { redirect } from 'react-router'
-import { readTimeZone } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { todayIso } from '../lib/ledger-fields'
 import { log } from '../lib/log.server'
+import { memberTimeZone } from '../lib/member-settings.server'
 import { requireActiveUser } from '../lib/session.server'
 import type { ExportRefusal } from '../lib/settings-fields'
 import type { Route } from './+types/settings.export'
@@ -32,7 +32,10 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   const cms = cmsReader(env, request)
-  const [archive, timeZone] = await Promise.all([cms.fetch('/api/users/export'), readTimeZone(cms)])
+  const [archive, timeZone] = await Promise.all([
+    cms.fetch('/api/users/export'),
+    memberTimeZone(context),
+  ])
   if (!archive.ok || archive.body === null) {
     throw refused('failed')
   }

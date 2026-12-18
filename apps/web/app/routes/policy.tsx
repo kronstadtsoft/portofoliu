@@ -12,10 +12,10 @@ import {
   PageHeading,
   QUIET_LINK,
 } from '../components/ui'
-import { readTimeZone } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatStamp } from '../lib/formats'
+import { memberTimeZone } from '../lib/member-settings.server'
 import { failureText, WRITE_FALLBACK } from '../lib/payload-errors'
 import { createBlank, createFromSkeleton, listPolicies } from '../lib/policy.server'
 import { currentOf, othersOf, type PolicyDoc } from '../lib/policy-fields'
@@ -30,7 +30,7 @@ export function meta() {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
-  const [policies, timeZone] = await Promise.all([listPolicies(cms), readTimeZone(cms)])
+  const [policies, timeZone] = await Promise.all([listPolicies(cms), memberTimeZone(context)])
   const current = currentOf(policies)
   return { current, others: othersOf(policies, current), timeZone }
 }
