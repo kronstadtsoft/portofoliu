@@ -54,14 +54,14 @@ export function LegalPage({
         <p className="mt-3 text-xs text-ink-faint">Last updated {LEGAL_UPDATED}</p>
         {children}
       </main>
-      <footer className="mt-12 flex flex-wrap gap-x-5 gap-y-2 border-t border-hairline pt-5 text-sm text-ink-soft">
+      <nav aria-label="Legal pages" className="mt-12 flex flex-wrap gap-x-5 gap-y-2 border-t border-hairline pt-5 text-sm text-ink-soft">
         <Link to={sibling.to} className={FOOTER_LINK}>
           {sibling.label}
         </Link>
         <Link to="/" className={FOOTER_LINK}>
           To the front page
         </Link>
-      </footer>
+      </nav>
     </div>
   )
 }
