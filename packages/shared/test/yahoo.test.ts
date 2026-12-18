@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { isSafeQuoteSymbol, yahooChartUrl, yahooSource } from '../src/quotes/yahoo'
+import { isSafeQuoteSymbol, parseYahooChart, yahooChartUrl, yahooSource } from '../src/quotes/yahoo'
 
 describe('isSafeQuoteSymbol', () => {
   it('accepts standard equity, exchange, index, futures and 24-character symbols', () => {
@@ -43,16 +43,16 @@ describe('isSafeQuoteSymbol', () => {
 describe('yahooChartUrl', () => {
   it('URL-encodes the symbol path segment', () => {
     expect(yahooChartUrl('AAPL')).toBe(
-      'https://query1.finance.yahoo.com/v8/finance/chart/AAPL?interval=1d&range=1d',
+      'https://query1.finance.yahoo.com/v8/finance/chart/AAPL?interval=1d&range=1mo&events=split',
     )
     expect(yahooChartUrl('GC=F')).toBe(
-      'https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?interval=1d&range=1d',
+      'https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?interval=1d&range=1mo&events=split',
     )
     expect(yahooChartUrl('^GSPC')).toBe(
-      'https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=1d',
+      'https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=1mo&events=split',
     )
     expect(yahooChartUrl('a/b?c=1#d')).toBe(
-      'https://query1.finance.yahoo.com/v8/finance/chart/a%2Fb%3Fc%3D1%23d?interval=1d&range=1d',
+      'https://query1.finance.yahoo.com/v8/finance/chart/a%2Fb%3Fc%3D1%23d?interval=1d&range=1mo&events=split',
     )
   })
 })
@@ -73,6 +73,50 @@ describe('yahooSource.fetchQuote', () => {
       expect(fetchSpy).not.toHaveBeenCalled()
     } finally {
       fetchSpy.mockRestore()
+    }
+  })
+})
+
+describe('parseYahooChart splits', () => {
+  const chart = (events: unknown) => ({
+    chart: {
+      result: [
+        {
+          meta: { regularMarketPrice: 120, currency: 'USD', regularMarketTime: 1_781_000_000 },
+          ...(events === undefined ? {} : { events }),
+        },
+      ],
+      error: null,
+    },
+  })
+
+  it('carries the splits the chart reports, as shares after per share before', () => {
+    const result = parseYahooChart(
+      'NVDA',
+      chart({
+        splits: {
+          '1780000000': { date: 1_780_000_000, numerator: 10, denominator: 1, splitRatio: '10:1' },
+          '1779000000': { date: 1_779_000_000, numerator: 1, denominator: 4, splitRatio: '1:4' },
+        },
+      }),
+      new Date(),
+    )
+
+    expect(result.ok && result.quote.splits).toEqual([
+      { at: new Date(1_779_000_000_000).toISOString(), ratio: 0.25 },
+      { at: new Date(1_780_000_000_000).toISOString(), ratio: 10 },
+    ])
+  })
+
+  it('leaves splits out where the chart has none or only nonsense', () => {
+    for (const events of [
+      undefined,
+      { splits: {} },
+      { splits: { x: { date: 1, numerator: 0, denominator: 1 } } },
+      { splits: { x: { date: 1, numerator: 2, denominator: 2 } } },
+    ]) {
+      const result = parseYahooChart('AAPL', chart(events), new Date())
+      expect(result.ok && 'splits' in result.quote).toBe(false)
     }
   })
 })

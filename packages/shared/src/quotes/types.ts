@@ -10,11 +10,19 @@ type QuoteFailureKind =
   | 'no-price'
   | 'unknown-currency'
 
+/** A split the source reported: `ratio` shares after it for each share before it. */
+interface QuoteSplit {
+  readonly at: string
+  readonly ratio: number
+}
+
 interface Quote {
   readonly symbol: string
   readonly price: number
   readonly currency: CurrencyCode
   readonly at: string
+  /** Splits in the month before the quote, from a source that reports them; absent otherwise. */
+  readonly splits?: readonly QuoteSplit[]
 }
 
 interface QuoteFailure {
@@ -44,5 +52,5 @@ const quoteFailed = (
   failure: { kind, message, status },
 })
 
-export type { Quote, QuoteFailure, QuoteFailureKind, QuoteResult, QuoteSource }
+export type { Quote, QuoteFailure, QuoteFailureKind, QuoteResult, QuoteSource, QuoteSplit }
 export { QUOTE_TIMEOUT_MS, quoteFailed, quoteOk }

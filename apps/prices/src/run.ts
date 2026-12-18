@@ -11,6 +11,7 @@ import { collectHeldSymbols, planSymbols, settleLatestMarket, settleQuotes } fro
 import { mapLimited } from './pool'
 import { backedOffSymbols, keepBackoff, settleBackoff, updateBackoff } from './quoteBackoff'
 import { requireSecret } from './secrets'
+import { withoutSplitJumps } from './splitJumps'
 import {
   describeTimings,
   STAGE_LABELS,
@@ -292,7 +293,7 @@ const refreshWithin = async (
 
   const shared: SharedPrices = {
     prices: priceStage.prices,
-    fresh: priceStage.fresh,
+    fresh: withoutSplitJumps(priceStage.fresh, priceStage.splits, closes, latestPrices),
     previous: latestPrices,
     closes,
     unresolved: new Set(priceStage.unresolved),

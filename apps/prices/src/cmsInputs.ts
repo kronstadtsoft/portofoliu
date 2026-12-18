@@ -7,6 +7,8 @@ interface PriceInput {
   readonly source: PriceSource
   readonly fetchedAt: string
   readonly checkedAt: string
+  readonly splitAt?: string
+  readonly splitRatio?: number
 }
 
 interface FxRateInput {

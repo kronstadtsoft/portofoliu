@@ -85,6 +85,39 @@ describe('storePrices', () => {
     expect(result.prices[0]?.price).toBe(1.1785)
   })
 
+  it('accepts a jump the ratio of a split since the stored row explains, and records the split', async () => {
+    const cms = fakeCms()
+    const split = { at: '2026-07-31T23:00:00.000Z', ratio: 10 }
+    const result = await store(
+      cms,
+      [quoted('NVDA', 120, TODAY, 'USD', 'yahoo', [split])],
+      [known('NVDA', 1200, YESTERDAY)],
+    )
+
+    expect(result.rejected).toBe(0)
+    expect(cms.prices).toEqual([
+      expect.objectContaining({ price: 120, splitAt: split.at, splitRatio: 10 }),
+    ])
+    expect(result.splits).toEqual(new Map([['NVDA', split.at]]))
+  })
+
+  it('still rejects the jump when the split predates the stored row or does not explain it', async () => {
+    for (const split of [
+      { at: '2026-07-30T23:00:00.000Z', ratio: 10 },
+      { at: '2026-07-31T23:00:00.000Z', ratio: 1.5 },
+    ]) {
+      const cms = fakeCms()
+      const result = await store(
+        cms,
+        [quoted('NVDA', 120, TODAY, 'USD', 'yahoo', [split])],
+        [known('NVDA', 1200, YESTERDAY)],
+      )
+
+      expect(result.rejected).toBe(1)
+      expect(cms.prices).toEqual([])
+    }
+  })
+
   it('does not count a rejected quote as a confirmation, even at the stored trade time', async () => {
     const cms = fakeCms()
     const result = await store(

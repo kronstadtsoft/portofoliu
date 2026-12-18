@@ -44,8 +44,9 @@ const quoted = (
   at: string,
   currency: CurrencyCode = 'USD',
   source: ChainOutcome['source'] = 'yahoo',
+  splits: Quote['splits'] = [],
 ): ChainOutcome => {
-  const quote: Quote = { symbol, price, currency, at }
+  const quote: Quote = { symbol, price, currency, at, ...(splits.length === 0 ? {} : { splits }) }
 
   return outcomeOf(symbol, quote, source)
 }

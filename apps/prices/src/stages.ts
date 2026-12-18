@@ -1,7 +1,7 @@
 import { describeError, type NetWorthPrice } from '@portfolio/shared'
-import { type ChainOutcome, describeAttempts } from '@portfolio/shared/quotes'
+import { type ChainOutcome, describeAttempts, type Quote } from '@portfolio/shared/quotes'
 import type { CmsClient } from './cms'
-import type { FetchLogInput } from './cmsInputs'
+import type { FetchLogInput, PriceInput } from './cmsInputs'
 import type { PriceDoc } from './cmsTypes'
 import { type Confirmation, checkOlderAnswer, confirmedValue, confirmStored } from './confirm'
 import { magnitudeAnomaly } from './magnitude'
@@ -26,6 +26,8 @@ interface PriceStageResult {
   readonly neverResolved: readonly string[]
   readonly unpricedHeld: readonly UnpricedSymbol[]
   readonly fresh: ReadonlyMap<string, NetWorthPrice>
+  /** The latest split each answered quote reports, by symbol. */
+  readonly splits: ReadonlyMap<string, string>
   readonly logs: readonly FetchLogInput[]
   readonly errors: readonly string[]
 }
@@ -59,6 +61,12 @@ const priceOutcome = (
   error: null,
   ...over,
 })
+
+const splitFields = (quote: Quote): Pick<PriceInput, 'splitAt' | 'splitRatio'> => {
+  const split = quote.splits?.at(-1)
+
+  return split === undefined ? {} : { splitAt: split.at, splitRatio: split.ratio }
+}
 
 const storeOneSymbol = async (
   cms: CmsClient,
@@ -120,6 +128,7 @@ const storeOneSymbol = async (
       source,
       fetchedAt: quote.at,
       checkedAt: at.toISOString(),
+      ...splitFields(quote),
     })
 
     return priceOutcome(toNetWorthPrice(created), {
@@ -163,6 +172,7 @@ const storePrices = async (
   const neverResolved: string[] = []
   const heldFailures: ChainOutcome[] = []
   const fresh = new Map<string, NetWorthPrice>()
+  const splits = new Map<string, string>()
   let written = 0
   let resolved = 0
   let failed = 0
@@ -199,6 +209,12 @@ const storePrices = async (
 
     const backsAHolding = held.has(outcome.symbol)
     const everStored = latest.has(outcome.symbol)
+
+    const lastSplit = outcome.quote?.splits?.at(-1)
+
+    if (lastSplit !== undefined) {
+      splits.set(outcome.symbol, lastSplit.at)
+    }
 
     if (result.resolved && result.error === null && price !== null) {
       fresh.set(outcome.symbol, price)
@@ -247,6 +263,7 @@ const storePrices = async (
     neverResolved,
     unpricedHeld,
     fresh,
+    splits,
     logs: [...logs, ...confirmed.logs],
     errors: [...errors, ...confirmed.errors],
   }
@@ -259,6 +276,7 @@ const mergePriceStages = (
   const prices: NetWorthPrice[] = []
   const pricedSymbols = new Set<string>()
   const fresh = new Map<string, NetWorthPrice>()
+  const splits = new Map<string, string>()
   const unresolved: string[] = []
   const neverResolved: string[] = []
   const unpricedHeld: UnpricedSymbol[] = []
@@ -280,6 +298,10 @@ const mergePriceStages = (
 
     for (const [symbol, price] of batch.fresh) {
       fresh.set(symbol, price)
+    }
+
+    for (const [symbol, at] of batch.splits) {
+      splits.set(symbol, at)
     }
 
     unresolved.push(...batch.unresolved)
@@ -315,6 +337,7 @@ const mergePriceStages = (
     neverResolved,
     unpricedHeld,
     fresh,
+    splits,
     logs,
     errors,
   }
