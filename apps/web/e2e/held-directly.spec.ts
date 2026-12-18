@@ -10,6 +10,10 @@ import {
 } from './support/tenants'
 import { fieldError, openGroupTitles } from './support/views'
 
+// By role: a client navigation changes the URL a frame before the form renders, and a label
+// lookup can land on the outgoing page, where no select answers toHaveValue.
+const accountPicker = (page: Page) => page.getByRole('combobox', { name: 'Account', exact: true })
+
 interface World {
   readonly owner: APIRequestContext
   readonly tenant: Tenant
@@ -68,40 +72,37 @@ test.describe('holdings held directly, outside any account', () => {
   test('the account picker pins held directly ahead of the real accounts', async () => {
     const { page, accountName } = world()
     await page.goto('/holdings/new')
-    await expect(page.getByLabel('Account').locator('option')).toHaveText([
-      'Held directly',
-      accountName,
-    ])
-    await expect(page.getByLabel('Account')).toHaveValue(/\d+/)
+    await expect(accountPicker(page).locator('option')).toHaveText(['Held directly', accountName])
+    await expect(accountPicker(page)).toHaveValue(/\d+/)
   })
 
   test('picking real estate defaults the picker to held directly', async () => {
     const { page } = world()
     await page.goto('/holdings/new')
     await page.getByLabel('Kind').selectOption('real-estate')
-    await expect(page.getByLabel('Account')).toHaveValue('')
+    await expect(accountPicker(page)).toHaveValue('')
   })
 
   test('an account picked by hand survives a later change of kind', async () => {
     const { page, accountName, accountId } = world()
     await page.goto('/holdings/new')
-    await page.getByLabel('Account').selectOption({ label: accountName })
+    await accountPicker(page).selectOption({ label: accountName })
     await page.getByLabel('Kind').selectOption('real-estate')
-    await expect(page.getByLabel('Account')).toHaveValue(String(accountId))
+    await expect(accountPicker(page)).toHaveValue(String(accountId))
   })
 
   test('a held-directly pick survives a submit the CMS refuses', async () => {
     const { page } = world()
     await page.goto('/holdings/new')
     await page.getByLabel('Kind').selectOption('etf')
-    await page.getByLabel('Account').selectOption({ label: 'Held directly' })
+    await accountPicker(page).selectOption({ label: 'Held directly' })
     await page.getByLabel('Name').fill('Latch check ETF')
     await page.getByRole('textbox', { name: 'Quantity' }).fill('1')
     await expect(page.getByRole('radio', { name: 'Priced by feed' })).toBeChecked()
     await page.getByRole('button', { name: 'Add holding' }).click()
 
     await expect(fieldError(page, 'A price-feed holding needs a symbol.')).toBeVisible()
-    await expect(page.getByLabel('Account')).toHaveValue('')
+    await expect(accountPicker(page)).toHaveValue('')
   })
 
   test('a real-estate holding saves with no account at all', async () => {
@@ -109,7 +110,7 @@ test.describe('holdings held directly, outside any account', () => {
     await page.goto('/holdings/new')
     await page.getByLabel('Name').fill('Apartament Brasov')
     await page.getByLabel('Kind').selectOption('real-estate')
-    await expect(page.getByLabel('Account')).toHaveValue('')
+    await expect(accountPicker(page)).toHaveValue('')
     await page.getByLabel('Current value', { exact: true }).fill('120000')
     await page.getByLabel('Current value currency').selectOption('EUR')
     await page.getByRole('button', { name: 'Add holding' }).click()
@@ -129,17 +130,17 @@ test.describe('holdings held directly, outside any account', () => {
     await page.goto('/holdings')
     await page.getByRole('link', { name: 'Apartament Brasov' }).click()
     await expect(page).toHaveURL(/\/holdings\/\d+\/edit/)
-    await expect(page.getByLabel('Account')).toHaveValue('')
+    await expect(accountPicker(page)).toHaveValue('')
 
-    await page.getByLabel('Account').selectOption({ label: accountName })
+    await accountPicker(page).selectOption({ label: accountName })
     await page.getByRole('button', { name: 'Save holding' }).click()
     await expect(page.getByText('Updated Apartament Brasov.')).toBeVisible()
     expect(await openGroupTitles(page).allInnerTexts()).toEqual([accountName])
 
     await page.getByRole('link', { name: 'Apartament Brasov' }).click()
     await expect(page).toHaveURL(/\/holdings\/\d+\/edit/)
-    await expect(page.getByLabel('Account')).toHaveValue(/\d+/)
-    await page.getByLabel('Account').selectOption({ label: 'Held directly' })
+    await expect(accountPicker(page)).toHaveValue(/\d+/)
+    await accountPicker(page).selectOption({ label: 'Held directly' })
     await page.getByRole('button', { name: 'Save holding' }).click()
     await expect(page.getByText('Updated Apartament Brasov.')).toBeVisible()
     expect(await openGroupTitles(page).allInnerTexts()).toEqual([accountName, 'Held directly'])
