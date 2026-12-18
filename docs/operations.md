@@ -505,10 +505,9 @@ available, and these stay uncovered by it:
   npx wrangler tail portfolio-web --status error
   ```
 
-  rather than a Workers Logs query. `head_sampling_rate` is `0.01` on `portfolio-web` and
-  `0.05` on `portfolio-cms`, so Workers Logs ingests a fraction of records and a low-traffic
-  form could produce no queryable line for hours. `wrangler tail` is a live stream and is
-  unaffected by that rate. The severity is what makes `--status error` work, so a report
+  or with a query in Workers Logs, which keep every line a worker writes for seven days. They
+  keep no record per request (`invocation_logs` is off), so `wrangler tail` is the way to watch
+  traffic. The severity is what makes `--status error` work, so a report
   written through `console.log` instead of `workerLog` silently loses this
 
 ### A deployed worker that lags main
@@ -598,8 +597,7 @@ So the lines below are the only signal that anything was left behind, and each c
 the `userId` — which is what you need, because `owner` is `ON DELETE SET NULL` and the rows
 stop being attributable to anyone the moment the user row goes.
 
-Query them in Workers Logs on `portfolio-cms` (retention 7 days; error records are not
-sampled):
+Query them in Workers Logs on `portfolio-cms` (retention 7 days):
 
 | Log line | What survived | Remedy |
 | --- | --- | --- |

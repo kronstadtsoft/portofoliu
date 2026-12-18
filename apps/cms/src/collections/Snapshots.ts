@@ -99,6 +99,7 @@ export const Snapshots: CollectionConfig = {
       validate: maxJsonBytes(),
       admin: {
         description: 'Per-category and per-holding values behind the total.',
+        components: { Field: '/components/JsonView#JsonView' },
       },
     },
   ],

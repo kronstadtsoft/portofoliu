@@ -1,8 +1,10 @@
 import { createRequestHandler, RouterContextProvider, type ServerBuild } from 'react-router'
 import { cloudflareContext } from '../app/lib/context'
+import { setsSessionCookie } from '../app/lib/cookies.server'
 import { secureResponse } from '../app/lib/frame.server'
 import { rejectCrossOrigin } from '../app/lib/guard.server'
 import { markUnindexed } from '../app/lib/indexing'
+import { slideSession } from '../app/lib/session.server'
 
 const mode = import.meta.env.MODE
 
@@ -36,9 +38,17 @@ async function handleRoute(request: Request, context: RouterContextProvider): Pr
 
 export default {
   async fetch(request, env, ctx) {
+    const rejected = rejectCrossOrigin(request)
+    if (rejected !== null) {
+      return markUnindexed(request, secureResponse(request, rejected))
+    }
+    const slid = await slideSession(env, request)
     const context = new RouterContextProvider()
     context.set(cloudflareContext, { env, ctx })
-    const response = rejectCrossOrigin(request) ?? (await handleRoute(request, context))
+    const response = await handleRoute(slid.request, context)
+    if (slid.setCookie !== null && !setsSessionCookie(response.headers)) {
+      response.headers.append('Set-Cookie', slid.setCookie)
+    }
     return markUnindexed(request, secureResponse(request, response))
   },
 } satisfies ExportedHandler<Env>

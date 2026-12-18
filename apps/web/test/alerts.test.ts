@@ -217,7 +217,6 @@ describe('the alert inbox', () => {
 
 describe('readAlertInbox', () => {
   const reader = (read: () => Promise<unknown>): CmsReader => ({
-    token: 'e2e-token',
     fetch: () => Promise.resolve(new Response('{}')),
     read,
     readMaybe: read,

@@ -65,8 +65,8 @@ leaves `domain` unset for the same reason — setting it would widen the CMS ses
 the whole registrable domain and buy nothing.
 
 `.app` is on the HSTS preload list, so browsers refuse plaintext to any of these hosts before
-a request is made. That comes from the TLD, so no HSTS header or redirect is configured here
-— and none should be added on the assumption it is missing. Keeping every host on `.app` is
+a request is made. That comes from the TLD. The workers send the HSTS header as well, for
+clients without the preload list and for a copy on another domain. Keeping every host on `.app` is
 part of what [ADR-005](adr/005-rename-to-portofoliu.md) buys: a
 TLD-level guarantee needs nobody to remember it, and a per-zone setting does.
 
@@ -209,9 +209,8 @@ Written down rather than glossed, because every one of these is real:
   such request writes an error-severity line naming the binding, and a missing binding is
   worded differently from one that failed, because one is fixed by a deploy and the other is
   not. `withinRateLimit` in `packages/shared/src/rateLimits.ts` is the single place that
-  decides this, for all three workers (KFI-136). Read those lines with `wrangler tail
-  --status error`, not a Workers Logs query — `head_sampling_rate` discards most records on
-  `web` and `cms`; see [Alerting](operations.md#alerting-and-what-it-cannot-see).
+  decides this, for all three workers. Read those lines in Workers Logs, or live
+  with `wrangler tail --status error`; see [Alerting](operations.md#alerting-and-what-it-cannot-see).
 - **The middleware fails open on rate limiting under `next dev`**, which has no Cloudflare
   context. The refusals do not need a binding and work everywhere.
 - **`/admin` itself is not rate limited** — only `/api`. It is owner-gated and its login

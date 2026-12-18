@@ -78,7 +78,8 @@ describe('a 401 from the cms', () => {
 
     const response = responseOf(thrown)
     expect(response?.status).toBe(302)
-    expect(response?.headers.get('Location')).toBe('/login?next=%2Fholdings')
+    expect(response?.headers.get('Location')).toBe('/login?ended=expired&next=%2Fholdings')
+    expect(response?.headers.get('Set-Cookie')).toContain('Max-Age=0')
   })
 
   it('does not ask the cms whether the session is alive', async () => {
@@ -100,7 +101,8 @@ describe('a 403 from the cms with a session that is gone', () => {
 
     const response = responseOf(thrown)
     expect(response?.status).toBe(302)
-    expect(response?.headers.get('Location')).toBe('/login?next=%2Fholdings')
+    expect(response?.headers.get('Location')).toBe('/login?ended=expired&next=%2Fholdings')
+    expect(response?.headers.get('Set-Cookie')).toContain('Max-Age=0')
   })
 
   it('redirects from readMaybe as well', async () => {

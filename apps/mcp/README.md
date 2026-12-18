@@ -207,8 +207,7 @@ displays it.
   the same availability-over-security choice `apps/cms` made, written down rather than
   discovered. The request that went unmetered leaves an error-severity line naming the
   binding, so a limiter that is gone reads differently from one that allowed the traffic.
-  This worker sets no `head_sampling_rate`, so unlike `web` and `cms` those lines are all
-  ingested into Workers Logs and a query there is complete.
+  Workers Logs keep every line this worker writes, so a query there is complete.
 
 ## The consent dance
 

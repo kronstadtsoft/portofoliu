@@ -39,11 +39,11 @@ import {
 import type { ChecklistScore } from '../lib/checklist-items'
 import { asRelationId, latestPrices } from '../lib/cms-docs.server'
 import { asText } from '../lib/cms-json'
-import { cmsReader } from '../lib/cms-read.server'
+import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatDay, formatNumber, formatSignedPct } from '../lib/formats'
 import { textOf, todayIso } from '../lib/ledger-fields'
-import { NO_FAILURE } from '../lib/payload-errors'
+import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { savedNoticeFor, shapeResearchDetail, uncomparedBecause } from '../lib/research-detail'
 import { readRevisionTimeline } from '../lib/research-revisions.server'
 import {
@@ -108,17 +108,34 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   }
 }
 
-export async function action({ request, params, context }: Route.ActionArgs) {
+export async function action(args: Route.ActionArgs) {
+  if (oversizeRequest(args.request)) {
+    return data({ ...NO_ERRORS, error: OVERSIZE }, { status: TOO_LARGE })
+  }
+  const form = await args.request.formData()
+  const intent = textOf(form, 'intent')
+  return await keepingDraft(
+    () => act(args, form, intent),
+    (failure) => data(refusalOf(intent, failure), { status: BAD_REQUEST }),
+  )
+}
+
+// Each form on the page shows its own refusal, next to what was typed in it.
+function refusalOf(intent: string, failure: FormFailure) {
+  if (isAlertIntent(intent)) {
+    return { ...NO_ERRORS, alert: failure }
+  }
+  const error = failure.message
+  if (intent === 'confirm-zone') {
+    return { ...NO_ERRORS, zoneError: error }
+  }
+  return intent === 'update' ? { ...NO_ERRORS, updateError: error } : { ...NO_ERRORS, error }
+}
+
+async function act({ request, params, context }: Route.ActionArgs, form: FormData, intent: string) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
-
-  if (oversizeRequest(request)) {
-    return data({ ...NO_ERRORS, error: OVERSIZE }, { status: TOO_LARGE })
-  }
-
-  const form = await request.formData()
-  const intent = textOf(form, 'intent')
 
   if (intent === 'confirm-zone') {
     const refused = await confirmBuyZone(cms, id)

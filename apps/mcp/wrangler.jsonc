@@ -50,21 +50,15 @@
   // test/provider.test.ts now enforces that rather than asking a reader to remember it: it
   // parses this file and asserts every route pattern equals the host in `MCP_ORIGIN`.
   "workers_dev": false,
-  // Full sampling, unlike apps/web and apps/cms. An OAuth dance is the thing you most want
-  // a full trace of when a client fails to connect, and the `pat_` key — the one credential
-  // that would matter — never appears in a URL at all: it is minted by the CMS and returned
-  // in a service-binding response body.
-  //
-  // Two short-lived bearers DO land in the log, and pretending otherwise is how someone
-  // later treats these logs as harmless. The OAuth `code` on the client redirect is bound
-  // to its PKCE challenge, so reading it is not enough to redeem it. The sealed consent
-  // grant on `/callback` is a genuine 120-second bearer that mints a key, and it is
-  // single-use — the CMS refuses a repeat on the `grantTxn` unique index, not merely the
-  // KV transaction guard. Workers Logs is operator-only and retains 7 days; the exposure is
-  // a 120-second window to whoever already administers the system.
+  // The OAuth `code` and the sealed consent grant travel in query strings, which
+  // `redact_query_string` removes. To trace a client that fails to connect, use `wrangler tail`.
   "observability": {
     "enabled": true,
-    "redact_query_string": true
+    // Every line the worker writes is kept. The record Cloudflare adds per request is not: it
+    // holds the visitor's network address, which the privacy notice says is not kept.
+    "logs": { "enabled": true, "invocation_logs": false },
+    "redact_query_string": true,
+    "issues": { "enabled": true }
   },
   "upload_source_maps": true,
   // The two unauthenticated doors into this worker, both of which write to KV before any

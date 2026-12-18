@@ -34,6 +34,24 @@ export const DISALLOWED_PREFIXES = [
   '/design',
 ] as const
 
+const SESSIONLESS_PATHS: readonly string[] = [
+  ...INDEXABLE_PAGES,
+  ...CRAWLER_FILES,
+  ...CRAWLABLE_NOINDEX_PREFIXES,
+  '/logout',
+  '/dev-login',
+  '/version',
+]
+
+/**
+ * A path that reads nothing of a member's ledger. It must not wait for the CMS to extend the
+ * session, and a public file must not carry a session cookie into a shared cache.
+ */
+export function isSessionless(pathname: string): boolean {
+  const path = pathname.replace(/\.data$/, '')
+  return SESSIONLESS_PATHS.some((open) => path === open || path.startsWith(`${open}/`))
+}
+
 export const ROBOTS_TAG_HEADER = 'X-Robots-Tag'
 
 export const NOINDEX = 'noindex, nofollow'

@@ -2,7 +2,7 @@ import { passwordProblemCodeOf } from '@portfolio/shared'
 import { apiKeyBody, apiKeyProblem, type MintedKey, readMintedKey } from './api-keys'
 import type { CmsUser } from './cms.server'
 import { asRecord } from './cms-json'
-import type { CmsReader } from './cms-read.server'
+import { type CmsReader, keepingDraft } from './cms-read.server'
 import { type WriteResult, writeDoc } from './ledger-write.server'
 import {
   type FieldErrors,
@@ -74,7 +74,14 @@ function outcomeOf(result: WriteResult): WriteOutcome {
   return result.ok ? DONE : { ok: false, failure: result.failure }
 }
 
-export async function saveLedgerSettings(cms: CmsReader, form: FormData): Promise<WriteOutcome> {
+export function saveLedgerSettings(cms: CmsReader, form: FormData): Promise<WriteOutcome> {
+  return keepingDraft(
+    () => writeLedgerSettings(cms, form),
+    (failure) => ({ ok: false, failure }),
+  )
+}
+
+async function writeLedgerSettings(cms: CmsReader, form: FormData): Promise<WriteOutcome> {
   const input = settingsInput(form)
   if (Object.keys(input.fields).length > 0) {
     return invalid(input.fields)

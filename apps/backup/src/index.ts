@@ -1,4 +1,9 @@
-import { describeError, secretAccepted, versionResponse } from '@portfolio/shared'
+import {
+  describeError,
+  secretAccepted,
+  versionResponse,
+  withStrictTransport,
+} from '@portfolio/shared'
 import { reportBackupFailure, reportBackupSuccess } from './alerts'
 import { backupDatabase, listBackups } from './backup'
 import { beatBackup, readBackupWatchdog } from './heartbeat'
@@ -116,30 +121,34 @@ const runScheduledBackup = async (env: Env): Promise<void> => {
 
 export { BACKUP_CRON }
 
+const answer = (request: Request, env: Env): Promise<Response> | Response => {
+  const url = new URL(request.url)
+
+  if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
+    return handleHealth()
+  }
+
+  if (request.method === 'GET' && url.pathname === '/version') {
+    return versionResponse(env.DEPLOYED_COMMIT)
+  }
+
+  if (request.method === 'GET' && url.pathname === '/watchdog') {
+    return handleWatchdog(request, env)
+  }
+
+  if (url.pathname === '/backup') {
+    return handleBackup(request, env)
+  }
+
+  return Response.json(
+    { service: SERVICE_NAME, error: 'not_found', path: url.pathname },
+    { status: NOT_FOUND },
+  )
+}
+
 export default {
-  fetch(request, env) {
-    const url = new URL(request.url)
-
-    if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
-      return handleHealth()
-    }
-
-    if (request.method === 'GET' && url.pathname === '/version') {
-      return versionResponse(env.DEPLOYED_COMMIT)
-    }
-
-    if (request.method === 'GET' && url.pathname === '/watchdog') {
-      return handleWatchdog(request, env)
-    }
-
-    if (url.pathname === '/backup') {
-      return handleBackup(request, env)
-    }
-
-    return Response.json(
-      { service: SERVICE_NAME, error: 'not_found', path: url.pathname },
-      { status: NOT_FOUND },
-    )
+  async fetch(request, env) {
+    return withStrictTransport(await answer(request, env))
   },
 
   scheduled(controller, env, ctx) {

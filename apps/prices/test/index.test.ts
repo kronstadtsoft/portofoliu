@@ -1,3 +1,4 @@
+import { STRICT_TRANSPORT } from '@portfolio/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { recordHeartbeat } from '../src/heartbeat'
 import worker from '../src/index'
@@ -85,6 +86,7 @@ describe('GET /', () => {
 
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('Strict-Transport-Security')).toBe(STRICT_TRANSPORT)
     expect(await response.json()).toEqual({ commit: 'abc1234' })
   })
 

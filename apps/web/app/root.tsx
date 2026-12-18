@@ -1,19 +1,45 @@
+import splineSans from '@fontsource-variable/spline-sans/files/spline-sans-latin-wght-normal.woff2?url'
 import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router'
 import type { Route } from './+types/root'
-import { ErrorPage } from './components/error-page'
+import { ErrorPage, SupportLink } from './components/error-page'
 import { AccentLink } from './components/ui'
+import fraunces from './fonts/fraunces-latin.woff2?url'
 import './app.css'
 
 const NOT_FOUND = 404
 
+const UNAVAILABLE = 503
+
 const MISSING_NOTE =
-  'Nothing lives at this address. The link may be mistyped, or what it pointed to may since have been removed. Everything that does exist is reachable from the front page.'
+  'There is nothing at this address. The link may be mistyped, or the page may have been removed.'
 
-const REFUSED_NOTE =
-  'The server declined this one and did not say much about why. Going back and trying again is reasonable; if it keeps happening, it is worth mentioning to the owner.'
+// The two faces every page sets above the fold, fetched before the stylesheet names them.
+export const links: Route.LinksFunction = () =>
+  [fraunces, splineSans].map((href) => ({
+    rel: 'preload',
+    href,
+    as: 'font',
+    type: 'font/woff2',
+    crossOrigin: 'anonymous',
+  }))
 
-const BROKEN_NOTE =
-  'The page failed while it was being put together. Nothing you did caused it, and nothing was changed. Reload in a moment; if it keeps failing, it is worth mentioning to the owner.'
+function RefusedNote() {
+  return (
+    <>
+      The server refused this request without saying why. Go back and try again. If it keeps
+      happening, write to <SupportLink />.
+    </>
+  )
+}
+
+function BrokenNote() {
+  return (
+    <>
+      The page failed while it was being built. Nothing you did caused it, and nothing was changed.
+      Reload in a moment. If it keeps failing, write to <SupportLink />.
+    </>
+  )
+}
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -22,7 +48,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="color-scheme" content="light dark" />
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf7f1" />
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#15120e" />
+        <link rel="icon" href="/favicon.ico" sizes="32x32" />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <link rel="manifest" href="/manifest.webmanifest" />
         <Meta />
         <Links />
       </head>
@@ -75,12 +106,39 @@ function DevStack({ error }: { error: unknown }) {
   )
 }
 
+function TryAgain({ error }: { error?: unknown }) {
+  return (
+    <>
+      <AccentLink href="">Try again</AccentLink> · <AccentLink href="/">The front page</AccentLink>
+      {error === undefined ? null : <DevStack error={error} />}
+    </>
+  )
+}
+
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   if (isRouteErrorResponse(error)) {
     if (error.status === NOT_FOUND) {
       return (
-        <ErrorPage code="404" title="There is no page here" footer={<FrontPageLink />}>
+        <ErrorPage
+          code="404"
+          title="There is no page here"
+          documentTitle="Page not found"
+          footer={<FrontPageLink />}
+        >
           {MISSING_NOTE}
+        </ErrorPage>
+      )
+    }
+    const said = typeof error.data === 'string' && error.data !== '' ? error.data : null
+    if (error.status === UNAVAILABLE) {
+      return (
+        <ErrorPage
+          code="503"
+          title="Your ledger is out of reach"
+          documentTitle="Unavailable"
+          footer={<TryAgain />}
+        >
+          {said ?? <BrokenNote />}
         </ErrorPage>
       )
     }
@@ -88,9 +146,10 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       <ErrorPage
         code={String(error.status)}
         title="That request was refused"
+        documentTitle="Something went wrong"
         footer={<FrontPageLink />}
       >
-        {error.statusText === '' ? REFUSED_NOTE : error.statusText}
+        {said ?? <RefusedNote />}
       </ErrorPage>
     )
   }
@@ -99,15 +158,10 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     <ErrorPage
       code="500"
       title="This is on us"
-      footer={
-        <>
-          <AccentLink href="">Try again</AccentLink> ·{' '}
-          <AccentLink href="/">The front page</AccentLink>
-          <DevStack error={error} />
-        </>
-      }
+      documentTitle="Something went wrong"
+      footer={<TryAgain error={error} />}
     >
-      {BROKEN_NOTE}
+      <BrokenNote />
     </ErrorPage>
   )
 }
