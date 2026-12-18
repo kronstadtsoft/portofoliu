@@ -71,7 +71,7 @@ MCP_FRONT_DOOR_SECRET=$(secret); MCP_CONSENT_REQUEST_SECRET=$(secret)
 KEYS=$(bun scripts/mcp-grant-keypair.ts)
 MCP_GRANT_SIGNING_KEY=$(echo "$KEYS" | grep -A1 'MCP_GRANT_SIGNING_KEY (' | tail -1)
 MCP_GRANT_PUBLIC_KEY=$(echo "$KEYS" | grep -A1 'MCP_GRANT_PUBLIC_KEY (' | tail -1)
-export OWNER_EMAIL=owner@example.com OWNER_PASSWORD=$(secret)
+export OWNER_EMAIL=owner@local.portofoliu.app OWNER_PASSWORD=$(secret)
 
 cat > apps/cms/.dev.vars <<EOF
 PAYLOAD_SECRET=$PAYLOAD_SECRET
@@ -104,7 +104,8 @@ pnpm --filter cms run payload run scripts/create-first-owner.ts
 ```
 
 Every file it writes is gitignored. The values that must match across files match because they
-come from one variable. The Turnstile keys are Cloudflare's public always-pass test keys. The
+come from one variable. The owner address can be any address on a real domain: the CMS refuses
+reserved ones such as `example.com`, and the local stack delivers no mail. The Turnstile keys are Cloudflare's public always-pass test keys. The
 owner's email, password and API key land in `apps/cms/.admin-credentials.local`.
 
 **3. Start the CMS** (terminal 1):
