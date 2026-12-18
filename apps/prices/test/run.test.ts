@@ -1,6 +1,6 @@
 import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RETRY_KEY } from '../src/alertRetry'
+import { retryKey } from '../src/alertRetry'
 import { runRefresh } from '../src/run'
 import { createFakeBucket, createFakeMailer, type FakeBucket } from './fakes/bindings'
 import { YAHOO_CHART_FIXTURES } from './fixtures/yahoo'
@@ -110,6 +110,7 @@ interface Ledger {
   readonly bucket?: FakeBucket
   readonly failAlertEvents?: boolean
   readonly failMarket?: boolean
+  readonly duringRun?: () => void
 }
 
 interface Written {
@@ -168,6 +169,7 @@ const recordingEnv = (settings: unknown, ledger: Ledger): Recorded => {
 
     if (url.pathname === '/api/holdings') {
       holdingsReads += 1
+      ledger.duringRun?.()
 
       const owners = (url.searchParams.get('where[owner][in]') ?? '').split(',').map(Number)
 
@@ -324,7 +326,8 @@ describe('runRefresh across tenants', () => {
       link: `/holdings/${alert}/edit`,
     })
     const bucket = createFakeBucket([
-      [RETRY_KEY, { body: JSON.stringify([owed(1, 5), owed(99, 6)]), uploaded: new Date() }],
+      [retryKey(1), { body: JSON.stringify([owed(1, 5)]), uploaded: new Date() }],
+      [retryKey(99), { body: JSON.stringify([owed(99, 6)]), uploaded: new Date() }],
     ])
     const recorded = recordingEnv(tenantsOf(1, 2), { holdings: () => [], bucket })
     const summary = await runRefresh(recorded.env, 'manual')
@@ -345,7 +348,7 @@ describe('runRefresh across tenants', () => {
       { method: 'PATCH', path: '/api/alerts/5', body: { lastFiredAt: '2026-08-05T12:00:00.000Z' } },
     ])
     expect(summary.perTenant.map((tenant) => tenant.alertsFired)).toEqual([1, 0])
-    expect(bucket.objects.has(RETRY_KEY)).toBe(false)
+    expect([...bucket.objects.keys()]).toEqual([])
   })
 
   it('keeps a crossing for the next run when its event cannot be written', async () => {
@@ -360,7 +363,7 @@ describe('runRefresh across tenants', () => {
       link: '/research/3',
     }
     const bucket = createFakeBucket([
-      [RETRY_KEY, { body: JSON.stringify([firing]), uploaded: new Date() }],
+      [retryKey(2), { body: JSON.stringify([firing]), uploaded: new Date() }],
     ])
     const recorded = recordingEnv(tenantsOf(1, 2), {
       holdings: () => [],
@@ -369,7 +372,7 @@ describe('runRefresh across tenants', () => {
     })
     const summary = await runRefresh(recorded.env, 'manual')
 
-    expect(JSON.parse(bucket.objects.get(RETRY_KEY)?.body ?? '[]')).toEqual([firing])
+    expect(JSON.parse(bucket.objects.get(retryKey(2))?.body ?? '[]')).toEqual([firing])
     expect(summary.errors.some((entry) => entry.startsWith('tenant 2: alert 7 event write'))).toBe(
       true,
     )
@@ -477,6 +480,31 @@ describe('runRefresh for one member', () => {
     await runRefresh(recorded.env, 'member', 20_000, 1)
 
     expect(providers.quoteCalls()).toHaveLength(1)
+  })
+
+  it('leaves another member’s owed crossings as they stand when they change meanwhile', async () => {
+    stubProviders()
+    const firing = {
+      owner: 2,
+      alert: 7,
+      firedAt: '2026-08-05T12:00:00.000Z',
+      message: 'AAPL crossed below 150.00 at 140.00 USD',
+      price: 140,
+      currency: 'USD',
+      link: '/research/3',
+    }
+    const bucket = createFakeBucket([
+      [retryKey(2), { body: JSON.stringify([firing]), uploaded: new Date() }],
+    ])
+    const recorded = recordingEnv(tenantsOf(1), {
+      holdings: () => [],
+      bucket,
+      duringRun: () => bucket.objects.delete(retryKey(2)),
+    })
+
+    await runRefresh(recorded.env, 'member', 20_000, 1)
+
+    expect([...bucket.objects.keys()]).toEqual([])
   })
 
   it('still asks upstream for a fresh quote on a fleet run', async () => {

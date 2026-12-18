@@ -1,5 +1,5 @@
 import { describeError } from '@portfolio/shared'
-import { keepRetries, retriesByOwner, settleRetries } from './alertRetry'
+import { keepRetries, settleRetries } from './alertRetry'
 import { symbolsNeedingCloses } from './alertsEval'
 import type { CmsClient } from './cms'
 import { createCmsClient } from './cms'
@@ -172,7 +172,7 @@ const refreshWithin = async (
   const cms = createCmsClient(env.CMS, apiKey, deadline)
   const closing = createCmsClient(env.CMS, apiKey)
   const snapshotDate = startOfUtcDayIso(startedAt)
-  const retriesRead = settleRetries(env.OPS, errors)
+  const retriesRead = settleRetries(env.OPS, owner, errors)
   const backoffRead = settleBackoff(env.OPS, errors)
   const works = await clock.time('gatherMs', async () => {
     const tenants = await cms.listUserSettings(owner)
@@ -308,8 +308,7 @@ const refreshWithin = async (
     startedAt,
     snapshotDate,
   }
-  const retries = await retriesRead
-  const owed = retriesByOwner(retries)
+  const owed = await retriesRead
   const outcomes = await clock.time('tenantsMs', () =>
     mapLimited(works, TENANT_CONCURRENCY, (work) =>
       runTenant(env, closing, work, shared, owed.get(work.settings.owner)),
@@ -318,11 +317,8 @@ const refreshWithin = async (
 
   await keepRetries(
     env.OPS,
-    retries,
-    [
-      ...(owner === null ? [] : retries.filter((firing) => firing.owner !== owner)),
-      ...outcomes.flatMap((outcome) => outcome.pending),
-    ],
+    owed,
+    outcomes.flatMap((outcome) => outcome.pending),
     errors,
   )
   const perTenant = outcomes.map((outcome) => outcome.summary)

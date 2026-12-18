@@ -717,12 +717,13 @@ the rule behind it has been edited or deleted.
 **A firing the CMS could not record is retried on the next run.** The run stores the new
 price before the alert stage, so the next run reads that price as `previous` and sees no
 crossing. A firing whose event write or cooldown stamp failed therefore goes to
-`state/alert-retries.json` in `BACKUPS`, with its original `firedAt`. The next run records
+`state/alert-retries/<owner>.json` in `BACKUPS`, with its original `firedAt`. The next run records
 it before it evaluates anything else: it looks for an event with that alert and `firedAt`,
 writes one only when none exists, then stamps the cooldown and mails the firing with its
-time. An alert with a retry pending is not evaluated again in that run. The file is rewritten
-at the end of every run and holds only accounts that run served, so a firing of an account
-that was erased or suspended is gone after one run. A `400` or `404` from the CMS (the alert
+time. An alert with a retry pending is not evaluated again in that run. Each member has their
+own object, so a member's own run touches only theirs. Every run rewrites or deletes the
+objects of the accounts it served, and a fleet run also deletes those of accounts it did not
+serve, so a firing of an account that was erased or suspended is gone after one fleet run. A `400` or `404` from the CMS (the alert
 was deleted) drops the firing and says so in `errors[]`; any other failure keeps it.
 
 **Member mail is not operator mail.** One mail per account per run lists every message that
