@@ -61,6 +61,7 @@ interface Tool {
   description: string
   annotations: Record<string, unknown>
   inputSchema: Schema
+  outputSchema?: Schema
 }
 
 const inventory = async (scope: string): Promise<Tool[]> => {
@@ -74,11 +75,13 @@ const alphabetical = (a: string, b: string): number => a.localeCompare(b)
 const reads = {
   portfolio_summary: [],
   net_worth_history: ['from', 'to', 'limit'],
-  list_accounts: ['limit', 'includeArchived'],
-  list_holdings: ['limit', 'includeClosed', 'accountId'],
+  list_accounts: ['limit', 'cursor', 'includeArchived'],
+  list_holdings: ['query', 'kind', 'accountId', 'includeClosed', 'limit', 'cursor'],
   list_fx_rates: ['inPlayOnly'],
   list_price_log: ['limit', 'symbol', 'ok'],
-  list_research: ['limit', 'status'],
+  list_research: ['limit', 'cursor', 'status'],
+  get_research_note: ['id'],
+  list_calendar: ['from', 'to', 'type', 'includeDone', 'limit', 'cursor'],
   list_alerts: ['limit', 'eventLimit'],
 }
 
@@ -86,6 +89,8 @@ const all: Record<string, string[]> = {
   ...reads,
   upsert_holding: [
     'id',
+    'requestId',
+    'expectedQuantity',
     'name',
     'accountId',
     'kind',
@@ -99,14 +104,27 @@ const all: Record<string, string[]> = {
     'closedAt',
     'notes',
   ],
-  upsert_account: ['id', 'name', 'type', 'institution', 'currency', 'archived', 'notes'],
+  upsert_account: [
+    'id',
+    'requestId',
+    'name',
+    'type',
+    'institution',
+    'currency',
+    'archived',
+    'notes',
+  ],
   record_research_note: [
     'id',
+    'requestId',
     'company',
     'ticker',
     'quoteSymbol',
     'status',
     'description',
+    'thesis',
+    'bullCase',
+    'bearCase',
     'revisionReason',
     'intrinsicValue',
     'buyZone',
@@ -114,6 +132,7 @@ const all: Record<string, string[]> = {
   ],
   manage_alert: [
     'id',
+    'requestId',
     'researchId',
     'holdingId',
     'rule',
@@ -167,7 +186,7 @@ describe('the MCP route', () => {
         readOnlyHint: readOnly,
         destructiveHint: !readOnly,
         idempotentHint: readOnly || tool.name === 'delete_alert',
-        openWorldHint: tool.name === 'upsert_holding',
+        openWorldHint: tool.name === 'upsert_holding' || tool.name === 'record_research_note',
       })
       expect(JSON.stringify(tool)).not.toMatch(
         /\b(payload|cms|d1|r2|worker|password|credential|secret|shell|passport|ssn)\b|[\u2013\u2014]/i,
@@ -176,7 +195,10 @@ describe('the MCP route', () => {
       expect(Object.keys(schema.properties ?? {}).sort(alphabetical), tool.name).toEqual(
         [...(all[tool.name] ?? [])].sort(alphabetical),
       )
-      expect(schema.required ?? [], tool.name).toEqual(tool.name === 'delete_alert' ? ['id'] : [])
+      expect(schema.required ?? [], tool.name).toEqual(
+        tool.name === 'delete_alert' || tool.name === 'get_research_note' ? ['id'] : [],
+      )
+      expect(tool.outputSchema?.type, tool.name).toBe('object')
       checkFields(schema, tool.name)
     }
   })
@@ -199,10 +221,12 @@ describe('the MCP route', () => {
       portfolio_summary: {},
       net_worth_history: { limit: 300 },
       list_accounts: { limit: 50, includeArchived: false },
-      list_holdings: { limit: 100, includeClosed: false },
+      list_holdings: { limit: 25, includeClosed: false },
       list_fx_rates: { inPlayOnly: true },
       list_price_log: { limit: 25 },
       list_research: { limit: 50 },
+      get_research_note: {},
+      list_calendar: { limit: 25, includeDone: false },
       list_alerts: { limit: 50, eventLimit: 20 },
       upsert_holding: {},
       upsert_account: {},
@@ -250,5 +274,84 @@ describe('the MCP route', () => {
     const response = await rpc('/mcp/extra', { key: KEY, keyId: 1, scope: 'read' })
 
     expect(response.status).toBe(404)
+  })
+})
+
+const call = (name: string, args: Record<string, unknown>): Promise<Response> =>
+  mcpHandler.fetch(
+    new Request(`${MCP_ORIGIN}/mcp`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2026-07-28',
+        'Mcp-Method': 'tools/call',
+        'Mcp-Name': name,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name,
+          arguments: args,
+          _meta: {
+            'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+            'io.modelcontextprotocol/clientCapabilities': {},
+          },
+        },
+      }),
+    }),
+    envFor(),
+    executionContext({ key: KEY, keyId: 1, scope: 'read' }),
+  )
+
+describe('a tool answer on the wire', () => {
+  it.each([
+    ['portfolio_summary', {}],
+    ['list_holdings', {}],
+    ['list_calendar', {}],
+  ])(
+    'carries %s as typed content that matches its output schema, and as text',
+    async (name, args) => {
+      const body = await (await call(name, args)).json<{
+        result: { isError?: boolean; structuredContent?: unknown; content: { text: string }[] }
+      }>()
+
+      expect(body.result.isError ?? false, JSON.stringify(body.result.content)).toBe(false)
+      expect(body.result.structuredContent).toEqual(JSON.parse(body.result.content[0]?.text ?? ''))
+    },
+  )
+
+  it('names itself with a title, a version, a website and an icon', async () => {
+    const response = await mcpHandler.fetch(
+      new Request(`${MCP_ORIGIN}/mcp`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          'MCP-Protocol-Version': '2026-07-28',
+          'Mcp-Method': 'server/discover',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 3,
+          method: 'server/discover',
+          params: {
+            _meta: {
+              'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+              'io.modelcontextprotocol/clientCapabilities': {},
+            },
+          },
+        }),
+      }),
+      envFor(),
+      executionContext({ key: KEY, keyId: 1, scope: 'read' }),
+    )
+    const text = await response.text()
+
+    expect(text).toContain('"title":"Portofoliu"')
+    expect(text).toContain('icon-512.png')
+    expect(text).toContain('"listChanged":false')
   })
 })

@@ -65,6 +65,21 @@ const toolsAnswering = (answer: Answer): Wired => {
   return { cms, tools }
 }
 
+/** The tools a grant of this scope is offered, by name, as the server registers them. */
+const recordingTools = (scope: 'read' | 'read-write'): Map<string, Registered> => {
+  const { server, tools } = recordingServer()
+  const keyed = keyedCms(fakeCms(() => ({ body: {} })).fetcher, KEY)
+
+  registerReadTools(server, keyed)
+
+  if (scope === 'read-write') {
+    registerWriteTools(server, keyed)
+    registerDeleteTools(server, keyed)
+  }
+
+  return tools
+}
+
 const called = async (
   tools: Map<string, Registered>,
   name: string,
@@ -79,4 +94,4 @@ const textOf = (result: CallToolResult): string => {
 
 const jsonOf = (result: CallToolResult): unknown => JSON.parse(textOf(result)) as unknown
 
-export { called, jsonOf, KEY, textOf, toolsAnswering }
+export { called, jsonOf, KEY, recordingTools, textOf, toolsAnswering }

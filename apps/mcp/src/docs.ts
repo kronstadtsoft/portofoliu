@@ -193,14 +193,14 @@ const listAccounts = (
   limit: number,
   where: Record<string, string> = {},
 ): Promise<Listed<AccountDoc>> =>
-  listed(cms, '/api/accounts', { ...where, limit: String(limit), sort: 'name' }, toAccount)
+  listed(cms, '/api/accounts', { ...where, limit: String(limit), sort: 'name,id' }, toAccount)
 
 const listHoldings = (
   cms: KeyedCms,
   limit: number,
   where: Record<string, string> = {},
 ): Promise<Listed<HoldingDoc>> =>
-  listed(cms, '/api/holdings', { ...where, limit: String(limit), sort: 'name' }, toHolding)
+  listed(cms, '/api/holdings', { ...where, limit: String(limit), sort: 'name,id' }, toHolding)
 
 const listOpenHoldings = (cms: KeyedCms): Promise<Listed<HoldingDoc>> =>
   listedAll(

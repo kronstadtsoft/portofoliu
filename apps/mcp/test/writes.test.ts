@@ -188,8 +188,9 @@ describe('write tools', () => {
     )
 
     await called(tools, 'upsert_holding', { id: 12, valuation: 'price-feed', symbol: 'VOD.L' })
+    const writes = cms.calls.filter((call) => call.method !== 'GET')
 
-    expect(cms.calls).toHaveLength(1)
+    expect(writes).toHaveLength(1)
     expect(cms.calls[0]?.method).toBe('PATCH')
     expect(cms.calls[0]?.path).toBe('/api/holdings/12')
     expect(cms.calls[0]?.body).toEqual({ valuation: 'price-feed', symbol: 'VOD.L' })
@@ -410,8 +411,8 @@ describe('tool description wording', () => {
     expect(description).toContain('`closedAt` may not be cleared')
   })
 
-  it('says the research prose fields are not available through this server', () => {
-    expect(writeToolDescription('list_research')).toContain('not available through this server')
+  it('points from the research list to the tool that reads the prose', () => {
+    expect(writeToolDescription('list_research')).toContain('get_research_note')
   })
 
   it('says an alert event still reads correctly after deactivation, not deletion', () => {

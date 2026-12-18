@@ -5,11 +5,11 @@ import type { KeyedCms } from '../cms'
 import { writtenDoc } from '../json'
 import { toAlert } from '../notes'
 import { answering, BadInput } from '../shape'
+import { deleteOutput } from './outputs'
 
 const NOT_DELETED =
-  'Deletion was refused. Access may have been revoked or approved for reading only. ' +
-  'The rule may belong to another account, may never have existed or may already be gone. ' +
-  'This is not evidence either way. Before retrying, read list_alerts to verify the rule.'
+  'Deletion was refused. The rule may belong to another ledger, may never have existed or ' +
+  'may already be gone. Before retrying, read list_alerts to verify the rule.'
 
 const UNCONFIRMED =
   'Nothing was deleted. Removing a price rule cannot be undone from this surface, so ' +
@@ -50,6 +50,7 @@ const registerDeleteTools = (server: McpServer, cms: KeyedCms): void => {
         'Deletion cannot be undone. Past events remain with alertId null. This frees one ' +
         `place in the ${MEMBER_ALERT_QUOTA}-alert member quota. To pause the rule, use manage_alert ` +
         'with active set to false.',
+      outputSchema: deleteOutput,
       inputSchema: z.strictObject({
         id: z
           .number()
@@ -73,7 +74,7 @@ const registerDeleteTools = (server: McpServer, cms: KeyedCms): void => {
 
           return deleteAlert(cms, id)
         },
-        { forbidden: NOT_DELETED },
+        { writes: true, forbidden: NOT_DELETED },
       ),
   )
 }

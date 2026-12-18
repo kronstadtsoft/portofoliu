@@ -214,12 +214,9 @@ describe('list_holdings says how each fxRate was arrived at', () => {
 
     expect(holdings.rows.find((row) => row.id === apple.id)?.fxBasis).toEqual({
       kind: 'inverse',
-      via: null,
       checkedAt: NOW,
     })
-    expect(holdings.rows.find((row) => row.id === asml.id)).toMatchObject({
-      fxRate: 1,
-      fxBasis: { kind: 'none', via: null, checkedAt: null },
-    })
+    expect(holdings.rows.find((row) => row.id === asml.id)).toMatchObject({ fxRate: 1 })
+    expect(holdings.rows.find((row) => row.id === asml.id)?.fxBasis).toBeUndefined()
   })
 })

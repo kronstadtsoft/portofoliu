@@ -79,16 +79,18 @@ describe('other refusals', () => {
     const result = await refusalFor({ status: 401, body: { errors: [{ message: 'no' }] } })
 
     expect(result.isError).toBe(true)
-    expect(textOf(result)).toContain('revoked this connection')
+    expect(textOf(result)).toContain('removed this connection')
+    expect(textOf(result)).toContain('Do not retry')
   })
 
-  it('reads a 403 as a scope or tenancy refusal and repeats the detail', async () => {
+  it('reads a 403 on a read as a tenancy refusal and repeats the detail', async () => {
     const result = await refusalFor({
       status: 403,
       body: { errors: [{ message: 'You are not allowed to perform this action.' }] },
     })
 
-    expect(textOf(result)).toContain('approved for reading only')
+    expect(textOf(result)).toContain('another ledger')
+    expect(textOf(result)).not.toContain('reading only')
     expect(textOf(result)).toContain('not allowed to perform this action')
   })
 

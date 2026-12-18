@@ -125,7 +125,7 @@ describe('a field refusal names the parameter the caller passed', () => {
       { name: 'Gold', accountId: 99_999 },
     )
 
-    expect(said).toContain('accountId: no row with that id exists on this account.')
+    expect(said).toContain('accountId: no record with that id exists in this ledger.')
     expect(said).not.toContain('Account:')
     expect(said).not.toContain('invalid relationship')
   })

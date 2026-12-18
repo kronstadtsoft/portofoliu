@@ -7,8 +7,10 @@ import {
   type ResearchStatus,
 } from '@portfolio/shared'
 import type { KeyedCms } from './cms'
-import { asCurrency, asMoney, type Listed, listed, type Money } from './docs'
+import { asCurrency, type Listed, listed } from './docs'
 import { asArray, asFlag, asIsoDate, asNumber, asRecord, asRelationId, asText } from './json'
+import { markdownFromLexical } from './prose'
+import { pageParams, type Window } from './shape'
 
 interface BuyZone {
   readonly low: number | null
@@ -24,6 +26,13 @@ interface Scenario {
   readonly probabilityPct: number | null
 }
 
+interface IntrinsicValue {
+  readonly valuePerShare: number
+  readonly currency: CurrencyCode | null
+  readonly asOf: string | null
+  readonly method: string | null
+}
+
 interface ResearchDoc {
   readonly id: number
   readonly company: string
@@ -31,7 +40,7 @@ interface ResearchDoc {
   readonly quoteSymbol: string | null
   readonly status: ResearchStatus
   readonly description: string | null
-  readonly intrinsicValue: Money | null
+  readonly intrinsicValue: IntrinsicValue | null
   readonly effectiveValuePerShare: number | null
   readonly effectiveValueBasis: string | null
   readonly buyZone: BuyZone | null
@@ -104,6 +113,20 @@ const toScenarios = (value: unknown): readonly Scenario[] =>
         ]
   })
 
+const toIntrinsicValue = (value: unknown): IntrinsicValue | null => {
+  const record = asRecord(value)
+  const valuePerShare = asNumber(record?.['valuePerShare'])
+
+  return valuePerShare === null
+    ? null
+    : {
+        valuePerShare,
+        currency: asCurrency(record?.['currency']),
+        asOf: asIsoDate(record?.['asOf']),
+        method: asText(record?.['method']),
+      }
+}
+
 const toResearch = (record: Record<string, unknown>): readonly ResearchDoc[] => {
   const id = asNumber(record['id'])
 
@@ -121,7 +144,7 @@ const toResearch = (record: Record<string, unknown>): readonly ResearchDoc[] => 
       quoteSymbol: asText(record['quoteSymbol']),
       status: asStatus(record['status']),
       description: asText(record['description']),
-      intrinsicValue: asMoney(record['intrinsicValue'], 'valuePerShare'),
+      intrinsicValue: toIntrinsicValue(record['intrinsicValue']),
       effectiveValuePerShare: effective === null ? null : effective.value,
       effectiveValueBasis: effective === null ? null : effective.basis,
       buyZone: toBuyZone(record['buyZone']),
@@ -172,7 +195,7 @@ const toAlertEvent = (record: Record<string, unknown>): readonly AlertEventDoc[]
 
 const listResearch = (
   cms: KeyedCms,
-  limit: number,
+  window: Window,
   status: ResearchStatus | null,
 ): Promise<Listed<ResearchDoc>> =>
   listed(
@@ -180,11 +203,89 @@ const listResearch = (
     '/api/research',
     {
       ...(status === null ? {} : { 'where[status][equals]': status }),
-      limit: String(limit),
-      sort: 'company',
+      ...pageParams(window),
+      sort: 'company,id',
     },
     toResearch,
   )
+
+const notedScenarios = (value: unknown) =>
+  asArray(value).flatMap((entry) => {
+    const record = asRecord(entry)
+    const name = asText(record?.['name'])
+
+    return record === null || name === null
+      ? []
+      : [
+          {
+            name,
+            valuePerShare: asNumber(record['valuePerShare']),
+            probabilityPct: asNumber(record['probabilityPct']),
+            note: asText(record['note']),
+          },
+        ]
+  })
+
+const checklistOf = (value: unknown) =>
+  asArray(value).flatMap((entry) => {
+    const record = asRecord(entry)
+    const label = asText(record?.['label'])
+
+    return record === null || label === null
+      ? []
+      : [{ label, checked: asFlag(record['checked']), note: asText(record['note']) }]
+  })
+
+const updatesOf = (value: unknown) =>
+  asArray(value).flatMap((entry) => {
+    const record = asRecord(entry)
+    const note = asText(record?.['note'])
+
+    return record === null || note === null
+      ? []
+      : [
+          {
+            date: asIsoDate(record['date']),
+            note,
+            priceAtUpdate: asNumber(record['priceAtUpdate']),
+          },
+        ]
+  })
+
+/** Everything one note holds. The member's own words sit apart, under memberText. */
+const toResearchDetail = (record: Record<string, unknown>) =>
+  toResearch(record).map((summary) => {
+    const intrinsic = asRecord(record['intrinsicValue'])
+    const expected = asRecord(record['expectedReturn'])
+
+    return {
+      ...summary,
+      intrinsicValue:
+        summary.intrinsicValue === null
+          ? null
+          : { ...summary.intrinsicValue, notes: asText(intrinsic?.['notes']) },
+      revisionReason: asText(record['revisionReason']),
+      scenarios: notedScenarios(record['scenarios']),
+      expectedReturn:
+        expected === null
+          ? null
+          : {
+              annualizedPct: asNumber(expected['annualizedPct']),
+              horizonYears: asNumber(expected['horizonYears']),
+              notes: asText(expected['notes']),
+            },
+      checklist: checklistOf(record['checklistItems']),
+      updates: updatesOf(record['updates']),
+      memberText: {
+        thesis: markdownFromLexical(record['thesis']),
+        bullCase: markdownFromLexical(record['bullCase']),
+        bearCase: markdownFromLexical(record['bearCase']),
+      },
+    }
+  })
+
+const readResearchNote = async (cms: KeyedCms, id: number) =>
+  toResearchDetail(asRecord(await cms.read(`/api/research/${id}?depth=0`)) ?? {})[0] ?? null
 
 const listAlerts = (cms: KeyedCms, limit: number): Promise<Listed<AlertDoc>> =>
   listed(cms, '/api/alerts', { limit: String(limit), sort: '-lastFiredAt' }, toAlert)
@@ -192,4 +293,12 @@ const listAlerts = (cms: KeyedCms, limit: number): Promise<Listed<AlertDoc>> =>
 const listAlertEvents = (cms: KeyedCms, limit: number): Promise<Listed<AlertEventDoc>> =>
   listed(cms, '/api/alert-events', { limit: String(limit), sort: '-firedAt' }, toAlertEvent)
 
-export { listAlertEvents, listAlerts, listResearch, toAlert, toResearch }
+export {
+  listAlertEvents,
+  listAlerts,
+  listResearch,
+  readResearchNote,
+  toAlert,
+  toResearch,
+  toResearchDetail,
+}

@@ -102,23 +102,24 @@ describe('delete_alert', () => {
     const text = textOf(answer)
 
     expect(answer.isError).toBe(true)
-    expect(text).toContain('approved for reading only')
-    expect(text).toContain('may belong to another account')
+    expect(text).not.toContain('reading only')
+    expect(text).toContain('may belong to another ledger')
     expect(text).toContain('may never have existed')
     expect(text).toContain('may already be gone')
-    expect(text).toContain('not evidence either way')
     expect(text).toContain('read list_alerts')
     expect(text).not.toContain('no such row on this account')
   })
 
-  it('leaves the alert deletion alone in the other tools, whose 403 keeps the flat refusal', async () => {
+  it('leaves the alert deletion alone in the other tools, whose 403 is the write refusal', async () => {
     const { tools } = toolsAnswering(() => ({
       status: 403,
       body: { errors: [{ message: 'You are not allowed to perform this action.' }] },
     }))
     const text = textOf(await called(tools, 'manage_alert', { id: 1, active: false }))
 
-    expect(text).toContain('Do not retry')
+    expect(text).toContain('refused this write')
+    expect(text).toContain('Read the record again')
+    expect(text).not.toContain('reading only')
     expect(text).not.toContain('may already be gone')
   })
 

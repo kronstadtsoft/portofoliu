@@ -179,22 +179,22 @@ describe('list_holdings', () => {
   it('pairs every value with its currency, its price and when that price was fetched', async () => {
     const { tools } = toolsAnswering(portfolioAnswer)
     const answer = jsonOf(await called(tools, 'list_holdings')) as {
+      baseCurrency: string
       rows: Record<string, unknown>[]
       truncated: boolean
     }
 
     expect(answer.truncated).toBe(false)
+    expect(answer.baseCurrency).toBe('EUR')
     expect(answer.rows[0]).toMatchObject({
       id: 1,
       symbol: 'ASML.AS',
-      baseCurrency: 'EUR',
       value: 8000,
       nativeCurrency: 'EUR',
       unitPrice: 800,
       pricedAt: NOW,
       priceCheckedAt: NOW,
       priceSource: 'yahoo',
-      issues: [],
     })
     expect(answer.rows[1]).toMatchObject({ id: 2, value: 1000, nativeCurrency: 'RON', fxRate: 0.2 })
   })
@@ -211,7 +211,7 @@ describe('list_holdings', () => {
 
     expect(answer.truncated).toBe(true)
     expect(answer.total).toBe(42)
-    expect(answer.note).toContain('limit was 1')
+    expect(answer.note).toContain('Rows 1 to 1 of 42')
   })
 
   it('leaves closed positions out unless asked for them', async () => {

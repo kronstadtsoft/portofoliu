@@ -6,6 +6,7 @@ interface Call {
   readonly surface: string | null
   readonly frontDoor: string | null
   readonly body: unknown
+  readonly editedFrom: string | null
 }
 
 interface Reply {
@@ -36,6 +37,7 @@ const fakeCms = (answer: Answer): FakeCms => {
         authorization: request.headers.get('authorization'),
         surface: request.headers.get('x-app-surface'),
         frontDoor: request.headers.get('x-mcp-front-door'),
+        editedFrom: request.headers.get('x-expected-updated-at'),
         body: raw === '' ? undefined : (JSON.parse(raw) as unknown),
       }
 

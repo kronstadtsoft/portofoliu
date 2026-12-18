@@ -7,6 +7,7 @@ import { asFlag, asIsoDate, asText } from '../json'
 import { toResearch } from '../notes'
 import { answering, type Cap, limitArg, MAX_LIMIT, paged } from '../shape'
 import { readTool } from './metadata'
+import { rowPage } from './outputs'
 
 const LOG_LIMIT = 25
 
@@ -179,10 +180,11 @@ const registerPriceLogTool = (server: McpServer, cms: KeyedCms): void => {
     {
       ...readTool('List price fetch attempts'),
       description:
-        'Read the log of price refresh attempts for symbols in this account’s holdings and ' +
+        'Read the log of price refresh attempts for symbols in this ledger’s holdings and ' +
         'research notes, newest first. Filter by exact `symbol` or `ok` and cap rows with ' +
         '`limit`. This log makes no live requests. Unchanged quotes may leave no entry. A ' +
         'delisted symbol may stop receiving updates.',
+      outputSchema: rowPage,
       inputSchema: z.strictObject({
         limit: limitArg(LOG_LIMIT),
         symbol: z
@@ -190,7 +192,7 @@ const registerPriceLogTool = (server: McpServer, cms: KeyedCms): void => {
           .max(MAX_SYMBOL_LENGTH)
           .optional()
           .describe(
-            'Exact symbol as stored, such as TLV.RO. Omit for all of this account’s symbols.',
+            'Exact symbol as stored, such as TLV.RO. Omit for all of this ledger’s symbols.',
           ),
         ok: z
           .boolean()

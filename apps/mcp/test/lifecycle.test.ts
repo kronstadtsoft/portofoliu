@@ -158,8 +158,8 @@ describe('list_holdings exposes the lifecycle', () => {
       rows: Record<string, unknown>[]
     }
 
+    expect(answer.rows[0]?.['value']).toBeUndefined()
     expect(answer.rows[0]).toMatchObject({
-      value: null,
       unitPrice: 0.0769,
       pricedAt: DELISTED_ON,
       issues: ['delisted-unvalued'],

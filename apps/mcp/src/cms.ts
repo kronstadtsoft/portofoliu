@@ -2,6 +2,7 @@ import {
   API_KEY_MARKER,
   APP_SURFACE_HEADER,
   CMS_ORIGIN,
+  EXPECTED_UPDATED_AT_HEADER,
   MCP_FRONT_DOOR_HEADER,
   MEMBER_SURFACE,
 } from '@portfolio/shared'
@@ -37,7 +38,7 @@ interface GrantedKey {
 interface KeyedCms {
   readonly read: (path: string) => Promise<unknown>
   readonly create: (path: string, body: unknown) => Promise<unknown>
-  readonly update: (path: string, body: unknown) => Promise<unknown>
+  readonly update: (path: string, body: unknown, editedFrom?: string) => Promise<unknown>
   readonly remove: (path: string) => Promise<unknown>
   readonly keyDead: () => boolean
 }
@@ -154,9 +155,13 @@ const keyedCms = (cms: Fetcher, key: string): KeyedCms => {
   }
   let dead = false
 
-  const call = async (path: string, init: RequestInit): Promise<unknown> => {
+  const call = async (
+    path: string,
+    init: RequestInit,
+    extra: Record<string, string> = {},
+  ): Promise<unknown> => {
     try {
-      return await send(cms, path, { ...init, headers })
+      return await send(cms, path, { ...init, headers: { ...headers, ...extra } })
     } catch (error) {
       if (
         error instanceof CmsError &&
@@ -174,7 +179,12 @@ const keyedCms = (cms: Fetcher, key: string): KeyedCms => {
   return {
     read: (path) => call(path, { method: 'GET' }),
     create: (path, body) => call(path, { method: 'POST', body: JSON.stringify(body) }),
-    update: (path, body) => call(path, { method: 'PATCH', body: JSON.stringify(body) }),
+    update: (path, body, editedFrom) =>
+      call(
+        path,
+        { method: 'PATCH', body: JSON.stringify(body) },
+        editedFrom === undefined ? {} : { [EXPECTED_UPDATED_AT_HEADER]: editedFrom },
+      ),
     remove: (path) => call(path, { method: 'DELETE' }),
     keyDead: () => dead,
   }
