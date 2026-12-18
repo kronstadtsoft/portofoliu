@@ -96,5 +96,74 @@ function lexicalFromText(text: string): LexicalDoc {
   }
 }
 
+type Node = Record<string, unknown>
+
+function asNode(value: unknown): Node | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Node)
+    : null
+}
+
+function childNodes(node: Node): readonly Node[] {
+  const children = node['children']
+  return Array.isArray(children)
+    ? (children as readonly unknown[]).flatMap((child): Node[] => {
+        const found = asNode(child)
+        return found === null ? [] : [found]
+      })
+    : []
+}
+
+function inlineText(node: Node): string {
+  if (node['type'] === 'linebreak') {
+    return '\n'
+  }
+  const text = node['text']
+  return typeof text === 'string' ? text : childNodes(node).map(inlineText).join('')
+}
+
+// The plain subset has no h1, so an h1 from elsewhere reads as the subset's top heading rather
+// than losing its text, and anything below h3 reads as h3.
+function headingPrefix(tag: unknown): string {
+  if (tag === 'h1' || tag === 'h2') {
+    return HEADING_PREFIXES.h2
+  }
+  return HEADING_PREFIXES.h3
+}
+
+function blockTexts(node: Node): readonly string[] {
+  switch (node['type']) {
+    case 'heading':
+      return [`${headingPrefix(node['tag'])}${inlineText(node)}`]
+    case 'paragraph':
+    case 'quote':
+      return [inlineText(node)]
+    case 'list':
+      return [
+        childNodes(node)
+          .map((item) => `- ${inlineText(item)}`)
+          .join('\n'),
+      ]
+    default:
+      return childNodes(node).flatMap(blockTexts)
+  }
+}
+
+/**
+ * The text `lexicalFromText` reads back to the same document, for any document it wrote; other
+ * blocks come out as the nearest plain text.
+ */
+function textFromLexical(doc: unknown): string {
+  const root = asNode(asNode(doc)?.['root'])
+  return root === null ? '' : blockTexts(root).join(PARAGRAPH_BREAK).trim()
+}
+
 export type { LexicalDoc, LexicalNode, PlainHeadingTag }
-export { HEADING_PREFIXES, headingPrefixOf, lexicalFromText, PARAGRAPH_BREAK, PLAIN_HEADING_TAGS }
+export {
+  HEADING_PREFIXES,
+  headingPrefixOf,
+  lexicalFromText,
+  PARAGRAPH_BREAK,
+  PLAIN_HEADING_TAGS,
+  textFromLexical,
+}

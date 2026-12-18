@@ -1,15 +1,22 @@
 import { isApiKeyScope } from './apiKeys'
 import {
   bodyOf,
+  type Claims,
+  CONSENT_DECLINE_KIND,
   CONSENT_GRANT_KIND,
+  CONSENT_GRANT_TTL_SECONDS,
   CONSENT_REQUEST_KIND,
   CONSENT_REQUEST_TTL_SECONDS,
+  type ConsentDecline,
   type ConsentGrant,
+  type ConsentKind,
   type ConsentRequest,
   claimsOf,
   GRANT_ALGORITHM,
   grantVerifyingKey,
   NO_REQUEST_SECRET,
+  SESSION_APPROVAL_KIND,
+  type SessionApproval,
   signedHalves,
   utf8,
 } from './mcpGrantFormat'
@@ -74,12 +81,36 @@ const named = (value: unknown): string | null =>
 const newTransactionId = (): string =>
   base64url(crypto.getRandomValues(new Uint8Array(TRANSACTION_BYTES)))
 
-const sealConsentRequest = async (
-  ask: ConsentRequest,
+const sealed = async (
+  kind: ConsentKind,
+  claims: Claims,
+  ttlSeconds: number,
   secret: string,
   now: Date,
 ): Promise<string> => {
-  const body = bodyOf(
+  const body = bodyOf(kind, claims, ttlSeconds, now)
+  return `${body}.${await requestSignature(body, secret)}`
+}
+
+const opened = async (
+  token: string,
+  kind: ConsentKind,
+  secret: string,
+  now: Date,
+): Promise<Claims | null> => {
+  const halves = signedHalves(token)
+  if (halves === null || secret === '') {
+    return null
+  }
+  const [body, signature] = halves
+  if (!hexDigestsMatch(signature, await requestSignature(body, secret))) {
+    return null
+  }
+  return claimsOf(body, kind, now)
+}
+
+const sealConsentRequest = (ask: ConsentRequest, secret: string, now: Date): Promise<string> =>
+  sealed(
     CONSENT_REQUEST_KIND,
     {
       clientId: ask.clientId,
@@ -89,25 +120,16 @@ const sealConsentRequest = async (
       txn: ask.txn,
     },
     CONSENT_REQUEST_TTL_SECONDS,
+    secret,
     now,
   )
-  return `${body}.${await requestSignature(body, secret)}`
-}
 
 const openConsentRequest = async (
   token: string,
   secret: string,
   now: Date,
 ): Promise<ConsentRequest | null> => {
-  const halves = signedHalves(token)
-  if (halves === null || secret === '') {
-    return null
-  }
-  const [body, signature] = halves
-  if (!hexDigestsMatch(signature, await requestSignature(body, secret))) {
-    return null
-  }
-  const claims = claimsOf(body, CONSENT_REQUEST_KIND, now)
+  const claims = await opened(token, CONSENT_REQUEST_KIND, secret, now)
   if (claims === null) {
     return null
   }
@@ -121,6 +143,54 @@ const openConsentRequest = async (
     return null
   }
   return { clientId, clientName, redirectHost, scope, txn }
+}
+
+const sealConsentDecline = (decline: ConsentDecline, secret: string, now: Date): Promise<string> =>
+  sealed(
+    CONSENT_DECLINE_KIND,
+    { clientId: decline.clientId, txn: decline.txn },
+    CONSENT_REQUEST_TTL_SECONDS,
+    secret,
+    now,
+  )
+
+const openConsentDecline = async (
+  token: string,
+  secret: string,
+  now: Date,
+): Promise<ConsentDecline | null> => {
+  const claims = await opened(token, CONSENT_DECLINE_KIND, secret, now)
+  const clientId = named(claims?.['clientId'])
+  const txn = named(claims?.['txn'])
+  return clientId === null || txn === null ? null : { clientId, txn }
+}
+
+const isAccountId = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value)
+
+const sealSessionApproval = (
+  approval: SessionApproval,
+  secret: string,
+  now: Date,
+): Promise<string> =>
+  sealed(
+    SESSION_APPROVAL_KIND,
+    { sid: approval.sid, txn: approval.txn, userId: approval.userId },
+    CONSENT_GRANT_TTL_SECONDS,
+    secret,
+    now,
+  )
+
+const openSessionApproval = async (
+  token: string,
+  secret: string,
+  now: Date,
+): Promise<SessionApproval | null> => {
+  const claims = await opened(token, SESSION_APPROVAL_KIND, secret, now)
+  const sid = named(claims?.['sid'])
+  const txn = named(claims?.['txn'])
+  const userId = claims?.['userId']
+  return sid === null || txn === null || !isAccountId(userId) ? null : { sid, txn, userId }
 }
 
 const openConsentGrant = async (
@@ -142,15 +212,34 @@ const openConsentGrant = async (
   }
   const { scope, txn, userId } = claims
   const clientId = named(claims['clientId'])
-  if (clientId === null || typeof txn !== 'string' || !isApiKeyScope(scope)) {
+  const approval = named(claims['approval'])
+  if (clientId === null || approval === null || typeof txn !== 'string' || !isApiKeyScope(scope)) {
     return null
   }
-  if (typeof userId !== 'number' || !Number.isInteger(userId)) {
+  if (!isAccountId(userId)) {
     return null
   }
-  return { clientId, scope, txn, userId }
+  return { approval, clientId, scope, txn, userId }
 }
 
-export type { ConsentGrant, ConsentRequest } from './mcpGrantFormat'
-export { CONSENT_GRANT_TTL_SECONDS, CONSENT_REQUEST_TTL_SECONDS } from './mcpGrantFormat'
-export { newTransactionId, openConsentGrant, openConsentRequest, sealConsentRequest }
+export type {
+  ConsentDecline,
+  ConsentGrant,
+  ConsentRequest,
+  SessionApproval,
+} from './mcpGrantFormat'
+export {
+  CONSENT_GRANT_TTL_SECONDS,
+  CONSENT_REQUEST_TTL_SECONDS,
+  PASSWORD_FREE_CONSENT_SECONDS,
+} from './mcpGrantFormat'
+export {
+  newTransactionId,
+  openConsentDecline,
+  openConsentGrant,
+  openConsentRequest,
+  openSessionApproval,
+  sealConsentDecline,
+  sealConsentRequest,
+  sealSessionApproval,
+}

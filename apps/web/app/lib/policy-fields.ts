@@ -1,7 +1,7 @@
-import { POLICY_STATUSES, type PolicyStatus } from '@portfolio/shared'
+import { POLICY_STATUSES, type PolicyStatus, textFromLexical } from '@portfolio/shared'
 import { asNumber, asRecord, asText } from './cms-json'
 import { formatStamp } from './formats'
-import { isPlainLexical, lexicalToText } from './lexical-text'
+import { isPlainLexical } from './lexical-text'
 
 export interface PolicyDoc {
   readonly id: number
@@ -78,7 +78,7 @@ export interface PolicyEditable {
 
 export function editableBody(body: unknown): PolicyEditable {
   const editable = isPlainLexical(body)
-  return { editable, text: editable ? lexicalToText(body) : '' }
+  return { editable, text: editable ? textFromLexical(body) : '' }
 }
 
 export function currentOf(policies: readonly PolicyDoc[]): PolicyDoc | null {

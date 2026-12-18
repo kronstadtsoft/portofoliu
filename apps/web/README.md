@@ -86,6 +86,21 @@ The two legs are not signed the same way, and the difference is the security pro
   account whose owner approved nothing. This worker is the only one that ever sees the
   member's session, so it is the only one entitled to say a member consented.
 
+**What `/connect` asks and answers.** The screen shows the client's claimed name, the address
+the answer goes to, the scope asked, and the signed-in address. It offers three buttons:
+allow what was asked, allow reading only when writing was asked, and decline. The loader asks
+the CMS `GET /api/api-keys/approval?client=…` for two facts. The first is whether this sign-in
+is more than an hour old, in which case the screen asks for the password before an approval.
+The second is whether the member already holds a connection of this client, in which case the
+screen says that approving replaces it. Approving first asks the CMS for an approval with
+`POST /api/api-keys/approval` (the `txn`, and the password when asked). The CMS seals it to
+this user, this sign-in and this request, and the grant carries it, so a grant outlives
+neither a password change nor a sign-out. A wrong password stays on the page against the
+field. Declining seals the `txn` under `MCP_CONSENT_REQUEST_SECRET`, and `apps/mcp` sends the
+client `access_denied`. Either answer renders as its own page ("Connection approved" or
+"Connection declined") before the browser moves on to the client. A client that hands the
+callback to a native app and loads nothing still leaves the member with an answer on screen.
+
 `app/lib/connect.server.ts` is the only module here that touches either value. The signing
 function lives at `@portfolio/shared/consent-signing`, imported from nowhere else in the
 repo but this file, the tests and `scripts/mcp-grant-keypair.ts`; the package barrel does

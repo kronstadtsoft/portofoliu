@@ -147,6 +147,18 @@ describe('two saves from the same version of a holding', () => {
     expect(row['quantity']).toBe(landed === 0 ? 400 : 25)
   })
 
+  // The MCP's expectedQuantity check reads the row, compares its quantity and sends the stamp it
+  // read; two assistants that both checked 100 must not both apply their change to it.
+  it('keeps one of two quantity changes checked against the same quantity', async () => {
+    const { row, outcomes } = await race({ quantity: 110 }, { quantity: 80 })
+    const landed = outcomes.findIndex((outcome) => outcome.status === 'fulfilled')
+    const refused = outcomes.filter((outcome) => outcome.status === 'rejected')
+
+    expect(refused).toHaveLength(1)
+    expect(refused[0]).toMatchObject({ reason: { status: 409 } })
+    expect(row['quantity']).toBe(landed === 0 ? 110 : 80)
+  })
+
   it('refuses a save made from the claimed row before the real write landed', async () => {
     const { claims, row, save } = ledger(0)
     await save({ name: 'Apple Inc.' })

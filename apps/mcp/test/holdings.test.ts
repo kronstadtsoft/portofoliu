@@ -90,29 +90,26 @@ describe('list_holdings filtering', () => {
   })
 })
 
-describe('list_holdings truncation note', () => {
-  it('suggests narrowing, not raising, when the page is truncated at the ceiling', async () => {
-    const rows = Array.from({ length: 305 }, (_, index) => holding(index + 1, 3, null))
+describe('list_holdings beyond one page', () => {
+  it('hands back a cursor for the rest instead of asking for a higher limit', async () => {
+    const rows = Array.from({ length: 5 }, (_, index) => holding(index + 1, 3, null))
     const { tools } = toolsAnswering(row(rows))
-    const answer = jsonOf(await called(tools, 'list_holdings', { limit: 300 })) as {
+    const answer = jsonOf(await called(tools, 'list_holdings', { limit: 1 })) as {
       truncated: boolean
+      nextCursor: string
       note: string
     }
 
     expect(answer.truncated).toBe(true)
-    expect(answer.note).toContain('capped')
-    expect(answer.note).toContain('Narrow')
+    expect(answer.nextCursor).toEqual(expect.any(String))
+    expect(answer.note).toContain('nextCursor')
     expect(answer.note).not.toContain('higher limit')
   })
 
-  it('still suggests a higher limit when room remains below the ceiling', async () => {
-    const rows = Array.from({ length: 5 }, (_, index) => holding(index + 1, 3, null))
-    const { tools } = toolsAnswering(row(rows))
-    const answer = jsonOf(await called(tools, 'list_holdings', { limit: 1 })) as {
-      note: string
-    }
+  it('holds a page to a size an assistant can read', () => {
+    const { tools } = toolsAnswering(row([]))
 
-    expect(answer.note).toContain('higher limit')
+    expect(() => tools.get('list_holdings')?.call({ limit: 101 })).toThrow()
   })
 })
 

@@ -2,50 +2,36 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import {
   ACCOUNT_TYPES,
   ALERT_RULES,
-  CURRENCY_CODES,
   DEFAULT_ALERT_COOLDOWN_HOURS,
   HOLDING_KINDS,
   HOLDING_LIFECYCLES,
   MIN_ALERT_COOLDOWN_HOURS,
-  RESEARCH_STATUSES,
-  VALUATION_METHODS,
   VALUATION_SOURCES,
 } from '@portfolio/shared'
 import { z } from 'zod'
 import type { KeyedCms } from '../cms'
 import { toAccount, toHolding } from '../docs'
-import { asNumber, writtenDoc } from '../json'
-import { toAlert, toResearch } from '../notes'
-import { answering } from '../shape'
+import { asNumber } from '../json'
+import { toAlert } from '../notes'
+import { answering, WRITING } from '../shape'
 import { writeTool } from './metadata'
-
-type Fields = Record<string, unknown>
-
-type Reader<T> = (record: Record<string, unknown>) => readonly T[]
-
-type Extra = (doc: Record<string, unknown> | null) => Record<string, unknown>
+import { writeOutput } from './outputs'
+import { registerResearchWriteTool } from './research'
+import {
+  currency,
+  isoDate,
+  MAX_AMOUNT,
+  MAX_NAME_LENGTH,
+  MAX_NOTE_LENGTH,
+  MAX_SYMBOL_LENGTH,
+  money,
+  recordId,
+} from './values'
+import { type Extra, requestIdArg, write } from './writing'
 
 const MIN_UNIT_MULTIPLIER = 0.000_001
 
-const MAX_NAME_LENGTH = 200
-
-const MAX_SYMBOL_LENGTH = 24
-
-const MAX_DESCRIPTION_LENGTH = 2000
-
-const MAX_REASON_LENGTH = 500
-
-const MAX_NOTE_LENGTH = 4000
-
-const MAX_SCENARIO_NAME_LENGTH = 100
-
-const MAX_SCENARIOS = 6
-
 const MAX_ALERT_COOLDOWN_HOURS = 8760
-
-const recordId = z.number().int().positive()
-
-const NOTHING_EXTRA: Extra = () => ({})
 
 const archiveNote = (closed: number): string =>
   `Archiving closed ${closed} open holding${closed === 1 ? '' : 's'} in this account, each ` +
@@ -66,72 +52,26 @@ const archiveOutcome: Extra = (doc) => {
   return { closedHoldings: closed, note: archiveNote(closed) }
 }
 
-const currency = z.enum(CURRENCY_CODES).describe('ISO-4217 code, e.g. EUR, USD, RON.')
-
-const isoDate = z.union([z.iso.date(), z.iso.datetime({ offset: true })])
-
-const asOf = isoDate
-  .optional()
-  .describe('Valuation date or timestamp with time zone in ISO 8601 format.')
-
-const money = z.strictObject({
-  amount: z.number().min(0).describe('Total amount in the selected currency, zero or greater.'),
-  currency,
-  asOf,
-})
-
-const perShare = z.strictObject({
-  valuePerShare: z.number().describe('Your estimate for one share.'),
-  currency,
-  asOf,
-  method: z.enum(VALUATION_METHODS).optional().describe('Method used for the estimate.'),
-  notes: z.string().max(MAX_NOTE_LENGTH).optional().describe('Assumptions behind the estimate.'),
-})
-
-const defined = (fields: Fields): Fields =>
-  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
-
-const write = async <T>(
-  cms: KeyedCms,
-  slug: string,
-  id: number | undefined,
-  fields: Fields,
-  read: Reader<T>,
-  extra: Extra = NOTHING_EXTRA,
-): Promise<unknown> => {
-  const body = defined(fields)
-  const answer =
-    id === undefined
-      ? await cms.create(`/api/${slug}`, body)
-      : await cms.update(`/api/${slug}/${id}`, body)
-  const doc = writtenDoc(answer)
-  const mapped = doc === null ? [] : read(doc)
-
-  return {
-    saved: true,
-    operation: id === undefined ? 'created' : 'updated',
-    collection: slug,
-    doc: mapped[0] ?? null,
-    ...extra(doc),
-  }
-}
-
 const registerHoldingTool = (server: McpServer, cms: KeyedCms): void => {
   server.registerTool(
     'upsert_holding',
     {
       ...writeTool('Create or update a holding', true),
       description:
-        'Create or update one ledger position, including a debt. No trade or transfer occurs. ' +
-        'Omit `id` to create with `name`, pass it to update. Switching `valuation` clears the ' +
+        'Create or update one holding, including a debt. No trade or transfer occurs. ' +
+        'Omit `id` to create with `name`, pass it to update. Find the id with list_holdings ' +
+        '`query`. For a relative change such as "bought 12 more", pass the quantity you read ' +
+        'as `expectedQuantity` with the new total, so a change made meanwhile is not lost. Switching `valuation` clears the ' +
         'unused field. Quantity and history survive the switch. New or changed feed symbols ' +
         'may be checked with external quote providers. No amount on a holding may be negative. ' +
         'An archived account holds no open positions and cannot be assigned with `accountId`. ' +
         'There, `closedAt` may not be cleared. For a feed position, {"id": 12, "lifecycle": ' +
         '"delisted"} excludes its quote as delisted-unvalued. To record a final zero value, ' +
         'use {"id": 12, "valuation": "manual", "manualValue": {"amount": 0, "currency": "EUR"}}.',
+      outputSchema: writeOutput,
       inputSchema: z.strictObject({
         id: recordId.optional().describe('Holding to update. Omit to create.'),
+        requestId: requestIdArg,
         name: z
           .string()
           .min(1)
@@ -185,7 +125,21 @@ const registerHoldingTool = (server: McpServer, cms: KeyedCms): void => {
               'source being down is not a delisting. `active` plus a stale price already says ' +
               'the state is not known.',
           ),
-        quantity: z.number().min(0).optional().describe('Units held. Defaults to 1 on creation.'),
+        quantity: z
+          .number()
+          .min(0)
+          .max(MAX_AMOUNT)
+          .optional()
+          .describe('Units held, the new total. Defaults to 1 on creation.'),
+        expectedQuantity: z
+          .number()
+          .min(0)
+          .max(MAX_AMOUNT)
+          .optional()
+          .describe(
+            'Only on update: the quantity the holding had when you read it. The write is ' +
+              'refused, and nothing saved, if it holds anything else by now.',
+          ),
         unitMultiplier: z
           .number()
           .min(MIN_UNIT_MULTIPLIER)
@@ -200,9 +154,10 @@ const registerHoldingTool = (server: McpServer, cms: KeyedCms): void => {
           .optional()
           .describe(
             'The figure kept by hand. Required by valuation manual, and on a liability it is ' +
-              'the positive balance still owed. Never negative. A manual holding is valued by ' +
-              'this amount whatever its lifecycle says. Omitted, it is left alone. Setting it to null clears ' +
-              'it when switching to price-feed.',
+              'the positive balance still owed. Never negative. When the member gives a current ' +
+              'figure, set asOf to today. A manual holding is valued by this amount whatever its ' +
+              'lifecycle says. Omitted, it is left alone. Setting it to null clears it when ' +
+              'switching to price-feed.',
           ),
         closedAt: isoDate
           .nullable()
@@ -214,8 +169,20 @@ const registerHoldingTool = (server: McpServer, cms: KeyedCms): void => {
         notes: z.string().max(MAX_NOTE_LENGTH).optional().describe('Notes about this holding.'),
       }),
     },
-    async ({ id, accountId, ...rest }) =>
-      answering(() => write(cms, 'holdings', id, { ...rest, account: accountId }, toHolding)),
+    async ({ id, requestId, expectedQuantity, accountId, ...rest }) =>
+      answering(
+        () =>
+          write(cms, {
+            slug: 'holdings',
+            id,
+            fields: { ...rest, account: accountId },
+            read: toHolding,
+            requestId,
+            expectedQuantity,
+            checkedSymbol: rest.symbol,
+          }),
+        WRITING,
+      ),
   )
 }
 
@@ -230,8 +197,10 @@ const registerAccountTool = (server: McpServer, cms: KeyedCms): void => {
         'Setting `archived` to true closes every open holding in this account and removes ' +
         'both assets and debts from current totals. `closedHoldings` reports the count. ' +
         'Unarchiving does not reopen anything. While archived, no holding may be attached to it.',
+      outputSchema: writeOutput,
       inputSchema: z.strictObject({
         id: recordId.optional().describe('Ledger account to update. Omit to create.'),
+        requestId: requestIdArg,
         name: z
           .string()
           .min(1)
@@ -260,97 +229,19 @@ const registerAccountTool = (server: McpServer, cms: KeyedCms): void => {
           .describe('Notes about this ledger account.'),
       }),
     },
-    async ({ id, ...rest }) =>
-      answering(() => write(cms, 'accounts', id, rest, toAccount, archiveOutcome)),
-  )
-}
-
-const registerResearchTool = (server: McpServer, cms: KeyedCms): void => {
-  server.registerTool(
-    'record_research_note',
-    {
-      ...writeTool('Create or update a research note', false),
-      description:
-        'Create or update a research note using the user’s own estimates. Omit `id` to create ' +
-        'with `company`, pass it to update. A `quoteSymbol` enables scheduled price checks. ' +
-        'A `buyZone` needs a currency and its low edge cannot exceed its high edge. ' +
-        'A valuation change can mark the zone stale. Setting `status` to passed retains the note. ' +
-        'This records research only and makes no recommendation.',
-      inputSchema: z.strictObject({
-        id: recordId.optional().describe('Research note to update. Omit to create.'),
-        company: z
-          .string()
-          .min(1)
-          .max(MAX_NAME_LENGTH)
-          .optional()
-          .describe('Company name. Required on creation.'),
-        ticker: z
-          .string()
-          .max(MAX_SYMBOL_LENGTH)
-          .nullable()
-          .optional()
-          .describe('Display ticker. Null clears it.'),
-        quoteSymbol: z
-          .string()
-          .max(MAX_SYMBOL_LENGTH)
-          .nullable()
-          .optional()
-          .describe('Symbol for pricing and alerts. Null clears it.'),
-        status: z
-          .enum(RESEARCH_STATUSES)
-          .optional()
-          .describe('Research status. Defaults to watchlist on creation.'),
-        description: z
-          .string()
-          .max(MAX_DESCRIPTION_LENGTH)
-          .optional()
-          .describe('Short company description.'),
-        revisionReason: z
-          .string()
-          .max(MAX_REASON_LENGTH)
-          .optional()
-          .describe('Reason for changing the valuation.'),
-        intrinsicValue: perShare.optional().describe('Your per-share valuation and its basis.'),
-        buyZone: z
-          .strictObject({
-            low: z.number().nullable().optional().describe('Lower price bound. Null clears it.'),
-            high: z.number().nullable().optional().describe('Upper price bound. Null clears it.'),
-            currency,
-            rationaleNote: z
-              .string()
-              .max(MAX_NOTE_LENGTH)
-              .optional()
-              .describe('Reason for this range.'),
-          })
-          .optional()
-          .describe('User-defined price range for the note.'),
-        scenarios: z
-          .array(
-            z.strictObject({
-              name: z.string().min(1).max(MAX_SCENARIO_NAME_LENGTH).describe('Scenario label.'),
-              valuePerShare: z
-                .number()
-                .optional()
-                .describe('Estimated amount per share for this scenario.'),
-              probabilityPct: z
-                .number()
-                .min(0)
-                .max(100)
-                .optional()
-                .describe('Scenario probability in percent.'),
-              note: z
-                .string()
-                .max(MAX_NOTE_LENGTH)
-                .optional()
-                .describe('Assumptions for this scenario.'),
-            }),
-          )
-          .max(MAX_SCENARIOS)
-          .optional()
-          .describe('Replace the scenario list. An empty list clears it.'),
-      }),
-    },
-    async ({ id, ...rest }) => answering(() => write(cms, 'research', id, rest, toResearch)),
+    async ({ id, requestId, ...rest }) =>
+      answering(
+        () =>
+          write(cms, {
+            slug: 'accounts',
+            id,
+            fields: rest,
+            read: toAccount,
+            extra: archiveOutcome,
+            requestId,
+          }),
+        WRITING,
+      ),
   )
 }
 
@@ -367,8 +258,10 @@ const registerAlertTool = (server: McpServer, cms: KeyedCms): void => {
         '`day-move-exceeds-pct` takes a positive threshold without currency. ' +
         'Set `active` to false to pause or true to resume. Active rules can email the account ' +
         'owner when triggered, subject to `cooldownHours`. No trade occurs.',
+      outputSchema: writeOutput,
       inputSchema: z.strictObject({
         id: recordId.optional().describe('Alert to update. Omit to create.'),
+        requestId: requestIdArg,
         researchId: recordId
           .nullable()
           .optional()
@@ -384,6 +277,7 @@ const registerAlertTool = (server: McpServer, cms: KeyedCms): void => {
         threshold: z
           .number()
           .positive()
+          .max(MAX_AMOUNT)
           .nullable()
           .optional()
           .describe(
@@ -415,9 +309,17 @@ const registerAlertTool = (server: McpServer, cms: KeyedCms): void => {
           ),
       }),
     },
-    async ({ id, researchId, holdingId, ...rest }) =>
-      answering(() =>
-        write(cms, 'alerts', id, { ...rest, research: researchId, holding: holdingId }, toAlert),
+    async ({ id, requestId, researchId, holdingId, ...rest }) =>
+      answering(
+        () =>
+          write(cms, {
+            slug: 'alerts',
+            id,
+            fields: { ...rest, research: researchId, holding: holdingId },
+            read: toAlert,
+            requestId,
+          }),
+        WRITING,
       ),
   )
 }
@@ -425,7 +327,7 @@ const registerAlertTool = (server: McpServer, cms: KeyedCms): void => {
 const registerWriteTools = (server: McpServer, cms: KeyedCms): void => {
   registerHoldingTool(server, cms)
   registerAccountTool(server, cms)
-  registerResearchTool(server, cms)
+  registerResearchWriteTool(server, cms)
   registerAlertTool(server, cms)
 }
 

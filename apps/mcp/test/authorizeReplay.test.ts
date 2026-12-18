@@ -1,7 +1,7 @@
 import { sealConsentGrant } from '@portfolio/shared/consent-signing'
 import { describe, expect, it } from 'vitest'
 import { fakeCms, type Reply } from './fakes/cms'
-import { CLIENT_ID, callback, consentEnv, GRANT_SIGNING_KEY } from './fakes/consent'
+import { APPROVAL, CLIENT_ID, callback, consentEnv, GRANT_SIGNING_KEY } from './fakes/consent'
 
 const USER_ID = 7
 
@@ -20,7 +20,7 @@ const SPENT =
 const replayed = async (reply: Reply) => {
   const { env, provider } = consentEnv({ cms: fakeCms(() => reply), spent: TXN })
   const grant = await sealConsentGrant(
-    { clientId: CLIENT_ID, scope: 'read', txn: TXN, userId: USER_ID },
+    { approval: APPROVAL, clientId: CLIENT_ID, scope: 'read', txn: TXN, userId: USER_ID },
     GRANT_SIGNING_KEY,
     new Date(),
   )

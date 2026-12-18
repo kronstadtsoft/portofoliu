@@ -1,21 +1,41 @@
 import { API_KEY_SCOPE_LABELS, type ApiKeyScope } from '@portfolio/shared'
-import { useId } from 'react'
+import { useEffect, useId } from 'react'
 import { Form, redirect } from 'react-router'
+import { PasswordField } from '../components/password-field'
 import { RouteErrorBoundary } from '../components/route-error'
-import { Button, ButtonLink, Card, KICKER, Notice, PageHeading, useBusy } from '../components/ui'
+import {
+  Button,
+  ButtonLink,
+  Card,
+  HiddenUsername,
+  KICKER,
+  Notice,
+  PageHeading,
+  useBusy,
+} from '../components/ui'
+import { cmsReader } from '../lib/cms-read.server'
 import {
   ACCOUNT_LABEL,
+  ALLOW_READ_ONLY_LABEL,
+  ALLOW_READ_WRITE_LABEL,
   APPROVE_LABEL,
   APPROVING_LABEL,
   CLIENT_LABEL,
   CLIENT_NAME_NOTE,
+  CONNECT_APPROVED_TITLE,
   CONNECT_BACK,
+  CONNECT_DECLINED,
+  CONNECT_DECLINED_TITLE,
   CONNECT_KICKER,
   CONNECT_LEDE,
   CONNECT_REFUSED,
   CONNECT_REFUSED_TITLE,
+  CONNECT_REPLACES,
   CONNECT_TITLE,
+  CONNECT_UNAVAILABLE,
+  connectApproved,
   DECLINE_LABEL,
+  DECLINING_LABEL,
   DESTINATION_LABEL,
   DESTINATION_NOTE,
   GRANT_ALLOWED,
@@ -24,16 +44,28 @@ import {
   GRANT_REFUSED,
   GRANT_REFUSED_LABEL,
   type GrantLine,
+  PASSWORD_LABEL,
+  PASSWORD_NOTE,
   REVOCATION_NOTE,
+  SCOPE_CHOICE_NOTE,
 } from '../lib/connect'
-import { approvalUrl, readConsentAsk } from '../lib/connect.server'
+import {
+  approvalNeeds,
+  approvalUrl,
+  approvedScope,
+  declineUrl,
+  readConsentAsk,
+  sessionApproval,
+} from '../lib/connect.server'
 import { cloudflareContext } from '../lib/context'
 import { requireActiveUser } from '../lib/session.server'
 import type { Route } from './+types/connect'
 
-const APPROVE_INTENT = 'approve'
+const APPROVE_READ_WRITE = 'approve-read-write'
 
-const DECLINED_AT = '/settings?saved=connection-declined'
+const APPROVE_READ = 'approve-read'
+
+const DECLINE = 'decline'
 
 const CARD_BAR = 'flex flex-wrap items-center justify-between gap-2 border-hairline px-5 py-3'
 
@@ -67,26 +99,60 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     asking:
       ask === null
         ? null
-        : { clientName: ask.clientName, redirectHost: ask.redirectHost, scope: ask.scope },
+        : {
+            clientName: ask.clientName,
+            redirectHost: ask.redirectHost,
+            scope: ask.scope,
+            ...(await approvalNeeds(cmsReader(env, request), ask.clientId)),
+          },
   }
 }
 
-export async function action({ request, context }: Route.ActionArgs) {
+type Outcome =
+  | {
+      readonly outcome: 'approved'
+      readonly continueTo: string
+      readonly host: string
+      readonly scope: ApiKeyScope
+    }
+  | { readonly outcome: 'declined'; readonly continueTo: string | null }
+  | { readonly outcome: 'refused'; readonly field: string | null; readonly message: string | null }
+
+// Each answer is a page state rather than a redirect. The client's callback may hand off to a
+// native app and never load a page, which would leave this one waiting on its button for good.
+export async function action({ request, context }: Route.ActionArgs): Promise<Outcome> {
   const { env } = context.get(cloudflareContext)
   const user = await requireActiveUser(env, request)
   const form = await request.formData()
-  if (String(form.get('intent') ?? '') !== APPROVE_INTENT) {
-    throw redirect(DECLINED_AT)
+  const intent = String(form.get('intent') ?? '')
+  const now = new Date()
+  const ask = await readConsentAsk(env, new URL(request.url), now)
+  if (intent !== APPROVE_READ_WRITE && intent !== APPROVE_READ) {
+    return {
+      outcome: 'declined',
+      continueTo: ask === null ? null : await declineUrl(env, ask, now),
+    }
   }
-  const ask = await readConsentAsk(env, new URL(request.url), new Date())
   if (ask === null) {
     throw redirect('/connect')
   }
-  const approved = await approvalUrl(env, ask, user.id, new Date())
-  if (approved === null) {
-    throw redirect('/connect')
+  const approved = await sessionApproval(
+    cmsReader(env, request),
+    ask,
+    String(form.get('currentPassword') ?? ''),
+  )
+  if (!approved.ok) {
+    return { outcome: 'refused', field: approved.field, message: approved.message }
   }
-  throw redirect(approved)
+  const scope = approvedScope(ask.scope, intent === APPROVE_READ_WRITE ? 'read-write' : 'read')
+  const continueTo = await approvalUrl(
+    env,
+    { ask, scope, userId: user.id, approval: approved.approval },
+    now,
+  )
+  return continueTo === null
+    ? { outcome: 'refused', field: null, message: CONNECT_UNAVAILABLE }
+    : { outcome: 'approved', continueTo, host: ask.redirectHost, scope }
 }
 
 export const ErrorBoundary = RouteErrorBoundary
@@ -125,19 +191,55 @@ function GrantList({
   )
 }
 
+interface Asking {
+  readonly clientName: string
+  readonly redirectHost: string
+  readonly scope: ApiKeyScope
+  readonly passwordRequired: boolean
+  readonly replacesConnection: boolean
+}
+
+function Choices({ scope }: { scope: ApiKeyScope }) {
+  const posting = useBusy()
+  const declining = useBusy(DECLINE)
+  const approving = posting && !declining
+  const primary = scope === 'read-write' ? APPROVE_READ_WRITE : APPROVE_READ
+  const allowLabel = scope === 'read-write' ? ALLOW_READ_WRITE_LABEL : APPROVE_LABEL
+  const primaryLabel = approving ? APPROVING_LABEL : allowLabel
+  const declineLabel = declining ? DECLINING_LABEL : DECLINE_LABEL
+  return (
+    <div className="flex flex-wrap gap-3">
+      <Button name="intent" value={primary} disabled={posting}>
+        {primaryLabel}
+      </Button>
+      {scope === 'read-write' ? (
+        <Button name="intent" value={APPROVE_READ} variant="quiet" disabled={posting}>
+          {ALLOW_READ_ONLY_LABEL}
+        </Button>
+      ) : null}
+      <Button
+        name="intent"
+        value={DECLINE}
+        variant="quiet"
+        disabled={posting}
+        formNoValidate={true}
+      >
+        {declineLabel}
+      </Button>
+    </div>
+  )
+}
+
 function Asked({
-  clientName,
+  asking,
   email,
-  redirectHost,
-  scope,
+  refused,
 }: {
-  clientName: string
+  asking: Asking
   email: string
-  redirectHost: string
-  scope: ApiKeyScope
+  refused: { field: string | null; message: string | null } | null
 }) {
-  const busy = useBusy(APPROVE_INTENT)
-  const approveLabel = busy ? APPROVING_LABEL : APPROVE_LABEL
+  const { clientName, redirectHost, scope } = asking
   return (
     <>
       <p className="max-w-lg text-sm leading-relaxed text-ink-soft">{CONNECT_LEDE}</p>
@@ -167,23 +269,73 @@ function Asked({
           <p className="break-all font-mono text-xs text-ink-soft">{email}</p>
         </div>
       </Card>
+      {asking.replacesConnection ? <Notice tone="warn">{CONNECT_REPLACES}</Notice> : null}
+      {refused?.message ? <Notice tone="alert">{refused.message}</Notice> : null}
       <Form method="post" className="space-y-3">
-        <div className="flex flex-wrap gap-3">
-          <Button name="intent" value={APPROVE_INTENT} disabled={busy}>
-            {approveLabel}
-          </Button>
-          <Button name="intent" value="decline" variant="quiet" disabled={busy}>
-            {DECLINE_LABEL}
-          </Button>
-        </div>
+        {asking.passwordRequired ? (
+          <div className="max-w-sm">
+            <HiddenUsername value={email} />
+            <PasswordField
+              label={PASSWORD_LABEL}
+              name="currentPassword"
+              autoComplete="current-password"
+              hint={PASSWORD_NOTE}
+              error={refused?.field ?? null}
+            />
+          </div>
+        ) : null}
+        <Choices scope={scope} />
+        {scope === 'read-write' ? (
+          <p className="max-w-lg text-xs leading-relaxed text-ink-soft">{SCOPE_CHOICE_NOTE}</p>
+        ) : null}
         <p className="max-w-lg text-xs leading-relaxed text-ink-soft">{REVOCATION_NOTE}</p>
       </Form>
     </>
   )
 }
 
-export default function Connect({ loaderData }: Route.ComponentProps) {
+// Moves on to the client once the state is on screen, so the member has seen it either way.
+function Finished({
+  title,
+  children,
+  continueTo,
+}: {
+  title: string
+  children: string
+  continueTo: string | null
+}) {
+  useEffect(() => {
+    if (continueTo !== null) {
+      globalThis.location.assign(continueTo)
+    }
+  }, [continueTo])
+  return (
+    <div className="max-w-xl space-y-5">
+      <PageHeading kicker={CONNECT_KICKER} title={title} />
+      <Notice>{children}</Notice>
+      <ButtonLink to="/settings" variant="quiet">
+        {CONNECT_BACK}
+      </ButtonLink>
+    </div>
+  )
+}
+
+export default function Connect({ loaderData, actionData }: Route.ComponentProps) {
   const { asking, email } = loaderData
+  if (actionData?.outcome === 'approved') {
+    return (
+      <Finished title={CONNECT_APPROVED_TITLE} continueTo={actionData.continueTo}>
+        {connectApproved(actionData.host, actionData.scope)}
+      </Finished>
+    )
+  }
+  if (actionData?.outcome === 'declined') {
+    return (
+      <Finished title={CONNECT_DECLINED_TITLE} continueTo={actionData.continueTo}>
+        {CONNECT_DECLINED}
+      </Finished>
+    )
+  }
   return (
     <div className="max-w-xl space-y-5">
       <PageHeading
@@ -199,10 +351,9 @@ export default function Connect({ loaderData }: Route.ComponentProps) {
         </>
       ) : (
         <Asked
-          clientName={asking.clientName}
+          asking={asking}
           email={email}
-          redirectHost={asking.redirectHost}
-          scope={asking.scope}
+          refused={actionData?.outcome === 'refused' ? actionData : null}
         />
       )}
     </div>

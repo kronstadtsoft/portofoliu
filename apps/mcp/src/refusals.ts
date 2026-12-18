@@ -19,6 +19,8 @@ const PARAMETER_NAMES: Record<string, string> = {
 
 const INVALID_RELATIONSHIP = 'invalid relationship'
 
+const INVALID_SELECTION = 'invalid selections'
+
 const CROSS_FIELD_RULES: readonly CrossFieldRule[] = [
   {
     path: 'manualValue.amount',
@@ -63,9 +65,10 @@ const ruleFor = (refusal: FieldRefusal): string | null =>
   )?.rule ?? null
 
 const named = (path: string, message: string): string => {
-  const said = message.includes(INVALID_RELATIONSHIP)
-    ? 'no row with that id exists on this account.'
-    : message
+  const said =
+    message.includes(INVALID_RELATIONSHIP) || message.includes(INVALID_SELECTION)
+      ? 'no record with that id exists in this ledger.'
+      : message
 
   return `${parameterFor(path)}: ${said}`
 }

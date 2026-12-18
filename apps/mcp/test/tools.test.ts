@@ -1,9 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { serverWithGrant } from '../src/server'
 import { type Answer, type Call, fakeCms, page, type Reply } from './fakes/cms'
-import { called, jsonOf, KEY, toolsAnswering } from './fakes/server'
+import { called, grantedServer, jsonOf, KEY, toolsAnswering } from './fakes/server'
 
 const READ_TOOLS = [
   'portfolio_summary',
@@ -119,7 +118,7 @@ describe('scope gating', () => {
   const cms = fakeCms(() => page([])).fetcher
 
   it('shows a read connection the read tools and none of the write tools', () => {
-    const server = serverWithGrant(cms, { key: KEY, keyId: 1, scope: 'read' })
+    const server = grantedServer(cms, { key: KEY, keyId: 1, scope: 'read' })
 
     for (const name of READ_TOOLS) {
       expect(registered(server, name), name).toBe(true)
@@ -131,7 +130,7 @@ describe('scope gating', () => {
   })
 
   it('shows a read-write connection both sets', () => {
-    const server = serverWithGrant(cms, { key: KEY, keyId: 1, scope: 'read-write' })
+    const server = grantedServer(cms, { key: KEY, keyId: 1, scope: 'read-write' })
 
     for (const name of [...READ_TOOLS, ...WRITE_TOOLS]) {
       expect(registered(server, name), name).toBe(true)
@@ -139,7 +138,7 @@ describe('scope gating', () => {
   })
 
   it('registers nothing at all when the request carries no grant', () => {
-    const server = serverWithGrant(cms, null)
+    const server = grantedServer(cms, null)
 
     for (const name of [...READ_TOOLS, ...WRITE_TOOLS]) {
       expect(registered(server, name), name).toBe(false)
@@ -179,22 +178,22 @@ describe('list_holdings', () => {
   it('pairs every value with its currency, its price and when that price was fetched', async () => {
     const { tools } = toolsAnswering(portfolioAnswer)
     const answer = jsonOf(await called(tools, 'list_holdings')) as {
+      baseCurrency: string
       rows: Record<string, unknown>[]
       truncated: boolean
     }
 
     expect(answer.truncated).toBe(false)
+    expect(answer.baseCurrency).toBe('EUR')
     expect(answer.rows[0]).toMatchObject({
       id: 1,
       symbol: 'ASML.AS',
-      baseCurrency: 'EUR',
       value: 8000,
       nativeCurrency: 'EUR',
       unitPrice: 800,
       pricedAt: NOW,
       priceCheckedAt: NOW,
       priceSource: 'yahoo',
-      issues: [],
     })
     expect(answer.rows[1]).toMatchObject({ id: 2, value: 1000, nativeCurrency: 'RON', fxRate: 0.2 })
   })
@@ -211,7 +210,7 @@ describe('list_holdings', () => {
 
     expect(answer.truncated).toBe(true)
     expect(answer.total).toBe(42)
-    expect(answer.note).toContain('limit was 1')
+    expect(answer.note).toContain('Rows 1 to 1 of 42')
   })
 
   it('leaves closed positions out unless asked for them', async () => {

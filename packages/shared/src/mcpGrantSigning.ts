@@ -36,7 +36,13 @@ const sealConsentGrant = async (
 ): Promise<string> => {
   const body = bodyOf(
     CONSENT_GRANT_KIND,
-    { clientId: grant.clientId, scope: grant.scope, txn: grant.txn, userId: grant.userId },
+    {
+      approval: grant.approval,
+      clientId: grant.clientId,
+      scope: grant.scope,
+      txn: grant.txn,
+      userId: grant.userId,
+    },
     CONSENT_GRANT_TTL_SECONDS,
     now,
   )

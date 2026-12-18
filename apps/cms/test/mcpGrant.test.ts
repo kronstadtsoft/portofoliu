@@ -4,9 +4,13 @@ import {
   CONSENT_REQUEST_TTL_SECONDS,
   hexOf,
   newTransactionId,
+  openConsentDecline,
   openConsentGrant,
   openConsentRequest,
+  openSessionApproval,
+  sealConsentDecline,
   sealConsentRequest,
+  sealSessionApproval,
 } from '@portfolio/shared'
 import { newGrantKeypair, sealConsentGrant } from '@portfolio/shared/consent-signing'
 import { describe, expect, it, vi } from 'vitest'
@@ -31,7 +35,13 @@ const ASK = {
   txn: 'txn-abc',
 } as const
 
-const GRANT = { clientId: 'client-1', scope: 'read-write', txn: 'txn-abc', userId: 42 } as const
+const GRANT = {
+  approval: 'sealed-by-the-cms',
+  clientId: 'client-1',
+  scope: 'read-write',
+  txn: 'txn-abc',
+  userId: 42,
+} as const
 
 const toBase64Url = (text: string): string =>
   btoa(text).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
@@ -244,6 +254,41 @@ describe('an unset key', () => {
   it('refuses to seal at all, and says which key is missing', async () => {
     await expect(sealConsentGrant(GRANT, '', NOW)).rejects.toThrow('MCP_GRANT_SIGNING_KEY')
     await expect(sealConsentRequest(ASK, '', NOW)).rejects.toThrow('MCP_CONSENT_REQUEST_SECRET')
+  })
+})
+
+describe('the decline and the session approval', () => {
+  const DECLINE = { clientId: 'client-1', txn: 'txn-abc' } as const
+
+  const APPROVAL = { sid: 'sid-1', txn: 'txn-abc', userId: 42 } as const
+
+  it('round-trip under the secret that sealed them', async () => {
+    const declined = await sealConsentDecline(DECLINE, SECRET, NOW)
+    const approved = await sealSessionApproval(APPROVAL, SECRET, NOW)
+
+    await expect(openConsentDecline(declined, SECRET, NOW)).resolves.toEqual(DECLINE)
+    await expect(openSessionApproval(approved, SECRET, NOW)).resolves.toEqual(APPROVAL)
+    await expect(openConsentDecline(declined, OTHER_SECRET, NOW)).resolves.toBeNull()
+    await expect(openSessionApproval(approved, OTHER_SECRET, NOW)).resolves.toBeNull()
+  })
+
+  it('cannot be spent as each other, or as the request they share a secret with', async () => {
+    const ask = await sealConsentRequest(ASK, SECRET, NOW)
+    const declined = await sealConsentDecline(DECLINE, SECRET, NOW)
+    const approved = await sealSessionApproval(APPROVAL, SECRET, NOW)
+
+    await expect(openConsentDecline(ask, SECRET, NOW)).resolves.toBeNull()
+    await expect(openConsentDecline(approved, SECRET, NOW)).resolves.toBeNull()
+    await expect(openSessionApproval(declined, SECRET, NOW)).resolves.toBeNull()
+    await expect(openConsentRequest(declined, SECRET, NOW)).resolves.toBeNull()
+  })
+
+  it('lets an approval lapse with the grant that carries it', async () => {
+    const approved = await sealSessionApproval(APPROVAL, SECRET, NOW)
+
+    await expect(
+      openSessionApproval(approved, SECRET, laterBy(CONSENT_GRANT_TTL_SECONDS + 1)),
+    ).resolves.toBeNull()
   })
 })
 

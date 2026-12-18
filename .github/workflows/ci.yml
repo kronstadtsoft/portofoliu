@@ -180,6 +180,8 @@ jobs:
       MALLOC_ARENA_MAX: 2
       UV_THREADPOOL_SIZE: 4
       CMS_URL: http://localhost:3000
+      MCP_URL: http://localhost:8787
+      WRANGLER_SEND_METRICS: 'false'
       OWNER_EMAIL: e2e-owner@e2e.portofoliu.app
       # As much of a secret as TENANT_PASSWORD in e2e/support/tenants.ts, which is
       # committed for the same reason: it opens one database that dies with this runner.
@@ -213,14 +215,29 @@ jobs:
         run: |
           PAYLOAD_SECRET=$(openssl rand -hex 32)
           SIGNUP_SECRET=$(openssl rand -hex 32)
+          MCP_FRONT_DOOR_SECRET=$(openssl rand -hex 32)
+          MCP_CONSENT_REQUEST_SECRET=$(openssl rand -hex 32)
+          KEYPAIR=$(bun scripts/mcp-grant-keypair.ts)
+          MCP_GRANT_SIGNING_KEY=$(echo "$KEYPAIR" | grep -A1 'MCP_GRANT_SIGNING_KEY (' | tail -1)
+          MCP_GRANT_PUBLIC_KEY=$(echo "$KEYPAIR" | grep -A1 'MCP_GRANT_PUBLIC_KEY (' | tail -1)
           cat > apps/cms/.dev.vars <<EOF
           PAYLOAD_SECRET=$PAYLOAD_SECRET
           SIGNUP_SECRET=$SIGNUP_SECRET
+          MCP_FRONT_DOOR_SECRET=$MCP_FRONT_DOOR_SECRET
+          MCP_GRANT_PUBLIC_KEY=$MCP_GRANT_PUBLIC_KEY
           EOF
           cp apps/cms/.dev.vars apps/cms/.env
           echo "CMS_SERVER_URL=$CMS_URL" >> apps/cms/.env
+          cat > apps/mcp/dev/.dev.vars <<EOF
+          MCP_FRONT_DOOR_SECRET=$MCP_FRONT_DOOR_SECRET
+          MCP_CONSENT_REQUEST_SECRET=$MCP_CONSENT_REQUEST_SECRET
+          MCP_GRANT_PUBLIC_KEY=$MCP_GRANT_PUBLIC_KEY
+          EOF
           cat > apps/web/.dev.vars <<EOF
           CMS_DEV_URL=$CMS_URL
+          MCP_DEV_URL=$MCP_URL
+          MCP_CONSENT_REQUEST_SECRET=$MCP_CONSENT_REQUEST_SECRET
+          MCP_GRANT_SIGNING_KEY=$MCP_GRANT_SIGNING_KEY
           SIGNUP_SECRET=$SIGNUP_SECRET
           DEV_LOGIN_EMAIL=$OWNER_EMAIL
           DEV_LOGIN_PASSWORD=$OWNER_PASSWORD
@@ -244,6 +261,16 @@ jobs:
       - name: Seed the sample ledger
         run: bun run scripts/seed.ts
 
+      # The MCP specs drive the real worker through its dev config, whose CMS binding names the
+      # proxy in dev/cms-proxy, since `next dev` offers no worker to bind.
+      - name: Start the MCP worker
+        working-directory: apps/mcp
+        run: |
+          echo "CMS_DEV_URL=$CMS_URL" > dev/cms-proxy/.dev.vars
+          (exec ./node_modules/.bin/wrangler dev -c dev/wrangler.jsonc -c dev/cms-proxy/wrangler.jsonc \
+            --port 8787 --ip 127.0.0.1 > ../../mcp-dev.log 2>&1) &
+          curl -sf -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors "$MCP_URL/version"
+
       - name: End-to-end tests
         working-directory: apps/web
         run: ./node_modules/.bin/playwright test
@@ -255,6 +282,7 @@ jobs:
           path: |
             apps/web/playwright-report
             cms-dev.log
+            mcp-dev.log
           retention-days: 7
 
   # Production follows main: every push to main that passes the gates above ships, running

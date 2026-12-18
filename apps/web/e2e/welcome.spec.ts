@@ -140,7 +140,7 @@ test.describe('the front door, cookieless', () => {
       page.getByRole('heading', { level: 1, name: 'Your ledger, in your assistant.' }),
     ).toBeVisible()
     await expect(page.getByText('https://mcp.portofoliu.app/mcp').first()).toBeVisible()
-    await expect(page.getByText('Nothing here is advice. It is a record.')).toBeVisible()
+    await expect(page.getByText('Nothing here is financial advice. It is a record.')).toBeVisible()
   })
 
   test('an unknown address renders the styled 404, not the scaffold', async ({ page }) => {

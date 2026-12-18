@@ -1,10 +1,4 @@
-import {
-  HEADING_PREFIXES,
-  headingPrefixOf,
-  PARAGRAPH_BREAK,
-  PLAIN_HEADING_TAGS,
-  type PlainHeadingTag,
-} from '@portfolio/shared'
+import { headingPrefixOf, PLAIN_HEADING_TAGS, type PlainHeadingTag } from '@portfolio/shared'
 
 function asNode(value: unknown): Record<string, unknown> | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -107,25 +101,3 @@ export function isPlainLexical(doc: unknown): boolean {
   }
   return childrenOf(root).every((node) => isPlainParagraph(node) || isPlainHeading(node))
 }
-
-function blockText(node: Record<string, unknown>): string {
-  const tag = plainTag(node)
-  if (typeOf(node) === 'heading' && tag !== null) {
-    return `${HEADING_PREFIXES[tag]}${runsOf(node)}`
-  }
-  return runsOf(node)
-}
-
-export function lexicalToText(doc: unknown): string {
-  const root = rootOf(doc)
-  if (root === null) {
-    return ''
-  }
-  return childrenOf(root)
-    .filter((node) => typeOf(node) === 'paragraph' || isPlainHeading(node))
-    .map(blockText)
-    .join(PARAGRAPH_BREAK)
-    .trim()
-}
-
-export { lexicalFromText as textToLexical } from '@portfolio/shared'

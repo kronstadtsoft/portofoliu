@@ -40,6 +40,7 @@ const revoker = (asked: string[], fails: boolean | number = false): (() => Grant
   }
   let failuresLeft = failureCount()
   const mcp: GrantErasureRpc = {
+    revokeKeyGrants: () => Promise.resolve(0),
     revokeUserGrants: (userId: string): Promise<number> => {
       asked.push(userId)
       if (failuresLeft > 0) {
@@ -120,6 +121,7 @@ describe('the OAuth grants a connected MCP client holds', () => {
     const fake = createFakePayload([userRow(BOB)], admin)
     const ledger = createFakeBucket([], fake.journal)
     const grants: GrantErasureRpc = {
+      revokeKeyGrants: () => Promise.resolve(0),
       revokeUserGrants: () => {
         fake.journal.push('revoke')
         return Promise.resolve(1)

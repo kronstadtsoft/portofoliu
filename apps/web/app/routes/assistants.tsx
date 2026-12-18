@@ -7,9 +7,9 @@ import { AccentLink, Card, CODE_VALUE, KICKER } from '../components/ui'
 import { SAME_ACCOUNT_NOTE, type SetupStep, STEPS } from '../lib/assistant'
 import { publicPageMeta } from '../lib/seo'
 
-const DISCLAIMER = 'Nothing here is advice. It is a record.'
+const DISCLAIMER = 'Nothing here is financial advice. It is a record.'
 
-const TITLE = 'Connect Claude, ChatGPT or any MCP assistant · Portofoliu'
+const TITLE = 'Connect Claude, ChatGPT or any MCP assistant — Portofoliu'
 
 const DESCRIPTION =
   'Connect Claude, ChatGPT, Claude Code or Cursor to your Portofoliu ledger over MCP. One connector URL, OAuth sign-in, no keys to copy. It reads and records; it never moves money.'
@@ -23,7 +23,7 @@ const URL_NOTE =
 const CHATGPT_STEPS: readonly SetupStep[] = [
   {
     title: 'Open custom MCP servers.',
-    body: 'In ChatGPT on the web, open Settings, then Plugins (or Apps), and choose Add custom MCP server. On a Business or Enterprise workspace, an admin or owner may need to enable or publish custom connectors first.',
+    body: 'In ChatGPT on the web, open Settings, then Apps, and choose Add custom MCP server. On a Business or Enterprise workspace, an admin or owner may need to enable or publish custom connectors first.',
   },
   {
     title: 'Create the connector.',
@@ -43,6 +43,10 @@ const CHATGPT_NOTE =
   'ChatGPT renames these menus from time to time. If a label does not match, look for custom connectors or MCP in its settings.'
 
 const CLAUDE_CODE_COMMAND = `claude mcp add --transport http portofoliu ${MCP_URL}`
+
+const CLAUDE_CODE_LABEL = 'Claude Code command'
+
+const CURSOR_LABEL = 'Cursor configuration'
 
 const CURSOR_CONFIG = `{
   "mcpServers": {
@@ -65,7 +69,9 @@ const CAPABILITIES: readonly Capability[] = [
       'Net worth over time, day by day.',
       'Accounts, holdings and debts, with their valuations.',
       'The exchange rates in use.',
-      'Research note summaries, and price alerts with the ones that recently fired.',
+      'Research notes in full, with the thesis, bull and bear case, scenarios and checklist.',
+      'Your calendar of results days, dividends and reviews.',
+      'Price alerts, with the ones that recently fired.',
       'The log of price fetches, to explain a figure marked stale.',
     ],
   },
@@ -75,7 +81,7 @@ const CAPABILITIES: readonly Capability[] = [
     lines: [
       'Add or change holdings, including debts such as a mortgage or a loan.',
       'Add or change accounts, and archive one to close it.',
-      'Create or update research notes: short description, status, value per share, scenarios and buy zone (full thesis text is edited in the web app).',
+      'Create or update research notes: the thesis, bull and bear case, status, value per share, scenarios and buy zone.',
       'Create, change or silence price alerts.',
     ],
   },
@@ -99,13 +105,13 @@ const CAPABILITIES: readonly Capability[] = [
 ]
 
 const SCOPE_NOTE =
-  'Each connection is read only, or read and write. The assistant asks for one of the two, and the approval screen shows which before you approve. A read-only connection cannot change anything.'
+  'Each connection is read only, or read and write. When an assistant asks to read and write, the approval screen lets you allow reading and writing, allow reading only, or decline. A read-only connection cannot change anything.'
 
 const PROVIDER_NOTE =
   'What the assistant reads, it sends to its own provider, such as Anthropic or OpenAI, under that provider’s terms. Connect only an assistant you would trust with these figures.'
 
 const DISCONNECT_NOTE =
-  'Approving creates a key on your membership. Settings lists it under API keys as a connected application. Choose Remove, then confirm, and the assistant loses access at once. Removing the connector inside the assistant leaves that key in place, so remove it in Settings as well.'
+  'Approving creates a key on your membership. Settings lists it under API keys as a connected application. Choose Remove, then confirm, and the assistant loses access at once. Disconnecting inside the assistant removes the key as well, and connecting the same assistant again replaces its earlier key.'
 
 export function meta() {
   return publicPageMeta({ path: '/assistants', title: TITLE, description: DESCRIPTION })
@@ -156,11 +162,18 @@ function FinePrint({ children }: { children: ReactNode }) {
   return <p className="mt-5 max-w-lg text-xs leading-relaxed text-ink-soft">{children}</p>
 }
 
-function CodeBlock({ children }: { children: string }) {
+function CodeBlock({ label, children }: { label: string; children: string }) {
   return (
-    <pre className="mt-3 overflow-x-auto rounded-md border border-hairline bg-surface px-4 py-3 font-mono text-[13px] leading-relaxed text-ink">
-      <code>{children}</code>
-    </pre>
+    <section
+      aria-label={label}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a block wider than the screen scrolls sideways, which a keyboard reaches only by focus
+      tabIndex={0}
+      className="mt-3 overflow-x-auto rounded-md border border-hairline bg-surface px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <pre className="font-mono text-[13px] leading-relaxed text-ink">
+        <code>{children}</code>
+      </pre>
+    </section>
   )
 }
 
@@ -226,7 +239,7 @@ export default function Assistants() {
               Run this once in a terminal. Then type <code className="font-mono">/mcp</code> in
               Claude Code, choose Portofoliu and authenticate.
             </p>
-            <CodeBlock>{CLAUDE_CODE_COMMAND}</CodeBlock>
+            <CodeBlock label={CLAUDE_CODE_LABEL}>{CLAUDE_CODE_COMMAND}</CodeBlock>
           </Client>
           <Client name="Cursor">
             <p>
@@ -234,7 +247,7 @@ export default function Assistants() {
               <code className="font-mono">.cursor/mcp.json</code> in a project. Cursor asks you to
               sign in the first time it connects.
             </p>
-            <CodeBlock>{CURSOR_CONFIG}</CodeBlock>
+            <CodeBlock label={CURSOR_LABEL}>{CURSOR_CONFIG}</CodeBlock>
           </Client>
           <Client name="Any other MCP client">
             <p>

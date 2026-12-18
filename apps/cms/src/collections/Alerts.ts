@@ -22,6 +22,7 @@ import {
   stampOwner,
   tenantOwnerField,
 } from '../fields/owner'
+import { REQUEST_ID_INDEX, requestIdField } from '../fields/requestId'
 import { capDocuments } from '../hooks/quota'
 
 const NEEDS_THRESHOLD = new Set<AlertRule>(THRESHOLD_ALERT_RULES)
@@ -206,7 +207,9 @@ export const Alerts: CollectionConfig = {
       requireBuyZoneSubject,
     ],
   },
+  indexes: [REQUEST_ID_INDEX],
   fields: [
+    requestIdField,
     tenantOwnerField(),
     {
       name: 'research',

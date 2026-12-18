@@ -8,8 +8,8 @@ export const ASSISTANT_KICKER = 'Set up once'
 export const ASSISTANT_TITLE = 'Connect your assistant'
 
 export const ASSISTANT_LEDE =
-  'Connect Claude to your membership once. Then tell it what you own and owe, and it records it ' +
-  'here. Portofoliu keeps the record and shows the totals.'
+  'Connect Claude, ChatGPT or another MCP assistant once. Then tell it what you own and owe, ' +
+  'and it records it here. Portofoliu keeps the record and shows the totals.'
 
 export const ADDRESS_LABEL = 'Server address'
 
@@ -45,18 +45,19 @@ export const SAME_ACCOUNT_NOTE =
   'account. Add it once.'
 
 export const SCOPE_NOTE =
-  'The approval screen shows what Claude asked for. Decline if that is not what you want.'
+  'When Claude asks to read and write, the approval screen lets you allow reading and ' +
+  'writing, allow reading only, or decline.'
 
 export const CAN_LABEL = 'What Claude can do'
 
 export const CAN_READ =
   'Read your net worth and daily history, accounts, holdings and debts, exchange rates, ' +
-  'research note summaries, price alerts and the price fetch log.'
+  'research notes in full, your calendar, price alerts and the price fetch log.'
 
 export const CAN_WRITE =
-  'With read and write: create and update accounts, holdings and debts, research note ' +
-  'records (short description, estimates, scenarios and buy zone) and price alerts, and ' +
-  'delete price alerts with confirmation.'
+  'With read and write: create and update accounts, holdings and debts, research notes ' +
+  '(including the thesis, bull and bear case) and price alerts, and delete price alerts ' +
+  'with confirmation.'
 
 export const CANNOT = 'It cannot move money. It cannot reach any other member’s ledger.'
 
@@ -73,9 +74,10 @@ export const DISCONNECT_LABEL = 'Disconnect'
 
 export const DISCONNECT_NOTE =
   'Open Settings. Under API keys, the connection is the key marked Connected application. ' +
-  'Choose Remove, then confirm. Claude loses access at once.'
+  'Choose Remove, then confirm. Claude loses access at once. Removing the connector in ' +
+  'Claude ends the key too.'
 
-export const DISCONNECT_LINK = 'Go to settings'
+export const DISCONNECT_LINK = 'Open Settings'
 
 export const CONNECTED_NOTE =
   'An AI assistant is connected to your membership. The key is listed in Settings under API keys.'

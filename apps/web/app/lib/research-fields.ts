@@ -1,6 +1,8 @@
 import {
+  lexicalFromText,
   RESEARCH_STATUSES,
   type ResearchStatus,
+  textFromLexical,
   VALUATION_METHODS,
   type ValuationMethod,
 } from '@portfolio/shared'
@@ -9,7 +11,7 @@ import { type ChecklistItemRow, checklistDraft, readChecklistItems } from './che
 import { asArray, asNumber, asRecord, asText } from './cms-json'
 import { plainDecimal } from './decimal'
 import { currencyOf, type Draft, editedFromOf, numberOf, orNull, textOf } from './ledger-fields'
-import { isPlainLexical, lexicalToText, textToLexical } from './lexical-text'
+import { isPlainLexical } from './lexical-text'
 import {
   readScenarios,
   type ScenarioInput,
@@ -105,7 +107,7 @@ export function proseSections(doc: Record<string, unknown> | null): readonly Pro
       key,
       label: PROSE_LABELS[key],
       editable,
-      text: editable ? lexicalToText(value) : '',
+      text: editable ? textFromLexical(value) : '',
       doc: value,
     }
   })
@@ -202,7 +204,7 @@ export function researchBody(
     indicators: indicatorsOf(form),
   }
   for (const key of options.prose) {
-    body[key] = textToLexical(textOf(form, key))
+    body[key] = lexicalFromText(textOf(form, key))
   }
   return body
 }

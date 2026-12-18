@@ -3,6 +3,7 @@ import type { CollectionConfig } from 'payload'
 import { tenantAccess } from '../access/tenant'
 import { currencyField, toOptions } from '../fields/options'
 import { normaliseOwner, stampOwner, tenantOwnerField } from '../fields/owner'
+import { REQUEST_ID_INDEX, requestIdField } from '../fields/requestId'
 import { closeHoldingsOnArchive } from '../hooks/accountArchive'
 import { capDocuments } from '../hooks/quota'
 import { refuseStaleWrite } from '../hooks/staleWrite'
@@ -20,7 +21,9 @@ export const Accounts: CollectionConfig = {
     beforeChange: [stampOwner],
     beforeValidate: [normaliseOwner, refuseStaleWrite, capDocuments('accounts')],
   },
+  indexes: [REQUEST_ID_INDEX],
   fields: [
+    requestIdField,
     tenantOwnerField(),
     {
       name: 'name',

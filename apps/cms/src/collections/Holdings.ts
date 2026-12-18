@@ -15,6 +15,7 @@ import { tenantAccess } from '../access/tenant'
 import { moneyField } from '../fields/money'
 import { toOptions } from '../fields/options'
 import { normaliseOwner, ownedByRequester, stampOwner, tenantOwnerField } from '../fields/owner'
+import { REQUEST_ID_INDEX, requestIdField } from '../fields/requestId'
 import { MAX_VERSIONS_PER_DOC } from '../fields/versions'
 import { refuseOpenInArchivedAccount } from '../hooks/accountArchive'
 import { removeDependents } from '../hooks/ledgerDelete'
@@ -60,7 +61,9 @@ export const Holdings: CollectionConfig = {
     ],
   },
   versions: { maxPerDoc: MAX_VERSIONS_PER_DOC },
+  indexes: [REQUEST_ID_INDEX],
   fields: [
+    requestIdField,
     tenantOwnerField(),
     {
       name: 'name',

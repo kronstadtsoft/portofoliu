@@ -1,7 +1,23 @@
-import { type ConsentRequest, MCP_ORIGIN, openConsentRequest } from '@portfolio/shared'
+import {
+  type ApiKeyScope,
+  type ConsentRequest,
+  MCP_ORIGIN,
+  openConsentRequest,
+  sealConsentDecline,
+} from '@portfolio/shared'
 import { sealConsentGrant } from '@portfolio/shared/consent-signing'
+import type { CmsReader } from './cms-read.server'
+import { CONNECT_UNAVAILABLE, PASSWORD_NEEDED, WRONG_PASSWORD } from './connect'
 
 const ASK_PARAM = 'ask'
+
+const APPROVAL_PATH = '/api/api-keys/approval'
+
+const PASSWORD_REFUSAL_CODE = 'INVALID_CURRENT_PASSWORD'
+
+const BAD_REQUEST = 400
+
+const TOO_MANY_REQUESTS = 429
 
 function askToken(url: URL): string {
   return url.searchParams.get(ASK_PARAM) ?? ''
@@ -31,19 +47,111 @@ export async function readConsentAsk(
   return ask !== null && validDestination(ask.redirectHost) ? ask : null
 }
 
+// Never wider than asked: a member may narrow a read-write request to read, not the reverse.
+export function approvedScope(asked: ApiKeyScope, chosen: ApiKeyScope): ApiKeyScope {
+  return asked === 'read-write' && chosen === 'read-write' ? 'read-write' : 'read'
+}
+
+export interface ApprovalNeeds {
+  readonly passwordRequired: boolean
+  readonly replacesConnection: boolean
+}
+
+const UNKNOWN_NEEDS: ApprovalNeeds = { passwordRequired: true, replacesConnection: false }
+
+/** What approving from this sign-in involves, for the screen; the CMS decides either way. */
+export async function approvalNeeds(cms: CmsReader, clientId: string): Promise<ApprovalNeeds> {
+  try {
+    const response = await cms.fetch(
+      `${APPROVAL_PATH}?${new URLSearchParams({ client: clientId })}`,
+    )
+    if (!response.ok) {
+      return UNKNOWN_NEEDS
+    }
+    const body = (await response.json()) as Record<string, unknown>
+    return {
+      passwordRequired: body['passwordRequired'] !== false,
+      replacesConnection: body['replacesConnection'] === true,
+    }
+  } catch {
+    return UNKNOWN_NEEDS
+  }
+}
+
+export type ApprovalOutcome =
+  | { readonly ok: true; readonly approval: string }
+  | { readonly ok: false; readonly field: string | null; readonly message: string | null }
+
+async function refusalOf(response: Response, typed: boolean): Promise<ApprovalOutcome> {
+  const body = (await response.json().catch(() => null)) as {
+    code?: unknown
+    errors?: { message?: unknown }[]
+  } | null
+  if (response.status === BAD_REQUEST && body?.code === PASSWORD_REFUSAL_CODE) {
+    return { ok: false, field: typed ? WRONG_PASSWORD : PASSWORD_NEEDED, message: null }
+  }
+  const said = body?.errors?.[0]?.message
+  return {
+    ok: false,
+    field: null,
+    message:
+      response.status === TOO_MANY_REQUESTS && typeof said === 'string'
+        ? said
+        : CONNECT_UNAVAILABLE,
+  }
+}
+
+/** The CMS's own word that this sign-in may approve this one request. */
+export async function sessionApproval(
+  cms: CmsReader,
+  ask: ConsentRequest,
+  currentPassword: string,
+): Promise<ApprovalOutcome> {
+  const response = await cms.fetch(APPROVAL_PATH, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ txn: ask.txn, currentPassword }),
+  })
+  if (!response.ok) {
+    return refusalOf(response, currentPassword !== '')
+  }
+  const { approval } = (await response.json()) as { approval?: unknown }
+  return typeof approval === 'string' && approval !== ''
+    ? { ok: true, approval }
+    : { ok: false, field: null, message: CONNECT_UNAVAILABLE }
+}
+
 export async function approvalUrl(
   env: Env,
-  ask: ConsentRequest,
-  userId: number,
+  grant: { ask: ConsentRequest; scope: ApiKeyScope; userId: number; approval: string },
   now: Date,
 ): Promise<string | null> {
   try {
     const sealed = await sealConsentGrant(
-      { clientId: ask.clientId, scope: ask.scope, txn: ask.txn, userId },
+      {
+        approval: grant.approval,
+        clientId: grant.ask.clientId,
+        scope: grant.scope,
+        txn: grant.ask.txn,
+        userId: grant.userId,
+      },
       env.MCP_GRANT_SIGNING_KEY ?? '',
       now,
     )
     return `${MCP_ORIGIN}/callback?grant=${encodeURIComponent(sealed)}`
+  } catch {
+    return null
+  }
+}
+
+export async function declineUrl(env: Env, ask: ConsentRequest, now: Date): Promise<string | null> {
+  try {
+    const sealed = await sealConsentDecline(
+      { clientId: ask.clientId, txn: ask.txn },
+      env.MCP_CONSENT_REQUEST_SECRET ?? '',
+      now,
+    )
+    return `${MCP_ORIGIN}/callback?declined=${encodeURIComponent(sealed)}`
   } catch {
     return null
   }

@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { serverWithGrant } from '../src/server'
 import { fakeCms, page } from './fakes/cms'
-import { called, KEY, toolsAnswering } from './fakes/server'
+import { called, grantedServer, KEY, toolsAnswering } from './fakes/server'
 import {
   askedFor,
   DAY_MS,
@@ -166,7 +165,7 @@ describe('net_worth_history', () => {
   })
 
   it('offers exactly from, to and limit, and no way to reach another account', () => {
-    const server = serverWithGrant(fakeCms(() => page([])).fetcher, {
+    const server = grantedServer(fakeCms(() => page([])).fetcher, {
       key: KEY,
       keyId: 1,
       scope: 'read',
@@ -180,10 +179,10 @@ describe('net_worth_history', () => {
 
   it('is offered to a read connection, because it reads and never writes', () => {
     const cms = fakeCms(() => page([])).fetcher
-    const readOnly = serverWithGrant(cms, { key: KEY, keyId: 1, scope: 'read' })
+    const readOnly = grantedServer(cms, { key: KEY, keyId: 1, scope: 'read' })
 
     expect(readOnly.toolInputSchemaJson('net_worth_history')).toBeDefined()
-    expect(serverWithGrant(cms, null).toolInputSchemaJson('net_worth_history')).toBeUndefined()
+    expect(grantedServer(cms, null).toolInputSchemaJson('net_worth_history')).toBeUndefined()
   })
 })
 

@@ -1,8 +1,7 @@
 import { unknownSymbolMessage } from '@portfolio/shared/quotes'
 import { describe, expect, it } from 'vitest'
-import { serverWithGrant } from '../src/server'
 import { type Answer, fakeCms, page, written } from './fakes/cms'
-import { called, jsonOf, KEY, textOf, toolsAnswering } from './fakes/server'
+import { called, grantedServer, jsonOf, KEY, textOf, toolsAnswering } from './fakes/server'
 
 const BOGUS = 'NOTAREALTICKER123'
 
@@ -46,7 +45,7 @@ const refusedSymbol = (symbol: string) => refusedField('symbol', symbolRefusal(s
 const emptyAnswer: Answer = () => page([])
 
 const schemaOf = (tool: string) => {
-  const server = serverWithGrant(fakeCms(emptyAnswer).fetcher, {
+  const server = grantedServer(fakeCms(emptyAnswer).fetcher, {
     key: KEY,
     keyId: 1,
     scope: 'read-write',
@@ -188,8 +187,9 @@ describe('write tools', () => {
     )
 
     await called(tools, 'upsert_holding', { id: 12, valuation: 'price-feed', symbol: 'VOD.L' })
+    const writes = cms.calls.filter((call) => call.method !== 'GET')
 
-    expect(cms.calls).toHaveLength(1)
+    expect(writes).toHaveLength(1)
     expect(cms.calls[0]?.method).toBe('PATCH')
     expect(cms.calls[0]?.path).toBe('/api/holdings/12')
     expect(cms.calls[0]?.body).toEqual({ valuation: 'price-feed', symbol: 'VOD.L' })
@@ -410,8 +410,8 @@ describe('tool description wording', () => {
     expect(description).toContain('`closedAt` may not be cleared')
   })
 
-  it('says the research prose fields are not available through this server', () => {
-    expect(writeToolDescription('list_research')).toContain('not available through this server')
+  it('points from the research list to the tool that reads the prose', () => {
+    expect(writeToolDescription('list_research')).toContain('get_research_note')
   })
 
   it('says an alert event still reads correctly after deactivation, not deletion', () => {

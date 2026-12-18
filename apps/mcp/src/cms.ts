@@ -2,6 +2,7 @@ import {
   API_KEY_MARKER,
   APP_SURFACE_HEADER,
   CMS_ORIGIN,
+  EXPECTED_UPDATED_AT_HEADER,
   MCP_FRONT_DOOR_HEADER,
   MEMBER_SURFACE,
 } from '@portfolio/shared'
@@ -13,6 +14,12 @@ const CMS_TIMEOUT_MS = 10_000
 const TOO_MANY_REQUESTS = 429
 
 const GRANT_PATH = '/api/api-keys/grant'
+
+const RETIRE_PATH = '/api/api-keys/retire'
+
+const UNAUTHORIZED = 401
+
+const NO_CONTENT = 204
 
 interface RateLimitState {
   readonly retryAfterSeconds: number | null
@@ -29,8 +36,15 @@ interface GrantedKey {
 interface KeyedCms {
   readonly read: (path: string) => Promise<unknown>
   readonly create: (path: string, body: unknown) => Promise<unknown>
-  readonly update: (path: string, body: unknown) => Promise<unknown>
+  readonly update: (path: string, body: unknown, editedFrom?: string) => Promise<unknown>
   readonly remove: (path: string) => Promise<unknown>
+  readonly keyDead: () => boolean
+}
+
+interface Retirement {
+  readonly clientId: string
+  readonly keyId: number
+  readonly userId: number
 }
 
 class CmsError extends Error {
@@ -106,6 +120,10 @@ const send = async (cms: Fetcher, path: string, init: RequestInit): Promise<unkn
     throw new CmsError(response.status, detailOf(text), rateLimitOf(response.headers))
   }
 
+  if (response.status === NO_CONTENT) {
+    return null
+  }
+
   const parsed = parseJson(text)
 
   if (parsed === undefined) {
@@ -119,20 +137,54 @@ const send = async (cms: Fetcher, path: string, init: RequestInit): Promise<unkn
   return parsed
 }
 
+/** A call only this worker may make, as itself rather than as a member. */
+const frontDoorPost = (
+  cms: Fetcher,
+  secret: string,
+  path: string,
+  body: object,
+): Promise<unknown> =>
+  send(cms, path, {
+    method: 'POST',
+    headers: { [MCP_FRONT_DOOR_HEADER]: secret, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+
 const keyedCms = (cms: Fetcher, key: string): KeyedCms => {
   const headers = {
     authorization: `Bearer ${key}`,
     [APP_SURFACE_HEADER]: MEMBER_SURFACE,
     'content-type': 'application/json',
   }
+  let dead = false
+
+  const call = async (
+    path: string,
+    init: RequestInit,
+    extra: Record<string, string> = {},
+  ): Promise<unknown> => {
+    try {
+      return await send(cms, path, { ...init, headers: { ...headers, ...extra } })
+    } catch (error) {
+      if (error instanceof CmsError && error.status === UNAUTHORIZED) {
+        dead = true
+      }
+
+      throw error
+    }
+  }
 
   return {
-    read: (path) => send(cms, path, { method: 'GET', headers }),
-    create: (path, body) =>
-      send(cms, path, { method: 'POST', headers, body: JSON.stringify(body) }),
-    update: (path, body) =>
-      send(cms, path, { method: 'PATCH', headers, body: JSON.stringify(body) }),
-    remove: (path) => send(cms, path, { method: 'DELETE', headers }),
+    read: (path) => call(path, { method: 'GET' }),
+    create: (path, body) => call(path, { method: 'POST', body: JSON.stringify(body) }),
+    update: (path, body, editedFrom) =>
+      call(
+        path,
+        { method: 'PATCH', body: JSON.stringify(body) },
+        editedFrom === undefined ? {} : { [EXPECTED_UPDATED_AT_HEADER]: editedFrom },
+      ),
+    remove: (path) => call(path, { method: 'DELETE' }),
+    keyDead: () => dead,
   }
 }
 
@@ -142,15 +194,7 @@ const grantKey = async (
   grant: string,
   label: string,
 ): Promise<GrantedKey> => {
-  const body = await send(cms, GRANT_PATH, {
-    method: 'POST',
-    headers: {
-      [MCP_FRONT_DOOR_HEADER]: secret,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({ grant, label }),
-  })
-  const minted = asRecord(body)
+  const minted = asRecord(await frontDoorPost(cms, secret, GRANT_PATH, { grant, label }))
   const key = asText(minted?.['key'])
   const keyId = asNumber(asRecord(minted?.['doc'])?.['id'])
 
@@ -161,5 +205,9 @@ const grantKey = async (
   return { key, keyId }
 }
 
+const retireKey = async (cms: Fetcher, secret: string, retirement: Retirement): Promise<void> => {
+  await frontDoorPost(cms, secret, RETIRE_PATH, retirement)
+}
+
 export type { GrantedKey, KeyedCms, RateLimitState }
-export { CmsError, grantKey, isRateLimited, keyedCms }
+export { CmsError, grantKey, isRateLimited, keyedCms, retireKey }

@@ -82,13 +82,22 @@ interface ResolvedKey {
 
 const resolvedForRequest = new AsyncLocalStorage<ResolvedKey>()
 
-const resolveKeyHolder = async (payload: Payload, token: string): Promise<ResolvedKey | null> => {
+/** `unknown` when no key matches the token at all, as after the key was removed. */
+const lookUpKey = async (
+  payload: Payload,
+  token: string,
+): Promise<ResolvedKey | 'unknown' | 'unheld'> => {
   const row = await rowFor(payload, token)
   if (row === null) {
-    return null
+    return 'unknown'
   }
   const holder = await holderOf(payload, row)
-  return holder === null ? null : { holder, row, token }
+  return holder === null ? 'unheld' : { holder, row, token }
+}
+
+const resolveKeyHolder = async (payload: Payload, token: string): Promise<ResolvedKey | null> => {
+  const found = await lookUpKey(payload, token)
+  return typeof found === 'string' ? null : found
 }
 
 const withResolvedKey = <T>(hit: ResolvedKey, run: () => Promise<T>): Promise<T> =>
@@ -151,4 +160,4 @@ const keyHolderMe: CollectionMeHook<User> = ({
 }) => (authedByKey(args.req.user) ? answerWithoutExpiry(user) : undefined)
 
 export type { ResolvedKey }
-export { activeHolder, keyHolderMe, personalApiKey, resolveKeyHolder, withResolvedKey }
+export { activeHolder, keyHolderMe, lookUpKey, personalApiKey, resolveKeyHolder, withResolvedKey }

@@ -1,4 +1,4 @@
-import { MCP_FRONT_DOOR_HEADER, MCP_KEY_LABEL_PREFIX } from '@portfolio/shared'
+import { MCP_FRONT_DOOR_HEADER, MCP_KEY_LABEL_PREFIX, sealSessionApproval } from '@portfolio/shared'
 import { newGrantKeypair, sealConsentGrant } from '@portfolio/shared/consent-signing'
 import { type PayloadRequest, ValidationError } from 'payload'
 import { grant } from '../../src/auth/mcpGrant'
@@ -53,6 +53,18 @@ const CLAUDE = `${MCP_KEY_LABEL_PREFIX}Claude via MCP`
 
 const CLIENT = 'client-1'
 
+const PAYLOAD_SECRET = 'the-secret-payload-derives-its-keys-from'
+
+const BOB_SESSION = 'sid-bob'
+
+const A_DAY = 86_400_000
+
+const liveSession = (id: string) => ({
+  id,
+  createdAt: new Date(Date.now() - A_SECOND).toISOString(),
+  expiresAt: new Date(Date.now() + A_DAY).toISOString(),
+})
+
 const TWIN_CLIENT = 'client-2'
 
 const personRow = (id: number, role: string, status: string): OwnedRow => ({
@@ -61,6 +73,7 @@ const personRow = (id: number, role: string, status: string): OwnedRow => ({
   id,
   owner: id,
   role,
+  sessions: [liveSession(`sid-${id}`), ...(id === BOB ? [liveSession(BOB_SESSION)] : [])],
   status,
 })
 
@@ -147,7 +160,7 @@ const staged = (
   if (frontDoor !== '') {
     headers.set(MCP_FRONT_DOOR_HEADER, frontDoor)
   }
-  const payload = { ...fake.req.payload } as Record<string, unknown>
+  const payload = { ...fake.req.payload, secret: PAYLOAD_SECRET } as Record<string, unknown>
   payload['db'] = {
     ...(fake.req.payload.db as object),
     findOne: () => Promise.resolve({ id: BOB, ...STORED_PASSWORD }),
@@ -220,18 +233,30 @@ const selfMint = (asked: Attempt): Sent => {
   return sentFrom(sent, () => mint.handler(sent.req) as Promise<Response>)
 }
 
-const sealedFor = (
+const approvalFor = (userId: number, txn = TXN, sid = `sid-${userId}`, at = new Date()) =>
+  sealSessionApproval({ sid, txn, userId }, PAYLOAD_SECRET, at)
+
+const sealedFor = async (
   userId: number,
   scope: 'read' | 'read-write' = 'read',
   secondsAgo = 0,
   txn = TXN,
   clientId = CLIENT,
-): Promise<string> =>
-  sealConsentGrant(
-    { clientId, scope, txn, userId },
+  approval?: string,
+): Promise<string> => {
+  const at = new Date(Date.now() - secondsAgo * A_SECOND)
+  return sealConsentGrant(
+    {
+      approval: approval ?? (await approvalFor(userId, txn, `sid-${userId}`, at)),
+      clientId,
+      scope,
+      txn,
+      userId,
+    },
     GRANT_SIGNING_KEY,
-    new Date(Date.now() - secondsAgo * A_SECOND),
+    at,
   )
+}
 
 const errorOf = async (response: Response): Promise<string> => {
   const body = (await response.json()) as { errors?: { message?: string }[] }
@@ -240,6 +265,7 @@ const errorOf = async (response: Response): Promise<string> => {
 
 export {
   AGENT,
+  approvalFor,
   attempt,
   BAD_REQUEST,
   BOB,
@@ -260,6 +286,7 @@ export {
   IMPOSTOR_SIGNING_KEY,
   keyPrefixClash,
   OTHER_SECRET,
+  PAYLOAD_SECRET,
   rawUniqueViolation,
   SUSPENDED,
   sealedFor,

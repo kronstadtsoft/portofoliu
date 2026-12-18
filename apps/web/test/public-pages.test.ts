@@ -65,8 +65,20 @@ describe('/assistants', () => {
     expect(text).toContain('Settings lists it under API keys as a connected application.')
     expect(html).toContain('href="/settings"')
     expect(html).toContain('href="mailto:contact@kronstadtsoft.ro"')
-    expect(text).toContain('short description, status, value per share, scenarios and buy zone')
-    expect(text).toContain('Nothing here is advice. It is a record.')
+    expect(text).toContain('the thesis, bull and bear case, status, value per share, scenarios')
+    expect(text).toContain('Nothing here is financial advice. It is a record.')
+  })
+
+  it('lets a keyboard reach and name each code block that may scroll sideways', () => {
+    for (const label of ['Claude Code command', 'Cursor configuration']) {
+      expect(html).toContain(`<section aria-label="${label}" tabindex="0"`)
+    }
+  })
+
+  it('offers reading only when an assistant asks to write, and uses the current ChatGPT menu', () => {
+    expect(text).toContain('allow reading only, or decline')
+    expect(text).not.toContain('asks for one of the two')
+    expect(text).not.toContain('Plugins')
   })
 
   it('reaches signup, sign in and the legal pages', () => {

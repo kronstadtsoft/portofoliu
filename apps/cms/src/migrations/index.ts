@@ -28,6 +28,7 @@ import * as migration_20261218_105445_artifact_original_filename_backfill from '
 import * as migration_20261218_121016_user_settings_time_zone from './20261218_121016_user_settings_time_zone';
 import * as migration_20261218_121833_drop_redundant_market_indexes from './20261218_121833_drop_redundant_market_indexes';
 import * as migration_20261218_122224_stock_splits from './20261218_122224_stock_splits';
+import * as migration_20261218_133048_mcp_request_id from './20261218_133048_mcp_request_id';
 
 export const migrations = [
   {
@@ -178,6 +179,11 @@ export const migrations = [
   {
     up: migration_20261218_122224_stock_splits.up,
     down: migration_20261218_122224_stock_splits.down,
-    name: '20261218_122224_stock_splits'
+    name: '20261218_122224_stock_splits',
+  },
+  {
+    up: migration_20261218_133048_mcp_request_id.up,
+    down: migration_20261218_133048_mcp_request_id.down,
+    name: '20261218_133048_mcp_request_id'
   },
 ];

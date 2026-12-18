@@ -49,7 +49,7 @@ describe('a stored price from an earlier session', () => {
     expect(held?.pricedAt).toBe(LAST_US_CLOSE)
     expect(held?.priceCheckedAt).toBe(LAST_REFRESH)
     expect(held?.priceSource).toBe('yahoo')
-    expect(held?.issues).toEqual([])
+    expect(held?.issues ?? []).toEqual([])
   })
 
   it('calls that close stale once no refresh has confirmed it within the threshold', async () => {
@@ -109,6 +109,6 @@ describe('a rate stored against another base still values a position', () => {
 
     expect(held?.value).not.toBeNull()
     expect(held?.fxBasis?.kind).toBe('cross')
-    expect(held?.issues).not.toContain('missing-fx')
+    expect(held?.issues ?? []).not.toContain('missing-fx')
   })
 })
