@@ -4,9 +4,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { BACKUP_ORIGIN } from '@portfolio/shared'
-
-const ESC = String.fromCodePoint(27)
-const ANSI = new RegExp(`${ESC}\\[[0-9;]*m`, 'gu')
+import { migrationNames, needsBackup } from './migrationStatus'
 
 const cmsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -17,16 +15,6 @@ const capture = (command: string, args: readonly string[], env: NodeJS.ProcessEn
     env: { ...process.env, ...env },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
-
-const hasPendingMigration = (table: string): boolean =>
-  table
-    .replaceAll(ANSI, '')
-    .split('\n')
-    .some((line) => {
-      const cells = line.split('│').map((cell) => cell.trim())
-
-      return cells.length > 3 && cells.at(-2) === 'No'
-    })
 
 const credential = (name: string): string => {
   const fromEnv = process.env[name]
@@ -55,8 +43,8 @@ const status = capture('pnpm', ['run', 'payload', 'migrate:status'], {
 
 console.log(status)
 
-if (!hasPendingMigration(status)) {
-  console.log('No pending migration against the remote D1 — skipping the export.')
+if (!needsBackup(status, migrationNames(path.join(cmsRoot, 'src', 'migrations')))) {
+  console.log('Every migration has run against the remote D1 — skipping the export.')
   process.exit(0)
 }
 
