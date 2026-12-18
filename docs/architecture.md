@@ -315,8 +315,8 @@ Three places, each with one job.
 
 `apps/cms/.admin-credentials.local` collects the values the operator's scripts read:
 `scripts/create-first-owner.ts` writes the owner's `EMAIL`, `PASSWORD` and Payload `API_KEY`;
-`scripts/seed.ts` adds `AGENT_EMAIL`, `AGENT_PASSWORD` and `AGENT_API_KEY`; you add
-`REFRESH_TOKEN` and `ADMIN_TOKEN` when you generate them. `pnpm --filter cms backup:database`
+`scripts/seed.ts` adds `AGENT_EMAIL`, `AGENT_PASSWORD` and `AGENT_API_KEY`; the
+installation below adds `REFRESH_TOKEN` and `ADMIN_TOKEN` once the owner exists. `pnpm --filter cms backup:database`
 reads `ADMIN_TOKEN` from the environment first and from this file second.
 
 Each worker reads exactly these:
@@ -360,12 +360,11 @@ half, so neither can forge a grant naming an arbitrary account. The *request* le
 but a consent screen the member still has to approve. `bun scripts/mcp-grant-keypair.ts` prints
 the pair, both halves base64 of the DER WebCrypto exports (PKCS#8 private, SPKI public).
 
-The whole installation, once per environment. Run it from the repository root with
-`apps/cms/.admin-credentials.local` already holding `AGENT_API_KEY` (from `scripts/seed.ts`):
+The whole installation, once per environment, before the first deploy. Run it from the
+repository root:
 
 ```bash
 put() { printf '%s' "$2" | npx wrangler secret put "$1" --name "$3"; }
-cred() { grep "^$1=" apps/cms/.admin-credentials.local | cut -d= -f2-; }
 
 npx wrangler secret put PAYLOAD_SECRET --name portfolio-cms     # paste: openssl rand -hex 32
 
@@ -391,14 +390,12 @@ unset KEYPAIR
 npx wrangler secret put TURNSTILE_SITE_KEY --name portfolio-web  # paste the sitekey
 npx wrangler secret put TURNSTILE_SECRET --name portfolio-web    # paste the secret
 
-echo "REFRESH_TOKEN=$(openssl rand -hex 32)" >> apps/cms/.admin-credentials.local
-echo "ADMIN_TOKEN=$(openssl rand -hex 32)" >> apps/cms/.admin-credentials.local
-put REFRESH_TOKEN "$(cred REFRESH_TOKEN)" portfolio-web
-put REFRESH_TOKEN "$(cred REFRESH_TOKEN)" portfolio-prices
-put ADMIN_TOKEN "$(cred ADMIN_TOKEN)" portfolio-prices
-put ADMIN_TOKEN "$(cred ADMIN_TOKEN)" portfolio-backup
-
-put AGENT_API_KEY "$(cred AGENT_API_KEY)" portfolio-prices
+REFRESH=$(openssl rand -hex 32); ADMIN=$(openssl rand -hex 32)
+printf 'REFRESH_TOKEN=%s\nADMIN_TOKEN=%s\n' "$REFRESH" "$ADMIN" > apps/cms/.operator-tokens.local
+put REFRESH_TOKEN "$REFRESH" portfolio-web
+put REFRESH_TOKEN "$REFRESH" portfolio-prices
+put ADMIN_TOKEN "$ADMIN" portfolio-prices
+put ADMIN_TOKEN "$ADMIN" portfolio-backup
 
 read -r -p 'Alert mailbox: ' ALERT_TO
 put ALERT_TO "$ALERT_TO" portfolio-prices
@@ -406,6 +403,18 @@ put ALERT_TO "$ALERT_TO" portfolio-backup
 
 npx wrangler secret put CF_ACCOUNT_ID --name portfolio-backup    # paste the account id
 npx wrangler secret put CF_API_TOKEN --name portfolio-backup     # paste a D1:Edit-only token
+```
+
+`AGENT_API_KEY` can only come later: `scripts/seed.ts` creates the price engine's user and
+writes its key to `apps/cms/.admin-credentials.local` once the CMS is deployed (step 5 of
+[Self-host](../README.md#self-host-on-your-own-cloudflare-account)). `create-first-owner.ts`
+rewrites that file, which is why the script above parks the two tokens in
+`apps/cms/.operator-tokens.local` (gitignored). After step 5:
+
+```bash
+cat apps/cms/.operator-tokens.local >> apps/cms/.admin-credentials.local && rm apps/cms/.operator-tokens.local
+grep '^AGENT_API_KEY=' apps/cms/.admin-credentials.local | cut -d= -f2- \
+  | npx wrangler secret put AGENT_API_KEY --name portfolio-prices
 ```
 
 The CMS does not start without `PAYLOAD_SECRET`, and an MCP consent cannot complete until
