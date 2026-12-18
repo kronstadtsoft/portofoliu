@@ -25,6 +25,7 @@ import * as migration_20261205_202137_payload_3_90 from './20261205_202137_paylo
 import * as migration_20261216_233052_drop_login_lock from './20261216_233052_drop_login_lock';
 import * as migration_20261216_235413_artifact_original_filename from './20261216_235413_artifact_original_filename';
 import * as migration_20261218_105445_artifact_original_filename_backfill from './20261218_105445_artifact_original_filename_backfill';
+import * as migration_20261218_121016_user_settings_time_zone from './20261218_121016_user_settings_time_zone';
 
 export const migrations = [
   {
@@ -160,6 +161,11 @@ export const migrations = [
   {
     up: migration_20261218_105445_artifact_original_filename_backfill.up,
     down: migration_20261218_105445_artifact_original_filename_backfill.down,
-    name: '20261218_105445_artifact_original_filename_backfill'
+    name: '20261218_105445_artifact_original_filename_backfill',
+  },
+  {
+    up: migration_20261218_121016_user_settings_time_zone.up,
+    down: migration_20261218_121016_user_settings_time_zone.down,
+    name: '20261218_121016_user_settings_time_zone'
   },
 ];

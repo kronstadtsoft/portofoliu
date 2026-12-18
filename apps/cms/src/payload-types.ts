@@ -855,6 +855,10 @@ export interface UserSetting {
    */
   anchoringFlagEnabled?: boolean | null;
   /**
+   * The zone every time, every "today" and every calendar window is shown in. Stored times stay in UTC.
+   */
+  timeZone: string;
+  /**
    * How many research notes this account may price at once. Left empty it is 100. Only the owner can change it.
    */
   researchQuoteSymbolCap?: number | null;
@@ -1297,6 +1301,7 @@ export interface UserSettingsSelect<T extends boolean = true> {
   ledgerUpsideBasis?: T;
   anchoringStreakThreshold?: T;
   anchoringFlagEnabled?: T;
+  timeZone?: T;
   researchQuoteSymbolCap?: T;
   notes?: T;
   updatedAt?: T;

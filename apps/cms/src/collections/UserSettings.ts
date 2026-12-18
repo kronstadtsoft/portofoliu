@@ -1,5 +1,6 @@
 import {
   DEFAULT_USER_SETTINGS,
+  isTimeZone,
   LEDGER_UPSIDE_BASES,
   LEDGER_UPSIDE_BASIS_LABELS,
   MAX_ANCHORING_STREAK,
@@ -125,6 +126,19 @@ export const UserSettings: CollectionConfig = {
       defaultValue: DEFAULT_USER_SETTINGS.anchoringFlagEnabled,
       admin: {
         description: 'Whether that notice is shown at all on a research note.',
+      },
+    },
+    {
+      name: 'timeZone',
+      type: 'text',
+      required: true,
+      defaultValue: DEFAULT_USER_SETTINGS.timeZone,
+      validate: (value: unknown) =>
+        typeof value === 'string' && isTimeZone(value) ? true : 'Use an IANA time zone name.',
+      admin: {
+        description:
+          'The zone every time, every "today" and every calendar window is shown in. ' +
+          'Stored times stay in UTC.',
       },
     },
     {

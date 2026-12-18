@@ -88,4 +88,42 @@ const wallClockToUtc = (wallClockAsUtcMs: number, timeZone: string): Date => {
   return new Date(wallClockAsUtcMs - zoneOffsetMinutes(firstGuess, timeZone) * MS_PER_MINUTE)
 }
 
-export { ageInDays, ageInHours, ageInMinutes, MS_PER_DAY, oldestOf, wallClockToUtc }
+const pad = (value: number, width: number): string => String(value).padStart(width, '0')
+
+/** The calendar day `at` falls on in `timeZone`, as `YYYY-MM-DD`. */
+const dayIn = (at: Date, timeZone: string): string => {
+  const parts = zonePartsFormatter(timeZone).formatToParts(at)
+
+  return `${pad(partValue(parts, 'year'), 4)}-${pad(partValue(parts, 'month'), 2)}-${pad(partValue(parts, 'day'), 2)}`
+}
+
+/** An IANA zone name the runtime can format in. */
+const isTimeZone = (value: string): boolean => {
+  if (value === '') {
+    return false
+  }
+
+  try {
+    return zonePartsFormatter(value).resolvedOptions().timeZone !== ''
+  } catch {
+    return false
+  }
+}
+
+/** The zones a member can pick from, with UTC first. */
+const timeZoneNames = (): readonly string[] => [
+  'UTC',
+  ...Intl.supportedValuesOf('timeZone').filter((zone) => zone !== 'UTC'),
+]
+
+export {
+  ageInDays,
+  ageInHours,
+  ageInMinutes,
+  dayIn,
+  isTimeZone,
+  MS_PER_DAY,
+  oldestOf,
+  timeZoneNames,
+  wallClockToUtc,
+}
