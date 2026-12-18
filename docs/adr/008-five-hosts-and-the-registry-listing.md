@@ -37,7 +37,7 @@ Two things are now different:
 ## Why
 
 One host per worker keeps the `__Host-` session cookie and the OAuth issuer and audience tied to
-exactly one origin each. A custom domain for `prices` and `backup` gives the uptime checks and
+exactly one origin each. A custom domain for `prices` and `backup` gives the external health checks and
 the deploy check a stable address without reopening `workers.dev`. The registry namespace is the
 reverse-DNS form of the zone the endpoint lives on, so the two can be checked against each other,
 as ADR-002 reasoned.
