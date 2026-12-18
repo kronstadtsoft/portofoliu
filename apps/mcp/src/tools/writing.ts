@@ -1,3 +1,4 @@
+import { MAX_REQUEST_ID_LENGTH, MIN_REQUEST_ID_LENGTH, REQUEST_ID_PATTERN } from '@portfolio/shared'
 import { z } from 'zod'
 import { CmsError, type KeyedCms } from '../cms'
 import { asNumber, asRecord, asText, docsOf, query, writtenDoc } from '../json'
@@ -9,22 +10,14 @@ type Reader<T> = (record: Record<string, unknown>) => readonly T[]
 
 type Extra = (doc: Record<string, unknown> | null) => Record<string, unknown>
 
-interface Creating {
-  readonly requestId?: string | undefined
-}
-
-interface Updating {
-  readonly editedFrom?: string | undefined
-}
-
 interface WriteOptions<T> {
   readonly slug: string
   readonly id: number | undefined
   readonly fields: Fields
   readonly read: Reader<T>
   readonly extra?: Extra
-  readonly creating?: Creating
-  readonly updating?: Updating
+  readonly requestId?: string | undefined
+  readonly expectedQuantity?: number | undefined
   readonly checkedSymbol?: string | null | undefined
 }
 
@@ -32,13 +25,11 @@ const CONFLICT = 409
 
 const SKEW_MS = 2000
 
-const MAX_REQUEST_ID_LENGTH = 64
-
 const requestIdArg = z
   .string()
-  .min(8)
+  .min(MIN_REQUEST_ID_LENGTH)
   .max(MAX_REQUEST_ID_LENGTH)
-  .regex(/^[A-Za-z0-9._:-]+$/u)
+  .regex(REQUEST_ID_PATTERN)
   .optional()
   .describe(
     'A unique id you choose for this create, such as a UUID. Repeating a create with the same ' +
@@ -149,32 +140,6 @@ const updated = async (
   }
 }
 
-const write = async <T>(cms: KeyedCms, options: WriteOptions<T>): Promise<unknown> => {
-  const { slug, id, read, extra = NOTHING_EXTRA } = options
-  const body = defined(options.fields)
-  const startedAt = new Date()
-  const outcome =
-    id === undefined
-      ? await created(cms, slug, body, options.creating?.requestId)
-      : {
-          doc: await updated(cms, `/api/${slug}/${id}`, body, options.updating?.editedFrom),
-          repeated: false,
-        }
-  const mapped = outcome.doc === null ? [] : read(outcome.doc)
-  const warnings = outcome.repeated
-    ? []
-    : await symbolWarnings(cms, options.checkedSymbol, startedAt)
-
-  return {
-    saved: true,
-    operation: id === undefined ? (outcome.repeated ? 'already-created' : 'created') : 'updated',
-    collection: slug,
-    doc: mapped[0] ?? null,
-    ...(warnings.length === 0 ? {} : { warnings }),
-    ...extra(outcome.doc),
-  }
-}
-
 /** The stamp to edit from when the caller states the quantity it computed its change against. */
 const quantityStamp = async (
   cms: KeyedCms,
@@ -200,5 +165,54 @@ const quantityStamp = async (
   return stamp
 }
 
+const editedFromFor = (
+  cms: KeyedCms,
+  id: number,
+  expectedQuantity: number | undefined,
+): Promise<string | undefined> =>
+  expectedQuantity === undefined
+    ? Promise.resolve(undefined)
+    : quantityStamp(cms, id, expectedQuantity)
+
+const write = async <T>(cms: KeyedCms, options: WriteOptions<T>): Promise<unknown> => {
+  const { slug, id, read, extra = NOTHING_EXTRA, requestId, expectedQuantity } = options
+
+  if (id !== undefined && requestId !== undefined) {
+    throw new BadInput('requestId: only a create carries one. Leave it out with id.')
+  }
+
+  if (id === undefined && expectedQuantity !== undefined) {
+    throw new BadInput('expectedQuantity: only an update carries one. Pass id with it.')
+  }
+
+  const body = defined(options.fields)
+  const startedAt = new Date()
+  const outcome =
+    id === undefined
+      ? await created(cms, slug, body, requestId)
+      : {
+          doc: await updated(
+            cms,
+            `/api/${slug}/${id}`,
+            body,
+            await editedFromFor(cms, id, expectedQuantity),
+          ),
+          repeated: false,
+        }
+  const mapped = outcome.doc === null ? [] : read(outcome.doc)
+  const warnings = outcome.repeated
+    ? []
+    : await symbolWarnings(cms, options.checkedSymbol, startedAt)
+
+  return {
+    saved: true,
+    operation: id === undefined ? (outcome.repeated ? 'already-created' : 'created') : 'updated',
+    collection: slug,
+    doc: mapped[0] ?? null,
+    ...(warnings.length === 0 ? {} : { warnings }),
+    ...extra(outcome.doc),
+  }
+}
+
 export type { Extra, Fields, Reader }
-export { MAX_REQUEST_ID_LENGTH, quantityStamp, requestIdArg, write }
+export { requestIdArg, write }

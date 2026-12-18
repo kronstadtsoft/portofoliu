@@ -5,12 +5,14 @@ import {
   effectiveValuation,
   RESEARCH_STATUSES,
   type ResearchStatus,
+  textFromLexical,
 } from '@portfolio/shared'
 import type { KeyedCms } from './cms'
 import { asCurrency, type Listed, listed } from './docs'
 import { asArray, asFlag, asIsoDate, asNumber, asRecord, asRelationId, asText } from './json'
-import { markdownFromLexical } from './prose'
 import { pageParams, type Window } from './shape'
+
+const proseOf = (doc: unknown): string | null => textFromLexical(doc) || null
 
 interface BuyZone {
   readonly low: number | null
@@ -277,9 +279,9 @@ const toResearchDetail = (record: Record<string, unknown>) =>
       checklist: checklistOf(record['checklistItems']),
       updates: updatesOf(record['updates']),
       memberText: {
-        thesis: markdownFromLexical(record['thesis']),
-        bullCase: markdownFromLexical(record['bullCase']),
-        bearCase: markdownFromLexical(record['bearCase']),
+        thesis: proseOf(record['thesis']),
+        bullCase: proseOf(record['bullCase']),
+        bearCase: proseOf(record['bearCase']),
       },
     }
   })

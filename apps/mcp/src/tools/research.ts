@@ -1,30 +1,30 @@
 import type { McpServer } from '@modelcontextprotocol/server'
-import { RESEARCH_STATUSES, VALUATION_METHODS } from '@portfolio/shared'
+import { lexicalFromText, RESEARCH_STATUSES, VALUATION_METHODS } from '@portfolio/shared'
 import { z } from 'zod'
 import type { KeyedCms } from '../cms'
 import { readResearchNote, toResearch } from '../notes'
-import { lexicalFromMarkdown, MAX_PROSE_LENGTH } from '../prose'
 import { answering, BadInput, WRITING } from '../shape'
 import { readTool, writeTool } from './metadata'
 import { researchNoteOutput, writeOutput } from './outputs'
-import { asOf, currency, MAX_AMOUNT } from './values'
+import {
+  asOf,
+  currency,
+  MAX_AMOUNT,
+  MAX_NAME_LENGTH,
+  MAX_NOTE_LENGTH,
+  MAX_PROSE_LENGTH,
+  MAX_SYMBOL_LENGTH,
+  recordId,
+} from './values'
 import { requestIdArg, write } from './writing'
-
-const MAX_NAME_LENGTH = 200
-
-const MAX_SYMBOL_LENGTH = 24
 
 const MAX_DESCRIPTION_LENGTH = 2000
 
 const MAX_REASON_LENGTH = 500
 
-const MAX_NOTE_LENGTH = 4000
-
 const MAX_SCENARIO_NAME_LENGTH = 100
 
 const MAX_SCENARIOS = 6
-
-const recordId = z.number().int().positive()
 
 const perShare = z.strictObject({
   valuePerShare: z.number().max(MAX_AMOUNT).describe('Your estimate for one share.'),
@@ -42,7 +42,7 @@ const prose = (what: string) =>
     .describe(`${what} Plain Markdown. Replaces the stored text; an empty string clears it.`)
 
 const lexicalOf = (markdown: string | undefined) =>
-  markdown === undefined ? undefined : markdown.trim() === '' ? null : lexicalFromMarkdown(markdown)
+  markdown === undefined ? undefined : markdown.trim() === '' ? null : lexicalFromText(markdown)
 
 const registerResearchWriteTool = (server: McpServer, cms: KeyedCms): void => {
   server.registerTool(
@@ -151,7 +151,7 @@ const registerResearchWriteTool = (server: McpServer, cms: KeyedCms): void => {
               bearCase: lexicalOf(bearCase),
             },
             read: toResearch,
-            creating: { requestId },
+            requestId,
             checkedSymbol: rest.quoteSymbol,
           }),
         WRITING,

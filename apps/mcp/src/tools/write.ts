@@ -13,24 +13,25 @@ import type { KeyedCms } from '../cms'
 import { toAccount, toHolding } from '../docs'
 import { asNumber } from '../json'
 import { toAlert } from '../notes'
-import { answering, BadInput, WRITING } from '../shape'
+import { answering, WRITING } from '../shape'
 import { writeTool } from './metadata'
 import { writeOutput } from './outputs'
 import { registerResearchWriteTool } from './research'
-import { currency, isoDate, MAX_AMOUNT, money } from './values'
-import { type Extra, quantityStamp, requestIdArg, write } from './writing'
+import {
+  currency,
+  isoDate,
+  MAX_AMOUNT,
+  MAX_NAME_LENGTH,
+  MAX_NOTE_LENGTH,
+  MAX_SYMBOL_LENGTH,
+  money,
+  recordId,
+} from './values'
+import { type Extra, requestIdArg, write } from './writing'
 
 const MIN_UNIT_MULTIPLIER = 0.000_001
 
-const MAX_NAME_LENGTH = 200
-
-const MAX_SYMBOL_LENGTH = 24
-
-const MAX_NOTE_LENGTH = 4000
-
 const MAX_ALERT_COOLDOWN_HOURS = 8760
-
-const recordId = z.number().int().positive()
 
 const archiveNote = (closed: number): string =>
   `Archiving closed ${closed} open holding${closed === 1 ? '' : 's'} in this account, each ` +
@@ -169,30 +170,19 @@ const registerHoldingTool = (server: McpServer, cms: KeyedCms): void => {
       }),
     },
     async ({ id, requestId, expectedQuantity, accountId, ...rest }) =>
-      answering(async () => {
-        if (id !== undefined && requestId !== undefined) {
-          throw new BadInput('requestId: only a create carries one. Leave it out with id.')
-        }
-
-        if (id === undefined && expectedQuantity !== undefined) {
-          throw new BadInput('expectedQuantity: only an update carries one. Pass id with it.')
-        }
-
-        const editedFrom =
-          id === undefined || expectedQuantity === undefined
-            ? undefined
-            : await quantityStamp(cms, id, expectedQuantity)
-
-        return write(cms, {
-          slug: 'holdings',
-          id,
-          fields: { ...rest, account: accountId },
-          read: toHolding,
-          creating: { requestId },
-          updating: { editedFrom },
-          checkedSymbol: rest.symbol,
-        })
-      }, WRITING),
+      answering(
+        () =>
+          write(cms, {
+            slug: 'holdings',
+            id,
+            fields: { ...rest, account: accountId },
+            read: toHolding,
+            requestId,
+            expectedQuantity,
+            checkedSymbol: rest.symbol,
+          }),
+        WRITING,
+      ),
   )
 }
 
@@ -248,7 +238,7 @@ const registerAccountTool = (server: McpServer, cms: KeyedCms): void => {
             fields: rest,
             read: toAccount,
             extra: archiveOutcome,
-            creating: { requestId },
+            requestId,
           }),
         WRITING,
       ),
@@ -327,7 +317,7 @@ const registerAlertTool = (server: McpServer, cms: KeyedCms): void => {
             id,
             fields: { ...rest, research: researchId, holding: holdingId },
             read: toAlert,
-            creating: { requestId },
+            requestId,
           }),
         WRITING,
       ),
