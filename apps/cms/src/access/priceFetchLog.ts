@@ -185,6 +185,7 @@ const redactForMembers: FieldHook = ({ overrideAccess, req, siblingData, value }
 export {
   MAX_ACCESS_SYMBOLS,
   memberMessage,
+  ownedSymbols,
   readOwnSymbol,
   readOwnSymbolLog,
   readOwnSymbolPrices,

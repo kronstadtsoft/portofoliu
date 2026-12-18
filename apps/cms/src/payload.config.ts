@@ -32,6 +32,7 @@ import { cloudflareEmailAdapter } from './email/cloudflare'
 import { erasureLedger } from './env'
 import { purgeExpiredAccounts } from './hooks/accountRetention'
 import { replayErasures } from './hooks/erasureLedger'
+import { marketLatest } from './marketLatest'
 
 // A bulk action in the admin list sends the selected ids as one `[in]` list, and
 // `middleware.ts` refuses more than 50, so no page may show more rows than that.
@@ -119,7 +120,7 @@ export default buildConfig({
   },
   cors: { origins: [serverURL, ...devOrigins] },
   csrf: devOrigins,
-  endpoints: [replayErasures(erasureLedger), purgeExpiredAccounts],
+  endpoints: [replayErasures(erasureLedger), purgeExpiredAccounts, marketLatest],
   email: cloudflareEmailAdapter({
     binding: () => cloudflare.env.EMAIL,
     defaultFromAddress: 'no-reply@portofoliu.app',
