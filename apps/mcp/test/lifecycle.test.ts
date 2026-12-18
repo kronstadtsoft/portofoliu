@@ -1,8 +1,7 @@
 import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { serverWithGrant } from '../src/server'
 import { type Answer, type Call, fakeCms, page, type Reply, written } from './fakes/cms'
-import { called, jsonOf, KEY, toolsAnswering } from './fakes/server'
+import { called, grantedServer, jsonOf, KEY, toolsAnswering } from './fakes/server'
 
 const NOW = '2026-08-12T09:00:00.000Z'
 
@@ -95,7 +94,7 @@ const descriptionOf = (name: string) =>
   toolsAnswering(() => page([])).tools.get(name)?.description ?? ''
 
 const lifecycleArg = (): { description?: string; enum?: string[] } => {
-  const server = serverWithGrant(fakeCms(() => page([])).fetcher, {
+  const server = grantedServer(fakeCms(() => page([])).fetcher, {
     key: KEY,
     keyId: 1,
     scope: 'read-write',

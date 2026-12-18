@@ -17,14 +17,8 @@ const pageOf = <T extends z.ZodType>(rows: T) =>
 
 const rowPage = pageOf(row)
 
-const holdingsOutput = z.looseObject({
+const holdingsOutput = pageOf(row).extend({
   baseCurrency: z.string(),
-  rows: z.array(row),
-  returned: z.number().int(),
-  total: z.number().int(),
-  truncated: z.boolean(),
-  nextCursor: z.string().optional(),
-  note: z.string().optional(),
   lookupNote: z.string().optional(),
 })
 

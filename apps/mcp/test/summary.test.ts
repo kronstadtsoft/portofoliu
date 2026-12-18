@@ -1,8 +1,7 @@
 import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { serverWithGrant } from '../src/server'
 import { type Answer, type Call, fakeCms, page, paginated, type Reply } from './fakes/cms'
-import { called, jsonOf, KEY, toolsAnswering } from './fakes/server'
+import { called, grantedServer, jsonOf, KEY, toolsAnswering } from './fakes/server'
 
 const NOW = '2026-08-07T09:00:00.000Z'
 
@@ -139,7 +138,7 @@ describe('portfolio_summary', () => {
   })
 
   it('takes no row-cap parameter, because the summary is always over the whole ledger', () => {
-    const server = serverWithGrant(fakeCms(() => page([])).fetcher, {
+    const server = grantedServer(fakeCms(() => page([])).fetcher, {
       key: KEY,
       keyId: 1,
       scope: 'read',

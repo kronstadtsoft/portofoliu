@@ -1,8 +1,7 @@
 import { unknownSymbolMessage } from '@portfolio/shared/quotes'
 import { describe, expect, it } from 'vitest'
-import { serverWithGrant } from '../src/server'
 import { type Answer, fakeCms, page, written } from './fakes/cms'
-import { called, jsonOf, KEY, textOf, toolsAnswering } from './fakes/server'
+import { called, grantedServer, jsonOf, KEY, textOf, toolsAnswering } from './fakes/server'
 
 const BOGUS = 'NOTAREALTICKER123'
 
@@ -46,7 +45,7 @@ const refusedSymbol = (symbol: string) => refusedField('symbol', symbolRefusal(s
 const emptyAnswer: Answer = () => page([])
 
 const schemaOf = (tool: string) => {
-  const server = serverWithGrant(fakeCms(emptyAnswer).fetcher, {
+  const server = grantedServer(fakeCms(emptyAnswer).fetcher, {
     key: KEY,
     keyId: 1,
     scope: 'read-write',

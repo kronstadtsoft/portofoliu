@@ -1,5 +1,7 @@
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server'
 import { keyedCms } from '../../src/cms'
+import type { McpGrant } from '../../src/grant'
+import { serverFor } from '../../src/server'
 import { registerDeleteTools } from '../../src/tools/delete'
 import { registerReadTools } from '../../src/tools/read'
 import { registerWriteTools } from '../../src/tools/write'
@@ -94,4 +96,8 @@ const textOf = (result: CallToolResult): string => {
 
 const jsonOf = (result: CallToolResult): unknown => JSON.parse(textOf(result)) as unknown
 
-export { called, jsonOf, KEY, recordingTools, textOf, toolsAnswering }
+/** The server a request carrying this grant gets, its CMS calls answered by `cms`. */
+const grantedServer = (cms: Fetcher, grant: McpGrant | null): McpServer =>
+  serverFor(grant === null ? null : keyedCms(cms, grant.key), grant)
+
+export { called, grantedServer, jsonOf, KEY, recordingTools, textOf, toolsAnswering }

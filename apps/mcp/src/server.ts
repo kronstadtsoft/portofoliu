@@ -92,9 +92,6 @@ const serverFor = (keyed: KeyedCms | null, grant: McpGrant | null, commit?: stri
   return server
 }
 
-const serverWithGrant = (cms: Fetcher, grant: McpGrant | null): McpServer =>
-  serverFor(grant === null ? null : keyedCms(cms, grant.key), grant)
-
 const bearerOf = (request: Request): string =>
   (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/iu, '')
 
@@ -136,4 +133,4 @@ const mcpHandler = {
   },
 }
 
-export { INSTRUCTIONS, mcpHandler, SERVER_NAME, SERVER_TITLE, SERVER_VERSION, serverWithGrant }
+export { INSTRUCTIONS, mcpHandler, SERVER_NAME, SERVER_TITLE, SERVER_VERSION, serverFor }

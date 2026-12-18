@@ -85,10 +85,11 @@ const registerAccountsTool = (server: McpServer, cms: KeyedCms): void => {
     async ({ limit, cursor, includeArchived }) =>
       answering(async () => {
         const window = windowOf(cursor, limit)
-        const listed = await listAccounts(cms, window.limit, {
-          ...(includeArchived ? {} : { 'where[archived][equals]': 'false' }),
-          page: String(window.page),
-        })
+        const listed = await listAccounts(
+          cms,
+          window,
+          includeArchived ? {} : { 'where[archived][equals]': 'false' },
+        )
 
         return pagedFrom(listed.rows.map(compact), listed.total, window)
       }),
@@ -173,10 +174,7 @@ const registerHoldingsTool = (server: McpServer, cms: KeyedCms): void => {
         const window = windowOf(cursor, limit, HOLDING_CEILING)
         const portfolio = await readPortfolio(
           cms,
-          listHoldings(cms, window.limit, {
-            ...holdingFilters(filters),
-            page: String(window.page),
-          }),
+          listHoldings(cms, window, holdingFilters(filters)),
         )
         const valuations = valuationOf(portfolio.breakdown)
         const rows = portfolio.holdings.rows.map((holding) =>

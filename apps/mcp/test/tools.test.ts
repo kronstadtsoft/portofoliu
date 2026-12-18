@@ -1,9 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { serverWithGrant } from '../src/server'
 import { type Answer, type Call, fakeCms, page, type Reply } from './fakes/cms'
-import { called, jsonOf, KEY, toolsAnswering } from './fakes/server'
+import { called, grantedServer, jsonOf, KEY, toolsAnswering } from './fakes/server'
 
 const READ_TOOLS = [
   'portfolio_summary',
@@ -119,7 +118,7 @@ describe('scope gating', () => {
   const cms = fakeCms(() => page([])).fetcher
 
   it('shows a read connection the read tools and none of the write tools', () => {
-    const server = serverWithGrant(cms, { key: KEY, keyId: 1, scope: 'read' })
+    const server = grantedServer(cms, { key: KEY, keyId: 1, scope: 'read' })
 
     for (const name of READ_TOOLS) {
       expect(registered(server, name), name).toBe(true)
@@ -131,7 +130,7 @@ describe('scope gating', () => {
   })
 
   it('shows a read-write connection both sets', () => {
-    const server = serverWithGrant(cms, { key: KEY, keyId: 1, scope: 'read-write' })
+    const server = grantedServer(cms, { key: KEY, keyId: 1, scope: 'read-write' })
 
     for (const name of [...READ_TOOLS, ...WRITE_TOOLS]) {
       expect(registered(server, name), name).toBe(true)
@@ -139,7 +138,7 @@ describe('scope gating', () => {
   })
 
   it('registers nothing at all when the request carries no grant', () => {
-    const server = serverWithGrant(cms, null)
+    const server = grantedServer(cms, null)
 
     for (const name of [...READ_TOOLS, ...WRITE_TOOLS]) {
       expect(registered(server, name), name).toBe(false)

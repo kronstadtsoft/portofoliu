@@ -24,6 +24,7 @@ import {
   query,
   totalOf,
 } from './json'
+import { pageParams, type Window } from './shape'
 
 const FLAT = '0'
 
@@ -86,9 +87,9 @@ const asValuation = (value: unknown): ValuationSource =>
 const asAccountType = (value: unknown): AccountType | null =>
   ACCOUNT_TYPES.includes(value as AccountType) ? (value as AccountType) : null
 
-const asMoney = (value: unknown, amountName = 'amount'): Money | null => {
+const asMoney = (value: unknown): Money | null => {
   const record = asRecord(value)
-  const amount = asNumber(record?.[amountName])
+  const amount = asNumber(record?.['amount'])
 
   return amount === null
     ? null
@@ -190,17 +191,17 @@ const listedAll = async <T>(
 
 const listAccounts = (
   cms: KeyedCms,
-  limit: number,
+  window: Window,
   where: Record<string, string> = {},
 ): Promise<Listed<AccountDoc>> =>
-  listed(cms, '/api/accounts', { ...where, limit: String(limit), sort: 'name,id' }, toAccount)
+  listed(cms, '/api/accounts', { ...where, ...pageParams(window), sort: 'name,id' }, toAccount)
 
 const listHoldings = (
   cms: KeyedCms,
-  limit: number,
+  window: Window,
   where: Record<string, string> = {},
 ): Promise<Listed<HoldingDoc>> =>
-  listed(cms, '/api/holdings', { ...where, limit: String(limit), sort: 'name,id' }, toHolding)
+  listed(cms, '/api/holdings', { ...where, ...pageParams(window), sort: 'name,id' }, toHolding)
 
 const listOpenHoldings = (cms: KeyedCms): Promise<Listed<HoldingDoc>> =>
   listedAll(
@@ -213,7 +214,6 @@ const listOpenHoldings = (cms: KeyedCms): Promise<Listed<HoldingDoc>> =>
 export type { HoldingDoc, Listed, Money, SettingsDoc }
 export {
   asCurrency,
-  asMoney,
   listAccounts,
   listed,
   listedAll,

@@ -26,6 +26,7 @@ interface Scenario {
   readonly name: string
   readonly valuePerShare: number | null
   readonly probabilityPct: number | null
+  readonly note?: string | null
 }
 
 interface IntrinsicValue {
@@ -99,7 +100,8 @@ const toBuyZone = (value: unknown): BuyZone | null => {
       }
 }
 
-const toScenarios = (value: unknown): readonly Scenario[] =>
+/** A list row leaves each scenario's note out; the full note carries it. */
+const toScenarios = (value: unknown, withNotes = false): readonly Scenario[] =>
   asArray(value).flatMap((entry) => {
     const record = asRecord(entry)
     const name = asText(record?.['name'])
@@ -111,6 +113,7 @@ const toScenarios = (value: unknown): readonly Scenario[] =>
             name,
             valuePerShare: asNumber(record['valuePerShare']),
             probabilityPct: asNumber(record['probabilityPct']),
+            ...(withNotes ? { note: asText(record['note']) } : {}),
           },
         ]
   })
@@ -211,23 +214,6 @@ const listResearch = (
     toResearch,
   )
 
-const notedScenarios = (value: unknown) =>
-  asArray(value).flatMap((entry) => {
-    const record = asRecord(entry)
-    const name = asText(record?.['name'])
-
-    return record === null || name === null
-      ? []
-      : [
-          {
-            name,
-            valuePerShare: asNumber(record['valuePerShare']),
-            probabilityPct: asNumber(record['probabilityPct']),
-            note: asText(record['note']),
-          },
-        ]
-  })
-
 const checklistOf = (value: unknown) =>
   asArray(value).flatMap((entry) => {
     const record = asRecord(entry)
@@ -267,7 +253,7 @@ const toResearchDetail = (record: Record<string, unknown>) =>
           ? null
           : { ...summary.intrinsicValue, notes: asText(intrinsic?.['notes']) },
       revisionReason: asText(record['revisionReason']),
-      scenarios: notedScenarios(record['scenarios']),
+      scenarios: toScenarios(record['scenarios'], true),
       expectedReturn:
         expected === null
           ? null
@@ -295,12 +281,4 @@ const listAlerts = (cms: KeyedCms, limit: number): Promise<Listed<AlertDoc>> =>
 const listAlertEvents = (cms: KeyedCms, limit: number): Promise<Listed<AlertEventDoc>> =>
   listed(cms, '/api/alert-events', { limit: String(limit), sort: '-firedAt' }, toAlertEvent)
 
-export {
-  listAlertEvents,
-  listAlerts,
-  listResearch,
-  readResearchNote,
-  toAlert,
-  toResearch,
-  toResearchDetail,
-}
+export { listAlertEvents, listAlerts, listResearch, readResearchNote, toAlert, toResearch }

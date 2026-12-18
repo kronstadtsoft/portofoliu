@@ -1,8 +1,7 @@
 import { MEMBER_ALERT_QUOTA } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
-import { serverWithGrant } from '../src/server'
 import { type Answer, type Call, fakeCms, page, type Reply } from './fakes/cms'
-import { called, jsonOf, KEY, textOf, toolsAnswering } from './fakes/server'
+import { called, grantedServer, jsonOf, KEY, textOf, toolsAnswering } from './fakes/server'
 
 const rule = {
   id: 1,
@@ -86,8 +85,8 @@ describe('delete_alert', () => {
 
   it('is never offered to a connection approved for reading only', () => {
     const cms = fakeCms(() => page([])).fetcher
-    const readOnly = serverWithGrant(cms, { key: KEY, keyId: 1, scope: 'read' })
-    const readWrite = serverWithGrant(cms, { key: KEY, keyId: 1, scope: 'read-write' })
+    const readOnly = grantedServer(cms, { key: KEY, keyId: 1, scope: 'read' })
+    const readWrite = grantedServer(cms, { key: KEY, keyId: 1, scope: 'read-write' })
 
     expect(readOnly.toolInputSchemaJson('delete_alert')).toBeUndefined()
     expect(readWrite.toolInputSchemaJson('delete_alert')).not.toBeUndefined()

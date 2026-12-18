@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { serverWithGrant } from '../src/server'
 import { fakeCms, page, written } from './fakes/cms'
-import { called, KEY, toolsAnswering } from './fakes/server'
+import { called, grantedServer, KEY, toolsAnswering } from './fakes/server'
 
 const mortgage = (over: Record<string, unknown> = {}) => ({
   id: 21,
@@ -22,7 +21,7 @@ const descriptionOf = (name: string) =>
   toolsAnswering(() => page([])).tools.get(name)?.description ?? ''
 
 const kindArg = (): { description?: string; enum?: string[] } => {
-  const server = serverWithGrant(fakeCms(() => page([])).fetcher, {
+  const server = grantedServer(fakeCms(() => page([])).fetcher, {
     key: KEY,
     keyId: 1,
     scope: 'read-write',
