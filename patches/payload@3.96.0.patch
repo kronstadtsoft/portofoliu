@@ -483,7 +483,7 @@ index d2e8a963401608c9abee02cbf7f18af04ce53ade..1bc4ae006c3362b21ce0fee654e1f9e4
              return await autoLogin({
                  fallbackLocale: requestFallbackLocale,
 diff --git a/dist/collections/operations/utilities/update.js b/dist/collections/operations/utilities/update.js
-index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..0d62f8ec7aa74674bca4a253c9dcd8961f1d51c6 100644
+index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..c73f965f862931fd24f3b89288c93a0046005f8e 100644
 --- a/dist/collections/operations/utilities/update.js
 +++ b/dist/collections/operations/utilities/update.js
 @@ -1,6 +1,7 @@
@@ -504,7 +504,7 @@ index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..0d62f8ec7aa74674bca4a253c9dcd896
      const publicationStatusIsAuthorized = statusFieldAccess && data._status === allLocalesPublicationStatus;
      const publicationHookDoc = buildAllLocalesPublicationHookDoc({
          doc: originalDoc,
-@@ -309,25 +310,128 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
+@@ -309,25 +310,131 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
          dataToUpdate.hash = hash;
          delete dataToUpdate.password;
          delete data.password;
@@ -539,6 +539,8 @@ index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..0d62f8ec7aa74674bca4a253c9dcd896
 +        // moves the stamp only while it is still that version, so of two saves that both passed
 +        // the earlier check, one lands and the other is refused. A full conditional write cannot
 +        // do this, since the adapter allows a where-only update on main-table columns alone.
++        // The real write then stamps a later time, so a reader who caught the claimed row with
++        // its old data holds a stamp that is never current again and is refused in turn.
 +        const claim = req.context?.staleWriteClaim;
 +        if (claim && claim.collection === collectionConfig.slug && String(claim.id) === String(id) && typeof claim.expected === 'string') {
 +            delete req.context.staleWriteClaim;
@@ -578,6 +580,7 @@ index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..0d62f8ec7aa74674bca4a253c9dcd896
 +                });
 +                throw claim.refusal(typeof current?.updatedAt === 'string' ? current.updatedAt : null);
 +            }
++            dataToUpdate.updatedAt = new Date(Date.parse(dataToUpdate.updatedAt) + 1).toISOString();
 +        }
 +        // A new password ends every session, the caller's own included: before the write, so that
 +        // an outage changes nothing, and after it, for a session that began with the old password.
@@ -639,7 +642,7 @@ index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..0d62f8ec7aa74674bca4a253c9dcd896
      }
      if (jobClaim) {
          result.processing = claimProcessing;
-@@ -412,6 +516,9 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
+@@ -412,6 +519,9 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
              }) || result;
          }
      }

@@ -55,6 +55,7 @@ const ledger = (readers: number) => {
     updatedAt: OPENED,
     createdAt: OPENED,
   }
+  const claims: unknown[] = []
   let waiting = readers
   let release: () => void = () => undefined
   const allRead = new Promise<void>((resolve) => {
@@ -85,15 +86,18 @@ const ledger = (readers: number) => {
         id?: unknown
         where?: Where
       }) => {
-        if (id === undefined && where !== undefined && !matches(row, where)) {
-          return Promise.resolve(null)
+        if (id === undefined && where !== undefined) {
+          if (!matches(row, where)) {
+            return Promise.resolve(null)
+          }
+          claims.push(data['updatedAt'])
         }
         Object.assign(row, data)
         return Promise.resolve({ ...row })
       },
     },
   }
-  const save = (data: Record<string, unknown>) =>
+  const save = (data: Record<string, unknown>, expected = OPENED) =>
     updateByIDOperation({
       collection: { config } as never,
       data: data as never,
@@ -103,7 +107,7 @@ const ledger = (readers: number) => {
       overrideAccess: true,
       req: {
         context: {},
-        headers: new Headers({ [EXPECTED_UPDATED_AT_HEADER]: OPENED }),
+        headers: new Headers({ [EXPECTED_UPDATED_AT_HEADER]: expected }),
         payload,
         payloadDataLoader: undefined,
         query: {},
@@ -112,7 +116,7 @@ const ledger = (readers: number) => {
         user: { id: 1, collection: 'users' },
       } as unknown as PayloadRequest,
     })
-  return { row, save }
+  return { claims, row, save }
 }
 
 const race = async (first: Record<string, unknown>, second: Record<string, unknown>) => {
@@ -141,5 +145,18 @@ describe('two saves from the same version of a holding', () => {
 
     expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1)
     expect(row['quantity']).toBe(landed === 0 ? 400 : 25)
+  })
+
+  it('refuses a save made from the claimed row before the real write landed', async () => {
+    const { claims, row, save } = ledger(0)
+    await save({ name: 'Apple Inc.' })
+
+    expect(claims).toHaveLength(1)
+    expect(row['updatedAt']).not.toBe(claims[0])
+    await expect(save({ name: 'AAPL' }, claims[0] as string)).rejects.toMatchObject({
+      status: 409,
+      message: STALE_WRITE,
+    })
+    expect(row['name']).toBe('Apple Inc.')
   })
 })
