@@ -13,6 +13,7 @@ import {
   listAccounts,
   listHoldings,
   listSnapshots,
+  type Market,
   readMarket,
   type SnapshotPoint,
 } from './cms-docs.server'
@@ -32,6 +33,7 @@ export interface Portfolio {
   readonly accounts: readonly AccountDoc[]
   readonly snapshots: readonly SnapshotPoint[]
   readonly timeZone: string
+  readonly splits: Market['splits']
   readonly previousClose: SnapshotPoint | null
 }
 
@@ -90,6 +92,7 @@ export async function computePortfolio(cms: CmsReader): Promise<Portfolio> {
     accounts,
     snapshots,
     timeZone: settings.timeZone,
+    splits: market.splits,
     previousClose: previousDayClose(snapshots, asOf),
   }
 }

@@ -47,6 +47,9 @@ const holdingOf = (seed: Seed): HoldingDoc => ({
   manualValue: { amount: seed.amount, currency: 'EUR' },
   manualValueAsOf: NOW.toISOString(),
   closedAt: null,
+  createdAt: null,
+  updatedAt: null,
+  splitDecisions: {},
 })
 
 const toNetWorth = (seed: Seed): NetWorthHolding => ({
@@ -68,6 +71,7 @@ const portfolioOf = (seeds: readonly Seed[]): Portfolio => ({
   accounts: [BANK, BROKER],
   snapshots: [],
   timeZone: 'UTC',
+  splits: new Map(),
   previousClose: null,
   breakdown: computeNetWorth({
     baseCurrency: 'EUR',
@@ -193,6 +197,9 @@ const QUOTED: HoldingDoc = {
   manualValue: null,
   manualValueAsOf: null,
   closedAt: null,
+  createdAt: null,
+  updatedAt: null,
+  splitDecisions: {},
 }
 
 const quotedRow = (checkedAt: string) => {
@@ -201,6 +208,7 @@ const quotedRow = (checkedAt: string) => {
     accounts: [BANK, BROKER],
     snapshots: [],
     timeZone: 'UTC',
+    splits: new Map(),
     previousClose: null,
     breakdown: computeNetWorth({
       baseCurrency: 'EUR',
@@ -285,6 +293,7 @@ const gainView = (bought: readonly Bought[]) => {
       accounts: [BANK, BROKER],
       snapshots: [],
       timeZone: 'UTC',
+      splits: new Map(),
       previousClose: null,
       breakdown: computeNetWorth({
         baseCurrency: 'EUR',
@@ -299,6 +308,9 @@ const gainView = (bought: readonly Bought[]) => {
           unitMultiplier: 1,
           manualValue: null,
           closedAt: null,
+          createdAt: null,
+          updatedAt: null,
+          splitDecisions: {},
           lifecycle: 'active',
         })),
         prices: bought.map((entry) => ({

@@ -20,7 +20,8 @@ const BAD_BEFORE = '`before` must be a date and time, such as 2026-12-18T00:00:0
 
 const PRICE_COLUMNS =
   'p.id, p.symbol, p.price, p.currency, p.source, ' +
-  'p.fetched_at AS fetchedAt, p.checked_at AS checkedAt'
+  'p.fetched_at AS fetchedAt, p.checked_at AS checkedAt, ' +
+  'p.split_at AS splitAt, p.split_ratio AS splitRatio'
 
 const FX_COLUMNS =
   'f.id, f.base, f.quote, f.rate, f.source, f.fetched_at AS fetchedAt, f.checked_at AS checkedAt'

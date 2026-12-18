@@ -9,6 +9,8 @@ import {
   type NetWorthFxRate,
   type NetWorthPrice,
   readLatestMarket,
+  type SplitDecisions,
+  splitDecisionsOf,
   toHoldingLifecycle,
   VALUATION_SOURCES,
   type ValuationSource,
@@ -51,6 +53,9 @@ export interface HoldingDoc {
   readonly manualValue: MoneyDoc | null
   readonly manualValueAsOf: string | null
   readonly closedAt: string | null
+  readonly createdAt: string | null
+  readonly updatedAt: string | null
+  readonly splitDecisions: SplitDecisions
 }
 
 export interface AccountDoc {
@@ -117,7 +122,7 @@ export async function getSettings(cms: CmsReader): Promise<SettingsDoc> {
   }
 }
 
-function toHolding(record: Record<string, unknown>): HoldingDoc | null {
+export function toHolding(record: Record<string, unknown>): HoldingDoc | null {
   const id = asNumber(record['id'])
   if (id === null) {
     return null
@@ -136,6 +141,9 @@ function toHolding(record: Record<string, unknown>): HoldingDoc | null {
     manualValue: asMoney(record['manualValue']),
     manualValueAsOf: asText(asRecord(record['manualValue'])?.['asOf']),
     closedAt: asText(record['closedAt']),
+    createdAt: asText(record['createdAt']),
+    updatedAt: asText(record['updatedAt']),
+    splitDecisions: splitDecisionsOf(record['splitDecisions']),
   }
 }
 
@@ -205,9 +213,26 @@ export function accountOptions(accounts: readonly AccountDoc[]): readonly Accoun
     }))
 }
 
+export interface StockSplit {
+  readonly at: string
+  /** Shares after the split for each share before it. */
+  readonly ratio: number
+}
+
 export interface Market {
   readonly prices: ReadonlyMap<string, NetWorthPrice>
   readonly fxRates: readonly NetWorthFxRate[]
+  /** The latest split the newest price of a symbol carries, by symbol. */
+  readonly splits: ReadonlyMap<string, StockSplit>
+}
+
+function toSplit(record: Record<string, unknown>): readonly [string, StockSplit][] {
+  const symbol = asText(record['symbol'])
+  const at = asText(record['splitAt'])
+  const ratio = asNumber(record['splitRatio'])
+  return symbol === null || at === null || ratio === null || !(ratio > 0)
+    ? []
+    : [[symbol, { at, ratio }]]
 }
 
 function toPrice(record: Record<string, unknown>): readonly NetWorthPrice[] {
@@ -254,6 +279,7 @@ export async function readMarket(
   return {
     prices: new Map(rows.prices.flatMap(toPrice).map((price) => [price.symbol, price])),
     fxRates: rows.fxRates.flatMap(toFxRate),
+    splits: new Map(rows.prices.flatMap(toSplit)),
   }
 }
 
