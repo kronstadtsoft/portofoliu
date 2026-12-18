@@ -244,6 +244,7 @@ export function mcpAnswer(mcp: APIRequestContext, token: string): Promise<APIRes
       'content-type': 'application/json',
       accept: 'application/json, text/event-stream',
       'MCP-Protocol-Version': MCP_PROTOCOL_VERSION,
+      'Mcp-Method': 'tools/list',
     },
     data: {
       jsonrpc: '2.0',

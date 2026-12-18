@@ -140,10 +140,13 @@ async function askedOn(
   await page.goto(`/connect?ask=${encodeURIComponent(sealed)}`)
 }
 
+// The callback is aborted, as when a client hands it to a native app and loads no page, so the
+// consent page has to stand on its own.
 async function handedBack(page: Page, button: string): Promise<URL> {
+  await page.unrouteAll()
   await page.route(
     (url) => url.pathname === '/callback',
-    (route) => route.fulfill({ status: 200, contentType: 'text/plain', body: 'e2e' }),
+    (route) => route.abort(),
   )
   const handed = page.waitForRequest((request) => new URL(request.url()).pathname === '/callback')
   await page.getByRole('button', { name: button }).click()
@@ -234,14 +237,9 @@ test.describe('the MCP server, from consent to revocation', () => {
 
   test('hands the approval back to the MCP worker as a one-shot grant', async () => {
     const { page } = world()
-    await page.route(
-      (url) => url.pathname === '/callback',
-      (route) => route.fulfill({ status: 200, contentType: 'text/plain', body: 'e2e' }),
-    )
-    const handed = page.waitForRequest((request) => new URL(request.url()).pathname === '/callback')
-    await page.getByRole('button', { name: APPROVE_LABEL }).click()
+    const handed = await handedBack(page, APPROVE_LABEL)
     await expect(page.getByRole('heading', { name: CONNECT_APPROVED_TITLE })).toBeVisible()
-    const grant = new URL((await handed).url()).searchParams.get('grant') ?? ''
+    const grant = handed.searchParams.get('grant') ?? ''
     expect(grant !== '', 'the consent screen handed back no sealed grant').toBe(true)
     callbackPath = `/callback?grant=${encodeURIComponent(grant)}`
   })
