@@ -29,19 +29,18 @@ const allDeleted = ({ errors }: { readonly errors: readonly unknown[] }): void =
 const removeDependents =
   (subject: DeleteSubject): CollectionBeforeDeleteHook =>
   async ({ id, req }) => {
-    await Promise.all(
-      DELETE_DEPENDENTS[subject].map(async ({ collection, where }) => {
-        allDeleted(
-          await req.payload.delete({
-            collection,
-            depth: 0,
-            overrideAccess: false,
-            req,
-            where: where(id),
-          }),
-        )
-      }),
-    )
+    // One after another, stored files last: a refusal then stops before anything after it goes.
+    for (const { collection, where } of DELETE_DEPENDENTS[subject]) {
+      allDeleted(
+        await req.payload.delete({
+          collection,
+          depth: 0,
+          overrideAccess: false,
+          req,
+          where: where(id),
+        }),
+      )
+    }
   }
 
 export { removeDependents }
