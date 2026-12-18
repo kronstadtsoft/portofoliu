@@ -5,11 +5,17 @@ import { RouteErrorBoundary } from '../components/route-error'
 import { FormNotice, PageHeading } from '../components/ui'
 import { listTemplates } from '../lib/checklist-templates.server'
 import { getSettings, listTags } from '../lib/cms-docs.server'
-import { cmsReader } from '../lib/cms-read.server'
+import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { writeDoc } from '../lib/ledger-write.server'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
-import { NO_VALUATION, PROSE_KEYS, proseSections, researchBody } from '../lib/research-fields'
+import {
+  NO_VALUATION,
+  PROSE_KEYS,
+  proseSections,
+  researchBody,
+  tagIdsOf,
+} from '../lib/research-fields'
 import { readTags } from '../lib/research-list'
 import { resolveChecklist, resolveTags } from '../lib/research-write.server'
 import type { Route } from './+types/research.new'
@@ -34,10 +40,18 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   }
 }
 
-export async function action({ request, context }: Route.ActionArgs) {
+export async function action(args: Route.ActionArgs) {
+  const form = await args.request.formData()
+  return await keepingDraft(
+    () => create(args, form),
+    (failure) =>
+      data({ failure, draft: draftOf(form), tagIds: [...tagIdsOf(form)] }, { status: 400 }),
+  )
+}
+
+async function create({ request, context }: Route.ActionArgs, form: FormData) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
-  const form = await request.formData()
   const tags = await resolveTags(cms, form, readTags(await listTags(cms)))
   if (tags.failure !== null) {
     return data(

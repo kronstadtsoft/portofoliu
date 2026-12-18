@@ -287,8 +287,8 @@ That token is a one-hour full-account-takeover primitive, and Workers Logs inges
 URLs. Before this, every navigation, reload and back-button press on that page re-logged
 it. Now it reaches a logged URL exactly once, on the first GET — stated plainly because it
 cannot be reduced to zero without a JavaScript-only fragment hand-off, which would make
-account recovery depend on JavaScript. `observability.head_sampling_rate` is `0.01` on this
-worker, so even that one request is usually not ingested at all. `/verify` is handled the
+account recovery depend on JavaScript. Workers Logs keep no record per request
+(`observability.logs.invocation_logs` is off) and redact query strings, so not even that one is stored. `/verify` is handled the
 same way: the loader consumes `?token=` and redirects to a token-free URL, which also means
 a reload or a back-button press no longer burns a fresh token.
 

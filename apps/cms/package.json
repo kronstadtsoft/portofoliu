@@ -6,9 +6,11 @@
   "scripts": {
     "build": "cross-env NODE_OPTIONS=\"--no-deprecation --max-old-space-size=8000\" next build",
     "deploy": "bun ../../scripts/deploy-guard.ts && pnpm run deploy:worker",
-    "deploy:worker": "pnpm run deploy:database && pnpm run ship:app",
+    "deploy:worker": "pnpm run build:worker && pnpm run deploy:database && pnpm run upload:worker",
     "deploy:app": "bun ../../scripts/deploy-guard.ts && pnpm run ship:app",
-    "ship:app": "cross-env CLOUDFLARE_ENV= PAYLOAD_SECRET=build-only opennextjs-cloudflare build && cross-env CLOUDFLARE_ENV= opennextjs-cloudflare deploy --var DEPLOYED_COMMIT:$(git rev-parse HEAD)",
+    "ship:app": "pnpm run build:worker && pnpm run upload:worker",
+    "build:worker": "cross-env CLOUDFLARE_ENV= PAYLOAD_SECRET=build-only opennextjs-cloudflare build",
+    "upload:worker": "cross-env CLOUDFLARE_ENV= opennextjs-cloudflare deploy --var DEPLOYED_COMMIT:$(git rev-parse HEAD)",
     "deploy:database": "pnpm run backup:database && cross-env NODE_ENV=production CLOUDFLARE_ENV=remote PAYLOAD_SECRET=ignore payload migrate && wrangler d1 execute D1 --command 'PRAGMA optimize' --remote",
     "backup:database": "bun run scripts/backup-database.ts",
     "dev": "cross-env NODE_OPTIONS=--no-deprecation next dev",

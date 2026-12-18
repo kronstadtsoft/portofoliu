@@ -39,7 +39,6 @@ const answer = (path: string): unknown => {
 }
 
 const cms: CmsReader = {
-  token: 'test',
   fetch: () => Promise.reject(new Error('no writes in this test')),
   read: (path) => Promise.resolve(answer(path)),
   readMaybe: (path) => Promise.resolve(answer(path)),

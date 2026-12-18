@@ -1,4 +1,4 @@
-import { describeError, versionResponse } from '@portfolio/shared'
+import { describeError, versionResponse, withStrictTransport } from '@portfolio/shared'
 import { readWatchdog } from './heartbeat'
 import { keepHouse } from './housekeeping'
 import { CRON_JOBS } from './jobs'
@@ -183,38 +183,46 @@ const handleHousekeeping = async (request: Request, env: Env): Promise<Response>
   return Response.json({ service: SERVICE_NAME, chores: await keepHouse(env) })
 }
 
+const answer = (
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> | Response => {
+  const url = new URL(request.url)
+
+  if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
+    return handleHealth(request, env)
+  }
+
+  if (request.method === 'GET' && url.pathname === '/version') {
+    return versionResponse(env.DEPLOYED_COMMIT)
+  }
+
+  if (request.method === 'GET' && url.pathname === '/watchdog') {
+    return handleWatchdog(request, env)
+  }
+
+  if (url.pathname === '/refresh') {
+    return handleRefresh(request, env, ctx)
+  }
+
+  if (url.pathname === '/report') {
+    return handleReport(request, env)
+  }
+
+  if (url.pathname === '/housekeeping') {
+    return handleHousekeeping(request, env)
+  }
+
+  return Response.json(
+    { service: SERVICE_NAME, error: 'not_found', path: url.pathname },
+    { status: NOT_FOUND },
+  )
+}
+
 export default {
-  fetch(request, env, ctx) {
-    const url = new URL(request.url)
-
-    if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
-      return handleHealth(request, env)
-    }
-
-    if (request.method === 'GET' && url.pathname === '/version') {
-      return versionResponse(env.DEPLOYED_COMMIT)
-    }
-
-    if (request.method === 'GET' && url.pathname === '/watchdog') {
-      return handleWatchdog(request, env)
-    }
-
-    if (url.pathname === '/refresh') {
-      return handleRefresh(request, env, ctx)
-    }
-
-    if (url.pathname === '/report') {
-      return handleReport(request, env)
-    }
-
-    if (url.pathname === '/housekeeping') {
-      return handleHousekeeping(request, env)
-    }
-
-    return Response.json(
-      { service: SERVICE_NAME, error: 'not_found', path: url.pathname },
-      { status: NOT_FOUND },
-    )
+  async fetch(request, env, ctx) {
+    return withStrictTransport(await answer(request, env, ctx))
   },
 
   scheduled(controller, env, ctx) {

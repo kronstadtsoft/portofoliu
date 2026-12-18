@@ -11,6 +11,7 @@ import {
   type UserRole,
   type UserStatus,
 } from '@portfolio/shared'
+import { CMS_UNAVAILABLE } from './cms-read'
 import { CMS_COOKIE, tokenFromCookie } from './cookies.server'
 
 export interface CmsUser {
@@ -34,13 +35,24 @@ export function cmsOrigin(env: Env): string {
   return devOrigin(env) ?? CMS_ORIGIN
 }
 
+const CMS_TIMEOUT_MS = 10_000
+
+// Building an export archive or erasing a membership walks every row the member owns.
+const SLOW_PATHS: ReadonlySet<string> = new Set([
+  '/api/users/export',
+  '/api/users/delete-membership',
+])
+
+const SLOW_TIMEOUT_MS = 60_000
+
 export function cmsFetch(env: Env, path: string, init?: RequestInit): Promise<Response> {
   const dev = devOrigin(env)
   const headers = new Headers(init?.headers)
   headers.set('Origin', dev ?? CMS_ORIGIN)
   headers.set(FRONT_DOOR_HEADER, env.SIGNUP_SECRET ?? '')
   headers.set(APP_SURFACE_HEADER, MEMBER_SURFACE)
-  const request: RequestInit = { ...init, headers }
+  const timeout = SLOW_PATHS.has(path) ? SLOW_TIMEOUT_MS : CMS_TIMEOUT_MS
+  const request: RequestInit = { signal: AbortSignal.timeout(timeout), ...init, headers }
   if (dev !== null) {
     return fetch(`${dev}${path}`, request)
   }
@@ -114,19 +126,53 @@ export function asUser(value: unknown): CmsUser | null {
   }
 }
 
-export async function currentUser(env: Env, request: Request): Promise<CmsUser | null> {
+export type SessionState =
+  | { readonly kind: 'user'; readonly user: CmsUser }
+  | { readonly kind: 'anonymous' }
+  | { readonly kind: 'unavailable' }
+
+const ANONYMOUS: SessionState = { kind: 'anonymous' }
+
+const UNAVAILABLE: SessionState = { kind: 'unavailable' }
+
+const UNAUTHORIZED = 401
+
+/**
+ * Only the CMS saying "nobody" ends a session. A CMS that fails, times out or cannot be
+ * reached says nothing about the session, so the cookie stays and the page shows an outage.
+ */
+export async function sessionState(env: Env, request: Request): Promise<SessionState> {
   const token = tokenFromCookie(request)
   if (token === null) {
-    return null
+    return ANONYMOUS
   }
-  const response = await cmsFetch(env, '/api/users/me', {
-    headers: { Cookie: `${CMS_COOKIE}=${token}` },
-  })
-  if (!response.ok) {
-    return null
+  try {
+    const response = await cmsFetch(env, '/api/users/me', {
+      headers: { Cookie: `${CMS_COOKIE}=${token}` },
+    })
+    if (response.status === UNAUTHORIZED) {
+      return ANONYMOUS
+    }
+    if (!response.ok) {
+      return UNAVAILABLE
+    }
+    const user = asUser(((await response.json()) as Record<string, unknown>)['user'])
+    return user === null ? ANONYMOUS : { kind: 'user', user }
+  } catch {
+    return UNAVAILABLE
   }
-  const body = (await response.json()) as Record<string, unknown>
-  return asUser(body['user'])
+}
+
+function cmsUnavailable(): Response {
+  return new Response(CMS_UNAVAILABLE, { status: 503, statusText: 'Service Unavailable' })
+}
+
+export async function currentUser(env: Env, request: Request): Promise<CmsUser | null> {
+  const state = await sessionState(env, request)
+  if (state.kind === 'unavailable') {
+    throw cmsUnavailable()
+  }
+  return state.kind === 'user' ? state.user : null
 }
 
 export async function revokeCmsSession(env: Env, request: Request): Promise<void> {

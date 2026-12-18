@@ -99,3 +99,6 @@ const bucket = (name: 'R2' | 'ERASURE_LEDGER'): BucketReach => {
 export const artifactBucket = (): BucketReach => bucket('R2')
 
 export const erasureLedger = (): BucketReach => bucket('ERASURE_LEDGER')
+
+// Next inlines this at build time, so it is fixed per bundle: true in the deployed worker.
+export const productionBuild = process.env.NODE_ENV === 'production'

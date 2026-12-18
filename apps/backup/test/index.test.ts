@@ -1,3 +1,4 @@
+import { STRICT_TRANSPORT } from '@portfolio/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { recordBackupHeartbeat } from '../src/heartbeat'
 import worker, { BACKUP_CRON } from '../src/index'
@@ -52,6 +53,7 @@ describe('portfolio-backup HTTP surface', () => {
     expect(health.status).toBe(200)
     expect(await health.json()).toMatchObject({ service: 'portfolio-backup', status: 'ok' })
     expect(version.status).toBe(200)
+    expect(version.headers.get('Strict-Transport-Security')).toBe(STRICT_TRANSPORT)
     expect(await version.json()).toEqual({ commit: 'abc1234' })
   })
 

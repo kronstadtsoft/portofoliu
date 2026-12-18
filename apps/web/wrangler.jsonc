@@ -24,18 +24,15 @@
   // mint sessions on `*.workers.dev` — a public suffix. `portfolio-web.<subdomain>
   // .workers.dev` now answers 404.
   "workers_dev": false,
-  // `head_sampling_rate` is a *security* control here, not only a cost one. Workers Logs
-  // ingest the request URL, and `/reset-password?token=…` arrives from the emailed link
-  // with a one-hour full-account-takeover token in the query string. That link is
-  // consumed on arrival and swapped for a short-lived `__Host-reset-token` cookie (see
-  // app/routes/reset-password.tsx), so the token reaches a logged URL exactly once, on
-  // the first GET, and never again — and at 1% even that one request is usually not
-  // ingested. `wrangler tail` is a live stream and is unaffected by this rate, so
-  // debugging a deploy still works.
+  // The one URL that carries a secret, `/reset-password?token=…` from the emailed link, carries
+  // it in the query string, which `redact_query_string` removes.
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 0.01,
-    "redact_query_string": true
+    // Every line the worker writes is kept. The record Cloudflare adds per request is not: it
+    // holds the visitor's network address, which the privacy notice says is not kept.
+    "logs": { "enabled": true, "invocation_logs": false },
+    "redact_query_string": true,
+    "issues": { "enabled": true }
   },
   // Per-IP rate limits on the three anonymous auth actions. The platform binding only
   // supports a 10s or a 60s window (`wrangler`'s own config schema enumerates exactly

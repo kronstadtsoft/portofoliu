@@ -1,3 +1,4 @@
+import { STRICT_TRANSPORT } from '@portfolio/shared'
 import { NextRequest } from 'next/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { config, middleware } from '../src/middleware'
@@ -12,6 +13,7 @@ const HARDENED = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Strict-Transport-Security': STRICT_TRANSPORT,
   framed: true,
 }
 
@@ -20,6 +22,7 @@ const hardening = (response: Response) => ({
   'X-Content-Type-Options': response.headers.get('X-Content-Type-Options'),
   'Referrer-Policy': response.headers.get('Referrer-Policy'),
   'Permissions-Policy': response.headers.get('Permissions-Policy'),
+  'Strict-Transport-Security': response.headers.get('Strict-Transport-Security'),
   framed: String(response.headers.get('Content-Security-Policy')).includes(
     "frame-ancestors 'none'",
   ),

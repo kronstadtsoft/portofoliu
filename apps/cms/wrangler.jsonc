@@ -40,15 +40,16 @@
       "name": "EMAIL"
     }
   ],
-  // Sampled for the same reason as apps/web: `POST /api/users/verify/<token>` carries the
-  // verification token in the *path*, and Workers Logs ingest request URLs. Reset tokens
-  // only ever reach this worker in a request *body*, which is never logged. `wrangler
-  // tail` is a live stream and is unaffected, so the email-wiring check in the "Email"
-  // section below still works.
+  // Verification and reset tokens reach this worker only in a request
+  // body, which Workers Logs do not ingest; Payload's own `/api/users/verify/<token>` route is
+  // unused and refused on the public hostname (src/auth/publicApi.ts).
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 0.05,
-    "redact_query_string": true
+    // Every line the worker writes is kept. The record Cloudflare adds per request is not: it
+    // holds the visitor's network address, which the privacy notice says is not kept.
+    "logs": { "enabled": true, "invocation_logs": false },
+    "redact_query_string": true,
+    "issues": { "enabled": true }
   },
   // Per-IP ceilings for traffic arriving on the *public* hostname, and only that. Two
   // first-party callers reach this worker over a service binding instead: apps/web, which

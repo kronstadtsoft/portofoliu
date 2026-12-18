@@ -7,7 +7,7 @@ import { readBuyZone } from '../lib/buy-zone'
 import { listTemplates } from '../lib/checklist-templates.server'
 import { getSettings, listTags } from '../lib/cms-docs.server'
 import { asText } from '../lib/cms-json'
-import { cmsReader } from '../lib/cms-read.server'
+import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { writeDoc } from '../lib/ledger-write.server'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
@@ -17,6 +17,7 @@ import {
   researchBody,
   researchDraft,
   storedValuation,
+  tagIdsOf,
   templateIdOf,
 } from '../lib/research-fields'
 import { readTags } from '../lib/research-list'
@@ -51,11 +52,19 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   }
 }
 
-export async function action({ request, params, context }: Route.ActionArgs) {
+export async function action(args: Route.ActionArgs) {
+  const form = await args.request.formData()
+  return await keepingDraft(
+    () => save(args, form),
+    (failure) =>
+      data({ failure, draft: draftOf(form), tagIds: [...tagIdsOf(form)] }, { status: 400 }),
+  )
+}
+
+async function save({ request, params, context }: Route.ActionArgs, form: FormData) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
-  const form = await request.formData()
 
   const stored = requireRow(await cms.readMaybe(`/api/research/${id}?depth=0`))
   const tags = await resolveTags(cms, form, readTags(await listTags(cms)))

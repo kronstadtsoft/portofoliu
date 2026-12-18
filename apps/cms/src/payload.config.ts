@@ -6,7 +6,7 @@ import { type CloudflareContext, getCloudflareContext } from '@opennextjs/cloudf
 import { sqliteD1Adapter } from '@payloadcms/db-d1-sqlite'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { r2Storage } from '@payloadcms/storage-r2'
-import { CMS_ORIGIN, IN_VALUES_PER_QUERY, WEB_ORIGIN } from '@portfolio/shared'
+import { CMS_ORIGIN, IN_VALUES_PER_QUERY } from '@portfolio/shared'
 import { buildConfig, type CollectionConfig } from 'payload'
 import type { GetPlatformProxyOptions } from 'wrangler'
 import { PASSWORD_HASH_ITERATIONS } from './auth/passwordCheck'
@@ -104,14 +104,10 @@ const cloudflare =
 const serverURL = process.env['CMS_SERVER_URL'] ?? CMS_ORIGIN
 
 // `cors` is who may call the REST API from a browser; `csrf` is whose Origin may carry a
-// Payload cookie. Sanitisation appends `serverURL` to `csrf` on its own, so listing it
-// again here would only duplicate it.
-//
-// Setting either of these is not free: a non-empty `csrf` switches on the Origin check in
-// payload/dist/auth/extractJWT.js, which then rejects any cookie-bearing request that has
-// neither an allowlisted `Origin` nor a browser `Sec-Fetch-Site`. Service-binding calls
-// from apps/web have neither, which is why apps/web/app/lib/cms.server.ts now sets an
-const trustedOrigins = [WEB_ORIGIN, ...(isProduction ? [] : ['http://localhost:3000'])]
+// Payload cookie. Only the admin on this origin does either: apps/web reaches the CMS over the
+// service binding and names `CMS_ORIGIN` as its Origin. Sanitisation appends `serverURL` to
+// `csrf`, which keeps Payload's Origin check on even when the list below is empty.
+const devOrigins = isProduction ? [] : ['http://localhost:3000']
 
 export default buildConfig({
   serverURL,
@@ -121,8 +117,8 @@ export default buildConfig({
     // production even though local miniflare accepts it.
     passwordHashIterations: PASSWORD_HASH_ITERATIONS,
   },
-  cors: { origins: [serverURL, ...trustedOrigins] },
-  csrf: trustedOrigins,
+  cors: { origins: [serverURL, ...devOrigins] },
+  csrf: devOrigins,
   endpoints: [replayErasures(erasureLedger), purgeExpiredAccounts],
   email: cloudflareEmailAdapter({
     binding: () => cloudflare.env.EMAIL,
@@ -130,6 +126,8 @@ export default buildConfig({
     defaultFromName: 'Portofoliu',
   }),
   admin: {
+    // The default would load each admin's Gravatar, which sends a hash of their address away.
+    avatar: 'default',
     user: Users.slug,
     importMap: {
       baseDir: path.resolve(dirname),

@@ -4,6 +4,7 @@ import {
   API_PLANS,
   type ApiPlan,
   DEFAULT_API_PLAN,
+  SESSION_SECONDS,
   SIGNUP_LINK_HOURS,
   SUSPENDED_ACCOUNT_MONTHS,
   USER_ROLE_LABELS,
@@ -40,6 +41,7 @@ import {
 } from '../auth/passwordRules'
 import { keyHolderMe, personalApiKey } from '../auth/personalApiKey'
 import { provisionAccount } from '../auth/provision'
+import { usersSessionStore } from '../auth/sessionStore'
 import {
   completeSignup,
   linkAddress,
@@ -90,20 +92,18 @@ const refuseSelfPrivilegeWrites: CollectionBeforeChangeHook<User> = ({
   return { ...data, role: originalDoc.role, status: originalDoc.status }
 }
 
-const evictSessionsOnRevocation: CollectionBeforeChangeHook<User> = ({
+// A new password ends every session too; the patched payload does that in the same save.
+const endSessionsOnSuspension: CollectionAfterChangeHook<User> = async ({
   data,
-  operation,
-  originalDoc,
+  doc,
+  previousDoc,
+  req,
 }) => {
-  if (operation !== 'update' || originalDoc === undefined) {
-    return data
+  // `doc` holds only the fields the request selected.
+  if (data.status === 'suspended' && previousDoc?.status !== 'suspended') {
+    await usersSessionStore.revoke({ payload: req.payload, userId: doc.id })
   }
-  const suspended = originalDoc.status !== 'suspended' && data.status === 'suspended'
-  const changesPassword = typeof data.password === 'string' && data.password !== ''
-  if (!suspended && !changesPassword) {
-    return data
-  }
-  return { ...data, sessions: [] }
+  return doc
 }
 
 const stampSuspension: CollectionBeforeChangeHook<User> = ({ data, originalDoc }) => {
@@ -119,18 +119,38 @@ const stampSuspension: CollectionBeforeChangeHook<User> = ({ data, originalDoc }
 // An account gets its ledger the moment it can first sign in: when a member sets a password
 // from the signup link, or when an owner creates one already confirmed. A failure is logged
 // with the account id and never undoes the save; the member then sees MISSING_SETTINGS.
+// `doc` holds only the fields a caller selected, so the account is pieced together from all three;
+// the request carries only what access control reads, never the stored hash or a password.
 
-const provisionWhenUsable: CollectionAfterChangeHook<User> = async ({ doc, previousDoc, req }) => {
-  if (!becameUsable(doc, previousDoc)) {
+const provisionWhenUsable: CollectionAfterChangeHook<User> = async ({
+  data,
+  doc,
+  previousDoc,
+  req,
+}) => {
+  const account: User = { ...previousDoc, ...data, ...doc }
+  if (!becameUsable(account, previousDoc)) {
     return doc
   }
   try {
     await provisionAccount(
-      doc.id,
-      await createLocalReq({ user: { ...doc, collection: 'users' } }, req.payload),
+      account.id,
+      await createLocalReq(
+        {
+          user: {
+            id: account.id,
+            email: account.email,
+            role: account.role,
+            status: account.status,
+            _verified: account._verified,
+            collection: 'users',
+          } as User & { collection: 'users' },
+        },
+        req.payload,
+      ),
     )
   } catch (error) {
-    req.payload.logger.error({ msg: 'provisioning failed', err: error, userId: doc.id })
+    req.payload.logger.error({ msg: 'provisioning failed', err: error, userId: account.id })
   }
   return doc
 }
@@ -163,9 +183,11 @@ export const Users: CollectionConfig = {
     useAPIKey: true,
     strategies: [personalApiKey],
     maxLoginAttempts: 0,
+    tokenExpiration: SESSION_SECONDS,
     cookies: { secure: true },
     verify: true,
   },
+  custom: { sessionStore: usersSessionStore },
   disableBulkDelete: true,
   endpoints: [
     register,
@@ -178,7 +200,7 @@ export const Users: CollectionConfig = {
     deleteMembership,
   ],
   hooks: {
-    afterChange: [provisionWhenUsable],
+    afterChange: [provisionWhenUsable, endSessionsOnSuspension],
     afterDelete: [farewell],
     afterOperation: [noticeOfReset],
     beforeChange: [
@@ -187,7 +209,6 @@ export const Users: CollectionConfig = {
       refuseSelfPrivilegeWrites,
       stampSuspension,
       endResetLink,
-      evictSessionsOnRevocation,
     ],
     beforeDelete: erasureChain({
       database,

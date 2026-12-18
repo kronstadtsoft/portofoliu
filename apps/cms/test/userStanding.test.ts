@@ -1,4 +1,5 @@
 import type {
+  CollectionAfterChangeHook,
   CollectionBeforeChangeHook,
   CollectionBeforeLoginHook,
   Endpoint,
@@ -9,9 +10,25 @@ import { becameUsable } from '../src/collections/standing'
 import { Users } from '../src/collections/Users'
 import { purgeExpiredAccounts } from '../src/hooks/accountRetention'
 
+const provisioned = vi.hoisted((): unknown[] => [])
+
+vi.mock('../src/auth/provision', () => ({
+  provisionAccount: (userId: unknown, req: { user: Record<string, unknown> }) => {
+    provisioned.push(userId, req.user)
+    return Promise.resolve()
+  },
+}))
+
+vi.mock('payload', async (original) => ({
+  ...(await original<typeof import('payload')>()),
+  createLocalReq: (options: unknown) => Promise.resolve(options),
+}))
+
 const NOW = new Date('2026-10-17T12:00:00.000Z')
 
 const beforeChange = (Users.hooks?.beforeChange ?? []) as readonly CollectionBeforeChangeHook[]
+
+const afterChange = (Users.hooks?.afterChange ?? []) as readonly CollectionAfterChangeHook[]
 
 const beforeLogin = (Users.hooks?.beforeLogin ?? []) as readonly CollectionBeforeLoginHook[]
 
@@ -28,6 +45,32 @@ const save = async (data: Record<string, unknown>, originalDoc: Record<string, u
     } as unknown as Parameters<CollectionBeforeChangeHook>[0])) as Record<string, unknown>
   }
   return current
+}
+
+// The accounts whose whole session list the hooks after a save ask the database to delete.
+const endedBy = async (doc: Record<string, unknown>, previousDoc: Record<string, unknown>) => {
+  const ended: unknown[] = []
+  const client = {
+    batch: () => Promise.resolve([]),
+    prepare: (query: string) => ({
+      bind: (userId: unknown, ...rest: unknown[]) => {
+        if (query.startsWith('DELETE FROM users_sessions') && rest.length === 0) {
+          ended.push(userId)
+        }
+      },
+    }),
+  }
+  const req = { context: {}, payload: { db: { client } } }
+  for (const hook of afterChange) {
+    await hook({
+      data: doc,
+      doc: { id: doc['id'] },
+      operation: 'update',
+      previousDoc,
+      req,
+    } as unknown as Parameters<typeof hook>[0])
+  }
+  return ended
 }
 
 const signIn = async (user: Record<string, unknown>) =>
@@ -48,7 +91,14 @@ describe('suspending an account', () => {
   it('stamps the time and ends every session', async () => {
     const saved = await save({ status: 'suspended' }, ana)
 
-    expect(saved).toMatchObject({ suspendedAt: NOW.toISOString(), sessions: [] })
+    expect(saved).toMatchObject({ suspendedAt: NOW.toISOString() })
+    expect(await endedBy({ ...ana, status: 'suspended' }, ana)).toEqual([4])
+  })
+
+  it('ends no session on a save of an account that was suspended before, or never was', async () => {
+    const suspended = { ...ana, status: 'suspended' }
+    expect(await endedBy(suspended, suspended)).toEqual([])
+    expect(await endedBy({ ...ana, name: 'Ana' }, ana)).toEqual([])
   })
 
   it('clears the stamp when the account is active again', async () => {
@@ -95,6 +145,35 @@ describe('the moment an account gets its ledger', () => {
   it('is not for a suspended account, nor for the machine identity', () => {
     expect(becameUsable({ ...confirmed, status: 'suspended' }, undefined)).toBe(false)
     expect(becameUsable({ ...confirmed, role: 'agent' }, undefined)).toBe(false)
+  })
+
+  it('comes even when the save returned only the fields its caller selected', async () => {
+    provisioned.length = 0
+    const unconfirmed = {
+      id: 9,
+      email: 'ana@qa.portofoliu.app',
+      ...confirmed,
+      _verified: false,
+      hash: 'h',
+    }
+    for (const hook of afterChange) {
+      await hook({
+        data: { _verified: true },
+        doc: { id: 9 },
+        operation: 'update',
+        previousDoc: unconfirmed,
+        req: { context: {}, payload: {} },
+      } as unknown as Parameters<typeof hook>[0])
+    }
+    expect(provisioned).toEqual([
+      9,
+      {
+        id: 9,
+        email: 'ana@qa.portofoliu.app',
+        ...confirmed,
+        collection: 'users',
+      },
+    ])
   })
 })
 

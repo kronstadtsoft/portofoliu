@@ -4,7 +4,7 @@ import { SelectField, SubmitRow, TextareaField, TextField } from '../components/
 import { RichText } from '../components/richtext'
 import { RouteErrorBoundary } from '../components/route-error'
 import { Button, FormNotice, KICKER, PageHeading } from '../components/ui'
-import { cmsReader } from '../lib/cms-read.server'
+import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { textOf } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
@@ -44,11 +44,18 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   }
 }
 
-export async function action({ request, params, context }: Route.ActionArgs) {
+export async function action(args: Route.ActionArgs) {
+  const form = await args.request.formData()
+  return await keepingDraft(
+    () => save(args, form),
+    (failure) => data({ failure, draft: draftOf(form) }, { status: BAD_REQUEST }),
+  )
+}
+
+async function save({ request, params, context }: Route.ActionArgs, form: FormData) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
-  const form = await request.formData()
   if (form.get('intent') === 'delete') {
     const removed = await writeDoc(cms, `/api/policies/${id}`, 'DELETE')
     if (!removed.ok) {

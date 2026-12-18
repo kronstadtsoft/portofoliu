@@ -526,8 +526,8 @@ second allowance any anonymous prober could claim by inventing a `Bearer pat_…
 limiters sit past authentication, in the REST route handler, where the key has been resolved
 to a row and an account. Every limiter here fails open if its binding is missing or errors — a
 broken meter must not take the API down — and every request it let through unmetered leaves an
-error-severity line naming the binding. Read them with `wrangler tail --status error`: this
-worker ingests 5% of records into Workers Logs, so a query there undercounts.
+error-severity line naming the binding. Read them in Workers Logs, or live with
+`wrangler tail --status error`.
 
 ## The MCP server
 

@@ -23,7 +23,7 @@ const env = {
 
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: () => ({ env }) }))
 
-const { changePassword, DISCONNECTED_UNCHANGED_MESSAGE } = await import(
+const { changePassword, DISCONNECTED_UNFINISHED_MESSAGE } = await import(
   '../src/auth/changePassword'
 )
 const { RESETTING_PASSWORD } = await import('../src/auth/passwordContext')
@@ -143,14 +143,14 @@ describe('changing the password with every connection ended', () => {
   })
 })
 
-describe('a password write that fails after access ended', () => {
-  it('says the keys and connections are gone but the password did not change', async () => {
+describe('a password change that does not finish after access ended', () => {
+  it('says the keys and connections are gone and which password to try', async () => {
     writes.fail = true
 
     const { body, journal, status, texts } = await change({})
 
     expect(status).toBe(500)
-    expect(body).toEqual({ errors: [{ message: DISCONNECTED_UNCHANGED_MESSAGE }] })
+    expect(body).toEqual({ errors: [{ message: DISCONNECTED_UNFINISHED_MESSAGE }] })
     expect(journal).toEqual(['deleteMany:api-keys', 'updateOne:users', 'update:password=true'])
     expect(texts).toEqual([])
   })

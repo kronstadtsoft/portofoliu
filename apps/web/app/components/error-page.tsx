@@ -2,19 +2,32 @@ import type { ReactNode } from 'react'
 import { Wordmark } from './shell'
 import { KICKER } from './ui'
 
+export const SUPPORT_ADDRESS = 'contact@kronstadtsoft.ro'
+
+export function SupportLink() {
+  return (
+    <a href={`mailto:${SUPPORT_ADDRESS}`} className="underline underline-offset-2">
+      {SUPPORT_ADDRESS}
+    </a>
+  )
+}
+
 export function ErrorPage({
   code,
   title,
+  documentTitle,
   children,
   footer,
 }: {
   code: string
   title: string
+  documentTitle: string
   children: ReactNode
   footer: ReactNode
 }) {
   return (
     <main className="flex flex-1 items-center justify-center p-6">
+      <title>{`${documentTitle} — Portofoliu`}</title>
       <div className="w-full max-w-md">
         <a href="/" className="inline-block">
           <Wordmark />

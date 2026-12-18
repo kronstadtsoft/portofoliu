@@ -15,7 +15,7 @@ import {
   listAccounts,
 } from '../lib/cms-docs.server'
 import { asNumber, asRecord, asText } from '../lib/cms-json'
-import { type CmsReader, cmsReader } from '../lib/cms-read.server'
+import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { type Draft, dateInputValue, dayToIso, holdingBody, todayIso } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
@@ -104,11 +104,21 @@ async function storedManual(
   return { amount: asNumber(group?.['amount']), asOf: asText(group?.['asOf']) }
 }
 
-export async function action({ request, params, context }: Route.ActionArgs) {
+export async function action(args: Route.ActionArgs) {
+  const form = await args.request.formData()
+  return await keepingDraft(
+    () => save(args, form),
+    (failure) =>
+      isAlertIntent(String(form.get('intent')))
+        ? data({ ...NO_ERRORS, alert: failure }, { status: 400 })
+        : data({ ...NO_ERRORS, failure, draft: draftOf(form) }, { status: 400 }),
+  )
+}
+
+async function save({ request, params, context }: Route.ActionArgs, form: FormData) {
   const { env, ctx } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
-  const form = await request.formData()
   const intent = form.get('intent')
 
   if (typeof intent === 'string' && isAlertIntent(intent)) {

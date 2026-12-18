@@ -1989,13 +1989,12 @@ hostname. That is the guard working, not a broken deploy.
 
 ## Notes
 
-- **Workers Logs are sampled at 5%** (`observability.head_sampling_rate`). Workers Logs
-  ingest the request URL, and Payload's own `POST /api/users/verify/<token>` route carries a
-  confirmation token as a **path segment**. The product does not call it:
+- **Workers Logs keep the lines this worker writes, for seven days, and no record per request**
+  (`observability.logs.invocation_logs` is off). That record would hold the visitor's network
+  address and the request path, and Payload's own `POST /api/users/verify/<token>` route
+  carries a confirmation token as a **path segment**. The product does not call it:
   `complete-signup` takes the token in the request *body*, as reset does, and a body is never
-  logged.
-  `wrangler tail` is a live stream and is not affected by the sampling rate, so the
-  email-wiring check above still shows every send.
+  logged. `wrangler tail` still shows requests live.
 - **The email log lines name a template, never a subject.** `emailTemplateName` in
   `src/email/templates.ts` maps a built subject back to a stable identifier
   (`verify-email`, `reset-password`, else `unnamed`), and `src/email/cloudflare.ts` logs

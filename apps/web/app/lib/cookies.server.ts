@@ -1,11 +1,10 @@
-import { SIGNUP_LINK_HOURS } from '@portfolio/shared'
+import { SESSION_SECONDS, SIGNUP_LINK_HOURS } from '@portfolio/shared'
 
 const SESSION_COOKIE = '__Host-payload-token'
 const RESET_COOKIE = '__Host-reset-token'
 const RESET_COOKIE_MAX_AGE = 60 * 60
 const SIGNUP_COOKIE = '__Host-signup-token'
 const SIGNUP_COOKIE_MAX_AGE = SIGNUP_LINK_HOURS * 60 * 60
-const DEFAULT_SESSION_SECONDS = 7200
 const MIN_SESSION_SECONDS = 60
 
 export const CMS_COOKIE = 'payload-token'
@@ -52,9 +51,23 @@ export function signupTokenFromCookie(request: Request): string | null {
 }
 
 export function sessionCookie(token: string, exp: number): string {
-  const remaining = exp > 0 ? exp - Math.floor(Date.now() / 1000) : DEFAULT_SESSION_SECONDS
+  const remaining = exp > 0 ? exp - Math.floor(Date.now() / 1000) : SESSION_SECONDS
   const maxAge = Math.max(MIN_SESSION_SECONDS, remaining)
   return `${SESSION_COOKIE}=${token}; ${attributes(maxAge)}`
+}
+
+/** The incoming Cookie header with the session token swapped, so every loader sees the new one. */
+export function withSessionToken(header: string, token: string): string {
+  return header
+    .split(';')
+    .map((part) =>
+      part.trim().startsWith(`${SESSION_COOKIE}=`) ? `${SESSION_COOKIE}=${token}` : part.trim(),
+    )
+    .join('; ')
+}
+
+export function setsSessionCookie(headers: Headers): boolean {
+  return headers.getSetCookie().some((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`))
 }
 
 export function clearedSessionCookie(): string {

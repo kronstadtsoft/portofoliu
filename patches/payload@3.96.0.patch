@@ -1,0 +1,429 @@
+diff --git a/dist/auth/executeAuthStrategies.js b/dist/auth/executeAuthStrategies.js
+index a7331a411845030dc5f095ec375f386df298ff32..f505c85ac2ec25faac11d09a3742754a0dab165d 100644
+--- a/dist/auth/executeAuthStrategies.js
++++ b/dist/auth/executeAuthStrategies.js
+@@ -1,3 +1,4 @@
++import { APIError } from '../errors/APIError.js';
+ import { logError } from '../utilities/logError.js';
+ import { mergeHeaders } from '../utilities/mergeHeaders.js';
+ export const executeAuthStrategies = async (args)=>{
+@@ -23,6 +24,9 @@ export const executeAuthStrategies = async (args)=>{
+                 err,
+                 payload: args.payload
+             });
++            // A strategy throws when it could not check the credentials. Answering "no user" would
++            // tell the caller that the session has ended or the key is dead.
++            throw new APIError('The service is unavailable. Try again in a moment.', 503, null, true);
+         }
+         if (result.user) {
+             return result;
+diff --git a/dist/auth/operations/logout.js b/dist/auth/operations/logout.js
+index 912b769ae6e939b44488cf0689bc4258f5245022..b74155f117d59fdf211b2f5d4b5c8a0e35fdea8f 100644
+--- a/dist/auth/operations/logout.js
++++ b/dist/auth/operations/logout.js
+@@ -1,9 +1,9 @@
+ import { status as httpStatus } from 'http-status';
+ import { APIError } from '../../errors/index.js';
+-import { appendNonTrashedFilter } from '../../utilities/appendNonTrashedFilter.js';
+ import { commitTransaction } from '../../utilities/commitTransaction.js';
+ import { initTransaction } from '../../utilities/initTransaction.js';
+ import { killTransaction } from '../../utilities/killTransaction.js';
++import { endSessions } from '../sessions.js';
+ export const logoutOperation = async (incomingArgs)=>{
+     let args = incomingArgs;
+     const { allSessions, collection: { config: collectionConfig }, req: { user }, req } = incomingArgs;
+@@ -24,39 +24,12 @@ export const logoutOperation = async (incomingArgs)=>{
+                 }) || args;
+             }
+         }
+-        if (collectionConfig.auth.disableLocalStrategy !== true && collectionConfig.auth.useSessions) {
+-            const where = appendNonTrashedFilter({
+-                enableTrash: Boolean(collectionConfig.trash),
+-                trash: false,
+-                where: {
+-                    id: {
+-                        equals: user.id
+-                    }
+-                }
+-            });
+-            const userWithSessions = await req.payload.db.findOne({
+-                collection: collectionConfig.slug,
+-                req,
+-                where
+-            });
+-            if (!userWithSessions) {
+-                throw new APIError('No User', httpStatus.BAD_REQUEST);
+-            }
+-            if (allSessions) {
+-                userWithSessions.sessions = [];
+-            } else {
+-                const sessionsAfterLogout = (userWithSessions?.sessions || []).filter((s)=>s.id !== req?.user?._sid);
+-                userWithSessions.sessions = sessionsAfterLogout;
+-            }
+-            // Prevent updatedAt from being updated when only removing a session
+-            ;
+-            userWithSessions.updatedAt = null;
+-            await req.payload.db.updateOne({
+-                id: user.id,
+-                collection: collectionConfig.slug,
+-                data: userWithSessions,
+-                req,
+-                returning: false
++        if (collectionConfig.auth.disableLocalStrategy !== true && collectionConfig.auth.useSessions && (allSessions || user._sid)) {
++            await endSessions({
++                collectionConfig,
++                payload: req.payload,
++                sid: allSessions ? undefined : user._sid,
++                userId: user.id
+             });
+         }
+         if (shouldCommit) {
+diff --git a/dist/auth/operations/refresh.js b/dist/auth/operations/refresh.js
+index 7ab34439344020cc8b1f7dfc3cd1e6c0d1d647d0..b64710a5a586bcf38e7d7e8aeb21c970a818e46d 100644
+--- a/dist/auth/operations/refresh.js
++++ b/dist/auth/operations/refresh.js
+@@ -9,7 +9,7 @@ import { killTransaction } from '../../utilities/killTransaction.js';
+ import { applyUserReadAccess } from '../applyUserReadAccess.js';
+ import { getFieldsToSign } from '../getFieldsToSign.js';
+ import { jwtSign } from '../jwt.js';
+-import { removeExpiredSessions } from '../sessions.js';
++import { extendSession } from '../sessions.js';
+ export const refreshOperation = async (incomingArgs)=>{
+     let args = incomingArgs;
+     try {
+@@ -35,38 +35,18 @@ export const refreshOperation = async (incomingArgs)=>{
+         }
+         const pathname = new URL(args.req.url).pathname;
+         const isGraphQL = pathname === config.routes.graphQL;
+-        let user = await req.payload.db.findOne({
+-            collection: collectionConfig.slug,
+-            req,
+-            where: {
+-                id: {
+-                    equals: args.req.user.id
+-                }
+-            }
+-        });
+         const sid = args.req.user._sid;
+         if (collectionConfig.auth.useSessions && !collectionConfig.auth.disableLocalStrategy) {
+-            if (!Array.isArray(user.sessions) || !sid) {
++            if (!sid || !await extendSession({
++                collectionConfig,
++                payload: req.payload,
++                sid,
++                userId: args.req.user.id
++            })) {
+                 throw new Forbidden(args.req.t);
+             }
+-            const existingSession = user.sessions.find(({ id })=>id === sid);
+-            const now = new Date();
+-            const tokenExpInMs = collectionConfig.auth.tokenExpiration * 1000;
+-            existingSession.expiresAt = new Date(now.getTime() + tokenExpInMs);
+-            // Prevent updatedAt from being updated when only refreshing a session
+-            user.updatedAt = null;
+-            await req.payload.db.updateOne({
+-                id: user.id,
+-                collection: collectionConfig.slug,
+-                data: {
+-                    ...user,
+-                    sessions: removeExpiredSessions(user.sessions)
+-                },
+-                req,
+-                returning: false
+-            });
+         }
+-        user = await req.payload.db.findOne({
++        let user = await req.payload.db.findOne({
+             collection: collectionConfig.slug,
+             locale: req.locale ?? undefined,
+             req,
+@@ -75,7 +55,7 @@ export const refreshOperation = async (incomingArgs)=>{
+                 trash: false,
+                 where: {
+                     id: {
+-                        equals: user.id
++                        equals: args.req.user.id
+                     }
+                 }
+             })
+diff --git a/dist/auth/sessions.js b/dist/auth/sessions.js
+index 820887e76b0c50d9be729da289394a843f564249..c66ecca7503ad9e8079a7715e188895631e0ab46 100644
+--- a/dist/auth/sessions.js
++++ b/dist/auth/sessions.js
+@@ -8,39 +8,40 @@ import { v4 as uuid } from 'uuid';
+         return expiry > now;
+     });
+ };
++/**
++ * Session writes go through the collection's `custom.sessionStore`, which writes the session
++ * rows only. Writing the whole user row back, as before, could restore a password hash or any
++ * other field that changed while the session write was in flight.
++ */ const sessionStore = (collectionConfig)=>{
++    const store = collectionConfig.custom?.sessionStore;
++    if (!store) {
++        throw new Error(`Collection "${collectionConfig.slug}" uses sessions but sets no custom.sessionStore`);
++    }
++    return store;
++};
+ /**
+  * Adds a session to the user and removes expired sessions
+  * @returns The session ID (sid) if sessions are used
+- */ export const addSessionToUser = async ({ collectionConfig, payload, req, user })=>{
++ */ export const addSessionToUser = async ({ collectionConfig, payload, user })=>{
+     let sid;
+     if (collectionConfig.auth.useSessions) {
+-        // Add session to user
+         sid = uuid();
+         const now = new Date();
+         const tokenExpInMs = collectionConfig.auth.tokenExpiration * 1000;
+-        const expiresAt = new Date(now.getTime() + tokenExpInMs);
+         const session = {
+             id: sid,
+             createdAt: now,
+-            expiresAt
++            expiresAt: new Date(now.getTime() + tokenExpInMs)
+         };
+-        if (!user.sessions?.length) {
+-            user.sessions = [
+-                session
+-            ];
+-        } else {
+-            user.sessions = removeExpiredSessions(user.sessions);
+-            user.sessions.push(session);
+-        }
+-        // Prevent updatedAt from being updated when only adding a session
+-        user.updatedAt = null;
+-        await payload.db.updateOne({
+-            id: user.id,
+-            collection: collectionConfig.slug,
+-            data: user,
+-            req,
+-            returning: false
++        await sessionStore(collectionConfig).add({
++            payload,
++            session,
++            userId: user.id
+         });
++        user.sessions = [
++            ...removeExpiredSessions(user.sessions ?? []),
++            session
++        ];
+         user.collection = collectionConfig.slug;
+         user._strategy = 'local-jwt';
+     }
+@@ -48,16 +49,35 @@ import { v4 as uuid } from 'uuid';
+         sid
+     };
+ };
+-export const revokeSession = async ({ collectionConfig, payload, req, sid, user })=>{
+-    if (collectionConfig.auth.useSessions && user && user.sessions?.length) {
+-        user.sessions = user.sessions.filter((session)=>session.id !== sid);
+-        await payload.db.updateOne({
+-            id: user.id,
+-            collection: collectionConfig.slug,
+-            data: user,
+-            req,
+-            returning: false
++/**
++ * Extends a live session by the token lifetime
++ * @returns false when the session is gone or has expired
++ */ export const extendSession = async ({ collectionConfig, payload, sid, userId })=>{
++    return sessionStore(collectionConfig).extend({
++        expiresAt: new Date(Date.now() + collectionConfig.auth.tokenExpiration * 1000),
++        payload,
++        sid,
++        userId
++    });
++};
++/**
++ * Ends one session, or every session of the user when no sid is given
++ */ export const endSessions = async ({ collectionConfig, payload, sid, userId })=>{
++    await sessionStore(collectionConfig).revoke({
++        payload,
++        sid,
++        userId
++    });
++};
++export const revokeSession = async ({ collectionConfig, payload, sid, user })=>{
++    if (collectionConfig.auth.useSessions && user && sid) {
++        await endSessions({
++            collectionConfig,
++            payload,
++            sid,
++            userId: user.id
+         });
++        user.sessions = (user.sessions ?? []).filter((session)=>session.id !== sid);
+     }
+ };
+ 
+diff --git a/dist/auth/strategies/apiKey.js b/dist/auth/strategies/apiKey.js
+index 54fb239fcd53b2b584d3f14d478754d49fb5cd5c..59667e9273d2441a83789a8ee5d949beb0cd22ab 100644
+--- a/dist/auth/strategies/apiKey.js
++++ b/dist/auth/strategies/apiKey.js
+@@ -57,10 +57,6 @@ export const APIKeyAuthentication = (collectionConfig)=>async ({ headers, isGrap
+                         user: user
+                     };
+                 }
+-            } catch (ignore) {
+-                return {
+-                    user: null
+-                };
+             } finally{
+                 if (req) {
+                     req.fallbackLocale = requestFallbackLocale;
+diff --git a/dist/auth/strategies/jwt.js b/dist/auth/strategies/jwt.js
+index d2e8a963401608c9abee02cbf7f18af04ce53ade..1bc4ae006c3362b21ce0fee654e1f9e4cb4af483 100644
+--- a/dist/auth/strategies/jwt.js
++++ b/dist/auth/strategies/jwt.js
+@@ -64,6 +64,7 @@ async function autoLogin({ fallbackLocale, isGraphQL, locale, payload, req, stra
+     const requestFallbackLocale = req?.fallbackLocale;
+     const requestLocale = req?.locale;
+     const requestDepth = req?.query?.depth;
++    let failedRead;
+     try {
+         const token = extractJWT({
+             headers,
+@@ -102,15 +103,19 @@ async function autoLogin({ fallbackLocale, isGraphQL, locale, payload, req, stra
+             id: authenticationReference.id,
+             collection: authenticationReference.collection,
+             depth: isGraphQL ? 0 : collection.config.auth.depth,
++            disableErrors: true,
+             fallbackLocale: requestFallbackLocale,
+             locale: requestLocale,
+             overrideAccess: true,
+             req
++        }).catch((err)=>{
++            failedRead = err;
++            throw err;
+         });
+         if (user && (!collection.config.auth.verify || user._verified)) {
+             if (collection.config.auth.useSessions) {
+                 const existingSession = (user.sessions || []).find(({ id })=>id === authenticationReference.sid);
+-                if (!existingSession || !authenticationReference.sid) {
++                if (!existingSession || !authenticationReference.sid || new Date(existingSession.expiresAt) <= new Date()) {
+                     return {
+                         user: null
+                     };
+@@ -137,7 +142,11 @@ async function autoLogin({ fallbackLocale, isGraphQL, locale, payload, req, stra
+                 user: null
+             };
+         }
+-    } catch (ignore) {
++    } catch (err) {
++        // A user that could not be read says nothing about the token.
++        if (failedRead) {
++            throw err;
++        }
+         if (headers.get('DisableAutologin') !== 'true') {
+             return await autoLogin({
+                 fallbackLocale: requestFallbackLocale,
+diff --git a/dist/collections/operations/utilities/update.js b/dist/collections/operations/utilities/update.js
+index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..95ef9231246a14f468e7c1df8f252ed27543ab5a 100644
+--- a/dist/collections/operations/utilities/update.js
++++ b/dist/collections/operations/utilities/update.js
+@@ -1,5 +1,5 @@
+ import { ensureUsernameOrEmail } from '../../../auth/ensureUsernameOrEmail.js';
+-import { removeExpiredSessions } from '../../../auth/sessions.js';
++import { endSessions } from '../../../auth/sessions.js';
+ import { generatePasswordSaltHash } from '../../../auth/strategies/local/generatePasswordSaltHash.js';
+ import { afterChange } from '../../../fields/hooks/afterChange/index.js';
+ import { afterRead } from '../../../fields/hooks/afterRead/index.js';
+@@ -124,7 +124,7 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
+         req
+     });
+     const password = data?.password;
+-    const shouldSavePassword = Boolean(password && collectionConfig.auth && (!collectionConfig.auth.disableLocalStrategy || typeof collectionConfig.auth.disableLocalStrategy === 'object' && collectionConfig.auth.disableLocalStrategy.enableFields) && !isSavingDraft);
++    const shouldSavePassword = Boolean(typeof password === 'string' && password && collectionConfig.auth && (!collectionConfig.auth.disableLocalStrategy || typeof collectionConfig.auth.disableLocalStrategy === 'object' && collectionConfig.auth.disableLocalStrategy.enableFields) && !isSavingDraft);
+     const publicationStatusIsAuthorized = statusFieldAccess && data._status === allLocalesPublicationStatus;
+     const publicationHookDoc = buildAllLocalesPublicationHookDoc({
+         doc: originalDoc,
+@@ -309,18 +309,39 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
+         dataToUpdate.hash = hash;
+         delete dataToUpdate.password;
+         delete data.password;
+-        if (collectionConfig.auth?.useSessions) {
+-            const currentSid = req.user?.collection === collectionConfig.slug && String(req.user.id) === String(id) ? req.user._sid : undefined;
+-            const existingSessions = removeExpiredSessions(docWithLocales.sessions ?? []);
+-            dataToUpdate.sessions = currentSid ? existingSessions.filter((session)=>session.id === currentSid) : [];
++    }
++    // This row was read before the save began. Writing back what did not change would undo a
++    // sign-out, a password change, a suspension or a new reset link that finished in between.
++    if (collectionConfig.auth) {
++        delete dataToUpdate.sessions;
++        for (const [key, value] of Object.entries(dataToUpdate)){
++            if (JSON.stringify(value) === JSON.stringify(docWithLocales[key])) {
++                delete dataToUpdate[key];
++            }
++        }
++        if (shouldSavePassword || 'email' in dataToUpdate || dataToUpdate.status === 'suspended') {
++            // Each of these ends a reset link, even one issued since the row was read.
++            dataToUpdate.resetPasswordToken = null;
++            dataToUpdate.resetPasswordExpiration = null;
+         }
+     }
+     // /////////////////////////////////////
+     // Update
+     // /////////////////////////////////////
++    let sessionsError;
+     if (!isSavingDraft) {
+         // Ensure updatedAt date is always updated
+         dataToUpdate.updatedAt = new Date().toISOString();
++        // A new password ends every session, the caller's own included: before the write, so that
++        // an outage changes nothing, and after it, for a session that began with the old password.
++        const endsSessions = shouldSavePassword && collectionConfig.auth.useSessions;
++        if (endsSessions) {
++            await endSessions({
++                collectionConfig,
++                payload,
++                userId: id
++            });
++        }
+         result = await req.payload.db.updateOne({
+             id,
+             collection: collectionConfig.slug,
+@@ -328,6 +349,18 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
+             locale,
+             req
+         });
++        if (endsSessions) {
++            // The password is saved by now: a failure here waits until the hooks below have run.
++            try {
++                await endSessions({
++                    collectionConfig,
++                    payload,
++                    userId: id
++                });
++            } catch (error) {
++                sessionsError = error;
++            }
++        }
+     }
+     if (jobClaim) {
+         result.processing = claimProcessing;
+@@ -412,6 +445,9 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
+             }) || result;
+         }
+     }
++    if (sessionsError) {
++        throw sessionsError;
++    }
+     return result;
+ };
+ 
+diff --git a/dist/utilities/routeError.js b/dist/utilities/routeError.js
+index e20c612a203ae8323c85984792484571a2704c37..55c9d4a8108e9469e5201c7516e298b926171e05 100644
+--- a/dist/utilities/routeError.js
++++ b/dist/utilities/routeError.js
+@@ -39,6 +39,12 @@ export const routeError = async ({ collection, config: configArg, err, req: inco
+         err,
+         payload
+     });
++    // The request was never built, so no hook has anything to work with.
++    if (!incomingReq) {
++        return Response.json(isErrorPublic(err, payload.config) ? response : formatErrors(new APIError('Something went wrong.')), {
++            status
++        });
++    }
+     const req = incomingReq;
+     req.payload = payload;
+     const headers = headersWithCors({

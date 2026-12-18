@@ -126,17 +126,12 @@ const personalApiKey: AuthStrategy = {
     if (token === null) {
       return NOBODY
     }
-    try {
-      const hit = alreadyResolved(token) ?? (await resolveKeyHolder(payload, token))
-      if (hit === null) {
-        return NOBODY
-      }
-      touch(payload, hit.row)
-      return stamped(hit.holder, hit.row)
-    } catch (error) {
-      payload.logger.error({ msg: 'personal api key lookup failed', err: error })
+    const hit = alreadyResolved(token) ?? (await resolveKeyHolder(payload, token))
+    if (hit === null) {
       return NOBODY
     }
+    touch(payload, hit.row)
+    return stamped(hit.holder, hit.row)
   },
 }
 

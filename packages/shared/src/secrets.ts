@@ -24,6 +24,11 @@ const bytesFromBase64 = (encoded: string): Uint8Array<ArrayBuffer> =>
 const base64url = (bytes: Uint8Array): string =>
   base64Of(bytes).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
 
+const NONCE_BYTES = 16
+
+/** A fresh value for a Content-Security-Policy's `'nonce-…'`. */
+const freshNonce = (): string => base64Of(crypto.getRandomValues(new Uint8Array(NONCE_BYTES)))
+
 const digestOf = async (value: string): Promise<ArrayBuffer> =>
   crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
 
@@ -86,6 +91,7 @@ export {
   base64url,
   bytesFromBase64,
   FRONT_DOOR_HEADER,
+  freshNonce,
   hexDigestsMatch,
   hexOf,
   MCP_FRONT_DOOR_HEADER,

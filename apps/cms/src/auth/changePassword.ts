@@ -35,8 +35,8 @@ interface PasswordChange {
   readonly disconnect: boolean
 }
 
-const DISCONNECTED_UNCHANGED_MESSAGE =
-  'Your assistants and API keys were disconnected, but the password did not change. Try again.'
+const DISCONNECTED_UNFINISHED_MESSAGE =
+  'Your assistants and API keys were disconnected, but the change did not finish. Sign in again: if the new password is refused, the old one still works.'
 
 const SERVER_ERROR = 500
 
@@ -99,8 +99,11 @@ const changePassword: Endpoint = {
       if (access === 'kept') {
         throw error
       }
-      req.payload.logger.error({ msg: 'password write failed after access ended', err: error })
-      return refusal(DISCONNECTED_UNCHANGED_MESSAGE, SERVER_ERROR)
+      req.payload.logger.error({
+        msg: 'password change did not finish after access ended',
+        err: error,
+      })
+      return refusal(DISCONNECTED_UNFINISHED_MESSAGE, SERVER_ERROR)
     }
     sendNotice(req, holder.email, passwordChangedEmail({ user: holder, how: 'changed', access }))
     return answer({ ok: true, access }, 200)
@@ -111,7 +114,7 @@ export {
   answer,
   changePassword,
   DISCONNECT_MISSING_MESSAGE,
-  DISCONNECTED_UNCHANGED_MESSAGE,
+  DISCONNECTED_UNFINISHED_MESSAGE,
   refusal,
   signedInRefusal,
 }

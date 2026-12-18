@@ -12,13 +12,17 @@ if (process.env['NODE_ENV'] === 'development') {
 
 const SECURITY_HEADERS = [
   { key: 'X-Frame-Options', value: 'DENY' },
-  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'no-referrer' },
+  { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
 ]
 
 const NO_STORE = { key: 'Cache-Control', value: 'private, no-store' }
+
+// The admin's policy carries a per-request nonce that only src/middleware.ts can draw, and a
+// header set here would replace it, so the admin is left out of this one.
+const FRAME_CSP = { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }
 
 // The API answers JSON and stored files, never a page. src/middleware.ts sets the same values.
 const API_CSP = {
@@ -27,11 +31,22 @@ const API_CSP = {
 }
 
 const nextConfig = {
+  // withPayload adds its own X-Powered-By unless this is set.
+  poweredByHeader: false,
+
+  turbopack: {
+    resolveAlias: {
+      'next/og': './src/noImageResponse.ts',
+      'next/og.js': './src/noImageResponse.ts',
+    },
+  },
+
   // Later entries win for the same key, so the /api and /admin rules come after the global one.
   // `/_next/static` is left alone: its immutable caching is what Next's build hashes are for.
   headers: () =>
     Promise.resolve([
       { source: '/((?!_next/static|_next/image).*)', headers: SECURITY_HEADERS },
+      { source: '/((?!_next/static|_next/image|admin).*)', headers: [FRAME_CSP] },
       { source: '/api/:path*', headers: [API_CSP, NO_STORE] },
       { source: '/admin/:path*', headers: [NO_STORE] },
       { source: '/admin', headers: [NO_STORE] },
