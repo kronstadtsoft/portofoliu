@@ -1,4 +1,4 @@
-import type { NetWorthPrice } from '@portfolio/shared'
+import { type NetWorthPrice, oldestOf } from '@portfolio/shared'
 import type { PriceDoc } from './cmsTypes'
 
 // A split moves the quote by its ratio and is no event in the holding's value, so a symbol whose
@@ -12,11 +12,14 @@ const withoutSplitJumps = (
   new Map(
     [...fresh].filter(([symbol]) => {
       const splitAt = splits.get(symbol)
-      const baseline = [closes.get(symbol)?.fetchedAt, previous.get(symbol)?.fetchedAt]
-        .filter((at): at is string => at !== undefined)
-        .sort((left, right) => left.localeCompare(right))[0]
+      const baseline = oldestOf([
+        closes.get(symbol)?.fetchedAt ?? null,
+        previous.get(symbol)?.fetchedAt ?? null,
+      ])
 
-      return splitAt === undefined || baseline === undefined || splitAt <= baseline
+      return (
+        splitAt === undefined || baseline === null || Date.parse(splitAt) <= Date.parse(baseline)
+      )
     }),
   )
 

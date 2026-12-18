@@ -1,5 +1,5 @@
 import { describeError, type NetWorthPrice } from '@portfolio/shared'
-import { type ChainOutcome, describeAttempts, type Quote } from '@portfolio/shared/quotes'
+import { type ChainOutcome, describeAttempts, type QuoteSplit } from '@portfolio/shared/quotes'
 import type { CmsClient } from './cms'
 import type { FetchLogInput, PriceInput } from './cmsInputs'
 import type { PriceDoc } from './cmsTypes'
@@ -62,15 +62,13 @@ const priceOutcome = (
   ...over,
 })
 
-const splitFields = (quote: Quote): Pick<PriceInput, 'splitAt' | 'splitRatio'> => {
-  const split = quote.splits?.at(-1)
-
-  return split === undefined ? {} : { splitAt: split.at, splitRatio: split.ratio }
-}
+const splitFields = (split: QuoteSplit | undefined): Pick<PriceInput, 'splitAt' | 'splitRatio'> =>
+  split === undefined ? {} : { splitAt: split.at, splitRatio: split.ratio }
 
 const storeOneSymbol = async (
   cms: CmsClient,
   outcome: ChainOutcome,
+  split: QuoteSplit | undefined,
   known: PriceDoc | undefined,
   at: Date,
   confirmWindow: number,
@@ -128,7 +126,7 @@ const storeOneSymbol = async (
       source,
       fetchedAt: quote.at,
       checkedAt: at.toISOString(),
-      ...splitFields(quote),
+      ...splitFields(split),
     })
 
     return priceOutcome(toNetWorthPrice(created), {
@@ -181,16 +179,22 @@ const storePrices = async (
   let rejected = 0
 
   const results = await Promise.all(
-    outcomes.map(async (outcome) => ({
-      outcome,
-      result: await storeOneSymbol(
-        cms,
+    outcomes.map(async (outcome) => {
+      const split = outcome.quote?.splits?.at(-1)
+
+      return {
         outcome,
-        latest.get(outcome.symbol),
-        at,
-        confirmWindows.get(outcome.symbol) ?? 0,
-      ),
-    })),
+        split,
+        result: await storeOneSymbol(
+          cms,
+          outcome,
+          split,
+          latest.get(outcome.symbol),
+          at,
+          confirmWindows.get(outcome.symbol) ?? 0,
+        ),
+      }
+    }),
   )
   const confirmed = await confirmStored(
     cms,
@@ -199,7 +203,7 @@ const storePrices = async (
     at,
   )
 
-  for (const { outcome, result } of results) {
+  for (const { outcome, split, result } of results) {
     const price =
       result.price === null ? null : confirmedValue(result.price, result.confirmation, confirmed)
 
@@ -210,10 +214,8 @@ const storePrices = async (
     const backsAHolding = held.has(outcome.symbol)
     const everStored = latest.has(outcome.symbol)
 
-    const lastSplit = outcome.quote?.splits?.at(-1)
-
-    if (lastSplit !== undefined) {
-      splits.set(outcome.symbol, lastSplit.at)
+    if (split !== undefined) {
+      splits.set(outcome.symbol, split.at)
     }
 
     if (result.resolved && result.error === null && price !== null) {

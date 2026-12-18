@@ -125,21 +125,22 @@ const settleCloses = async (
 // run writes or re-confirms it, and an agreeing answer inside the confirm window does neither.
 const answeredAt = new Map<string, number>()
 
-const rememberAnswer = (symbol: string, at: Date): void => {
+const forgetOldAnswers = (at: Date): void => {
   for (const [known, when] of answeredAt) {
     if (at.getTime() - when >= REUSE_WITHIN_MS) {
       answeredAt.delete(known)
     }
   }
-
-  answeredAt.set(symbol, at.getTime())
 }
+
+const checkedAtOf = (prices: ReadonlyMap<string, PriceDoc>): ReadonlyMap<string, string> =>
+  new Map([...prices].map(([symbol, doc]) => [symbol, doc.checkedAt ?? doc.fetchedAt]))
 
 // A member's run leaves out a quote some run had answered in the last two minutes: a second
 // press, or a symbol another member just refreshed, costs no upstream request.
 const dueForQuote = (
   owner: number | null,
-  latest: ReadonlyMap<string, PriceDoc>,
+  lastCheckedAt: ReadonlyMap<string, string>,
   at: Date,
 ): ((symbol: string) => boolean) => {
   if (owner === null) {
@@ -147,8 +148,7 @@ const dueForQuote = (
   }
 
   return (symbol) => {
-    const doc = latest.get(symbol)
-    const stored = Date.parse(doc?.checkedAt ?? doc?.fetchedAt ?? '')
+    const stored = Date.parse(lastCheckedAt.get(symbol) ?? '')
     const checked = Math.max(Number.isNaN(stored) ? 0 : stored, answeredAt.get(symbol) ?? 0)
 
     return at.getTime() - checked >= REUSE_WITHIN_MS
@@ -201,12 +201,7 @@ const refreshWithin = async (
         throw new Error(`stored market lookup: ${describeError(error)}`, { cause: error })
       })
       const heldLatest = heldMarket.prices
-      const lastCheckedAt = new Map<string, string>()
-
-      for (const [symbol, doc] of heldLatest) {
-        lastCheckedAt.set(symbol, doc.checkedAt ?? doc.fetchedAt)
-      }
-
+      const lastCheckedAt = checkedAtOf(heldLatest)
       const plan = planSymbols(works, { backedOff, lastCheckedAt })
       const held = new Set(plan.allHeldSymbols)
       const confirmWindows = priceConfirmWindows(works)
@@ -226,7 +221,7 @@ const refreshWithin = async (
             for (const outcome of batchOutcomes) {
               if (outcome.quote !== null) {
                 resolvedSymbols.add(outcome.symbol)
-                rememberAnswer(outcome.symbol, startedAt)
+                answeredAt.set(outcome.symbol, startedAt.getTime())
               }
             }
 
@@ -244,8 +239,9 @@ const refreshWithin = async (
 
       // Resolve and persist scheduled holdings BEFORE touching watchlist stored-price lookups so
       // partially populated watchlists can never delay or starve held-symbol refreshes.
+      forgetOldAnswers(startedAt)
       await settleAndStore(
-        plan.heldSymbols.filter(dueForQuote(owner, heldLatest, startedAt)),
+        plan.heldSymbols.filter(dueForQuote(owner, lastCheckedAt, startedAt)),
         heldLatest,
       )
 
@@ -258,7 +254,7 @@ const refreshWithin = async (
 
       if (watchedOnly.length === 0 || watchedMarket !== null) {
         await settleAndStore(
-          plan.watchedSymbols.filter(dueForQuote(owner, latest, startedAt)),
+          plan.watchedSymbols.filter(dueForQuote(owner, checkedAtOf(latest), startedAt)),
           latest,
         )
       }

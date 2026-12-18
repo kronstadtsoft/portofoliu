@@ -34,4 +34,4 @@ const magnitudeAnomaly = (quote: Quote, known: PriceDoc | undefined): string | n
   return `magnitude-anomaly — ${quote.price} ${quote.currency} is ${ratio.toFixed(2)}× the last known ${known.price} ${known.currency} from ${known.fetchedAt}; the quote was rejected, so nothing was written or confirmed`
 }
 
-export { magnitudeAnomaly, splitSince }
+export { magnitudeAnomaly }
