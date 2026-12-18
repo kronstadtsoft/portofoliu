@@ -28,8 +28,6 @@ interface WriteOptions<T> {
   readonly checkedSymbol?: string | null | undefined
 }
 
-const BAD_REQUEST = 400
-
 const CONFLICT = 409
 
 const SKEW_MS = 2000
@@ -68,9 +66,6 @@ const rowWithRequestId = async (
 
   return docsOf(payload)[0] ?? null
 }
-
-const duplicateRequest = (error: unknown): boolean =>
-  error instanceof CmsError && error.status === BAD_REQUEST && error.detail.includes('requestId')
 
 // The CMS records a symbol it could not confirm in the price log, during the save itself.
 const symbolWarnings = async (
@@ -122,7 +117,9 @@ const created = async (
       repeated: false,
     }
   } catch (error) {
-    const raced = duplicateRequest(error) ? await rowWithRequestId(cms, slug, requestId) : null
+    // A concurrent attempt that saved first makes this insert break the (owner, requestId)
+    // unique index, which the CMS reports as a 500 that names no field.
+    const raced = await rowWithRequestId(cms, slug, requestId).catch(() => null)
 
     if (raced === null) {
       throw error

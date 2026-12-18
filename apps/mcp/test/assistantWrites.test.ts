@@ -44,19 +44,19 @@ describe('a create that carries a requestId', () => {
     expect(cms.calls.some((call) => call.method === 'POST')).toBe(false)
   })
 
+  // D1 reports the (owner, requestId) unique violation as an unhandled error, so the CMS answers
+  // 500 with nothing that names the field.
+  const UNIQUE_VIOLATION: Reply = {
+    status: 500,
+    body: { errors: [{ message: 'Something went wrong.' }] },
+  }
+
   it('finds the row a concurrent attempt made when the store refuses the duplicate', async () => {
     let saved = false
     const { tools } = toolsAnswering((call): Reply => {
       if (call.method === 'POST') {
         saved = true
-        return {
-          status: 400,
-          body: {
-            errors: [
-              { data: { errors: [{ path: 'requestId', message: 'Value must be unique' }] } },
-            ],
-          },
-        }
+        return UNIQUE_VIOLATION
       }
       return saved ? page([{ id: 11, rule: 'crosses-below' }]) : page([])
     })
@@ -66,6 +66,21 @@ describe('a create that carries a requestId', () => {
     ) as { operation: string; doc: { id: number } }
 
     expect(answer).toMatchObject({ operation: 'already-created', doc: { id: 11 } })
+  })
+
+  it('reports a failed create as failed when no attempt saved the row', async () => {
+    const { cms, tools } = toolsAnswering((call) =>
+      call.method === 'POST' ? UNIQUE_VIOLATION : page([]),
+    )
+
+    const result = await called(tools, 'upsert_account', {
+      name: 'IBKR',
+      currency: 'EUR',
+      requestId: REQUEST_ID,
+    })
+
+    expect(result.isError).toBe(true)
+    expect(cms.calls.filter((call) => call.method === 'GET')).toHaveLength(2)
   })
 
   it('is refused on an update', async () => {
