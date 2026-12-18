@@ -19,7 +19,6 @@ const rowPage = pageOf(row)
 
 const holdingsOutput = pageOf(row).extend({
   baseCurrency: z.string(),
-  lookupNote: z.string().optional(),
 })
 
 const summaryOutput = z.looseObject({

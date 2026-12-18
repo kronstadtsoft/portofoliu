@@ -1,3 +1,4 @@
+import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { type Answer, type Call, page, type Reply } from './cms'
 
 const AT = '2026-08-07T08:00:00.000Z'
@@ -68,16 +69,27 @@ const bulkLedger = (count: number): Answer => {
       return holdingsPage(rows, call)
     }
 
-    if (call.path === '/api/prices') {
-      const symbols = (call.search.get('where[symbol][in]') ?? '').split(',').filter(Boolean)
+    if (call.path === MARKET_LATEST_PATH) {
+      const asked = call.search.get('symbols')
+      const symbols =
+        asked === null
+          ? rows.flatMap((row) => (row['symbol'] === null ? [] : [String(row['symbol'])]))
+          : asked.split(',').filter(Boolean)
 
-      return page(symbols.map(priceOf))
-    }
-
-    if (call.path === '/api/fx-rates') {
-      return page([
-        { base: 'EUR', quote: 'USD', rate: 1.090_000_000_000_000_1, fetchedAt: AT, checkedAt: AT },
-      ])
+      return {
+        body: {
+          prices: symbols.map(priceOf),
+          fxRates: [
+            {
+              base: 'EUR',
+              quote: 'USD',
+              rate: 1.090_000_000_000_000_1,
+              fetchedAt: AT,
+              checkedAt: AT,
+            },
+          ],
+        },
+      }
     }
 
     return page([])
