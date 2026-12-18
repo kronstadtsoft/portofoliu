@@ -553,18 +553,18 @@ the number that surprises people, so it is stated first and with the actual figu
 
 | Tool | HTTP requests it spends |
 | --- | --- |
-| `portfolio_summary` | **5** — settings, holdings, the latest price per held symbol, the latest FX rate per currency, thirty days of snapshots. **4** if the account holds nothing on a price feed |
-| `list_holdings` | **4** — the same fan-out without the snapshots. **3** with nothing on a feed |
-| `list_fx_rates` | **4** with `inPlayOnly` (the default) — the same fan-out as `list_holdings`, because which currencies are in play is not known until the held symbols' prices are. **2** with `inPlayOnly: false` — settings, then one page of the most recently fetched rates against the base currency, which answers `truncated: true` when older pairs fell outside that window rather than pretending the list is every pair ever stored |
+| `portfolio_summary` | **4** — settings, the open holdings, one `GET /api/market/latest` for the newest price of every held or watched symbol and the newest rate of every stored pair, and thirty days of snapshots. The holdings read is one more request per 1,000 open positions |
+| `list_holdings` | **3** — settings, the page of holdings asked for, and the market read |
+| `list_fx_rates` | **3** with `inPlayOnly` (the default) — settings, the open holdings and the market read, because which currencies are in play is not known until the held symbols' prices are. **2** with `inPlayOnly: false` — settings and one market read that names no symbol, which answers the newest rate of every stored pair |
 | `net_worth_history` | **3** — settings and a count of the window, then the stored snapshots matching the base currency. The count is what makes the excluded-days figure window-wide rather than page-local |
 | `list_alerts` | **2** — the rules and the recent events. **1** with `eventLimit: 0` |
-| `list_price_log` | **1** — one page of `price-fetch-log`, `-at`, narrowed by `symbol` and `ok` in the query rather than after the fact. Reading it is the same shared-market-data read as `prices`: the rows are the deployment's fetch attempts and are not scoped to the key's tenant |
+| `list_price_log` | **3+** — the holdings and the research, to learn the member's symbols, then one page of `price-fetch-log` per 25 of them, `-at`, narrowed by `symbol` and `ok` in the query rather than after the fact. Reading it is the same shared-market-data read as `prices`: the rows are the deployment's fetch attempts and are not scoped to the key's tenant |
 | `list_accounts`, `list_research`, `list_calendar`, `get_research_note` | 1 |
 | `upsert_holding`, `upsert_account`, `record_research_note`, `manage_alert` | **1** for the write. **+1** when a create carries a `requestId` (the read for an earlier attempt), and **+1** more if that create then fails. **+1** when `upsert_holding` carries `expectedQuantity` (the read it checks against). **+1** when the write names a symbol (the price-fetch-log read behind the unverified-symbol warning) |
 | `delete_alert` | 1 |
 
 A member on `free` has 1,000 operations a day. An assistant that opens every conversation
-with `portfolio_summary` has spent five before it says a word, and a session that idly
+with `portfolio_summary` has spent four before it says a word, and a session that idly
 re-reads the portfolio between questions can spend a hundred without doing anything a person
 would call work. There is no batching endpoint and no caching layer in the MCP worker — a
 cache would answer from a snapshot of a private ledger, which is the one thing this system

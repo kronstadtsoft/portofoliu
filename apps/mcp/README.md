@@ -388,7 +388,7 @@ MCP tool call has any business holding that.
 
 ## The tools
 
-The server is built per request, and what is on it depends on the grant. `serverWithGrant`
+The server is built per request, and what is on it depends on the grant. `serverFor`
 registers the read tools when there is a grant at all, the write tools only when
 `grant.scope === 'read-write'`, and **nothing** when `currentGrant()` returns `null`. So a
 `read` connection does not merely get refused on a write — it never sees a write tool in
@@ -397,11 +397,11 @@ stops a model wasting an operation discovering the first.
 
 | Tool | Scope | CMS requests | What it answers |
 | --- | --- | --- | --- |
-| `portfolio_summary` | `read` | **3–5** | `grossAssets`, `totalLiabilities` and `netWorth` in the base currency, the split by holding kind, valued/unvalued counts, the `issues` present, and the move against the last valuation stored on an **earlier** day |
+| `portfolio_summary` | `read` | **4+** | `grossAssets`, `totalLiabilities` and `netWorth` in the base currency, the split by holding kind, valued/unvalued counts, the `issues` present, and the move against the last valuation stored on an **earlier** day |
 | `net_worth_history` | `read` | 3 | The stored daily series behind that move: one point per UTC day over a window, with `observedAt` and the count of holdings that could not be valued that day. The third request is the count that makes `excludedForCurrencyChange` window-wide rather than page-local |
 | `list_accounts` | `read` | 1 | Banks, brokerages and other containers, a page at a time with `cursor`. Archived ones are excluded unless asked for |
-| `list_holdings` | `read` | **2–4** | Positions a page at a time (25 by default, 100 at most), found with `query` (name or symbol), `kind` or `accountId`. Each row has its value, native price and currency, `pricedAt`, `priceCheckedAt`, `priceSource`, `fxRate`, the `fxBasis` that factor came from and its valuation `issues`; a field with no value is left out and `baseCurrency` is stated once |
-| `list_fx_rates` | `read` | **2 or 3** | The stored rates behind every converted figure: the rate itself, `fetchedAt`, `checkedAt`, `ageHours` and `stale` against the account's own threshold. The default spends the `list_holdings` reads; `inPlayOnly: false` spends two |
+| `list_holdings` | `read` | **3** | Positions a page at a time (25 by default, 100 at most), found with `query` (name or symbol), `kind` or `accountId`. Each row has its value, native price and currency, `pricedAt`, `priceCheckedAt`, `priceSource`, `fxRate`, the `fxBasis` that factor came from and its valuation `issues`; a field with no value is left out and `baseCurrency` is stated once |
+| `list_fx_rates` | `read` | **2 or 3+** | The stored rates behind every converted figure: the rate itself, `fetchedAt`, `checkedAt`, `ageHours` and `stale` against the account's own threshold. The default spends the `portfolio_summary` reads less the snapshots; `inPlayOnly: false` spends two |
 | `list_price_log` | `read` | **3+** | The price refresh's own record of fetch **attempts** for this ledger's holding and research symbols: `symbol`, `source`, `ok`, `message`, `at`, newest first. It walks the holdings and the research first, then reads the log, one more request per 25 symbols |
 | `list_research` | `read` | 1 | The research ledger a page at a time: effective valuation and its basis, the buy zone and whether it has gone stale |
 | `get_research_note` | `read` | 1 | One note whole: estimates, scenarios with their notes, the checklist, dated updates, and the thesis, bull and bear case as plain Markdown under `memberText` |
@@ -413,29 +413,20 @@ stops a model wasting an operation discovering the first.
 | `manage_alert` | `read-write` | **1–2** | One rule, one subject: `researchId` **or** `holdingId`, never both |
 | `delete_alert` | `read-write` | 1 | The one irreversible act on this surface. Needs `confirm: true`; the events the rule fired are kept |
 
-**The request counts are the point of that column.** `portfolio_summary` at its widest is
-five HTTP requests — settings, holdings, one batched query for the latest price of every
-held symbol, one for the latest FX rate of every quote currency **in play**, and thirty days
-of snapshots — and the meter counts every one of them. Two of the five are conditional and
-cost nothing when there is nothing to ask: `latestPrices` short-circuits on an empty symbol
-list, so an account holding nothing on a price feed does not pay for it, and `latestFxRates`
-short-circuits the same way, so a portfolio already entirely in its base currency pays for
-no FX read at all. `list_holdings` is the same fan-out minus the snapshots. A member on
-`free` has 1,000 operations a day, and an assistant that opens every conversation with a
-summary spends up to five of them before it has said anything.
+**The request counts are the point of that column.** `portfolio_summary` is four HTTP
+requests — settings, the open holdings, one market read, and thirty days of snapshots — and the
+meter counts every one of them. The holdings read is one request per 1,000 open positions, so
+only a very large ledger pays more. `list_holdings` is settings, the one page of holdings asked
+for, and the market read. A member on `free` has 1,000 operations a day, and an assistant that
+opens every conversation with a summary spends four of them before it has said anything.
 
-**"In play" is doing real work in that sentence, and it is the reason the FX read is not a
-fixed 13.** `fx-rates` rows only ever exist for currencies something is actually priced in:
-`apps/prices` asks its FX provider for `currenciesInPlay` — the currencies of the held
-symbols' prices, plus the currencies of the manual values, minus the base — and writes
-nothing for the rest. So asking for all of `CURRENCY_CODES` names roughly eleven currencies
-that have never had a row and never will, every one of which is then permanently "missing
-from the page" and permanently worth a metered follow-up. That is why `readPortfolio`
-sequences the price read *before* the FX read rather than running them together: the price
-currencies are not known until the prices are in hand, and one extra round-trip of latency
-is worth about eleven requests a call. `currenciesInPlay` lives in `packages/shared` for
-exactly this reason — the prices worker and the MCP must agree on the key set, or one of
-them asks for rows the other never writes.
+**"In play" decides which rates are shown, not which are read.** The market read answers the
+newest rate of every stored pair in the same request as the prices, so naming fewer currencies
+would save nothing. `readPortfolio` keeps the pairs against the base currency whose quote is in
+play: the currencies of the held symbols' prices and of the manual values, less the base, as
+`currenciesInPlay` computes them. Those are the rates the valuation used. `currenciesInPlay`
+lives in `packages/shared` because `apps/prices` asks its FX provider for the same set; if the
+two disagreed, the MCP would report a currency as missing a rate the prices worker never fetches.
 
 The reads themselves go through `readMarket` in `market.ts`, which asks the CMS's
 `GET /api/market/latest` the same way `apps/prices` does (see `apps/prices/README.md`
@@ -890,8 +881,8 @@ tell the member their ticker "isn't working". The answer was already stored —
 `price-fetch-log` has carried `symbol`, `source`, `ok`, `message` and `at` since the first
 cron run, written by `apps/prices` on every refresh and by `apps/cms`'s symbol check when a
 holding is saved with a ticker no source can reach — and none of it was reachable from here.
-`src/tools/priceLog.ts` exposes it: one CMS request, `-at`, the ordinary `limitArg` ceiling
-and `paged()`.
+`src/tools/priceLog.ts` exposes it: the member's holding and research symbols first, then one
+`-at` page of the log per 25 of them, with the ordinary `limitArg` ceiling and `paged()`.
 
 Three things about the collection are in the tool description rather than left to be
 inferred, because every one of them is a wrong conclusion a model would otherwise reach
