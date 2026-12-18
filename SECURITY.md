@@ -57,7 +57,7 @@ maintained release branches; a self-hosted copy gets fixes by updating to `main`
   short-lived single-use consent grants signed with an Ed25519 key that only the web worker
   holds, and a pinned RFC 8707 audience. The assistant never sees the member's password, and
   revoking access or deleting the membership removes its grants.
-- **Personal API keys** are scoped (`read` or `write`), rate limited per key and metered per
+- **Personal API keys** are scoped (`read` or `read-write`), rate limited per key and metered per
   day.
 - **Rate limits** on every anonymous authentication endpoint, and Cloudflare Turnstile on
   signup, password recovery, and on sign-in after repeated attempts for one address.

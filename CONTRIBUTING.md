@@ -23,16 +23,17 @@ change wrong.
 Run these before you push. CI runs the same ones on every pull request.
 
 ```bash
+pnpm types        # generated types; typecheck needs them on a fresh clone
 pnpm check        # Biome lint and format; warnings are errors (pnpm check:fix applies fixes)
 pnpm typecheck
 pnpm test
 pnpm build
 ```
 
-If you changed a `wrangler.jsonc`, a Payload collection or anything else that feeds generated
-types, run `pnpm types` and commit what it changes. Run it before `pnpm build`, or on a clean
-checkout: once `apps/cms/.open-next/` exists, it writes an extra entry that CI does not
-reproduce.
+`pnpm types` reads `PAYLOAD_SECRET` from `apps/cms/.env`, which the local setup writes. If it
+changes a committed file (after you changed a `wrangler.jsonc` or a Payload collection, say),
+commit the change; CI fails on drift. Run it before `pnpm build`: once `apps/cms/.open-next/`
+exists, it writes an extra entry that CI does not reproduce.
 
 The Playwright suite (`pnpm test:e2e`) runs against the local stack from the README. CI runs it
 after each merge to `main`, not on pull requests, so run the specs that cover your change
