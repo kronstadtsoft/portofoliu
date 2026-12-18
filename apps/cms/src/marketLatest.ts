@@ -1,7 +1,7 @@
 import { CURRENCY_CODES, MARKET_SYMBOLS_PER_REQUEST } from '@portfolio/shared'
 import type { Endpoint, PayloadRequest } from 'payload'
-import { ownedSymbols } from './access/priceFetchLog'
 import { crossTenantReach } from './access/surface'
+import { ownedSymbols } from './access/symbols'
 import { ownRows } from './access/tenant'
 import { FORBIDDEN, NOT_ALLOWED, refusal } from './auth/mintKey'
 import { database } from './env'
