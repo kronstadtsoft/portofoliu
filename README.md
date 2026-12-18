@@ -265,7 +265,8 @@ CMS_URL=https://cms.example.com bun run scripts/seed.ts --production
 The seed creates the machine user the price engine runs as and writes its key as
 `AGENT_API_KEY` into `apps/cms/.admin-credentials.local`. It also adds the demo ledger to the
 owner; delete it in the app if you do not want it. Install `AGENT_API_KEY` on
-`portfolio-prices`, then open your web host.
+`portfolio-prices` as the end of [`docs/architecture.md#secrets`](docs/architecture.md#secrets)
+shows, then open your web host.
 
 **Later deploys.** Commit your config changes and run `pnpm run deploy` from a clean checkout of
 your `main`. It checks the tree, then deploys every worker in the order the root `package.json`
