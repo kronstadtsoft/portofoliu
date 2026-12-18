@@ -134,9 +134,9 @@ test.describe('scenarios and the upside basis', () => {
     await expect(scenarios.getByText('The probabilities sum to')).toHaveCount(0)
   })
 
-  // KFI-135: two pieces of on-screen copy still promise this, and the CMS has refused it
-  // since KFI-65 — the save answers 400. Which side gives way is that ticket's call.
-  // biome-ignore lint/suspicious/noSkippedTests: the product contradicts itself, KFI-135
+  // Two pieces of on-screen copy still promise this, and the CMS refuses it: the save answers
+  // 400. The copy or the CMS has to give way before this spec can run.
+  // biome-ignore lint/suspicious/noSkippedTests: the on-screen copy and the CMS disagree
   test.fixme('probabilities that miss 100 are flagged without withholding the number', async () => {
     const page = here()
     await page.goto('/research')

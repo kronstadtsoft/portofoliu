@@ -135,7 +135,7 @@
   // This namespace is the one store in the system that is NOT in the EU, and cannot be made
   // so: Cloudflare's data-localization table records that jurisdictional restrictions for
   // Workers KV are not supported today, and KV replicates globally by design. It holds no
-  // ledger data — see row 6 of the Art. 30 record in docs/legal-copy.md.
+  // ledger data, as the privacy notice (/privacy) tells members.
   //
   // It is also the one store the CMS erasure cascade cannot reach on its own, which is why
   // src/index.ts exports the `GrantErasure` WorkerEntrypoint beside the provider. portfolio-cms
