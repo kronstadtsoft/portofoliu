@@ -21,8 +21,8 @@ export const FxRates: CollectionConfig = {
       build: ({ base, fetchedAt, quote }) =>
         `${base ?? '?'}/${quote ?? '?'} @ ${isoPrefix(fetchedAt, 10)}`,
     }),
-    currencyField({ name: 'base', required: true, index: true }),
-    currencyField({ name: 'quote', required: true, index: true }),
+    currencyField({ name: 'base', required: true }),
+    currencyField({ name: 'quote', required: true }),
     {
       name: 'rate',
       type: 'number',

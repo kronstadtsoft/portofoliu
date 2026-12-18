@@ -19,7 +19,6 @@ export const Prices: CollectionConfig = {
       name: 'symbol',
       type: 'text',
       required: true,
-      index: true,
     },
     {
       name: 'price',

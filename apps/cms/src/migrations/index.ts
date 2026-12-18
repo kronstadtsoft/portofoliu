@@ -26,6 +26,7 @@ import * as migration_20261216_233052_drop_login_lock from './20261216_233052_dr
 import * as migration_20261216_235413_artifact_original_filename from './20261216_235413_artifact_original_filename';
 import * as migration_20261218_105445_artifact_original_filename_backfill from './20261218_105445_artifact_original_filename_backfill';
 import * as migration_20261218_121016_user_settings_time_zone from './20261218_121016_user_settings_time_zone';
+import * as migration_20261218_121833_drop_redundant_market_indexes from './20261218_121833_drop_redundant_market_indexes';
 
 export const migrations = [
   {
@@ -166,6 +167,11 @@ export const migrations = [
   {
     up: migration_20261218_121016_user_settings_time_zone.up,
     down: migration_20261218_121016_user_settings_time_zone.down,
-    name: '20261218_121016_user_settings_time_zone'
+    name: '20261218_121016_user_settings_time_zone',
+  },
+  {
+    up: migration_20261218_121833_drop_redundant_market_indexes.up,
+    down: migration_20261218_121833_drop_redundant_market_indexes.down,
+    name: '20261218_121833_drop_redundant_market_indexes'
   },
 ];
