@@ -1,0 +1,49 @@
+// The MCP worker for local runs and the CI browser specs: the production worker less its route,
+// with the CMS service binding pointed at the stand-in in cms-proxy/. A test holds the rest to
+// wrangler.jsonc. It keeps the production name because the local CMS reaches GrantErasure by
+// that name; it has no route and its KV id names no real namespace. Never deploy it. Requests
+// reach the worker as https://mcp.portofoliu.app, the resource every token's audience names. Its
+// .dev.vars sits beside this file. Usage, from apps/mcp:
+//   wrangler dev -c dev/wrangler.jsonc -c dev/cms-proxy/wrangler.jsonc
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "portfolio-mcp",
+  "main": "../src/index.ts",
+  "compatibility_date": "2026-07-31",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  "dev": {
+    "host": "mcp.portofoliu.app",
+    "local_protocol": "http",
+    "upstream_protocol": "https"
+  },
+  "ratelimits": [
+    {
+      "name": "PUBLIC_REGISTER_LIMITER",
+      "namespace_id": "3001",
+      "simple": { "limit": 5, "period": 60 }
+    },
+    {
+      "name": "PUBLIC_AUTHORIZE_LIMITER",
+      "namespace_id": "3002",
+      "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      "name": "PUBLIC_TOKEN_LIMITER",
+      "namespace_id": "3003",
+      "simple": { "limit": 120, "period": 60 }
+    }
+  ],
+  "services": [
+    {
+      "binding": "CMS",
+      "service": "portfolio-cms-dev-proxy"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "local-oauth-kv"
+    }
+  ]
+}
