@@ -30,7 +30,7 @@ const run = (
     data: { name: 'draft' },
     operation,
     originalDoc: stored === undefined ? undefined : { id: 1, updatedAt: stored },
-    req: { headers, routeParams: route } as unknown as PayloadRequest,
+    req: { context: {}, headers, routeParams: route } as unknown as PayloadRequest,
   } as unknown as HookArgs)
 }
 

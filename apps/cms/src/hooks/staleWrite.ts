@@ -10,6 +10,13 @@ interface Stamped {
   readonly updatedAt?: unknown
 }
 
+// Read by the patched Payload update, which writes the new stamp only over the expected one and
+// so lets one of two saves from the same version through even when both passed the check below.
+const STALE_WRITE_CLAIM = 'staleWriteClaim'
+
+const refusal = (current: string | null): APIError =>
+  new APIError(STALE_WRITE, CONFLICT, current === null ? null : { [CURRENT_UPDATED_AT]: current })
+
 const storedStamp = (originalDoc: Stamped | undefined): string | null => {
   const stamp = originalDoc?.updatedAt
   return typeof stamp === 'string' ? stamp : null
@@ -42,7 +49,13 @@ const refuseStaleWrite: CollectionBeforeValidateHook = ({
   }
   const stored = storedStamp(edited)
   if (stored !== null && stored !== expected) {
-    throw new APIError(STALE_WRITE, CONFLICT, { [CURRENT_UPDATED_AT]: stored })
+    throw refusal(stored)
+  }
+  req.context[STALE_WRITE_CLAIM] = {
+    collection: collection.slug,
+    id: edited?.id,
+    expected,
+    refusal,
   }
   return data
 }
