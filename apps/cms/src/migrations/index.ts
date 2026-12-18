@@ -24,6 +24,7 @@ import * as migration_20261018_150000_drop_non_positive_crossing_alerts from './
 import * as migration_20261205_202137_payload_3_90 from './20261205_202137_payload_3_90';
 import * as migration_20261216_233052_drop_login_lock from './20261216_233052_drop_login_lock';
 import * as migration_20261216_235413_artifact_original_filename from './20261216_235413_artifact_original_filename';
+import * as migration_20261218_105445_artifact_original_filename_backfill from './20261218_105445_artifact_original_filename_backfill';
 
 export const migrations = [
   {
@@ -154,6 +155,11 @@ export const migrations = [
   {
     up: migration_20261216_235413_artifact_original_filename.up,
     down: migration_20261216_235413_artifact_original_filename.down,
-    name: '20261216_235413_artifact_original_filename'
+    name: '20261216_235413_artifact_original_filename',
+  },
+  {
+    up: migration_20261218_105445_artifact_original_filename_backfill.up,
+    down: migration_20261218_105445_artifact_original_filename_backfill.down,
+    name: '20261218_105445_artifact_original_filename_backfill'
   },
 ];
