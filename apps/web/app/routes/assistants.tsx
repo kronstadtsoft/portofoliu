@@ -1,4 +1,4 @@
-import { MCP_URL } from '@portfolio/shared'
+import { MCP_URL, SUPPORT_ADDRESS } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { CopyButton } from '../components/copy-button'
@@ -269,8 +269,7 @@ export default function Assistants() {
           </p>
           <p className="mt-5 max-w-lg text-xs leading-relaxed text-ink-soft">
             Need help connecting an assistant? Write to{' '}
-            <AccentLink href="mailto:contact@kronstadtsoft.ro">contact@kronstadtsoft.ro</AccentLink>
-            .
+            <AccentLink href={`mailto:${SUPPORT_ADDRESS}`}>{SUPPORT_ADDRESS}</AccentLink>.
           </p>
         </Section>
 

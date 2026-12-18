@@ -1,4 +1,4 @@
-import { MCP_URL } from '@portfolio/shared'
+import { MCP_URL, SUPPORT_ADDRESS } from '@portfolio/shared'
 import { absoluteUrl } from './seo'
 
 export const LLMS_TXT = `# Portofoliu
@@ -6,7 +6,7 @@ export const LLMS_TXT = `# Portofoliu
 > Portofoliu is a free, private record of what a household owns and owes: shares, ETFs, funds, bonds, property, gold, crypto, cash and debts, valued in one base currency, together with the research behind each holding. Each member keeps a separate ledger isolated from other members. It is a record, not financial advice. It never moves money or places trades.
 
 Portofoliu is built and run by Kronstadtsoft (Kronstadt Family Invest S.R.L., Brașov, Romania): https://kronstadtsoft.ro/
-Support: contact@kronstadtsoft.ro · Privacy: privacy@portofoliu.app
+Support: ${SUPPORT_ADDRESS} · Privacy: privacy@portofoliu.app
 
 ## What it records
 
