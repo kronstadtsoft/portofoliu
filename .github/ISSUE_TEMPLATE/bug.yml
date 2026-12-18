@@ -1,0 +1,53 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Do not paste real financial data, passwords, API keys or email
+        addresses. A security problem goes to private reporting instead (see SECURITY.md).
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - The hosted service (portofoliu.app)
+        - The MCP server, through an AI assistant
+        - The REST API
+        - My own instance (self-hosted or local)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to …
+        2. Click …
+        3. See …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Error text, a screenshot with your data blurred, or the response body.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version
+      description: For your own instance, the output of `git rev-parse --short HEAD`, or what GET /version returns.
+  - type: input
+    id: environment
+    attributes:
+      label: Browser, assistant or client
+      placeholder: e.g. Firefox 140 on macOS, Claude desktop

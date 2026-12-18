@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/kronstadtsoft/portofoliu/security/advisories/new
+    about: Never in a public issue. Report it privately, as SECURITY.md describes.
+  - name: A question about your own Portofoliu membership
+    url: https://portofoliu.app/privacy
+    about: Questions about your data on the hosted service go to the contact in the privacy notice, not here.

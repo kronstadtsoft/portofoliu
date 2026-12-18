@@ -1,62 +1,42 @@
 # Contributing to Portofoliu
 
-Thank you for helping. Bug reports, fixes, documentation and new price sources are all welcome.
+Bug reports, fixes, documentation and new price sources are welcome. This file says how to get
+a change merged. By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Before you start
 
-- **Bugs:** open an issue with the steps to reproduce, what you expected and what happened.
-- **Features:** open an issue to discuss the idea first, so nobody spends a weekend on a pull
+- **Bugs:** open an issue with the bug form. Say what you did, what you expected and what
+  happened.
+- **Features:** open an issue with the feature form first, so nobody spends a weekend on a pull
   request that cannot be merged.
 - **Security problems:** never in an issue. Follow [`SECURITY.md`](SECURITY.md).
 
-## Local setup
+## Set up
 
-You need Node 22 or later, pnpm (the exact version is pinned by `packageManager` in
-`package.json`; `corepack enable` picks it up) and [Bun](https://bun.sh). You do **not** need a
-Cloudflare account: everything runs on local miniflare.
-
-```bash
-pnpm install
-```
-
-The apps read their local secrets from files that are gitignored. Generate fresh random values;
-never reuse a production secret locally.
-
-| File | Holds | Created from |
-| ---- | ----- | ------------ |
-| `apps/cms/.env` and `apps/cms/.dev.vars` | `PAYLOAD_SECRET`, `SIGNUP_SECRET`, `MCP_FRONT_DOOR_SECRET`, `MCP_GRANT_PUBLIC_KEY` | the `.example` files beside them |
-| `apps/web/.dev.vars` | `CMS_DEV_URL`, `SIGNUP_SECRET`, MCP consent keys, dev login, Turnstile test keys | [`apps/web/README.md`](apps/web/README.md#local-development) |
-| `apps/mcp/dev/.dev.vars` | `MCP_FRONT_DOOR_SECRET`, MCP consent keys | `apps/mcp/dev/.dev.vars.example` |
-| `apps/prices/.dev.vars` | `AGENT_API_KEY`, `REFRESH_TOKEN`, `ADMIN_TOKEN` | [`apps/prices/README.md`](apps/prices/README.md#bindings-and-secrets) |
-
-The step-by-step procedure, including which values must match across files, is in
-[`apps/cms/README.md`](apps/cms/README.md#local-development). Then build the local database and
-a sample ledger:
-
-```bash
-pnpm --filter cms run payload migrate
-OWNER_EMAIL=you@example.com OWNER_PASSWORD=<a long password> \
-  pnpm --filter cms run payload run scripts/create-first-owner.ts
-pnpm dev                       # in one terminal
-bun run scripts/seed.ts        # in another, once the CMS answers on localhost:3000
-```
-
-The web app is on <http://localhost:5173> and the CMS admin on <http://localhost:3000/admin>.
+Follow [Run it locally](README.md#run-it-locally) in the README. It takes a fresh clone to a
+signed-in demo ledger with no Cloudflare account. Read the README of the worker you are changing
+(`apps/*/README.md`) before you change it. Each one holds the constraints that make the obvious
+change wrong.
 
 ## Checks
 
 Run these before you push. CI runs the same ones on every pull request.
 
 ```bash
-pnpm types        # regenerate committed generated files; commit any change it makes
-pnpm check        # Biome lint and format, warnings are errors (pnpm check:fix applies fixes)
+pnpm check        # Biome lint and format; warnings are errors (pnpm check:fix applies fixes)
 pnpm typecheck
 pnpm test
 pnpm build
 ```
 
-The Playwright suite (`pnpm test:e2e`) needs the local stack from the setup above. CI runs it
-on every push to `main`.
+If you changed a `wrangler.jsonc`, a Payload collection or anything else that feeds generated
+types, run `pnpm types` and commit what it changes. Run it before `pnpm build`, or on a clean
+checkout: once `apps/cms/.open-next/` exists, it writes an extra entry that CI does not
+reproduce.
+
+The Playwright suite (`pnpm test:e2e`) runs against the local stack from the README. CI runs it
+after each merge to `main`, not on pull requests, so run the specs that cover your change
+yourself.
 
 ## Pull requests
 
@@ -67,15 +47,36 @@ on every push to `main`.
   [migration rules](docs/operations.md#migration-rules) first. D1 differs from local SQLite in
   ways that only show up in production.
 - **Shared vocabularies** (currencies, holding kinds, collection slugs) live in
-  `packages/shared`. Change them there, not per app.
+  `packages/shared`. Change them there, not in one app.
+- **Tenancy is not negotiable.** Read the multi-tenancy notes in
+  [`apps/cms/README.md`](apps/cms/README.md) before you touch access control, hooks or anything
+  that reads another member's rows. Do not weaken a security control to make a test pass.
+- **Comments explain constraints**, not what the code does. Put the reasoning for a change in
+  the commit message, and a decision that would be expensive to reverse in an
+  [ADR](docs/adr/README.md).
 - **Docs follow code.** If you change behaviour, update the README or `docs/` page that
   describes it.
-- **No secrets, no personal data** in code, tests, fixtures or screenshots.
+- **No secrets, no personal data** in code, tests, fixtures or screenshots. A real secret that
+  reaches GitHub is compromised, even on a branch you delete: tell us, and rotate it before you
+  remove it.
 - **No new third-party analytics, trackers or external scripts.** The privacy notice promises
   there are none.
 
-A maintainer reviews every pull request. CI must be green before a merge, and every merge to
-`main` deploys to production, so we may ask for changes that seem small.
+### The checklist at the bottom of the template
+
+The pull request template ends with a short checklist. Keep its lines as they are, because a
+check reads them. For an outside contributor they mean:
+
+- **Checked at commit:** the short SHA of the last commit you checked (`git rev-parse --short
+  HEAD`). Update it when you push again.
+- **Simplified:** you reread the whole diff and removed what the change does not need.
+- **Code reviewed:** you reviewed your own diff, or someone else did. Write who, and what you
+  fixed. A maintainer reviews it again.
+- **Verified in a real flow:** you used the changed behaviour as a user would, on the local
+  stack. Write what you did and what you saw.
+
+A maintainer reviews every pull request. CI must be green before a merge. Every merge to `main`
+deploys to the hosted service, so we may ask for changes that seem small.
 
 ## License
 

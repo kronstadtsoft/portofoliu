@@ -18,8 +18,8 @@ permissions:
 jobs:
   analyze:
     name: analyze (javascript-typescript)
-    # Free GitHub CodeQL takes over once the repository is public and the private organization
-    # SAST workflow switches off. Skipped while private to avoid failing without GHAS.
+    # CodeQL is free for public repositories. A private copy without GitHub Advanced Security
+    # skips this job rather than failing it.
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest # hosted: PR-triggered in a public repository; fork code never reaches our runners
     timeout-minutes: 20
