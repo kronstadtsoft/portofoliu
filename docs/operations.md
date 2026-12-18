@@ -1,15 +1,27 @@
 # Operations
 
-Running the thing. What happens on its own, what to do when it does not, and the rules that
-keep a change from breaking production.
+Running Portofoliu: what happens on its own, what to do when it does not, and the rules that
+keep a change from breaking production. The hosts below are the hosted service's; a self-hosted
+copy has its own in `packages/shared/src/types.ts`. Installing the production secrets is in
+[`architecture.md`](architecture.md#secrets).
+
+**Calling the CMS as the operator.** The examples use a Payload API key in the form
+`Authorization: users API-Key <key>`: the `agent` key or the owner's `API_KEY` from
+`apps/cms/.admin-credentials.local`. A personal `pat_` key (`Authorization: Bearer pat_…`)
+also works but reaches its own tenant only. On the hosted service, Cloudflare Access sits in
+front of `/admin` and `/api/users/login`, so signing in over `curl` with a password does not
+work there; script with a key. A self-hosted copy may protect the admin however its operator
+chooses.
 
 - [Hostnames](#hostnames)
 - [Deploy procedure](#deploy-procedure)
 - [The cron](#the-cron)
+- [The weekly price-failure report](#the-weekly-price-failure-report)
 - [Diagnosing a failing symbol](#diagnosing-a-failing-symbol)
 - [Staleness thresholds](#staleness-thresholds)
 - [Alerting, and what it cannot see](#alerting-and-what-it-cannot-see)
 - [When an account erasure logs a failure](#when-an-account-erasure-logs-a-failure)
+- [Suspending an account](#suspending-an-account)
 - [Backups and restore](#backups-and-restore)
 - [Migration rules](#migration-rules)
 - [Adding a ticker](#adding-a-ticker)
@@ -27,9 +39,8 @@ keep a change from breaking production.
 | The prices worker   | <https://prices.portofoliu.app> (`PRICES_ORIGIN` in `packages/shared/src/types.ts`) |
 | The backup worker   | <https://backup.portofoliu.app> (`BACKUP_ORIGIN` in `packages/shared/src/types.ts`) |
 
-All five are Workers Custom Domains on the `portofoliu.app` zone (Free plan), declared as `routes` in each app's
-`wrangler.jsonc`.
-Wrangler creates the proxied DNS record and provisions the certificate on the first deploy
+All five are Workers Custom Domains on one zone (Free plan), declared as `routes` in each app's
+`wrangler.jsonc`. Wrangler creates the proxied DNS record and provisions the certificate on the first deploy
 that mentions a new pattern; expect the host to refuse connections for a couple of minutes
 before the certificate is live, then answer normally. All five workers set
 `"workers_dev": false`, so their `*.workers.dev` addresses return 404.
@@ -39,8 +50,7 @@ Four places have to agree on the CMS host, and nothing checks them for you:
 1. `routes` in `apps/cms/wrangler.jsonc`
 2. `CMS_ORIGIN` in `packages/shared/src/types.ts`
 3. `serverURL` in `apps/cms/src/payload.config.ts` (which reads `CMS_ORIGIN`)
-4. `CMS_DEV_URL` in `apps/web/.dev.vars`, and the `CMS_URL` repository secret if the CI
-   e2e job is ever enabled
+4. `CMS_DEV_URL` in `apps/web/.dev.vars`, for local work
 
 If (2) and (3) drift apart, artifact downloads 404 silently — `apps/web`'s proxy only
 follows an upload URL whose origin matches `CMS_ORIGIN`.
@@ -48,38 +58,33 @@ follows an upload URL whose origin matches `CMS_ORIGIN`.
 The MCP host is checked for you: `apps/mcp/test/provider.test.ts` parses that worker's
 `wrangler.jsonc` and fails if a route pattern stops matching the host in `MCP_ORIGIN`.
 
-### The registry TXT record on `portofoliu.app`
+### The registry TXT record
 
-One record in this zone is load-bearing and is **not** Wrangler's to manage. It proves our
-ownership of the MCP Registry namespace `app.portofoliu/portofoliu`, and it sits on the
-**apex** — not under a `_mcp-auth` or `_mcp-registry` selector, which is the mistake the
-registry's own error text exists to catch:
+One record in the zone is not Wrangler's to manage. It proves ownership of the MCP Registry
+namespace `app.portofoliu/portofoliu`, and it sits on the **apex**, not under a `_mcp-auth` or
+`_mcp-registry` selector:
 
 ```
 portofoliu.app.  IN  TXT  "v=MCPv1; k=ed25519; p=<base64 Ed25519 public key>"
 ```
 
-Deleting it does not break the running server — it breaks the next `mcp-publisher login dns`,
-so the failure surfaces at publish time rather than in production. On key rotation, **remove
-the old record**; a stale MCPv1 record left at the apex is tried first and fails verification.
-The private key is not in this repository. Background is in
-[ADR-005](adr/005-rename-to-portofoliu.md).
-
-**Not published yet.** On 2026-12-03 the apex of `portofoliu.app` carried no `v=MCPv1` record
-(`dig +short TXT portofoliu.app @1.1.1.1` showed only the Email Routing SPF). Nothing is
-broken by that, because nothing has been published to the registry yet. Add the record before
-the first `mcp-publisher login dns`.
+The running server does not need it; `mcp-publisher login dns` does. Add it before the first
+publish. On key rotation, remove the old record: a stale MCPv1 record left at the apex is tried
+first and fails verification. The private key is not in this repository. The decision is in
+[ADR-008](adr/008-five-hosts-and-the-registry-listing.md). A self-hosted copy that does not
+publish to the registry needs no such record.
 
 ### Token scopes
 
-`pnpm --filter cms deploy` runs `deploy:database` first, and that step needs a **D1 scope**
-on the Cloudflare token — both for the pre-migration export and for the closing
-`wrangler d1 execute D1 --command 'PRAGMA optimize' --remote`. Without it the step fails
-with `code: 7403` *after* `payload migrate` has already run, because remote bindings reach
-D1 through the Workers API and are unaffected by the missing scope. That asymmetry is the
-trap: the schema change lands, the restore point does not.
+The `cms` deploy runs `deploy:database` before it uploads the worker, and the closing
+`wrangler d1 execute D1 --command 'PRAGMA optimize' --remote` needs a **D1 scope** on the
+Cloudflare token. Without it that command fails with `code: 7403` *after* `payload migrate`
+has run, because remote bindings reach D1 through the Workers API and are unaffected by the
+missing scope. That asymmetry is the trap: the schema change lands, the deploy stops, and the
+older worker code keeps running against the migrated database. Fix the token and run the deploy
+again; `payload migrate` is a no-op the second time.
 
-The scopes this repo needs, all granted on the current token:
+The scopes a `wrangler login` needs for everything in this repository:
 
 ```bash
 npx wrangler login --scopes account:read user:read workers:write workers_kv:write \
@@ -97,28 +102,32 @@ the code alone — but only do that when `payload migrate:status` shows nothing 
 
 ## Deploy procedure
 
-CI deploys every merge to main: the `deploy` job in `.github/workflows/ci.yml` runs after the
-`ci` job passes, in the order of `pnpm run deploy`, and fails when a worker's `GET /version` does
-not name the pushed commit or when `scripts/drift.ts --wait` finds drift. To deploy, merge and watch that
-run. If a worker breaks production, roll it back at once with `wrangler rollback` from its app
-directory, then fix forward through a PR.
+CI deploys every merge to `main`: the `deploy` job in `.github/workflows/ci.yml` runs after `ci`
+and `e2e` pass, runs `pnpm run deploy:workers` in the order and for the reasons given in
+[`architecture.md`](architecture.md#deploy-order), and fails when a worker's `GET /version` does
+not name the pushed commit or when `scripts/drift.ts --wait` finds drift. To deploy, merge and
+watch that run. If a worker breaks production, roll it back at once with `wrangler rollback`
+from its app directory, then fix forward through a pull request.
 
-The CI token is a Cloudflare API token stored in the repository secret `CLOUDFLARE_API_TOKEN`. On the account it grants Workers Scripts,
-Workers KV Storage, D1, Workers R2 Storage and Email Sending edit, and Account Settings read; on
-the `portofoliu.app` zone, Workers Routes edit and Zone read. D1 is the scope that matters most,
-see [Token scopes](#token-scopes). A deploy that fails with an authentication code needs a
-reissued token with the missing permission, set again with `gh secret set CLOUDFLARE_API_TOKEN`.
+The job reads two secrets from the `production` environment. `CLOUDFLARE_API_TOKEN` is an
+account API token: on the account, Workers Scripts, Workers KV Storage, D1, Workers R2 Storage
+and Email Sending edit, and Account Settings read; on the zone, Workers Routes edit and Zone
+read. D1 is the scope that matters most; see [Token scopes](#token-scopes). `ADMIN_TOKEN` is
+the value installed on `portfolio-backup`, which the pre-migration backup presents. A deploy
+that fails with an authentication code needs a reissued token with the missing permission, set
+again with `gh secret set CLOUDFLARE_API_TOKEN --env production`.
 
-`pnpm run deploy` from a laptop is the fallback, for when CI cannot deploy:
-
-1. **Copy the env files when you deploy from a worktree or a new clone.** The build reads the gitignored files `apps/cms/.env` and `apps/cms/.dev.vars`. Copy both env files from your main clone first. Do not commit them.
+`pnpm run deploy` from a laptop is the fallback, for when CI cannot deploy. The CMS worker build
+sets `PAYLOAD_SECRET=build-only` itself and bundles no secret; the deployed worker reads its own
+Worker secrets. The pre-migration backup reads `ADMIN_TOKEN` from the environment or from
+`apps/cms/.admin-credentials.local`.
 
 ## The cron
 
 `portfolio-prices` carries **three** schedules, declared in `apps/prices/wrangler.jsonc`:
-`4,19,34,49 * * * *` is the price refresh, 96 times a day, kept off the top of the hour because
-the timeouts clustered there; `7 3 * * *` runs the daily CMS housekeeping chores (five minutes
-before `portfolio-backup`'s `12 3 * * *` nightly D1 export); and `11 6 * * 1` is the
+`4,19,34,49 * * * *` is the price refresh, 96 times a day, kept off the top of the hour where
+provider timeouts cluster; `7 3 * * *` runs the daily CMS housekeeping chores, five minutes
+before `portfolio-backup`'s `12 3 * * *` nightly D1 export; and `11 6 * * 1` is the
 [weekly price-failure report](#the-weekly-price-failure-report).
 
 `scheduled()` dispatches through `CRON_JOBS` in `apps/prices/src/jobs.ts`, a table keyed by
@@ -127,28 +136,26 @@ the cron expression:
 | Cron                 | Job            | Runs                                      |
 | -------------------- | -------------- | ----------------------------------------- |
 | `4,19,34,49 * * * *` | `refresh`      | The price refresh below.                  |
-| `7 3 * * *`          | `housekeeping` | The daily CMS housekeeping chores.        |
+| `7 3 * * *`          | `housekeeping` | The daily CMS chores: erasure replay, price-fetch-log prune, market-data thinning, account retention. |
 | `11 6 * * 1`         | `report`       | The weekly price-failure report to R2 (`OPS`). |
 
-Nightly D1 backups run in the isolated `portfolio-backup` worker on `12 3 * * *` (declared in
-`apps/backup/wrangler.jsonc`), and `portfolio-prices`'s `/watchdog` aggregates `backup` via the
-`BACKUP` service binding.
+The nightly D1 backup runs in its own worker, `portfolio-backup`, on `12 3 * * *` (declared in
+`apps/backup/wrangler.jsonc`); [ADR-006](adr/006-isolate-the-nightly-backup-in-its-own-worker.md)
+records why. `portfolio-prices`'s `/watchdog` reads the backup's heartbeat through the `BACKUP`
+service binding.
 
 **A cron with no entry in the table runs nothing.** It logs `no job is registered for this
-cron` and returns. It used to fall through to a refresh, which meant that editing the backup
-minute in `wrangler.jsonc` — something the comment beside it openly invites — would have
-turned the nightly backup into a third daily price refresh with no error and no alert. The
-job name is also the heartbeat key, so a job that stops running goes stale on `/watchdog`.
-
-The two lists cannot drift apart quietly: `test/jobs.test.ts` parses `wrangler.jsonc` and
-asserts the declared triggers are exactly the table's keys, so changing one without the
-other fails the suite rather than failing silently at 03:07.
+cron` at error severity and returns, rather than falling through to a refresh: an edited
+schedule must not quietly turn into an extra price run. The job name is also the heartbeat
+key, so a job that stops running goes stale on `/watchdog`. `test/jobs.test.ts` parses
+`wrangler.jsonc` and asserts the declared triggers are exactly the table's keys, so changing
+one without the other fails the suite. `portfolio-backup` refuses any cron but its own the same way.
 
 Every refresh run does the same thing, start to finish:
 
 1. **Gate.** Check `AGENT_API_KEY` and `REFRESH_TOKEN` are installed. A missing secret
-   throws immediately, naming the secret and the `wrangler secret put` line that installs
-   it, rather than surfacing later as an unexplained 403 from the CMS.
+   throws at once, naming the secret, rather than surfacing later as an unexplained 403
+   from the CMS.
 2. **Read.** Every account's `user-settings` row, then three reads for all those accounts
    together: open holdings, watched research notes and active alerts, over the `CMS` service
    binding. Each read is one `where[owner][in]` query, paged until `hasNextPage` is false, and
@@ -270,7 +277,7 @@ One kind of row is written by `apps/cms` rather than by `apps/prices`: `source: 
 ordinary ticker in `symbol`, and a message beginning "the holding carrying …". That is the
 symbol check on `holdings.symbol` reporting that it could not reach a price source and let
 the write through unverified. See
-[`apps/cms/README.md`](../apps/cms/README.md#a-price-feed-symbol-is-checked-against-the-price-sources-before-it-is-stored).
+[`apps/cms/README.md`](../apps/cms/README.md#a-price-feed-symbol-is-checked-before-it-is-stored).
 
 Failure kinds, and what each one usually means:
 
@@ -313,10 +320,11 @@ Every Monday at 06:11 UTC the `report` job groups the last 7 days of failed
 The groups and the error classes are in `apps/prices/README.md`.
 
 Use the report, not `list_price_log`, for a week of failures. The MCP tool returns at most
-300 rows and has no date filter, and the BVB bonds alone write about 500 failed rows a week.
+300 rows and has no date filter, and a week of failures can be longer than that.
 
 ```bash
 export PRICES=https://prices.portofoliu.app   # PRICES_ORIGIN in packages/shared/src/types.ts
+export ADMIN_TOKEN=$(grep '^ADMIN_TOKEN=' apps/cms/.admin-credentials.local | cut -d= -f2-)
 
 # the newest stored report
 curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$PRICES/report"
@@ -337,15 +345,13 @@ wrangler r2 object get portfolio-ops/reports/weekly/2026-10-19.json \
 
 If the job fails, it logs `weekly report failed` and writes no heartbeat. `/watchdog` lists
 `report` as `stale` after 8 days but still answers `200`, so a missed report does not page.
-The weekly review routine reads `generatedAt` from `GET /report` and files a "Weekly price
-report missing" ticket when it is more than 2 days old. Run `POST /report` by hand to see
-the error.
+Check `generatedAt` in `GET /report`, and run `POST /report` by hand to see the error.
 
 ## Staleness thresholds
 
 Three numbers in the account's `user-settings` row decide when a figure is called stale. They
 are inputs to `computeNetWorth`, so they change what the dashboard flags — they never
-change stored data. Every account has its own row; there is no global any more.
+change stored data. Every account has its own row.
 
 | Setting                     | Default | Measured against                                          |
 | --------------------------- | ------- | --------------------------------------------------------- |
@@ -391,30 +397,17 @@ Two distinctions worth keeping straight when reading the flags:
   does **not** set `stale`. The value is used and the holding is valued; nobody can say how
   old the number is. Fix it by putting a date on it, not by re-entering the amount.
 
-### Deploying the `checkedAt` columns
-
-Migration `20261016_143711_prices_fx_checked_at` adds `checked_at` to `prices` and
-`fx_rates`. Run it before the `prices` worker deploys: `pnpm run deploy` does this, because
-`cms` migrates first and `prices` ships last. A price that the old `prices` worker adds
-before the new `cms` is live gets no `checked_at`, and the new code cannot read that row.
-After the deploy, fill those rows. Run this from `apps/cms`:
-
-```bash
-npx wrangler d1 execute D1 --remote --command \
-  "UPDATE prices SET checked_at = updated_at WHERE checked_at IS NULL; UPDATE fx_rates SET checked_at = updated_at WHERE checked_at IS NULL;"
-```
-
 ## Alerting, and what it cannot see
 
-`portfolio-prices` sends mail through the Cloudflare `send_email` binding, from
-`alerts@portofoliu.app` (the `portofoliu.app` zone is onboarded for Email Sending; see
-ADR-005), to the address in the `ALERT_TO` secret. Three conditions, each with its own noise budget:
+`portfolio-prices` and `portfolio-backup` send mail through the Cloudflare `send_email`
+binding, from `ALERT_FROM` (`alerts@portofoliu.app`, a var in each `wrangler.jsonc`), to the
+address in the `ALERT_TO` secret. Three conditions, each with its own noise budget:
 
-| Condition        | Raised when                                                      | First mail | Repeats |
-| ---------------- | ---------------------------------------------------------------- | ---------- | ------- |
-| `run-failed`     | A cron refresh threw for the second time within 6h.               | 2nd abort  | 6h      |
-| `run-degraded`   | A cron refresh finished, but not cleanly.                         | after 1h   | 24h     |
-| `backup-failed`  | The nightly D1 export did not land in R2.                         | at once    | 12h     |
+| Condition        | Sent by            | Raised when                                        | First mail | Repeats |
+| ---------------- | ------------------ | -------------------------------------------------- | ---------- | ------- |
+| `run-failed`     | `portfolio-prices` | A cron refresh threw for the second time within 6h. | 2nd abort  | 6h      |
+| `run-degraded`   | `portfolio-prices` | A cron refresh finished, but not cleanly.           | after 1h   | 24h     |
+| `backup-failed`  | `portfolio-backup` | The nightly D1 export did not land in R2.           | at once    | 12h     |
 
 **This is the operator's channel, and it is not the members'.** A price alert somebody wrote
 on a research note is evaluated by the same worker in the same run, but it is mailed from
@@ -440,30 +433,28 @@ is a data-quality fact the dashboard already shows, and alerting on it would mai
 forever about something no run can fix. Nor is `watchedFailed`: `quotesFailed` counts only
 symbols that back an open holding, and a research note's hand-typed `quoteSymbol` that no
 source resolves is a `price-fetch-log` row and nothing more. One member typing a bare
-`ASML` must not be able to page the owner every 15 minutes for good.
+`ASML` must not be able to page the operator every 15 minutes for good.
 
 **A symbol that never resolved is not an outage, and does not page.** `quotesFailed` counts
 only held symbols that have a stored price row and failed *today* — a listing that priced
 yesterday and does not now, which is a real fault somebody can act on. A held symbol that has
 never once produced a price row is counted separately as `symbolsNeverResolved` and is
 deliberately outside every alert condition. Nothing the operator can do fixes a ticker that
-was never real, so wiring it to mail would raise a condition that never clears: the same
-"page the owner forever" hole the `watchedFailed` split closes on the research side, closed on
-the holdings side too. It reaches the member instead, as `missing-price` on the holding in
+was never real, so wiring it to mail would raise a condition that never clears. It reaches the member instead, as `missing-price` on the holding in
 `list_holdings` and on the dashboard, which is where a data-entry fault belongs — and
 `list_price_log({ symbol })` is how they find out it was never real, rather than waiting for
 an outage that is not coming.
 
-The CMS now refuses an unresolvable `holdings.symbol` on write, so `symbolsNeverResolved`
-should stay at zero: what is left for it to catch is rows created before that check existed,
-and a source quietly dropping a listing that used to price but never got as far as a stored
+The CMS refuses an unresolvable `holdings.symbol` on write, so `symbolsNeverResolved` should
+stay near zero: what is left for it to catch is a write the symbol check let through unverified
+because no source answered, and a source dropping a listing before it ever produced a stored
 row.
 
 The hour of grace on `run-degraded` is the whole anti-noise mechanism: at one run every 15
 minutes it means **four consecutive failing runs**. `run-failed` waits for a second abort within
 six hours, clean runs between them or not: one abort on its own sends nothing. A refresh that stops for
 good is the `/watchdog`'s job, not this mail's. A single Yahoo `429` that the next tick recovers from
-never reaches a mailbox. The counter is kept in R2 (`state/alerts.json`, beside the backups)
+never reaches a mailbox. The counter is kept in R2 (`state/alerts.json` in `portfolio-ops`)
 rather than in a module global, because a module global does not survive an isolate and
 would reset the grace window on every eviction.
 
@@ -483,23 +474,23 @@ whoever asked for it; mailing about a run somebody is watching in a terminal is 
 ### What this does not catch
 
 **An alert that only sends from inside the worker cannot report the worker not running.**
-That is not a gap that can be closed from in here, and Cloudflare does not close it either:
-as of August 2026 there is **no native alert for Worker exceptions, error-rate spikes or
+That gap cannot be closed from inside, and Cloudflare does not close it either: at the time of
+writing (August 2026) there is **no native alert for Worker exceptions, error-rate spikes or
 failed Cron Triggers on any non-Enterprise plan**. The zone-level Origin Error Rate and
 Advanced Error Rate alerts are Enterprise-only. Workers Logs and Analytics Engine are
 query-only and cannot drive a notification. So in-worker mail is the whole of what is
 available, and these stay uncovered by it:
 
-- either cron trigger never firing at all (a bad deploy, a disabled trigger, a platform
+- a cron trigger never firing at all (a bad deploy, a disabled trigger, a platform
   incident, an account-level suspension)
 - the `EMAIL` binding, the sending zone or the destination address breaking — the alerter
   cannot alert about itself
 - anything that happens between ticks and is repaired before the next one
-- a rate limiter or service binding missing from a deployed worker. Since KFI-136 every
-  request served unmetered writes an **error-severity** line naming the binding, on all three
-  workers, and every missing binding — limiter or service — uses the phrase `is not bound to
-  this worker`. But that line only exists to be *found*: nothing here can turn it into a
-  notification. After any deploy that touched a binding block, check it with
+- a rate limiter or service binding missing from a deployed worker. Every request served
+  unmetered writes an **error-severity** line naming the binding, on every worker, and every
+  missing binding, limiter or service, uses the phrase `is not bound to this worker`. That line
+  only exists to be *found*: nothing here turns it into a notification. After any deploy that
+  touched a binding block, check it with
 
   ```bash
   npx wrangler tail portfolio-web --status error
@@ -507,8 +498,8 @@ available, and these stay uncovered by it:
 
   or with a query in Workers Logs, which keep every line a worker writes for seven days. They
   keep no record per request (`invocation_logs` is off), so `wrangler tail` is the way to watch
-  traffic. The severity is what makes `--status error` work, so a report
-  written through `console.log` instead of `workerLog` silently loses this
+  traffic. The severity is what makes `--status error` find the line, so a report written
+  through `console.log` instead of `workerLog` is lost to this check.
 
 ### A deployed worker that lags main
 
@@ -529,63 +520,61 @@ when `/version` does not answer or names no commit. Passing `--wait` (as the pos
 minute while Cloudflare Workers edge servers converge, while failing immediately on permanent
 local or format errors. The log lists the missing commits per
 worker. When it fails, deploy the named worker from main with `pnpm --filter <app> deploy`.
-Deploy `cms` and `web` together, in that order, as the Deploy section of `CLAUDE.md` states.
+Deploy `cms` and `web` back to back, `cms` first, never one without the other: between the two,
+a `cms` that changed what the front door may reach can refuse the older `web`.
 
 ### The external check that closes it
 
-`GET /watchdog` on `portfolio-prices` exists for exactly this, and it is unauthenticated on
-purpose so a third-party monitor can read it:
+`GET /watchdog` on `portfolio-prices` exists for this, and it is unauthenticated on purpose so a
+third-party monitor can read it:
 
 ```bash
 curl -sS https://prices.portofoliu.app/watchdog   # PRICES_ORIGIN
 # {"service":"portfolio-prices","status":"ok","jobs":[
-#   {"job":"refresh","status":"ok","lastRunAt":"2026-08-01T03:00:12.114Z",
-#    "ageSeconds":248,"staleAfterSeconds":2700},
-#   {"job":"backup","status":"ok","lastRunAt":"2026-08-01T03:07:41.802Z",
-#    "ageSeconds":21697,"staleAfterSeconds":93600}]}
+#   {"job":"refresh","status":"ok","lastRunAt":"2026-08-01T09:04:12.114Z",
+#    "ageSeconds":588,"staleAfterSeconds":2700},
+#   {"job":"backup","status":"ok","lastRunAt":"2026-08-01T03:12:41.802Z",
+#    "ageSeconds":21679,"staleAfterSeconds":93600},
+#   {"job":"report","status":"ok","lastRunAt":"2026-07-27T06:11:30.020Z",
+#    "ageSeconds":442950,"staleAfterSeconds":691200}]}
 ```
 
-**It lists every job in the cron table, each against a budget of its own.** `refresh` may be
-45 minutes behind — three missed ticks — `backup` 26 hours, one missed night plus an hour of
-slack, and `report` 8 days, one missed Monday plus a day. Anything past that is `stale`; a job
-that has never completed is `unknown`. The top-level `status` is the worst of `refresh` and
-`backup`, and either of them `stale` or `unknown` answers **503**. `report` is listed but does
-not change the top-level `status`: a missing weekly report is not an outage.
+**It lists every job, each against a budget of its own.** `refresh` may be 45 minutes behind
+(three missed ticks), `backup` 26 hours (one missed night plus slack), and `report` 8 days (one
+missed Monday plus a day). Anything past that is `stale`; a job with no readable heartbeat is
+`unknown`. The top-level `status` is the worst of `refresh` and `backup`, and either of them
+`stale` or `unknown` answers **503**. `report` is listed but does not change the top-level
+`status`: a missing weekly report is not an outage.
 
-Both budgets matter, and the backup's is the one that took longest to notice was missing.
-A refresh that stops is loud within the day — the dashboard goes stale under the owner's
-eyes. A backup that stops is silent indefinitely: nothing throws, so no `backup-failed`
-alert is ever raised, and the retention floor keeps the last seven dumps in the bucket for
-good. The bucket stays comfortably populated while the newest copy in it ages past
-usefulness. That is the longest-fused failure in this system, and one job-keyed heartbeat is
-what closes it.
+The backup's budget matters as much as the refresh's. A refresh that stops is visible within
+the day: the dashboard goes stale. A backup that stops is silent: nothing throws, so no
+`backup-failed` alert is raised, and the retention floor keeps the last seven dumps in the
+bucket, so the bucket looks populated while its newest copy ages past usefulness.
 
-Each timestamp comes from `state/last-run/<job>.json` in R2, written by that job when it
-*completes*, and **not** from the `lastRun` module variable that `/health` reports: that
-variable lives in one isolate, and an isolate that has been evicted would report a healthy
-worker as dead.
+The `refresh` and `report` timestamps come from `state/last-run/<job>.json` in `portfolio-ops`,
+written by the job when it *completes*. The `backup` timestamp comes from `portfolio-backup`'s
+own `GET /watchdog`, read over the `BACKUP` binding, which reads `state/last-run/backup.json` in
+`portfolio-backups`. If that binding is missing or the call fails, `backup` reads `unknown` and
+the endpoint answers 503. None of this uses the `lastRun` module variable that the detailed
+`/health` reports: that variable lives in one isolate, and an evicted isolate would report a
+healthy worker as dead. `portfolio-backup` also answers `GET /watchdog` itself, with the
+`backup` job alone.
 
-Set up **one free UptimeRobot monitor** (the free tier allows 50 monitors at 5-minute
-intervals) as an HTTP(s) monitor on that URL, alerting on any non-2xx. One monitor still
-covers both jobs. That is the only thing in this system that can tell you the worker stopped
-running, because it is the only thing that is not the worker.
+Point **one** external HTTP monitor at that URL (UptimeRobot's free tier is enough), alerting on
+any non-2xx. It covers both jobs, and it is the only thing in this system that can tell you the
+worker stopped running, because it is the only thing that is not the worker.
 
-The answer is cached in the Workers cache for 60 seconds. The endpoint is unauthenticated,
-by design, and each uncached hit is a billed R2 read per job — a 30-second monitor would be
-thousands a day, and anyone who finds the URL could drive that number at will. A monitor
-polling faster than the cache simply reads the cached copy; no schedule this worker keeps is
-measured in seconds, so a minute of staleness costs nothing.
+The answer is cached for 60 seconds. The endpoint is unauthenticated, and each uncached hit
+costs a billed R2 read per job; a 30-second monitor would be thousands a day, and anyone who
+finds the URL could drive that number. A monitor polling faster than the cache reads the cached
+copy. No schedule here is measured in seconds, so a minute of staleness costs nothing.
 
-`/watchdog` deliberately carries a status, a timestamp and an age per job, and nothing else.
-It is public, and the rule that the anonymous surface says nothing about the portfolio — the
-rule that shrank `/health` to `{service, status, time}` after it was publishing net worth —
-holds here too. The CMS's own health endpoint was left alone for the same reason: it would
-have to learn about the price worker's schedule to answer this question, and it is the wrong
-place to grow a field.
+`/watchdog` carries a status, a timestamp and an age per job, and nothing else. It is public,
+and the anonymous surface says nothing about any portfolio; for the same reason the public
+`/health` answers only `{service, status, time}`.
 
-`status: "unknown"` is what a bucket that has never seen a given job answers. The heartbeats
-live in R2, not in the isolate, so they survive a deploy: expect `unknown` only on a genuinely
-new bucket — until the first refresh lands, and then until the first backup does.
+The heartbeats live in R2, not in the isolate, so they survive a deploy: expect `unknown` only
+on a new bucket, until the first refresh lands and then until the first backup does.
 
 ## When an account erasure logs a failure
 
@@ -659,11 +648,10 @@ Active; that clears `suspendedAt`.
 
 ## Backups and restore
 
-**One mechanism, one destination, one restore procedure.** The isolated `portfolio-backup` worker
-exports the production D1 to R2 at **03:12 UTC** every night (five minutes after
-`portfolio-prices`'s `03:07 UTC` housekeeping), and the pre-migration restore point goes
-through the same endpoint. There is no second exporter and no local `backups/` directory any
-more.
+**One mechanism, one destination, one restore procedure.** The `portfolio-backup` worker
+exports the production D1 to R2 at **03:12 UTC** every night, and the pre-migration restore
+point goes through the same endpoint. Why the backup has a worker of its own is in
+[ADR-006](adr/006-isolate-the-nightly-backup-in-its-own-worker.md).
 
 ### The nightly job
 
@@ -674,17 +662,17 @@ more.
 | Key         | `d1/portfolio-db/portfolio-db-20260801T031200Z.sql`              |
 | Mechanism   | D1 REST export → signed URL → streamed into R2                   |
 
-**The key still says `portfolio-db`, and that is on purpose.** The database it dumps is now
-`portfolio-db-eu`, but `BACKUP_PREFIX` in `apps/backup/src/backup.ts` is what the retention
-pruner scans. Renaming it to match would leave every dump written before the rename outside
-the pruner's reach — copies of members' financial records with nothing left to expire them.
-A path that reads slightly stale is the cheaper of the two mistakes.
+**The key says `portfolio-db`, not `portfolio-db-eu`, on purpose.** `BACKUP_PREFIX` in
+`apps/backup/src/backup.ts` is also what the retention pruner scans. Changing it would leave
+every dump written under the old prefix outside the pruner's reach: copies of members'
+financial records with nothing left to expire them. Do not rename it without moving or
+pruning the old objects in the same change.
 
-**03:07, not 03:00.** After midnight UTC, so the dump contains a finished previous day's
-`snapshots` row; off the `:00/:15/:30/:45` grid, so the backup tick never lands in the same
-minute as a price tick — they would share an isolate and a subrequest budget, and a D1
-export blocks the database while it runs; and 06:07 in Bucharest, hours after the US close,
-so a slow export cannot slow a run that matters.
+**Why 03:12.** After midnight UTC, so the dump holds a finished previous day's `snapshots`
+row. Five minutes after the `07 3` housekeeping, so the erasure replay and the prunes have run
+before the copy is taken. And clear of the refresh minutes (`:04`, `:19`, `:34`, `:49`): a D1
+export blocks the database while it runs, and a refresh that waited on it could miss its
+deadline.
 
 **`wrangler d1 export` is a CLI and does not exist inside a Worker.** The job calls the D1
 REST endpoint instead — `POST /accounts/{account}/d1/database/{database}/export` with
@@ -696,8 +684,8 @@ SQL escaping, and it would spend a subrequest per table.
 **A separate bucket from `portfolio-artifacts`, deliberately.** That bucket holds user
 uploads served back through the CMS and lives as long as the documents that reference them.
 This one holds full copies of production and expires on a schedule. Different lifecycles,
-different blast radius — a prune bug in one must not be able to reach the other — and
-nothing but this worker ever reads or writes here.
+different blast radius — a prune bug in one must not be able to reach the other — and no
+other worker binds it.
 
 **Retention is sized against D1 Time Travel, not against nothing.** Time Travel already
 covers the last **30 days at minute granularity** on the paid plan, so a pile of dailies
@@ -711,10 +699,15 @@ lost account. So:
 - and **never fewer than 7** objects are kept, however old they are. An age-only rule would
   delete every copy if the job stopped running for a season and then ran once.
 
+The same run prunes `portfolio-erasure-ledger`: an erasure record is deleted once it is older
+than every kept dump and than the Time Travel window, because until then a restore could bring
+the account back and the record is what erases it again.
+
 ### Taking and listing one by hand
 
 `POST /backup` and `GET /backup` on `portfolio-backup`, behind the operator-only
-`X-Admin-Token` secret (`ADMIN_TOKEN`, separate from `portfolio-web`'s `REFRESH_TOKEN`):
+`x-admin-token` header (`ADMIN_TOKEN`, separate from the `REFRESH_TOKEN` that `portfolio-web`
+holds):
 
 ```bash
 export ADMIN_TOKEN=$(grep '^ADMIN_TOKEN=' apps/cms/.admin-credentials.local | cut -d= -f2-)
@@ -727,12 +720,12 @@ curl -sS -X POST -H "x-admin-token: $ADMIN_TOKEN" "$BACKUP/backup"
 curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$BACKUP/backup"
 ```
 
-`pnpm --filter cms backup:database` still exists and still gates on
-`payload migrate:status` — an app-only `pnpm run deploy` must not dump the whole database — and
-`deploy:database` still chains it with `&&`, so **if the backup fails the migration never
-starts.** It now calls `POST /backup` instead of running its own export, which means the
-pre-migration restore point is off-site rather than on one laptop, and there is one
-retention policy rather than two.
+`pnpm --filter cms backup:database` is the pre-migration restore point. It reads
+`payload migrate:status` and asks for a backup only when a migration is pending, so a deploy
+that changes no schema does not dump the database. It calls `POST /backup` on
+`portfolio-backup`, so the restore point lands in the same bucket under the same retention as
+the nightly dumps. `deploy:database` chains it with `&&`: **if the backup fails, the migration
+never starts.**
 
 ### Restore
 
@@ -748,11 +741,9 @@ That is the right answer for a half-applied migration. The R2 dumps are for what
 cannot do: going back further than 30 days, restoring into a *different* database, or
 recovering when the database itself is gone.
 
-**Time Travel does not reach across the EU migration.** The window belongs to a database, not
-to a name, and `portfolio-db-eu` was created on 2026-08-05. Nothing before that is reachable
-this way. The last state of the retired `portfolio-db` survives only as a dump, at
-`d1/portfolio-db/portfolio-db-20260805T141900Z.sql`, and it ages out on the normal retention
-schedule like any other.
+**The Time Travel window belongs to a database, not to a name.** A database you restored into
+(step 5 below) starts its own window; the history of the one it replaced stays with that one
+until you delete it, and after that survives only as dumps.
 
 **The quirk: `wrangler d1 execute --file` cannot replay a `d1 export` dump.** Verified
 against wrangler 4.118.0 — it dies with `no such table: main.users`. The dump is ordered as
@@ -770,7 +761,7 @@ curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$BACKUP/backup"
 # 2. pull it out of R2
 #    `--jurisdiction eu` is not optional: the bucket lives in the EU namespace, and a command
 #    that omits the flag looks in the default namespace and reports that the key is missing.
-wrangler r2 object get portfolio-backups/d1/portfolio-db/portfolio-db-20260801T030700Z.sql \
+wrangler r2 object get portfolio-backups/d1/portfolio-db/portfolio-db-20260801T031200Z.sql \
   --jurisdiction eu --remote --file /tmp/dump.sql
 
 # 3. VERIFY IT BEFORE YOU NEED IT. sqlite3 honours foreign_keys=OFF, so it swallows the
@@ -795,12 +786,18 @@ wrangler d1 execute portfolio-db-restore --remote --file /tmp/data.sql -y
 wrangler d1 execute portfolio-db-restore --remote \
   --command 'select count(*) from holdings' -y
 
-# 6. repoint apps/cms/wrangler.jsonc — BOTH the top-level `d1_databases` and the one under
-#    `env.remote` — at the new database_id, then `pnpm --filter cms run ship:app`
+# 6. repoint at the new database_id:
+#    - apps/cms/wrangler.jsonc: BOTH the top-level `d1_databases` and the one under `env.remote`
+#    - apps/backup/wrangler.jsonc: the `D1_DATABASE_ID` var. Miss it and the nightly backup
+#      keeps exporting the retired database, and the newest dump stops being of production.
+#    then ship both workers ahead of the guard:
+pnpm --filter cms run ship:app
+pnpm --filter backup run deploy:worker
 ```
 
-`ship:app` skips the deploy guard, because the repoint is not on main yet. Merge the repoint
-next and deploy from main, so the stamped commit matches what runs.
+`ship:app` and `deploy:worker` skip the deploy guard, because the repoint is not on main yet.
+Merge the repoint next and deploy from main, so the stamped commit matches what runs. Take a
+backup by hand afterwards (`POST /backup`) and check its size against the dump you restored.
 
 Step 4's `PRAGMA defer_foreign_keys=TRUE` is load-bearing: with every table created, the
 INSERTs still arrive child-before-parent, and without deferral D1 answers
@@ -813,50 +810,20 @@ in the ledger at `erasures/` in `portfolio-erasure-ledger`, and the accounts it 
 again. As soon as the CMS points at the restored database:
 
 ```bash
+export PRICES=https://prices.portofoliu.app   # PRICES_ORIGIN
 curl -sS -X POST -H "x-admin-token: $ADMIN_TOKEN" "$PRICES/housekeeping"
 ```
 
 Each call erases up to ten accounts and answers `remaining` in the `erasure replay` result.
-Repeat until it is `0`. The same call also runs the `price fetch log prune` and the
-`account retention` chores. The same call runs every night before the backup, so a missed step
-closes within a day, but a restored account is a breach of an erasure request until it does.
-A Time Travel restore needs the same step.
+Repeat until it is `0`. The same call also runs the other housekeeping chores. It runs every
+night before the backup as well, so a missed step closes within a day, but until it does a
+restored account breaches an erasure request. A Time Travel restore needs the same step.
 
-**Seed the ledger once, at the first deploy that carries it.** Accounts erased before the
-ledger existed have no entry, so a restore would bring them back without notice. Every kept
-dump still holds them. Run this once after the first deploy, with the same `REFRESH_TOKEN` and
-`PRICES` as above:
+Restoring **over** the live database is not supported: the dump carries `CREATE TABLE` for
+every table, which collides with the tables already there. Create, verify, repoint.
 
-```bash
-# every account any kept dump holds, as id|created_at
-rm -f /tmp/then.txt
-for KEY in $(curl -sS -H "x-admin-token: $ADMIN_TOKEN" "$BACKUP/backup" | jq -r '.backups[].key'); do
-  wrangler r2 object get "portfolio-backups/$KEY" --jurisdiction eu --remote --file /tmp/dump.sql
-  rm -f /tmp/dump.sqlite
-  sqlite3 /tmp/dump.sqlite "PRAGMA foreign_keys=OFF" ".read /tmp/dump.sql"
-  sqlite3 /tmp/dump.sqlite "select id || '|' || created_at from users" >> /tmp/then.txt
-done
-sort -u /tmp/then.txt -o /tmp/then.txt
-
-# every account live now
-wrangler d1 execute portfolio-db-eu --remote --json \
-  --command "select id || '|' || created_at as k from users" | jq -r '.[0].results[].k' | sort -u > /tmp/now.txt
-
-# one ledger entry for each account a dump holds and the live database does not
-comm -23 /tmp/then.txt /tmp/now.txt | while IFS='|' read -r ID CREATED; do
-  wrangler r2 object put "portfolio-erasure-ledger/erasures/$ID/$CREATED" --file /dev/null --jurisdiction eu --remote
-done
-rm -f /tmp/dump.sql /tmp/dump.sqlite /tmp/then.txt /tmp/now.txt
-```
-
-The dumps are full copies of production data: run this on the operator's machine only, and
-delete the files afterwards as the last line does.
-
-Restoring **over** the live database is not supported here and is not a good idea: the dump
-carries `CREATE TABLE` for every table, which collides with the tables already there. Create,
-verify, repoint.
-
-A dump is a full copy of production data. Do not commit one, do not paste one anywhere.
+A dump is a full copy of production data. Work on it on the operator's machine only, delete
+the files in `/tmp` afterwards, and never commit or paste one.
 
 ## Migration rules
 
@@ -882,65 +849,46 @@ local-development tool only.
 
 **Always read the generated SQL before committing it, and expect to rewrite parts of it.**
 
-Drizzle rebuilds a SQLite table whenever a column's type or nullability changes: it creates
-`__new_<table>`, copies rows across with `INSERT INTO … SELECT`, drops the original and
+Drizzle rebuilds a SQLite table whenever a column's type, nullability or default changes: it
+creates `__new_<table>`, copies rows across with `INSERT INTO … SELECT`, drops the original and
 renames. Two things go wrong with that on D1.
 
-1. **The copy selects columns that do not exist yet.** Drizzle builds the SELECT from the
-   *new* column list, so a column being added in the same migration is read from a table
-   that does not have it. SQLite does not error — a double-quoted unknown identifier is
-   silently reinterpreted as a string literal — so every migrated row gets the column *name*
-   as its value. `20260731_233708_domain_model` line 366 has this bug; it did no damage only
-   because `payload_locked_documents_rels` was empty at the time, which was verified against
-   the remote database.
+1. **The copy can select columns that do not exist yet.** Drizzle builds the SELECT from the
+   *new* column list, so a column added in the same migration is read from a table that does
+   not have it. SQLite does not error: a double-quoted unknown identifier is reinterpreted as a
+   string literal, so every migrated row gets the column *name* as its value.
 2. **D1 ignores `PRAGMA foreign_keys=OFF`.** It is not in D1's supported pragma list, so the
    `DROP TABLE` in the middle of a rebuild hits a live foreign key and the migration dies
-   half-applied — with no transaction to unwind it, because the adapter does not wrap
-   migrations in one. **Miniflare honours the pragma, so this passes locally and fails only
-   against production.** `20260801_001515_schema_v2` failed exactly this way on its first
-   run.
+   half-applied, with no transaction to unwind it, because the adapter does not wrap migrations
+   in one. **Miniflare honours the pragma, so this passes locally and fails only against
+   production.**
 
-So: rewrite any rebuild as `ALTER TABLE … ADD COLUMN` / `DROP COLUMN`. D1 supports those,
-they touch no rows, and they cannot leave the database half-changed.
+So rewrite a rebuild as `ALTER TABLE … ADD COLUMN` / `DROP COLUMN` wherever that expresses the
+change. D1 supports those, they touch no rows, and they cannot leave the database half-changed.
+Aim for the additive shape: new columns **nullable**, no existing column changing type or
+nullability, and drizzle generates pure `ALTER TABLE … ADD` with nothing to rewrite.
 
-`20260801_015853_snapshot_counts_fx_observed` is what it looks like when it goes right:
-three added columns and one index, generated already as pure `ALTER TABLE … ADD` with no
-rewrite needed, because every new column is **nullable** and no existing column changed type
-or nullability. Aim for that shape — additive, optional, therefore rebuild-free.
+What a hand rewrite usually needs:
 
-`20260801_123007_tenancy` is the largest rewrite so far and the shape to copy for anything
-touching many tables at once. Generated, it carried three separate ways to fail:
+- **A required field ships as a nullable column.** Drizzle emits `NOT NULL` for a Payload
+  `required: true` field, and SQLite cannot add a `NOT NULL` column without a default to a
+  table that holds rows. Payload enforces `required` on every write.
+- **A backfill.** Drizzle writes none; add the `UPDATE`s by hand. Version tables take their
+  value from their parent document.
+- **A `down` without a rebuild.** Rewrite a generated `down` that rebuilds tables behind
+  `PRAGMA foreign_keys=OFF` as `DROP INDEX` + `ALTER TABLE … DROP COLUMN`, which also makes a
+  local `down`/`up` cycle worth running.
+- **Statement order where every prefix leaves a working database**: create and seed a new
+  table, then add columns, then backfill, then index. D1 gives a migration no transaction, so a
+  failure halfway has to be survivable on its own.
+- **A changed column default does not need DDL.** Payload resolves `defaultValue` in its own
+  `beforeValidate` pass and always sends the column in the INSERT, so SQLite's default never
+  fires. Leaving the DDL default as it was is harmless; a rebuild to change it is not.
 
-1. **Every `ADD COLUMN` came out `integer NOT NULL REFERENCES users(id)`**, because the
-   Payload `owner` field says `required: true`. SQLite cannot add a NOT NULL column with no
-   default to a table that already holds rows, so all nine would have failed on the first
-   statement. They ship nullable, and `required` is enforced by Payload on every write.
-2. **No backfill at all.** Nine `UPDATE`s were added by hand, assigning every pre-existing
-   row to the owner, and the version tables take their owner from their parent document.
-3. **The generated `down` rebuilt eight tables** behind `PRAGMA foreign_keys=OFF` — the
-   exact shape this section forbids. It was rewritten to `DROP INDEX` +
-   `ALTER TABLE … DROP COLUMN`, which also makes a local `down`/`up` cycle worth running.
-
-Two more things it demonstrates. `migrate:create` **prompts** when a table appears and
-another disappears in the same diff ("Is `user_settings` created or renamed from another
-table?"); drizzle-kit reads those prompts off a raw-mode stdin, so a piped answer is
-ignored and the command hangs forever with the prompt buffered out of sight. And the
-statements are ordered so that **every prefix leaves a working database** — create and seed
-the new table, then add columns, then backfill, then reindex — because D1 gives a migration
-no transaction and a failure halfway has to be survivable on its own.
-
-`20260801_075220_auth_approval_gate` is what it looks like when it goes wrong and gets
-fixed. Changing `users.role`'s `defaultValue` from `owner` to `member` is a column-default
-change, so drizzle generated a full `users` rebuild carrying **both** failures above at
-once: the `INSERT … SELECT` read `status`, `_verified` and `_verificationtoken` from a table
-that did not have them yet (every existing user would have been stamped with the literal
-string `'status'`), and the `DROP TABLE users` in the middle runs against live foreign keys
-from `users_sessions`, `payload_locked_documents_rels` and `payload_preferences_rels`. It
-was rewritten by hand to three `ALTER TABLE … ADD COLUMN`, one `UPDATE` backfill and one
-`CREATE INDEX`. The DDL default on `users.role` is therefore still `'owner'` while the
-committed snapshot and Payload both say `'member'` — unreachable divergence, because
-Payload resolves `defaultValue` in its own `beforeValidate` pass and always sends `role` in
-the INSERT, so SQLite's default never fires.
+`migrate:create` **prompts** when a table appears and another disappears in the same diff
+("Is `user_settings` created or renamed from another table?"). drizzle-kit reads those prompts
+from a raw-mode stdin, so a piped answer is ignored and the command hangs with the prompt
+buffered out of sight. Run it in an interactive terminal.
 
 ### When a rebuild is unavoidable, order it so no single statement violates a key
 
@@ -949,8 +897,7 @@ leaves no choice but a rebuild. That is not a reason to keep the wrong schema �
 reason to order the rebuild by hand. `20260804_082151_holding_account_optional`, which made
 `holdings.account_id` and `_holdings_v.version_account_id` nullable, is the worked example.
 
-Two facts about how migrations actually reach D1 set the constraints, and both were checked
-against the installed packages rather than assumed:
+Two facts about how migrations reach D1 set the constraints:
 
 - **Every `db.run()` is its own statement, in its own implicit transaction.**
   `deploy:database` runs `payload migrate` with `CLOUDFLARE_ENV=remote`, which resolves the
@@ -970,14 +917,13 @@ foreign-key purposes, so dropping `holdings` *fires* those actions: it would sil
 every version's parent link and every calendar entry's subject. No error, just quiet data
 loss. The order that avoids it:
 
-1. **Start at `CREATE TABLE __new_holdings` — no `DROP TABLE IF EXISTS` cleanup first.** An
-   earlier draft opened with `DROP TABLE IF EXISTS` on all three scratch tables and called
-   it re-run safety. It is the opposite. Between the copies and the renames those scratch
-   tables hold the *only* copy of `holdings` and `_holdings_v`; a crash followed by a re-run
-   would drop them as its first act and destroy the data outright. Without the cleanup, a
-   re-run over a half-applied database dies at `table __new_holdings already exists` before
-   touching anything — which is the correct outcome, because the recovery is a restore, not
-   a retry (see *If it stops halfway* below).
+1. **Start at `CREATE TABLE __new_holdings`, with no `DROP TABLE IF EXISTS` cleanup first.**
+   Such a cleanup looks like re-run safety and is the opposite. Between the copies and the
+   renames the scratch tables hold the *only* copy of `holdings` and `_holdings_v`; a crash
+   followed by a re-run would drop them as its first act. Without the cleanup, a re-run over a
+   half-applied database dies at `table __new_holdings already exists` before touching
+   anything, which is correct, because the recovery is a restore, not a retry (see *If it stops
+   halfway* below).
 2. Create `__new_holdings` and copy into it. Both statements are pure inserts against
    `accounts` and `users`, so a bad row fails here — **before anything is dropped**.
 3. Create `__new__holdings_v` with its `parent_id` pointing at **`__new_holdings`**, not at
@@ -985,13 +931,11 @@ loss. The order that avoids it:
    detached from the table about to be dropped.
 4. Copy `events(id, holding_id)` into `__events_holding_backup`, because `events` keeps its
    `REFERENCES holdings` clause across the swap and its values will be nulled by the drop.
-   This snapshot sits here, immediately after the version copy, rather than after the
-   `_holdings_v` drop, purely to shorten the window in step 5.
+   The snapshot sits here, before the drops, to keep the window in step 5 short.
 5. `DROP TABLE _holdings_v`, then `DROP TABLE holdings`, then the two renames, back to back
    with nothing in between. **This is the hard-downtime window**: for those four statements
    one or both tables do not exist, and any request the app serves in the gap fails with
-   `no such table: holdings`. It is short but it is real — run the deploy at a quiet moment
-   rather than assuming the rebuild is invisible.
+   `no such table: holdings`. Run such a deploy at a quiet moment.
    Dropping `holdings` fires the three keys, and what fires is survivable: the lock rows in
    `payload_locked_documents_rels` cascade away (document locks are ephemeral by
    construction) and `events.holding_id` goes null, which step 7 undoes. `_holdings_v` is
@@ -1041,8 +985,7 @@ The last one matters most: a leftover scratch table means an earlier attempt die
 middle and the database has not been restored yet.
 
 **If it stops halfway, restore — never re-run.** `deploy:database` takes a pre-migration
-backup before it applies anything; that export is the recovery, and the Time Travel window
-above is the fallback. Re-running a half-applied rebuild is not recovery: at best it dies
+backup before it applies anything; that dump and [Time Travel](#restore) are the recovery. Re-running a half-applied rebuild is not recovery: at best it dies
 at `table … already exists`, and every variant that "cleans up" first deletes the only
 surviving copy of the rows. Restore, verify the preflight comes back clean, then apply once
 more from the top.
@@ -1054,10 +997,10 @@ what survived. A clean `foreign_key_check` on an empty child table proves nothin
 built by replaying the previous migrations: the only cells that may differ are
 `holdings.account_id` and `_holdings_v.version_account_id` going `notnull=1` → `notnull=0`.
 In particular `owner_id`, `kind`, `version_owner_id` and `version_kind` are **nullable** in
-the live DDL — Payload enforces them, SQLite does not (see *`push` must stay off* below) —
-and the rebuild has to keep them that way. Writing them `NOT NULL` because the committed
-`.json` snapshot claims `notNull: true` would abort on legacy rows and, for `owner_id`,
-would make deleting a user impossible: its key is `ON DELETE SET NULL`.
+the live DDL (Payload enforces them, SQLite does not; see *`push` must stay off* below), and
+the rebuild has to keep them that way. Writing them `NOT NULL` because the committed `.json`
+snapshot claims `notNull: true` would abort on existing rows and, for `owner_id`, would make
+deleting a user impossible: its key is `ON DELETE SET NULL`.
 
 ### `push` must stay off
 
@@ -1065,8 +1008,7 @@ would make deleting a user impossible: its key is `ON DELETE SET NULL`.
 diffs the Payload config against the **live** schema on every `next dev` boot and rebuilds
 any table whose DDL disagrees — which is every table where this repo deliberately enforces
 a constraint in Payload rather than in DDL. That is the forbidden rebuild, run
-automatically, and it does not even survive its own first statement: `DROP TABLE accounts`
-trips `NOT NULL constraint failed: _holdings_v.version_account_id`. Committed migrations
+automatically, and it fails on its first `DROP TABLE` against a live foreign key. Committed migrations
 are the source of truth for the local schema as well as the remote one.
 
 The cost is that a pure `NOT NULL` tightening on an existing column (`accounts.type`,
@@ -1182,51 +1124,51 @@ when it happens.
 | Worker bundle size               | 10 MB compressed (Paid)  | The `portfolio-cms` bundle exceeds the free-plan limit, which is why this project needs **Workers Paid**. Payload + Next is the bulk of it; watch the number after adding a Payload plugin. |
 | Subrequests per invocation       | 1000 (Paid)              | Every CMS call, every quote and every FX call spends one. The latest-price and latest-FX reads are batched into one query per 50 symbols, so the read cost grows by one subrequest per 50 symbols, not one per holding. The confirmations are batched the same way: one bulk `PATCH` per 50 prices a run confirmed. The per-symbol quote fetches are irreducible. The FX stage adds a fixed handful per distinct base currency — its latest-rate read, its provider call, its writes and one confirmation `PATCH`. The gather costs three reads, plus one for each further page or each further 50 accounts. The per-account loop then adds a roughly fixed handful per active account — its snapshot upsert, its alert stage and its prune — so the ceiling is a function of accounts *and* symbols. A few hundred price-feed holdings, or a few dozen accounts, is the scale at which to re-check. |
 | Cron expressions per Worker      | 5                        | `portfolio-prices` uses three: `4,19,34,49 * * * *` for the refresh, `7 3 * * *` for daily housekeeping and `11 6 * * 1` for the weekly report. `portfolio-backup` uses one (`12 3 * * *`) in its own isolate. |
-| R2 single-part upload            | ~5 GiB via the binding   | The nightly dump is streamed from the signed export URL into `BACKUPS.put()` in one part. A database that outgrew this would need a multipart upload; at the current size (~75 KB) that is not close. |
-| D1 queries per invocation        | 1000 (Paid)              | One request to `portfolio-cms` is one invocation. Account erasure deletes one table per statement rather than one row per Payload delete for this reason, and the erasure replay and the account-retention purge of suspended accounts each stop at ten accounts a call. |
+| R2 single-part upload            | ~5 GiB via the binding   | The nightly dump is streamed from the signed export URL into `BACKUPS.put()` in one part. A database that outgrew this would need a multipart upload. |
+| D1 queries per invocation        | 1000 (Paid)              | One request to `portfolio-cms` is one invocation. Account erasure deletes one table per statement rather than one row per Payload delete for this reason, the erasure replay and the account-retention purge of suspended accounts each stop at ten accounts a call, and market-data thinning deletes at most 10,000 rows per table a call. |
 | Service binding request timeout  | none by default          | A service binding is not a network call and will not time out on its own. Every CMS request carries `AbortSignal.timeout(5s)` and the run carries a 60-second deadline on top; a wedged CMS would otherwise hold the invocation until the platform killed it, with nothing written and nothing logged. |
 | D1 bound parameters per query    | 100                      | Every `[in]` value is one parameter. `inBatches` in `packages/shared/src/inList.ts` splits every `[in]` list at 50 values; see [Every `[in]` list is split at 50](../apps/prices/README.md#every-in-list-is-split-at-50). A new `[in]` query must go through it; `apps/cms/src/inListGuard.ts` refuses a query string with more than 50 `[in]` values with a `400`. `research` is the widest table at ~41 columns, 47 in `_research_v` — inside the limit. That headroom is why `checklist`, `indicators` and the money groups are groups and `updates` is an array. **Add depth, not width.** |
 
 ## Retention
 
-**`prices` and `fx-rates` grow without bound. Nothing prunes them.** `price-fetch-log` keeps
-90 days: the nightly housekeeping before the backup deletes older rows with one statement.
+This section describes what the code deletes and when. What the service promises its members
+about their personal data is the published privacy notice (`/privacy`), not this page.
 
-**Unused accounts are deleted.** The third housekeeping chore, `account retention`, calls
-`POST /api/account-retention/purge` on `portfolio-cms`. It deletes every member whose address
-was never confirmed 7 days after signup, in one statement, and erases suspended members whose
-`suspendedAt` is older than 12 months, at most ten a night, through the normal erasure, each
-written to the erasure ledger like any other deletion. The result lands in the `portfolio-prices` log as
-`account retention finished`, at error severity when any erasure failed; `remaining` above `0`
-means the backlog clears over the next nights.
+The nightly housekeeping (`07 3`, before the backup) runs four chores on `portfolio-cms`, in
+order, and logs each as `<chore> finished` in the `portfolio-prices` log, at error severity when
+the chore reported a failure:
 
-The compound unique indexes stop exact duplicates, and the dedupe rules — a price row only
-when the quote is strictly newer, an FX row only when the provider's value date changes, a
-log row only when something happened — bound the growth a great deal. A quiet weekend adds
-almost nothing: a confirmation updates `checkedAt` on the stored row and adds no row. But a
-busy market week over a few dozen symbols still adds thousands of rows, and `snapshots` is the
-only collection with a natural ceiling (one row per day).
+| Chore                   | Endpoint                             | What it deletes |
+| ----------------------- | ------------------------------------ | --------------- |
+| `erasure replay`        | `/api/erasure-ledger/replay`         | Accounts the erasure ledger names that are live again (after a restore), ten a call |
+| `price fetch log prune` | `/api/price-fetch-log/prune`         | `price-fetch-log` rows older than 90 days, in one statement |
+| `market data thinning`  | `/api/market/thin`                   | In `prices` and `fx-rates` older than 90 days, every row but the last of each UTC day per symbol or currency pair, up to 10,000 rows per table a run |
+| `account retention`     | `/api/account-retention/purge`       | Members whose address was never confirmed 7 days after signup, in one statement; suspended members whose `suspendedAt` is older than 12 months, ten a night, through the normal erasure and recorded in the erasure ledger |
 
-**`alert-events` is the one collection that prunes itself.** Each refresh deletes, per
-account, the events that have been acknowledged *and* fired more than 90 days ago, up to 500
-rows a run. An unacknowledged event is never pruned at any age — the dashboard inbox is the
-only place it exists, and an unread notice that deletes itself is worse than no notice. The
-rest of the table's growth is bounded by the cooldown on each rule rather than by a job.
+A chore that reports `more: true` or `remaining` above `0` clears its backlog over the next
+nights. `POST /housekeeping` with `x-admin-token` runs all four at once.
 
-There is no pruning job for `prices` and `fx-rates`. That is known future work, not an oversight.
-Until it exists:
+Thinning never removes the newest row of a symbol or a pair: that row is also the fallback price
+when a whole source chain fails, and the reference the magnitude guard compares a new quote
+against. Below 90 days every row stays, so the staleness and confirmation logic always
+sees full detail. The compound unique indexes stop exact duplicates, and the dedupe rules (a
+price row only when the quote is strictly newer, an FX row only when the provider's value date
+changes, a log row only when something happened) keep the recent tables small: a quiet weekend
+adds almost nothing, because a confirmation updates `checkedAt` on the stored row.
+
+`snapshots` keeps one row per account per day and is never pruned; it is the net-worth history.
+
+**`alert-events` prunes itself.** Each refresh deletes, per account, the events that have been
+acknowledged *and* fired more than 90 days ago, up to 500 rows a run. An unacknowledged event
+is never pruned at any age: the dashboard inbox is the only place it exists. The rest of the
+table's growth is bounded by each rule's cooldown.
+
+To watch the row counts:
 
 ```bash
-# keep an eye on the row counts
 for c in prices fx-rates price-fetch-log snapshots; do
   printf '%-18s ' "$c"
   curl -sS -H "$AUTH" "$CMS/api/$c?limit=0&depth=0" \
     | python3 -c 'import sys,json; print(json.load(sys.stdin)["totalDocs"])'
 done
 ```
-
-When it does become a problem, `snapshots` is the long-term series a dashboard actually
-reads; the raw tables behind it are what a retention job should trim. Deleting old `prices`
-rows is safe for history but **not** free of consequence: the newest row per symbol is also
-the fallback price when a whole source chain fails, so a prune must never remove a symbol's
-most recent row.

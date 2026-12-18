@@ -2,9 +2,8 @@
 
 Decisions that shaped this codebase, with the reasoning as it stood at the time.
 
-ADRs are **required**, not a convention. They are the design-output record of Kronstadtsoft's
-ISO 9001 quality system (clauses 8.3.3, 8.3.5 and 7.1.6): what turns one person's knowledge into
-organizational knowledge. This file is the local copy of what that rule means here.
+An ADR records one decision, the pressure behind it and what it commits the project to. Read the
+ones that touch the part of the code you are changing before you change it.
 
 ## Write one when
 
@@ -26,6 +25,11 @@ pull request is noise, and noise is what stops the set being read.
   thinking moved.
 - Review and approval is the pull request, like every other document.
 
+ADRs 001 to 005 predate the public repository. They cite internal documents and ticket ids that
+are not published here. They stay as written, because a record is not edited. For how personal
+data is handled today, read the published privacy notice (`/privacy`, source in
+[`apps/web/app/routes/privacy.tsx`](../../apps/web/app/routes/privacy.tsx)).
+
 ## Index
 
 | ADR | Decision | Status |
@@ -34,7 +38,7 @@ pull request is noise, and noise is what stops the set being read.
 | [002](002-mcp-registry-namespace-on-the-product-domain.md) | Publish the MCP server as `app.patrimoniu/patrimoniu`, served from `mcp.patrimoniu.app` | Superseded by ADR-005 (3 Dec 2026) |
 | [003](003-open-registration.md) | Anyone may register; a confirmed address is the only gate | Accepted (17 Oct 2026) |
 | [004](004-cnbc-replaces-stooq.md) | CNBC replaces Stooq as the quote fallback | Accepted (18 Oct 2026), interim |
-| [005](005-rename-to-portofoliu.md) | Rename the product to Portofoliu, served from `portofoliu.app` | Accepted (3 Dec 2026) |
-
-Several decisions already made here still warrant one and are tracked as KFI-14 — Payload CMS on
-Workers, the D1/R2 split, and handling personal financial data.
+| [005](005-rename-to-portofoliu.md) | Rename the product to Portofoliu, served from `portofoliu.app` | Superseded by ADR-008 (18 Dec 2026) |
+| [006](006-isolate-the-nightly-backup-in-its-own-worker.md) | Run the nightly backup in its own worker | Accepted (18 Dec 2026) |
+| [007](007-payload-on-workers-with-d1-and-r2.md) | One CMS worker on Payload, D1 and R2 holds the ledger | Accepted (18 Dec 2026) |
+| [008](008-five-hosts-and-the-registry-listing.md) | Five hosts on `portofoliu.app`, and the registry listing in `server.json` | Accepted (18 Dec 2026) |

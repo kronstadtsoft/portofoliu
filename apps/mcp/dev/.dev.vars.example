@@ -1,4 +1,4 @@
-# Workers-runtime env (miniflare). Setup: see "Local development" in ../README.md.
+# Workers-runtime env (miniflare). Setup: "Run it locally" in the root README.md.
 #
 # Never put a real value in this file — it is committed. Copy it to .dev.vars, which is
 # not, and fill it in.
@@ -7,8 +7,8 @@
 # POST /api/api-keys/grant, which mints the member's key at the end of the consent dance, and
 # POST /api/api-keys/retire, which removes it after the client revokes its own token — and
 # deliberately withholds it from every tool call, so the CMS middleware's
-# KEY_BLIND_SEGMENTS guard stays armed. See "Tool calls deliberately withhold the
-# front-door secret" in ../README.md.
+# KEY_BLIND_SEGMENTS guard stays armed. See "Tool calls never carry the
+# front-door secret" in apps/mcp/README.md.
 MCP_FRONT_DOOR_SECRET=
 
 # Shared with apps/web ONLY. The symmetric HMAC secret that seals the consent REQUEST

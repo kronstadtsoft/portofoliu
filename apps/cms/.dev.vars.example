@@ -1,10 +1,10 @@
-# Workers-runtime env (miniflare). Setup: see "Local development" in README.md.
+# Workers-runtime env (miniflare). Setup: "Run it locally" in the root README.md.
 PAYLOAD_SECRET=
 
 # Shared with apps/web. `POST /api/users` (registration) is refused unless the request
 # carries this value in an `X-Signup-Secret` header, which only apps/web's service-binding
 # call sets. Any value works locally as long as apps/cms/.env, apps/cms/.dev.vars and
-# apps/web/.dev.vars all carry the SAME one. See "The signup secret" in README.md.
+# apps/web/.dev.vars all carry the SAME one. See "The front door" in apps/cms/README.md.
 SIGNUP_SECRET=
 MCP_FRONT_DOOR_SECRET=
 
@@ -12,5 +12,5 @@ MCP_FRONT_DOOR_SECRET=
 # base64 of the SPKI DER. This worker verifies the consent grant token with it before
 # minting a pat_ key on a member's behalf at POST /api/api-keys/grant, and cannot produce
 # a grant of its own. Generate the pair with `bun scripts/mcp-grant-keypair.ts`; the same
-# public half goes in apps/cms/.env, apps/cms/.dev.vars and apps/mcp/.dev.vars.
+# public half goes in apps/cms/.env, apps/cms/.dev.vars and apps/mcp/dev/.dev.vars.
 MCP_GRANT_PUBLIC_KEY=

@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 20
 
     env:
-      # payload.config.ts now throws when this is missing. CI never touches the real
+      # payload.config.ts throws when this is missing. CI never touches the real
       # database, so a throwaway value is enough — the real secret lives in a Worker
       # secret (`wrangler secret put PAYLOAD_SECRET --name portfolio-cms`).
       PAYLOAD_SECRET: ci-dummy-secret-not-used-for-anything-real
@@ -61,10 +61,9 @@ jobs:
         run: pnpm run types
 
       # Deliberately unfiltered: any committed file the step above rewrote is drift,
-      # whatever its path. The gates below run even when this step fails (KFI-64): a red
-      # drift check used to short-circuit lint, typecheck, test and build, so red here
-      # meant "nothing after this was checked" — PRs #79 and #81 merged in exactly that
-      # state. Each gate now reports independently; the job still fails if any step fails.
+      # whatever its path. The gates below run even when this step fails, so a red drift
+      # check never hides whether lint, typecheck, test and build passed. Each gate reports
+      # on its own; the job still fails if any step fails.
       - name: Check generated artifacts are up to date
         id: drift
         run: git diff --exit-code
@@ -94,18 +93,15 @@ jobs:
 
       # No Cloudflare credentials are needed anywhere in this job: apps/cms declares
       # its D1 binding without `remote: true`, so `next build` uses the local miniflare D1
-      # seeded from the checked-in migrations. The root script fans out to all three apps
-      # in topological order.
+      # seeded from the checked-in migrations. The root script builds every app.
       - name: Build
         id: build
         if: ${{ !cancelled() && steps.types.outcome == 'success' }}
         run: pnpm run build
 
-      # `next build` alone says nothing about the Worker that ships. On 06.12.2026 the CMS
-      # built green on next 16.4.5 while @opennextjs/cloudflare 1.20.6 bundled a worker that
-      # threw on every request (`Unexpected loadManifest(/.next/server/preview-props.json)`,
-      # Cloudflare error 1101 in production). So build the worker exactly as `ship:app`
-      # does, boot it in local workerd and require `GET /version` to answer 200. The
+      # `next build` alone says nothing about the Worker that ships: a green `next build` can
+      # still bundle a worker that throws on every request. So build the worker exactly as
+      # `ship:app` does, boot it in local workerd and require `GET /version` to answer 200. The
       # OpenNext build runs `next build` again on purpose: it needs the standalone output a
       # plain `next build` does not write. No credentials and no secrets: /version reads
       # neither, and the D1 binding stays local.
@@ -158,7 +154,7 @@ jobs:
         run: echo "$RESULTS" >> "$GITHUB_STEP_SUMMARY"
 
   # This job must never be given credentials for the deployed CMS. The suite creates and
-  # deletes tenants, so it builds its own database here and throws it away (KFI-134).
+  # deletes tenants, so it builds its own database here and throws it away.
   e2e:
     name: e2e (playwright)
     # e2e runs on main only. One run at a time;
@@ -286,7 +282,7 @@ jobs:
           retention-days: 7
 
   # Production follows main: every push to main that passes the gates above ships, running
-  # `pnpm run deploy:workers` in cms -> web -> mcp -> prices order.
+  # `pnpm run deploy:workers` in the order the root package.json encodes.
   deploy:
     name: deploy / verify
     needs: [ci, e2e]
@@ -309,14 +305,14 @@ jobs:
     env:
       NODE_OPTIONS: --no-deprecation
       WRANGLER_SEND_METRICS: 'false'
-      # The one account that holds portfolio-cms, -web, -mcp and -prices. The wrangler configs
-      # name no account_id, and a token must not have to guess.
+      # The one account that holds the five portfolio-* workers. The wrangler configs name no
+      # account_id, and a token must not have to guess.
       CLOUDFLARE_ACCOUNT_ID: 160bc6941d70cd27673d4c61317f97d6
 
     steps:
       # Full history: `git describe` needs the tags for the version, scripts/drift.ts needs the log.
-      # Read-only GITHUB_TOKEN stays persisted so `git ls-remote origin` and `deploy-guard.ts`
-      # (`git fetch origin main`) work while the repository is private.
+      # The read-only GITHUB_TOKEN stays persisted for `git ls-remote origin` and
+      # `deploy-guard.ts` (`git fetch origin main`).
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
@@ -362,10 +358,10 @@ jobs:
           echo "version=$(git describe --tags --match 'v*' --always)" >> "$GITHUB_OUTPUT"
           echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
-      # web and cms are built first; then the pre-migration backup, migrations and PRAGMA optimize,
-      # then the cms and web uploads back to back, then mcp and prices: the root `deploy:workers`
-      # script, in its order. ADMIN_TOKEN opens
-      # the prices worker's /backup for the backup before a pending migration.
+      # The root `deploy:workers` script, in its order: backup first, the web build, the cms
+      # build with the pre-migration backup, migrations and PRAGMA optimize, then the cms and web
+      # uploads back to back, then mcp and prices. ADMIN_TOKEN opens the backup worker's
+      # /backup for the dump taken before a pending migration.
       - name: Deploy the workers
         id: deploy
         if: steps.head.outputs.current == 'true'
@@ -410,7 +406,7 @@ jobs:
 
       # Seeing GITHUB_SHA once above only proves one edge server has the new isolate; retry
       # during the propagation window so another PoP server still serving the previous deploy
-      # does not fail CI right after wrangler deploy (KFI-813).
+      # does not fail CI right after wrangler deploy.
       - name: Deploy drift check
         if: steps.deploy.outcome == 'success'
         run: bun run scripts/drift.ts --wait

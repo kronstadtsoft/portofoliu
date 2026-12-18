@@ -1,34 +1,36 @@
 # The CMS API
 
-Everything in this system is reachable over HTTP with an API key: the portfolio, the price
-series, the research notes, the uploaded documents, the settings. Everything below is
-scoped to the account whose credential you present — see
-[Roles and statuses](#roles-and-statuses). This document is written
-so that a person — or an AI agent acting for one — can drive the CMS without opening the
-admin panel.
+Everything in Portofoliu is reachable over HTTP with an API key: the portfolio, the price
+series, the research notes, the uploaded documents, the settings. Every request is scoped to
+the account whose credential it presents; see [Roles and statuses](#roles-and-statuses). This
+document is written so that a person, or an AI assistant acting for one, can drive the CMS
+without opening the admin panel.
 
-**There are two key schemes, and they are different credentials.** Payload's built-in key
-(`Authorization: users API-Key <uuid>`) is one per user, owner-minted, unscoped, and stored
-encrypted; it is what the `agent` identity uses and what every example below is written
-against. A **personal API key** (`Authorization: Bearer pat_…`) is minted by a member for
-themselves from `/settings`, comes in a `read` or a `read-write` flavour, is stored only as
-a SHA-256 hash, and reaches exactly one account — its owner's — whoever minted it. See
-[Personal API keys](#personal-api-keys).
+**There are two key schemes, and they are different credentials.**
+
+- A **personal API key** (`Authorization: Bearer pat_…`) is what a member uses. The member
+  mints it from Settings in the web app, it is `read` or `read-write`, it is stored only as a
+  SHA-256 hash, and it reaches exactly one account, its holder's, whoever that is. See
+  [Personal API keys](#personal-api-keys).
+- Payload's **built-in key** (`Authorization: users API-Key <uuid>`) is one per user, set only
+  by an owner, unscoped, and stored encrypted. It is what the `agent` identity uses, and it
+  keeps that identity's cross-tenant reach. See [Getting an agent key](#getting-an-agent-key).
 
 Base URL: `https://cms.portofoliu.app`
 
-The API is Payload v3's REST API, mounted at `/api`. GraphQL is disabled. Every route,
-uploads included, requires an authenticated identity whose account status is `active` —
-with four deliberate exceptions, `POST /api/users/register`,
-`POST /api/users/complete-signup`, `POST /api/users/link-address` and
-`POST /api/users/resend-verification`, which are
-unauthenticated but require the `X-Signup-Secret` header that only `apps/web` sets.
-Registration produces an account that cannot sign in until its address is confirmed and a
-password is set from the link. See
-[Roles and statuses](#roles-and-statuses).
+The API is Payload v3's REST API, mounted at `/api`. GraphQL is disabled. Every route, uploads
+included, needs an authenticated identity whose status is `active`. The signup and recovery
+endpoints are the exception: they are unauthenticated, but they answer only to the web app,
+which proves itself with a header no other caller holds. See
+[Registration and the auth endpoints](#registration-and-the-auth-endpoints).
 
-Every example below was executed against the live CMS while this file was written. Set the
-key once per shell and paste the examples verbatim:
+On the hosted service, the admin panel and `POST /api/users/login` sit behind Cloudflare
+Access, and a member's address cannot sign in on the CMS at all. A script therefore
+authenticates with a key, never with a password.
+
+The examples use the built-in agent key, because that is what a local deployment's seed
+script writes for you. They work unchanged with a personal key: replace the header with
+`Authorization: Bearer $PAT`, and expect your own rows only. Set the key once per shell:
 
 ```bash
 export PORTFOLIO_API_KEY=$(grep '^AGENT_API_KEY=' apps/cms/.admin-credentials.local | cut -d= -f2-)
@@ -51,42 +53,41 @@ Never paste a key into a file that is not `*.local`.
 
 ## Getting an agent key
 
-Decide which key you want first. An **agent key** — the built-in one this section covers —
-is the operator's and the machine's credential: it is issued by the owner, it carries that
-account's full role, and a direct call with it keeps cross-tenant reach. A **personal key**
-is your own ledger and nothing else, minted by you, revocable by you, and refused every
-write if you gave it the `read` scope; if that is what you want, skip to
-[Personal API keys](#personal-api-keys).
+Decide which key you want first. An **agent key**, the built-in one this section covers, is
+the machine's credential: an owner issues it, it carries that account's full role, and a
+direct call with it keeps cross-tenant reach. A **personal key** is your own ledger and
+nothing else, minted by you, revocable by you, and refused every write if you gave it the
+`read` scope. If that is what you want, skip to [Personal API keys](#personal-api-keys).
 
-`users` has `auth.useAPIKey` enabled, so every user document can carry one built-in key.
+`users` has `auth.useAPIKey` enabled, so every user document can carry one built-in key. Only
+an owner can set it.
 
-1. Log in at <https://cms.portofoliu.app/admin>.
-2. **Users** in the sidebar (nav group *System*), then open your user.
+1. Sign in at `https://cms.portofoliu.app/admin` (on your own deployment, your CMS origin).
+2. **Users** in the sidebar (nav group *System*), then open the user that needs the key.
 3. Tick **Enable API Key**. An **API Key** field appears with a **Generate** button.
 4. Click **Generate**, then **Save**. The key is a UUID.
-5. Copy it now and store it in `apps/cms/.admin-credentials.local` (gitignored). You can
-   re-read your own key from the admin later, but not anyone else's.
+5. Copy it now and store it in `apps/cms/.admin-credentials.local` (gitignored).
 
 Rotating is the same flow: click **Generate** again and **Save**. The old key stops working
 immediately. Untick **Enable API Key** to revoke without issuing a replacement.
 
 Two things to know before you rotate:
 
-- **`apps/prices` holds the agent's key as a Worker secret.** Re-issuing it means
+- **`portfolio-prices` holds the agent's key as a Worker secret.** Re-issuing it means
   re-installing it, or the cron stops writing:
   ```bash
   grep '^AGENT_API_KEY=' apps/cms/.admin-credentials.local | cut -d= -f2- \
     | wrangler secret put AGENT_API_KEY --name portfolio-prices
   ```
-- **Rotating `PAYLOAD_SECRET` invalidates every key at once.** Stored keys are encrypted
-  with it, so changing the worker secret makes all of them undecryptable, not just
-  unrecognised. Every key has to be regenerated afterwards.
+- **Rotating `PAYLOAD_SECRET` invalidates every built-in key at once.** Stored keys are
+  encrypted with it, so changing the worker secret makes all of them undecryptable. Every key
+  has to be regenerated afterwards. Personal keys are hashed, not encrypted, and survive.
 
-The same thing can be done over the API, if you are the owner:
+An owner with a built-in key can do the same over the API:
 
 ```bash
 curl -sS -X PATCH "$CMS/api/users/2" \
-  -H "Authorization: users API-Key $PORTFOLIO_API_KEY" \
+  -H "Authorization: users API-Key $OWNER_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"enableAPIKey": true, "apiKey": "'"$(uuidgen | tr 'A-Z' 'a-z')"'"}'
 ```
@@ -98,42 +99,29 @@ Two fields on `users` decide what a credential can do, and they are independent.
 `role` is `owner` | `agent` | `member`. `status` is `active` | `suspended`. `suspendedAt` is
 set when an account is suspended and cleared when it is active again.
 
-**Nothing works unless `active`.** Every collection's access rule is one comparison —
-`req.user.status === 'active'` — so a suspended identity gets `403` on every operation of
-every collection, whether it authenticated with a session cookie or an API key. The
-readable "This account is suspended." message only exists on the login endpoint; the API
-just refuses.
+**Nothing works unless `active`.** Every access rule requires `status === 'active'`, so a
+suspended identity gets `403` on every operation of every collection, whether it presented a
+session or a key. The readable "This account is suspended." message exists only on the login
+endpoint; the API just refuses. The one thing status does not gate is an identity's read of
+*its own* `users` row, so `/api/users/me` keeps working. A `beforeChange` hook drops `role`
+and `status` from any self-update, owner included, so nobody can lift their own suspension.
 
-That now includes `users` itself, which it did not before: the owner/agent predicates
-compared `role` alone, so a suspended owner kept the admin panel and a leaked agent key
-kept reading the user table. The **one** thing status does not gate is an identity's access
-to *its own row*, so `/api/users/me` keeps working for a suspended account — and a
-`beforeChange` hook drops `role` and `status` from any self-update, owner included, so
-nobody can lift their own suspension.
+Suspending an account or changing its password ends every session it holds at once. There is
+no window in which a revoked account can keep working by refreshing.
 
-Suspending an account or changing its password also **empties its `sessions`
-array**, which invalidates every token it has issued on the spot. There is no window in
-which a revoked account can keep working by refreshing.
+**Where a request arrives from matters as much as the role it carries.** The owner has two
+roles. Signed in at `/admin`, or calling this API directly, they are the operator: they
+administer accounts and read across tenants. Signed in at `portofoliu.app` they are a member
+like anybody else, looking at their own portfolio. So `apps/web` marks every call it makes
+with `X-App-Surface: member`, and the CMS pins those requests to
+`owner = <the signed-in id>` on every tenant collection, `readVersions` included. The table
+below describes the owner **at `/admin` or over this API**, the only place cross-tenant reach
+exists. The same owner inside the web app has the `member` column's reach over tenant data,
+and cannot write `prices`, `fx-rates` or `price-fetch-log` at all.
 
-**Where a request arrives from matters as much as the role it carries.** The owner is two
-people. Signed in at `/admin`, or driving this API with a key or a cookie, they are the
-operator: they administer accounts and read across tenants. Signed in at `portofoliu.app`
-they are a member like anybody else, looking at their own portfolio — so `apps/web` marks
-every call it makes with `X-App-Surface: member`, and the CMS pins those requests to
-`owner = <the signed-in id>` on all fourteen tenant collections, `readVersions` included. The
-table below is the operator's reach: it describes the owner **at `/admin` or over this
-API**, which is the only place cross-tenant reach exists. The same owner inside the web app
-has the `member` column's reach over every row of tenant data, and cannot write `prices`,
-`fx-rates` or `price-fetch-log` at all.
-
-The header is not a credential and is not compared against a secret — it only ever narrows
-what a request may see, so presenting it gains nobody anything and the front-door secret
-answers a different question entirely. Identity administration is deliberately **not**
-surface-split: `users` is still keyed on the role and the status alone, because the web app
-never creates or promotes an account — the admin panel is where that happens. The one thing
-the app does do to a `users` row is delete the caller's own, from `/settings`; `access.delete`
-is `ownerOrHumanSelf`, which grants an active member exactly one row, so there is nothing a
-forged or missing `X-App-Surface` header could widen.
+The header is not a credential and is not compared against a secret. It only ever narrows
+what a request may see, so presenting it gains nobody anything. Identity administration is
+not split by surface: the web app never creates or promotes an account.
 
 | Capability                          | `owner` | `agent` | active `member` |
 | ----------------------------------- | ------- | ------- | ----------------- |
@@ -145,167 +133,135 @@ forged or missing `X-App-Surface` header could widen.
 | Write price-fetch-log               | yes     | yes     | **no** (403)      |
 | Read and update `user-settings`     | every row | every row | **its own row only** |
 | Read `/api/users`                   | every row | every row, with `apiKey`/`enableAPIKey` stripped from all but its own | **its own row only** |
-| Create a user                       | yes     | **no** (403) | **no** (403) — registration is `POST /api/users/register`, see below |
-| Update another user                 | yes     | **no** (403) | **no** (403)  |
-| Delete a user                       | yes, any user | **no** (403) | **its own row only** — another id answers `404` |
-| Unlock a locked account             | yes     | **no** (403) | **no** (403)  |
-| Update itself                       | yes     | yes     | yes               |
-| Set `users.role` or `users.status`  | yes, on **another** account — never on its own | **no** — the field is silently dropped | **no** — same |
-| Set `_verified`                     | yes     | **no** — silently dropped | **no** — same |
-| Set `enableAPIKey` / `apiKey`       | yes     | **no** — silently dropped | **no** — same |
+| Create a user                       | yes     | **no** (403) | **no** (403). Registration goes through the web app, see below |
+| Update another user                 | yes     | **no**  | **no**            |
+| Update itself                       | yes, except its own password | `name` only | `name` only: a new address or password is refused with `403` |
+| Delete a user                       | yes, any user | **no** (403) | **no** over this API. A member deletes its own membership from Settings in the web app, with its password |
+| Set `users.role` or `users.status`  | yes, on **another** account, never on its own | **no**, the field is silently dropped | **no**, same |
+| Set `_verified`                     | yes     | **no**, silently dropped | **no**, same |
+| Set `enableAPIKey` / `apiKey`       | yes     | **no**, silently dropped | **no**, same |
 | Reach `/admin`                      | yes     | no      | no                |
 
-**A personal key is none of those columns.** Whoever it was minted by, it reads the
-active `member` column and writes it only if its scope is `read-write`: one tenant's
-rows, its own `users` row read-only, no `users` write of any kind, no `/admin`, no
-cross-tenant reach even for the owner. Where a row in the table above says "every row" for
-the owner, a personal key of the owner's still says "its own rows only". Two of those
-endpoints — `logout` and `refresh-token` — are refused to a key by the middleware rather
-than by an access rule, because Payload's auth operations consult no access rule at all; see
-[Personal API keys](#personal-api-keys).
+**A personal key is none of those columns.** Whoever minted it, it reads the active `member`
+column and writes it only if its scope is `read-write`: one tenant's rows, its own `users`
+row read-only, no `users` write of any kind, no `/admin`, no cross-tenant reach even for the
+owner. Where a row above says "every row" for the owner, a personal key of the owner's still
+says "its own rows only".
 
-Two boundaries are defended. **Identity and credentials:** no role below `owner` can mint
+Two boundaries are defended. **Identity and credentials:** no role below `owner` can create
 an identity, read another account's key or promote itself, so a compromised automation key
-costs a restore from backup rather than an account takeover. **Tenancy:** every row in
-`accounts`, `holdings`, `snapshots`, `tags`, `research`, `artifacts`, `events`, `policies`
-and `user-settings` carries an `owner`, and the access functions return
-`{ owner: { equals: <their id> } }` for a member — and for the owner whenever the request
-came from the web app — so list, read-by-id, update, delete, `where` filters, relationship
-population and the artifact file route are all scoped in one place. Reading a stranger's id
-answers `404`; writing to one answers `403`.
+costs a restore from backup rather than an account takeover. **Tenancy:** every row of a
+tenant collection carries an `owner`, and the access functions return
+`{ owner: { equals: <their id> } }` for a member, and for the owner whenever the request came
+from the web app. List, read-by-id, update, delete, `where` filters, relationship population
+and the artifact file route are all scoped in one place. Reading a stranger's id answers
+`404`; writing to one answers `403`.
 
-The `/versions` endpoints are the one place that needs a second guard. Payload resolves
+The `/versions` endpoints need a second guard. Payload resolves
 `GET /api/<collection>/versions` against `access.readVersions`, never against `access.read`,
-and it has **no default** — leave it undefined and the endpoint answers every authenticated
-requester with every tenant's rows. `tenantAccess` therefore also sets `readVersions`, which
-returns `{ 'version.owner': { equals: <their id> } }`: the version table nests the document
-under `version`, so the plain `owner` path used everywhere else would be a `400` here. Every
-versioned tenant collection (`holdings`, `research`, `policies`) is swept by
-`apps/web/e2e/tenancy.spec.ts` and pinned structurally by `apps/cms/test/versions.test.ts`,
-which also pins the surface split — a `/versions` read the web app makes for the owner is
-scoped exactly like a member's, and only the admin or a direct API call sees every tenant's
-history.
+and it has **no default**: left undefined, the endpoint answers every authenticated requester
+with every tenant's rows. `tenantAccess` therefore also sets `readVersions`, which returns
+`{ 'version.owner': { equals: <their id> } }`. The version table nests the document under
+`version`, so the plain `owner` path used everywhere else would be a `400` here.
 
-The agent lost its write access to tenant content in the tenancy refactor. Under
-multi-tenancy a machine that edits a thesis would need a tenant of its own, and the prices
-worker does not edit content — it reads holdings across every tenant and writes `prices`,
-`fx-rates`, `snapshots` and `price-fetch-log`. A future research agent runs as a member
-inside a tenant, or as the owner.
+The agent has no write access to tenant content. A machine that edits a thesis would need a
+tenant of its own, and the prices worker does not edit content: it reads holdings across
+every tenant and writes `prices`, `fx-rates`, `snapshots` and `price-fetch-log`. A research
+agent would run as a member inside a tenant.
 
 ### Attaching a document to another account's row
 
-You cannot. Every relationship that crosses tenants — `holdings.account`, `research.tags`,
-`artifacts.research`, `events.holding`, `events.research` and `owner` itself — carries a
+You cannot. Every relationship that crosses tenants (`holdings.account`, `research.tags`,
+`artifacts.research`, `events.holding`, `events.research` and `owner` itself) carries a
 `filterOptions` filter that Payload re-queries during validation, so a body naming a
 stranger's id is refused with `400` and a `ValidationError` naming the field. An `owner`
-supplied by hand is not refused, it is **overwritten** with the caller's own id by a
-server-side hook, on create and on update alike.
+supplied by hand is not refused: a server-side hook **overwrites** it with the caller's own
+id, on create and on update alike.
 
 ### Registration and the auth endpoints
 
-Registration is two custom endpoints, `POST /api/users/register` and
-`POST /api/users/complete-signup`. Both are **front door only**: the request must carry an
+Signup, confirmation and password recovery happen in the web app at `portofoliu.app`, not
+over this API. The endpoints behind them are **front-door only**: the request must carry the
 `X-Signup-Secret` header matching the CMS worker's `SIGNUP_SECRET`, and only `apps/web`'s
-service-binding call sets it. Without the header the answer is `403`. Registration is
-therefore something the web app can do and nothing else can, which is what keeps a loop of
-`curl` calls from mailing arbitrary addresses and burning the sending domain's reputation.
+service-binding call sets it. That is what keeps a loop of `curl` calls from mailing arbitrary
+addresses. How the flow works is in [`docs/auth-plan.md`](auth-plan.md).
 
-`register` takes an address only. It creates an `active` member with a random unusable
-password and `_verified: false`, stamps `verificationRequestedAt` and mails the link. An
-address that already exists gets a fresh link if it is unconfirmed and the last link is older
-than 10 minutes, and nothing otherwise; the answer is the same either way. At `MEMBER_CAP`
-confirmed active members (a wrangler var, 150) it answers `409` with `data.code: "registration-full"`
-and creates nothing. `complete-signup` takes the token from the link and the password, sets
-both and `_verified` in one update, and the web app signs the member in. Settings, the
-methodology policy and the starter checklists are provisioned at that moment.
+`POST /api/users`, Payload's own create, is **owner-only**. Whatever `role` or `status` a
+non-owner create carries is **discarded**: field access denies the write, Payload applies the
+field's `defaultValue`, and a `beforeChange` hook re-stamps `member`/`active` on top.
 
-`POST /api/users`, Payload's own create, is **owner-only**. An active owner may create users
-directly (with a key, or from the admin). Whatever `role` or `status` a non-owner create
-carries is **discarded** — the field access denies the write, Payload applies the field's
-`defaultValue`, and a `beforeChange` hook re-stamps `member`/`active` on top.
+What a client on the public origin can call under `/api/users`:
 
-| Endpoint                        | Method | Notes                                             |
+| Endpoint                        | Method | Who may call it                                   |
 | ------------------------------- | ------ | ------------------------------------------------- |
-| `/api/users/register`           | POST   | **Front door only.** `{email}`. Answers `{"message":"Success"}` for a new and an existing address alike. Malformed address → `400`. Register full → `409`, `data.code: "registration-full"`. |
-| `/api/users/complete-signup`    | POST   | **Front door only.** `{token, password, name?}`. Answers `{email}`. Link older than 24 hours → `410`, `data.code: "link-expired"`. Unknown or used token → `400`, `data.code: "link-invalid"`. Password shorter than 12 → `400`. |
-| `/api/users/link-address`       | POST   | **Front door only.** `{purpose, token}`, where `purpose` is `signup` or `reset`. Answers `{email}` for a link that still works, and changes nothing. The web app shows the address on the password page so a password manager saves the new password under it. Signup link older than 24 hours → `410`, `data.code: "link-expired"`. Used, unknown or expired otherwise → `400`, `data.code: "link-invalid"`. Any other `purpose` → `400` with no code. |
-| `/api/users`                    | POST   | Owner-only create. Everybody else → `403`. |
-| `/api/users/verify/:token`      | POST   | **Front door only.** Payload's own route; the token is the path segment. `apps/web` does not call it. |
-| `/api/users/login`              | POST   | `{email, password}`. Public, but 8 per minute per IP. |
-| `/api/users/logout`             | POST   | Sessions only. A `pat_` bearer gets `403` — see [Personal API keys](#personal-api-keys). |
-| `/api/users/me`                 | GET    |                                                    |
-| `/api/users/refresh-token`      | POST   | Sessions only, on the same grounds.                |
-| `/api/users/forgot-password`    | POST   | **Front door only.** `{email}`. Answers `{"message":"Success"}` for unknown addresses too — deliberate enumeration protection. |
-| `/api/users/reset-password`     | POST   | **Front door only.** `{token, password}`. Reset tokens last 1 hour. Password shorter than 12 → `400`, on this path too. Every other session on the account is evicted. |
-| `/api/users/unlock`             | POST   | Owner-only. Public, but shares the 8/minute ceiling. |
-| `/api/users/resend-verification`| POST   | **Front door only.** `{email}`. Mints a fresh confirmation token and mails it, at most once per address in 10 minutes. Answers `{"message":"Success"}` for an unknown or already-confirmed address too. |
+| `/api/users`                    | GET, POST | Read as in the table above. Create: owner only. |
+| `/api/users/:id`                | GET, PATCH, DELETE | As in the table above. A personal key may read its own row and nothing else. |
+| `/api/users/me`                 | GET    | Any credential.                                    |
+| `/api/users/login`              | POST   | `{email, password}`. The owner's admin only; a member's address answers the same `401` as a wrong password. Behind Cloudflare Access on the hosted service. |
+| `/api/users/logout`             | POST   | Sessions only. A `pat_` bearer gets `403`.         |
+| `/api/users/refresh-token`      | POST   | Sessions only. A `pat_` bearer gets `403`.         |
+| `/api/users/change-password`    | POST   | Sessions only. `{currentPassword, newPassword, disconnect}`, where `disconnect` (boolean, required) says whether to also end every API key and assistant connection. Every session ends with the old password. |
 
-**"Front door only" is enforced before Payload sees the request.** `apps/cms/src/middleware.ts`
-answers `403 This endpoint is not reachable from the public API…` to any caller that does
-not present `X-Signup-Secret`, whatever else it carries — a valid API key does not help,
-because these endpoints are for anonymous humans arriving through `apps/web` and nothing
-else legitimately calls them. A credential is not a substitute for the header. See
-[The public CMS origin](architecture.md#the-public-cms-origin).
+Everything else under `/api/users/` answers
+`403 This endpoint is not reachable from the public API…` before Payload sees the request,
+whatever credential it carries. That covers the front-door endpoints (`register`,
+`complete-signup`, `link-address`, `resend-verification`, `request-reset`, `reset-password`,
+`verify/:token`), the web app's session endpoints (`export`, `delete-membership`), and two of
+Payload's own:
 
-Everything else under `/api` is rate limited per IP on the public hostname: 8 per minute
-for `login`/`unlock`, 600 per minute for the rest. Both fail open, and log an error naming
-the binding, if the limiter is missing or errors. Calls arriving over a service binding are exempt — `apps/web` because it presents
-the front-door header, the `apps/prices` cron because a service-binding request carries no
-`CF-Connecting-IP` and a per-IP ceiling has nothing to count. Only traffic that reached the
-custom domain through the edge, which is the only traffic that has an address, is metered.
+- **`forgot-password` is never served,** on either door. The web app asks for reset links
+  through `request-reset`, which sends a plain-text mail, reuses a link that still works, and
+  sends an unconfirmed signup its confirmation link instead.
+- **`unlock` is never served.** No account is ever locked (`maxLoginAttempts: 0`), so there is
+  nothing to unlock; rate limits stop guessing instead.
 
-The per-IP ceiling is a flood stop, not a quota. A caller holding a personal key is bound
-first by that key's own plan — see [Plans, limits and the meter](#plans-limits-and-the-meter).
+The middleware reads the path the way Payload will: a percent-encoded `api`, collection or
+action segment, a `..` segment or a doubled slash cannot route around the refusal. A path it
+cannot read one unambiguous way is refused too.
+
+Rate limits on the public hostname, per client address, a minute each:
+
+| Limit | Applies to |
+| --- | --- |
+| 8 | `POST /api/users/login` |
+| 30 per address tried | `POST /api/users/login`, counted per email address across all clients |
+| 600 | every other `/api/*` request |
+
+A refusal is `429` with a sentence naming the limit. Every limiter fails open if its binding is
+missing or errors, and logs an error naming the binding. Calls arriving over a service binding
+are not counted: a service-binding request carries no `CF-Connecting-IP`, so a per-address
+ceiling has nothing to count. The per-address ceiling is a flood stop, not a quota: a caller
+holding a personal key is bound first by that key's plan; see
+[Plans, limits and the meter](#plans-limits-and-the-meter).
 
 Login failures, in the order a caller can hit them:
 
 | Response | Meaning                                                                 |
 | -------- | ----------------------------------------------------------------------- |
-| `401 The email or password provided is incorrect.` | Wrong credentials **or** no such account — deliberately the same answer. |
-| `401 This user is locked due to having too many failed login attempts.` | 5 failures; 10-minute lock. |
+| `429 Too many sign-in attempts for this address…` | The per-address limit above. |
+| `401 The email or password provided is incorrect.` | Wrong credentials, no such account, or a member's address. Deliberately the same answer. |
 | `403 Please verify your email before logging in.` | The address was never confirmed. |
 | `403 This account is suspended.` | The account is suspended. No token is issued. |
 
-The last row is thrown by a `beforeLogin` hook, which runs before `jwtSign` — so a refused
-login leaves no token and no cookie behind, and the session row created moments earlier is
-revoked. It **does** carry a machine-readable code: `APIError`'s third argument is serialised
-by `formatErrors`, so the body is
+The last row is thrown by a `beforeLogin` hook, which runs before the token is signed, so a
+refused login leaves no token and no cookie behind. It carries a machine-readable code:
 
 ```json
 {"errors":[{"name":"APIError","data":{"code":"account-suspended"},
             "message":"This account is suspended."}]}
 ```
 
-Read `errors[0].data.code`, not the prose. `ACCOUNT_SUSPENDED_CODE` and
-`SUSPENDED_LOGIN_MESSAGE` both live in `@portfolio/shared`; `apps/web` prefers the code and
-keeps the string comparison only as a fallback, so a reworded message cannot silently
-downgrade "suspended" to "wrong password" while one of the two workers is behind.
-
-**`reset-password` has one wrinkle.** Payload writes the new password *before* running
-`beforeLogin`, and D1 gives no transaction to unwind that. A suspended user who completes a
-reset gets the password changed and *then* a `403`. That is the intended outcome — password
-updated, still no access — and the web screen says exactly that rather than reporting a
-failure.
-
-Verified against the live CMS with the agent key:
-
-```bash
-# Reading users: the agent's own row carries apiKey; the owner's row does not.
-curl -sS -H "Authorization: users API-Key $PORTFOLIO_API_KEY" "$CMS/api/users?depth=0"
-
-# Creating a user  -> HTTP 403 {"errors":[{"message":"You are not allowed to perform this action."}]}
-# Patching user 1  -> HTTP 403 (same body)
-# Deleting user 1  -> HTTP 403 (same body)
-```
+Read `errors[0].data.code`, not the prose. `ACCOUNT_SUSPENDED_CODE` lives in
+`@portfolio/shared`.
 
 **The role field fails closed but quietly.** An agent PATCHing itself with
-`{"role": "owner"}` gets `HTTP 200` and a document that still says `"role": "agent"` —
-Payload strips a field the caller may not write rather than rejecting the request. Do not
-read a 200 as proof that every field in your body was applied; read the returned document.
+`{"role": "owner"}` gets `HTTP 200` and a document that still says `"role": "agent"`: Payload
+strips a field the caller may not write rather than rejecting the request. Do not read a
+`200` as proof that every field in your body was applied; read the returned document.
 
 ## Authenticating
 
-Payload's API-key scheme puts the collection slug in the scheme name:
+Payload's built-in key scheme puts the collection slug in the scheme name:
 
 ```
 Authorization: users API-Key <key>
@@ -321,68 +277,68 @@ curl -sS -H "Authorization: users API-Key $PORTFOLIO_API_KEY" \
 ```json
 {
   "docs": [
-    { "id": 6, "name": "Home Safe", "type": "commodity", "institution": null,
-      "currency": "RON", "archived": false, "notes": null,
+    { "id": 6, "name": "Example Bullion Account", "type": "commodity", "institution": null,
+      "currency": "EUR", "archived": false, "notes": null,
       "updatedAt": "2026-07-31T23:47:56.186Z", "createdAt": "2026-07-31T23:47:56.186Z" }
   ],
   "hasNextPage": true, "hasPrevPage": false, "limit": 2, "nextPage": 2,
-  "page": 1, "pagingCounter": 1, "prevPage": null, "totalDocs": 6, "totalPages": 3
+  "page": 1, "pagingCounter": 1, "prevPage": null, "totalDocs": 3, "totalPages": 2
 }
 ```
 
-No header, a malformed key, or a key that has been rotated all give the same
-`HTTP 403 {"errors":[{"message":"You are not allowed to perform this action."}]}`. The API
-does not distinguish "no credential" from "bad credential", by design.
+With the built-in scheme, no header, a malformed key and a rotated key all give the same
+`HTTP 403 {"errors":[{"message":"You are not allowed to perform this action."}]}`. A personal
+key that no longer exists answers `401` instead; see [Using one](#using-one).
 
-Sessions work too — `POST /api/users/login` returns a `payload-token` cookie — but a key is
-what a script or an agent should use. `apps/web` is the exception: it replays the browser's
-own session cookie so that Payload's access rules apply to the signed-in user, not to a
-shared key.
+Sessions exist too, but a script should not use one. `POST /api/users/login` on the public
+origin serves only the owner's admin, and on the hosted service it sits behind Cloudflare
+Access: the CMS honours a session there only next to a valid Access token, and strips it from
+the request otherwise. API keys are not gated that way. `apps/web` reaches the CMS over a
+service binding and replays the member's own session, so Payload's access rules apply to the
+signed-in person, not to a shared key.
 
-One catch if you do use a cookie from a script. The config sets `serverURL`, which puts a
-value in Payload's `csrf` allowlist, which in turn switches on an Origin check: a
-cookie-bearing request that carries neither an allowlisted `Origin` nor a browser
-`Sec-Fetch-Site` is treated as anonymous — `{"user":null}`, or a 403 on a write. Send the
-CMS's own origin and it behaves:
+On a deployment without Access, one catch applies if you do send a session cookie from a
+script. The config sets `serverURL`, which puts a value in Payload's `csrf` allowlist, which
+in turn switches on an Origin check: a cookie-bearing request that carries neither an
+allowlisted `Origin` nor a browser `Sec-Fetch-Site` is treated as anonymous (`{"user":null}`,
+or a `403` on a write). Send the CMS's own origin:
 
 ```bash
 curl -sS -H "Cookie: payload-token=$TOKEN" -H "Origin: $CMS" "$CMS/api/users/me"
 ```
 
-API keys are unaffected — neither scheme goes near that code path.
+API keys are unaffected; neither key scheme goes near that code path.
 
-A cookie or an **agent** key used from a script is a **direct** API call, and direct calls
-keep the operator's cross-tenant reach: nothing but `apps/web` sends `X-App-Surface`, and
-the CMS does not infer the surface from the credential. That is what lets the owner
-administer another account's rows from a shell — and what the e2e suite relies on when it
-tears its scratch tenants down.
+A session or a built-in key used from a script is a **direct** API call, and direct calls keep
+the operator's cross-tenant reach: nothing but `apps/web` sends `X-App-Surface`, and the CMS
+does not infer the surface from the credential.
 
-**A personal `pat_` key is the exception, and it is deliberate.** It is a direct call by
-every other measure and it still has no cross-tenant reach: the identity predicates in
-`src/access/owner.ts` ask whether the request was authenticated by a personal key before
-they answer "owner" or "privileged". The surface header is about *where a request came
-from*; this is about *what credential it presented*. Both narrow, neither widens.
+**A personal `pat_` key is the exception.** It is a direct call by every other measure and it
+still has no cross-tenant reach: the identity predicates in `apps/cms/src/access/owner.ts` ask
+whether the request was authenticated by a personal key before they answer "owner" or
+"privileged". The surface header is about *where a request came from*; this is about *what
+credential it presented*. Both narrow, neither widens.
 
 ## Personal API keys
 
-An agent key is one per user, minted by the owner, unscoped, and encrypted under
-`PAYLOAD_SECRET` — rotating that secret makes every one of them undecryptable at once, and
-none of them has a label, a last-used stamp or a revocation trail. That is the right shape
-for the one machine identity this system runs and the wrong shape for a member automating
-their own ledger. Personal keys are a separate credential, and the built-in one is
-untouched.
+The built-in key is one per user, set by an owner, unscoped, and encrypted under
+`PAYLOAD_SECRET`; it has no label, no last-used stamp and no revocation trail. That suits the
+one machine identity and not a member automating their own ledger, so personal keys are a
+separate credential.
 
 ### Minting one
 
-From the product: **Settings → API keys**, give it a name and a scope, press *Create a key*.
-Over the API, from a **session** — a personal key cannot mint another one, and neither can
-the `agent`:
+From the product: **Settings → API keys**, give it a name and a scope, confirm with your
+current password, press *Create a key*. The endpoint behind it is
+`POST /api/api-keys/mint`, and it needs a **session**: a personal key cannot mint another one,
+and neither can the `agent`. Since a member has no session on the CMS's public origin,
+minting is in practice done from Settings. The request:
 
 ```bash
 curl -sS -X POST "$CMS/api/api-keys/mint" \
   -H "Cookie: payload-token=$TOKEN" -H "Origin: $CMS" \
   -H 'Content-Type: application/json' \
-  -d '{"label":"Laptop scripts","scope":"read-write"}'
+  -d '{"label":"Laptop scripts","scope":"read-write","currentPassword":"…"}'
 ```
 
 ```json
@@ -391,16 +347,22 @@ curl -sS -X POST "$CMS/api/api-keys/mint" \
  "key":"pat_9Fq2xRt7…"}
 ```
 
-`key` is the plaintext and this response is **the only place it ever exists**. The database
-stores a SHA-256 hash and a 12-character `keyPrefix`; nobody can read the key back, the
-owner and the admin panel included, because there is nothing to read. Lose it and mint
-another one — there is no rotation-in-place.
+`key` is the plaintext, and this response is **the only place it ever exists**. The database
+stores a SHA-256 hash and a 12-character `keyPrefix`; nobody can read the key back, the owner
+and the admin panel included, because there is nothing to read. Lose it and mint another one.
+Every new key mails the member, so a key minted from a stolen session shows up in their inbox.
 
-`POST /api/api-keys` (the ordinary create) answers `403` by design. `/mint` is the only
-door, because it is the only code path that generates the secret server-side and
-hand-projects a response guaranteed not to carry the hash. The endpoint refuses with `401`
-when there is no session, `403` when the caller is a key or is not an active non-agent,
-and `400` for a missing or overlong label or a scope that is neither of the two.
+`POST /api/api-keys` (the ordinary create) answers `403` by design. `/mint` is the only door,
+because it is the only code path that generates the secret server-side and builds a response
+that cannot carry the hash. The refusals:
+
+| Answer | Cause |
+| --- | --- |
+| `401` | No session. |
+| `403` | The caller is a key, the agent, or not active. |
+| `400` | Missing label, or longer than 60 characters; a scope that is neither `read` nor `read-write`. |
+| `400`, `code: "INVALID_CURRENT_PASSWORD"` | The current password is wrong. |
+| `429`, `Retry-After: 60` | More than 5 password checks a minute on this account, counted across minting, password changes and membership deletion. |
 
 ### Using one
 
@@ -411,36 +373,35 @@ curl -sS -H "Authorization: Bearer $PAT" "$CMS/api/holdings?depth=0&limit=5"
 
 The scheme name is case-insensitive; everything after it must match
 `pat_[A-Za-z0-9_-]{43}` exactly, or the strategy returns before it touches the database.
-There is no `Origin` requirement and no CSRF check — a key never goes near the cookie code
+There is no `Origin` requirement and no CSRF check: a key never goes near the cookie code
 path.
 
 | Scope        | Reads                    | Writes                                   |
 | ------------ | ------------------------ | ---------------------------------------- |
-| `read`       | its own tenant's rows, and the shared market data — `prices`, `fx-rates` and `price-fetch-log`, none of which is scoped to a tenant | none — every create, update and delete is `403` |
+| `read`       | its own tenant's rows, and the market data: `fx-rates`, plus `prices` and `price-fetch-log` for its own held and watched symbols | none; every create, update and delete is `403` |
 | `read-write` | the same                 | create, update and delete on its own tenant's rows |
 
-Neither scope writes `users`, `prices`, `fx-rates` or `price-fetch-log`, and neither can
-list, mint or revoke keys: the `api-keys` collection is invisible to a key in every
-operation, so a leaked key cannot enumerate its siblings or revoke the evidence.
+Neither scope writes `users`, `prices`, `fx-rates` or `price-fetch-log`, and neither can list,
+mint or revoke keys: the `api-keys` and `api-key-usage` collections answer only to a session,
+so a leaked key cannot enumerate its siblings or revoke the evidence.
 
-**Two of those refusals are the middleware's, not an access rule's.** `POST
-/api/users/logout` and `POST /api/users/refresh-token` answer `403 … not reachable from the
-public API` to any caller presenting a `pat_` bearer, because Payload's auth operations
-consult **no** collection access entry — `logout` checks only that a user is attached and
-then empties the `sessions` array directly, so nothing a collection declares can stop it.
-Left reachable, a `read` key could have ended every browser session on its own account with
-`?allSessions=true`, and the only revoke screen needs one of those sessions. If either
-endpoint is ever put back within reach of a key, nothing else in the system will catch it.
-`GET /api/users/me` and `/api/users/access` stay reachable: they are reads.
+**Three refusals are the middleware's, not an access rule's.** `POST /api/users/logout`,
+`POST /api/users/refresh-token` and `POST /api/users/change-password` answer
+`403 … not reachable from the public API` to any caller presenting a `pat_` bearer. Payload's
+auth operations consult **no** collection access entry: `logout` checks only that a user is
+attached and then ends sessions directly, so nothing a collection declares can stop it. Left
+reachable, a `read` key could end every browser session on its own account with
+`?allSessions=true`, and the only revoke screen needs one of those sessions. If any of these
+endpoints is ever put back within reach of a key, nothing else in the system will catch it.
+`GET /api/users/me` and `/api/access` stay reachable: they are reads.
 
-The one write a key does cause in the database is `api-keys.lastUsedAt` on its own row,
-which the server stamps after the response. It is not a write the caller can direct.
+The one write a key causes in the database is `api-keys.lastUsedAt` on its own row, which the
+server stamps after the response. The caller cannot direct it.
 
-**The cross-tenant rule, stated flatly: a personal key never reaches another account.** The
-owner's key is not an exception. Operator power — reading across tenants, promoting an
-account, unlocking one, changing a password, reaching `/admin` — stays with the session and
-the admin panel. The worst a leaked personal key costs is one tenant, read-only if the
-scope says so.
+**A personal key never reaches another account.** The owner's key is not an exception.
+Operator power (reading across tenants, promoting an account, changing a password, reaching
+`/admin`) stays with the session and the admin panel. The worst a leaked personal key costs is
+one tenant, read-only if the scope says so.
 
 Refusals are uniform with one exception. No credential, a bearer that is not shaped like a
 key, and a `read` key attempting a write all answer the same
@@ -449,44 +410,42 @@ like a key that matches no key, because it was revoked or never existed, answers
 `401 {"errors":[{"message":"This API key does not exist, or it has been removed."}]}` with
 `WWW-Authenticate: Bearer error="invalid_token"`. A client can then tell a key it must
 replace from a request it may not make. A prober learns nothing it could use: a random
-43-character key never matches, so this 401 is the answer every guess gets.
+43-character key never matches, so this `401` is the answer every guess gets.
 
-`GET /api/users/me` answers with the owning user and `"_strategy": "personal-api-key"`,
-which is how a client can tell it is on a key rather than a session. It does **not** report
-the scope — the marker Payload copies onto `/me` carries the strategy name and nothing
-else. Find out what a key may do by reading the row in `/settings`, or by trying the write.
+`GET /api/users/me` answers with the owning user and `"_strategy": "personal-api-key"`, which
+is how a client can tell it is on a key rather than a session. It does **not** report the
+scope. Find out what a key may do from its row in Settings, or by trying the write.
 
 ### Last used and revocation
 
-`lastUsedAt` is written **after** the response, at most once every five minutes, on
-`ctx.waitUntil` — so a key used seconds ago can still read `null`, and the write never
-delays the request it belongs to. It is a "was this key used this week" signal, not an
-audit log.
+`lastUsedAt` is written **after** the response, at most once every five minutes, so a key
+used seconds ago can still read `null`, and the write never delays the request it belongs
+to. It is a "was this key used this week" signal, not an audit log.
 
-Revocation is `DELETE /api/api-keys/:id` from a session, or *Remove* on the row in
-`/settings`. It takes effect on the next request. There is no expiry date, no
-rotation-in-place and no tombstone: revoke and mint again.
+Revocation is *Remove* on the row in Settings (`DELETE /api/api-keys/:id` from a session). It
+takes effect on the next request. There is no expiry date and no rotation in place: revoke
+and mint again.
 
 ### Plans, limits and the meter
 
-Every account carries a **plan**, and the plan is what its keys may spend. There are two.
-The operator assigns them by hand: there is nothing to buy, and no endpoint that changes one.
+Every account carries a **plan**, and the plan is what its keys may spend. There are two. An
+owner assigns them by hand: there is nothing to buy, and no endpoint a member can call to
+change one.
 
 | Plan   | Requests a minute, per key | Operations a day, per account |
 | ------ | -------------------------- | ----------------------------- |
 | `free` | 60                         | 1,000                         |
 | `plus` | 300                        | 20,000                        |
 
-**An operation is one request a `pat_` key authenticates.** Not one document and not one row
-— one HTTP request, whatever it read or wrote. `OPTIONS` preflights are not metered and never
-count. A request refused for being over the daily budget is not counted either: being told no
-is free, so the number on screen never exceeds the budget it is measured against. Sessions,
-the agent key and the service bindings pay nothing; the meter only ever sees a `pat_` bearer.
+**An operation is one request a `pat_` key authenticates.** Not one document and not one row:
+one HTTP request, whatever it read or wrote. A request refused for being over the budget is
+not counted: being told no is free, so the number on screen never exceeds the budget it is
+measured against. Sessions, the built-in key and the service bindings pay nothing; the meter
+only ever sees a `pat_` bearer.
 
-The minute is **per key** — two keys on one account each get the plan's burst. The day is
+The minute is **per key**: two keys on one account each get the plan's burst. The day is
 **per account**, shared by every key it holds, including keys revoked earlier the same day:
-those operations happened. **The day is UTC**, starting at `00:00:00Z`, whatever the caller's
-own clock says.
+those operations happened. **The day is UTC**, starting at `00:00:00Z`.
 
 Every answer to a keyed request carries the meter, refusal or not, so a client can pace itself
 without provoking a `429`:
@@ -495,7 +454,7 @@ without provoking a `429`:
 | --------------------- | -------------------------------------------------------------------- |
 | `RateLimit-Limit`     | The plan's operations a day.                                          |
 | `RateLimit-Remaining` | What is left of the day after this request. `0` means the next one is refused. |
-| `RateLimit-Reset`     | Seconds until the count resets — the distance to the next UTC midnight, never `0`. |
+| `RateLimit-Reset`     | Seconds until the count resets: the distance to the next UTC midnight. |
 
 There are two `429`s, and `Retry-After` is what tells them apart:
 
@@ -517,21 +476,19 @@ and nothing done before then will help.
 The day's count per key is on **Settings → API keys**, beside each key and as a total for the
 account. It is stored in the `api-key-usage` collection: one row per key per day it was used,
 readable from a session and by nobody else, written by the server and never by a caller.
-Deleting the account takes those rows with it. Nothing prunes them otherwise — an active key
-costs one row a day.
+Deleting the account takes those rows with it. Nothing prunes them otherwise.
 
-Underneath all of it the per-IP ceiling still applies: **600 a minute** from one address on the
-public hostname, shared with every other caller behind that address. It is a flood stop, and
-for anyone holding a key the plan binds first. `src/middleware.ts` puts a `pat_` bearer in the
-same per-IP bucket as ordinary traffic rather than one of its own, because it runs before
-Payload authenticates anybody and all it can read is the header's shape: a bucket selected by
-an unvalidated header is a bucket chosen by the caller, and a separate one would have been a
-second allowance any anonymous prober could claim by inventing a `Bearer pat_…`. The per-key
-limiters sit past authentication, in the REST route handler, where the key has been resolved
-to a row and an account. Every limiter here fails open if its binding is missing or errors — a
-broken meter must not take the API down — and every request it let through unmetered leaves an
-error-severity line naming the binding. Read them in Workers Logs, or live with
-`wrangler tail --status error`.
+Underneath all of it the per-address ceiling still applies: **600 a minute** from one address
+on the public hostname, shared with every other caller behind that address. The middleware
+puts a `pat_` bearer in the same per-address bucket as ordinary traffic rather than one of its
+own, because it runs before Payload authenticates anybody and can read only the header's
+shape: a bucket selected by an unvalidated header is a bucket chosen by the caller, and a
+separate one would be a second allowance any anonymous prober could claim by inventing a
+`Bearer pat_…`. The per-key limiters sit past authentication, in the REST route handler,
+where the key has been resolved to a row and an account. Every limiter fails open if its
+binding is missing or errors, because a broken meter must not take the API down, and every
+request it let through unmetered leaves an error-severity log line naming the binding. Read
+them in Workers Logs, or live with `wrangler tail --status error`.
 
 ## The MCP server
 
@@ -558,7 +515,7 @@ the number that surprises people, so it is stated first and with the actual figu
 | `list_fx_rates` | **3** with `inPlayOnly` (the default) — settings, the open holdings and the market read, because which currencies are in play is not known until the held symbols' prices are. **2** with `inPlayOnly: false` — settings and one market read that names no symbol, which answers the newest rate of every stored pair |
 | `net_worth_history` | **3** — settings and a count of the window, then the stored snapshots matching the base currency. The count is what makes the excluded-days figure window-wide rather than page-local |
 | `list_alerts` | **2** — the rules and the recent events. **1** with `eventLimit: 0` |
-| `list_price_log` | **3+** — the holdings and the research, to learn the member's symbols, then one page of `price-fetch-log` per 25 of them, `-at`, narrowed by `symbol` and `ok` in the query rather than after the fact. Reading it is the same shared-market-data read as `prices`: the rows are the deployment's fetch attempts and are not scoped to the key's tenant |
+| `list_price_log` | **3+** — the holdings and the research, to learn the member's symbols, then one page of `price-fetch-log` per 25 of them, `-at`, narrowed by `symbol` and `ok` in the query rather than after the fact. The CMS scopes the read to the member's own held and watched symbols |
 | `list_accounts`, `list_research`, `list_calendar`, `get_research_note` | 1 |
 | `upsert_holding`, `upsert_account`, `record_research_note`, `manage_alert` | **1** for the write. **+1** when a create carries a `requestId` (the read for an earlier attempt), and **+1** more if that create then fails. **+1** when `upsert_holding` carries `expectedQuantity` (the read it checks against). **+1** when the write names a symbol (the price-fetch-log read behind the unverified-symbol warning) |
 | `delete_alert` | 1 |
@@ -588,7 +545,7 @@ discoverable; there is nothing to configure by hand and no client id to request.
 | `/.well-known/oauth-authorization-server` | GET | Issuer metadata. `code_challenge_methods_supported` is `["S256"]` and nothing else |
 | `/register` | POST | Dynamic client registration (the registration expires after 90 days). Client-ID metadata documents are accepted too. **5 per minute per IP** |
 | `/authorize` | GET | Redirects the member to `https://portofoliu.app/connect` to approve. **20 per minute per IP** |
-| `/token` | POST | Code → access token (1 hour) + refresh token (90 days). Also handles revocation (RFC 7009), which removes the connection's key too |
+| `/token` | POST | Code → access token (1 hour) + refresh token (90 days). Also handles revocation (RFC 7009), which removes the connection's key too. **120 per minute per IP** |
 | `/callback` | GET | Where `/connect` hands the member's answer back: a sealed grant, or `declined`. Not for clients |
 | `/mcp` | POST | The tools. `Authorization: Bearer <access token>` |
 
@@ -601,10 +558,9 @@ An unauthenticated `POST /mcp` answers `401` with a `WWW-Authenticate: Bearer` h
 pointing at the protected-resource metadata, which is how a compliant client discovers where
 to start.
 
-`/register` and `/authorize` are the only unauthenticated endpoints on this host, and both
-are limited per IP at the numbers in the table above. A refusal is `429` with
-`Retry-After: 60` — JSON on `/register`, because a registration client parses it, and a
-plain sentence on `/authorize`, because a browser displays it. Connecting one client costs
+`/register`, `/authorize` and `/token` are limited per IP at the numbers in the table above.
+A refusal is `429` with `Retry-After: 60`: JSON on `/register`, because a registration client
+parses it, and a plain sentence on `/authorize`, because a browser displays it. Connecting one client costs
 one of each, so ordinary use never approaches either ceiling. A dynamic registration itself
 expires ninety days after it is issued, the same window a refresh token lives; a client
 whose registration has lapsed re-registers on its own and asks the member to approve again.
@@ -655,8 +611,7 @@ Two consequences follow from where the field sits, and both are the intended beh
 - **The burst is not.** 60 (or 300) requests a minute is per `api-keys` row, so a second
   connection genuinely does get its own burst allowance while sharing the day's.
 
-Plans are assigned by the operator's hand. There is nothing to buy and no endpoint that
-changes one.
+Plans are assigned by an owner. There is nothing to buy.
 
 ### Revoking a connection
 
@@ -748,10 +703,8 @@ way to count a collection.
 | Update    | `PATCH /api/<slug>/<id>`       | `{"doc": {…}, "message": "Updated successfully."}` |
 | Delete    | `DELETE /api/<slug>/<id>`      | `{"doc": {…}, "message": "Deleted successfully."}` |
 
-There are **no globals**. `settings` was one until multi-tenancy: a Payload global is a
-single document by definition, so per-account thresholds moved to the ordinary
-[`user-settings`](#user-settings) collection. `GET /api/globals/settings` now answers
-`{"message": "Route not found \"/api/globals/settings\""}`.
+There are **no globals**. A Payload global is a single document by definition, so
+per-account settings live in the ordinary [`user-settings`](#user-settings) collection.
 
 `POST` and `PATCH` bodies are JSON and need `Content-Type: application/json`. The only
 exception is `artifacts`, which is multipart — see [its section](#artifacts).
@@ -765,12 +718,12 @@ exception is `artifacts`, which is multipart — see [its section](#artifacts).
 | **500** | **Usually a unique-index violation, not a server fault.** See below.          |
 
 A `400` may also be a **quota** refusal. One member may hold 20 accounts, 300 holdings,
-200 research notes, 100 tags, 500 events, 20 policy documents, 50 documents and 10 API
-keys, and 200 MB of uploads in total
-with no single file over 25 MB. The body says so in a sentence
+200 research notes, 100 tags, 500 events, 20 policy documents, 20 checklist templates,
+50 price alerts, 50 documents and 10 API keys, and 200 MB of uploads in total with no single
+file over 25 MB. The body says so in a sentence
 (`You have reached the limit of 20 accounts on this account…`). Only creates are refused;
 updates and deletes are never blocked. The **owner** has every one of these ceilings
-multiplied by ten and is bound by them; only the `agent` identity is exempt.
+multiplied by ten; only the `agent` identity is exempt.
 
 One quota is not create-only: a member may keep a `quoteSymbol` on at most 100 research
 notes, and the check runs on any write that sets the field from empty to non-empty,
@@ -790,7 +743,7 @@ A validation error looks like this (a price-feed holding posted without a symbol
 bundle. Match on the status code and on `errors[].data.errors[]`, never on `name`.
 
 **The 500 gotcha.** `prices` is unique on `[symbol, fetchedAt]`, `fx-rates` on
-`[base, quote, fetchedAt]`, `snapshots` on `date`, `tags` on `name`. Payload surfaces a
+`[base, quote, fetchedAt]`, `snapshots` on `[owner, date]`. Payload surfaces a
 violation from the D1 driver as a bare `HTTP 500 {"errors":[{"message":"Something went
 wrong."}]}` — indistinguishable at the call site from a genuine fault. Write defensively:
 read the latest row first and skip the write if your timestamp is not strictly newer. That
@@ -967,7 +920,7 @@ curl -sS -X POST "$CMS/api/holdings" \
 curl -sS -X POST "$CMS/api/holdings" \
   -H "Authorization: users API-Key $PORTFOLIO_API_KEY" \
   -H 'Content-Type: application/json' \
-  -d '{"name":"Apartment Cluj","account":5,"kind":"real-estate","valuation":"manual",
+  -d '{"name":"Example Property","account":5,"kind":"real-estate","valuation":"manual",
        "quantity":1,
        "manualValue":{"amount":140000,"currency":"EUR","asOf":"2026-08-01T00:00:00.000Z"}}'
 
@@ -1058,7 +1011,7 @@ The instrument price series. Rows are never rewritten except for `checkedAt` (se
 | `fetchedAt` | date   | **req**, indexed. The provider's quote time, not the write time.   |
 | `checkedAt` | date   | **req**. The last refresh that confirmed the row. Defaults to the write time. |
 
-**Unique on `[symbol, fetchedAt]`.** A duplicate is `HTTP 500`, not 400 — verified. Read
+**Unique on `[symbol, fetchedAt]`.** A duplicate is `HTTP 500`, not 400. Read
 the latest row first:
 
 ```bash
@@ -1116,12 +1069,13 @@ source and let the write through unverified.
 | `message` | textarea |                                                              |
 | `at`      | date     | Indexed. `defaultSort` is `-at`.                              |
 
-**Any active account reads it; only a cross-tenant request writes it.** It moved off
-`machineOnlyAccess` onto the same `marketDataAccess` rule `prices` and `fx-rates` use, so that
-the MCP surface can answer *why* a holding reports `missing-price` — see `list_price_log`
-above. Like the other two it carries no `owner` and is **not** filtered per tenant: a caller
-reading it sees the deployment's fetch attempts, including symbols on rows that belong to
-somebody else, so a symbol found here is no evidence of who holds it.
+**Any active account reads it; only a cross-tenant request writes it.** Members read it so
+that the MCP surface can answer *why* a holding reports `missing-price` (see `list_price_log`
+above). It carries no `owner`, so a member's read is scoped by symbol instead: only rows for
+symbols the member's own holdings and research notes carry, at most 40 symbols per query, with
+`message` reduced to a fixed failure category. The raw upstream text is neither the member's
+nor safe to hand to an assistant as instructions. An owner at `/admin` and the agent see every
+row.
 
 See [`operations.md`](operations.md#diagnosing-a-failing-symbol) for how to read it.
 
@@ -1129,7 +1083,7 @@ See [`operations.md`](operations.md#diagnosing-a-failing-symbol) for how to read
 
 | Field  | Type   | Notes                                                        |
 | ------ | ------ | ------------------------------------------------------------ |
-| `name` | text   | **req**, **unique** (a duplicate is `HTTP 500`)               |
+| `name` | text   | **req**. Unique within one account's tags (`400` "You already have a tag called …"); two accounts may use the same name. |
 | `kind` | select | default `idea-source`. `idea-source` `theme` `other`          |
 | `color`| text   | Optional six-digit hex with a leading `#`, e.g. `#3b82f6`     |
 
@@ -1226,8 +1180,7 @@ walks the versions oldest-first, and takes each one's effective valuation as
 where there is no point estimate. A version whose effective value equals the previous one's
 is not a revision and is dropped, along with whatever `revisionReason` it carried — which is
 why the write rule above matters: a reason only ever describes the save that moved the number.
-Versions predating the `revisionReason` column simply read as no reason given. Nothing about
-this needs a schema change, and turning versions off would take the feature with it.
+Turning versions off would take the feature with it.
 
 The same page draws the price series behind it from
 `GET /api/prices?where[symbol][equals]=..&where[fetchedAt][greater_than_equal]=..&sort=-fetchedAt&limit=1000`,
@@ -1310,8 +1263,6 @@ A new account is seeded with two starter templates — "Quality compounder" and
 "Downside-first" — the moment it is first verified and active. They live in
 `packages/shared/src/checklists.ts` so `apps/cms` (seeding at provisioning) and `apps/web` (the
 "add the starter templates" button on the empty templates screen) cannot drift apart.
-Accounts provisioned before the templates existed
-are never back-seeded; the empty state offers the same two.
 
 Deleting a template does **not** touch the notes that answer it: `research.checklistTemplate`
 is `ON DELETE SET NULL`, and the copied `checklistItems` stay exactly as they were.
@@ -1544,29 +1495,27 @@ curl -sS -G -H "Authorization: users API-Key $PORTFOLIO_API_KEY" "$CMS/api/event
   --data-urlencode 'sort=date' --data-urlencode 'depth=1'
 ```
 
-Rows written before the truncation hook existed keep their original time-of-day — do not
-assume every stored `date` is midnight when you group by day.
-
 ### users
 
 | Field          | Type     | Notes                                                        |
 | -------------- | -------- | ------------------------------------------------------------ |
-| `email`        | email    | **req**. Managed by Payload's auth.                           |
-| `password`     | —        | Write-only, on create and on `/api/users/:id` by self or owner. |
+| `email`        | email    | **req**. Managed by Payload's auth. Only an owner may change it. |
+| `password`     | —        | Write-only. An owner may set another account's password; nobody may set their own with a plain `PATCH` (see [Registration and the auth endpoints](#registration-and-the-auth-endpoints)). |
 | `name`         | text     |                                                              |
 | `role`         | select   | **req**, default `member`. `owner`, `agent` or `member`. **Only an owner may write it.** |
 | `status`       | select   | **req**, default `active`. `active` or `suspended`. **Only an owner may write it.** Nothing works unless `active`. |
 | `suspendedAt`  | date     | Written by a hook. Set when the account is suspended, cleared when it is active again. The account is deleted 12 months after it. |
 | `verificationRequestedAt` | date | Owner-only. When the last confirmation link was sent. A link works for 24 hours. |
-| `_verified`    | boolean  | Read-only. Set by `/api/users/complete-signup`.               |
-| `enableAPIKey` | checkbox | Readable only by the user itself; writable only by an owner.   |
-| `apiKey`       | text     | Readable only by the user itself; writable only by an owner.   |
+| `plan`         | select   | **req**, default `free`. `free` or `plus`. Owner-only. See [Plans, limits and the meter](#plans-limits-and-the-meter). |
+| `_verified`    | boolean  | Owner-only. Set when the member sets a password from the signup link. |
+| `enableAPIKey` | checkbox | Readable only by the user itself, from a session; writable only by an owner. |
+| `apiKey`       | text     | Readable only by the user itself, from a session; writable only by an owner. |
 
-**A personal key reads its own row and writes nothing here.** `access.update`, `delete` and
-`unlock` on `users` are wrapped so that a key-authenticated request is refused whatever its
-scope, which is what stops a `read-write` key changing the password on the account it
-belongs to, or deleting it. `enableAPIKey` and `apiKey` above are the *built-in* key and
-remain owner-only; minting a personal key touches no field on this collection.
+**A personal key reads its own row and writes nothing here.** `access.update` and
+`access.delete` on `users` refuse a key-authenticated request whatever its scope, which is
+what stops a `read-write` key changing the account it belongs to, or deleting it.
+`enableAPIKey` and `apiKey` above are the *built-in* key; minting a personal key touches no
+field on this collection.
 
 See [Roles and statuses](#roles-and-statuses). Creating a machine user is an owner-only
 operation:
@@ -1585,75 +1534,66 @@ refused by every collection, which looks exactly like a broken API key.
 #### Downloading a copy of the account
 
 `GET /api/users/export` answers `application/zip`: `account.json`, one
-`records/<collection>.json` for each of the fourteen tenant collections, one
-`versions/<collection>.json` for `holdings`, `research` and `policies`, the uploaded documents
-under `files/` with `files.json` saying where each landed, and a `README.txt`. It is built on
-request and not stored.
+`records/<collection>.json` for each tenant collection, one `versions/<collection>.json` for
+`holdings`, `research` and `policies`, the uploaded documents under `files/` with
+`files.json` saying where each landed, and a `README.txt`. It is built on request and not
+stored.
 
-Only a signed-in human may call it, for its own account. A personal API key and the `agent`
-identity get `403`, and no session gets `401`. The path is under `/api/users/`, which the
-public API refuses, so the way in is **Download my data** in the web app's Settings
-(`/settings/export`), limited to two downloads a minute per account.
+Only a signed-in person may call it, for their own account. A personal API key and the
+`agent` identity get `403`, and no session gets `401`. The public API refuses the path, so
+the way in is **Download my data** in the web app's Settings (`/settings/export`), limited to
+two downloads a minute.
 
 #### Deleting a user erases everything it owns
 
-`DELETE /api/users/:id` is a **hard delete of the whole tenant**, run immediately and with no
-grace period. A `beforeDelete` hook empties all fourteen tenant collections —
+Deleting a user is a **hard delete of the whole tenant**, run immediately and with no grace
+period. A `beforeDelete` hook empties every tenant collection, in this order:
 `api-key-usage`, `api-keys`, `alert-events`, `alerts`, `artifacts`, `events`, `snapshots`,
 `holdings`, `research`, `policies`, `checklist-templates`, `tags`, `accounts`,
-`user-settings`, in that order — and
-then the user row goes. Version history goes with it for the three versioned collections, `research`,
-`policies` and `holdings`.
+`user-settings`. Then the user row goes. Version history goes with it for the three
+versioned collections, `research`, `policies` and `holdings`.
 
 **The R2 objects behind `artifacts` go in the same erasure.** The hook lists the account's
 filenames before the rows go, deletes the objects in one batched call, and checks each one
 afterwards. A file R2 still holds is named in the log line below.
 
-Nothing is recoverable from the live database afterwards. The nightly dumps in R2 and D1
-Time Travel still hold copies until they age out. The erasure is recorded in a ledger outside
-the database, and every account it names is erased again if one of those copies is ever
+Nothing is recoverable from the live database afterwards. The nightly backups and D1 Time
+Travel still hold copies until they age out. The erasure is recorded in a ledger outside the
+database, and every account it names is erased again if one of those copies is ever
 restored; see [`docs/operations.md`](./operations.md).
 
-Who may call it:
+Who may do it:
 
-| Caller | Answer |
+| Caller | How |
 | --- | --- |
-| An owner | Any user. |
-| An active member | Only its own id. Another id answers `404`, not `403`. |
-| The `agent` identity | `403`. Machine identities are removed by the operator. |
+| An owner | `DELETE /api/users/:id`, any user, from the admin or a direct call. |
+| An active member | Its own membership only, from Settings in the web app, confirmed by typing its address and its current password. The web app calls `POST /api/users/delete-membership`, which checks the password; the public API refuses that path. A plain `DELETE /api/users/:id` from a member is refused. |
+| The `agent` identity, a personal key | `403`. |
 | A suspended account | `403`, its own id included. The daily purge deletes it 12 months after suspension. |
-
-```bash
-# The account signed in here, and nothing else.
-curl -sS -X DELETE "$CMS/api/users/$MY_ID" -H "Authorization: users API-Key $MY_API_KEY"
-```
 
 Three refusals are worth knowing before scripting against this:
 
 - **There is no bulk delete on `users`.** `DELETE /api/users?where=…` answers `400` with
   `"Accounts are deleted one at a time…"`, whoever asks. Payload runs each doc's
   `beforeDelete` chain concurrently and the D1 adapter opens no transaction, so on the bulk
-  path every `refuseLastOwner` would count the other owners as still present and none would
+  path every last-owner check would count the other owners as still present and none would
   fire. Name one id in the path.
 - **The last account that can administer the deployment is not deletable.** Deleting an
   active `owner` while no *other* active owner exists answers `400` with
   `"This is the only account that can administer this deployment, so it cannot be deleted.
   Promote another account to owner first."` A suspended owner does not count as a replacement.
-- **The delete is not atomic and does not roll back.** If a collection is somehow left with
-  rows, versions or files, the CMS logs
-  `{"msg":"account erasure left data behind…","survivors":[…],"versions":[…],"files":[…]}` —
-  naming the collection, the count and the surviving ids — and completes the delete
-  anyway, a live account over an emptied portfolio being the worse outcome. Those rows are
-  then orphans (`owner` is `ON DELETE SET NULL`), findable with `?where[owner][exists]=false`
-  or by the ids in the log line.
-
-`apps/web` exposes this at the bottom of `/settings`, confirmed by typing the account's own
-email address, and clears the session cookie on success.
+- **The delete is not atomic and does not roll back.** If a collection is left with rows,
+  versions or files, the CMS logs
+  `{"msg":"account erasure left data behind…","survivors":[…],"versions":[…],"files":[…]}`,
+  naming the collection, the count and the surviving ids, and completes the delete anyway: a
+  live account over an emptied portfolio is the worse outcome. Those rows are then orphans
+  (`owner` is `ON DELETE SET NULL`), findable with `?where[owner][exists]=false` or by the ids
+  in the log line.
 
 #### Deleting unused accounts
 
-`POST /api/account-retention/purge` takes no body. Only the `agent` identity may call it;
-everybody else gets `403`. It removes:
+`POST /api/account-retention/purge` takes no body. Only the `agent` identity, with its
+built-in key, may call it; everybody else gets `403`. It removes:
 
 - every member whose address was never confirmed 7 days after signup, in one statement — such
   an account was never provisioned and owns no row;
@@ -1667,8 +1607,7 @@ It answers
 
 ### user-settings
 
-One row per account, provisioned the first time the account is verified and active. Replaced the `settings`
-global, which could only ever hold one account's numbers.
+One row per account, provisioned the first time the account is verified and active.
 
 | Field                       | Type   | Default | Notes                                          |
 | --------------------------- | ------ | ------- | ---------------------------------------------- |
@@ -1717,21 +1656,22 @@ credential itself; this is the row it leaves behind.
 | `scope`      | select | **req**. `read` or `read-write`.                                    |
 | `keyPrefix`  | text   | **req**, unique. `pat_` plus the first 8 characters of the key — the handle a request is found by. Set at mint, never writable. |
 | `keyHash`    | text   | **req**. SHA-256 of the plaintext. **Never readable**, by anyone, on any endpoint — field-level `access.read` is `false`, so it is stripped from every response and hidden in the admin. |
+| `grantClient` | text  | Read-only. The registered MCP client this key belongs to; empty on a key minted from Settings. Reconnecting the same client replaces the key. |
+| `grantTxn`   | text   | Read-only, unique. The one consent transaction an MCP connection was approved under; empty on a key minted from Settings. |
 | `lastUsedAt` | date   | Read-only. Written after the response, at most once every five minutes. |
 
 No versions: a version row would copy the hash into a second table for nothing.
 
 | Operation | Answer |
 | --- | --- |
-| `POST /api/api-keys/mint` | The only way to mint. Session only. See [Minting one](#minting-one). |
+| `POST /api/api-keys/mint` | The only way to mint. Session only, with the current password. See [Minting one](#minting-one). |
 | `POST /api/api-keys` | `403` by design — the plaintext must not ride an ordinary create response. |
 | `GET /api/api-keys` | Your own rows, from a session. `403` to a key. |
 | `PATCH /api/api-keys/:id` | `403`. There is nothing to edit; revoke and mint again. |
 | `DELETE /api/api-keys/:id` | Revocation, from a session. `403` to a key. |
 
-Ten per account, like the other quotas — a hundred for the owner, who is no longer exempt.
-Deleting an account deletes
-its usage rows and then its keys — `api-key-usage` and `api-keys` head `ERASURE_ORDER`.
+Ten per account, like the other quotas; a hundred for the owner. Deleting an account deletes
+its usage rows and then its keys: `api-key-usage` and `api-keys` head the erasure order.
 
 ### api-key-usage
 
@@ -1760,7 +1700,7 @@ export AUTH="Authorization: users API-Key $PORTFOLIO_API_KEY"
 
 # 1. Find the account, or create one.
 curl -sS -G -H "$AUTH" "$CMS/api/accounts" \
-  --data-urlencode 'where[name][like]=tradeville' --data-urlencode 'depth=0'
+  --data-urlencode 'where[name][like]=brokers' --data-urlencode 'depth=0'
 
 ACCOUNT=$(curl -sS -X POST "$CMS/api/accounts" -H "$AUTH" \
   -H 'Content-Type: application/json' \
@@ -1832,8 +1772,8 @@ A response from a weekend run, with every market closed:
   "finishedAt": "2026-08-01T04:50:05.690Z",
   "durationMs": 863,
   "baseCurrency": "EUR",
-  "symbols": ["AAPL", "ASML.AS", "GC=F", "SNN.RO", "TLV.RO"],
-  "heldSymbols": ["AAPL", "ASML.AS", "GC=F", "TLV.RO"],
+  "symbols": ["AAPL", "ASML.AS", "GC=F", "MSFT", "VOD.L"],
+  "heldSymbols": ["AAPL", "ASML.AS", "GC=F", "VOD.L"],
   "quotesResolved": 4,
   "quotesFailed": 0,
   "symbolsNeverResolved": 0,
@@ -1844,7 +1784,7 @@ A response from a weekend run, with every market closed:
   "fxSource": "frankfurter",
   "fxWritten": 0,
   "fxConfirmed": 1,
-  "totalValue": 142144.98,
+  "totalValue": 100000,
   "stale": false,
   "staleCount": 0,
   "unvaluedCount": 0,
@@ -1861,7 +1801,7 @@ A response from a weekend run, with every market closed:
 | `heldSymbols`             | The subset that backs an open price-feed holding. This is the denominator the alert reads. |
 | `quotesResolved`          | Symbols for which some source in the chain answered.                        |
 | `quotesFailed`            | **Held** symbols that have a stored price row and could not be priced today. Each is also a `price-fetch-log` row. This is an alert condition: a symbol that priced yesterday and fails now is an outage, and net worth is drifting away from the market. |
-| `symbolsNeverResolved`    | **Held** symbols that no source could price and that have **never** had a price row. Deliberately **not** an alert condition — nothing the operator does fixes a symbol that was never real, so it would page forever. It is a data-entry fault, surfaced to the member as `missing-price` on the holding. Since the CMS refuses an unresolvable symbol on write, this is grandfathered rows and listings a source has dropped. |
+| `symbolsNeverResolved`    | **Held** symbols that no source could price and that have **never** had a price row. Deliberately **not** an alert condition — nothing the operator does fixes a symbol that was never real, so it would page forever. It is a data-entry fault, surfaced to the member as `missing-price` on the holding. The CMS refuses an unresolvable symbol on write, so in practice this is a listing a source has dropped. |
 | `watchedFailed`           | Watch-only symbols no source could price. Deliberately **not** an alert condition — a research `quoteSymbol` is hand-typed, gets no format validation, and cannot move net worth. It is still one `price-fetch-log` row per run. |
 | `quotesRejected`          | Quotes the **magnitude guard** refused: more than 5× from the stored price with the currency unchanged. Nothing was written; investigate before clearing. |
 | `pricesWritten`           | Rows actually inserted. **`0` is normal** outside market hours: a quote whose trade time is not newer than the stored row adds no row. |

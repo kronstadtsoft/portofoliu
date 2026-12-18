@@ -1,6 +1,6 @@
 # ADR-005 — Rename the product to Portofoliu, served from `portofoliu.app`
 
-**Status:** Accepted (3 Dec 2026)
+**Status:** Superseded by [ADR-008](008-five-hosts-and-the-registry-listing.md) (18 Dec 2026)
 **Context owners:** Alexandru Adam
 
 ## Context

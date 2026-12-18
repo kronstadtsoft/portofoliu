@@ -11,7 +11,7 @@
     "upload:worker": "wrangler deploy --var DEPLOYED_COMMIT:$(git rev-parse HEAD)",
     "preview": "react-router build && vite preview",
     "types": "wrangler types --env-file typegen.env && react-router typegen",
-    "typecheck": "tsc -b",
+    "typecheck": "react-router typegen && tsc -b",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
