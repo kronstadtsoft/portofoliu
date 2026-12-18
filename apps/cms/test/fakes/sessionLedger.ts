@@ -152,6 +152,9 @@ const ledger = () => {
     suspendMidway: () => {
       pendingChange = () => Object.assign(row, { status: 'suspended', suspendedAt: 'now' })
     },
+    landMidway: (change: () => void) => {
+      pendingChange = change
+    },
     changeMidway: (columns: Record<string, unknown>) => {
       pendingChange = () => Object.assign(row, columns)
     },

@@ -93,7 +93,9 @@ const endAccessOnReset: CollectionBeforeValidateHook<User> = async ({ data, req 
   return data
 }
 
-// Payload spreads this result into the reset's JSON answer, so `access` tells apps/web which
+// An afterOperation hook, not afterChange: the patched reset writes through db.updateOne, which
+// runs no afterChange hooks, and runs this hook even when a step after the write fails. Payload
+// spreads this result into the reset's JSON answer, so `access` tells apps/web which
 // confirmation is true.
 const noticeOfReset: CollectionAfterOperationHook = ({ operation, req, result }) => {
   if (operation !== 'resetPassword') {

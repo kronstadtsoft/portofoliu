@@ -201,8 +201,12 @@ const withResetLink = () => {
   return made
 }
 
-const resetFromLink = (payload: ReturnType<typeof ledger>['payload']) => {
+const resetFromLink = (
+  payload: ReturnType<typeof ledger>['payload'],
+  afterOperation: (() => void)[] = [],
+) => {
   const { req, users } = preparedRequest(payload, '')
+  users.hooks.afterOperation = afterOperation
   return resetPasswordOperation({
     collection: { config: users } as never,
     data: { password: 'a-long-enough-new-password', token: LINK },
@@ -226,6 +230,27 @@ describe('a password reset', () => {
     changeMidway({ name: 'Robert' })
     await resetFromLink(payload)
     expect(row['name']).toBe('Robert')
+  })
+
+  it('still runs its afterOperation hooks when the sign-out after the write fails', async () => {
+    const { payload, row, failSecondSessionWrite } = withResetLink()
+    const ran: string[] = []
+    failSecondSessionWrite()
+    await expect(resetFromLink(payload, [() => ran.push('notice')])).rejects.toThrow(
+      'D1 is unavailable',
+    )
+    expect(row['hash']).not.toBe('old-hash')
+    expect(ran).toEqual(['notice'])
+  })
+
+  it('submitted twice, leaves the session the first one started', async () => {
+    const { payload, row, seed, sessions, landMidway } = withResetLink()
+    landMidway(() => {
+      Object.assign(row, { ...NEW, resetPasswordToken: null, resetPasswordExpiration: null })
+      seed('first', new Date(), new Date(Date.now() + HOUR))
+    })
+    await expect(resetFromLink(payload)).rejects.toMatchObject({ status: 403 })
+    expect(sessions().map((s) => s.id)).toContain('first')
   })
 
   it('is refused, and changes nothing, once a suspension has ended the link meanwhile', async () => {

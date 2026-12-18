@@ -36,7 +36,12 @@ interface SessionStore {
     sid: string
     expiresAt: Date
   }) => Promise<boolean>
-  readonly revoke: (args: { payload: Payload; userId: UserId; sid?: string }) => Promise<void>
+  readonly revoke: (args: {
+    payload: Payload
+    userId: UserId
+    sid?: string
+    createdBefore?: Date
+  }) => Promise<void>
 }
 
 interface Statement {
@@ -53,7 +58,8 @@ const PRUNE = 'DELETE FROM users_sessions WHERE _parent_id = ?1 AND expires_at <
 // A sign-in reads the row, checks the password, then adds its session. The insert happens only
 // while the hash it checked is still stored and the account is not suspended, so a password
 // change or a suspension that lands in between, and has already ended every session, is not
-// followed by a session that began before it.
+// followed by a session that began before it. A sign-in that overlaps an opportunistic rehash
+// after an iteration change sees a changed hash and is refused once; that is accepted.
 const INSERT = `INSERT INTO users_sessions (_order, _parent_id, id, created_at, expires_at)
 SELECT coalesce(max(_order), 0) + 1, ?1, ?2, ?3, ?4 FROM users_sessions WHERE _parent_id = ?1
 HAVING EXISTS (SELECT 1 FROM users WHERE id = ?1 AND hash = ?5 AND status <> 'suspended')`
@@ -66,6 +72,8 @@ WHERE _parent_id = ?1 AND id = ?2 AND expires_at > ?4 AND ${CAP} > ?4`
 const REVOKE_ONE = 'DELETE FROM users_sessions WHERE _parent_id = ?1 AND id = ?2'
 
 const REVOKE_ALL = 'DELETE FROM users_sessions WHERE _parent_id = ?1'
+
+const REVOKE_OLDER = 'DELETE FROM users_sessions WHERE _parent_id = ?1 AND created_at < ?2'
 
 // The D1 adapter keeps the binding (or its read-replica session) here.
 const clientOf = (payload: Payload): SqlClient =>
@@ -94,13 +102,15 @@ const usersSessionStore: SessionStore = {
     ])
     return extended !== undefined && extended.meta.changes > 0
   },
-  async revoke({ payload, userId, sid }) {
+  async revoke({ payload, userId, sid, createdBefore }) {
     const client = clientOf(payload)
-    await client.batch([
+    const statement =
       sid === undefined
-        ? client.prepare(REVOKE_ALL).bind(userId)
-        : client.prepare(REVOKE_ONE).bind(userId, sid),
-    ])
+        ? createdBefore === undefined
+          ? client.prepare(REVOKE_ALL).bind(userId)
+          : client.prepare(REVOKE_OLDER).bind(userId, createdBefore.toISOString())
+        : client.prepare(REVOKE_ONE).bind(userId, sid)
+    await client.batch([statement])
   },
 }
 

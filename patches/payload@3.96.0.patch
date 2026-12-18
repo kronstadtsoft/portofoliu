@@ -147,7 +147,7 @@ index 7ab34439344020cc8b1f7dfc3cd1e6c0d1d647d0..b64710a5a586bcf38e7d7e8aeb21c970
                  }
              })
 diff --git a/dist/auth/operations/resetPassword.js b/dist/auth/operations/resetPassword.js
-index 91853a4f88148c8b77c18d015653dd4db66a9a5b..8790ff872979d7d8b8fe412d51eba9d3a1d945ac 100644
+index 91853a4f88148c8b77c18d015653dd4db66a9a5b..f4f494675b401b384d14866bf8da77431b04c248 100644
 --- a/dist/auth/operations/resetPassword.js
 +++ b/dist/auth/operations/resetPassword.js
 @@ -9,7 +9,7 @@ import { killTransaction } from '../../utilities/killTransaction.js';
@@ -159,7 +159,19 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..8790ff872979d7d8b8fe412d51eba9d3
  import { authenticateLocalStrategy } from '../strategies/local/authenticate.js';
  import { generatePasswordSaltHash } from '../strategies/local/generatePasswordSaltHash.js';
  export const resetPasswordOperation = async (args)=>{
-@@ -66,16 +66,6 @@ export const resetPasswordOperation = async (args)=>{
+@@ -22,6 +22,11 @@ export const resetPasswordOperation = async (args)=>{
+     }
+     let sid;
+     let sessionUser = null;
++    const startedAt = new Date();
++    // Once the password is written, the reset has happened: the afterOperation hooks (which tell
++    // the member) run even when a later step fails.
++    let written = null;
++    let afterOperationRan = false;
+     try {
+         const shouldCommit = await initTransaction(req);
+         args = await buildBeforeOperation({
+@@ -66,16 +71,6 @@ export const resetPasswordOperation = async (args)=>{
              password: data.password,
              req
          });
@@ -176,7 +188,7 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..8790ff872979d7d8b8fe412d51eba9d3
          // /////////////////////////////////////
          // beforeValidate - Collection
          // /////////////////////////////////////
-@@ -93,17 +83,55 @@ export const resetPasswordOperation = async (args)=>{
+@@ -93,17 +88,59 @@ export const resetPasswordOperation = async (args)=>{
          // /////////////////////////////////////
          // Update new password
          // /////////////////////////////////////
@@ -184,11 +196,14 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..8790ff872979d7d8b8fe412d51eba9d3
 -        user.updatedAt = new Date().toISOString();
 +        // The row read above may be stale by now, so only the password and the link are written,
 +        // and only while the link is still the one this reset was given: a suspension, a new
-+        // address or another password that ended the link meanwhile stands.
++        // address or another password that ended the link meanwhile stands. The sign-out before
++        // the write spares sessions begun since this reset started: a second submission of the
++        // same link must not end the session the first one just signed in with.
          if (collectionConfig.auth.useSessions) {
 -            user.sessions = [];
 +            await endSessions({
 +                collectionConfig,
++                createdBefore: startedAt,
 +                payload,
 +                userId: user.id
 +            });
@@ -227,6 +242,7 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..8790ff872979d7d8b8fe412d51eba9d3
 +        if (!doc) {
 +            throw new APIError('Token is either invalid or has expired.', httpStatus.FORBIDDEN);
 +        }
++        written = doc;
 +        // A session that began with the old password between the first sign-out and the write.
 +        if (collectionConfig.auth.useSessions) {
 +            await endSessions({
@@ -238,8 +254,41 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..8790ff872979d7d8b8fe412d51eba9d3
          await authenticateLocalStrategy({
              doc,
              password: data.password,
+@@ -182,6 +219,7 @@ export const resetPasswordOperation = async (args)=>{
+         // /////////////////////////////////////
+         // afterOperation - Collection
+         // /////////////////////////////////////
++        afterOperationRan = true;
+         result = await buildAfterOperation({
+             args,
+             collection: args.collection?.config,
+@@ -191,6 +229,24 @@ export const resetPasswordOperation = async (args)=>{
+         });
+         return result;
+     } catch (error) {
++        if (written && !afterOperationRan) {
++            try {
++                await buildAfterOperation({
++                    args,
++                    collection: args.collection?.config,
++                    operation: 'resetPassword',
++                    overrideAccess,
++                    result: {
++                        user: Object.fromEntries(Object.entries(written).filter(([key])=>key !== 'hash' && key !== 'salt'))
++                    }
++                });
++            } catch (hookError) {
++                payload.logger.error({
++                    err: hookError,
++                    msg: 'resetPassword afterOperation hooks failed after the password was written'
++                });
++            }
++        }
+         if (sid) {
+             await revokeSession({
+                 collectionConfig,
 diff --git a/dist/auth/sessions.js b/dist/auth/sessions.js
-index 820887e76b0c50d9be729da289394a843f564249..efa58896d9bcbb5c20367a2d3f26c6a953e25509 100644
+index 820887e76b0c50d9be729da289394a843f564249..fd4ab882b84c7f51a4f134b45a13b9bcff4cb708 100644
 --- a/dist/auth/sessions.js
 +++ b/dist/auth/sessions.js
 @@ -8,39 +8,42 @@ import { v4 as uuid } from 'uuid';
@@ -305,7 +354,7 @@ index 820887e76b0c50d9be729da289394a843f564249..efa58896d9bcbb5c20367a2d3f26c6a9
          user.collection = collectionConfig.slug;
          user._strategy = 'local-jwt';
      }
-@@ -48,16 +51,35 @@ import { v4 as uuid } from 'uuid';
+@@ -48,16 +51,37 @@ import { v4 as uuid } from 'uuid';
          sid
      };
  };
@@ -330,9 +379,11 @@ index 820887e76b0c50d9be729da289394a843f564249..efa58896d9bcbb5c20367a2d3f26c6a9
 +    });
 +};
 +/**
-+ * Ends one session, or every session of the user when no sid is given
-+ */ export const endSessions = async ({ collectionConfig, payload, sid, userId })=>{
++ * Ends one session, or every session of the user when no sid is given; with `createdBefore`,
++ * only the sessions that began before that moment
++ */ export const endSessions = async ({ collectionConfig, createdBefore, payload, sid, userId })=>{
 +    await sessionStore(collectionConfig).revoke({
++        createdBefore,
 +        payload,
 +        sid,
 +        userId
@@ -412,7 +463,7 @@ index d2e8a963401608c9abee02cbf7f18af04ce53ade..1bc4ae006c3362b21ce0fee654e1f9e4
              return await autoLogin({
                  fallbackLocale: requestFallbackLocale,
 diff --git a/dist/collections/operations/utilities/update.js b/dist/collections/operations/utilities/update.js
-index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..19d4aa296513c529a06649d8ccfd19dd08309c19 100644
+index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..cf33fc673865be2cef7f0002caf974167f611439 100644
 --- a/dist/collections/operations/utilities/update.js
 +++ b/dist/collections/operations/utilities/update.js
 @@ -1,6 +1,7 @@
@@ -433,7 +484,7 @@ index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..19d4aa296513c529a06649d8ccfd19dd
      const publicationStatusIsAuthorized = statusFieldAccess && data._status === allLocalesPublicationStatus;
      const publicationHookDoc = buildAllLocalesPublicationHookDoc({
          doc: originalDoc,
-@@ -309,25 +310,86 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
+@@ -309,25 +310,84 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
          dataToUpdate.hash = hash;
          delete dataToUpdate.password;
          delete data.password;
@@ -464,7 +515,6 @@ index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..19d4aa296513c529a06649d8ccfd19dd
      if (!isSavingDraft) {
          // Ensure updatedAt date is always updated
          dataToUpdate.updatedAt = new Date().toISOString();
--        result = await req.payload.db.updateOne({
 +        // A new password ends every session, the caller's own included: before the write, so that
 +        // an outage changes nothing, and after it, for a session that began with the old password.
 +        const endsSessions = shouldSavePassword && collectionConfig.auth.useSessions;
@@ -478,34 +528,34 @@ index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..19d4aa296513c529a06649d8ccfd19dd
 +        // A caller that checked the current password names the hash it checked, and the new one
 +        // is written only over that hash: a reset that finished since then is not overwritten.
 +        const checkedHash = shouldSavePassword ? req.context?.checkedHash : undefined;
-+        result = await req.payload.db.updateOne(typeof checkedHash === 'string' ? {
-+            collection: collectionConfig.slug,
-+            data: dataToUpdate,
-+            locale,
-+            options: {
-+                atomic: true
-+            },
-+            req,
-+            where: {
-+                and: [
-+                    {
-+                        id: {
-+                            equals: id
-+                        }
-+                    },
-+                    {
-+                        hash: {
-+                            equals: checkedHash
-+                        }
-+                    }
-+                ]
-+            }
-+        } : {
-             id,
+         result = await req.payload.db.updateOne({
+-            id,
              collection: collectionConfig.slug,
              data: dataToUpdate,
              locale,
-             req
+-            req
++            req,
++            ...typeof checkedHash === 'string' ? {
++                options: {
++                    atomic: true
++                },
++                where: {
++                    and: [
++                        {
++                            id: {
++                                equals: id
++                            }
++                        },
++                        {
++                            hash: {
++                                equals: checkedHash
++                            }
++                        }
++                    ]
++                }
++            } : {
++                id
++            }
          });
 +        if (!result && typeof checkedHash === 'string') {
 +            throw new APIError('The password was changed elsewhere after the current one was checked, so this change was not saved.', 409, null, true);
@@ -525,7 +575,7 @@ index 549c452cffcb7efd64d411be5f11e2f52cc59f5d..19d4aa296513c529a06649d8ccfd19dd
      }
      if (jobClaim) {
          result.processing = claimProcessing;
-@@ -412,6 +474,9 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
+@@ -412,6 +472,9 @@ import { resolveLocalizedStatus } from '../../../versions/resolveLocalizedStatus
              }) || result;
          }
      }
