@@ -19,6 +19,8 @@ const RETIRE_PATH = '/api/api-keys/retire'
 
 const UNAUTHORIZED = 401
 
+const NO_CONTENT = 204
+
 interface RateLimitState {
   readonly retryAfterSeconds: number | null
   readonly limit: number | null
@@ -118,6 +120,10 @@ const send = async (cms: Fetcher, path: string, init: RequestInit): Promise<unkn
     throw new CmsError(response.status, detailOf(text), rateLimitOf(response.headers))
   }
 
+  if (response.status === NO_CONTENT) {
+    return null
+  }
+
   const parsed = parseJson(text)
 
   if (parsed === undefined) {
@@ -130,6 +136,19 @@ const send = async (cms: Fetcher, path: string, init: RequestInit): Promise<unkn
 
   return parsed
 }
+
+/** A call only this worker may make, as itself rather than as a member. */
+const frontDoorPost = (
+  cms: Fetcher,
+  secret: string,
+  path: string,
+  body: object,
+): Promise<unknown> =>
+  send(cms, path, {
+    method: 'POST',
+    headers: { [MCP_FRONT_DOOR_HEADER]: secret, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
 
 const keyedCms = (cms: Fetcher, key: string): KeyedCms => {
   const headers = {
@@ -175,15 +194,7 @@ const grantKey = async (
   grant: string,
   label: string,
 ): Promise<GrantedKey> => {
-  const body = await send(cms, GRANT_PATH, {
-    method: 'POST',
-    headers: {
-      [MCP_FRONT_DOOR_HEADER]: secret,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({ grant, label }),
-  })
-  const minted = asRecord(body)
+  const minted = asRecord(await frontDoorPost(cms, secret, GRANT_PATH, { grant, label }))
   const key = asText(minted?.['key'])
   const keyId = asNumber(asRecord(minted?.['doc'])?.['id'])
 
@@ -195,20 +206,7 @@ const grantKey = async (
 }
 
 const retireKey = async (cms: Fetcher, secret: string, retirement: Retirement): Promise<void> => {
-  const response = await cms.fetch(`${CMS_ORIGIN}${RETIRE_PATH}`, {
-    method: 'POST',
-    headers: { [MCP_FRONT_DOOR_HEADER]: secret, 'content-type': 'application/json' },
-    body: JSON.stringify(retirement),
-    signal: AbortSignal.timeout(CMS_TIMEOUT_MS),
-  })
-
-  if (!response.ok) {
-    throw new CmsError(
-      response.status,
-      detailOf(await response.text()),
-      rateLimitOf(response.headers),
-    )
-  }
+  await frontDoorPost(cms, secret, RETIRE_PATH, retirement)
 }
 
 export type { GrantedKey, KeyedCms, RateLimitState }

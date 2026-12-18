@@ -1,11 +1,14 @@
+import type { OAuthHelpers } from '@cloudflare/workers-oauth-provider'
 import { retireKey } from './cms'
-import { asNumber, asRecord, asText } from './json'
+import { keyIdOf } from './grant'
 import { log } from './log'
 import { requireSecret } from './secrets'
 
 const TOKEN_PATH = '/token'
 
 const TOKEN_PARTS = 3
+
+const GRANT_LIMIT = 100
 
 interface Carried {
   readonly userId: string
@@ -25,14 +28,14 @@ const carriedBy = (token: string): Carried | null => {
   return parts.length === TOKEN_PARTS && userId && grantId ? { userId, grantId } : null
 }
 
-const grantKey = ({ userId, grantId }: Carried): string => `grant:${userId}:${grantId}`
+// The provider answers 200 to a token it did not revoke (RFC 7009), so whether the grant is gone
+// afterwards is what shows the token was this grant's own.
+const grantRecord = async (api: OAuthHelpers, carried: Carried): Promise<GrantRecord | null> => {
+  const { items } = await api.listUserGrants(carried.userId, { limit: GRANT_LIMIT })
+  const grant = items.find((listed) => listed.id === carried.grantId)
+  const keyId = grant === undefined ? null : keyIdOf(grant)
 
-const storedGrant = async (env: Env, carried: Carried): Promise<GrantRecord | null> => {
-  const record = asRecord(await env.OAUTH_KV.get(grantKey(carried), { type: 'json' }))
-  const clientId = asText(record?.['clientId'])
-  const keyId = asNumber(asRecord(record?.['metadata'])?.['keyId'])
-
-  return clientId === null || keyId === null ? null : { clientId, keyId }
+  return grant === undefined || keyId === null ? null : { clientId: grant.clientId, keyId }
 }
 
 const revokedToken = async (request: Request): Promise<Carried | null> => {
@@ -61,13 +64,14 @@ const revokedToken = async (request: Request): Promise<Carried | null> => {
 const retiringRevokedKey = async (
   request: Request,
   env: Env,
+  api: OAuthHelpers,
   revoke: (request: Request) => Promise<Response>,
 ): Promise<Response> => {
   const carried = await revokedToken(request)
-  const before = carried === null ? null : await storedGrant(env, carried)
+  const before = carried === null ? null : await grantRecord(api, carried)
   const response = await revoke(request)
 
-  if (carried === null || before === null || (await storedGrant(env, carried)) !== null) {
+  if (carried === null || before === null || (await grantRecord(api, carried)) !== null) {
     return response
   }
 

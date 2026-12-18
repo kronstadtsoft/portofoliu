@@ -1,10 +1,7 @@
 import { WorkerEntrypoint } from 'cloudflare:workers'
-import {
-  type GrantSummary,
-  getOAuthApi,
-  type OAuthHelpers,
-} from '@cloudflare/workers-oauth-provider'
+import { getOAuthApi, type OAuthHelpers } from '@cloudflare/workers-oauth-provider'
 import type { GrantErasureRpc } from '@portfolio/shared'
+import { keyIdOf } from './grant'
 import { log } from './log'
 import { providerOptions } from './provider'
 
@@ -56,9 +53,6 @@ const accountOf = (userId: string): string => {
 
   return asked
 }
-
-const keyIdOf = (grant: GrantSummary): unknown =>
-  (grant.metadata as { keyId?: unknown } | null | undefined)?.keyId
 
 const revokeGrantsOfKey = async (
   api: OAuthHelpers,
