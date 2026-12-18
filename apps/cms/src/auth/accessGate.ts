@@ -51,11 +51,10 @@ const ALGORITHM = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' } as const
 interface KeySet {
   readonly fetchedAt: number
   readonly keys: ReadonlyMap<string, CryptoKey>
+  readonly failedAt?: number
 }
 
 const keySets = new Map<string, KeySet>()
-
-const failedFetches = new Map<string, number>()
 
 const cookieValue = (headers: Headers, name: string): string | null => {
   for (const part of (headers.get('cookie') ?? '').split(';')) {
@@ -103,16 +102,19 @@ const keyFor = async (teamDomain: string, kid: string): Promise<CryptoKey | null
   if (cached !== undefined && known === undefined && age < JWKS_REFETCH_MS) {
     return null
   }
-  if (Date.now() - (failedFetches.get(teamDomain) ?? Number.NEGATIVE_INFINITY) < CERTS_RETRY_MS) {
+  if (cached?.failedAt !== undefined && Date.now() - cached.failedAt < CERTS_RETRY_MS) {
     throw new Error('Access certs failed moments ago')
   }
   try {
     const fresh = await fetchKeys(teamDomain)
     keySets.set(teamDomain, fresh)
-    failedFetches.delete(teamDomain)
     return fresh.keys.get(kid) ?? null
   } catch (error) {
-    failedFetches.set(teamDomain, Date.now())
+    keySets.set(teamDomain, {
+      fetchedAt: cached?.fetchedAt ?? Number.NEGATIVE_INFINITY,
+      keys: cached?.keys ?? new Map(),
+      failedAt: Date.now(),
+    })
     throw error
   }
 }

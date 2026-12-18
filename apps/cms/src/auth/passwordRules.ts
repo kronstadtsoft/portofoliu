@@ -110,22 +110,12 @@ const noticeOfReset: CollectionAfterOperationHook = ({ operation, req, result })
   return { ...result, access } as typeof result
 }
 
-const ACCESS_OUTCOMES: ReadonlySet<unknown> = new Set<AccessAfterChange>([
-  'ended',
-  'keys-only',
-  'kept',
-])
-
 // Sent from the save rather than by change-password once it returns: the save can fail after the
 // password is written, when the sessions are ended a second time, and the member must still hear.
 const noticeOfChange: CollectionAfterChangeHook<User> = ({ doc, req }) => {
-  const access = req.context[ACCESS_AFTER_CHANGE]
-  if (ACCESS_OUTCOMES.has(access)) {
-    sendNotice(
-      req,
-      doc.email,
-      passwordChangedEmail({ user: doc, how: 'changed', access: access as AccessAfterChange }),
-    )
+  const access = req.context[ACCESS_AFTER_CHANGE] as AccessAfterChange | undefined
+  if (access !== undefined) {
+    sendNotice(req, doc.email, passwordChangedEmail({ user: doc, how: 'changed', access }))
   }
   return doc
 }

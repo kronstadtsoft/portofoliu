@@ -87,19 +87,8 @@ const provenHash = async (
     : wrongCurrentPassword()
 }
 
-// Null means the holder proved the password.
-const currentPasswordRefusal = async (
-  req: PayloadRequest,
-  holder: Holder,
-  password: string,
-): Promise<Response | null> => {
-  const proven = await provenHash(req, holder, password)
-  return proven instanceof Response ? proven : null
-}
-
 export {
   currentPasswordOf,
-  currentPasswordRefusal,
   INVALID_CURRENT_PASSWORD_CODE,
   INVALID_CURRENT_PASSWORD_MESSAGE,
   provenHash,

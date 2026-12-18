@@ -18,7 +18,7 @@ import { isTenantWriter } from '../access/tenant'
 import { sendNotice } from '../email/send'
 import { accessCreatedEmail } from '../email/templates'
 import type { ApiKey } from '../payload-types'
-import { currentPasswordOf, currentPasswordRefusal } from './currentPassword'
+import { currentPasswordOf, provenHash } from './currentPassword'
 
 const BAD_REQUEST = 400
 
@@ -211,9 +211,9 @@ const mint: Endpoint = {
     if (!isApiKeyScope(asked?.scope)) {
       return refusal(SCOPE_REFUSAL, BAD_REQUEST)
     }
-    const unproven = await currentPasswordRefusal(req, holder, currentPasswordOf(asked))
-    if (unproven !== null) {
-      return unproven
+    const proven = await provenHash(req, holder, currentPasswordOf(asked))
+    if (proven instanceof Response) {
+      return proven
     }
     return mintedAnswer(await mintOneKey(req, { label, owner: holder.id, scope: asked.scope }))
   },

@@ -9,7 +9,7 @@ import { sendNotice } from '../email/send'
 import { membershipDeletedEmail } from '../email/templates'
 import type { User } from '../payload-types'
 import { answer, refusal, signedInRefusal } from './changePassword'
-import { currentPasswordOf, currentPasswordRefusal } from './currentPassword'
+import { currentPasswordOf, provenHash } from './currentPassword'
 import { NOT_SIGNED_IN, UNAUTHORIZED } from './mintKey'
 
 // Set only by the endpoint below, after the password matched. A plain `DELETE /api/users/:id`
@@ -35,9 +35,9 @@ const deleteMembership: Endpoint = {
     }
     await addDataAndFileToRequest(req)
     const holder = req.user
-    const unproven = await currentPasswordRefusal(req, holder, currentPasswordOf(req.data))
-    if (unproven !== null) {
-      return unproven
+    const proven = await provenHash(req, holder, currentPasswordOf(req.data))
+    if (proven instanceof Response) {
+      return proven
     }
     req.context[DELETING_MEMBERSHIP] = true
     await req.payload.delete({ collection: 'users', id: holder.id, overrideAccess: false, req })
