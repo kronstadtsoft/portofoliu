@@ -54,7 +54,6 @@ const FOUND = 302
 const FORBIDDEN = 403
 
 const NOT_FOUND = 404
-
 const UNAUTHORIZED = 401
 
 interface KeyRow {
@@ -305,6 +304,14 @@ test.describe('the MCP server, from consent to revocation', () => {
     keyId = row?.id ?? 0
   })
 
+  test('answers nothing outside its own MCP route', async () => {
+    const response = await world().mcp.post(`${MCP_PATH}/extra`, {
+      headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+      data: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
+    })
+    expect(response.status(), 'the MCP route matched more than its own path').toBe(NOT_FOUND)
+  })
+
   test('stops every tool the moment the member revokes that key', async () => {
     const revoked = await world().tenant.api.delete(`/api/api-keys/${String(keyId)}`)
     expect(revoked.ok(), `revoking the connection answered ${revoked.status()}`).toBe(true)
@@ -325,14 +332,6 @@ test.describe('the MCP server, from consent to revocation', () => {
     const replayed = await mcp.get(callbackPath, { maxRedirects: 0 })
     expect(replayed.status(), 'the same approval was honoured twice').toBe(FORBIDDEN)
     expect((await keyRows(tenant.api)).length, 'a replayed callback minted a key').toBe(before)
-  })
-
-  test('answers nothing outside its own MCP route', async () => {
-    const response = await world().mcp.post(`${MCP_PATH}/extra`, {
-      headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
-      data: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
-    })
-    expect(response.status(), 'the MCP route matched more than its own path').toBe(NOT_FOUND)
   })
 
   test('lets the member narrow a read and write request to reading only', async () => {
