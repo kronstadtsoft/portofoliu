@@ -312,6 +312,9 @@ test.describe('personal API keys', () => {
     expect(revoked.ok(), `revoking answered ${revoked.status()}`).toBe(true)
 
     const after = await rw().get('/api/tags?depth=0&limit=1')
-    expect(after.status(), 'a revoked key still read rows').toBe(403)
+    expect(after.status(), 'a revoked key was not told to stop').toBe(401)
+    expect(after.headers()['www-authenticate'], 'the refusal named no reason').toContain(
+      'invalid_token',
+    )
   })
 })

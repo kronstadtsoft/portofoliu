@@ -17,11 +17,7 @@ const GRANT_PATH = '/api/api-keys/grant'
 
 const RETIRE_PATH = '/api/api-keys/retire'
 
-const ME_PATH = '/api/users/me'
-
 const UNAUTHORIZED = 401
-
-const FORBIDDEN = 403
 
 interface RateLimitState {
   readonly retryAfterSeconds: number | null
@@ -135,18 +131,6 @@ const send = async (cms: Fetcher, path: string, init: RequestInit): Promise<unkn
   return parsed
 }
 
-// The CMS refuses a removed key on a collection route with the same 403 as any other refusal,
-// so a 403 is followed by one question it answers apart: whether this key still names anybody.
-const keyStillHeld = async (cms: Fetcher, headers: Record<string, string>): Promise<boolean> => {
-  try {
-    const me = await send(cms, ME_PATH, { method: 'GET', headers })
-
-    return asRecord(asRecord(me)?.['user']) !== null
-  } catch {
-    return true
-  }
-}
-
 const keyedCms = (cms: Fetcher, key: string): KeyedCms => {
   const headers = {
     authorization: `Bearer ${key}`,
@@ -163,13 +147,8 @@ const keyedCms = (cms: Fetcher, key: string): KeyedCms => {
     try {
       return await send(cms, path, { ...init, headers: { ...headers, ...extra } })
     } catch (error) {
-      if (
-        error instanceof CmsError &&
-        (error.status === UNAUTHORIZED ||
-          (error.status === FORBIDDEN && !(await keyStillHeld(cms, headers))))
-      ) {
+      if (error instanceof CmsError && error.status === UNAUTHORIZED) {
         dead = true
-        throw new CmsError(UNAUTHORIZED, error.detail, error.rateLimit)
       }
 
       throw error

@@ -23,7 +23,7 @@ import {
   recordOperation,
   usedToday,
 } from './meter'
-import { type ResolvedKey, resolveKeyHolder, withResolvedKey } from './personalApiKey'
+import { lookUpKey, type ResolvedKey, withResolvedKey } from './personalApiKey'
 
 interface SlugArgs {
   readonly params: Promise<{ slug?: string[] }>
@@ -40,6 +40,16 @@ interface Metered {
 }
 
 const TOO_MANY_REQUESTS = 429
+
+const UNAUTHORIZED = 401
+
+// Apart from the 403 of an ordinary refusal, so a client holding a removed key knows to reconnect
+// rather than to stop asking for that one thing.
+const unknownKey = (): Response =>
+  Response.json(
+    { errors: [{ message: 'This API key does not exist, or it has been removed.' }] },
+    { headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' }, status: UNAUTHORIZED },
+  )
 
 const BURST_WINDOW_SECONDS = 60
 
@@ -99,12 +109,15 @@ const judge = async (payload: Payload, hit: ResolvedKey): Promise<Metered> => {
   return { ...spent, refusal: null }
 }
 
-const meterFor = async (token: string): Promise<Metered | null> => {
+const meterFor = async (token: string): Promise<Metered | 'unknown' | null> => {
   let payload: Payload | null = null
   try {
     payload = await getPayload({ config })
-    const hit = await resolveKeyHolder(payload, token)
-    return hit === null ? null : await judge(payload, hit)
+    const found = await lookUpKey(payload, token)
+    if (found === 'unknown') {
+      return found
+    }
+    return found === 'unheld' ? null : await judge(payload, found)
   } catch (error) {
     payload?.logger.error({ msg: 'api key meter failed, serving unmetered', err: error })
     return null
@@ -116,6 +129,9 @@ const metered =
   async (request, args) => {
     const token = bearerApiKey(request.headers)
     const meter = token === null ? null : await meterFor(token)
+    if (meter === 'unknown') {
+      return unknownKey()
+    }
     if (meter === null) {
       return handler(request, args)
     }

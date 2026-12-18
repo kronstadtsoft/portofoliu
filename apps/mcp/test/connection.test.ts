@@ -124,6 +124,7 @@ const calling = (answer: (path: string) => Reply) => {
   } as unknown as Env
 
   return {
+    cms,
     revoked,
     run: (name: string) =>
       mcpHandler.fetch(
@@ -146,17 +147,12 @@ describe('a connection whose key the member removed', () => {
     expect(revoked).toEqual([`${OWNER}:${GRANT_ID}`])
   })
 
-  it('reads a 403 as a dead key only when the key no longer names anybody', async () => {
-    const dead = calling((path) =>
-      path === '/api/users/me' ? { body: { user: null } } : { status: FORBIDDEN, body: {} },
-    )
-    const alive = calling((path) =>
-      path === '/api/users/me' ? { body: { user: { id: 7 } } } : { status: FORBIDDEN, body: {} },
-    )
+  it('reads a 403 as an ordinary refusal, never as a dead key', async () => {
+    const { cms, revoked, run } = calling(() => ({ status: FORBIDDEN, body: {} }))
 
-    expect((await dead.run('list_accounts')).status).toBe(UNAUTHORIZED)
-    expect((await alive.run('list_accounts')).status).toBe(200)
-    expect(alive.revoked).toEqual([])
+    expect((await run('list_accounts')).status).toBe(200)
+    expect(revoked).toEqual([])
+    expect(cms.calls.map((call) => call.path)).not.toContain('/api/users/me')
   })
 
   it('leaves a working key alone', async () => {
