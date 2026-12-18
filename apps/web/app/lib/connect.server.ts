@@ -52,14 +52,29 @@ export function approvedScope(asked: ApiKeyScope, chosen: ApiKeyScope): ApiKeySc
   return asked === 'read-write' && chosen === 'read-write' ? 'read-write' : 'read'
 }
 
-/** Whether approving from this sign-in will ask for the password; the CMS decides either way. */
-export async function passwordRequired(cms: CmsReader): Promise<boolean> {
+export interface ApprovalNeeds {
+  readonly passwordRequired: boolean
+  readonly replacesConnection: boolean
+}
+
+const UNKNOWN_NEEDS: ApprovalNeeds = { passwordRequired: true, replacesConnection: false }
+
+/** What approving from this sign-in involves, for the screen; the CMS decides either way. */
+export async function approvalNeeds(cms: CmsReader, clientId: string): Promise<ApprovalNeeds> {
   try {
-    const response = await cms.fetch(APPROVAL_PATH)
-    const body = (await response.json()) as { passwordRequired?: unknown }
-    return !response.ok || body.passwordRequired !== false
+    const response = await cms.fetch(
+      `${APPROVAL_PATH}?${new URLSearchParams({ client: clientId })}`,
+    )
+    if (!response.ok) {
+      return UNKNOWN_NEEDS
+    }
+    const body = (await response.json()) as Record<string, unknown>
+    return {
+      passwordRequired: body['passwordRequired'] !== false,
+      replacesConnection: body['replacesConnection'] === true,
+    }
   } catch {
-    return true
+    return UNKNOWN_NEEDS
   }
 }
 

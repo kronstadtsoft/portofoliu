@@ -54,13 +54,23 @@ interface Staging {
   readonly signedInAgo?: number
   readonly method?: 'GET' | 'POST'
   readonly sid?: string
+  readonly search?: string
+  readonly heldClients?: readonly string[]
 }
 
 const staged = (
   endpoint: { handler: (req: PayloadRequest) => unknown },
-  { body = {}, signedInAgo = MINUTE, method = 'POST', sid = SID }: Staging,
+  {
+    body = {},
+    signedInAgo = MINUTE,
+    method = 'POST',
+    sid = SID,
+    search = '',
+    heldClients = [],
+  }: Staging,
 ) => {
   const lookups: unknown[] = []
+  const searched: unknown[] = []
   const text = JSON.stringify(body)
   const now = Date.now()
   const req = {
@@ -75,9 +85,18 @@ const staged = (
           return Promise.resolve({ id: BOB, ...STORED_PASSWORD })
         },
       },
+      find: (args: { where: unknown }) => {
+        searched.push(args.where)
+        const asked = JSON.stringify(args.where)
+        const docs = heldClients
+          .filter((client) => asked.includes(JSON.stringify(client)))
+          .map((grantClient, index) => ({ id: index + 1, grantClient }))
+        return Promise.resolve({ docs })
+      },
       logger: { error: () => undefined, warn: () => undefined },
       secret: PAYLOAD_SECRET,
     },
+    searchParams: new URLSearchParams(search),
     text: () => Promise.resolve(text),
     user: {
       _sid: sid,
@@ -96,7 +115,7 @@ const staged = (
       status: 'active',
     },
   } as unknown as PayloadRequest
-  return { lookups, run: async () => (await endpoint.handler(req)) as Response }
+  return { lookups, searched, run: async () => (await endpoint.handler(req)) as Response }
 }
 
 const approvalIn = async (response: Response) =>
@@ -123,10 +142,41 @@ describe('approving a connection from a sign-in younger than an hour', () => {
     const { lookups, run } = staged(approve, { body: { txn: TXN } })
     const response = await run()
 
-    expect(await needs.json()).toEqual({ passwordRequired: false })
+    expect(await needs.json()).toEqual({ passwordRequired: false, replacesConnection: false })
     expect(response.status).toBe(200)
     expect(await approvalIn(response)).toEqual({ sid: SID, txn: TXN, userId: BOB })
     expect(lookups).toHaveLength(0)
+  })
+})
+
+describe('asking whether approving replaces an earlier connection', () => {
+  const CLIENT = 'https://assistant.example/client.json'
+
+  it('says so when this member already connected the same client', async () => {
+    const needs = await staged(approvalNeeds, {
+      method: 'GET',
+      search: `client=${encodeURIComponent(CLIENT)}`,
+      heldClients: [CLIENT],
+    }).run()
+
+    expect(await needs.json()).toMatchObject({ replacesConnection: true })
+  })
+
+  it("looks only at this member's own keys", async () => {
+    const { run, searched } = staged(approvalNeeds, {
+      method: 'GET',
+      search: `client=${encodeURIComponent(CLIENT)}`,
+    })
+
+    expect(await (await run()).json()).toMatchObject({ replacesConnection: false })
+    expect(JSON.stringify(searched)).toContain(`{"owner":{"equals":${String(BOB)}}}`)
+  })
+
+  it('does not look at all without a client', async () => {
+    const { run, searched } = staged(approvalNeeds, { method: 'GET', heldClients: [CLIENT] })
+
+    expect(await (await run()).json()).toMatchObject({ replacesConnection: false })
+    expect(searched).toHaveLength(0)
   })
 })
 
@@ -137,7 +187,7 @@ describe('approving a connection from a sign-in older than an hour', () => {
     const needs = await staged(approvalNeeds, { ...old, method: 'GET' }).run()
     const response = await staged(approve, { ...old, body: { txn: TXN } }).run()
 
-    expect(await needs.json()).toEqual({ passwordRequired: true })
+    expect(await needs.json()).toEqual({ passwordRequired: true, replacesConnection: false })
     expect(response.status).toBe(400)
     expect(((await response.json()) as { code?: string }).code).toBe(INVALID_CURRENT_PASSWORD_CODE)
   })

@@ -49,6 +49,8 @@ const NO_CONNECTION = 'Name the member, the key and the client of the connection
 
 const MAX_TRANSACTION_LENGTH = 64
 
+const MAX_CLIENT_LENGTH = 2048
+
 const MS_PER_SECOND = 1000
 
 const OK = 200
@@ -57,7 +59,6 @@ const NO_CONTENT = 204
 
 type Session = NonNullable<User['sessions']>[number]
 
-// Payload's JWT strategy stamps the session id of the request's own sign-in onto the user.
 const signedInSession = (holder: User, sid: unknown, now: Date): Session | null =>
   holder.sessions?.find(
     (session) => session.id === sid && new Date(session.expiresAt).getTime() > now.getTime(),
@@ -69,9 +70,22 @@ const asksForPassword = (session: Session, now: Date): boolean =>
   now.getTime() - new Date(session.createdAt ?? 0).getTime() >
   PASSWORD_FREE_CONSENT_SECONDS * MS_PER_SECOND
 
-const sessionOfRequest = (req: PayloadRequest, now: Date): Session | null => {
-  const holder = req.user as (User & { _sid?: unknown }) | null
-  return holder === null ? null : signedInSession(holder, holder._sid, now)
+interface Approver {
+  readonly holder: User
+  readonly session: Session
+  readonly now: Date
+}
+
+// Payload's JWT strategy stamps the session id of the request's own sign-in onto the user.
+const approverOf = (req: PayloadRequest): Approver | Response => {
+  const refused = signedInRefusal(req)
+  if (refused !== null) {
+    return refused
+  }
+  const now = new Date()
+  const holder = req.user as User & { _sid?: unknown }
+  const session = signedInSession(holder, holder._sid, now)
+  return session === null ? refusal(NOT_SIGNED_IN, UNAUTHORIZED) : { holder, session, now }
 }
 
 const transactionOf = (data: unknown): string | null => {
@@ -79,19 +93,48 @@ const transactionOf = (data: unknown): string | null => {
   return typeof txn === 'string' && txn !== '' && txn.length <= MAX_TRANSACTION_LENGTH ? txn : null
 }
 
+const rowId = (row: Record<string, unknown>): number | string | null => {
+  const id = row['id']
+  return typeof id === 'number' || typeof id === 'string' ? id : null
+}
+
+const earlierConnection = async (
+  req: PayloadRequest,
+  owner: number,
+  grantClient: string,
+): Promise<readonly (number | string)[]> => {
+  const held = await findOwnRows(
+    req,
+    'api-keys',
+    { and: [{ owner: { equals: owner } }, { grantClient: { equals: grantClient } }] },
+    { grantClient: true },
+  )
+  return held.flatMap((row) => {
+    const id = rowId(row)
+    return id === null ? [] : [id]
+  })
+}
+
+const clientOf = (req: PayloadRequest): string | null => {
+  const client = req.searchParams.get('client')
+  return client !== null && client !== '' && client.length <= MAX_CLIENT_LENGTH ? client : null
+}
+
 const approvalNeeds: Endpoint = {
   path: '/approval',
   method: 'get',
-  handler: (req) => {
-    const refused = signedInRefusal(req)
-    if (refused !== null) {
-      return refused
+  handler: async (req) => {
+    const approver = approverOf(req)
+    if (approver instanceof Response) {
+      return approver
     }
-    const session = sessionOfRequest(req, new Date())
-    if (session === null) {
-      return refusal(NOT_SIGNED_IN, UNAUTHORIZED)
-    }
-    return answer({ passwordRequired: asksForPassword(session, new Date()) }, OK)
+    const client = clientOf(req)
+    const replacesConnection =
+      client !== null && (await earlierConnection(req, approver.holder.id, client)).length > 0
+    return answer(
+      { passwordRequired: asksForPassword(approver.session, approver.now), replacesConnection },
+      OK,
+    )
   },
 }
 
@@ -102,28 +145,24 @@ const approve: Endpoint = {
   path: '/approval',
   method: 'post',
   handler: async (req) => {
-    const refused = signedInRefusal(req)
-    if (refused !== null || req.user === null) {
-      return refused ?? refusal(NOT_SIGNED_IN, UNAUTHORIZED)
+    const approver = approverOf(req)
+    if (approver instanceof Response) {
+      return approver
     }
+    const { holder, session, now } = approver
     await addDataAndFileToRequest(req)
     const txn = transactionOf(req.data)
     if (txn === null) {
       return refusal(NO_TRANSACTION, BAD_REQUEST)
     }
-    const now = new Date()
-    const session = sessionOfRequest(req, now)
-    if (session === null) {
-      return refusal(NOT_SIGNED_IN, UNAUTHORIZED)
-    }
     if (asksForPassword(session, now)) {
-      const proven = await provenHash(req, req.user, currentPasswordOf(req.data))
+      const proven = await provenHash(req, holder, currentPasswordOf(req.data))
       if (proven instanceof Response) {
         return proven
       }
     }
     const approval = await sealSessionApproval(
-      { sid: session.id, txn, userId: req.user.id },
+      { sid: session.id, txn, userId: holder.id },
       req.payload.secret,
       now,
     )
@@ -158,28 +197,6 @@ const alreadySpent = async (
   (await countOwnRows(req, 'api-keys', {
     and: [{ owner: { equals: owner } }, { grantTxn: { equals: grantTxn } }],
   })) > 0
-
-const rowId = (row: Record<string, unknown>): number | string | null => {
-  const id = row['id']
-  return typeof id === 'number' || typeof id === 'string' ? id : null
-}
-
-const earlierConnection = async (
-  req: PayloadRequest,
-  owner: number,
-  grantClient: string,
-): Promise<readonly (number | string)[]> => {
-  const held = await findOwnRows(
-    req,
-    'api-keys',
-    { and: [{ owner: { equals: owner } }, { grantClient: { equals: grantClient } }] },
-    { grantClient: true },
-  )
-  return held.flatMap((row) => {
-    const id = rowId(row)
-    return id === null ? [] : [id]
-  })
-}
 
 // Runs only after the new key exists, so a mint that fails never costs the member the
 // connection that was still working.

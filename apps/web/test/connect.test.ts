@@ -142,8 +142,17 @@ describe('the /connect loader', () => {
       redirectHost: REDIRECT_HOST,
       scope: 'read-write',
       passwordRequired: false,
+      replacesConnection: false,
     })
     expect(asked.email).toBe(EMAIL)
+  })
+
+  it('asks the CMS about this client, and says when approving replaces its connection', async () => {
+    const cms = connectCms({ heldClient: CLIENT_ID })
+    const asked = await load(envOf(SECRET, cms), await askFor('read'))
+
+    expect(cms.askedClients).toEqual([CLIENT_ID])
+    expect(asked.asking?.replacesConnection).toBe(true)
   })
 
   it.each(['http://127.0.0.1:8787', 'http://[::1]:8080', 'http://localhost:3000'])(
@@ -377,6 +386,7 @@ describe('a sign-in old enough to need the password', () => {
   it('assumes the password is needed when the CMS gives no clear answer', async () => {
     const env = envOf(SECRET, {
       approvals: [],
+      askedClients: [],
       fetch: (url) =>
         Promise.resolve(
           new URL(url).pathname === '/api/api-keys/approval'

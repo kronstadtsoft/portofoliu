@@ -11,6 +11,7 @@ import {
   CONNECT_APPROVED_TITLE,
   CONNECT_DECLINED,
   CONNECT_DECLINED_TITLE,
+  CONNECT_REPLACES,
   connectApproved,
   DECLINE_LABEL,
   DESTINATION_LABEL,
@@ -33,6 +34,7 @@ interface Asking {
   readonly redirectHost: string
   readonly scope: ApiKeyScope
   readonly passwordRequired: boolean
+  readonly replacesConnection: boolean
 }
 
 interface LoaderData {
@@ -45,6 +47,7 @@ const ASKING: Asking = {
   redirectHost: HOSTILE_HOST,
   scope: 'read-write',
   passwordRequired: false,
+  replacesConnection: false,
 }
 
 const screenFor = (asking: Asking | null, actionData?: unknown): string => {
@@ -168,6 +171,11 @@ describe('the answers the consent screen offers', () => {
       ['approve-read', APPROVE_LABEL],
       ['decline', DECLINE_LABEL],
     ])
+  })
+
+  it('says plainly when approving replaces an earlier connection of this assistant', () => {
+    expect(screenFor(ASKING)).not.toContain(CONNECT_REPLACES)
+    expect(screenFor({ ...ASKING, replacesConnection: true })).toContain(CONNECT_REPLACES)
   })
 
   it('asks for the password only when the sign-in is old enough to need it', () => {

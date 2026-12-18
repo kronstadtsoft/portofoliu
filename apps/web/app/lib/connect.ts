@@ -108,6 +108,10 @@ export const CONNECT_DECLINED =
   'Nothing was connected and no key was created. The application has been told. You can close ' +
   'this tab.'
 
+export const CONNECT_REPLACES =
+  'Connecting again replaces this assistant’s earlier connection. If it is still in use ' +
+  'somewhere else, such as another device, that one stops working.'
+
 export const REVOCATION_NOTE =
   'Approving creates a key on your membership. Settings lists it under API keys as a connected ' +
   'application. Remove that key and the connection ends at once.'

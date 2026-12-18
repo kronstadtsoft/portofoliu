@@ -30,6 +30,7 @@ import {
   CONNECT_LEDE,
   CONNECT_REFUSED,
   CONNECT_REFUSED_TITLE,
+  CONNECT_REPLACES,
   CONNECT_TITLE,
   CONNECT_UNAVAILABLE,
   connectApproved,
@@ -49,10 +50,10 @@ import {
   SCOPE_CHOICE_NOTE,
 } from '../lib/connect'
 import {
+  approvalNeeds,
   approvalUrl,
   approvedScope,
   declineUrl,
-  passwordRequired,
   readConsentAsk,
   sessionApproval,
 } from '../lib/connect.server'
@@ -102,7 +103,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
             clientName: ask.clientName,
             redirectHost: ask.redirectHost,
             scope: ask.scope,
-            passwordRequired: await passwordRequired(cmsReader(env, request)),
+            ...(await approvalNeeds(cmsReader(env, request), ask.clientId)),
           },
   }
 }
@@ -195,6 +196,7 @@ interface Asking {
   readonly redirectHost: string
   readonly scope: ApiKeyScope
   readonly passwordRequired: boolean
+  readonly replacesConnection: boolean
 }
 
 function Choices({ scope }: { scope: ApiKeyScope }) {
@@ -267,6 +269,7 @@ function Asked({
           <p className="break-all font-mono text-xs text-ink-soft">{email}</p>
         </div>
       </Card>
+      {asking.replacesConnection ? <Notice tone="warn">{CONNECT_REPLACES}</Notice> : null}
       {refused?.message ? <Notice tone="alert">{refused.message}</Notice> : null}
       <Form method="post" className="space-y-3">
         {asking.passwordRequired ? (
