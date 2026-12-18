@@ -9,7 +9,7 @@ import {
   type ValuationSource,
 } from '@portfolio/shared'
 import { asText } from './cms-json'
-import { type DecimalEntry, parseDecimal } from './decimal'
+import { ambiguityRefusal, type DecimalEntry, ECHOED_FIELD, parseDecimal } from './decimal'
 import type { FormFailure } from './payload-errors'
 import type { AccountOption } from './select-options'
 
@@ -111,7 +111,13 @@ export function numberOf(form: FormData, name: string, field: string = name): nu
   if (entry.kind === 'invalid') {
     throw new FieldProblem(field, entry.reason)
   }
-  return entry.kind === 'number' ? entry.value : null
+  if (entry.kind === 'empty') {
+    return null
+  }
+  if (entry.ambiguous !== null && !form.getAll(ECHOED_FIELD).includes(name)) {
+    throw new FieldProblem(field, ambiguityRefusal(entry.value, entry.ambiguous))
+  }
+  return entry.value
 }
 
 export type FormRead<T> =

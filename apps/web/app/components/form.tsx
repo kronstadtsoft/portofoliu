@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Form, Link } from 'react-router'
-import { ambiguityNote, echoOf, parseDecimal } from '../lib/decimal'
+import { ambiguityNote, ECHOED_FIELD, echoOf, parseDecimal } from '../lib/decimal'
 import { type Draft, EDITED_FROM } from '../lib/ledger-fields'
 import { type FieldErrors, type FormFailure, failureLines } from '../lib/payload-errors'
 import { CURRENCY_OPTIONS, type SelectGroup, type SelectOption } from '../lib/select-options'
@@ -246,23 +246,35 @@ function DecimalInput({
   className: string
   onRaw: (raw: string) => void
 }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [echoed, setEchoed] = useState(false)
+  useEffect(() => {
+    if (input.current !== null) {
+      onRaw(input.current.value)
+    }
+    setEchoed(true)
+  }, [onRaw])
   return (
-    <input
-      id={id}
-      name={name}
-      type="text"
-      inputMode="decimal"
-      autoComplete="off"
-      spellCheck={false}
-      required={required}
-      defaultValue={defaultValue}
-      aria-invalid={invalid ? true : undefined}
-      aria-describedby={described}
-      onChange={(event) => {
-        onRaw(event.currentTarget.value)
-      }}
-      className={className}
-    />
+    <>
+      <input
+        ref={input}
+        id={id}
+        name={name}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        spellCheck={false}
+        required={required}
+        defaultValue={defaultValue}
+        aria-invalid={invalid ? true : undefined}
+        aria-describedby={described}
+        onChange={(event) => {
+          onRaw(event.currentTarget.value)
+        }}
+        className={className}
+      />
+      {echoed ? <input type="hidden" name={ECHOED_FIELD} value={name} /> : null}
+    </>
   )
 }
 

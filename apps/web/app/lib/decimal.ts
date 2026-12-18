@@ -199,3 +199,15 @@ export function ambiguityNote(value: number, ambiguity: Ambiguity): string {
     ? `Read as ${read}: a single comma before three digits groups thousands. For ${other}, type it with a point.`
     : `Read as ${read}: a single point is a decimal point. For ${other}, type it without the point.`
 }
+
+/**
+ * Sent by a decimal field once its live reading is on screen. An ambiguous entry is saved only
+ * from a field that showed the member how it was read; one sent before the page was ready, or
+ * without JavaScript, is refused instead of being saved at a thousandth or a thousand times.
+ */
+export const ECHOED_FIELD = 'decimal-echoed'
+
+/** Why an ambiguous entry nobody saw the reading of was refused. */
+export function ambiguityRefusal(value: number, ambiguity: Ambiguity): string {
+  return `This could mean ${echoOf(value)} or ${echoOf(ambiguity.other)}. Type it without a thousands separator so it reads one way only.`
+}

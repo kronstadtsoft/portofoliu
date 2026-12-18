@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ECHOED_FIELD } from '../app/lib/decimal'
 import {
   defaultAccountFor,
   HELD_DIRECTLY,
@@ -208,10 +209,48 @@ describe('holdingBody never turns an unreadable or missing number into a default
       name: 'Flat',
       kind: 'real-estate',
       valuation: 'manual',
-      'manualValue.amount': '150.000',
+      'manualValue.amount': '150000',
       'manualValue.currency': 'EUR',
     })
     const read = readForm(() => holdingBody(form, NO_MANUAL, NOW))
     expect(read.ok ? read.value['quantity'] : null).toBe(1)
+  })
+})
+
+describe('an amount that reads two ways', () => {
+  const flat = (amount: string, echoed: boolean): FormData => {
+    const form = formOf({
+      name: 'Flat',
+      kind: 'real-estate',
+      valuation: 'manual',
+      'manualValue.amount': amount,
+      'manualValue.currency': 'EUR',
+    })
+    if (echoed) {
+      form.append(ECHOED_FIELD, 'manualValue.amount')
+    }
+    return form
+  }
+  const amountOf = (form: FormData): unknown => {
+    const read = readForm(() => holdingBody(form, NO_MANUAL, NOW))
+    return read.ok ? read.value['manualValue'] : read.failure
+  }
+
+  it('is refused when the field never showed how it was read', () => {
+    for (const amount of ['150.000', '2,500']) {
+      const read = readForm(() => holdingBody(flat(amount, false), NO_MANUAL, NOW))
+      expect(read.ok).toBe(false)
+      expect(JSON.stringify(read.ok ? null : read.failure)).toContain('reads one way only')
+    }
+  })
+
+  it('is saved as shown once the field has shown its reading', () => {
+    expect(amountOf(flat('150.000', true))).toMatchObject({ amount: 150 })
+    expect(amountOf(flat('2,500', true))).toMatchObject({ amount: 2500 })
+  })
+
+  it('needs no reading when it can only mean one thing', () => {
+    expect(amountOf(flat('150000', false))).toMatchObject({ amount: 150_000 })
+    expect(amountOf(flat('1.234,56', false))).toMatchObject({ amount: 1234.56 })
   })
 })
