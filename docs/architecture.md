@@ -126,7 +126,7 @@ of these is a per-minute ceiling. Namespace ids must be unique within the accoun
 | `SIGNUP_LIMITER`               | 1001      | web    | 2/60s per IP on `POST /signup`                             |
 | `RECOVERY_LIMITER`             | 1002      | web    | 3/60s per IP on recovery actions                           |
 | `LOGIN_LIMITER`                | 1003      | web    | 8/60s per IP on `POST /login`                              |
-| `EXPORT_LIMITER`               | 1004      | web    | 2/60s per member on the data export                        |
+| `EXPORT_LIMITER`               | 1004      | web    | 2/60s per member on the data export and on Refresh         |
 | `SIGNUP_ALL_LIMITER`           | 1005      | web    | 10/60s on `POST /signup`, one key for every caller         |
 | `LOGIN_ACCOUNT_LIMITER`        | 1006      | web    | 10/60s per address on `POST /login`                        |
 | `PUBLIC_AUTH_LIMITER`          | 2001      | cms    | 8/60s per IP on the public `/api/users/login`              |
@@ -139,7 +139,9 @@ of these is a per-minute ceiling. Namespace ids must be unique within the accoun
 | `PUBLIC_AUTHORIZE_LIMITER`     | 3002      | mcp    | 20/60s per IP on `GET /authorize` and the callback         |
 | `PUBLIC_TOKEN_LIMITER`         | 3003      | mcp    | 120/60s on `POST /token`                                   |
 
-Turnstile: one managed widget on `web`, on signup and forgot-password, verified server-side.
+Turnstile: one managed widget on `web`, verified server-side. It guards signup, forgot-password
+and resending a verification link, and `POST /login` once one address has drawn repeated
+attempts.
 
 ## The public CMS origin
 

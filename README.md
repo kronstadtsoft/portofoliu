@@ -135,7 +135,7 @@ as well, see [`apps/mcp/README.md`](apps/mcp/README.md#local-development).
 | Command | What it does |
 | ------- | ------------ |
 | `pnpm check` | Biome lint and format; warnings are errors. `pnpm check:fix` applies fixes |
-| `pnpm typecheck` | `tsc` across every package. On a fresh clone, run `pnpm types` first |
+| `pnpm typecheck` | `tsc` across every package |
 | `pnpm test` | Unit tests, including the price engine inside workerd, then `bun test ./scripts` |
 | `pnpm build` | Builds every app |
 | `pnpm types` | Regenerates the committed Cloudflare, Payload and route types. Needs the files from step 2; run it before `pnpm build` |

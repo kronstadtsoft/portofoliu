@@ -23,10 +23,10 @@ change wrong.
 Run these before you push. CI runs the same ones on every pull request.
 
 ```bash
-pnpm types        # generated types; typecheck needs them on a fresh clone
 pnpm check        # Biome lint and format; warnings are errors (pnpm check:fix applies fixes)
 pnpm typecheck
 pnpm test
+pnpm types        # regenerates committed types; CI fails if this changes a file
 pnpm build
 ```
 

@@ -64,7 +64,7 @@
   // under one literal `unknown` bucket. That bucket was not a ceiling on anything: it was
   // shared by the whole agent path, so a tenant with ~150 symbols would spend a cron run
   // rate-limiting itself into per-symbol 429s that read like a data-source outage. See
-  // "The public CMS origin" in README.md for what these do and do not buy.
+  // "The public CMS origin" in docs/architecture.md for what these do and do not buy.
   //
   // Same platform constraint as apps/web: `period` accepts 10 or 60 seconds and nothing
   // else, so these are per-minute ceilings, deliberately never described as hourly caps.

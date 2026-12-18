@@ -52,7 +52,9 @@ const credentials = parseEnv(readFileSync(credentialsPath, 'utf8'))
 const apiKey = credentials['API_KEY']
 
 if (typeof apiKey !== 'string' || apiKey === '') {
-  throw new Error(`No API_KEY in ${credentialsPath}. See apps/cms/README.md, "Machine access".`)
+  throw new Error(
+    `No API_KEY in ${credentialsPath}. Run scripts/create-first-owner.ts first, as "Run it locally" in README.md does.`,
+  )
 }
 
 const request = async (method: string, endpoint: string, body?: unknown): Promise<unknown> => {
