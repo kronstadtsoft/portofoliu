@@ -1,6 +1,7 @@
 import { type AccessAfterChange, normalisePassword, passwordProblem } from '@portfolio/shared'
 import {
   APIError,
+  type CollectionAfterChangeHook,
   type CollectionAfterOperationHook,
   type CollectionBeforeChangeHook,
   type CollectionBeforeOperationHook,
@@ -10,8 +11,8 @@ import {
 import { sendNotice } from '../email/send'
 import { passwordChangedEmail } from '../email/templates'
 import type { User } from '../payload-types'
-import { ACCESS_AFTER_RESET, RESETTING_PASSWORD } from './passwordContext'
-import { NO_PAYLOAD_API_KEY, revokeAccess } from './revokeAccess'
+import { ACCESS_AFTER_CHANGE, ACCESS_AFTER_RESET, RESETTING_PASSWORD } from './passwordContext'
+import { revokeAccess } from './revokeAccess'
 import { accountSuspended } from './suspended'
 
 const BAD_REQUEST = 400
@@ -80,21 +81,21 @@ const guardResetPassword: CollectionBeforeOperationHook = async (hookArgs) => {
 }
 
 // A reset is what a member does after losing control of the membership, so it ends every way
-// in: sessions, API keys and assistant connections alike. Payload writes this whole row back
-// when the reset finishes, so what it must not keep is cleared on the row too.
+// in: API keys and assistant connections here, before the password is written, and sessions in
+// the patched reset itself.
 const endAccessOnReset: CollectionBeforeValidateHook<User> = async ({ data, req }) => {
   if (req.context[RESETTING_PASSWORD] !== true || data === undefined) {
     return data
   }
-  data.sessions = []
-  Object.assign(data, NO_PAYLOAD_API_KEY)
   if (typeof data.id === 'number') {
     req.context[ACCESS_AFTER_RESET] = await revokeAccess(req, data.id)
   }
   return data
 }
 
-// Payload spreads this result into the reset's JSON answer, so `access` tells apps/web which
+// An afterOperation hook, not afterChange: the patched reset writes through db.updateOne, which
+// runs no afterChange hooks, and runs this hook even when a step after the write fails. Payload
+// spreads this result into the reset's JSON answer, so `access` tells apps/web which
 // confirmation is true.
 const noticeOfReset: CollectionAfterOperationHook = ({ operation, req, result }) => {
   if (operation !== 'resetPassword') {
@@ -107,6 +108,16 @@ const noticeOfReset: CollectionAfterOperationHook = ({ operation, req, result })
     sendNotice(req, user.email, passwordChangedEmail({ user, how: 'reset', access }))
   }
   return { ...result, access } as typeof result
+}
+
+// Sent from the save rather than by change-password once it returns: the save can fail after the
+// password is written, when the sessions are ended a second time, and the member must still hear.
+const noticeOfChange: CollectionAfterChangeHook<User> = ({ doc, req }) => {
+  const access = req.context[ACCESS_AFTER_CHANGE] as AccessAfterChange | undefined
+  if (access !== undefined) {
+    sendNotice(req, doc.email, passwordChangedEmail({ user: doc, how: 'changed', access }))
+  }
+  return doc
 }
 
 const changesPassword = (data: Partial<User>): boolean =>
@@ -140,6 +151,7 @@ export {
   endResetLink,
   guardResetPassword,
   normaliseIncomingPassword,
+  noticeOfChange,
   noticeOfReset,
   requireStrongPassword,
 }

@@ -25,17 +25,24 @@ const neverConfirmed = (now: Date): Where => ({
   ],
 })
 
-const longSuspended = (now: Date): Where => {
+const longSuspended = (now: Date): Where[] => {
   const before = new Date(now)
   before.setUTCMonth(before.getUTCMonth() - SUSPENDED_ACCOUNT_MONTHS)
-  return {
-    and: [
-      { role: { equals: 'member' } },
-      { status: { equals: 'suspended' } },
-      { suspendedAt: { less_than: before.toISOString() } },
-    ],
-  }
+  return [
+    { role: { equals: 'member' } },
+    { status: { equals: 'suspended' } },
+    { suspendedAt: { less_than: before.toISOString() } },
+  ]
 }
+
+// The listing can be minutes old by the time an account's turn comes, and an erasure cannot be
+// undone, so each account is checked again just before it is erased.
+const stillLongSuspended = async (req: PayloadRequest, id: number, now: Date): Promise<boolean> =>
+  (await req.payload.db.findOne({
+    collection: 'users',
+    req,
+    where: { and: [{ id: { equals: id } }, ...longSuspended(now)] },
+  })) !== null
 
 // An address that never used its link was never provisioned and owns no row, so one statement
 // removes them all; junk signups can arrive far faster than the erasure chain could keep up.
@@ -73,13 +80,16 @@ const purgeExpiredAccounts: Endpoint = {
       overrideAccess: true,
       req,
       select: { email: true },
-      where: longSuspended(now),
+      where: { and: longSuspended(now) },
     })
     const erased: number[] = []
     const failed: { readonly userId: number; readonly error: string }[] = []
 
     for (const { id } of docs) {
       try {
+        if (!(await stillLongSuspended(req, id, now))) {
+          continue
+        }
         await req.payload.delete({
           collection: 'users',
           context: { [SYSTEM_ERASURE]: true },

@@ -68,12 +68,12 @@ const wrongCurrentPassword = (): Response =>
 
 // Asked before the acts a borrowed browser must not be enough for: a new password, a new key,
 // and deleting the membership. The limiter is counted before the hash, so a guesser past it
-// costs no PBKDF2 work. Null means the holder proved the password.
-const currentPasswordRefusal = async (
+// costs no PBKDF2 work. Answers the stored hash the password was proven against, or the refusal.
+const provenHash = async (
   req: PayloadRequest,
   holder: Holder,
   password: string,
-): Promise<Response | null> => {
+): Promise<string | Response> => {
   if (!(await withinPasswordChecks(holder))) {
     return tooManyPasswordChecks()
   }
@@ -82,13 +82,15 @@ const currentPasswordRefusal = async (
     req,
     where: { id: { equals: holder.id } },
   })) as { hash?: unknown; salt?: unknown } | null
-  return (await passwordMatches(row, password)) ? null : wrongCurrentPassword()
+  return typeof row?.hash === 'string' && (await passwordMatches(row, password))
+    ? row.hash
+    : wrongCurrentPassword()
 }
 
 export {
   currentPasswordOf,
-  currentPasswordRefusal,
   INVALID_CURRENT_PASSWORD_CODE,
   INVALID_CURRENT_PASSWORD_MESSAGE,
+  provenHash,
   TOO_MANY_PASSWORD_CHECKS_MESSAGE,
 }

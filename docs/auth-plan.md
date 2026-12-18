@@ -240,8 +240,9 @@ The approval gate this section used to describe was removed on 2026-10-17 by
    refuses a token older than 24 hours (`410 link-expired`) or unknown (`400 link-invalid`),
    then sets the password, `_verified` and clears the token in one update. The web signs the
    member in straight after.
-3. **The owner hears of each new account.** `complete-signup` calls `notifyOwnersOfNewAccount`,
-   which mails every owner once. A spent link cannot reach it again, and neither an account an
+3. **The owner hears of each new account.** The save that completes sign-up runs the `afterChange`
+   hook `announceNewAccount`, which calls `notifyOwnersOfNewAccount`, which mails every owner once, even when the
+   sign-out that follows the save fails. A spent link cannot reach it again, and neither an account an
    owner creates nor a suspended account made active again sends a notice.
 4. **Provisioning follows usability.** The `afterChange` hook `provisionWhenUsable` seeds the
    settings row, the methodology document and the starter checklists the first time an

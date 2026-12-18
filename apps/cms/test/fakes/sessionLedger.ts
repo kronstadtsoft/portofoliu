@@ -1,7 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
-import type { CollectionConfig, PayloadRequest, SanitizedCollectionConfig } from 'payload'
+import type { CollectionConfig, PayloadRequest, SanitizedCollectionConfig, Where } from 'payload'
 import type { SqlClient } from '../../src/auth/sessionStore'
 import { Users } from '../../src/collections/Users'
+import { matches } from './payload'
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
@@ -55,6 +56,7 @@ const ledger = () => {
   db.exec(`CREATE TABLE users_sessions (
     _order integer NOT NULL, _parent_id integer NOT NULL, id text PRIMARY KEY NOT NULL,
     created_at text, expires_at text NOT NULL)`)
+  db.exec('CREATE TABLE users (id integer PRIMARY KEY, hash text, status text)')
   const row: Record<string, unknown> = {
     id: ID,
     email: 'bob@qa.portofoliu.app',
@@ -79,24 +81,31 @@ const ledger = () => {
       .run(sessions().length + 1, ID, id, createdAt.toISOString(), expiresAt.toISOString())
   let pendingChange: (() => void) | null = null
   let batches = 0
-  let failingBatch = 0
+  let failingBatches: readonly number[] = []
   const landChange = () => {
     const change = pendingChange
     pendingChange = null
     change?.()
   }
+  // The session statements read the users table, so it is brought up to date before each batch.
+  const syncUser = () =>
+    db
+      .prepare('INSERT OR REPLACE INTO users (id, hash, status) VALUES (?, ?, ?)')
+      .run(ID, row['hash'] as string | null, row['status'] as string)
   const client = d1Like(db)
   const payload = {
     secret: SECRET,
     config: { routes: { graphQL: '/graphql' } },
     collections: {} as Record<string, unknown>,
+    logger: { error: () => undefined },
     db: {
       client: {
         prepare: client.prepare,
         batch: (statements: Parameters<SqlClient['batch']>[0]) => {
           landChange()
+          syncUser()
           batches += 1
-          if (batches === failingBatch) {
+          if (failingBatches.includes(batches)) {
             return Promise.reject(new Error('D1 is unavailable'))
           }
           return client.batch(statements)
@@ -107,7 +116,19 @@ const ledger = () => {
         landChange()
         return Promise.resolve(snapshot)
       },
-      updateOne: ({ data }: { data: Record<string, unknown> }) => {
+      // As the adapter does: with no id, the write is conditional on `where`.
+      updateOne: ({
+        data,
+        id,
+        where,
+      }: {
+        data: Record<string, unknown>
+        id?: unknown
+        where?: Where
+      }) => {
+        if (id === undefined && where !== undefined && !matches(row, where)) {
+          return Promise.resolve(null)
+        }
         const { sessions: list, ...columns } = data
         Object.assign(row, columns)
         if (Array.isArray(list)) {
@@ -132,6 +153,12 @@ const ledger = () => {
     suspendMidway: () => {
       pendingChange = () => Object.assign(row, { status: 'suspended', suspendedAt: 'now' })
     },
+    landMidway: (change: () => void) => {
+      pendingChange = change
+    },
+    changeMidway: (columns: Record<string, unknown>) => {
+      pendingChange = () => Object.assign(row, columns)
+    },
     issueResetLinkMidway: () => {
       pendingChange = () => Object.assign(row, { resetPasswordToken: 'a-new-link' })
     },
@@ -141,7 +168,10 @@ const ledger = () => {
       }
     },
     failSecondSessionWrite: () => {
-      failingBatch = 2
+      failingBatches = [2]
+    },
+    failSessionWritesNumbered: (...numbers: number[]) => {
+      failingBatches = numbers
     },
     endSessionsMidway: () => {
       pendingChange = () => db.prepare('DELETE FROM users_sessions').run()

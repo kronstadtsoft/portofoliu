@@ -9,4 +9,22 @@ const CHANGING_PASSWORD = 'changingPassword'
 // answer that follow it.
 const ACCESS_AFTER_RESET = 'accessAfterReset'
 
-export { ACCESS_AFTER_RESET, CHANGING_PASSWORD, RESETTING_PASSWORD }
+// Set by change-password to what became of the member's keys, for the confirmation the save
+// sends. It goes out from the save, so a failure after the write cannot hold it back.
+const ACCESS_AFTER_CHANGE = 'accessAfterChange'
+
+// Set by the signup link, whose save tells the owners of the new account.
+const COMPLETING_SIGNUP = 'completingSignup'
+
+// The stored hash the current password was checked against. The patched payload writes a new
+// password only while this is still the stored hash, so a reset that finished meanwhile stands.
+const CHECKED_HASH = 'checkedHash'
+
+export {
+  ACCESS_AFTER_CHANGE,
+  ACCESS_AFTER_RESET,
+  CHANGING_PASSWORD,
+  CHECKED_HASH,
+  COMPLETING_SIGNUP,
+  RESETTING_PASSWORD,
+}

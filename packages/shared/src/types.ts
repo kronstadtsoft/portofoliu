@@ -260,6 +260,10 @@ export const LINK_EXPIRED_CODE = 'link-expired'
 
 export const LINK_INVALID_CODE = 'link-invalid'
 
+// A reset that wrote the new password but could not finish signing the member in. The patched
+// payload names this code itself, so the two must stay equal.
+export const PASSWORD_SAVED_CODE = 'password-saved'
+
 export const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export const SIGNUP_LINK_HOURS = 24

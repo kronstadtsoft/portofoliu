@@ -167,7 +167,7 @@ test.describe('the settings page', () => {
     await expect(page).toHaveURL(`/settings?saved=${saved}`)
 
     await page.getByRole('button', { name: 'Sign out' }).click()
-    await page.goto('/login')
+    await expect(page).toHaveURL('/login')
     await page.getByLabel('Email').fill(world().tenant.email)
     await page.getByLabel('Password').fill(NEW_PASSWORD)
     await page.getByRole('button', { name: 'Sign in' }).click()

@@ -200,6 +200,36 @@ describe('an owner session on the public origin', () => {
   })
 })
 
+describe('a key set that cannot be fetched', () => {
+  const FLAKY = 'https://flaky.cloudflareaccess.test'
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('is not asked for again on every request, and signs nobody in meanwhile', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vars.ACCESS_TEAM_DOMAIN = FLAKY
+    const token = await accessToken({ iss: FLAKY })
+    const ask = () =>
+      sessionReaches('/api/users/me', {
+        ...PUBLIC,
+        Cookie: `CF_Authorization=${token}; ${OWNER_COOKIE}`,
+      })
+    const fetches = () => certFetches.filter((url) => new URL(url).origin === FLAKY).length
+
+    certsDown = true
+    expect((await ask()).cookie).toBe(false)
+    certsDown = false
+    expect((await ask()).cookie).toBe(false)
+    expect(fetches()).toBe(1)
+
+    vi.advanceTimersByTime(31_000)
+    expect((await ask()).cookie).toBe(true)
+    expect(fetches()).toBe(2)
+  })
+})
+
 describe('what the Access check leaves alone', () => {
   it('a service-binding call from web, mcp or prices, which carries no CF-Connecting-IP', async () => {
     const reached = await sessionReaches('/api/users/me', { Cookie: OWNER_COOKIE })

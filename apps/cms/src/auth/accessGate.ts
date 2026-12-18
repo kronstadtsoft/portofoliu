@@ -42,11 +42,16 @@ const JWKS_REFETCH_MS = 60 * 1000
 
 const CERTS_TIMEOUT_MS = 5000
 
+// A fetch that failed is not tried again for this long, so during an outage of the certs endpoint
+// each request is refused at once instead of waiting out the timeout.
+const CERTS_RETRY_MS = 30 * 1000
+
 const ALGORITHM = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' } as const
 
 interface KeySet {
   readonly fetchedAt: number
   readonly keys: ReadonlyMap<string, CryptoKey>
+  readonly failedAt?: number
 }
 
 const keySets = new Map<string, KeySet>()
@@ -97,9 +102,21 @@ const keyFor = async (teamDomain: string, kid: string): Promise<CryptoKey | null
   if (cached !== undefined && known === undefined && age < JWKS_REFETCH_MS) {
     return null
   }
-  const fresh = await fetchKeys(teamDomain)
-  keySets.set(teamDomain, fresh)
-  return fresh.keys.get(kid) ?? null
+  if (cached?.failedAt !== undefined && Date.now() - cached.failedAt < CERTS_RETRY_MS) {
+    throw new Error('Access certs failed moments ago')
+  }
+  try {
+    const fresh = await fetchKeys(teamDomain)
+    keySets.set(teamDomain, fresh)
+    return fresh.keys.get(kid) ?? null
+  } catch (error) {
+    keySets.set(teamDomain, {
+      fetchedAt: cached?.fetchedAt ?? Number.NEGATIVE_INFINITY,
+      keys: cached?.keys ?? new Map(),
+      failedAt: Date.now(),
+    })
+    throw error
+  }
 }
 
 const audienceMatches = (aud: unknown, audience: string): boolean =>

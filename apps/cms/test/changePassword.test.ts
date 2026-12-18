@@ -1,12 +1,16 @@
-import type { PayloadRequest } from 'payload'
+import { APIError, type PayloadRequest } from 'payload'
 import { describe, expect, it } from 'vitest'
-import { changePassword, DISCONNECT_MISSING_MESSAGE } from '../src/auth/changePassword'
+import {
+  changePassword,
+  DISCONNECT_MISSING_MESSAGE,
+  DISCONNECTED_UNSAVED_MESSAGE,
+} from '../src/auth/changePassword'
 import {
   INVALID_CURRENT_PASSWORD_CODE,
   INVALID_CURRENT_PASSWORD_MESSAGE,
 } from '../src/auth/currentPassword'
 import { passwordMatches } from '../src/auth/passwordCheck'
-import { CHANGING_PASSWORD } from '../src/auth/passwordContext'
+import { ACCESS_AFTER_CHANGE, CHANGING_PASSWORD, CHECKED_HASH } from '../src/auth/passwordContext'
 import { Users } from '../src/collections/Users'
 import {
   HELD_PASSWORD,
@@ -23,7 +27,13 @@ const STRONG = 'a quiet ledger by the harbour'
 
 const member = { id: 2, email: 'bob@qa.portofoliu.app', role: 'member', status: 'active' }
 
-const staged = (body: unknown, user: unknown = { ...member, collection: 'users' }) => {
+// Payload's update as the patch leaves it: the collection's afterChange hooks run once the row is
+// written, and a failed sign-out after the write is thrown only after them.
+const staged = (
+  body: unknown,
+  user: unknown = { ...member, collection: 'users' },
+  failure?: { error: Error; saved: boolean },
+) => {
   const lookups: unknown[] = []
   const updates: Record<string, unknown>[] = []
   const deleted: unknown[] = []
@@ -55,9 +65,28 @@ const staged = (body: unknown, user: unknown = { ...member, collection: 'users' 
         mailed.push(message.subject)
         return Promise.resolve()
       },
-      update: (args: Record<string, unknown>) => {
+      update: async (args: Record<string, unknown>) => {
         updates.push(args)
-        return Promise.resolve(args['data'])
+        Object.assign(req.context, args['context'])
+        const doc = { ...member, ...(args['data'] as object) }
+        if (failure?.saved === false) {
+          throw failure.error
+        }
+        for (const hook of Users.hooks?.afterChange ?? []) {
+          await hook({
+            collection: Users,
+            context: req.context,
+            data: args['data'],
+            doc,
+            operation: 'update',
+            previousDoc: { ...member, _verified: true },
+            req,
+          } as never)
+        }
+        if (failure !== undefined) {
+          throw failure.error
+        }
+        return doc
       },
     },
     text: () => Promise.resolve(text),
@@ -201,7 +230,11 @@ describe('POST /api/users/change-password', () => {
     expect(await response.json()).toEqual({ ok: true, access: 'ended' })
     expect(updates).toEqual([
       expect.objectContaining({
-        context: { [CHANGING_PASSWORD]: true },
+        context: {
+          [ACCESS_AFTER_CHANGE]: 'ended',
+          [CHANGING_PASSWORD]: true,
+          [CHECKED_HASH]: STORED.hash,
+        },
         data: { password: STRONG },
         id: member.id,
       }),
@@ -249,5 +282,39 @@ describe('POST /api/users/change-password', () => {
 
     expect((await run()).status).toBe(200)
     expect(rowWrites).toEqual([])
+  })
+
+  it('still mails the member when the password was saved but the sign-out after it failed', async () => {
+    const { mailed, run } = staged(
+      { currentPassword: CURRENT, newPassword: STRONG, disconnect: false },
+      { ...member, collection: 'users' },
+      { error: new Error('D1 is unavailable'), saved: true },
+    )
+
+    await expect(run()).rejects.toThrow('D1 is unavailable')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mailed).toEqual(['Your Portofoliu password was changed'])
+  })
+
+  it('refuses with a clear answer when a reset replaced the password after the check', async () => {
+    const refused = new APIError(
+      'The password was changed elsewhere after the current one was checked, so this change was not saved.',
+      409,
+      null,
+      true,
+    )
+    const { mailed, run } = staged(
+      { currentPassword: CURRENT, newPassword: STRONG, disconnect: true },
+      { ...member, collection: 'users' },
+      { error: refused, saved: false },
+    )
+
+    const response = await run()
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({
+      errors: [{ message: DISCONNECTED_UNSAVED_MESSAGE }],
+    })
+    expect(mailed).toEqual([])
   })
 })

@@ -1,4 +1,5 @@
 import type {
+  CollectionAfterChangeHook,
   CollectionAfterOperationHook,
   CollectionBeforeValidateHook,
   PayloadRequest,
@@ -27,7 +28,9 @@ const { changePassword, DISCONNECTED_UNFINISHED_MESSAGE } = await import(
   '../src/auth/changePassword'
 )
 const { RESETTING_PASSWORD } = await import('../src/auth/passwordContext')
-const { endAccessOnReset, noticeOfReset } = await import('../src/auth/passwordRules')
+const { endAccessOnReset, noticeOfChange, noticeOfReset } = await import(
+  '../src/auth/passwordRules'
+)
 const { HELD_PASSWORD, STORED_PASSWORD } = await import('./fakes/password')
 
 const BOB = 2
@@ -57,9 +60,25 @@ const fakePayload = (journal: string[], texts: string[]) => ({
     texts.push(message.text ?? '')
     return Promise.resolve()
   },
-  update: ({ data }: { data: Record<string, unknown> }) => {
+  // The confirmation is sent by the save's afterChange hook, once the row is written.
+  update: ({
+    context,
+    data,
+    req,
+  }: {
+    context: Record<string, unknown>
+    data: Record<string, unknown>
+    req: PayloadRequest
+  }) => {
     journal.push(`update:password=${String('password' in data)}`)
-    return writes.fail ? Promise.reject(new Error('D1 is unavailable')) : Promise.resolve(data)
+    if (writes.fail) {
+      return Promise.reject(new Error('D1 is unavailable'))
+    }
+    Object.assign(req.context, context)
+    return noticeOfChange({
+      doc: { ...member, ...data },
+      req,
+    } as unknown as Parameters<CollectionAfterChangeHook>[0])
   },
 })
 

@@ -17,12 +17,11 @@ import { isUndeliverableAddress, UNDELIVERABLE_ADDRESS_MESSAGE } from '../email/
 import { sendEmail } from '../email/send'
 import { alreadyMemberEmail, resetPasswordEmail, verifyEmail } from '../email/templates'
 import { memberCap } from '../env'
-import { notifyOwnersOfNewAccount } from '../hooks/newAccountNotice'
 import type { User } from '../payload-types'
 import { afterResponse } from './afterResponse'
 import { carriesFrontDoorSecret } from './frontDoor'
 import { BAD_REQUEST, CONFLICT, FORBIDDEN, NOT_ALLOWED, refusal } from './mintKey'
-import { CHANGING_PASSWORD } from './passwordContext'
+import { CHANGING_PASSWORD, COMPLETING_SIGNUP } from './passwordContext'
 
 const TOKEN_BYTES = 20
 
@@ -155,25 +154,18 @@ const welcome = async (req: PayloadRequest, email: string, next: string | null):
   }
 }
 
-// Without `req`, so it runs as the Local API: the REST forgot-password stays refused.
-const newResetToken = (req: PayloadRequest, user: User): Promise<string> =>
-  req.payload.forgotPassword({
-    collection: 'users',
-    data: { email: user.email },
-    disableEmail: true,
-  })
-
-const stampResetMail = (req: PayloadRequest, user: User): Promise<unknown> =>
-  req.payload.db.updateOne({
-    collection: 'users',
-    data: { resetPasswordRequestedAt: new Date().toISOString() },
-    id: user.id,
-    req,
-    returning: false,
-  })
+const resetLinkWhere = (user: User, reusable: string | null): Where => ({
+  and: [
+    { id: { equals: user.id } },
+    { email: { equals: user.email } },
+    ...(reusable === null ? [] : [{ resetPasswordToken: { equals: reusable } }]),
+  ],
+})
 
 // A link that still works is sent again rather than replaced, so asking twice never kills the
-// first message's link, and the mail says how many of its minutes are left.
+// first message's link, and the mail says how many of its minutes are left. The link and the
+// stamp are one write, made only while the account still has the address it was found by and,
+// for a link sent again, still holds that link: no mail goes to an address replaced meanwhile.
 const sendResetLink = async (req: PayloadRequest, user: User): Promise<void> => {
   if (user._verified !== true) {
     await sendVerification(req, user, null)
@@ -183,10 +175,27 @@ const sendResetLink = async (req: PayloadRequest, user: User): Promise<void> => 
     return
   }
   const reusable = reusableResetLink(user)
-  const token = reusable ?? (await newResetToken(req, user))
+  const token = reusable ?? randomHex(TOKEN_BYTES)
+  const now = Date.now()
+  const issued =
+    reusable === null
+      ? {
+          resetPasswordToken: token,
+          resetPasswordExpiration: new Date(now + RESET_LINK_MINUTES * 60_000).toISOString(),
+        }
+      : {}
+  const stamped = await req.payload.db.updateOne({
+    collection: 'users',
+    data: { ...issued, resetPasswordRequestedAt: new Date(now).toISOString() },
+    options: { atomic: true },
+    req,
+    where: resetLinkWhere(user, reusable),
+  })
+  if (stamped === null) {
+    return
+  }
   const minutesLeft =
     reusable === null ? RESET_LINK_MINUTES : minutesUntil(user.resetPasswordExpiration)
-  await stampResetMail(req, user)
   await sendEmail(req, user.email, resetPasswordEmail({ minutesLeft, token, user }))
 }
 
@@ -327,7 +336,7 @@ const completeSignup: Endpoint = {
 
     const member = await req.payload.update({
       collection: 'users',
-      context: { [CHANGING_PASSWORD]: true },
+      context: { [CHANGING_PASSWORD]: true, [COMPLETING_SIGNUP]: true },
       id: pending.id,
       data: {
         password,
@@ -338,10 +347,6 @@ const completeSignup: Endpoint = {
       overrideAccess: true,
       req,
     })
-    if (member.status === 'active') {
-      await notifyOwnersOfNewAccount(req, member)
-    }
-
     return Response.json({ email: member.email })
   }),
 }
