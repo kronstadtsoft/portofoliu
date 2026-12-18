@@ -13,6 +13,9 @@
   "workers_dev": false,
   "observability": {
     "enabled": true,
+    // Every line the worker writes is kept. The record Cloudflare adds per request is not: it
+    // holds the visitor's network address, which the privacy notice says is not kept.
+    "logs": { "enabled": true, "invocation_logs": false },
     "redact_query_string": true,
     "issues": { "enabled": true }
   },
