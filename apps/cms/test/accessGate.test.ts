@@ -216,7 +216,7 @@ describe('a key set that cannot be fetched', () => {
         ...PUBLIC,
         Cookie: `CF_Authorization=${token}; ${OWNER_COOKIE}`,
       })
-    const fetches = () => certFetches.filter((url) => url.startsWith(FLAKY)).length
+    const fetches = () => certFetches.filter((url) => new URL(url).origin === FLAKY).length
 
     certsDown = true
     expect((await ask()).cookie).toBe(false)
