@@ -1,4 +1,5 @@
 import {
+  canonicalTimeZone,
   DEFAULT_USER_SETTINGS,
   isTimeZone,
   LEDGER_UPSIDE_BASES,
@@ -14,6 +15,10 @@ import { normaliseOwner, stampOwner, tenantOwnerField } from '../fields/owner'
 import { MEMBER_RESEARCH_QUOTE_SYMBOLS } from '../hooks/quota'
 
 const UNAUTHORIZED = 401
+
+const TIME_ZONE_REFUSED =
+  'Use a time zone name from the list, spelled as listed, such as Europe/Bucharest or UTC. ' +
+  'An offset such as +02:00 is not a time zone.'
 
 const mine: Endpoint = {
   path: '/mine',
@@ -36,6 +41,8 @@ const mine: Endpoint = {
     return Response.json(docs[0] ?? { ...DEFAULT_USER_SETTINGS, owner: req.user.id, id: null })
   },
 }
+
+export { TIME_ZONE_REFUSED }
 
 export const UserSettings: CollectionConfig = {
   slug: 'user-settings',
@@ -133,8 +140,13 @@ export const UserSettings: CollectionConfig = {
       type: 'text',
       required: true,
       defaultValue: DEFAULT_USER_SETTINGS.timeZone,
+      hooks: {
+        beforeValidate: [
+          ({ value }) => (typeof value === 'string' ? (canonicalTimeZone(value) ?? value) : value),
+        ],
+      },
       validate: (value: unknown) =>
-        typeof value === 'string' && isTimeZone(value) ? true : 'Use an IANA time zone name.',
+        typeof value === 'string' && isTimeZone(value) ? true : TIME_ZONE_REFUSED,
       admin: {
         description:
           'The zone every time, every "today" and every calendar window is shown in. ' +

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { UserSettings } from '../src/collections/UserSettings'
+import { TIME_ZONE_REFUSED, UserSettings } from '../src/collections/UserSettings'
 
 const timeZone = UserSettings.fields.find(
   (field) => 'name' in field && field.name === 'timeZone',
@@ -14,7 +14,10 @@ describe('user-settings timeZone', () => {
     expect(timeZone.validate(zone)).toBe(true)
   })
 
-  it.each(['', 'Mars/Olympus_Mons', 'GMT+2:00', 42, null])('refuses %s', (zone) => {
-    expect(timeZone.validate(zone)).toBe('Use an IANA time zone name.')
-  })
+  it.each(['', 'Mars/Olympus_Mons', 'GMT+2:00', '+02:00', 'europe/bucharest', 'utc', 42, null])(
+    'refuses %s',
+    (zone) => {
+      expect(timeZone.validate(zone)).toBe(TIME_ZONE_REFUSED)
+    },
+  )
 })

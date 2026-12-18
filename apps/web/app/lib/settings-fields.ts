@@ -1,6 +1,7 @@
 import {
   CURRENCY_CODES,
   type CurrencyCode,
+  canonicalTimeZone,
   DEFAULT_USER_SETTINGS,
   isTimeZone,
   LEDGER_UPSIDE_BASES,
@@ -178,11 +179,11 @@ export function settingsInput(form: FormData): SettingsInput {
   } else {
     fields['anchoringStreakThreshold'] = ANCHORING_RANGE
   }
-  const timeZone = textOf(form, 'timeZone')
-  if (isTimeZone(timeZone)) {
-    body['timeZone'] = timeZone
-  } else {
+  const timeZone = canonicalTimeZone(textOf(form, 'timeZone'))
+  if (timeZone === null) {
     fields['timeZone'] = TIME_ZONE_UNKNOWN
+  } else {
+    body['timeZone'] = timeZone
   }
   return { body, fields }
 }

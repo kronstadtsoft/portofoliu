@@ -97,29 +97,34 @@ const dayIn = (at: Date, timeZone: string): string => {
   return `${pad(partValue(parts, 'year'), 4)}-${pad(partValue(parts, 'month'), 2)}-${pad(partValue(parts, 'day'), 2)}`
 }
 
-/** An IANA zone name the runtime can format in. */
-const isTimeZone = (value: string): boolean => {
-  if (value === '') {
-    return false
-  }
-
-  try {
-    return zonePartsFormatter(value).resolvedOptions().timeZone !== ''
-  } catch {
-    return false
-  }
-}
-
 /** The zones a member can pick from, with UTC first. */
 const timeZoneNames = (): readonly string[] => [
   'UTC',
   ...Intl.supportedValuesOf('timeZone').filter((zone) => zone !== 'UTC'),
 ]
 
+let knownZones: ReadonlySet<string> | null = null
+
+/**
+ * The runtime's own name for a zone on the list, or null for anything else: an offset such as
+ * +02:00, another spelling of a name, or a name the runtime does not list.
+ */
+const canonicalTimeZone = (value: string): string | null => {
+  knownZones ??= new Set(timeZoneNames())
+
+  return knownZones.has(value)
+    ? new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone
+    : null
+}
+
+/** A zone name as it is stored: on the list and in the runtime's own spelling. */
+const isTimeZone = (value: string): boolean => canonicalTimeZone(value) === value
+
 export {
   ageInDays,
   ageInHours,
   ageInMinutes,
+  canonicalTimeZone,
   dayIn,
   isTimeZone,
   MS_PER_DAY,

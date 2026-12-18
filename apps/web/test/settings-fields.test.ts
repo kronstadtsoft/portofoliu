@@ -115,12 +115,14 @@ describe('settingsInput', () => {
     })
   })
 
-  it('refuses a time zone that is not on the list', () => {
-    expect(
-      settingsInput(formOf({ baseCurrency: 'EUR', ...thresholds, timeZone: 'Mars/Olympus_Mons' }))
-        .fields,
-    ).toEqual({ timeZone: 'Pick a time zone from the list.' })
-  })
+  it.each(['Mars/Olympus_Mons', '+02:00', 'europe/bucharest'])(
+    'refuses %s, which is not on the list',
+    (timeZone) => {
+      expect(
+        settingsInput(formOf({ baseCurrency: 'EUR', ...thresholds, timeZone })).fields,
+      ).toEqual({ timeZone: 'Pick a time zone from the list.' })
+    },
+  )
 
   it('keeps an unknown upside basis out of the body', () => {
     expect(
