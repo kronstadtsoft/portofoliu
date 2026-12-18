@@ -3,7 +3,6 @@ import {
   type CurrencyCode,
   canonicalTimeZone,
   DEFAULT_USER_SETTINGS,
-  isTimeZone,
   LEDGER_UPSIDE_BASES,
   type LedgerUpsideBasis,
   MAX_ANCHORING_STREAK,
@@ -85,7 +84,7 @@ export const TIME_ZONE_HINT =
 const TIME_ZONE_UNKNOWN = 'Pick a time zone from the list.'
 
 export function asTimeZone(value: unknown): string {
-  return typeof value === 'string' && isTimeZone(value) ? value : DEFAULT_USER_SETTINGS.timeZone
+  return (typeof value === 'string' && canonicalTimeZone(value)) || DEFAULT_USER_SETTINGS.timeZone
 }
 
 function asCurrency(value: unknown): CurrencyCode | null {

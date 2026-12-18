@@ -106,15 +106,20 @@ const timeZoneNames = (): readonly string[] => [
 let knownZones: ReadonlySet<string> | null = null
 
 /**
- * The runtime's own name for a zone on the list, or null for anything else: an offset such as
- * +02:00, another spelling of a name, or a name the runtime does not list.
+ * The runtime's own name for a zone, or null when the value names no zone on the list. Other
+ * spellings and aliases resolve to the listed name (asia/kolkata to Asia/Calcutta in V8);
+ * offsets such as +02:00 and Etc/GMT-2 resolve to names that are not on the list.
  */
 const canonicalTimeZone = (value: string): string | null => {
   knownZones ??= new Set(timeZoneNames())
+  let resolved: string
+  try {
+    resolved = new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone
+  } catch {
+    return null
+  }
 
-  return knownZones.has(value)
-    ? new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone
-    : null
+  return knownZones.has(resolved) ? resolved : null
 }
 
 /** A zone name as it is stored: on the list and in the runtime's own spelling. */

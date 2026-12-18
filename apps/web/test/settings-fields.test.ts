@@ -1,4 +1,10 @@
-import { DEFAULT_USER_SETTINGS, PASSWORD_MESSAGES, SHORT_PASSWORD_MESSAGE } from '@portfolio/shared'
+import {
+  canonicalTimeZone,
+  DEFAULT_USER_SETTINGS,
+  PASSWORD_MESSAGES,
+  SHORT_PASSWORD_MESSAGE,
+  timeZoneNames,
+} from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import {
   deletionProblem,
@@ -115,7 +121,7 @@ describe('settingsInput', () => {
     })
   })
 
-  it.each(['Mars/Olympus_Mons', '+02:00', 'europe/bucharest'])(
+  it.each(['Mars/Olympus_Mons', '+02:00', 'Etc/GMT-2'])(
     'refuses %s, which is not on the list',
     (timeZone) => {
       expect(
@@ -123,6 +129,15 @@ describe('settingsInput', () => {
       ).toEqual({ timeZone: 'Pick a time zone from the list.' })
     },
   )
+
+  it('stores another spelling of a zone under the name on the list', () => {
+    const { body, fields } = settingsInput(
+      formOf({ baseCurrency: 'EUR', ...thresholds, timeZone: 'asia/kolkata' }),
+    )
+    expect(fields).toEqual({})
+    expect(body['timeZone']).toBe(canonicalTimeZone('Asia/Kolkata'))
+    expect(timeZoneNames()).toContain(body['timeZone'])
+  })
 
   it('keeps an unknown upside basis out of the body', () => {
     expect(
