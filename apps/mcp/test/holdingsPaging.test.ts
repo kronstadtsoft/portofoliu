@@ -95,6 +95,12 @@ describe('list_holdings on a full ledger', () => {
     expect(converted?.['fxRate']).toBe(0.917_431)
   })
 
+  it('holds a forged cursor to the largest page the tool serves', async () => {
+    const { listing } = await list(300, { cursor: btoa('1:999') })
+
+    expect(listing.rows).toHaveLength(100)
+  })
+
   it('refuses a cursor it did not issue', async () => {
     const { result } = await list(10, { cursor: 'not-a-cursor' })
 

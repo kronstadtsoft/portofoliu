@@ -189,8 +189,8 @@ const cursorArg = z
 
 const cursorFor = (window: Window): string => btoa(`${window.page}:${window.limit}`)
 
-/** Where a list resumes: the cursor fixes the page size it was issued for. */
-const windowOf = (cursor: string | undefined, limit: number): Window => {
+/** Where a list resumes: the cursor fixes the page size it was issued for, up to the tool's max. */
+const windowOf = (cursor: string | undefined, limit: number, max = MAX_LIMIT): Window => {
   if (cursor === undefined) {
     return { page: 1, limit }
   }
@@ -208,7 +208,7 @@ const windowOf = (cursor: string | undefined, limit: number): Window => {
 
   const [page = '1', size = String(limit)] = decoded.split(':')
 
-  return { page: Number(page), limit: Number(size) }
+  return { page: Number(page), limit: Math.min(Number(size), max) }
 }
 
 const pageParams = (window: Window): Record<string, string> => ({

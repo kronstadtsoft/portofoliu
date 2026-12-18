@@ -170,7 +170,7 @@ const registerHoldingsTool = (server: McpServer, cms: KeyedCms): void => {
     },
     async ({ limit, cursor, ...filters }) =>
       answering(async () => {
-        const window = windowOf(cursor, limit)
+        const window = windowOf(cursor, limit, HOLDING_CEILING)
         const portfolio = await readPortfolio(
           cms,
           listHoldings(cms, window.limit, {
