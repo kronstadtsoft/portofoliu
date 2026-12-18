@@ -17,7 +17,7 @@ import { asFlag, asNumber, asRecord, asText, docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
 import { type SubjectGroups, subjectGroups } from './event-fields'
 import type { AccountOption } from './select-options'
-import { asAnchoringFlag, asAnchoringThreshold, asUpsideBasis } from './settings-fields'
+import { asAnchoringFlag, asAnchoringThreshold, asTimeZone, asUpsideBasis } from './settings-fields'
 
 const ACCOUNTS_LIMIT = 200
 
@@ -29,6 +29,7 @@ export interface SettingsDoc {
   readonly ledgerUpsideBasis: LedgerUpsideBasis
   readonly anchoringStreakThreshold: number
   readonly anchoringFlagEnabled: boolean
+  readonly timeZone: string
 }
 
 export interface MoneyDoc {
@@ -93,6 +94,10 @@ function asMoney(value: unknown): MoneyDoc | null {
   return amount === null ? null : { amount, currency: asCurrency(record?.['currency']) }
 }
 
+export async function readTimeZone(cms: CmsReader): Promise<string> {
+  return (await getSettings(cms)).timeZone
+}
+
 export async function getSettings(cms: CmsReader): Promise<SettingsDoc> {
   const record = asRecord(await cms.read('/api/user-settings/mine'))
   return {
@@ -108,6 +113,7 @@ export async function getSettings(cms: CmsReader): Promise<SettingsDoc> {
       asUpsideBasis(record?.['ledgerUpsideBasis']) ?? DEFAULT_USER_SETTINGS.ledgerUpsideBasis,
     anchoringStreakThreshold: asAnchoringThreshold(record?.['anchoringStreakThreshold']),
     anchoringFlagEnabled: asAnchoringFlag(record?.['anchoringFlagEnabled']),
+    timeZone: asTimeZone(record?.['timeZone']),
   }
 }
 

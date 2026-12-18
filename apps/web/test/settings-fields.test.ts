@@ -24,6 +24,7 @@ const thresholds = {
   fxStaleAfterHours: '24',
   manualValueStaleAfterDays: '120',
   anchoringStreakThreshold: '3',
+  timeZone: 'America/New_York',
 }
 
 describe('readSettings', () => {
@@ -38,6 +39,7 @@ describe('readSettings', () => {
         ledgerUpsideBasis: 'ev',
         anchoringStreakThreshold: 5,
         anchoringFlagEnabled: false,
+        timeZone: 'Asia/Tokyo',
       }),
     ).toEqual({
       id: 4,
@@ -48,7 +50,13 @@ describe('readSettings', () => {
       ledgerUpsideBasis: 'ev',
       anchoringStreakThreshold: 5,
       anchoringFlagEnabled: false,
+      timeZone: 'Asia/Tokyo',
     })
+  })
+
+  it('falls back to Bucharest for a zone the runtime does not know', () => {
+    expect(readSettings({ id: 1, timeZone: 'Mars/Olympus_Mons' }).timeZone).toBe('Europe/Bucharest')
+    expect(readSettings({ id: 1 }).timeZone).toBe('Europe/Bucharest')
   })
 
   it('falls back to the point estimate for an unknown upside basis', () => {
@@ -103,7 +111,15 @@ describe('settingsInput', () => {
       fxStaleAfterHours: 24,
       manualValueStaleAfterDays: 120,
       anchoringStreakThreshold: 3,
+      timeZone: 'America/New_York',
     })
+  })
+
+  it('refuses a time zone that is not on the list', () => {
+    expect(
+      settingsInput(formOf({ baseCurrency: 'EUR', ...thresholds, timeZone: 'Mars/Olympus_Mons' }))
+        .fields,
+    ).toEqual({ timeZone: 'Pick a time zone from the list.' })
   })
 
   it('keeps an unknown upside basis out of the body', () => {
@@ -127,6 +143,7 @@ describe('settingsInput', () => {
       'fxStaleAfterHours',
       'manualValueStaleAfterDays',
       'anchoringStreakThreshold',
+      'timeZone',
     ])
     expect(body['priceStaleAfterMinutes']).toBeUndefined()
   })
@@ -166,6 +183,7 @@ describe('settingsDraft', () => {
       ledgerUpsideBasis: DEFAULT_USER_SETTINGS.ledgerUpsideBasis,
       anchoringStreakThreshold: String(DEFAULT_USER_SETTINGS.anchoringStreakThreshold),
       anchoringFlagEnabled: 'true',
+      timeZone: DEFAULT_USER_SETTINGS.timeZone,
     })
   })
 })

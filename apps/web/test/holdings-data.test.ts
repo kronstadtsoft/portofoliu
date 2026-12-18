@@ -67,6 +67,7 @@ const portfolioOf = (seeds: readonly Seed[]): Portfolio => ({
   holdings: seeds.map(holdingOf),
   accounts: [BANK, BROKER],
   snapshots: [],
+  timeZone: 'UTC',
   previousClose: null,
   breakdown: computeNetWorth({
     baseCurrency: 'EUR',
@@ -199,6 +200,7 @@ const quotedRow = (checkedAt: string) => {
     holdings: [QUOTED],
     accounts: [BANK, BROKER],
     snapshots: [],
+    timeZone: 'UTC',
     previousClose: null,
     breakdown: computeNetWorth({
       baseCurrency: 'EUR',
@@ -250,7 +252,7 @@ describe('the stale flag on the holdings page', () => {
   it('is dated by the last confirmation, not by the trade, once that is too old', () => {
     const row = quotedRow('2026-08-12T06:00:00.000Z')
 
-    expect(row?.staleSince?.stamp).toMatch(/12 Aug, 06:00 UTC$/)
+    expect(row?.staleSince?.stamp).toMatch(/12 Aug, 06:00$/)
     expect(row?.staleSince?.day).toMatch(/^Wed,? 12 Aug$/)
     expect(row?.flags).toEqual([])
   })
@@ -282,6 +284,7 @@ const gainView = (bought: readonly Bought[]) => {
       holdings,
       accounts: [BANK, BROKER],
       snapshots: [],
+      timeZone: 'UTC',
       previousClose: null,
       breakdown: computeNetWorth({
         baseCurrency: 'EUR',

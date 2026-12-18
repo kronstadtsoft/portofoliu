@@ -3,6 +3,7 @@ import {
   type AccountType,
   CURRENCY_CODES,
   type CurrencyCode,
+  dayIn,
   HOLDING_KINDS,
   type HoldingKind,
   toHoldingLifecycle,
@@ -245,8 +246,8 @@ export function dateInputValue(iso: string | null): string {
   return iso === null ? '' : iso.slice(0, 10)
 }
 
-export function todayIso(): string {
-  return new Date().toISOString().slice(0, 10)
+export function todayIso(timeZone: string): string {
+  return dayIn(new Date(), timeZone)
 }
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/

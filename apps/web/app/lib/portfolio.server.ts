@@ -31,6 +31,7 @@ export interface Portfolio {
   readonly holdings: readonly HoldingDoc[]
   readonly accounts: readonly AccountDoc[]
   readonly snapshots: readonly SnapshotPoint[]
+  readonly timeZone: string
   readonly previousClose: SnapshotPoint | null
 }
 
@@ -88,6 +89,7 @@ export async function computePortfolio(cms: CmsReader): Promise<Portfolio> {
     holdings,
     accounts,
     snapshots,
+    timeZone: settings.timeZone,
     previousClose: previousDayClose(snapshots, asOf),
   }
 }

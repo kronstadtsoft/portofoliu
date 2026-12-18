@@ -55,7 +55,11 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     upsideBasis: settings.ledgerUpsideBasis,
     now: new Date(),
   })
-  return { ...list, deleted: savedOf(url.searchParams)?.kind === 'deleted' }
+  return {
+    ...list,
+    timeZone: settings.timeZone,
+    deleted: savedOf(url.searchParams)?.kind === 'deleted',
+  }
 }
 
 export const ErrorBoundary = RouteErrorBoundary
@@ -110,7 +114,7 @@ function SortLink({
   )
 }
 
-function PriceCell({ entry }: { entry: Entry }) {
+function PriceCell({ entry, timeZone }: { entry: Entry; timeZone: string }) {
   const { lastPrice, quoteSymbol } = entry
   if (lastPrice === null) {
     return (
@@ -126,7 +130,7 @@ function PriceCell({ entry }: { entry: Entry }) {
       </span>
     )
   }
-  const tradedOn = formatShortDay(lastPrice.fetchedAt)
+  const tradedOn = formatShortDay(lastPrice.fetchedAt, timeZone)
   return (
     <span className="inline-flex flex-col items-end gap-0.5">
       <Money amount={lastPrice.price} currency={lastPrice.currency} className="text-sm" />
@@ -135,8 +139,9 @@ function PriceCell({ entry }: { entry: Entry }) {
   )
 }
 
-function QuoteStaleFlag({ entry }: { entry: Entry }) {
-  const since = entry.lastPrice?.stale === true ? formatSince(entry.lastPrice.checkedAt) : null
+function QuoteStaleFlag({ entry, timeZone }: { entry: Entry; timeZone: string }) {
+  const since =
+    entry.lastPrice?.stale === true ? formatSince(entry.lastPrice.checkedAt, timeZone) : null
   return since === null ? null : (
     <span className="mt-1.5 block">
       <StaleFlag since={since} />
@@ -292,7 +297,7 @@ function NothingHere({ total }: { total: number }) {
 }
 
 export default function Research({ loaderData }: Route.ComponentProps) {
-  const { entries, total, tags, filters, sort } = loaderData
+  const { entries, total, tags, filters, sort, timeZone } = loaderData
   const params = new URLSearchParams()
   if (filters.status !== '') {
     params.set('status', filters.status)
@@ -381,7 +386,7 @@ export default function Research({ loaderData }: Route.ComponentProps) {
                     {entry.ticker === null ? null : (
                       <span className="ml-2 font-mono text-xs text-ink-faint">{entry.ticker}</span>
                     )}
-                    <QuoteStaleFlag entry={entry} />
+                    <QuoteStaleFlag entry={entry} timeZone={timeZone} />
                     <span
                       className={`mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${FOLDED.lg}`}
                     >
@@ -424,7 +429,7 @@ export default function Research({ loaderData }: Route.ComponentProps) {
                     )}
                   </Td>
                   <Td align="right" collapse="sm">
-                    <PriceCell entry={entry} />
+                    <PriceCell entry={entry} timeZone={timeZone} />
                   </Td>
                   <Td align="right" collapse="lg">
                     <ZoneCell gap={entry.zone} />

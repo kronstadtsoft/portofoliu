@@ -41,7 +41,7 @@ import { asRelationId, getSettings, latestPrices } from '../lib/cms-docs.server'
 import { asText } from '../lib/cms-json'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { formatDay, formatNumber, formatSignedPct } from '../lib/formats'
+import { formatDayOf, formatNumber, formatSignedPct } from '../lib/formats'
 import { textOf, todayIso } from '../lib/ledger-fields'
 import { type FormFailure, failureText, NO_FAILURE, WRITE_FALLBACK } from '../lib/payload-errors'
 import { savedNoticeFor, shapeResearchDetail, uncomparedBecause } from '../lib/research-detail'
@@ -111,7 +111,8 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       currency: detail.valuation.currency ?? '',
     }),
     notice: savedNoticeFor(new URL(request.url).searchParams, detail.company, alerts.zoneAlertLive),
-    today: todayIso(),
+    today: todayIso(settings.timeZone),
+    timeZone: settings.timeZone,
   }
 }
 
@@ -191,7 +192,8 @@ function checklistAside(template: string | null, score: ChecklistScore): string 
 }
 
 function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['loaderData'] }) {
-  const { valuation, quote, quoteSymbol, comparable, margin, upside, expectedReturn } = loaderData
+  const { valuation, quote, quoteSymbol, comparable, margin, upside, expectedReturn, timeZone } =
+    loaderData
   const valueLabel = upside.basis === 'ev' ? 'Expected value' : 'Intrinsic value'
   const implausible = comparable
     ? implausibleValueNote(valuation.valuePerShare, quote?.price ?? null, valuation.currency)
@@ -200,11 +202,11 @@ function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['load
   if (valuation.methodLabel !== null) {
     footnotes.push(valuation.methodLabel)
   }
-  const valuedOn = formatDay(valuation.asOf)
+  const valuedOn = formatDayOf(valuation.asOf, timeZone)
   if (valuedOn !== null) {
     footnotes.push(`valued ${valuedOn}`)
   }
-  const pricedOn = quote === null ? null : formatDay(quote.fetchedAt)
+  const pricedOn = quote === null ? null : formatDayOf(quote.fetchedAt, timeZone)
   if (pricedOn !== null) {
     footnotes.push(`priced ${pricedOn}`)
   }

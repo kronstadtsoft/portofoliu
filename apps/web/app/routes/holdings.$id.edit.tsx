@@ -111,7 +111,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     accounts: accountOptions(accounts),
     baseCurrency: settings.baseCurrency,
     closedOn: dateInputValue(asText(doc['closedAt'])),
-    today: todayIso(),
+    today: todayIso(settings.timeZone),
     alerts: alerts.board,
     alertCurrency: alerts.currency ?? settings.baseCurrency,
     deleteLines: deleteDisclosure(dependents),

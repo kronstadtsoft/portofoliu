@@ -2,6 +2,7 @@ import {
   CURRENCY_CODES,
   type CurrencyCode,
   DEFAULT_USER_SETTINGS,
+  isTimeZone,
   LEDGER_UPSIDE_BASES,
   type LedgerUpsideBasis,
   MAX_ANCHORING_STREAK,
@@ -74,6 +75,16 @@ export interface LedgerSettings {
   readonly ledgerUpsideBasis: LedgerUpsideBasis
   readonly anchoringStreakThreshold: number
   readonly anchoringFlagEnabled: boolean
+  readonly timeZone: string
+}
+
+export const TIME_ZONE_HINT =
+  'Every time, every "today" and every calendar window in the app is shown in this zone.'
+
+const TIME_ZONE_UNKNOWN = 'Pick a time zone from the list.'
+
+export function asTimeZone(value: unknown): string {
+  return typeof value === 'string' && isTimeZone(value) ? value : DEFAULT_USER_SETTINGS.timeZone
 }
 
 function asCurrency(value: unknown): CurrencyCode | null {
@@ -118,6 +129,7 @@ export function readSettings(body: unknown): LedgerSettings {
       asUpsideBasis(record?.['ledgerUpsideBasis']) ?? DEFAULT_USER_SETTINGS.ledgerUpsideBasis,
     anchoringStreakThreshold: asAnchoringThreshold(record?.['anchoringStreakThreshold']),
     anchoringFlagEnabled: asAnchoringFlag(record?.['anchoringFlagEnabled']),
+    timeZone: asTimeZone(record?.['timeZone']),
   }
 }
 
@@ -130,6 +142,7 @@ export function settingsDraft(settings: LedgerSettings): Draft {
     ledgerUpsideBasis: settings.ledgerUpsideBasis,
     anchoringStreakThreshold: String(settings.anchoringStreakThreshold),
     anchoringFlagEnabled: settings.anchoringFlagEnabled ? 'true' : '',
+    timeZone: settings.timeZone,
   }
 }
 
@@ -164,6 +177,12 @@ export function settingsInput(form: FormData): SettingsInput {
     body['anchoringStreakThreshold'] = streak
   } else {
     fields['anchoringStreakThreshold'] = ANCHORING_RANGE
+  }
+  const timeZone = textOf(form, 'timeZone')
+  if (isTimeZone(timeZone)) {
+    body['timeZone'] = timeZone
+  } else {
+    fields['timeZone'] = TIME_ZONE_UNKNOWN
   }
   return { body, fields }
 }

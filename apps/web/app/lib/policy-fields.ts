@@ -24,9 +24,10 @@ export interface PolicyVersion {
  * label leads with its place in the kept history. */
 export function versionLabels(
   versions: readonly PolicyVersion[],
+  timeZone: string,
 ): readonly { readonly value: string; readonly label: string }[] {
   return versions.map((version, index) => {
-    const stamp = formatStamp(version.savedAt) ?? 'Undated'
+    const stamp = formatStamp(version.savedAt, timeZone) ?? 'Undated'
     return {
       value: String(version.id),
       label: `${versions.length - index}. ${stamp} · ${version.title}`,

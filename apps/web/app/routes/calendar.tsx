@@ -19,10 +19,11 @@ import {
   shapeCalendar,
   UPCOMING_LIMIT,
 } from '../lib/calendar-data'
+import { readTimeZone } from '../lib/cms-docs.server'
 import { asNumber, asRecord, query } from '../lib/cms-json'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { startOfUtcDay } from '../lib/formats'
+import { startOfDayIn } from '../lib/formats'
 import { savedOf } from '../lib/ledger-fields'
 import {
   failureText,
@@ -65,7 +66,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const params = new URL(request.url).searchParams
-  const now = new Date()
+  // Calendar entries are keyed by UTC midnight of their day, so "today" is the member's own day
+  // carried on the same key.
+  const now = new Date(startOfDayIn(new Date(), await readTimeZone(cms)))
   const ref = parseMonth(params.get('month'), now)
   const type = parseType(params.get('type'))
   const { start, end } = monthWindow(ref)
@@ -87,7 +90,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
         depth: '1',
         sort: 'date',
         limit: String(UPCOMING_LIMIT),
-        'where[date][greater_than_equal]': startOfUtcDay(now),
+        'where[date][greater_than_equal]': now.toISOString(),
         ...typed,
       })}`,
     ),

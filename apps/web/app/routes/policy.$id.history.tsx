@@ -2,6 +2,7 @@ import { POLICY_STATUS_LABELS } from '@portfolio/shared'
 import { Link } from 'react-router'
 import { RouteErrorBoundary } from '../components/route-error'
 import { AccentLink, EmptyState, KICKER, PageHeading } from '../components/ui'
+import { readTimeZone } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatStamp } from '../lib/formats'
@@ -18,7 +19,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
-  const policy = await readPolicy(cms, id)
+  const [policy, timeZone] = await Promise.all([readPolicy(cms, id), readTimeZone(cms)])
   const versions = await listVersions(cms, policy)
   const newest = versions[0]?.id ?? null
   const runnerUp = versions[1]?.id ?? null
@@ -29,7 +30,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       id: version.id,
       title: version.title,
       status: version.status,
-      savedAt: formatStamp(version.savedAt),
+      savedAt: formatStamp(version.savedAt, timeZone),
       compareTo: otherSide(version.id, newest, runnerUp),
     })),
   }
