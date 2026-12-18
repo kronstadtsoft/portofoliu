@@ -1,6 +1,7 @@
 import { OAuthProvider } from '@cloudflare/workers-oauth-provider'
 import { withStrictTransport } from '@portfolio/shared'
 import { guardRegisterRequest, providerOptions } from './provider'
+import { retiringRevokedKey } from './revocation'
 import { rateLimited } from './throttle'
 
 export { GrantErasure } from './erasure'
@@ -20,7 +21,7 @@ const answer = async (request: Request, env: Env, ctx: ExecutionContext): Promis
     return guarded
   }
 
-  return provider.fetch(guarded, env, ctx)
+  return retiringRevokedKey(guarded, env, (revoking) => provider.fetch(revoking, env, ctx))
 }
 
 export default {

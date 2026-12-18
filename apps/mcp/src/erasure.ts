@@ -1,5 +1,9 @@
 import { WorkerEntrypoint } from 'cloudflare:workers'
-import { getOAuthApi, type OAuthHelpers } from '@cloudflare/workers-oauth-provider'
+import {
+  type GrantSummary,
+  getOAuthApi,
+  type OAuthHelpers,
+} from '@cloudflare/workers-oauth-provider'
 import type { GrantErasureRpc } from '@portfolio/shared'
 import { log } from './log'
 import { providerOptions } from './provider'
@@ -43,13 +47,46 @@ const sweep = async (
 const revokeEveryGrant = (api: OAuthHelpers, userId: string): Promise<number> =>
   sweep(api, userId, new Set(), GRANT_SWEEPS)
 
-class GrantErasure extends WorkerEntrypoint<Env> implements GrantErasureRpc {
-  async revokeUserGrants(userId: string): Promise<number> {
-    const asked = userId.trim()
+const accountOf = (userId: string): string => {
+  const asked = userId.trim()
 
-    if (!ACCOUNT_ID.test(asked)) {
-      throw new Error(NOT_AN_ACCOUNT)
-    }
+  if (!ACCOUNT_ID.test(asked)) {
+    throw new Error(NOT_AN_ACCOUNT)
+  }
+
+  return asked
+}
+
+const keyIdOf = (grant: GrantSummary): unknown =>
+  (grant.metadata as { keyId?: unknown } | null | undefined)?.keyId
+
+const revokeGrantsOfKey = async (
+  api: OAuthHelpers,
+  userId: string,
+  keyId: number,
+): Promise<number> => {
+  const page = await api.listUserGrants(userId, { limit: GRANT_PAGE * GRANT_SWEEPS })
+  const carrying = page.items.filter((grant) => keyIdOf(grant) === keyId)
+
+  for (const grant of carrying) {
+    await api.revokeGrant(grant.id, userId)
+  }
+
+  return carrying.length
+}
+
+class GrantErasure extends WorkerEntrypoint<Env> implements GrantErasureRpc {
+  async revokeKeyGrants(userId: string, keyId: number): Promise<number> {
+    const asked = accountOf(userId)
+    const revoked = await revokeGrantsOfKey(getOAuthApi(providerOptions, this.env), asked, keyId)
+
+    log('info', 'revoked the OAuth grants of a removed key', { userId: asked, keyId, revoked })
+
+    return revoked
+  }
+
+  async revokeUserGrants(userId: string): Promise<number> {
+    const asked = accountOf(userId)
 
     const revoked = await revokeEveryGrant(getOAuthApi(providerOptions, this.env), asked)
 

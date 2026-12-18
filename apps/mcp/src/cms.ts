@@ -14,6 +14,14 @@ const TOO_MANY_REQUESTS = 429
 
 const GRANT_PATH = '/api/api-keys/grant'
 
+const RETIRE_PATH = '/api/api-keys/retire'
+
+const ME_PATH = '/api/users/me'
+
+const UNAUTHORIZED = 401
+
+const FORBIDDEN = 403
+
 interface RateLimitState {
   readonly retryAfterSeconds: number | null
   readonly limit: number | null
@@ -31,6 +39,13 @@ interface KeyedCms {
   readonly create: (path: string, body: unknown) => Promise<unknown>
   readonly update: (path: string, body: unknown) => Promise<unknown>
   readonly remove: (path: string) => Promise<unknown>
+  readonly keyDead: () => boolean
+}
+
+interface Retirement {
+  readonly clientId: string
+  readonly keyId: number
+  readonly userId: number
 }
 
 class CmsError extends Error {
@@ -119,20 +134,49 @@ const send = async (cms: Fetcher, path: string, init: RequestInit): Promise<unkn
   return parsed
 }
 
+// The CMS refuses a removed key on a collection route with the same 403 as any other refusal,
+// so a 403 is followed by one question it answers apart: whether this key still names anybody.
+const keyStillHeld = async (cms: Fetcher, headers: Record<string, string>): Promise<boolean> => {
+  try {
+    const me = await send(cms, ME_PATH, { method: 'GET', headers })
+
+    return asRecord(asRecord(me)?.['user']) !== null
+  } catch {
+    return true
+  }
+}
+
 const keyedCms = (cms: Fetcher, key: string): KeyedCms => {
   const headers = {
     authorization: `Bearer ${key}`,
     [APP_SURFACE_HEADER]: MEMBER_SURFACE,
     'content-type': 'application/json',
   }
+  let dead = false
+
+  const call = async (path: string, init: RequestInit): Promise<unknown> => {
+    try {
+      return await send(cms, path, { ...init, headers })
+    } catch (error) {
+      if (
+        error instanceof CmsError &&
+        (error.status === UNAUTHORIZED ||
+          (error.status === FORBIDDEN && !(await keyStillHeld(cms, headers))))
+      ) {
+        dead = true
+        throw new CmsError(UNAUTHORIZED, error.detail, error.rateLimit)
+      }
+
+      throw error
+    }
+  }
 
   return {
-    read: (path) => send(cms, path, { method: 'GET', headers }),
-    create: (path, body) =>
-      send(cms, path, { method: 'POST', headers, body: JSON.stringify(body) }),
-    update: (path, body) =>
-      send(cms, path, { method: 'PATCH', headers, body: JSON.stringify(body) }),
-    remove: (path) => send(cms, path, { method: 'DELETE', headers }),
+    read: (path) => call(path, { method: 'GET' }),
+    create: (path, body) => call(path, { method: 'POST', body: JSON.stringify(body) }),
+    update: (path, body) => call(path, { method: 'PATCH', body: JSON.stringify(body) }),
+    remove: (path) => call(path, { method: 'DELETE' }),
+    keyDead: () => dead,
   }
 }
 
@@ -161,5 +205,22 @@ const grantKey = async (
   return { key, keyId }
 }
 
+const retireKey = async (cms: Fetcher, secret: string, retirement: Retirement): Promise<void> => {
+  const response = await cms.fetch(`${CMS_ORIGIN}${RETIRE_PATH}`, {
+    method: 'POST',
+    headers: { [MCP_FRONT_DOOR_HEADER]: secret, 'content-type': 'application/json' },
+    body: JSON.stringify(retirement),
+    signal: AbortSignal.timeout(CMS_TIMEOUT_MS),
+  })
+
+  if (!response.ok) {
+    throw new CmsError(
+      response.status,
+      detailOf(await response.text()),
+      rateLimitOf(response.headers),
+    )
+  }
+}
+
 export type { GrantedKey, KeyedCms, RateLimitState }
-export { CmsError, grantKey, isRateLimited, keyedCms }
+export { CmsError, grantKey, isRateLimited, keyedCms, retireKey }
