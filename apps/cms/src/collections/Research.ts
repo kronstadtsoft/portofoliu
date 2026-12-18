@@ -11,6 +11,7 @@ import { buyZoneField } from '../fields/buyZone'
 import { moneyField } from '../fields/money'
 import { toOptions } from '../fields/options'
 import { normaliseOwner, ownedByRequester, stampOwner, tenantOwnerField } from '../fields/owner'
+import { REQUEST_ID_INDEX, requestIdField } from '../fields/requestId'
 import {
   capDocumentBytes,
   MAX_ARRAY_TEXT_LENGTH,
@@ -50,7 +51,9 @@ export const Research: CollectionConfig = {
     ],
   },
   versions: { maxPerDoc: MAX_VERSIONS_PER_DOC },
+  indexes: [REQUEST_ID_INDEX],
   fields: [
+    requestIdField,
     tenantOwnerField(),
     {
       name: 'company',
