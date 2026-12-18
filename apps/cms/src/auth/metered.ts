@@ -85,7 +85,7 @@ const judge = async (payload: Payload, hit: ResolvedKey): Promise<Metered> => {
   const now = new Date()
   const day = usageDayOf(now)
   const plan = planOf(hit.holder)
-  const used = await usedToday(hit.holder.id, day)
+  const used = await usedToday(payload, hit.holder.id, day)
   const budget = budgetOf(plan, used)
   const headers = meterHeaders(budgetOf(plan, used + 1), now)
   const spent = { day, headers, hit, payload }
