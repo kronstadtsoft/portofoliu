@@ -340,7 +340,7 @@ no event in the holding's value. A genuine 5× move is rejected and logged; a pe
 An `alerts` row is one account's standing question about one symbol: a research note's
 `quoteSymbol` or a holding's `symbol`. The rules are `enters-buy-zone`, `crosses-above`,
 `crosses-below` and `day-move-exceeds-pct`. The CMS owns their shape (see
-[`apps/cms/README.md`](../cms/README.md#alerts-and-the-events-they-leave-behind)); this worker
+[`apps/cms/README.md`](../cms/README.md#alerts-and-their-events)); this worker
 is the only place they are evaluated. `alertRules.ts` is pure: a rule, a reading, a clock.
 
 **Every rule fires on a crossing, never on a state.** A reading carries this run's quote and
@@ -464,7 +464,7 @@ it. The rules that are easy to undo by accident:
   (`delisted-unvalued`, counted unvalued, not stale), and its symbol leaves the fetch list unless
   another holding still needs it. A suspended holding is valued from its last quote and keeps
   being fetched. Neither is written by this worker; see
-  [`apps/cms/README.md`](../cms/README.md#a-delisted-security-stops-contributing-its-last-quote).
+  [`apps/cms/README.md`](../cms/README.md#data-model-decisions).
 
 The whole breakdown is stored in `snapshots.breakdown`, so a past day renders without
 recomputation.

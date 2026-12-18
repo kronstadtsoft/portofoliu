@@ -256,7 +256,7 @@ this order, with each app's `deploy:worker` script:
 ```bash
 cd apps/cms
 CLOUDFLARE_ENV=remote NODE_ENV=production PAYLOAD_SECRET=<your PAYLOAD_SECRET> \
-  OWNER_EMAIL=you@example.com OWNER_PASSWORD=<a long password> \
+  OWNER_EMAIL=<your address> OWNER_PASSWORD=<a long password> \
   pnpm run payload run scripts/create-first-owner.ts
 cd ../..
 CMS_URL=https://cms.example.com bun run scripts/seed.ts --production

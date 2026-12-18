@@ -66,7 +66,7 @@ honoured only next to a valid Access token, while API keys and service-binding c
 gated. With both variables unset the check is off. A self-hoster chooses their own protection
 for the admin.
 
-The web routes are listed in [`apps/web/README.md`](../apps/web/README.md#routes).
+The web routes are registered in `apps/web/app/routes.ts`; [`apps/web/README.md`](../apps/web/README.md#sessions-and-the-authed-layout) explains which sit behind a session.
 
 | Path              | What it is                                                                  |
 | ----------------- | --------------------------------------------------------------------------- |

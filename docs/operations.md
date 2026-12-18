@@ -277,7 +277,7 @@ One kind of row is written by `apps/cms` rather than by `apps/prices`: `source: 
 ordinary ticker in `symbol`, and a message beginning "the holding carrying …". That is the
 symbol check on `holdings.symbol` reporting that it could not reach a price source and let
 the write through unverified. See
-[`apps/cms/README.md`](../apps/cms/README.md#a-price-feed-symbol-is-checked-against-the-price-sources-before-it-is-stored).
+[`apps/cms/README.md`](../apps/cms/README.md#a-price-feed-symbol-is-checked-before-it-is-stored).
 
 Failure kinds, and what each one usually means:
 

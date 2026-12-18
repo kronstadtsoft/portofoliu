@@ -34,11 +34,11 @@ headers on every call, and each one is load-bearing.
   `/login`. The e2e `cms` fixture sets it for the same reason.
 - **`X-Signup-Secret` (the front-door header).** It marks a request that came through this app
   rather than off the public internet. The CMS refuses its anonymous-only auth endpoints
-  (`register`, `complete-signup`, `forgot-password`, `reset-password`, `verify/*`,
+  (`register`, `complete-signup`, `request-reset`, `reset-password`, `verify/*`,
   `resend-verification`) without it, so it goes on every call, not only on signup. The value must
   be identical on both workers; while it is not, signup and password recovery fail. See
   [The public CMS origin](../../docs/architecture.md#the-public-cms-origin) and
-  [The signup secret](../cms/README.md#the-signup-secret).
+  [The front door](../cms/README.md#the-front-door).
 - **The app-surface header (`member`).** It tells the CMS this is the app, not the admin, so even
   the owner is scoped to their own rows here.
 
@@ -334,7 +334,7 @@ assets, the same basis as the dashboard.
 A holding's account is optional: `account: null` is "Held directly", and there is no sentinel
 account row. Deleting an account releases its holdings to held directly (`ON DELETE SET NULL`);
 archiving it closes its open holdings, a CMS rule explained in
-[`apps/cms/README.md`](../cms/README.md#archiving-an-account-closes-the-positions-in-it). Holdings
+[`apps/cms/README.md`](../cms/README.md#archiving-an-account-closes-its-positions). Holdings
 have no hard delete: closed keeps the history and leaves net worth.
 
 ### Research (`/research`)

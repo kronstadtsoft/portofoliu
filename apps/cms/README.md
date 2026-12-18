@@ -812,7 +812,7 @@ Signup cannot be exercised end to end against a local CMS: there is no `EMAIL` b
 ## Deploying
 
 The deploy order, the guard and CI are in
-[`docs/architecture.md#deploying`](../../docs/architecture.md#deploying). What is specific to
+[`docs/architecture.md#deploy-order`](../../docs/architecture.md#deploy-order). What is specific to
 this worker:
 
 - `deploy:database` runs `backup:database` first and only proceeds when the export succeeds.
