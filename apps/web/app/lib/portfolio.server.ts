@@ -5,6 +5,7 @@ import {
   type NetWorthHolding,
   PRICES_ORIGIN,
   previousDayClose,
+  withinRateLimit,
 } from '@portfolio/shared'
 import { currentUser } from './cms.server'
 import {
@@ -18,6 +19,7 @@ import {
   type SnapshotPoint,
 } from './cms-docs.server'
 import type { CmsReader } from './cms-read.server'
+import { log } from './log.server'
 
 const SNAPSHOT_DAYS = 30
 
@@ -127,6 +129,15 @@ function summarize(status: number): RefreshResult {
 }
 
 export async function refreshPrices(env: Env, owner: number): Promise<RefreshResult> {
+  const allowed = await withinRateLimit({
+    binding: 'EXPORT_LIMITER',
+    key: `refresh:${owner}`,
+    limiter: env.EXPORT_LIMITER,
+    log,
+  })
+  if (!allowed) {
+    return { state: 'failed', message: 'Please wait a minute before refreshing prices again.' }
+  }
   const devOrigin = import.meta.env.DEV ? devRefreshOrigin(env) : null
   if (import.meta.env.DEV && devOrigin === null) {
     return {

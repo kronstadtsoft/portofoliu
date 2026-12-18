@@ -28,6 +28,26 @@ describe('refreshPrices', () => {
     expect(await sent[0]?.json()).toEqual({ owner: 7 })
   })
 
+  it('asks nothing of the prices worker once the member is over the refresh limit', async () => {
+    const sent = answering(200)
+    const keys: string[] = []
+    const limited = {
+      ...env,
+      EXPORT_LIMITER: {
+        limit: ({ key }: { key: string }) => {
+          keys.push(key)
+          return Promise.resolve({ success: false })
+        },
+      },
+    } as unknown as Env
+    expect(await refreshPrices(limited, 7)).toMatchObject({
+      state: 'failed',
+      message: 'Please wait a minute before refreshing prices again.',
+    })
+    expect(keys).toEqual(['refresh:7'])
+    expect(sent).toEqual([])
+  })
+
   it('tells the member quietly that a run for every account is under way', async () => {
     answering(202)
     expect(await refreshPrices(env, 7)).toMatchObject({

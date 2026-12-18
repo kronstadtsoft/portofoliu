@@ -4,7 +4,6 @@ import {
   MS_PER_DAY,
   oldestOf,
   type ValuationIssue,
-  withinRateLimit,
 } from '@portfolio/shared'
 import { Form, Link, useNavigation } from 'react-router'
 import { AlertInboxCard } from '../components/alert-inbox'
@@ -291,18 +290,6 @@ export async function action({ request, context }: Route.ActionArgs) {
   const user = await requireActiveUser(env, request)
   const form = await request.formData()
   if (textOf(form, 'intent') !== 'acknowledge') {
-    const allowed = await withinRateLimit({
-      binding: 'EXPORT_LIMITER',
-      key: `refresh:${user.id}`,
-      limiter: env.EXPORT_LIMITER,
-      log,
-    })
-    if (!allowed) {
-      return {
-        state: 'failed',
-        message: 'Please wait a minute before refreshing prices again.',
-      } satisfies RefreshResult
-    }
     return await refreshPrices(env, user.id)
   }
   const refused = await acknowledgeEvent(cmsReader(env, request), form)
