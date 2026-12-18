@@ -5,6 +5,7 @@ import {
   PRICES_ORIGIN,
   previousDayClose,
 } from '@portfolio/shared'
+import { currentUser } from './cms.server'
 import {
   type AccountDoc,
   getSettings,
@@ -20,6 +21,8 @@ import type { CmsReader } from './cms-read.server'
 const SNAPSHOT_DAYS = 30
 
 const OK = 200
+
+const ACCEPTED = 202
 
 const MULTI_STATUS = 207
 
@@ -98,6 +101,13 @@ function summarize(status: number): RefreshResult {
   if (status === OK) {
     return { state: 'ok', message: 'Prices refreshed.' }
   }
+  if (status === ACCEPTED) {
+    return {
+      state: 'skipped',
+      message:
+        'Prices are being refreshed for every account right now. Reload in a minute to see them.',
+    }
+  }
   if (status === MULTI_STATUS) {
     return {
       state: 'partial',
@@ -111,7 +121,7 @@ function summarize(status: number): RefreshResult {
   }
 }
 
-export async function refreshPrices(env: Env): Promise<RefreshResult> {
+export async function refreshPrices(env: Env, owner: number): Promise<RefreshResult> {
   const devOrigin = import.meta.env.DEV ? devRefreshOrigin(env) : null
   if (import.meta.env.DEV && devOrigin === null) {
     return {
@@ -127,7 +137,11 @@ export async function refreshPrices(env: Env): Promise<RefreshResult> {
       message: 'The price refresh is not set up on this server. Nothing was refreshed.',
     }
   }
-  const init: RequestInit = { method: 'POST', headers: { 'X-Refresh-Token': token } }
+  const init: RequestInit = {
+    method: 'POST',
+    headers: { 'X-Refresh-Token': token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ owner }),
+  }
   try {
     const response =
       devOrigin === null
@@ -139,5 +153,12 @@ export async function refreshPrices(env: Env): Promise<RefreshResult> {
       state: 'failed',
       message: 'The price refresh could not be reached. Nothing was refreshed.',
     }
+  }
+}
+
+export async function refreshAfterSave(env: Env, request: Request): Promise<void> {
+  const user = await currentUser(env, request)
+  if (user !== null) {
+    await refreshPrices(env, user.id)
   }
 }

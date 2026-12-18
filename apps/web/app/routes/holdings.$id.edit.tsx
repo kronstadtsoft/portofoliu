@@ -33,7 +33,7 @@ import {
 } from '../lib/ledger-fields'
 import { draftAfter, saveEdited, writeDoc } from '../lib/ledger-write.server'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
-import { refreshPrices } from '../lib/portfolio.server'
+import { refreshAfterSave } from '../lib/portfolio.server'
 import { requireRow, requireRowId } from '../lib/row.server'
 import type { Route } from './+types/holdings.$id.edit'
 
@@ -183,7 +183,7 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
     )
   }
   if (read.ok && read.value['valuation'] === 'price-feed') {
-    ctx.waitUntil(refreshPrices(env))
+    ctx.waitUntil(refreshAfterSave(env, request))
   }
   throw redirect(`/holdings?saved=updated&id=${id}`)
 }

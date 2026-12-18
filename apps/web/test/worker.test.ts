@@ -274,6 +274,6 @@ describe('manual refresh', () => {
   it('refreshes for an active member within the limit', async () => {
     const response = await serve('/', { ...POST, body: new URLSearchParams() })
     expect(response.status).toBe(200)
-    expect(refreshPrices).toHaveBeenCalledOnce()
+    expect(refreshPrices).toHaveBeenCalledExactlyOnceWith(expect.anything(), 7)
   })
 })

@@ -35,9 +35,11 @@ import {
 } from './tenantRun'
 import { startOfUtcDayIso } from './time'
 
-type RunTrigger = 'cron' | 'manual'
+type RunTrigger = 'cron' | 'manual' | 'member'
 
 const RUN_DEADLINE_MS = 60_000
+
+const REUSE_WITHIN_MS = 120_000
 
 const TENANT_CONCURRENCY = 3
 
@@ -118,10 +120,45 @@ const settleCloses = async (
   }
 }
 
+// When this isolate last had an answer per symbol. A stored row's checkedAt moves only when a
+// run writes or re-confirms it, and an agreeing answer inside the confirm window does neither.
+const answeredAt = new Map<string, number>()
+
+const rememberAnswer = (symbol: string, at: Date): void => {
+  for (const [known, when] of answeredAt) {
+    if (at.getTime() - when >= REUSE_WITHIN_MS) {
+      answeredAt.delete(known)
+    }
+  }
+
+  answeredAt.set(symbol, at.getTime())
+}
+
+// A member's run leaves out a quote some run had answered in the last two minutes: a second
+// press, or a symbol another member just refreshed, costs no upstream request.
+const dueForQuote = (
+  owner: number | null,
+  latest: ReadonlyMap<string, PriceDoc>,
+  at: Date,
+): ((symbol: string) => boolean) => {
+  if (owner === null) {
+    return () => true
+  }
+
+  return (symbol) => {
+    const doc = latest.get(symbol)
+    const stored = Date.parse(doc?.checkedAt ?? doc?.fetchedAt ?? '')
+    const checked = Math.max(Number.isNaN(stored) ? 0 : stored, answeredAt.get(symbol) ?? 0)
+
+    return at.getTime() - checked >= REUSE_WITHIN_MS
+  }
+}
+
 const refreshWithin = async (
   env: Env,
   trigger: RunTrigger,
   deadlineMs: number,
+  owner: number | null,
   clock: StageClock,
 ): Promise<RunSummary> => {
   const startedAt = new Date()
@@ -137,11 +174,13 @@ const refreshWithin = async (
   const retriesRead = settleRetries(env.OPS, errors)
   const backoffRead = settleBackoff(env.OPS, errors)
   const works = await clock.time('gatherMs', async () => {
-    const tenants = await cms.listUserSettings()
+    const tenants = await cms.listUserSettings(owner)
 
     if (tenants.length === 0) {
       throw new Error(
-        'no active member has a readable user-settings row — check the owner status and that the agent can read users',
+        owner === null
+          ? 'no active member has a readable user-settings row — check the owner status and that the agent can read users'
+          : `member ${String(owner)} has no readable user-settings row`,
       )
     }
 
@@ -182,6 +221,7 @@ const refreshWithin = async (
             for (const outcome of batchOutcomes) {
               if (outcome.quote !== null) {
                 resolvedSymbols.add(outcome.symbol)
+                rememberAnswer(outcome.symbol, startedAt)
               }
             }
 
@@ -199,7 +239,10 @@ const refreshWithin = async (
 
       // Resolve and persist scheduled holdings BEFORE touching watchlist stored-price lookups so
       // partially populated watchlists can never delay or starve held-symbol refreshes.
-      await settleAndStore(plan.heldSymbols, heldLatest)
+      await settleAndStore(
+        plan.heldSymbols.filter(dueForQuote(owner, heldLatest, startedAt)),
+        heldLatest,
+      )
 
       const watchedOnly = plan.watchedSymbols.filter((symbol) => !heldLatest.has(symbol))
       const watchedLatest =
@@ -208,7 +251,10 @@ const refreshWithin = async (
           : new Map<string, PriceDoc>()
       const latest = new Map<string, PriceDoc>([...heldLatest, ...watchedLatest])
 
-      await settleAndStore(plan.watchedSymbols, latest)
+      await settleAndStore(
+        plan.watchedSymbols.filter(dueForQuote(owner, latest, startedAt)),
+        latest,
+      )
 
       const previousCloses = await closesPromise
 
@@ -266,7 +312,10 @@ const refreshWithin = async (
   await keepRetries(
     env.OPS,
     retries,
-    outcomes.flatMap((outcome) => outcome.pending),
+    [
+      ...(owner === null ? [] : retries.filter((firing) => firing.owner !== owner)),
+      ...outcomes.flatMap((outcome) => outcome.pending),
+    ],
     errors,
   )
   const perTenant = outcomes.map((outcome) => outcome.summary)
@@ -329,11 +378,12 @@ const runRefresh = async (
   env: Env,
   trigger: RunTrigger,
   deadlineMs: number = RUN_DEADLINE_MS,
+  owner: number | null = null,
 ): Promise<RunSummary> => {
   const clock = startStageClock()
 
   try {
-    return await refreshWithin(env, trigger, deadlineMs, clock)
+    return await refreshWithin(env, trigger, deadlineMs, owner, clock)
   } catch (error) {
     const stage = clock.failedIn()
 

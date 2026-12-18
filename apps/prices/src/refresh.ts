@@ -7,15 +7,28 @@ interface LastRun {
   readonly lastRunError: string | null
 }
 
+const EVERY_TENANT = 'all'
+
+const MEMBER_DEADLINE_MS = 20_000
+
 let lastRun: RunSummary | null = null
 
 let lastRunError: string | null = null
 
-let inFlight: Promise<RunSummary> | null = null
+const scheduled = new Map<string, Promise<RunSummary>>()
 
-const refresh = async (env: Env, trigger: RunTrigger): Promise<RunSummary> => {
+let tail: Promise<unknown> = Promise.resolve()
+
+const refresh = async (
+  env: Env,
+  trigger: RunTrigger,
+  owner: number | null,
+): Promise<RunSummary> => {
   try {
-    const summary = await runRefresh(env, trigger)
+    const summary =
+      owner === null
+        ? await runRefresh(env, trigger)
+        : await runRefresh(env, trigger, MEMBER_DEADLINE_MS, owner)
 
     lastRun = summary
     lastRunError = summary.errors.length > 0 ? summary.errors.join(' | ') : null
@@ -26,31 +39,47 @@ const refresh = async (env: Env, trigger: RunTrigger): Promise<RunSummary> => {
     const message = describeError(error)
 
     lastRunError = message
-    log('error', 'refresh aborted', { trigger, error: message })
+    log('error', 'refresh aborted', { trigger, owner, error: message })
 
     throw error
   }
 }
 
-const refreshOnce = (env: Env, trigger: RunTrigger): Promise<RunSummary> => {
-  const running = inFlight
+const keyOf = (owner: number | null): string =>
+  owner === null ? EVERY_TENANT : `owner:${String(owner)}`
 
-  if (running !== null) {
-    log('info', 'joined the refresh already in flight', { trigger })
+// Runs in one isolate go one at a time, so a member's refresh never adds to the upstream
+// concurrency of a run already going. A request joins a run of the same scope that has not
+// finished yet rather than queueing a second one.
+const refreshOnce = (
+  env: Env,
+  trigger: RunTrigger,
+  owner: number | null = null,
+): Promise<RunSummary> => {
+  const key = keyOf(owner)
+  const joined = scheduled.get(key)
 
-    return running
+  if (joined !== undefined) {
+    log('info', 'joined the refresh already scheduled', { trigger, owner })
+
+    return joined
   }
 
-  const started = refresh(env, trigger).finally(() => {
-    inFlight = null
-  })
+  const started = tail
+    .then(() => refresh(env, trigger, owner))
+    .finally(() => {
+      scheduled.delete(key)
+    })
 
-  inFlight = started
+  tail = started.catch(() => undefined)
+  scheduled.set(key, started)
 
   return started
 }
 
+const fleetRefreshScheduled = (): boolean => scheduled.has(EVERY_TENANT)
+
 const lastRunDetail = (): LastRun => ({ lastRun, lastRunError })
 
 export type { LastRun }
-export { lastRunDetail, refreshOnce }
+export { fleetRefreshScheduled, lastRunDetail, refreshOnce }

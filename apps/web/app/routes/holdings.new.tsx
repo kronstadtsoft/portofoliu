@@ -9,7 +9,7 @@ import { cloudflareContext } from '../lib/context'
 import { holdingBody, readForm } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
-import { refreshPrices } from '../lib/portfolio.server'
+import { refreshAfterSave } from '../lib/portfolio.server'
 import type { Route } from './+types/holdings.new'
 
 const NO_MANUAL_VALUE = { amount: null, asOf: null }
@@ -41,7 +41,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     return data({ failure: result.failure, draft: draftOf(form) }, { status: 400 })
   }
   if (read.ok && read.value['valuation'] === 'price-feed') {
-    ctx.waitUntil(refreshPrices(env))
+    ctx.waitUntil(refreshAfterSave(env, request))
   }
   throw redirect(`/holdings?saved=added&id=${result.id ?? ''}`)
 }

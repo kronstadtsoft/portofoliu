@@ -40,7 +40,7 @@ interface Sent {
 }
 
 interface CmsClient extends AlertsApi {
-  readonly listUserSettings: () => Promise<readonly UserSettingsDoc[]>
+  readonly listUserSettings: (owner?: number | null) => Promise<readonly UserSettingsDoc[]>
   readonly listOpenHoldings: (
     owners: readonly number[],
   ) => Promise<ReadonlyMap<number, readonly HoldingDoc[]>>
@@ -152,8 +152,16 @@ const createCmsClient = (cms: Fetcher, apiKey: string, deadline?: AbortSignal): 
     // `depth: 1` resolves the `owner` relationship, which is how the run learns the
     // address a member's alert mail goes to — one joined read instead of one `users`
     // fetch per tenant.
-    listUserSettings: async () =>
-      (await readAllPages(request, 'user-settings', { depth: '1', sort: 'owner' }))
+    listUserSettings: async (owner) =>
+      (
+        await readAllPages(request, 'user-settings', {
+          depth: '1',
+          sort: 'owner',
+          ...(owner === undefined || owner === null
+            ? {}
+            : { 'where[owner][equals]': String(owner) }),
+        })
+      )
         .map(toUserSettings)
         .filter((settings): settings is UserSettingsDoc => settings !== null),
 

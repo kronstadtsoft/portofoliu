@@ -298,7 +298,7 @@ export async function action({ request, context }: Route.ActionArgs) {
         message: 'Please wait a minute before refreshing prices again.',
       } satisfies RefreshResult
     }
-    return await refreshPrices(env)
+    return await refreshPrices(env, user.id)
   }
   const refused = await acknowledgeEvent(cmsReader(env, request), form)
   const cleared: RefreshResult =
