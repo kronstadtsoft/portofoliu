@@ -1,13 +1,14 @@
-# Workers-runtime env (miniflare). Setup: see "Local development" in README.md.
+# Workers-runtime env (miniflare). Setup: see "Local development" in ../README.md.
 #
 # Never put a real value in this file — it is committed. Copy it to .dev.vars, which is
 # not, and fill it in.
 
-# Shared with apps/cms. The front-door header. This worker sends it on exactly ONE call —
-# POST /api/api-keys/grant, which mints the member's key at the end of the consent dance —
-# and deliberately withholds it from every tool call, so the CMS middleware's
+# Shared with apps/cms. The front-door header. This worker sends it on exactly two calls —
+# POST /api/api-keys/grant, which mints the member's key at the end of the consent dance, and
+# POST /api/api-keys/retire, which removes it after the client revokes its own token — and
+# deliberately withholds it from every tool call, so the CMS middleware's
 # KEY_BLIND_SEGMENTS guard stays armed. See "Tool calls deliberately withhold the
-# front-door secret" in README.md.
+# front-door secret" in ../README.md.
 MCP_FRONT_DOOR_SECRET=
 
 # Shared with apps/web ONLY. The symmetric HMAC secret that seals the consent REQUEST

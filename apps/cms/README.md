@@ -391,6 +391,17 @@ the whole of disconnecting. Ordering is load-bearing: the replay refusal is deci
 so a replayed approval can never destroy a working connection, and the retirement happens
 before the mint so the freed slot is visible to `capDocuments`.
 
+`retire` in the same file is the **eighth** (the seventh is the archive write below). When an
+MCP client revokes its own token, the MCP worker posts `{userId, keyId, clientId}` to
+`POST /api/api-keys/retire` and this endpoint removes that one key with
+`payload.db.deleteMany`, below access control. No member is signed in on that request: the
+MCP worker is calling as itself, behind the MCP front-door secret, after the OAuth provider has
+revoked the grant. So no access rule could admit it, and the owner-scoped helpers have no owner
+to scope by. It qualifies because the `where` matches all three of the key id, its owner and
+the `grantClient` that minted it, so it can remove only the key the revoked grant carried. A
+`userId` or `keyId` that does not match removes nothing and answers the same 204. The worker
+posts only after the provider shows the grant gone, so a forged revocation retires nothing.
+
 **The sweep runs before the user row goes, and reports rather than refusing.** The last
 `beforeDelete` hook, `reportSurvivingRows`, counts what is still owned by that id across
 `TENANT_COLLECTION_SLUGS` — the shared list, deliberately *not* `ERASURE_ORDER`, so a
@@ -1436,6 +1447,35 @@ is decided here rather than by the caller.
 The key comes back in the response body over the service binding and is never put in a URL —
 see [`apps/mcp/README.md`](../mcp/README.md#the-plaintext-key-never-enters-a-url).
 
+**The grant also has to carry this worker's own approval, from a sign-in that still exists.**
+Before the web app signs a grant, it asks `POST /api/api-keys/approval` with the request's
+`txn`. That endpoint takes the member's session, not a key or the agent. When that session is
+more than `PASSWORD_FREE_CONSENT_SECONDS` (an hour) old, it also requires `currentPassword`,
+checked through `provenHash` and the password-check limiter. It answers with an approval
+sealed with `payload.secret` and bound to the user, the session id and the `txn`. The web app
+puts that approval in the grant. `/grant` opens it, checks that it names the same user and
+`txn`, and checks that its session is still in the user's `sessions`. A password change ends
+every session, so a grant sealed before the change is refused with `SIGN_IN_ENDED` and mints
+nothing. `GET /api/api-keys/approval?client=…` tells the consent screen whether the password
+will be asked. It also says whether this member already holds a key for that client, because
+approving replaces that connection (`retireEarlierConnection`, above).
+
+**Removing a connection's key ends the connection.** `endConnectionOfKey`, an `afterDelete`
+hook on `api-keys`, runs for a key with a `grantClient`. It calls the MCP worker's
+`GrantErasure.revokeKeyGrants(owner, keyId)` over the `MCP` service binding, so deleting the
+row in `/settings` revokes the OAuth grant that carried it. Otherwise the client could keep
+renewing an access token for a key that no longer exists. The hook logs a failure and does
+not throw: the key is already gone, and a key the CMS no longer knows answers 401 anyway (see
+the meter below). Outside a worker, in a CLI run or a test, it does nothing.
+
+**Each create the MCP server makes can carry a `requestId`.** That is the `requestId` field
+on `accounts`, `holdings`, `research` and `alerts` (`fields/requestId.ts`). It is set once,
+is never updatable, and is unique per owner through a composite `(owner, requestId)` index. A
+retried create finds the row its first attempt made instead of adding a second. The length and
+pattern come from `packages/shared/src/requestId.ts`, which the MCP tool inputs use too. D1
+reports a violation of that index as an unhandled error, so the losing request of a race
+answers 500. The MCP server reads by `requestId` after any failed create that carried one.
+
 ### Per-key limits and the usage meter
 
 A key is an account, not an address. Two members behind one NAT shared a bucket and one
@@ -1487,6 +1527,12 @@ not, so an agent can pace itself without provoking a 429. A missing limiter bind
 throw from one fails **open** and is reported at error severity naming the binding, through
 the same `withinRateLimit` and the same `workerLog('portfolio-cms')` envelope the middleware
 uses — so one `wrangler tail --status error` finds both of this worker's limiter reports.
+
+**A `pat_` bearer that matches no key is refused with 401** and
+`WWW-Authenticate: Bearer error="invalid_token"`, before Payload runs. This happens when the key
+was removed or never existed. It is the one way a client can tell a dead key from a refusal: a
+key that resolves keeps every ordinary refusal at 403, and so does a key whose holder is no
+longer active. The MCP worker reads the 401 as the end of the connection.
 
 Session traffic pays nothing: no `pat_` bearer means the wrapper hands straight to the
 handler. A keyed request resolves its key once — `resolveKeyHolder` memoises the hit in an
@@ -1832,7 +1878,7 @@ one-time annoyance on a panel with one or two users.
 
 `PAYLOAD_SECRET` has to exist twice, with the **same value** in both files. `SIGNUP_SECRET`
 has to exist four times — twice here, and once each in `apps/web/.dev.vars` and
-`apps/mcp/.dev.vars`. The MCP consent baton needs two more values, and they are **not** the
+`apps/mcp/dev/.dev.vars`. The MCP consent baton needs two more values, and they are **not** the
 same everywhere: a symmetric `MCP_CONSENT_REQUEST_SECRET` shared by `apps/web` and
 `apps/mcp` only, and an Ed25519 keypair whose private half goes to `apps/web` alone:
 
@@ -1844,7 +1890,7 @@ openssl rand -hex 32     # SIGNUP_SECRET: both files here, apps/web and apps/mcp
 openssl rand -hex 32     # MCP_CONSENT_REQUEST_SECRET: apps/web and apps/mcp only
 bun ../../scripts/mcp-grant-keypair.ts
 #   MCP_GRANT_SIGNING_KEY -> apps/web/.dev.vars ONLY
-#   MCP_GRANT_PUBLIC_KEY  -> .env and .dev.vars here, and apps/mcp/.dev.vars
+#   MCP_GRANT_PUBLIC_KEY  -> .env and .dev.vars here, and apps/mcp/dev/.dev.vars
 pnpm dev
 ```
 

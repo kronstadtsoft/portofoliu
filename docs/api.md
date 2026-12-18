@@ -442,10 +442,14 @@ account, unlocking one, changing a password, reaching `/admin` — stays with th
 the admin panel. The worst a leaked personal key costs is one tenant, read-only if the
 scope says so.
 
-Refusals are uniform. No credential, a malformed one, a revoked one, and a `read` key
-attempting a write all answer the same
-`403 {"errors":[{"message":"You are not allowed to perform this action."}]}`. That is
-deliberate: distinguishing them would tell a prober which of the four it was holding.
+Refusals are uniform with one exception. No credential, a bearer that is not shaped like a
+key, and a `read` key attempting a write all answer the same
+`403 {"errors":[{"message":"You are not allowed to perform this action."}]}`. A bearer shaped
+like a key that matches no key, because it was revoked or never existed, answers
+`401 {"errors":[{"message":"This API key does not exist, or it has been removed."}]}` with
+`WWW-Authenticate: Bearer error="invalid_token"`. A client can then tell a key it must
+replace from a request it may not make. A prober learns nothing it could use: a random
+43-character key never matches, so this 401 is the answer every guess gets.
 
 `GET /api/users/me` answers with the owning user and `"_strategy": "personal-api-key"`,
 which is how a client can tell it is on a key rather than a session. It does **not** report
@@ -555,8 +559,9 @@ the number that surprises people, so it is stated first and with the actual figu
 | `net_worth_history` | **3** — settings and a count of the window, then the stored snapshots matching the base currency. The count is what makes the excluded-days figure window-wide rather than page-local |
 | `list_alerts` | **2** — the rules and the recent events. **1** with `eventLimit: 0` |
 | `list_price_log` | **1** — one page of `price-fetch-log`, `-at`, narrowed by `symbol` and `ok` in the query rather than after the fact. Reading it is the same shared-market-data read as `prices`: the rows are the deployment's fetch attempts and are not scoped to the key's tenant |
-| `list_accounts`, `list_research` | 1 |
-| `upsert_holding`, `upsert_account`, `record_research_note`, `manage_alert`, `delete_alert` | 1 each |
+| `list_accounts`, `list_research`, `list_calendar`, `get_research_note` | 1 |
+| `upsert_holding`, `upsert_account`, `record_research_note`, `manage_alert` | **1** for the write. **+1** when a create carries a `requestId` (the read for an earlier attempt), and **+1** more if that create then fails. **+1** when `upsert_holding` carries `expectedQuantity` (the read it checks against). **+1** when the write names a symbol (the price-fetch-log read behind the unverified-symbol warning) |
+| `delete_alert` | 1 |
 
 A member on `free` has 1,000 operations a day. An assistant that opens every conversation
 with `portfolio_summary` has spent five before it says a word, and a session that idly
@@ -583,7 +588,8 @@ discoverable; there is nothing to configure by hand and no client id to request.
 | `/.well-known/oauth-authorization-server` | GET | Issuer metadata. `code_challenge_methods_supported` is `["S256"]` and nothing else |
 | `/register` | POST | Dynamic client registration (the registration expires after 90 days). Client-ID metadata documents are accepted too. **5 per minute per IP** |
 | `/authorize` | GET | Redirects the member to `https://portofoliu.app/connect` to approve. **20 per minute per IP** |
-| `/token` | POST | Code → access token (1 hour) + refresh token (90 days). Also handles revocation |
+| `/token` | POST | Code → access token (1 hour) + refresh token (90 days). Also handles revocation (RFC 7009), which removes the connection's key too |
+| `/callback` | GET | Where `/connect` hands the member's answer back: a sealed grant, or `declined`. Not for clients |
 | `/mcp` | POST | The tools. `Authorization: Bearer <access token>` |
 
 `/mcp` is an **exact** path. `/mcp/anything` answers `404` — the OAuth provider matches its
@@ -605,9 +611,15 @@ whose registration has lapsed re-registers on its own and asks the member to app
 
 The member's part is one screen. `/connect` is inside the web app's authenticated layout, so
 they sign in if they are not already, and are shown the client's **claimed** name (it is
-self-reported and the screen says so), their own address, what the scope permits, and how to
-undo it. Approving mints a personal key owned by them; declining mints nothing. The approval
-works exactly once and lapses after two minutes.
+self-reported and the screen says so), the address the answer goes to, their own address,
+what the scope permits, and how to undo it. They answer with one of three buttons: allow what
+was asked, allow reading only (when writing was asked), or decline. A sign-in more than an
+hour old has to give the password again to approve. Approving mints a personal key owned by
+them. When they already hold a connection of the same client, the screen says so, because
+approving replaces it and an install still using the old one stops working. Declining mints
+nothing and sends the client `error=access_denied` with its `state`. The approval works
+exactly once, lapses after two minutes, and is refused if the sign-in that gave it has ended
+since, for example because the password changed.
 
 ### Scopes
 
@@ -649,21 +661,16 @@ changes one.
 ### Revoking a connection
 
 The key an approval mints appears in **Settings → API keys** labelled `MCP · <client name>`,
-listed as a connection rather than as a hand-minted key. *Remove* revokes it, and the
-connection is severed on the next request the assistant makes: the strategy finds no row, the
-request proceeds as anonymous, and every collection refuses it. Nothing else has to be undone
-— there is no server-side session to end, and the OAuth tokens that survive in `OAUTH_KV`
-carry a credential that no longer authenticates anything.
+listed as a connection rather than as a hand-minted key. Either side can end it, and either
+way both sides end:
 
-What the assistant is *told* depends on which tool it called, because the CMS's refusals are
-deliberately uniform and the MCP worker can only read the status. `GET
-/api/user-settings/mine` is a custom endpoint that answers `401` to an anonymous caller, and
-it is the first read behind `portfolio_summary`, `list_holdings` and `list_fx_rates`, so those
-report the revocation as a revocation and tell the model not to retry. The collection routes
-answer the
-usual `403`, so `list_accounts`, `list_research`, `list_alerts` and every write report "read
-only, or the row belongs to another account" instead. Both are refusals and neither leaks
-anything; only the sentence differs.
+- *Remove* in Settings deletes the key, and the CMS asks the MCP worker to revoke the OAuth
+  grant that carried it. The assistant's next request answers HTTP `401` with
+  `WWW-Authenticate: Bearer error="invalid_token"`, which a client reads as "connect again".
+  If that grant revocation failed, the same `401` comes back on the first tool call, because
+  the CMS answers `401` to a key it no longer knows, and the MCP worker revokes the grant then.
+- A client that revokes its own token at `/token` also has its key removed, so Settings stops
+  listing an assistant that can no longer reach the ledger.
 
 Deleting the account takes the keys, their usage rows and the whole tenant with it.
 

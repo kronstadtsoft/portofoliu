@@ -7,18 +7,21 @@ approved that, write — **their** ledger and nobody else's.
 
 Public entrance: <https://mcp.portofoliu.app>
 
-> The `.ts` files in this repo carry no comments — a repo-wide hook strips them. This file
+> The `.ts` files carry a comment only where a constraint would otherwise be undone; this file
 > and `wrangler.jsonc` are where the reasoning lives.
 
 ## The registry listing
 
-This server will be published to the official MCP Registry as **`app.portofoliu/portofoliu`**
-— the name is decided, the publishing itself is KFI-67 and there is no `server.json` here yet.
+This server is described for the official MCP Registry as **`app.portofoliu/portofoliu`** in
+[`server.json`](server.json). The file is written and not yet published; publishing is a separate
+step that needs the namespace's DNS proof.
 The namespace is the reverse-DNS form of `portofoliu.app` and is authenticated by an apex TXT
 record on that zone, which is also why the host below is a decision and not merely where this
 worker happened to land. The endpoint sits inside the namespace it claims, so the two can be
-checked against each other at a glance; when `server.json` is written its `remotes` entry will
-be `https://mcp.portofoliu.app/mcp`.
+checked against each other at a glance; the `remotes` entry of `server.json` is
+`https://mcp.portofoliu.app/mcp`. Its `title`, `websiteUrl` and `icons` match the `serverInfo`
+this worker sends in `initialize`, and its `version` is the release the `serverInfo` version
+starts with (`1.1.0+<commit>`); `test/serverJson.test.ts` holds the two together.
 
 The record's exact form, the reason the apex matters, and the options rejected on the way are
 in [ADR-002](../../docs/adr/002-mcp-registry-namespace-on-the-product-domain.md), and
@@ -65,10 +68,10 @@ Four things it is not:
 
 | Package | Version | Why |
 | --- | --- | --- |
-| `agents` | 0.20.1 | `createMcpHandler` and `getMcpAuthContext` from `agents/mcp/server` |
-| `@modelcontextprotocol/server` | 2.0.0 | `McpServer`, `registerTool`, `CallToolResult`. A **peer** dep of `agents`, pinned to exactly `2.0.0` — install it explicitly or nothing resolves |
-| `@cloudflare/workers-oauth-provider` | 0.10.1 | `OAuthProvider`, and the `OAuthHelpers` it injects as `env.OAUTH_PROVIDER` |
-| `zod` | ^4 | tool input schemas; the SDK reads them through `zod/v4` |
+| `agents` | ^0.20.1 | `createMcpHandler` and `getMcpAuthContext` from `agents/mcp/server` |
+| `@modelcontextprotocol/server` | ^2.0.0 (2.3.0 in the lockfile) | `McpServer`, `registerTool`, `CallToolResult`. A **peer** dep of `agents` — install it explicitly or nothing resolves |
+| `@cloudflare/workers-oauth-provider` | ^0.10.3 | `OAuthProvider`, and the `OAuthHelpers` it injects as `env.OAUTH_PROVIDER` |
+| `zod` | ^4.4.3 | tool input and output schemas; the SDK reads them through `zod/v4` |
 
 `agents/mcp/server`'s `createMcpHandler` is not a re-export — it is a thin wrapper
 (`createStatelessMcpHandler`) around the SDK's own `createMcpHandler`, and the wrapper is
@@ -91,14 +94,14 @@ would otherwise have to be threaded through every function that might want it.
 | `PUBLIC_REGISTER_LIMITER` | Rate limit | 5 per 60s per IP on `POST /register` |
 | `PUBLIC_AUTHORIZE_LIMITER` | Rate limit | 20 per 60s per IP on `GET /authorize` |
 | `OAUTH_PROVIDER` | injected, not configured | `OAuthHelpers` the provider assigns onto `env` before it calls the default handler |
-| `SIGNUP_SECRET` | Worker secret | The front-door header. Sent on **exactly one** call — see below |
+| `MCP_FRONT_DOOR_SECRET` | Worker secret | This worker's own front-door header, `x-mcp-front-door`. Sent on **two** calls only, minting a connection's key and retiring it — see below |
 | `MCP_CONSENT_REQUEST_SECRET` | Worker secret | Symmetric HMAC. Seals the consent *request* token; `portfolio-web` opens it |
 | `MCP_GRANT_PUBLIC_KEY` | Worker secret | The **public** half of the consent-*grant* keypair. Verifies only |
 
 One binding points the other way: `portfolio-cms` binds **this** worker's `GrantErasure`
 entrypoint — see [Erasure reaches `OAUTH_KV`](#erasure-reaches-oauth_kv).
 
-`SIGNUP_SECRET` must hold the same value it holds on `portfolio-cms`, and
+`MCP_FRONT_DOOR_SECRET` must hold the same value it holds on `portfolio-cms`, and
 `MCP_CONSENT_REQUEST_SECRET` the same value it holds on `portfolio-web`.
 `MCP_GRANT_PUBLIC_KEY` is not a shared secret in the same sense at all: it is the public
 half of an Ed25519 keypair whose **private half exists only on `portfolio-web`**, and this
@@ -106,7 +109,7 @@ worker never sees that half. [`docs/architecture.md`](../../docs/architecture.md
 installing them here alone is:
 
 ```bash
-wrangler secret put SIGNUP_SECRET               --name portfolio-mcp
+wrangler secret put MCP_FRONT_DOOR_SECRET       --name portfolio-mcp
 wrangler secret put MCP_CONSENT_REQUEST_SECRET  --name portfolio-mcp
 wrangler secret put MCP_GRANT_PUBLIC_KEY        --name portfolio-mcp
 ```
@@ -148,8 +151,8 @@ two secrets and `OAUTH_PROVIDER` are declared by hand in `env.d.ts`.
 | --- | --- | --- | --- |
 | `/mcp` | POST | `apiHandler` | The tools. Requires a bearer the provider minted |
 | `/authorize` | GET | `defaultHandler` | Stash the auth request, redirect to the web app |
-| `/callback` | GET | `defaultHandler` | Verify the approval, mint the key, complete the grant |
-| `/token` | POST | the provider | Code → access + refresh token, and revocation |
+| `/callback` | GET | `defaultHandler` | `?grant=`: verify the approval, mint the key, complete the grant. `?declined=`: send the client `access_denied` |
+| `/token` | POST | the provider | Code → access + refresh token, and revocation (RFC 7009), which also retires the connection's key |
 | `/register` | POST | the provider | Dynamic client registration |
 | `/.well-known/oauth-authorization-server` | GET | the provider | Issuer metadata, `S256` only |
 | `/.well-known/oauth-protected-resource` | GET | the provider | RFC 9728, names the two scopes |
@@ -243,19 +246,43 @@ client ──▶ GET mcp.portofoliu.app/authorize?…
 
 web /connect  — inside routes/authed.tsx, so requireActiveUser has already run
              openConsentRequest verifies the HMAC
-             shows the client's claimed name, the scope, and the member's own address
-             Approve ─▶ SIGN {scope, txn, userId}     (mcp-consent-grant, 120s, Ed25519)
-             302 ─▶ mcp.portofoliu.app/callback?grant=<signed>
+             GET cms /api/api-keys/approval?client=…  (password needed? replaces a connection?)
+             shows the client's claimed name, the destination, the scope, the member's address
+             Allow as asked | Allow read only | Decline
+             Allow ─▶ POST cms /api/api-keys/approval {txn[, currentPassword]}
+                         ─▶ approval sealed to {userId, sid, txn}
+                      SIGN {scope, txn, userId, clientId, approval}  (mcp-consent-grant, 120s)
+                      page says "Connection approved", then ─▶ mcp/callback?grant=<signed>
+             Decline ─▶ SEAL {txn} under MCP_CONSENT_REQUEST_SECRET
+                      page says "Connection declined", then ─▶ mcp/callback?declined=<sealed>
 
-mcp /callback
+mcp /callback?grant=
              openConsentGrant verifies the SIGNATURE  (bad or expired → 403)
              delete the txn from OAUTH_KV             (miss → 403, "works exactly once")
-             POST cms /api/api-keys/grant {grant, label} + X-Signup-Secret
-                cms verifies the same signature itself and mints a pat_ key owned by userId
+             POST cms /api/api-keys/grant {grant, label} + the MCP front-door secret
+                cms verifies the same signature, opens the approval, checks its sign-in
+                still exists, and mints a pat_ key owned by userId
                 ─▶ the plaintext key comes back in the service-binding response body
              completeAuthorization({ props: { key, keyId, scope } })
              302 ─▶ the client's redirect_uri
+
+mcp /callback?declined=
+             open the seal, delete the txn            (miss → 403)
+             302 ─▶ redirect_uri?error=access_denied&state=…&iss=…
 ```
+
+**Approving is bound to the sign-in that did it.** The CMS seals the approval with its own
+secret, naming the member, the session id and the `txn`, and asks for the password first when
+that session is more than an hour old. `/api/api-keys/grant` refuses a grant whose approval is
+missing, names another member or `txn`, or whose session has ended. A password change ends
+every session, so a grant signed just before one mints nothing. A browser left signed in for a
+day therefore cannot hand an assistant the ledger with one click.
+
+**A client id can be shared by several installs.** With client-ID metadata documents, every
+install of an assistant presents the same `client_id` URL, so the CMS cannot tell two installs
+apart. Approving replaces the member's earlier connection of that client
+(`retireEarlierConnection` in the CMS), and `/connect` says so before the member approves,
+because the earlier install stops working.
 
 Three properties are worth stating on their own, because each of them is a decision that
 looks arbitrary until you know what it is defending.
@@ -294,14 +321,14 @@ is not, because the two answer different questions:
 - The sealed grant proves *a real, active member approved this connection, in a real
   session, within the last two minutes* — and names which member.
 
-Take the second one away and a **leaked `SIGNUP_SECRET` alone** mints keys for arbitrary
+Take the second one away and a **leaked `MCP_FRONT_DOOR_SECRET` alone** mints keys for arbitrary
 accounts by posting any `userId` it likes. It costs one function call. `activeHolder` then
 refuses anything that is not `status: 'active'`, and refuses the `agent` role outright.
 
 And this worker cannot make up for it by minting its own grant, which is the claim the
 asymmetry exists to make true. `portfolio-mcp` holds `MCP_GRANT_PUBLIC_KEY` and nothing
 else on that leg. A public key verifies; it does not sign. So a fully compromised
-`portfolio-mcp` — one that has both `SIGNUP_SECRET` and `MCP_CONSENT_REQUEST_SECRET` — can
+`portfolio-mcp` — one that has both `MCP_FRONT_DOOR_SECRET` and `MCP_CONSENT_REQUEST_SECRET` — can
 send a member to a consent screen, and can relay whatever grant that member actually
 approved, and can do nothing else: it cannot produce a grant naming a `userId` no member
 approved, because it has no way to sign one. `test/noSigningCapability.test.ts` pins that
@@ -329,7 +356,7 @@ rather than as a hand-minted key. Neither side trusts the other's formatting.
 
 ## Tool calls deliberately withhold the front-door secret
 
-Only `/api/api-keys/grant` carries `X-Signup-Secret`. Every tool call goes to the CMS with
+Only `/api/api-keys/grant` and `/api/api-keys/retire` carry `x-mcp-front-door`. Every tool call goes to the CMS with
 the bearer key and `X-App-Surface: member`, and nothing else. `test/tools.test.ts` pins it:
 *"presents the grant key and the member surface, and never the front-door secret."*
 
@@ -438,16 +465,12 @@ words**. The error is never returned as data the model might read as a result. O
 one branch of that mapping — see [A refused deletion is a
 `403`](#a-refused-deletion-is-a-403-and-it-cannot-tell-you-whether-the-row-is-still-there).
 
-That mapping reads a status, which is all the worker has, and the CMS's refusals are
-deliberately uniform — so a revoked key does not always land on the `401` branch.
-`GET /api/user-settings/mine` is a custom endpoint that answers `401` to an anonymous
-caller, and it is the first read behind `portfolio_summary`, `list_holdings` and
-`list_fx_rates`, so those three say "revoked". The plain collection routes answer `403` like
-every other refusal, so
-`list_accounts`, `list_research`, `list_alerts` and the writes say "read-only, or another
-account's row" for the same underlying cause. Both stop the model; only the sentence is
-wrong, and making it right would mean the CMS distinguishing "revoked" from "not allowed" on
-the wire, which is exactly what it refuses to do for a prober.
+That mapping reads a status, which is all the worker has. The CMS answers `401` to a `pat_`
+key that matches no key, on every route, and keeps `403` for every refusal of a key it still
+holds. So a removed key lands on the `401` branch from any tool. The worker then marks the
+connection dead: the HTTP answer to that tool call becomes a `401` with
+`WWW-Authenticate: Bearer error="invalid_token"`, and the OAuth grant is revoked, so the
+client starts a fresh authorization rather than retrying a dead token.
 
 ### `delete_alert` is the only tool here that removes a row, and only alerts have earned one
 
@@ -982,7 +1005,7 @@ would make the provider's `grant:<userId>:<grantId>` key format a contract betwe
 workers, and the CMS would then be free to write it. So the CMS **asks** instead.
 
 `src/erasure.ts` exports `GrantErasure`, a `WorkerEntrypoint` re-exported by `src/index.ts`
-beside the provider. Its one method, `revokeUserGrants(userId)`, builds the provider's own
+beside the provider. Its account-wide method, `revokeUserGrants(userId)`, builds the provider's own
 `OAuthHelpers` with `getOAuthApi(providerOptions, env)` — the same options object the
 provider itself is constructed from, which is why `src/provider.ts` exists — and then lists
 and revokes until nothing is left. `revokeGrant` deletes the tokens minted under each grant
@@ -1009,6 +1032,16 @@ Two details are deliberate:
   declares no `fetch` either. That is why this needs no internal path to keep secret and no
   shared secret to install — the isolation is the module's shape, not a check that a later
   refactor could drop. `test/erasure.test.ts` pins both halves.
+
+It has a second method, `revokeKeyGrants(userId, keyId)`, for one connection rather than an
+account. The CMS calls it from the `endConnectionOfKey` hook when a member removes a
+connection's key in Settings. It revokes each of that member's grants whose metadata names
+the key, so the client cannot keep renewing an access token for a key that no longer exists.
+The other direction runs over HTTP: a client that revokes its own token at `/token` (RFC 7009)
+gets its grant revoked by the provider. `src/revocation.ts` then posts the key to the CMS's
+`/api/api-keys/retire`. It does that only if `listUserGrants` no longer lists the grant,
+because the provider answers 200 even to a token it did not revoke. Both readers take the key
+id from a grant through `keyIdOf` in `src/grant.ts`.
 
 `portfolio-cms` declares the binding as `{"binding": "MCP", "service": "portfolio-mcp",
 "entrypoint": "GrantErasure"}`, and the name is `GRANT_ERASURE_ENTRYPOINT` in
@@ -1095,31 +1128,38 @@ hand-rolled probe does not.
 ## Local development
 
 ```bash
-pnpm --filter mcp dev        # wrangler dev
 pnpm --filter mcp test       # vitest, the practical loop
 pnpm --filter mcp types      # wrangler types, against the empty typegen.env
 pnpm --filter mcp typecheck
+# the worker beside a local CMS, from apps/mcp:
+./node_modules/.bin/wrangler dev -c dev/wrangler.jsonc -c dev/cms-proxy/wrangler.jsonc
 ```
 
-`.dev.vars` needs `SIGNUP_SECRET` (as on `apps/cms`), `MCP_CONSENT_REQUEST_SECRET` (as on
-`apps/web`) and `MCP_GRANT_PUBLIC_KEY` (as on `apps/cms`, the public half only — the
-private half belongs in `apps/web/.dev.vars` and nowhere else). Copy `.dev.vars.example`
-and fill it in; `bun scripts/mcp-grant-keypair.ts` generates the keypair and prints which
-value goes where. The rest of the procedure lives in
-[`apps/cms/README.md`](../cms/README.md#local-development) and [`docs/architecture.md`](../../docs/architecture.md#secrets), and is not
-repeated here.
+The worker runs locally from `dev/wrangler.jsonc`, not from `wrangler.jsonc`. `next dev` serves
+the CMS on a port rather than as a worker, and wrangler resolves a service binding by worker
+name only. So the dev config binds `CMS` to `portfolio-cms-dev-proxy`
+(`dev/cms-proxy/`), which forwards each call to the port named by `CMS_DEV_URL` in
+`dev/cms-proxy/.dev.vars`. The stand-in carries a name no deployed worker has, so no deploy of
+it can take the place of `portfolio-cms`. The dev config keeps the `portfolio-mcp` name, because
+the local CMS reaches `GrantErasure` by that name. It has no route, and its KV id names no real
+namespace; never deploy it. It presents each request at `https://mcp.portofoliu.app`
+(`dev.host` and `upstream_protocol`), because the OAuth provider checks a token's audience
+against the URL it is used at, and every token names that resource. `test/devConfig.test.ts`
+holds the rest of the dev config to `wrangler.jsonc`.
 
-**A full consent dance does not run locally, and it is worth knowing why before you spend
-an afternoon on it.** Two things stand in the way, both deliberate:
+`dev/.dev.vars` needs `MCP_FRONT_DOOR_SECRET` (as on `apps/cms`), `MCP_CONSENT_REQUEST_SECRET`
+(as on `apps/web`) and `MCP_GRANT_PUBLIC_KEY` (as on `apps/cms`, the public half only — the
+private half belongs in `apps/web/.dev.vars` and nowhere else). Copy
+`dev/.dev.vars.example`; `bun scripts/mcp-grant-keypair.ts` generates the keypair and prints which value goes where.
+The rest of the procedure lives in [`apps/cms/README.md`](../cms/README.md#local-development)
+and [`docs/architecture.md`](../../docs/architecture.md#secrets), and is not repeated here.
 
-- `WEB_ORIGIN` and `MCP_ORIGIN` are compile-time constants naming the production hosts, so
-  `/authorize` redirects a local browser to `https://portofoliu.app/connect` and `/connect`
-  redirects back to `https://mcp.portofoliu.app/callback`.
-- The `CMS` service binding needs a `portfolio-cms` dev session in wrangler's dev registry,
-  and `apps/cms` runs `next dev` instead. `apps/web` works around that with `CMS_DEV_URL`;
-  there is no equivalent here, because a service binding is not a URL.
+**The consent dance runs locally, and the browser suite drives it.** The CI `e2e` job starts
+the worker this way on port 8787, writes that address as `MCP_DEV_URL` into
+`apps/web/.dev.vars`, where the browser specs read it, and runs `e2e/mcp.spec.ts` against it. That spec covers registration, consent with each of its
+answers, the code and token exchange, tool calls, both kinds of revocation, and replay.
 
-So the unit suite is the development loop, and it is built to be: `test/fakes/cms.ts`
+The unit suite is still the quick loop: `test/fakes/cms.ts`
 records every call the worker makes (path, method, body, whether the front-door header was
 present) and replies with whatever the test wants; `test/fakes/bindings.ts` fakes `OAUTH_KV`
 and the `OAuthHelpers`; `test/fakes/server.ts` is a recording `McpServer` that captures each
