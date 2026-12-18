@@ -218,19 +218,20 @@ const settleQuotes = async (
   return allOutcomes
 }
 
-const NO_MARKET: StoredMarket = { prices: new Map(), fxRates: [] }
-
+// Null when the read failed: an unknown stored price is not "never stored", and storing against
+// it would skip the magnitude guard and every confirmation, so the caller stores nothing instead.
 const settleLatestMarket = async (
   cms: CmsClient,
   symbols: readonly string[],
   errors: string[],
-): Promise<StoredMarket> => {
+  options?: { readonly rates?: boolean },
+): Promise<StoredMarket | null> => {
   try {
-    return await cms.latestMarket(symbols)
+    return await cms.latestMarket(symbols, options)
   } catch (error) {
     errors.push(`stored market lookup: ${describeError(error)}`)
 
-    return NO_MARKET
+    return null
   }
 }
 

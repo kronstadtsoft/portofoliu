@@ -109,6 +109,7 @@ interface Ledger {
   readonly prices?: readonly unknown[]
   readonly bucket?: FakeBucket
   readonly failAlertEvents?: boolean
+  readonly failMarket?: boolean
 }
 
 interface Written {
@@ -141,6 +142,10 @@ const recordingEnv = (settings: unknown, ledger: Ledger): Recorded => {
       url.pathname === '/api/alert-events' &&
       init?.method === 'POST'
     ) {
+      return new Response('{"errors":[{"message":"D1 is unavailable"}]}', { status: 503 })
+    }
+
+    if (ledger.failMarket === true && url.pathname === MARKET_LATEST_PATH) {
       return new Response('{"errors":[{"message":"D1 is unavailable"}]}', { status: 503 })
     }
 
@@ -368,6 +373,15 @@ describe('runRefresh across tenants', () => {
     expect(summary.errors.some((entry) => entry.startsWith('tenant 2: alert 7 event write'))).toBe(
       true,
     )
+  })
+
+  it('stores no price, rate or snapshot when the stored market cannot be read', async () => {
+    const providers = stubProviders()
+    const recorded = recordingEnv(tenantsOf(1), { holdings: appleHolding, failMarket: true })
+
+    await expect(runRefresh(recorded.env, 'manual')).rejects.toThrow(/stored market lookup/)
+    expect(providers.quoteCalls()).toEqual([])
+    expect(recorded.writes).toEqual([])
   })
 
   it('names the stage a run threw in', async () => {

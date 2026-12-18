@@ -195,7 +195,11 @@ const refreshWithin = async (
     'quotesMs',
     async () => {
       const closesPromise = settleCloses(cms, works, snapshotDate, errors)
-      const heldMarket = await settleLatestMarket(cms, allHeldSymbols, errors)
+      const heldMarket = await cms.latestMarket(allHeldSymbols).catch((error: unknown) => {
+        // Without the stored rows every quote would look like a first one: no magnitude guard,
+        // no confirmation, and a snapshot valued on nothing. Stop before anything is written.
+        throw new Error(`stored market lookup: ${describeError(error)}`, { cause: error })
+      })
       const heldLatest = heldMarket.prices
       const lastCheckedAt = new Map<string, string>()
 
@@ -246,16 +250,18 @@ const refreshWithin = async (
       )
 
       const watchedOnly = plan.watchedSymbols.filter((symbol) => !heldLatest.has(symbol))
-      const watchedLatest =
+      const watchedMarket =
         watchedOnly.length > 0 && !deadline.aborted
-          ? (await settleLatestMarket(cms, watchedOnly, errors)).prices
-          : new Map<string, PriceDoc>()
-      const latest = new Map<string, PriceDoc>([...heldLatest, ...watchedLatest])
+          ? await settleLatestMarket(cms, watchedOnly, errors, { rates: false })
+          : null
+      const latest = new Map<string, PriceDoc>([...heldLatest, ...(watchedMarket?.prices ?? [])])
 
-      await settleAndStore(
-        plan.watchedSymbols.filter(dueForQuote(owner, latest, startedAt)),
-        latest,
-      )
+      if (watchedOnly.length === 0 || watchedMarket !== null) {
+        await settleAndStore(
+          plan.watchedSymbols.filter(dueForQuote(owner, latest, startedAt)),
+          latest,
+        )
+      }
 
       const previousCloses = await closesPromise
 

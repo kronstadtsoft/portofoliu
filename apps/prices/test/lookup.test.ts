@@ -34,11 +34,11 @@ describe('settleLatestMarket', () => {
     const latest = await settleLatestMarket(cms, SYMBOLS, errors)
 
     expect(asked).toEqual([SYMBOLS])
-    expect(latest.prices.size).toBe(SYMBOLS.length)
+    expect(latest?.prices.size).toBe(SYMBOLS.length)
     expect(errors).toEqual([])
   })
 
-  it('reports a failed read and goes on with nothing stored rather than aborting the run', async () => {
+  it('reports a failed read as unknown, never as nothing stored', async () => {
     const cms: CmsClient = {
       ...fakeCms().client,
       latestMarket: () => Promise.reject(new Error('the CMS answered 500')),
@@ -46,7 +46,7 @@ describe('settleLatestMarket', () => {
     const errors: string[] = []
     const latest = await settleLatestMarket(cms, SYMBOLS, errors)
 
-    expect(latest.prices.size).toBe(0)
+    expect(latest).toBeNull()
     expect(errors).toEqual(['stored market lookup: the CMS answered 500'])
   })
 })
