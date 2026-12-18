@@ -26,4 +26,4 @@ What this commits us to, including the parts that are inconvenient. What becomes
 hard, what has to be revisited and under what trigger.
 
 If the decision has a legal, accessibility or data-protection consequence, say so here explicitly
-and link the relevant entry in the legal register.
+and name what changes in the privacy notice or the terms.
