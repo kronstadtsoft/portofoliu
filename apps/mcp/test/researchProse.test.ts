@@ -127,7 +127,8 @@ describe('list_calendar', () => {
     expect(answer.rows).toEqual([
       { id: 1, date: '2026-08-10', title: 'ASML results', type: 'earnings', done: false },
     ])
-    expect(asked?.get('where[done][not_equals]')).toBe('true')
+    expect(asked?.get('where[or][0][done][equals]')).toBe('false')
+    expect(asked?.get('where[or][1][done][exists]')).toBe('false')
     expect(asked?.get('where[date][greater_than_equal]')).toMatch(/T00:00:00\.000Z$/)
   })
 
@@ -142,6 +143,6 @@ describe('list_calendar', () => {
     const asked = cms.calls[0]?.search
 
     expect(asked?.get('where[date][less_than]')).toBe('2026-09-01T00:00:00.000Z')
-    expect(asked?.has('where[done][not_equals]')).toBe(false)
+    expect(asked?.has('where[or][0][done][equals]')).toBe(false)
   })
 })

@@ -74,7 +74,9 @@ const registerCalendarTool = (server: McpServer, cms: KeyedCms): void => {
                   ).toISOString(),
                 }),
             ...(type === undefined ? {} : { 'where[type][equals]': type }),
-            ...(includeDone ? {} : { 'where[done][not_equals]': 'true' }),
+            ...(includeDone
+              ? {}
+              : { 'where[or][0][done][equals]': 'false', 'where[or][1][done][exists]': 'false' }),
             ...pageParams(window),
             sort: 'date,id',
           },
