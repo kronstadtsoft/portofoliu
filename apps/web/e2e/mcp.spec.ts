@@ -140,13 +140,13 @@ async function askedOn(
   await page.goto(`/connect?ask=${encodeURIComponent(sealed)}`)
 }
 
-// The callback is aborted, as when a client hands it to a native app and loads no page, so the
-// consent page has to stand on its own.
+// A 204 leaves the consent page on screen, as a client that hands the callback to a native app
+// does, so the page has to stand on its own.
 async function handedBack(page: Page, button: string): Promise<URL> {
   await page.unrouteAll()
   await page.route(
     (url) => url.pathname === '/callback',
-    (route) => route.abort(),
+    (route) => route.fulfill({ status: 204 }),
   )
   const handed = page.waitForRequest((request) => new URL(request.url()).pathname === '/callback')
   await page.getByRole('button', { name: button }).click()
