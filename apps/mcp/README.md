@@ -1028,10 +1028,15 @@ It has a second method, `revokeKeyGrants(userId, keyId)`, for one connection rat
 account. The CMS calls it from the `endConnectionOfKey` hook when a member removes a
 connection's key in Settings. It revokes each of that member's grants whose metadata names
 the key, so the client cannot keep renewing an access token for a key that no longer exists.
+It follows the listing's cursor to the end, because a member who installed many clients can
+hold more grants than one page lists.
 The other direction runs over HTTP: a client that revokes its own token at `/token` (RFC 7009)
 gets its grant revoked by the provider. `src/revocation.ts` then posts the key to the CMS's
-`/api/api-keys/retire`. It does that only if `listUserGrants` no longer lists the grant,
-because the provider answers 200 even to a token it did not revoke. Both readers take the key
+`/api/api-keys/retire`. It does that only if the grant was there before the revocation and is
+gone after it, because the provider answers 200 even to a token it did not revoke. Both reads
+are a KV `get` of `grant:<user>:<grant>`, the key the provider writes. The provider's
+`listUserGrants` is paged and eventually consistent: a grant past the first page, or one
+connected a minute ago, would be missing from it, and the key would never be retired. Both readers take the key
 id from a grant through `keyIdOf` in `src/grant.ts`.
 
 `portfolio-cms` declares the binding as `{"binding": "MCP", "service": "portfolio-mcp",

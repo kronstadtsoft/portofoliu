@@ -185,6 +185,20 @@ describe('removing a key in Settings', () => {
     expect(revoked).toBe(1)
     expect([...kv.store.keys()]).toEqual([`grant:${OWNER}:g13`])
   })
+
+  it('finds that grant however many other grants the member holds', async () => {
+    const { env, kv } = consentEnv()
+    for (let index = 0; index < 1200; index += 1) {
+      kv.store.set(`grant:${OWNER}:a${String(index).padStart(4, '0')}`, grantRow(100 + index))
+    }
+    kv.store.set(`grant:${OWNER}:g${KEY_ID}`, grantRow(KEY_ID))
+
+    const revoked = await new GrantErasure(executionContext(), env).revokeKeyGrants(OWNER, KEY_ID)
+
+    expect(revoked).toBe(1)
+    expect(kv.store.has(`grant:${OWNER}:g${KEY_ID}`)).toBe(false)
+    expect(kv.store.size).toBe(1200)
+  })
 })
 
 describe('a client revoking its own refresh token', () => {
@@ -195,10 +209,7 @@ describe('a client revoking its own refresh token', () => {
       body: new URLSearchParams({ token, client_id: CLIENT_ID }).toString(),
     })
 
-  it('retires the key that connection held, naming the member, the key and the client', async () => {
-    const cms = fakeCms(() => ({ status: 204 }))
-    const { env, kv } = consentEnv({ cms })
-    kv.store.set(`grant:${OWNER}:g${KEY_ID}`, grantRow(KEY_ID))
+  const registered = (kv: { store: Map<string, string> }): void => {
     kv.store.set(
       `client:${CLIENT_ID}`,
       JSON.stringify({
@@ -207,36 +218,77 @@ describe('a client revoking its own refresh token', () => {
         redirectUris: ['https://client.example/callback'],
       }),
     )
-    const refreshToken = `${OWNER}:g${KEY_ID}:refresh-secret`
+  }
+
+  // A grant whose refresh token is `token`, so the provider's own revocation removes it.
+  const revocable = async (kv: { store: Map<string, string> }, token: string): Promise<void> => {
     const hashed = Array.from(
-      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(refreshToken))),
+      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))),
       (byte) => byte.toString(16).padStart(2, '0'),
     ).join('')
+    registered(kv)
     kv.store.set(
       `grant:${OWNER}:g${KEY_ID}`,
       JSON.stringify({ ...JSON.parse(grantRow(KEY_ID)), refreshTokenId: hashed }),
     )
+  }
+
+  const retired = [
+    ['/api/api-keys/retire', { clientId: CLIENT_ID, keyId: KEY_ID, userId: Number(OWNER) }],
+  ]
+
+  it('retires the key that connection held, naming the member, the key and the client', async () => {
+    const cms = fakeCms(() => ({ status: 204 }))
+    const { env, kv } = consentEnv({ cms })
+    const refreshToken = `${OWNER}:g${KEY_ID}:refresh-secret`
+    await revocable(kv, refreshToken)
 
     const response = await entry.fetch(revocation(refreshToken), env, executionContext())
 
     expect(response.status).toBe(200)
-    expect(cms.calls.map((call) => [call.path, call.body])).toEqual([
-      ['/api/api-keys/retire', { clientId: CLIENT_ID, keyId: KEY_ID, userId: Number(OWNER) }],
-    ])
+    expect(cms.calls.map((call) => [call.path, call.body])).toEqual(retired)
+  })
+
+  it('retires the key of a grant that sorts past the first page of the member’s grants', async () => {
+    const cms = fakeCms(() => ({ status: 204 }))
+    const { env, kv } = consentEnv({ cms })
+    for (let index = 0; index < 150; index += 1) {
+      kv.store.set(`grant:${OWNER}:a${String(index).padStart(3, '0')}`, grantRow(100 + index))
+    }
+    const refreshToken = `${OWNER}:g${KEY_ID}:refresh-secret`
+    await revocable(kv, refreshToken)
+
+    await entry.fetch(revocation(refreshToken), env, executionContext())
+
+    expect(cms.calls.map((call) => [call.path, call.body])).toEqual(retired)
+  })
+
+  it('retires the key of a grant a lagging listing does not show yet', async () => {
+    const cms = fakeCms(() => ({ status: 204 }))
+    const { env, kv } = consentEnv({ cms })
+    const refreshToken = `${OWNER}:g${KEY_ID}:refresh-secret`
+    await revocable(kv, refreshToken)
+    const store = env.OAUTH_KV
+    const lagging = {
+      get: store.get.bind(store),
+      put: store.put.bind(store),
+      delete: store.delete.bind(store),
+      list: async (asked?: KVNamespaceListOptions) => {
+        const listed = await store.list(asked)
+        return { ...listed, keys: listed.keys.filter((key) => !key.name.startsWith('grant:')) }
+      },
+    } as unknown as KVNamespace
+
+    await entry.fetch(revocation(refreshToken), { ...env, OAUTH_KV: lagging }, executionContext())
+
+    expect(cms.calls.map((call) => [call.path, call.body])).toEqual(retired)
   })
 
   it('retires nothing while the grant still stands', async () => {
     const cms = fakeCms(() => ({ status: 204 }))
     const { env, kv } = consentEnv({ cms })
     kv.store.set(`grant:${OWNER}:g${KEY_ID}`, grantRow(KEY_ID))
-    kv.store.set(
-      `client:${CLIENT_ID}`,
-      JSON.stringify({
-        clientId: CLIENT_ID,
-        tokenEndpointAuthMethod: 'none',
-        redirectUris: ['https://client.example/callback'],
-      }),
-    )
+    registered(kv)
 
     await entry.fetch(revocation(`${OWNER}:g${KEY_ID}:not-its-token`), env, executionContext())
 

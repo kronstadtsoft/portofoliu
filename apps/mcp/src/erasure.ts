@@ -54,16 +54,32 @@ const accountOf = (userId: string): string => {
   return asked
 }
 
+const grantsCarrying = async (
+  api: OAuthHelpers,
+  userId: string,
+  keyId: number,
+  cursor?: string,
+): Promise<readonly string[]> => {
+  const page = await api.listUserGrants(userId, {
+    limit: GRANT_PAGE,
+    ...(cursor === undefined ? {} : { cursor }),
+  })
+  const carrying = page.items.filter((grant) => keyIdOf(grant) === keyId).map((grant) => grant.id)
+
+  return page.cursor === undefined
+    ? carrying
+    : [...carrying, ...(await grantsCarrying(api, userId, keyId, page.cursor))]
+}
+
 const revokeGrantsOfKey = async (
   api: OAuthHelpers,
   userId: string,
   keyId: number,
 ): Promise<number> => {
-  const page = await api.listUserGrants(userId, { limit: GRANT_PAGE * GRANT_SWEEPS })
-  const carrying = page.items.filter((grant) => keyIdOf(grant) === keyId)
+  const carrying = await grantsCarrying(api, userId, keyId)
 
-  for (const grant of carrying) {
-    await api.revokeGrant(grant.id, userId)
+  for (const grantId of carrying) {
+    await api.revokeGrant(grantId, userId)
   }
 
   return carrying.length

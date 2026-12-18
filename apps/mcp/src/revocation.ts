@@ -1,4 +1,4 @@
-import type { OAuthHelpers } from '@cloudflare/workers-oauth-provider'
+import type { GrantSummary } from '@cloudflare/workers-oauth-provider'
 import { retireKey } from './cms'
 import { keyIdOf } from './grant'
 import { log } from './log'
@@ -7,8 +7,6 @@ import { requireSecret } from './secrets'
 const TOKEN_PATH = '/token'
 
 const TOKEN_PARTS = 3
-
-const GRANT_LIMIT = 100
 
 interface Carried {
   readonly userId: string
@@ -29,13 +27,18 @@ const carriedBy = (token: string): Carried | null => {
 }
 
 // The provider answers 200 to a token it did not revoke (RFC 7009), so whether the grant is gone
-// afterwards is what shows the token was this grant's own.
-const grantRecord = async (api: OAuthHelpers, carried: Carried): Promise<GrantRecord | null> => {
-  const { items } = await api.listUserGrants(carried.userId, { limit: GRANT_LIMIT })
-  const grant = items.find((listed) => listed.id === carried.grantId)
-  const keyId = grant === undefined ? null : keyIdOf(grant)
+// afterwards is what shows the token was this grant's own. The provider reads one grant only by
+// listing, which is paged and eventually consistent; the grant is read here under the key the
+// provider writes it to and `revokeGrant` deletes.
+const grantRecord = async (kv: KVNamespace, carried: Carried): Promise<GrantRecord | null> => {
+  const grant = await kv.get<GrantSummary>(`grant:${carried.userId}:${carried.grantId}`, {
+    type: 'json',
+  })
+  const keyId = grant === null ? null : keyIdOf(grant)
 
-  return grant === undefined || keyId === null ? null : { clientId: grant.clientId, keyId }
+  return grant === null || keyId === null || typeof grant.clientId !== 'string'
+    ? null
+    : { clientId: grant.clientId, keyId }
 }
 
 const revokedToken = async (request: Request): Promise<Carried | null> => {
@@ -64,14 +67,13 @@ const revokedToken = async (request: Request): Promise<Carried | null> => {
 const retiringRevokedKey = async (
   request: Request,
   env: Env,
-  api: OAuthHelpers,
   revoke: (request: Request) => Promise<Response>,
 ): Promise<Response> => {
   const carried = await revokedToken(request)
-  const before = carried === null ? null : await grantRecord(api, carried)
+  const before = carried === null ? null : await grantRecord(env.OAUTH_KV, carried)
   const response = await revoke(request)
 
-  if (carried === null || before === null || (await grantRecord(api, carried)) !== null) {
+  if (carried === null || before === null || (await grantRecord(env.OAUTH_KV, carried)) !== null) {
     return response
   }
 
