@@ -175,7 +175,7 @@ export default function ResetPassword({ loaderData, actionData }: Route.Componen
   return (
     <AuthLayout
       title="Choose a new password"
-      lede="Pick something long. This link works once."
+      lede="Pick a long password, or let your password manager make one. This link works once."
       footer={
         <span>
           Link expired? <AccentLink to="/forgot-password">Ask for another</AccentLink>
@@ -201,7 +201,7 @@ export default function ResetPassword({ loaderData, actionData }: Route.Componen
         {actionData === undefined || actionData.invalid ? null : (
           <FormAlert key={actionData.error}>{actionData.error}</FormAlert>
         )}
-        <Button disabled={busy}>{busy ? 'Saving…' : 'Save the password'}</Button>
+        <Button disabled={busy}>{busy ? 'Saving…' : 'Save new password'}</Button>
       </Form>
     </AuthLayout>
   )

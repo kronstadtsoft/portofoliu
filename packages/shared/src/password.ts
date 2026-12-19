@@ -6,6 +6,8 @@ const PASSWORD_RULE =
   `At least ${MIN_PASSWORD_LENGTH} characters. Leave out your address, your name, common ` +
   'words and runs like 1234.'
 
+const PASSWORD_RULES_ATTRIBUTE = `minlength: ${MIN_PASSWORD_LENGTH}; maxlength: ${MAX_PASSWORD_LENGTH};`
+
 const SHORT_PASSWORD_MESSAGE = `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`
 
 type Source = 'common' | 'address' | 'name' | 'product' | 'sequence'
@@ -285,6 +287,7 @@ export {
   normalisePassword,
   PASSWORD_MESSAGES,
   PASSWORD_RULE,
+  PASSWORD_RULES_ATTRIBUTE,
   passwordProblem,
   passwordProblemCodeOf,
   SHORT_PASSWORD_MESSAGE,

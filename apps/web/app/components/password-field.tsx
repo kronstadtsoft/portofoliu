@@ -1,4 +1,4 @@
-import { type PasswordContext, passwordProblem } from '@portfolio/shared'
+import { PASSWORD_RULES_ATTRIBUTE, type PasswordContext, passwordProblem } from '@portfolio/shared'
 import { useEffect, useId, useRef, useState } from 'react'
 import { KICKER } from './ui'
 
@@ -107,6 +107,7 @@ export function PasswordField({
           type={shown ? 'text' : 'password'}
           required={true}
           autoComplete={autoComplete}
+          {...(autoComplete === 'new-password' ? { passwordrules: PASSWORD_RULES_ATTRIBUTE } : {})}
           autoCapitalize="none"
           spellCheck={false}
           aria-invalid={flagged ? true : undefined}

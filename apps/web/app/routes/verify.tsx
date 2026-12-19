@@ -164,7 +164,7 @@ export default function Verify({ loaderData, actionData }: Route.ComponentProps)
   return (
     <AuthLayout
       title="Set your password"
-      lede="Choose the password for your membership. Once it is set, you are signed in."
+      lede="The last step of joining. Pick a long password, or let your password manager make one."
       footer={<AccentLink to="/login">Already set it? Sign in</AccentLink>}
     >
       {loaderData.signedInAs === null ? null : (
@@ -200,7 +200,7 @@ export default function Verify({ loaderData, actionData }: Route.ComponentProps)
         {loaderData.problem === null ? null : (
           <FormAlert key={loaderData.problem}>{loaderData.problem}</FormAlert>
         )}
-        <Button disabled={busy}>{busy ? 'Setting up…' : 'Set password and sign in'}</Button>
+        <Button disabled={busy}>{busy ? 'Finishing…' : 'Finish joining'}</Button>
       </Form>
     </AuthLayout>
   )
