@@ -15,7 +15,7 @@ test.describe('the legal pages, cookieless', () => {
       'https://portofoliu.app/privacy',
     )
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()
-    await expect(page.getByText('Last updated 3 December 2026')).toBeVisible()
+    await expect(page.getByText('Last updated 18 December 2026')).toBeVisible()
   })
 
   test('the notice names the controller and a live contact address', async ({ page }) => {

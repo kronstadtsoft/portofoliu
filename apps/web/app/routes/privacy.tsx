@@ -54,10 +54,13 @@ export default function Privacy() {
           be recovered from what is. Alongside those: whether your address was confirmed and when
           the last link was sent to it, your membership’s status (active or suspended, and when a
           suspension began), the sessions you have open and when each expires, the short-lived
-          tokens behind the confirmation and reset links, and an API key if one was ever issued to
-          you. If you have connected an application — an AI assistant, through the connection server
-          — then the permission you granted is held too: which application, what you allowed it to
-          do, and the key it uses, kept encrypted.
+          tokens behind the confirmation and reset links, and your API keys — those you create in
+          Settings and the one each connected application receives — each with its label, its scope,
+          the first characters of the key and a one-way hash of it, when it was last used, and a
+          count of its operations for each day it was used, which stays with the ledger after the
+          key is removed. If you have connected an application — an AI assistant, through the
+          connection server — then the permission you granted is held too: which application, what
+          you allowed it to do, and the key it uses, kept encrypted.
         </LegalProse>
         <LegalProse>
           <LegalTerm>Your ledger.</LegalTerm> Everything you enter is held so it can be shown back
@@ -67,8 +70,9 @@ export default function Privacy() {
           documents you upload, and the price alerts and buy zones you set — together with the
           record of which alerts fired and when. Holdings, research notes and the methodology keep
           their earlier versions as history. Your settings are held too: the base currency you value
-          in, the thresholds at which a figure is called stale, and the other preferences you set.
-          Once a day the system computes and stores your net-worth figure, so the chart has a past.
+          in, the time zone you read dates in, the thresholds at which a figure is called stale, and
+          the other preferences you set. Once a day the system computes and stores your net-worth
+          figure, so the chart has a past.
         </LegalProse>
         <LegalProse>
           <LegalTerm>Nothing else you would call tracking.</LegalTerm> There is no analytics script,
@@ -79,11 +83,12 @@ export default function Privacy() {
         </LegalProse>
         <LegalProse>
           <LegalTerm>One thing that is kept, and is worth naming.</LegalTerm> The service writes an
-          operational log — a sampled record of requests, and of errors in full — so that a fault
-          can be diagnosed at all. A line in it can carry a web address, a membership’s internal
-          number, or whatever text a failure itself carried. It is read only when something has gone
-          wrong, it is held by Cloudflare’s logging service, and it is discarded after seven days.
-          That is the whole of it: no profile is built from it and nothing is derived from it.
+          operational log — the lines the service writes when something notable happens, and every
+          error in full — so that a fault can be diagnosed at all. A line in it can carry a web
+          address, a membership’s internal number, or whatever text a failure itself carried. It is
+          read only when something has gone wrong, it is held by Cloudflare’s logging service, and
+          it is discarded after seven days. That is the whole of it: no profile is built from it and
+          nothing is derived from it.
         </LegalProse>
       </LegalSection>
 
@@ -156,9 +161,10 @@ export default function Privacy() {
         <LegalProse>
           <LegalTerm>Price providers</LegalTerm> — Yahoo Finance, CNBC, the Bucharest Stock
           Exchange, a gold-price service, and two exchange-rate services — receive only symbols and
-          currency codes, so that public prices can be fetched. Those requests are made on a
-          schedule by the server, never by your browser, and they carry no membership, no name, and
-          no way to tell whose holding a symbol prices, or whether it prices anyone’s at all.
+          currency codes, so that public prices can be fetched. Those requests are made by the
+          server — on a schedule, when you save a holding or research note that carries a symbol,
+          and when you press Refresh prices — never by your browser, and they carry no membership,
+          no name, and no way to tell whose holding a symbol prices.
         </LegalProse>
         <LegalProse>
           <LegalTerm>An application you connect yourself.</LegalTerm> If you connect an AI assistant
@@ -218,11 +224,15 @@ export default function Privacy() {
             expire in an hour and are renewed for as long as the connection lasts.
           </li>
           <li>
-            <LegalTerm>A connection lasts until you end it.</LegalTerm> Removing its key in Settings
-            stops it immediately. The encrypted record of the connection expires within ninety days.
-            Deleting your membership immediately revokes all access keys and erases your ledger. We
-            erase the encrypted OAuth connection records at the same time. If the assistant service
-            is temporarily unreachable, the records expire automatically. Your keys remain revoked
+            <LegalTerm>
+              A connection lasts until you end it, and never more than ninety days from when you
+              approved it; after that the application must ask you again.
+            </LegalTerm>{' '}
+            Removing its key in Settings stops it at once, and so does ending it from the
+            application’s side. Resetting your password ends every key and every connection.
+            Deleting your membership revokes every key at once and erases the connection records
+            with the ledger; if that erasure cannot reach the connection store at that moment, the
+            records lapse on their own within ninety days, and the revoked keys stay revoked
             throughout.
           </li>
           <li>
