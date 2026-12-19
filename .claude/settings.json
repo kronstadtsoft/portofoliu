@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "kronstadtsoft": {
+      "source": {
+        "source": "github",
+        "repo": "kronstadtsoft/skills"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "kronstadtsoft-ship@kronstadtsoft": true
+  }
+}
