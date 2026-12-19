@@ -200,7 +200,7 @@ export default function Verify({ loaderData, actionData }: Route.ComponentProps)
         {loaderData.problem === null ? null : (
           <FormAlert key={loaderData.problem}>{loaderData.problem}</FormAlert>
         )}
-        <Button disabled={busy}>{busy ? 'Creating…' : 'Create my membership'}</Button>
+        <Button disabled={busy}>{busy ? 'Finishing…' : 'Finish joining'}</Button>
       </Form>
     </AuthLayout>
   )
