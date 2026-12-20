@@ -281,6 +281,7 @@ const settleOneBase = async (
   const latest = storedAgainst(stored, base, wanted)
   const outcome = deadline.aborted ? NO_FX : await fetchFxRates(base, wanted)
   const stage = await storeFxRates(cms, base, outcome, latest, at, confirmWindow)
+  const logs = [...stage.logs]
 
   errors.push(...stage.errors)
 
@@ -291,13 +292,24 @@ const settleOneBase = async (
     if (outcome.rates.length === 0 && missing.length > 0) {
       errors.push(`no fx provider answered for ${base}: ${describeAttempts(outcome.attempts)}`)
     } else if (missing.length > 0) {
-      errors.push(
-        `incomplete fx coverage for ${base} (missing ${missing.join(', ')}): ${describeAttempts(outcome.attempts)}`,
-      )
+      const details = describeAttempts(outcome.attempts)
+      const failedAttempts = outcome.attempts.filter((attempt) => !attempt.ok)
+
+      errors.push(`incomplete fx coverage for ${base} (missing ${missing.join(', ')}): ${details}`)
+      logs.push({
+        symbol: `${FX_LOG_PREFIX} ${base}`,
+        source: failedAttempts.at(-1)?.source ?? outcome.attempts.at(-1)?.source ?? 'er-api',
+        ok: false,
+        message:
+          failedAttempts.length > 0
+            ? describeAttempts(failedAttempts)
+            : `incomplete-fx — missing ${missing.join(', ')}`,
+        at: at.toISOString(),
+      })
     }
   }
 
-  return { ...stage, errors }
+  return { ...stage, logs, errors }
 }
 
 const currenciesByBase = (

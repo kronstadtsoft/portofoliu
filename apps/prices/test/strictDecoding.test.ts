@@ -1,9 +1,12 @@
 import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readMarket } from '../src/cmsQuery'
-import { toFxRate, toPrice } from '../src/cmsTypes'
+import { toFxRate, toHolding, toPrice } from '../src/cmsTypes'
 import worker from '../src/index'
+import { storePrices } from '../src/stages'
 import { createFakeBucket } from './fakes/bindings'
+import { fakeCms } from './fakes/cms'
+import { quoted } from './fixtures/stage'
 
 const TOKEN = 'test-refresh-token-not-a-real-secret'
 
@@ -76,28 +79,73 @@ describe('strict toFxRate decoding', () => {
   })
 })
 
-describe('readMarket strict failure', () => {
-  it('throws loudly when CMS returns malformed price rows instead of dropping incumbents', async () => {
+describe('toHolding symbol normalisation', () => {
+  it('trims whitespace on legacy holding symbols and turns blank into null', () => {
+    expect(toHolding({ id: 1, symbol: '  AAPL  ' })?.symbol).toBe('AAPL')
+    expect(toHolding({ id: 2, symbol: '   ' })?.symbol).toBeNull()
+    expect(toHolding({ id: 3, symbol: null })?.symbol).toBeNull()
+  })
+})
+
+describe('readMarket single-symbol quarantine', () => {
+  it('quarantines malformed price rows while keeping healthy symbols intact', async () => {
     const request = () =>
       Promise.resolve({
         prices: [VALID_PRICE, { ...VALID_PRICE, id: 2, symbol: 'MSFT', price: 0 }],
         fxRates: [VALID_FX],
       })
 
-    await expect(readMarket(request, ['AAPL', 'MSFT'])).rejects.toThrow(
-      /malformed rows \(1 prices, 0 fx-rates failed decoding\)/,
-    )
+    const market = await readMarket(request, ['AAPL', 'MSFT'])
+
+    expect([...market.prices.keys()]).toEqual(['AAPL'])
+    expect([...market.malformedSymbols]).toEqual(['MSFT'])
+    expect(market.malformedFxCount).toBe(0)
+    expect(market.fxRates).toHaveLength(1)
   })
 
-  it('throws loudly when CMS returns malformed fx-rate rows', async () => {
+  it('counts malformed fx-rate rows without dropping valid rates or aborting the fleet', async () => {
     const request = () =>
       Promise.resolve({
         prices: [VALID_PRICE],
         fxRates: [VALID_FX, { ...VALID_FX, id: 9, quote: 'INVALID' }],
       })
 
-    await expect(readMarket(request, ['AAPL'])).rejects.toThrow(
-      /malformed rows \(0 prices, 1 fx-rates failed decoding\)/,
+    const market = await readMarket(request, ['AAPL'])
+
+    expect([...market.prices.keys()]).toEqual(['AAPL'])
+    expect([...market.malformedSymbols]).toEqual([])
+    expect(market.malformedFxCount).toBe(1)
+    expect(market.fxRates).toHaveLength(1)
+  })
+
+  it('skips writing or confirming quarantined symbols in storePrices while healthy symbols write cleanly', async () => {
+    const cms = fakeCms()
+    const result = await storePrices(
+      cms.client,
+      [
+        quoted('AAPL', 215, '2026-08-01T01:00:00.000Z'),
+        quoted('MSFT', 420, '2026-08-01T01:00:00.000Z'),
+      ],
+      new Map([['AAPL', VALID_PRICE as never]]),
+      new Date('2026-08-01T01:00:00.000Z'),
+      new Set(['AAPL', 'MSFT']),
+      new Map(),
+      [],
+      new Set(['MSFT']),
+    )
+
+    expect(cms.prices.map((row) => row.symbol)).toEqual(['AAPL'])
+    expect(cms.confirmed).toEqual([])
+    expect(result.written).toBe(1)
+    expect(result.rejected).toBe(1)
+    expect([...result.fresh.keys()]).toEqual(['AAPL'])
+    expect(result.errors).toEqual([expect.stringContaining('MSFT')])
+    expect(result.logs).toContainEqual(
+      expect.objectContaining({
+        symbol: 'MSFT',
+        ok: false,
+        message: expect.stringContaining('quarantined —'),
+      }),
     )
   })
 })
@@ -271,5 +319,149 @@ describe('/refresh HTTP status on degraded observations', () => {
       errors: [],
     })
     expect(response.status).toBe(200)
+  })
+
+  it('quarantines a single malformed stored row, reports HTTP 207, and still refreshes healthy holdings', async () => {
+    const writtenPrices: Record<string, unknown>[] = []
+    const tradeUnix = Math.floor(Date.parse('2026-08-01T00:30:00.000Z') / 1000)
+
+    vi.stubGlobal('fetch', (input: unknown) => {
+      const url = String(input)
+
+      if (url.startsWith('https://query1.finance.yahoo.com/v8/finance/chart/AAPL')) {
+        return Promise.resolve(
+          Response.json({
+            chart: {
+              result: [
+                {
+                  meta: {
+                    currency: 'USD',
+                    symbol: 'AAPL',
+                    regularMarketTime: tradeUnix,
+                    regularMarketPrice: 215,
+                  },
+                },
+              ],
+              error: null,
+            },
+          }),
+        )
+      }
+
+      if (url.startsWith('https://query1.finance.yahoo.com/v8/finance/chart/MSFT')) {
+        return Promise.resolve(
+          Response.json({
+            chart: {
+              result: [
+                {
+                  meta: {
+                    currency: 'USD',
+                    symbol: 'MSFT',
+                    regularMarketTime: tradeUnix,
+                    regularMarketPrice: 420,
+                  },
+                },
+              ],
+              error: null,
+            },
+          }),
+        )
+      }
+
+      return Promise.resolve(new Response('not found', { status: 404 }))
+    })
+
+    const cms: Pick<Fetcher, 'fetch'> = {
+      fetch: (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString())
+
+        if (init?.method === 'POST' || init?.method === 'PATCH') {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>
+
+          if (url.pathname === '/api/prices') {
+            writtenPrices.push(body)
+          }
+
+          return Promise.resolve(Response.json({ doc: { id: 1, ...body } }))
+        }
+
+        if (url.pathname === '/api/user-settings') {
+          return Promise.resolve(
+            Response.json({
+              docs: [
+                {
+                  id: 1,
+                  owner: { id: 1, email: 'a@example.invalid', status: 'active' },
+                  baseCurrency: 'USD',
+                  priceStaleAfterMinutes: 120,
+                  fxStaleAfterHours: 36,
+                  manualValueStaleAfterDays: 180,
+                },
+              ],
+            }),
+          )
+        }
+
+        if (url.pathname === '/api/holdings') {
+          return Promise.resolve(
+            Response.json({
+              docs: [
+                {
+                  id: 1,
+                  owner: 1,
+                  kind: 'stock',
+                  valuation: 'price-feed',
+                  symbol: 'AAPL',
+                  quantity: 10,
+                  closedAt: null,
+                },
+                {
+                  id: 2,
+                  owner: 1,
+                  kind: 'stock',
+                  valuation: 'price-feed',
+                  symbol: 'MSFT',
+                  quantity: 5,
+                  closedAt: null,
+                },
+              ],
+            }),
+          )
+        }
+
+        if (url.pathname === MARKET_LATEST_PATH) {
+          return Promise.resolve(
+            Response.json({
+              prices: [VALID_PRICE, { ...VALID_PRICE, id: 2, symbol: 'MSFT', price: 0 }],
+              fxRates: [],
+            }),
+          )
+        }
+
+        return Promise.resolve(Response.json({ docs: [] }))
+      },
+    }
+
+    const env = {
+      CMS: cms as Fetcher,
+      OPS: createFakeBucket().bucket,
+      AGENT_API_KEY: 'agent-key',
+      REFRESH_TOKEN: TOKEN,
+    } as unknown as Env
+
+    const response = await worker.fetch(postRefresh(), env, ctx())
+    const summary = (await response.json()) as {
+      quotesResolved: number
+      quotesRejected: number
+      pricesWritten: number
+      errors: readonly string[]
+    }
+
+    expect(response.status).toBe(207)
+    expect(summary.quotesResolved).toBe(1)
+    expect(summary.quotesRejected).toBe(1)
+    expect(summary.pricesWritten).toBe(1)
+    expect(writtenPrices.map((row) => row['symbol'])).toEqual(['AAPL'])
+    expect(summary.errors.some((entry) => entry.includes('MSFT'))).toBe(true)
   })
 })

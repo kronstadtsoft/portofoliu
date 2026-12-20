@@ -4,6 +4,7 @@ import { symbolsNeedingCloses } from './alertsEval'
 import type { CmsClient } from './cms'
 import { createCmsClient } from './cms'
 import type { FetchLogInput } from './cmsInputs'
+import { recordMalformedMarket } from './cmsQuery'
 import type { PriceDoc } from './cmsTypes'
 import { fxConfirmWindows, priceConfirmWindows } from './confirm'
 import { currenciesByBase, settleSharedFx } from './fxStage'
@@ -135,7 +136,7 @@ const forgetOldAnswers = (at: Date): void => {
 }
 
 const checkedAtOf = (prices: ReadonlyMap<string, PriceDoc>): ReadonlyMap<string, string> =>
-  new Map([...prices].map(([symbol, doc]) => [symbol, doc.checkedAt ?? doc.fetchedAt]))
+  new Map([...prices].map(([symbol, doc]) => [symbol, doc.checkedAt]))
 
 // A member's run leaves out a quote some run had answered in the last two minutes: a second
 // press, or a symbol another member just refreshed, costs no upstream request.
@@ -201,6 +202,9 @@ const refreshWithin = async (
         // no confirmation, and a snapshot valued on nothing. Stop before anything is written.
         throw new Error(`stored market lookup: ${describeError(error)}`, { cause: error })
       })
+
+      recordMalformedMarket(heldMarket, errors)
+
       const heldLatest = heldMarket.prices
       const storedFxRates = heldMarket.fxRates.map((doc) => toNetWorthFxRate(doc.base, doc))
       const lastCheckedAt = checkedAtOf(heldLatest)
@@ -212,6 +216,7 @@ const refreshWithin = async (
       const settleAndStore = async (
         targets: readonly string[],
         reference: ReadonlyMap<string, PriceDoc>,
+        quarantined: ReadonlySet<string>,
       ): Promise<void> => {
         if (targets.length === 0 || deadline.aborted) {
           return
@@ -232,6 +237,7 @@ const refreshWithin = async (
               held,
               confirmWindows,
               storedFxRates,
+              quarantined,
             )
 
             batches.push(batch)
@@ -251,19 +257,27 @@ const refreshWithin = async (
       await settleAndStore(
         plan.heldSymbols.filter(dueForQuote(owner, lastCheckedAt, startedAt)),
         heldLatest,
+        heldMarket.malformedSymbols,
       )
 
-      const watchedOnly = plan.watchedSymbols.filter((symbol) => !heldLatest.has(symbol))
+      const watchedOnly = plan.watchedSymbols.filter(
+        (symbol) => !heldLatest.has(symbol) && !heldMarket.malformedSymbols.has(symbol),
+      )
       const watchedMarket =
         watchedOnly.length > 0 && !deadline.aborted
           ? await settleLatestMarket(cms, watchedOnly, errors, { rates: false })
           : null
       const latest = new Map<string, PriceDoc>([...heldLatest, ...(watchedMarket?.prices ?? [])])
+      const allQuarantined = new Set<string>([
+        ...heldMarket.malformedSymbols,
+        ...(watchedMarket?.malformedSymbols ?? []),
+      ])
 
       if (watchedOnly.length === 0 || watchedMarket !== null) {
         await settleAndStore(
           plan.watchedSymbols.filter(dueForQuote(owner, checkedAtOf(latest), startedAt)),
           latest,
+          allQuarantined,
         )
       }
 

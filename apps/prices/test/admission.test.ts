@@ -157,6 +157,85 @@ describe('IEAG.AS and XAU currency-mismatch protection and recovery', () => {
     expect(recovered.written).toBe(1)
     expect(recovered.fresh.get('XAU')).toMatchObject({ price: 3010, currency: 'USD' })
   })
+
+  it('allows Yahoo primary to recover from a same-currency poisoned CNBC fallback row', async () => {
+    const cms = fakeCms()
+    const yahooRecovery = quoted('AAPL', 210, TODAY, 'USD', 'yahoo')
+    const poisonedCnbc = known('AAPL', 15, YESTERDAY, 'USD', AFTER_THE_CLOSE, 22, 'cnbc')
+    const recovered = await store(cms, [yahooRecovery], [poisonedCnbc])
+
+    expect(recovered.rejected).toBe(0)
+    expect(recovered.written).toBe(1)
+    expect(recovered.errors).toEqual([])
+    expect(recovered.fresh.get('AAPL')).toMatchObject({ price: 210, currency: 'USD' })
+
+    const normalCms = fakeCms()
+    const normalRejected = await store(
+      normalCms,
+      [quoted('AAPL', 210, TODAY, 'USD', 'yahoo')],
+      [known('AAPL', 15, YESTERDAY, 'USD', AFTER_THE_CLOSE, 23, 'yahoo')],
+    )
+
+    expect(normalRejected.rejected).toBe(1)
+    expect(normalRejected.written).toBe(0)
+    expect(normalRejected.logs[0]?.message).toContain('magnitude-anomaly —')
+  })
+
+  it('allows one-time RON -> EUR scrape recovery for BVB EUR Fidelis bonds within 5x nominal bounds', async () => {
+    const eurRonFx: readonly NetWorthFxRate[] = [
+      {
+        base: 'EUR',
+        quote: 'RON',
+        rate: 5.05,
+        fetchedAt: YESTERDAY,
+        checkedAt: AFTER_THE_CLOSE,
+      },
+    ]
+
+    for (const fxRates of [[], eurRonFx]) {
+      const cms = fakeCms()
+      const bondQuote = quoted('R2808AE.RO', 101.25, TODAY, 'EUR', 'scrape')
+      const legacyRonRow = known(
+        'R2808AE.RO',
+        100.5,
+        YESTERDAY,
+        'RON',
+        AFTER_THE_CLOSE,
+        24,
+        'scrape',
+      )
+      const result = await store(cms, [bondQuote], [legacyRonRow], undefined, fxRates)
+
+      expect(result.rejected).toBe(0)
+      expect(result.written).toBe(1)
+      expect(result.errors).toEqual([])
+      expect(result.fresh.get('R2808AE.RO')).toMatchObject({ price: 101.25, currency: 'EUR' })
+    }
+
+    const wildCms = fakeCms()
+    const wildBond = await store(
+      wildCms,
+      [quoted('R2808AE.RO', 600, TODAY, 'EUR', 'scrape')],
+      [known('R2808AE.RO', 100.5, YESTERDAY, 'RON', AFTER_THE_CLOSE, 25, 'scrape')],
+      undefined,
+      eurRonFx,
+    )
+
+    expect(wildBond.rejected).toBe(1)
+    expect(wildBond.written).toBe(0)
+    expect(wildBond.logs[0]?.message).toContain('magnitude-anomaly —')
+
+    const equityCms = fakeCms()
+    const equitySwitch = await store(
+      equityCms,
+      [quoted('TLV.RO', 28, TODAY, 'EUR', 'scrape')],
+      [known('TLV.RO', 28, YESTERDAY, 'RON', AFTER_THE_CLOSE, 26, 'scrape')],
+    )
+
+    expect(equitySwitch.rejected).toBe(1)
+    expect(equitySwitch.written).toBe(0)
+    expect(equitySwitch.logs[0]?.message).toContain('currency-mismatch —')
+  })
 })
 
 describe('gold-api 24x7 unchanged-price deduplication', () => {

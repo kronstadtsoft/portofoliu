@@ -174,6 +174,7 @@ describe('checkSymbolResolves', () => {
 
     expect(result).toEqual({ valuation: 'price-feed', symbol: 'AAPL' })
     expect(used.findCalls).toHaveLength(1)
+    expect(used.findCalls[0]?.['sort']).toBe('-fetchedAt')
     expect(used.logged).toHaveLength(0)
   })
 

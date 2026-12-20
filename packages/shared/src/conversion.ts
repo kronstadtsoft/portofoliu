@@ -19,6 +19,7 @@ interface FxBasis {
 
 interface Conversion extends FxBasis {
   readonly factor: number
+  readonly fetchedAt: string | null
 }
 
 interface FxIndex {
@@ -29,6 +30,7 @@ interface FxIndex {
 interface ResolvedLeg {
   readonly rate: number
   readonly inverted: boolean
+  readonly fetchedAt: string
   readonly checkedAt: string
 }
 
@@ -103,16 +105,36 @@ const resolveLeg = (
 
   if (direct !== undefined && inverse !== undefined) {
     return timestampMs(inverse.checkedAt) > timestampMs(direct.checkedAt)
-      ? { rate: inverse.rate, inverted: true, checkedAt: inverse.checkedAt }
-      : { rate: direct.rate, inverted: false, checkedAt: direct.checkedAt }
+      ? {
+          rate: inverse.rate,
+          inverted: true,
+          fetchedAt: inverse.fetchedAt,
+          checkedAt: inverse.checkedAt,
+        }
+      : {
+          rate: direct.rate,
+          inverted: false,
+          fetchedAt: direct.fetchedAt,
+          checkedAt: direct.checkedAt,
+        }
   }
 
   if (direct !== undefined) {
-    return { rate: direct.rate, inverted: false, checkedAt: direct.checkedAt }
+    return {
+      rate: direct.rate,
+      inverted: false,
+      fetchedAt: direct.fetchedAt,
+      checkedAt: direct.checkedAt,
+    }
   }
 
   if (inverse !== undefined) {
-    return { rate: inverse.rate, inverted: true, checkedAt: inverse.checkedAt }
+    return {
+      rate: inverse.rate,
+      inverted: true,
+      fetchedAt: inverse.fetchedAt,
+      checkedAt: inverse.checkedAt,
+    }
   }
 
   return undefined
@@ -149,6 +171,7 @@ const triangulate = (
 
       if (fromLeg !== undefined && toLeg !== undefined) {
         const checkedAt = oldestOf([fromLeg.checkedAt, toLeg.checkedAt])
+        const fetchedAt = oldestOf([fromLeg.fetchedAt, toLeg.fetchedAt])
         const checkedMs = checkedAt === null ? Number.NEGATIVE_INFINITY : timestampMs(checkedAt)
 
         if (best === undefined || checkedMs > bestCheckedMs) {
@@ -156,6 +179,7 @@ const triangulate = (
             factor: combineLegs(fromLeg, toLeg),
             kind: 'cross',
             via,
+            fetchedAt,
             checkedAt,
           }
           bestCheckedMs = checkedMs
@@ -173,15 +197,27 @@ const resolveConversion = (
   index: FxIndex,
 ): Conversion | undefined => {
   if (from === to) {
-    return { factor: 1, kind: 'none', via: null, checkedAt: null }
+    return { factor: 1, kind: 'none', via: null, fetchedAt: null, checkedAt: null }
   }
 
   const leg = resolveLeg(from, to, index.rates)
 
   if (leg !== undefined) {
     return leg.inverted
-      ? { factor: 1 / leg.rate, kind: 'inverse', via: null, checkedAt: leg.checkedAt }
-      : { factor: leg.rate, kind: 'direct', via: null, checkedAt: leg.checkedAt }
+      ? {
+          factor: 1 / leg.rate,
+          kind: 'inverse',
+          via: null,
+          fetchedAt: leg.fetchedAt,
+          checkedAt: leg.checkedAt,
+        }
+      : {
+          factor: leg.rate,
+          kind: 'direct',
+          via: null,
+          fetchedAt: leg.fetchedAt,
+          checkedAt: leg.checkedAt,
+        }
   }
 
   return triangulate(from, to, index)

@@ -4,9 +4,10 @@ import {
   describeAttempts,
   type Quote,
   type QuoteSplit,
+  resolveInstrument,
 } from '@portfolio/shared/quotes'
 import type { PriceDoc } from './cmsTypes'
-import { agrees, type Confirmation, confirmedWithin, describeFigure } from './confirm'
+import { agrees, type Confirmation, confirmedWithin, notConfirmedMessage } from './confirm'
 import { magnitudeAnomaly } from './magnitude'
 import { isNewer } from './mapping'
 
@@ -103,8 +104,8 @@ const checkCurrencyChange = (
   source: PriceSource,
   known: PriceDoc,
   fxIndex: FxIndex | undefined,
+  recoveringFromFallback: boolean,
 ): ObservationDecision | null => {
-  const recoveringFromFallback = known.source === 'cnbc' && source !== 'cnbc'
   const isFallback =
     (source === 'cnbc' && known.source !== 'cnbc') ||
     (outcome.attempts.length > 1 && !recoveringFromFallback)
@@ -117,6 +118,21 @@ const checkCurrencyChange = (
 
   if (recoveringFromFallback) {
     return null
+  }
+
+  const isBvbBondEurRecovery =
+    resolveInstrument(outcome.symbol).kind === 'bvb-bond' &&
+    known.source === 'scrape' &&
+    source === 'scrape' &&
+    known.currency === 'RON' &&
+    quote.currency === 'EUR'
+
+  if (isBvbBondEurRecovery) {
+    const anomaly = magnitudeAnomaly(quote, known, 1)
+
+    return anomaly === null
+      ? null
+      : conflict(outcome.symbol, 'magnitude-anomaly', known, source, anomaly)
   }
 
   const conversion =
@@ -177,14 +193,25 @@ const decidePriceObservation = ({
   }
 
   if (known !== undefined) {
-    if (known.currency === quote.currency) {
-      const anomaly = magnitudeAnomaly(quote, known)
+    const recoveringFromFallback = known.source === 'cnbc' && source !== 'cnbc'
 
-      if (anomaly !== null) {
-        return conflict(outcome.symbol, 'magnitude-anomaly', known, source, anomaly)
+    if (known.currency === quote.currency) {
+      if (!recoveringFromFallback) {
+        const anomaly = magnitudeAnomaly(quote, known)
+
+        if (anomaly !== null) {
+          return conflict(outcome.symbol, 'magnitude-anomaly', known, source, anomaly)
+        }
       }
     } else {
-      const currencyDecision = checkCurrencyChange(outcome, quote, source, known, fxIndex)
+      const currencyDecision = checkCurrencyChange(
+        outcome,
+        quote,
+        source,
+        known,
+        fxIndex,
+        recoveringFromFallback,
+      )
 
       if (currencyDecision !== null) {
         return currencyDecision
@@ -200,7 +227,7 @@ const decidePriceObservation = ({
       const stored = { value: known.price, unit: known.currency, at: known.fetchedAt }
 
       if (!agrees(answered, stored)) {
-        const message = `not confirmed — ${source} answered ${describeFigure(answered)}, stored ${describeFigure(stored)}`
+        const message = notConfirmedMessage(source, answered, stored)
 
         return conflict(outcome.symbol, 'not-confirmed', known, source, message, false)
       }

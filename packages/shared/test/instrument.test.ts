@@ -81,6 +81,18 @@ describe('resolveInstrument', () => {
       allowedSources: ['yahoo'],
       expectedCurrency: 'RON',
     })
+    expect(resolveInstrument('BTC-PLN')).toEqual({
+      canonicalSymbol: 'BTC-PLN',
+      kind: 'crypto',
+      allowedSources: ['yahoo'],
+      expectedCurrency: 'PLN',
+    })
+    expect(resolveInstrument('ETH-CZK')).toEqual({
+      canonicalSymbol: 'ETH-CZK',
+      kind: 'crypto',
+      allowedSources: ['yahoo'],
+      expectedCurrency: 'CZK',
+    })
   })
 
   it('routes CNBC-supported equities to yahoo then cnbc and others to yahoo only', () => {
@@ -124,7 +136,13 @@ describe('sourcesFor', () => {
 
   it('still enforces source.supports on top of allowedSources', () => {
     expect(ids('../etc/passwd')).toEqual([])
-    expect(ids('AAPL ')).not.toContain('yahoo')
+    expect(ids('AA PL')).toEqual([])
+  })
+
+  it('canonicalizes surrounding whitespace so trimmed symbols route through Yahoo', () => {
+    expect(ids(' AAPL ')).toEqual(['yahoo', 'cnbc'])
+    expect(ids('  BTC-USD  ')).toEqual(['yahoo'])
+    expect(ids('  XAU  ')).toEqual(['gold-api'])
   })
 })
 
@@ -223,5 +241,30 @@ describe('resolveQuote', () => {
         status: null,
       },
     ])
+  })
+
+  it('canonicalizes surrounding whitespace in resolveQuote so Yahoo runs and outcome.symbol matches quote.symbol', async () => {
+    const seenSymbols: string[] = []
+    const yahooStub: QuoteSource = {
+      id: 'yahoo',
+      supports: (symbol) => symbol === 'AAPL',
+      fetchQuote: (symbol) => {
+        seenSymbols.push(symbol)
+        return Promise.resolve(quoteOk({ symbol, price: 215, currency: 'USD', at: AT }))
+      },
+    }
+    const cnbcStub: QuoteSource = {
+      id: 'cnbc',
+      supports: () => true,
+      fetchQuote: () =>
+        Promise.resolve(quoteOk({ symbol: 'AAPL', price: 999, currency: 'USD', at: AT })),
+    }
+
+    const outcome = await resolveQuote(' AAPL ', [yahooStub, cnbcStub])
+
+    expect(seenSymbols).toEqual(['AAPL'])
+    expect(outcome.source).toBe('yahoo')
+    expect(outcome.symbol).toBe('AAPL')
+    expect(outcome.quote?.symbol).toBe('AAPL')
   })
 })

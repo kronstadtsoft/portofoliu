@@ -207,6 +207,60 @@ describe('inverse and triangulated cross rates match valuation parity', () => {
     })
   })
 
+  it('carries exact oldest fetchedAt across all four triangulated leg orientations', async () => {
+    const OLDER_FETCH = '2026-08-05T00:00:00.000Z'
+    const NEWER_FETCH = '2026-08-06T00:00:00.000Z'
+    const cases: readonly {
+      readonly label: string
+      readonly legs: readonly [ReturnType<typeof fxRow>, ReturnType<typeof fxRow>]
+    }[] = [
+      {
+        label: 'EUR>USD + USD>RON (direct + direct)',
+        legs: [
+          { ...fxRow(201, 'EUR', 'USD', 1.25, OLDER_FETCH), checkedAt: NOW },
+          { ...fxRow(202, 'USD', 'RON', 4.0, NEWER_FETCH), checkedAt: NOW },
+        ],
+      },
+      {
+        label: 'EUR>USD + RON>USD (direct + inverse)',
+        legs: [
+          { ...fxRow(203, 'EUR', 'USD', 1.25, NEWER_FETCH), checkedAt: NOW },
+          { ...fxRow(204, 'RON', 'USD', 0.25, OLDER_FETCH), checkedAt: NOW },
+        ],
+      },
+      {
+        label: 'USD>EUR + USD>RON (inverse + direct)',
+        legs: [
+          { ...fxRow(205, 'USD', 'EUR', 0.8, OLDER_FETCH), checkedAt: NOW },
+          { ...fxRow(206, 'USD', 'RON', 4.0, NEWER_FETCH), checkedAt: NOW },
+        ],
+      },
+      {
+        label: 'USD>EUR + RON>USD (inverse + inverse)',
+        legs: [
+          { ...fxRow(207, 'USD', 'EUR', 0.8, NEWER_FETCH), checkedAt: NOW },
+          { ...fxRow(208, 'RON', 'USD', 0.25, OLDER_FETCH), checkedAt: NOW },
+        ],
+      },
+    ]
+
+    for (const { label, legs } of cases) {
+      const { answer } = await askingFx(ledger({ ...holdingUsdAndRon, fxRates: legs }))
+
+      expect(rowFor(answer, 'RON'), label).toEqual({
+        base: 'EUR',
+        quote: 'RON',
+        rate: 5,
+        kind: 'cross',
+        via: 'USD',
+        fetchedAt: OLDER_FETCH,
+        checkedAt: NOW,
+        ageHours: 0,
+        stale: false,
+      })
+    }
+  })
+
   it('includes resolvable inverse and cross pairs when inPlayOnly is false', async () => {
     const unrelatedPair = fxRow(101, 'GBP', 'JPY', 190, NOW)
     const { answer } = await askingFx(

@@ -1,12 +1,9 @@
 import {
   ageInHours,
   buildFxIndex,
-  type Conversion,
   type CurrencyCode,
   type FxIndex,
   type NetWorthFxRate,
-  oldestOf,
-  pairKey,
   resolveConversion,
   roundTo,
 } from '@portfolio/shared'
@@ -38,30 +35,6 @@ interface FxReading {
   readonly quotesInPlay: readonly CurrencyCode[]
 }
 
-const fetchedAtFor = (
-  base: CurrencyCode,
-  quote: CurrencyCode,
-  conversion: Conversion,
-  index: FxIndex,
-): string | null => {
-  if (conversion.kind === 'direct') {
-    return index.rates.get(pairKey(base, quote))?.fetchedAt ?? null
-  }
-
-  if (conversion.kind === 'inverse') {
-    return index.rates.get(pairKey(quote, base))?.fetchedAt ?? null
-  }
-
-  if (conversion.kind === 'cross' && conversion.via !== null) {
-    const fromLeg = index.rates.get(pairKey(conversion.via, base))
-    const toLeg = index.rates.get(pairKey(conversion.via, quote))
-
-    return oldestOf([fromLeg?.fetchedAt ?? null, toLeg?.fetchedAt ?? null])
-  }
-
-  return null
-}
-
 const resolveRow = (
   base: CurrencyCode,
   quote: CurrencyCode,
@@ -75,7 +48,7 @@ const resolveRow = (
     return null
   }
 
-  const fetchedAt = fetchedAtFor(base, quote, conversion, index) ?? conversion.checkedAt
+  const fetchedAt = conversion.fetchedAt ?? conversion.checkedAt
   const age = ageInHours(conversion.checkedAt, at)
 
   return {

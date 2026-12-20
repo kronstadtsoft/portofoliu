@@ -177,6 +177,35 @@ const applyPriceDecision = async (
   }
 }
 
+const quarantinedObservation = (outcome: ChainOutcome, at: Date): AppliedObservation => {
+  const source = outcome.source ?? outcome.attempts.at(-1)?.source ?? 'manual'
+  const message = `quarantined — stored price row for ${outcome.symbol} failed decoding; write skipped to preserve magnitude guard`
+  const error = `price write for ${outcome.symbol}: ${message}`
+
+  return {
+    decision: {
+      kind: 'conflict',
+      reason: 'invalid-price',
+      known: undefined,
+      source,
+      message,
+      error,
+    },
+    price: null,
+    written: false,
+    confirmation: null,
+    split: undefined,
+    log: {
+      symbol: outcome.symbol,
+      source,
+      ok: false,
+      message,
+      at: at.toISOString(),
+    },
+    error,
+  }
+}
+
 const storePrices = async (
   cms: CmsClient,
   outcomes: readonly ChainOutcome[],
@@ -185,6 +214,7 @@ const storePrices = async (
   held: ReadonlySet<string>,
   confirmWindows: ReadonlyMap<string, number>,
   fxRates: readonly NetWorthFxRate[] = [],
+  quarantined: ReadonlySet<string> = new Set(),
 ): Promise<PriceStageResult> => {
   const prices: NetWorthPrice[] = []
   const logs: FetchLogInput[] = []
@@ -204,6 +234,13 @@ const storePrices = async (
 
   const results = await Promise.all(
     outcomes.map(async (outcome) => {
+      if (quarantined.has(outcome.symbol)) {
+        return {
+          outcome,
+          result: quarantinedObservation(outcome, at),
+        }
+      }
+
       const known = latest.get(outcome.symbol)
       const decision = decidePriceObservation({
         outcome,

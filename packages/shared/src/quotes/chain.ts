@@ -39,9 +39,10 @@ const sourcesFor = (
   symbol: string,
   sources: readonly QuoteSource[] = DEFAULT_SOURCE_CHAIN,
 ): readonly QuoteSource[] => {
-  const allowed = new Set(resolveInstrument(symbol).allowedSources)
+  const canonical = symbol.trim()
+  const allowed = new Set(resolveInstrument(canonical).allowedSources)
 
-  return sources.filter((source) => allowed.has(source.id) && source.supports(symbol))
+  return sources.filter((source) => allowed.has(source.id) && source.supports(canonical))
 }
 
 const ATTEMPT_SEPARATOR = ' | '
@@ -56,19 +57,21 @@ const resolveQuote = async (
   sources: readonly QuoteSource[] = DEFAULT_SOURCE_CHAIN,
   signal?: AbortSignal,
 ): Promise<ChainOutcome> => {
-  const chain = sourcesFor(symbol, sources)
+  const canonical = symbol.trim()
+  const { expectedCurrency } = resolveInstrument(canonical)
+  const chain = sourcesFor(canonical, sources)
   const attempts: SourceAttempt[] = []
 
   if (chain.length === 0) {
     return {
-      symbol,
+      symbol: canonical,
       quote: null,
       source: null,
       attempts: [
         {
           source: 'manual',
           ok: false,
-          message: `no source claims ${symbol}`,
+          message: `no source claims ${canonical}`,
           kind: 'unsupported',
           status: null,
         },
@@ -93,12 +96,23 @@ const resolveQuote = async (
     let result: QuoteResult
 
     try {
-      result = await source.fetchQuote(symbol, signal)
+      result = await source.fetchQuote(canonical, signal)
     } catch (error) {
       result = quoteFailed('parse', describeError(error))
     }
 
     if (result.ok) {
+      if (expectedCurrency !== undefined && result.quote.currency !== expectedCurrency) {
+        attempts.push({
+          source: source.id,
+          ok: false,
+          message: `unknown-currency: ${source.id} returned ${result.quote.currency}, expected ${expectedCurrency} for ${canonical}`,
+          kind: 'unknown-currency',
+          status: null,
+        })
+        continue
+      }
+
       attempts.push({
         source: source.id,
         ok: true,
@@ -107,7 +121,7 @@ const resolveQuote = async (
         status: null,
       })
 
-      return { symbol, quote: result.quote, source: source.id, attempts }
+      return { symbol: canonical, quote: result.quote, source: source.id, attempts }
     }
 
     attempts.push({
@@ -119,7 +133,7 @@ const resolveQuote = async (
     })
   }
 
-  return { symbol, quote: null, source: null, attempts }
+  return { symbol: canonical, quote: null, source: null, attempts }
 }
 
 export type { ChainOutcome, SourceAttempt }

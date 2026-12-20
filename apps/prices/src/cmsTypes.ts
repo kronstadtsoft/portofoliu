@@ -127,6 +127,8 @@ const toHolding = (value: unknown): HoldingDoc | null => {
     return null
   }
 
+  const trimmedSymbol = asString(record['symbol'])?.trim() ?? ''
+
   return {
     id,
     name: asString(record['name']) ?? `holding ${id}`,
@@ -134,7 +136,7 @@ const toHolding = (value: unknown): HoldingDoc | null => {
     kind: (asString(record['kind']) ?? 'other') as HoldingKind,
     valuation: (asString(record['valuation']) ?? 'manual') as ValuationSource,
     lifecycle: toHoldingLifecycle(record['lifecycle']),
-    symbol: asString(record['symbol']),
+    symbol: trimmedSymbol === '' ? null : trimmedSymbol,
     unitMultiplier: asFiniteNumber(record['unitMultiplier']) ?? null,
     quantity: asNumber(record['quantity']),
     manualValue: toMoney(record['manualValue']),

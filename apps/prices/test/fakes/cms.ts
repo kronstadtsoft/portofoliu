@@ -173,7 +173,13 @@ const fakeCms = (options: FakeOptions = {}): FakeCms => {
 
       return Promise.resolve(pruned.length)
     },
-    latestMarket: () => Promise.resolve({ prices: new Map<string, PriceDoc>(), fxRates: [] }),
+    latestMarket: () =>
+      Promise.resolve({
+        prices: new Map<string, PriceDoc>(),
+        fxRates: [],
+        malformedSymbols: new Set<string>(),
+        malformedFxCount: 0,
+      }),
     createPrice: (input) => {
       if (options.failCreatePrice === true) {
         return Promise.reject(new Error('the CMS answered 500'))

@@ -2,10 +2,11 @@ import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { withinRateLimit, workerLog } from '@portfolio/shared'
 import {
   type ChainOutcome,
-  describeAttempts,
+  isSafeQuoteSymbol,
   resolveQuote,
   type SymbolVerdict,
   unknownSymbolMessage,
+  unreachableSymbolMessage,
   verdictFor,
 } from '@portfolio/shared/quotes'
 import type {
@@ -14,7 +15,7 @@ import type {
   PayloadRequest,
 } from 'payload'
 import { ValidationError } from 'payload'
-import { authedByKey } from '../access/apiKey'
+import { machineReach } from '../access/surface'
 import type { Holding } from '../payload-types'
 
 type SymbolResolver = (symbol: string, signal?: AbortSignal) => Promise<ChainOutcome>
@@ -61,14 +62,6 @@ const trimmedSymbol = (value: unknown): string => (typeof value === 'string' ? v
 const unverifiedKey = (collection: SymbolCollection, symbol: string): string =>
   `${collection}:${symbol}`
 
-const unverifiedMessage = (
-  collection: SymbolCollection,
-  symbol: string,
-  outcome: ChainOutcome,
-): string =>
-  `the ${COLLECTION_NOUN[collection]} carrying ${symbol} was saved without the symbol being ` +
-  `checked — a price source could not be reached: ${describeAttempts(outcome.attempts)}`
-
 const cachedOutcome = (symbol: string): ChainOutcome => ({
   symbol,
   quote: null,
@@ -91,89 +84,68 @@ const outOfBudget = (symbol: string, budgetMs: number): ChainOutcome => ({
   ],
 })
 
-const withinBudget = (
+const withinBudget = async (
   symbol: string,
   resolve: SymbolResolver,
   budgetMs: number,
 ): Promise<ChainOutcome> => {
-  const expiry = AbortSignal.timeout(budgetMs)
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+
   const expired = new Promise<ChainOutcome>((settle) => {
-    expiry.addEventListener(
-      'abort',
-      () => {
-        settle(outOfBudget(symbol, budgetMs))
-      },
-      { once: true },
-    )
+    timer = setTimeout(() => {
+      controller.abort(
+        new DOMException(`the symbol check gave up after ${budgetMs}ms`, 'TimeoutError'),
+      )
+      settle(outOfBudget(symbol, budgetMs))
+    }, budgetMs)
   })
 
-  return Promise.race([resolve(symbol, expiry), expired])
+  try {
+    return await Promise.race([resolve(symbol, controller.signal), expired])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
-const contextRecord = (req: PayloadRequest): Record<string, unknown> | null => {
+const contextSlot = <T>(
+  req: PayloadRequest,
+  key: string,
+  isExpected: (value: unknown) => value is T,
+  create: () => T,
+): T | null => {
   const context = req.context as Record<string, unknown> | undefined
-  return context === undefined ? null : context
-}
 
-const checkedSoFar = (req: PayloadRequest): Map<string, Promise<CheckedSymbol>> => {
-  const context = contextRecord(req)
-
-  if (context === null) {
-    return new Map<string, Promise<CheckedSymbol>>()
-  }
-
-  const held = context[CHECKED_SYMBOLS]
-
-  if (held instanceof Map) {
-    return held as Map<string, Promise<CheckedSymbol>>
-  }
-
-  const fresh = new Map<string, Promise<CheckedSymbol>>()
-
-  context[CHECKED_SYMBOLS] = fresh
-
-  return fresh
-}
-
-const pendingUnverified = (req: PayloadRequest): Map<string, PendingUnverified> | null => {
-  const context = contextRecord(req)
-
-  if (context === null) {
+  if (context === undefined) {
     return null
   }
 
-  const held = context[PENDING_UNVERIFIED]
+  const held = context[key]
 
-  if (held instanceof Map) {
-    return held as Map<string, PendingUnverified>
+  if (isExpected(held)) {
+    return held
   }
 
-  const fresh = new Map<string, PendingUnverified>()
+  const fresh = create()
 
-  context[PENDING_UNVERIFIED] = fresh
+  context[key] = fresh
 
   return fresh
 }
 
-const loggedUnverified = (req: PayloadRequest): Set<string> | null => {
-  const context = contextRecord(req)
+const isMap = <K, V>(value: unknown): value is Map<K, V> => value instanceof Map
 
-  if (context === null) {
-    return null
-  }
+const isSet = <T>(value: unknown): value is Set<T> => value instanceof Set
 
-  const held = context[LOGGED_UNVERIFIED]
+const checkedSoFar = (req: PayloadRequest): Map<string, Promise<CheckedSymbol>> =>
+  contextSlot(req, CHECKED_SYMBOLS, isMap<string, Promise<CheckedSymbol>>, () => new Map()) ??
+  new Map()
 
-  if (held instanceof Set) {
-    return held as Set<string>
-  }
+const pendingUnverified = (req: PayloadRequest): Map<string, PendingUnverified> | null =>
+  contextSlot(req, PENDING_UNVERIFIED, isMap<string, PendingUnverified>, () => new Map())
 
-  const fresh = new Set<string>()
-
-  context[LOGGED_UNVERIFIED] = fresh
-
-  return fresh
-}
+const loggedUnverified = (req: PayloadRequest): Set<string> | null =>
+  contextSlot(req, LOGGED_UNVERIFIED, isSet<string>, () => new Set())
 
 const stashUnverified = (
   req: PayloadRequest,
@@ -208,7 +180,7 @@ const noteUnverified = async (
         symbol,
         source: 'cms',
         ok: false,
-        message: unverifiedMessage(collection, symbol, outcome),
+        message: unreachableSymbolMessage(symbol, outcome, COLLECTION_NOUN[collection]),
         at: new Date().toISOString(),
       },
     })
@@ -246,7 +218,7 @@ const hasRecentStoredPrice = async (req: PayloadRequest, symbol: string): Promis
     const result = await req.payload.find({
       collection: 'prices',
       where: { symbol: { equals: symbol } },
-      sort: '-checkedAt',
+      sort: '-fetchedAt',
       limit: 1,
       overrideAccess: true,
       depth: 0,
@@ -273,11 +245,8 @@ const symbolCheckLimiter = (): RateLimit | undefined => {
   }
 }
 
-const isMachineCaller = (req: PayloadRequest): boolean =>
-  req.user?.role === 'agent' && !authedByKey(req.user)
-
 const withinSymbolChecks = (req: PayloadRequest): Promise<boolean> => {
-  if (isMachineCaller(req)) {
+  if (machineReach(req.user)) {
     return Promise.resolve(true)
   }
 
@@ -332,16 +301,10 @@ const checkSymbol = (
   return pending
 }
 
-// What a price-feed symbol may look like: Yahoo's dialect (AAPL, ASML.AS, GC=F, ^GSPC,
-// BRK-B, EURUSD=X) and nothing else. It is checked before any source is asked, so a path, a
-// query string or a URL never reaches an upstream request.
-const QUOTE_SYMBOL_SHAPE = /^[A-Za-z0-9.=^_-]{1,24}$/
-
 const SYMBOL_SHAPE_MESSAGE =
   'A price-feed symbol is 1 to 24 letters, digits and . = ^ _ - only, as in AAPL, ASML.AS or GC=F.'
 
-const wellFormedSymbol = (symbol: string): boolean =>
-  QUOTE_SYMBOL_SHAPE.test(symbol) && !symbol.includes('..')
+const wellFormedSymbol = isSafeQuoteSymbol
 
 const validateQuoteSymbol = (value: unknown): string | true => {
   if (value === null || value === undefined) {
@@ -494,14 +457,12 @@ export type { SymbolResolver }
 export {
   checkQuoteSymbolResolves,
   checkSymbolResolves,
-  QUOTE_SYMBOL_SHAPE,
   RECENT_PRICE_MAX_AGE_MS,
   recordUnverifiedQuoteSymbol,
   recordUnverifiedSymbol,
   SYMBOL_CHECK_BUDGET_MS,
   SYMBOL_SHAPE_MESSAGE,
   TOO_MANY_SYMBOL_CHECKS_MESSAGE,
-  unverifiedMessage,
   validateQuoteSymbol,
   wellFormedSymbol,
 }

@@ -94,6 +94,9 @@ const agrees = (
 
 const describeFigure = ({ value, unit, at }: Figure): string => `${value} ${unit} at ${at}`
 
+const notConfirmedMessage = (source: string, answered: Figure, stored: Figure): string =>
+  `not confirmed — ${source} answered ${describeFigure(answered)}, stored ${describeFigure(stored)}`
+
 const checkOlderAnswer = (
   answered: Figure,
   stored: StoredFigure,
@@ -110,7 +113,7 @@ const checkOlderAnswer = (
         symbol: candidate.label,
         source: candidate.source,
         ok: false,
-        message: `not confirmed — ${candidate.source} answered ${describeFigure(answered)}, stored ${describeFigure(stored)}`,
+        message: notConfirmedMessage(candidate.source, answered, stored),
         at: at.toISOString(),
       },
     }
@@ -185,5 +188,6 @@ export {
   confirmStored,
   describeFigure,
   fxConfirmWindows,
+  notConfirmedMessage,
   priceConfirmWindows,
 }

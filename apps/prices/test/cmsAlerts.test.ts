@@ -76,6 +76,39 @@ describe('listPreviousCloses', () => {
     expect(previous.get('AAPL')?.price).toBe(301)
     expect(previous.has('SNN.RO')).toBe(false)
   })
+
+  it('skips malformed close rows without losing healthy closes for other symbols', async () => {
+    const api = alertsApi(() =>
+      Promise.resolve({
+        prices: [
+          {
+            id: 4,
+            symbol: 'AAPL',
+            price: 301,
+            currency: 'USD',
+            source: 'yahoo',
+            fetchedAt: '2026-05-06T20:00:00.000Z',
+            checkedAt: '2026-05-06T21:00:00.000Z',
+          },
+          {
+            id: 5,
+            symbol: 'BROKEN',
+            price: 0,
+            currency: 'USD',
+            source: 'yahoo',
+            fetchedAt: '2026-05-06T20:00:00.000Z',
+            checkedAt: '2026-05-06T21:00:00.000Z',
+          },
+        ],
+        fxRates: [],
+      }),
+    )
+
+    const previous = await api.listPreviousCloses(['AAPL', 'BROKEN'], CUTOFF)
+
+    expect(previous.get('AAPL')?.price).toBe(301)
+    expect(previous.has('BROKEN')).toBe(false)
+  })
 })
 
 describe('deleteAcknowledgedEvents', () => {

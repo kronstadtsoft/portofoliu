@@ -1,14 +1,12 @@
 import { normalizeMinorUnits, toCurrencyCode } from '../currencies'
 import { fetchText, parseJson } from '../http'
 import { asArray, asNonEmptyString, asRecord } from '../json'
-import { CNBC_COUNTRIES, isCryptoPairSymbol, isGoldSpotSymbol } from './instrument'
+import { cnbcSymbolFor } from './instrument'
 import { QUOTE_TIMEOUT_MS, type QuoteResult, type QuoteSource, quoteFailed, quoteOk } from './types'
 
 const CNBC_ENDPOINT = 'https://quote.cnbc.com/quote-html-webservice/quote.htm'
 
 const CNBC_QUERY = 'requestMethod=extended&noform=1&partnerId=2&fund=1&exthrs=1&output=json'
-
-const YAHOO_SYMBOL_SHAPE = /^([A-Z0-9]+(?:-[A-Z0-9]+)?)(?:\.([A-Z]{1,2}))?$/
 
 const STRICT_CNBC_NUMBER = /^\d{1,3}(?:,\d{3})*(?:\.\d+)?$|^\d+(?:\.\d+)?$/
 
@@ -16,31 +14,6 @@ const CNBC_FOUND = '0'
 
 // ECMAScript defines only a +HH:MM offset; CNBC sends +HHMM.
 const OFFSET_WITHOUT_COLON = /([+-]\d{2})(\d{2})$/
-
-const cnbcSymbolFor = (symbol: string): string | undefined => {
-  const normalized = symbol.trim().toUpperCase()
-
-  if (isGoldSpotSymbol(normalized) || isCryptoPairSymbol(normalized)) {
-    return undefined
-  }
-
-  const match = YAHOO_SYMBOL_SHAPE.exec(normalized)
-
-  if (match === null) {
-    return undefined
-  }
-
-  const [, root = '', suffix] = match
-  const cnbcRoot = root.replace('-', '.')
-
-  if (suffix === undefined) {
-    return cnbcRoot
-  }
-
-  const country = CNBC_COUNTRIES[suffix]
-
-  return country === undefined ? undefined : `${cnbcRoot}-${country}`
-}
 
 const cnbcUrl = (cnbcSymbol: string): string =>
   `${CNBC_ENDPOINT}?symbols=${encodeURIComponent(cnbcSymbol)}&${CNBC_QUERY}`
@@ -179,4 +152,4 @@ const cnbcSource: QuoteSource = {
   fetchQuote: fetchCnbcQuote,
 }
 
-export { cnbcSource, cnbcSymbolFor, cnbcUrl, parseCnbcQuote }
+export { cnbcSource, cnbcUrl, parseCnbcQuote }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FxRateDoc, PriceDoc, UserSettingsDoc } from '../src/cmsTypes'
 import { fetchFxRates } from '../src/fx'
 import { settleSharedFx, storeFxRates } from '../src/fxStage'
+import { buildWeeklyReport } from '../src/report'
 import { runTenant, type SharedPrices, type TenantWork } from '../src/tenantRun'
 import { fakeCms, holdingDoc, OWNER, SNAPSHOT_DATE } from './fakes/cms'
 
@@ -193,6 +194,73 @@ describe('mixed-provider FX coverage', () => {
       ['USD', 'frankfurter', 1.052],
       ['GBP', 'frankfurter', 0.831],
       ['RON', 'er-api', 4.976],
+    ])
+  })
+
+  it('logs an FX <base> failure row when frankfurter returns a subset and er-api fails for the rest', async () => {
+    vi.stubGlobal('fetch', (input: unknown) => {
+      const url = String(input)
+
+      if (url.startsWith('https://api.frankfurter.dev/')) {
+        return Promise.resolve(
+          Response.json({
+            amount: 1,
+            base: 'EUR',
+            date: '2026-11-13',
+            rates: { USD: 1.052, GBP: 0.831 },
+          }),
+        )
+      }
+
+      if (url.startsWith('https://open.er-api.com/')) {
+        return Promise.resolve(new Response('unavailable', { status: 503 }))
+      }
+
+      return Promise.resolve(new Response('not found', { status: 404 }))
+    })
+
+    const cms = fakeCms()
+    const result = await settleSharedFx(
+      cms.client,
+      new Map([['EUR', ['USD', 'GBP', 'RON']]]),
+      [],
+      new AbortController().signal,
+      RUN_AT,
+      new Map([['EUR', 540]]),
+    )
+
+    expect(result.written).toBe(2)
+    expect(result.errors).toEqual([
+      expect.stringContaining('incomplete fx coverage for EUR (missing RON)'),
+    ])
+    expect(result.logs).toEqual([
+      {
+        symbol: 'FX EUR',
+        source: 'er-api',
+        ok: false,
+        message: 'er-api: http: er-api answered 503',
+        at: RUN_ISO,
+      },
+    ])
+
+    const report = buildWeeklyReport(
+      result.logs.map((entry) => ({
+        symbol: entry.symbol,
+        source: entry.source,
+        message: entry.message,
+        at: entry.at,
+      })),
+      {},
+      { from: FRIDAY_ECB, to: RUN_ISO },
+      RUN_AT,
+    )
+
+    expect(report.fx).toEqual([
+      expect.objectContaining({
+        symbol: 'FX EUR',
+        rows: 1,
+        bySource: { 'er-api': { 'http 503': 1 } },
+      }),
     ])
   })
 })

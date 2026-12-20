@@ -10,6 +10,9 @@ import {
   parseBvbDetails,
   parseCnbcQuote,
   parseGoldApiPrice,
+  type QuoteSource,
+  quoteOk,
+  resolveQuote,
   unknownSymbolMessage,
   unsupportedCurrencyMessage,
   verdictFor,
@@ -408,5 +411,77 @@ describe('validate outcomes', () => {
     expect(verdictFor({ symbol: 'AAPL', quote: null, source: null, attempts: [] })).toBe(
       'unreachable',
     )
+  })
+})
+
+describe('expectedCurrency enforcement in resolveQuote', () => {
+  const AT = '2026-08-01T12:00:00.000Z'
+
+  it('rejects a mismatched currency for GC=F as unknown-currency and falls through to gold-api', async () => {
+    const yahooWrongCurrency: QuoteSource = {
+      id: 'yahoo',
+      supports: () => true,
+      fetchQuote: (symbol) =>
+        Promise.resolve(quoteOk({ symbol, price: 2500, currency: 'EUR', at: AT })),
+    }
+    const goldApiUsd: QuoteSource = {
+      id: 'gold-api',
+      supports: () => true,
+      fetchQuote: (symbol) =>
+        Promise.resolve(quoteOk({ symbol, price: 2700, currency: 'USD', at: AT })),
+    }
+
+    const outcome = await resolveQuote('GC=F', [yahooWrongCurrency, goldApiUsd])
+
+    expect(outcome.source).toBe('gold-api')
+    expect(outcome.quote).toEqual({ symbol: 'GC=F', price: 2700, currency: 'USD', at: AT })
+    expect(outcome.attempts).toEqual([
+      {
+        source: 'yahoo',
+        ok: false,
+        message: 'unknown-currency: yahoo returned EUR, expected USD for GC=F',
+        kind: 'unknown-currency',
+        status: null,
+      },
+      {
+        source: 'gold-api',
+        ok: true,
+        message: `2700 USD at ${AT}`,
+        kind: null,
+        status: null,
+      },
+    ])
+  })
+
+  it('rejects a mismatched currency for crypto pairs and gold spot without accepting the quote', async () => {
+    const yahooEurForBtcUsd: QuoteSource = {
+      id: 'yahoo',
+      supports: () => true,
+      fetchQuote: (symbol) =>
+        Promise.resolve(quoteOk({ symbol, price: 60_000, currency: 'EUR', at: AT })),
+    }
+    const cryptoOutcome = await resolveQuote('BTC-USD', [yahooEurForBtcUsd])
+
+    expect(cryptoOutcome.quote).toBeNull()
+    expect(cryptoOutcome.source).toBeNull()
+    expect(cryptoOutcome.attempts[0]).toEqual({
+      source: 'yahoo',
+      ok: false,
+      message: 'unknown-currency: yahoo returned EUR, expected USD for BTC-USD',
+      kind: 'unknown-currency',
+      status: null,
+    })
+
+    const goldApiCad: QuoteSource = {
+      id: 'gold-api',
+      supports: () => true,
+      fetchQuote: (symbol) =>
+        Promise.resolve(quoteOk({ symbol, price: 3700, currency: 'CAD', at: AT })),
+    }
+    const goldOutcome = await resolveQuote('XAU', [goldApiCad])
+
+    expect(goldOutcome.quote).toBeNull()
+    expect(goldOutcome.attempts[0]?.kind).toBe('unknown-currency')
+    expect(goldOutcome.attempts[0]?.message).toContain('expected USD for XAU')
   })
 })

@@ -1,4 +1,5 @@
 import {
+  asFiniteNumber,
   asRecord,
   inBatches,
   type MarketReadOptions,
@@ -12,9 +13,24 @@ type Requester = (method: string, path: string, body?: unknown) => Promise<unkno
 interface StoredMarket {
   readonly prices: ReadonlyMap<string, PriceDoc>
   readonly fxRates: readonly FxRateDoc[]
+  readonly malformedSymbols: ReadonlySet<string>
+  readonly malformedFxCount: number
 }
 
 const query = (params: Record<string, string>): string => new URLSearchParams(params).toString()
+
+const malformedPriceKey = (row: unknown): string => {
+  const record = asRecord(row)
+  const rawSymbol = typeof record?.['symbol'] === 'string' ? record['symbol'].trim() : ''
+
+  if (rawSymbol !== '') {
+    return rawSymbol
+  }
+
+  const id = record === undefined ? undefined : asFiniteNumber(record['id'])
+
+  return id === undefined ? 'unknown' : `price#${id}`
+}
 
 const readMarket = async (
   request: Requester,
@@ -24,15 +40,18 @@ const readMarket = async (
   const rows = await readLatestMarket((path) => request('GET', path), symbols, options)
   const prices = new Map<string, PriceDoc>()
   const fxRates: FxRateDoc[] = []
-  let droppedPrices = 0
-  let droppedFx = 0
+  const malformedSymbols = new Set<string>()
+  let malformedFxCount = 0
 
   for (const row of rows.prices) {
     const doc = toPrice(row)
 
     if (doc === null) {
-      droppedPrices += 1
-    } else {
+      const key = malformedPriceKey(row)
+
+      malformedSymbols.add(key)
+      prices.delete(key)
+    } else if (!malformedSymbols.has(doc.symbol)) {
       prices.set(doc.symbol, doc)
     }
   }
@@ -41,19 +60,27 @@ const readMarket = async (
     const doc = toFxRate(row)
 
     if (doc === null) {
-      droppedFx += 1
+      malformedFxCount += 1
     } else {
       fxRates.push(doc)
     }
   }
 
-  if (droppedPrices > 0 || droppedFx > 0) {
-    throw new Error(
-      `stored market returned malformed rows (${droppedPrices} prices, ${droppedFx} fx-rates failed decoding)`,
+  return { prices, fxRates, malformedSymbols, malformedFxCount }
+}
+
+const recordMalformedMarket = (market: StoredMarket, errors: string[]): void => {
+  if (market.malformedSymbols.size > 0) {
+    errors.push(
+      `stored market returned malformed price rows for ${[...market.malformedSymbols].sort().join(', ')} (quarantined)`,
     )
   }
 
-  return { prices, fxRates }
+  if (market.malformedFxCount > 0) {
+    errors.push(
+      `stored market returned ${market.malformedFxCount} malformed fx-rate ${market.malformedFxCount === 1 ? 'row' : 'rows'}`,
+    )
+  }
 }
 
 const readAllPages = async (
@@ -115,4 +142,4 @@ const patchIn = async (
 }
 
 export type { Requester, StoredMarket }
-export { listByOwner, patchIn, query, readAllPages, readMarket }
+export { listByOwner, patchIn, query, readAllPages, readMarket, recordMalformedMarket }

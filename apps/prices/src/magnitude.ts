@@ -47,32 +47,15 @@ const magnitudeAnomaly = (
     return null
   }
 
-  if (known.currency !== quote.currency) {
-    if (
-      conversionFactor === undefined ||
-      !Number.isFinite(conversionFactor) ||
-      !(conversionFactor > 0)
-    ) {
-      return `currency-mismatch — ${quote.price} ${quote.currency} cannot be compared to the last known ${known.price} ${known.currency} from ${known.fetchedAt} without an FX rate; the quote was rejected, so nothing was written or confirmed`
-    }
+  const sameCurrency = known.currency === quote.currency
+  const factor = sameCurrency ? 1 : conversionFactor
 
-    const comparablePrice = quote.price * conversionFactor
-    const ratio = comparablePrice / known.price
-
-    if (withinLimit(ratio)) {
-      return null
-    }
-
-    const splitFactor = splitFactorSince(quote, known.fetchedAt)
-
-    if (splitFactor !== 1 && withinLimit(ratio * splitFactor)) {
-      return null
-    }
-
-    return `magnitude-anomaly — ${quote.price} ${quote.currency} (~${comparablePrice.toFixed(2)} ${known.currency}) is ${ratio.toFixed(2)}× the last known ${known.price} ${known.currency} from ${known.fetchedAt}; the quote was rejected, so nothing was written or confirmed`
+  if (factor === undefined || !Number.isFinite(factor) || !(factor > 0)) {
+    return `currency-mismatch — ${quote.price} ${quote.currency} cannot be compared to the last known ${known.price} ${known.currency} from ${known.fetchedAt} without an FX rate; the quote was rejected, so nothing was written or confirmed`
   }
 
-  const ratio = quote.price / known.price
+  const comparablePrice = quote.price * factor
+  const ratio = comparablePrice / known.price
 
   if (withinLimit(ratio)) {
     return null
@@ -84,7 +67,12 @@ const magnitudeAnomaly = (
     return null
   }
 
-  return `magnitude-anomaly — ${quote.price} ${quote.currency} is ${ratio.toFixed(2)}× the last known ${known.price} ${known.currency} from ${known.fetchedAt}; the quote was rejected, so nothing was written or confirmed`
+  const incoming =
+    sameCurrency || factor === 1
+      ? `${quote.price} ${quote.currency}`
+      : `${quote.price} ${quote.currency} (~${comparablePrice.toFixed(2)} ${known.currency})`
+
+  return `magnitude-anomaly — ${incoming} is ${ratio.toFixed(2)}× the last known ${known.price} ${known.currency} from ${known.fetchedAt}; the quote was rejected, so nothing was written or confirmed`
 }
 
 export { magnitudeAnomaly, splitFactorSince }

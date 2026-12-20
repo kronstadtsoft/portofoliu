@@ -120,4 +120,30 @@ describe('parseMarket', () => {
     expect(market.fxRates).toHaveLength(1)
     expect(market.splits.get('AAPL')).toEqual({ at: '2026-11-30T00:00:00.000Z', ratio: 4 })
   })
+
+  it('rejects non-positive and non-finite prices and fx rates', () => {
+    const validTimestamps = {
+      fetchedAt: '2026-12-01T00:00:00.000Z',
+      checkedAt: '2026-12-01T01:00:00.000Z',
+    }
+    const market = parseMarket({
+      prices: [
+        { symbol: 'ZERO', price: 0, currency: 'USD', ...validTimestamps },
+        { symbol: 'NEG', price: -12.5, currency: 'USD', ...validTimestamps },
+        { symbol: 'NAN', price: Number.NaN, currency: 'USD', ...validTimestamps },
+        { symbol: 'INF', price: Number.POSITIVE_INFINITY, currency: 'USD', ...validTimestamps },
+        { symbol: 'GOOD', price: 42.5, currency: 'USD', ...validTimestamps },
+      ],
+      fxRates: [
+        { base: 'EUR', quote: 'USD', rate: 0, ...validTimestamps },
+        { base: 'EUR', quote: 'GBP', rate: -0.85, ...validTimestamps },
+        { base: 'EUR', quote: 'RON', rate: Number.NaN, ...validTimestamps },
+        { base: 'EUR', quote: 'CHF', rate: Number.POSITIVE_INFINITY, ...validTimestamps },
+        { base: 'EUR', quote: 'JPY', rate: 162.4, ...validTimestamps },
+      ],
+    })
+
+    expect([...market.prices.keys()]).toEqual(['GOOD'])
+    expect(market.fxRates.map((rate) => `${rate.base}/${rate.quote}`)).toEqual(['EUR/JPY'])
+  })
 })

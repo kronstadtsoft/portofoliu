@@ -18,7 +18,7 @@ const GOLD_API_SYMBOLS: readonly string[] = ['GC=F', 'XAU', 'XAUUSD', 'XAUUSD=X'
 
 const BVB_BOND_SHAPE = /^R\d{4}[A-Z]{1,2}\.RO$/
 
-const CRYPTO_PAIR_SHAPE = /^[A-Z0-9]{2,10}-(USD|EUR|GBP|CAD|AUD|CHF|JPY|RON)$/i
+const CRYPTO_PAIR_SHAPE = /^[A-Z0-9]{2,10}-([A-Z]{3})$/i
 
 const CNBC_COUNTRIES: Readonly<Record<string, string>> = {
   L: 'GB',
@@ -46,18 +46,37 @@ const isGoldSpotSymbol = (symbol: string): boolean =>
 const isGoldFutureSymbol = (symbol: string): boolean =>
   GOLD_FUTURE_SYMBOLS.has(symbol.trim().toUpperCase())
 
-const isCryptoPairSymbol = (symbol: string): boolean => CRYPTO_PAIR_SHAPE.test(symbol.trim())
+const cryptoQuoteCurrency = (symbol: string): CurrencyCode | undefined => {
+  const match = CRYPTO_PAIR_SHAPE.exec(symbol.trim())
 
-const isCnbcEligibleEquity = (upperSymbol: string): boolean => {
-  const match = CNBC_EQUITY_SHAPE.exec(upperSymbol)
+  return match === null ? undefined : toCurrencyCode(match[1])
+}
 
-  if (match === null) {
-    return false
+const isCryptoPairSymbol = (symbol: string): boolean => cryptoQuoteCurrency(symbol) !== undefined
+
+const cnbcSymbolFor = (symbol: string): string | undefined => {
+  const normalized = symbol.trim().toUpperCase()
+
+  if (GOLD_SPOT_SYMBOLS.has(normalized) || isCryptoPairSymbol(normalized)) {
+    return undefined
   }
 
-  const [, , suffix] = match
+  const match = CNBC_EQUITY_SHAPE.exec(normalized)
 
-  return suffix === undefined || CNBC_COUNTRIES[suffix] !== undefined
+  if (match === null) {
+    return undefined
+  }
+
+  const [, root = '', suffix] = match
+  const cnbcRoot = root.replace('-', '.')
+
+  if (suffix === undefined) {
+    return cnbcRoot
+  }
+
+  const country = CNBC_COUNTRIES[suffix]
+
+  return country === undefined ? undefined : `${cnbcRoot}-${country}`
 }
 
 const resolveInstrument = (rawSymbol: string): ResolvedInstrument => {
@@ -98,29 +117,28 @@ const resolveInstrument = (rawSymbol: string): ResolvedInstrument => {
     }
   }
 
-  const cryptoMatch = CRYPTO_PAIR_SHAPE.exec(upper)
+  const cryptoCurrency = cryptoQuoteCurrency(upper)
 
-  if (cryptoMatch !== null) {
-    const expectedCurrency = toCurrencyCode(cryptoMatch[1])
-
+  if (cryptoCurrency !== undefined) {
     return {
       canonicalSymbol,
       kind: 'crypto',
       allowedSources: ['yahoo'],
-      ...(expectedCurrency === undefined ? {} : { expectedCurrency }),
+      expectedCurrency: cryptoCurrency,
     }
   }
 
   return {
     canonicalSymbol,
     kind: 'equity',
-    allowedSources: isCnbcEligibleEquity(upper) ? ['yahoo', 'cnbc'] : ['yahoo'],
+    allowedSources: cnbcSymbolFor(canonicalSymbol) !== undefined ? ['yahoo', 'cnbc'] : ['yahoo'],
   }
 }
 
 export type { InstrumentKind, ResolvedInstrument }
 export {
   CNBC_COUNTRIES,
+  cnbcSymbolFor,
   GOLD_API_SYMBOLS,
   isCryptoPairSymbol,
   isGoldFutureSymbol,

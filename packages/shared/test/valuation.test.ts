@@ -227,6 +227,9 @@ describe('computeNetWorth defensive guards', () => {
       const [row] = result.holdings
       expect(row?.value).toBeNull()
       expect(row?.unitPrice).toBeNull()
+      expect(row?.priceSource).toBeNull()
+      expect(row?.pricedAt).toBeNull()
+      expect(row?.priceCheckedAt).toBeNull()
       expect(row?.issues).toEqual(['missing-price'])
       expect(result.netWorth).toBe(0)
     }

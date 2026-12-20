@@ -136,6 +136,7 @@ const marketPriceOf = (row: Row): NetWorthPrice | null => {
   const checkedAt = isoOf(row['checkedAt'])
   return symbol === undefined ||
     price === undefined ||
+    !(price > 0) ||
     currency === null ||
     fetchedAt === null ||
     checkedAt === null
@@ -159,6 +160,7 @@ const marketFxRateOf = (row: Row): NetWorthFxRate | null => {
   return base === null ||
     quote === null ||
     rate === undefined ||
+    !(rate > 0) ||
     fetchedAt === null ||
     checkedAt === null
     ? null

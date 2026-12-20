@@ -1,7 +1,7 @@
 import { describeError } from '@portfolio/shared'
 import { type ChainOutcome, isSafeQuoteSymbol, resolveQuote } from '@portfolio/shared/quotes'
 import type { CmsClient } from './cms'
-import type { StoredMarket } from './cmsQuery'
+import { recordMalformedMarket, type StoredMarket } from './cmsQuery'
 import { mapLimited } from './pool'
 
 const QUOTE_CONCURRENCY = 8
@@ -227,7 +227,11 @@ const settleLatestMarket = async (
   options?: { readonly rates?: boolean },
 ): Promise<StoredMarket | null> => {
   try {
-    return await cms.latestMarket(symbols, options)
+    const market = await cms.latestMarket(symbols, options)
+
+    recordMalformedMarket(market, errors)
+
+    return market
   } catch (error) {
     errors.push(`stored market lookup: ${describeError(error)}`)
 

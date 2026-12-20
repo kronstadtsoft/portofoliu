@@ -52,8 +52,12 @@ const unknownSymbolMessage = (symbol: string, outcome: ChainOutcome): string => 
   )
 }
 
-const unreachableSymbolMessage = (symbol: string, outcome: ChainOutcome): string =>
-  `the holding carrying ${symbol} was saved without the symbol being checked — a price source ` +
+const unreachableSymbolMessage = (
+  symbol: string,
+  outcome: ChainOutcome,
+  noun = 'holding',
+): string =>
+  `the ${noun} carrying ${symbol} was saved without the symbol being checked — a price source ` +
   `could not be reached: ${describeAttempts(outcome.attempts)}`
 
 export type { SymbolVerdict }

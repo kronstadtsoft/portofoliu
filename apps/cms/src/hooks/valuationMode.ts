@@ -87,9 +87,7 @@ const settleValuationMode: CollectionBeforeValidateHook<Holding> = ({ data, orig
   }
 
   if (valuation === 'price-feed') {
-    const trimmedSymbol =
-      data !== undefined && 'symbol' in data ? { symbol: textOf(data.symbol) } : {}
-    return { ...data, ...trimmedSymbol, manualValue: { ...CLEARED_MANUAL_VALUE } }
+    return { ...data, manualValue: { ...CLEARED_MANUAL_VALUE } }
   }
 
   return { ...data, symbol: null }
