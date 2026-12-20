@@ -30,10 +30,10 @@ few minutes, with as many memberships as you like, and probe it as hard as you w
 
 On the hosted service at `portofoliu.app`:
 
-- Use only your own membership and your own data. Never access, change or delete anyone
+- Use only your own memberships and your own data. Never access, change or delete anyone
   else's data.
-- The [Terms](https://portofoliu.app/terms) say the isolation between ledgers is there to be
-  relied on, not tested. Test tenant isolation on your own instance, not on the hosted service.
+- Test tenant isolation only between memberships you hold yourself, as the
+  [Terms](https://portofoliu.app/terms) say. Your own instance is still the better place for it.
 - No load testing, denial of service, spam or social engineering.
 - Give us reasonable time to fix a problem before you disclose it.
 
