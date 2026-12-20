@@ -1,5 +1,6 @@
 import { CURRENT_UPDATED_AT, EXPECTED_UPDATED_AT_HEADER } from '@portfolio/shared'
 import { firstError } from './cms.server'
+import { asRelationId } from './cms-docs.server'
 import { asNumber, asRecord, asText } from './cms-json'
 import type { CmsReader } from './cms-read.server'
 import { EDITED_FROM, textOf } from './ledger-fields'
@@ -16,17 +17,24 @@ const CONFLICT = 409
 export interface WriteResult {
   readonly ok: boolean
   readonly id: number | null
+  readonly owner?: number | null
   readonly failure: FormFailure
   /** Set when the save was refused because the row changed after the form was opened. */
   readonly current: string | null
 }
 
-async function idOf(response: Response): Promise<number | null> {
+async function writtenIdsOf(
+  response: Response,
+): Promise<{ readonly id: number | null; readonly owner: number | null }> {
   try {
     const body = asRecord(await response.json())
-    return asNumber(asRecord(body?.['doc'])?.['id']) ?? asNumber(body?.['id'])
+    const doc = asRecord(body?.['doc'])
+    return {
+      id: asNumber(doc?.['id']) ?? asNumber(body?.['id']),
+      owner: asRelationId(doc?.['owner']) ?? asRelationId(body?.['owner']),
+    }
   } catch {
-    return null
+    return { id: null, owner: null }
   }
 }
 
@@ -77,7 +85,8 @@ export async function writeDoc(
     const failure = await readFailure(response, fallback)
     return { ok: false, id: null, failure, current: null }
   }
-  return { ok: true, id: await idOf(response), failure: NO_FAILURE, current: null }
+  const { id, owner } = await writtenIdsOf(response)
+  return { ok: true, id, owner, failure: NO_FAILURE, current: null }
 }
 
 /** An editor's save: refused by the CMS if the row was saved again after the form was opened. */

@@ -8,6 +8,7 @@ interface __BaseEnv_Env {
 	LOGIN_ACCOUNT_LIMITER: RateLimit;
 	SIGNUP_ALL_LIMITER: RateLimit;
 	EXPORT_LIMITER: RateLimit;
+	REFRESH_LIMITER: RateLimit;
 	CMS: Fetcher /* portfolio-cms */;
 	PRICES: Fetcher /* portfolio-prices */;
 }

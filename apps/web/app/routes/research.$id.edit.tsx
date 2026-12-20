@@ -5,7 +5,7 @@ import { RouteErrorBoundary } from '../components/route-error'
 import { AccentLink, PageHeading } from '../components/ui'
 import { readBuyZone } from '../lib/buy-zone'
 import { listTemplates } from '../lib/checklist-templates.server'
-import { getSettings, listTags } from '../lib/cms-docs.server'
+import { asRelationId, getSettings, listTags } from '../lib/cms-docs.server'
 import { asText } from '../lib/cms-json'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -14,6 +14,7 @@ import { dependentsOf } from '../lib/ledger-delete.server'
 import { EDITED_FROM, readForm } from '../lib/ledger-fields'
 import { draftAfter, saveEdited, writeDoc } from '../lib/ledger-write.server'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
+import { refreshAfterSave } from '../lib/portfolio.server'
 import {
   editableProse,
   proseSections,
@@ -67,7 +68,7 @@ export async function action(args: Route.ActionArgs) {
 }
 
 async function save({ request, params, context }: Route.ActionArgs, form: FormData) {
-  const { env } = context.get(cloudflareContext)
+  const { env, ctx } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
 
@@ -105,6 +106,12 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
       { failure: saved.failure, draft: draftAfter(form, saved), tagIds: [...tags.ids] },
       { status: 400 },
     )
+  }
+  const previousSymbol = asText(stored['quoteSymbol'])
+  const nextSymbol =
+    read.ok && typeof read.value['quoteSymbol'] === 'string' ? read.value['quoteSymbol'] : null
+  if (nextSymbol !== null && nextSymbol !== previousSymbol) {
+    ctx.waitUntil(refreshAfterSave(env, asRelationId(stored['owner']) ?? saved.owner ?? request))
   }
   throw redirect(`/research/${id}?saved=updated`)
 }

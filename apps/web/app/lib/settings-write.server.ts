@@ -1,6 +1,7 @@
 import { passwordProblemCodeOf, SUPPORT_ADDRESS } from '@portfolio/shared'
 import { apiKeyBody, apiKeyProblem, type MintedKey, readMintedKey } from './api-keys'
 import type { CmsUser } from './cms.server'
+import { asRelationId } from './cms-docs.server'
 import { asRecord } from './cms-json'
 import { type CmsReader, keepingDraft } from './cms-read.server'
 import { type WriteResult, writeDoc } from './ledger-write.server'
@@ -45,6 +46,11 @@ export interface WriteOutcome {
   readonly failure: FormFailure
 }
 
+export interface LedgerSettingsOutcome extends WriteOutcome {
+  readonly baseCurrencyChanged: boolean
+  readonly ownerId: number | null
+}
+
 export type PasswordSaved = 'password' | 'password-disconnected' | 'password-partial'
 
 export type PasswordOutcome =
@@ -74,23 +80,35 @@ function outcomeOf(result: WriteResult): WriteOutcome {
   return result.ok ? DONE : { ok: false, failure: result.failure }
 }
 
-export function saveLedgerSettings(cms: CmsReader, form: FormData): Promise<WriteOutcome> {
+const UNCHANGED_LEDGER = { baseCurrencyChanged: false, ownerId: null } as const
+
+export function saveLedgerSettings(cms: CmsReader, form: FormData): Promise<LedgerSettingsOutcome> {
   return keepingDraft(
     () => writeLedgerSettings(cms, form),
-    (failure) => ({ ok: false, failure }),
+    (failure) => ({ ok: false, failure, ...UNCHANGED_LEDGER }),
   )
 }
 
-async function writeLedgerSettings(cms: CmsReader, form: FormData): Promise<WriteOutcome> {
+async function writeLedgerSettings(cms: CmsReader, form: FormData): Promise<LedgerSettingsOutcome> {
   const input = settingsInput(form)
   if (Object.keys(input.fields).length > 0) {
-    return invalid(input.fields)
+    return { ...invalid(input.fields), ...UNCHANGED_LEDGER }
   }
-  const { id } = readSettings(await cms.read('/api/user-settings/mine'))
-  if (id === null) {
-    return refused(MISSING_SETTINGS)
+  const mine = await cms.read('/api/user-settings/mine')
+  const previous = readSettings(mine)
+  if (previous.id === null) {
+    return { ...refused(MISSING_SETTINGS), ...UNCHANGED_LEDGER }
   }
-  return outcomeOf(await writeDoc(cms, `/api/user-settings/${id}`, 'PATCH', input.body))
+  const written = await writeDoc(cms, `/api/user-settings/${previous.id}`, 'PATCH', input.body)
+  if (!written.ok) {
+    return { ok: false, failure: written.failure, ...UNCHANGED_LEDGER }
+  }
+  return {
+    ok: true,
+    failure: NO_FAILURE,
+    baseCurrencyChanged: input.body['baseCurrency'] !== previous.baseCurrency,
+    ownerId: asRelationId(asRecord(mine)?.['owner']) ?? written.owner ?? null,
+  }
 }
 
 export async function saveTag(cms: CmsReader, id: string, form: FormData): Promise<WriteOutcome> {

@@ -25,6 +25,7 @@ import {
   Money,
   PageHeading,
   SavedNotice,
+  StaleFlag,
   Stat,
   StatusPill,
   toneFor,
@@ -37,12 +38,17 @@ import {
   readAlertBoard,
 } from '../lib/alerts.server'
 import type { ChecklistScore } from '../lib/checklist-items'
-import { asRelationId, getSettings, latestPrices } from '../lib/cms-docs.server'
+import {
+  asRelationId,
+  getSettings,
+  latestPrices,
+  wasSymbolUnverified,
+} from '../lib/cms-docs.server'
 import { asText } from '../lib/cms-json'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { formatDayOf, formatNumber, formatSignedPct } from '../lib/formats'
-import { textOf, todayIso } from '../lib/ledger-fields'
+import { formatDayOf, formatNumber, formatSignedPct, formatSince } from '../lib/formats'
+import { savedOf, textOf, todayIso } from '../lib/ledger-fields'
 import { type FormFailure, failureText, NO_FAILURE, WRITE_FALLBACK } from '../lib/payload-errors'
 import { savedNoticeFor, shapeResearchDetail, uncomparedBecause } from '../lib/research-detail'
 import { implausibleValueNote } from '../lib/research-fields'
@@ -79,38 +85,56 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     latestPrices(cms, quoteSymbol === null ? [] : [quoteSymbol]),
     getSettings(cms),
   ])
+  const now = new Date()
   const detail = shapeResearchDetail(
     id,
     doc,
     quoteSymbol === null ? undefined : prices.get(quoteSymbol),
     settings.ledgerUpsideBasis,
+    { staleAfterMinutes: settings.priceStaleAfterMinutes, now },
   )
+  const paramsUrl = new URL(request.url).searchParams
+  const savedKind = savedOf(paramsUrl)?.kind ?? null
+  const checkUnverified =
+    (savedKind === 'added' || savedKind === 'updated') &&
+    quoteSymbol !== null &&
+    detail.quote === null
   const currency =
     detail.quote?.currency ?? detail.valuation.currency ?? detail.buyZone?.currency ?? ''
-  const alerts = await readAlertBoard(
-    cms,
-    { field: 'research', id },
-    new Date(),
-    {
-      hasSymbol: quoteSymbol !== null,
-      quoteCurrency: detail.quote?.currency ?? null,
-      quotePrice: detail.quote === null ? null : detail.quote.price,
-      hasZone: detail.buyZone !== null,
-      zoneCurrency: detail.buyZone?.currency ?? null,
-    },
-    watchBlockedBecause(quoteSymbol !== null),
-  )
-  return {
-    ...detail,
-    alerts,
-    alertCurrency: currency,
-    timeline: await readRevisionTimeline(cms, {
+  const [alerts, timeline, unverified] = await Promise.all([
+    readAlertBoard(
+      cms,
+      { field: 'research', id },
+      now,
+      {
+        hasSymbol: quoteSymbol !== null,
+        quoteCurrency: detail.quote?.currency ?? null,
+        quotePrice: detail.quote === null ? null : detail.quote.price,
+        hasZone: detail.buyZone !== null,
+        zoneCurrency: detail.buyZone?.currency ?? null,
+      },
+      watchBlockedBecause(quoteSymbol !== null),
+    ),
+    readRevisionTimeline(cms, {
       id,
       ownerId: asRelationId(doc['owner']),
       quoteSymbol,
       currency: detail.valuation.currency ?? '',
+      settings,
     }),
-    notice: savedNoticeFor(new URL(request.url).searchParams, detail.company, alerts.zoneAlertLive),
+    checkUnverified ? wasSymbolUnverified(cms, quoteSymbol, asText(doc['updatedAt'])) : false,
+  ])
+  return {
+    ...detail,
+    alerts,
+    alertCurrency: currency,
+    timeline,
+    notice: savedNoticeFor(
+      paramsUrl,
+      detail.company,
+      alerts.zoneAlertLive,
+      unverified ? quoteSymbol : null,
+    ),
     today: todayIso(settings.timeZone),
     timeZone: settings.timeZone,
   }
@@ -191,6 +215,21 @@ function checklistAside(template: string | null, score: ChecklistScore): string 
   return template === null ? met : `${template} · ${met}`
 }
 
+function QuoteStaleFlag({
+  quote,
+  timeZone,
+}: {
+  quote: Route.ComponentProps['loaderData']['quote']
+  timeZone: string
+}) {
+  const since = quote?.stale === true ? formatSince(quote.checkedAt, timeZone) : null
+  return since === null ? null : (
+    <p className="mt-3">
+      <StaleFlag since={since} />
+    </p>
+  )
+}
+
 function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['loaderData'] }) {
   const { valuation, quote, quoteSymbol, comparable, margin, upside, expectedReturn, timeZone } =
     loaderData
@@ -260,6 +299,7 @@ function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['load
               {footnotes.length === 0 ? null : (
                 <p className="mt-4 text-xs text-ink-faint">{footnotes.join(' · ')}</p>
               )}
+              <QuoteStaleFlag quote={quote} timeZone={timeZone} />
               {valuation.notes === null ? null : (
                 <p className="mt-2 max-w-prose text-xs leading-relaxed text-ink-soft">
                   {valuation.notes}
@@ -267,6 +307,7 @@ function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['load
               )}
             </>
           )}
+          {upside.value === null ? <QuoteStaleFlag quote={quote} timeZone={timeZone} /> : null}
         </div>
         <div className="lg:w-44 lg:border-l lg:border-hairline lg:pl-8">
           <Stat

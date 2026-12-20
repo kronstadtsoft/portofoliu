@@ -24,6 +24,11 @@ export interface GainView {
   readonly pct: number
 }
 
+export interface StaleDetail {
+  readonly kind: 'price' | 'fx' | 'manual'
+  readonly since: Since
+}
+
 export interface HoldingRowView {
   readonly id: number
   readonly name: string
@@ -36,6 +41,7 @@ export interface HoldingRowView {
   readonly cost: CostBasisView | null
   readonly gain: GainView | null
   readonly staleSince: Since | null
+  readonly staleDetails?: readonly StaleDetail[]
   readonly flags: readonly string[]
   readonly closedOn: string | null
 }
@@ -126,9 +132,35 @@ function ReopenButton({ id }: { id: number }) {
   )
 }
 
+const STALE_DETAIL_LABELS: Record<StaleDetail['kind'], string> = {
+  price: 'price not refreshed since',
+  fx: 'FX rate not refreshed since',
+  manual: 'manual value from',
+}
+
+function staleDetailTitle(detail: StaleDetail): string {
+  if (detail.kind === 'manual') {
+    return `Stale manual value. Last updated ${detail.since.stamp}. The figure may be out of date.`
+  }
+  const subject = detail.kind === 'fx' ? 'FX rate' : 'price'
+  return `Stale ${subject}. No refresh has succeeded since ${detail.since.stamp}. The figure may be out of date.`
+}
+
 function HoldingCell({ row }: { row: HoldingRowView }) {
   const notes: ReactNode[] = []
-  if (row.staleSince !== null) {
+  const details = row.staleDetails ?? []
+  if (details.length > 0) {
+    for (const detail of details) {
+      notes.push(
+        <StaleFlag
+          key={`stale-${detail.kind}`}
+          since={detail.since}
+          label={STALE_DETAIL_LABELS[detail.kind]}
+          title={staleDetailTitle(detail)}
+        />,
+      )
+    }
+  } else if (row.staleSince !== null) {
     notes.push(<StaleFlag key="stale" since={row.staleSince} />)
   }
   for (const flag of row.flags) {

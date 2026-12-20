@@ -6,9 +6,15 @@ import {
   type HoldingValuation,
   isLiabilityKind,
 } from '@portfolio/shared'
-import type { GainView, HoldingGroupView, HoldingRowView } from '../components/holdings-ledger'
+import type {
+  GainView,
+  HoldingGroupView,
+  HoldingRowView,
+  StaleDetail,
+} from '../components/holdings-ledger'
 import type { AccountDoc, HoldingDoc } from './cms-docs.server'
-import { formatDay, formatSince, formatStamp, ISSUE_LABELS, type Since } from './formats'
+import { formatDay, formatSince, formatStamp, ISSUE_LABELS } from './formats'
+import { lastConfirmedAt } from './last-confirmed'
 import { HELD_DIRECTLY_LABEL } from './ledger-fields'
 import type { Portfolio } from './portfolio.server'
 
@@ -26,13 +32,54 @@ interface HoldingParsed {
   readonly closed: boolean
 }
 
-function flagsFor(valuation: HoldingValuation | undefined, staleSince: Since | null): string[] {
+function staleDetailsFor(
+  holding: HoldingDoc,
+  valuation: HoldingValuation | undefined,
+  timeZone: string,
+): readonly StaleDetail[] {
   if (valuation === undefined) {
     return []
   }
+  const details: StaleDetail[] = []
+  if (valuation.issues.includes('stale-price')) {
+    const since = formatSince(valuation.priceCheckedAt, timeZone)
+    if (since !== null) {
+      details.push({ kind: 'price', since })
+    }
+  }
+  if (valuation.issues.includes('stale-fx')) {
+    const since = formatSince(valuation.fxBasis?.checkedAt ?? null, timeZone)
+    if (since !== null) {
+      details.push({ kind: 'fx', since })
+    }
+  }
+  if (valuation.issues.includes('stale-manual-value')) {
+    const day = formatDay(holding.manualValueAsOf)
+    if (day !== null) {
+      details.push({ kind: 'manual', since: { stamp: day, day } })
+    }
+  }
+  return details
+}
+
+const STALE_ISSUE_KINDS = {
+  'stale-price': 'price',
+  'stale-fx': 'fx',
+  'stale-manual-value': 'manual',
+} as const
+
+function flagsFor(
+  valuation: HoldingValuation | undefined,
+  staleDetails: readonly StaleDetail[],
+): string[] {
+  if (valuation === undefined) {
+    return []
+  }
+  const explained = new Set(staleDetails.map((detail) => detail.kind))
   const flags = valuation.value === null ? ['Not valued'] : []
   for (const issue of valuation.issues) {
-    if (issue !== 'stale-price' || staleSince === null) {
+    const staleKind = STALE_ISSUE_KINDS[issue as keyof typeof STALE_ISSUE_KINDS]
+    if (staleKind === undefined || !explained.has(staleKind)) {
       flags.push(ISSUE_LABELS[issue])
     }
   }
@@ -59,13 +106,16 @@ function gainOf(
   if (valuation === undefined || valuation.value === null || cost.amount <= 0) {
     return null
   }
-  const { nativeCurrency, nativeValue, value } = valuation
-  const inNative = cost.currency === nativeCurrency && nativeValue !== null && nativeValue > 0
+  const { nativeCurrency, nativeValue, value, fxRate } = valuation
+  const inNative = cost.currency === nativeCurrency && nativeValue !== null && nativeValue >= 0
   if (!(inNative || cost.currency === baseCurrency)) {
     return null
   }
   const now = inNative ? nativeValue : value
-  const toBase = inNative ? value / nativeValue : 1
+  const toBase = inNative ? (fxRate ?? (nativeValue > 0 ? value / nativeValue : null)) : 1
+  if (toBase === null) {
+    return null
+  }
   const gain = now - cost.amount
   return {
     view: { amount: gain, currency: cost.currency, pct: (gain / cost.amount) * 100 },
@@ -76,15 +126,15 @@ function gainOf(
 function toRow(
   holding: HoldingDoc,
   valuation: HoldingValuation | undefined,
+  manualAsOf: ReadonlyMap<number, string | null>,
   manual: boolean,
   owed: boolean,
   baseCurrency: string,
   timeZone: string,
 ): { row: HoldingRowView; gainInBase: GainInBase | null } {
   const staleSince =
-    valuation?.issues.includes('stale-price') === true
-      ? formatSince(valuation.priceCheckedAt, timeZone)
-      : null
+    valuation === undefined ? null : formatSince(lastConfirmedAt(valuation, manualAsOf), timeZone)
+  const staleDetails = staleDetailsFor(holding, valuation, timeZone)
   const cost = holding.costBasis
   const known =
     cost === null || cost.currency === null
@@ -103,7 +153,8 @@ function toRow(
     cost: known,
     gain: gain === null ? null : gain.view,
     staleSince,
-    flags: flagsFor(valuation, staleSince),
+    staleDetails,
+    flags: flagsFor(valuation, staleDetails),
     closedOn: formatDay(holding.closedAt),
   }
   return { row, gainInBase: gain === null ? null : gain.base }
@@ -223,6 +274,7 @@ export function shapeHoldings(portfolio: Portfolio, mode: GroupMode) {
   const { breakdown, holdings, accounts } = portfolio
   const byId = new Map(accounts.map((account) => [account.id, account]))
   const valuations = new Map(breakdown.holdings.map((entry) => [entry.holdingId, entry]))
+  const manualAsOf = new Map(holdings.map((row) => [row.id, row.manualValueAsOf]))
 
   const parsed = holdings.map((holding): HoldingParsed => {
     const valuation = valuations.get(holding.id)
@@ -235,6 +287,7 @@ export function shapeHoldings(portfolio: Portfolio, mode: GroupMode) {
       ...toRow(
         holding,
         valuation,
+        manualAsOf,
         holding.valuation === 'manual',
         owed,
         breakdown.baseCurrency,

@@ -267,3 +267,70 @@ export async function listSnapshotsSince(
   })
   return docs.flatMap(toSnapshot)
 }
+
+export interface HoldingVersionRow {
+  readonly quantity: number
+  readonly splitDecisions: SplitDecisions
+}
+
+const HOLDING_VERSIONS_LIMIT = 50
+
+export async function listHoldingVersions(
+  cms: CmsReader,
+  id: number | string,
+): Promise<readonly HoldingVersionRow[] | null> {
+  try {
+    const payload = await cms.read(
+      `/api/holdings/versions?${query({
+        depth: '0',
+        sort: '-updatedAt',
+        limit: String(HOLDING_VERSIONS_LIMIT),
+        'where[parent][equals]': String(id),
+      })}`,
+    )
+    return docsOf(payload).flatMap((record) => {
+      const version = asRecord(record['version'])
+      const quantity = asNumber(version?.['quantity'])
+      if (version === null || quantity === null) {
+        return []
+      }
+      return [{ quantity, splitDecisions: splitDecisionsOf(version['splitDecisions']) }]
+    })
+  } catch {
+    return null
+  }
+}
+
+const UNVERIFIED_TOLERANCE_MS = 10_000
+
+/**
+ * Checks whether the CMS logged that `symbol` was saved without verification during a recent
+ * upstream outage (within a short tolerance of `savedAt`). Never throws: a failed log lookup
+ * simply reports false so the member's page still loads.
+ */
+export async function wasSymbolUnverified(
+  cms: CmsReader,
+  symbol: string,
+  savedAt: string | null,
+): Promise<boolean> {
+  const stamp = savedAt === null ? Number.NaN : Date.parse(savedAt)
+  const since = new Date(
+    (Number.isNaN(stamp) ? Date.now() : stamp) - UNVERIFIED_TOLERANCE_MS,
+  ).toISOString()
+  try {
+    const payload = await cms.read(
+      `/api/price-fetch-log?${query({
+        depth: '0',
+        limit: '1',
+        sort: '-at',
+        'where[symbol][equals]': symbol,
+        'where[source][equals]': 'cms',
+        'where[ok][equals]': 'false',
+        'where[at][greater_than_equal]': since,
+      })}`,
+    )
+    return docsOf(payload).length > 0
+  } catch {
+    return false
+  }
+}

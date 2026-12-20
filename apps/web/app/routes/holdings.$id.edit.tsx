@@ -26,8 +26,10 @@ import {
   dayToIso,
   EDITED_FROM,
   editedFromOf,
+  type HoldingRefreshSnapshot,
   holdingBody,
   readForm,
+  shouldRefreshHoldingEdit,
   textOf,
   todayIso,
 } from '../lib/ledger-fields'
@@ -118,13 +120,22 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   }
 }
 
-async function storedManual(
-  cms: CmsReader,
-  id: string,
-): Promise<{ amount: number | null; asOf: string | null }> {
+interface StoredHolding extends HoldingRefreshSnapshot {
+  readonly manual: { readonly amount: number | null; readonly asOf: string | null }
+  readonly ownerId: number | null
+}
+
+async function storedHolding(cms: CmsReader, id: string): Promise<StoredHolding> {
   const doc = asRecord(await cms.readMaybe(`/api/holdings/${id}?depth=0`))
   const group = asRecord(doc?.['manualValue'])
-  return { amount: asNumber(group?.['amount']), asOf: asText(group?.['asOf']) }
+  return {
+    manual: { amount: asNumber(group?.['amount']), asOf: asText(group?.['asOf']) },
+    ownerId: asRelationId(doc?.['owner']),
+    closedAt: asText(doc?.['closedAt']),
+    valuation: asText(doc?.['valuation']) ?? 'manual',
+    lifecycle: toHoldingLifecycle(doc?.['lifecycle']),
+    symbol: asText(doc?.['symbol']),
+  }
 }
 
 export async function action(args: Route.ActionArgs) {
@@ -173,8 +184,8 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
     throw redirect(`/holdings?saved=${intent === 'reopen' ? 'reopened' : 'closed'}&id=${id}`)
   }
 
-  const stored = await storedManual(cms, id)
-  const read = readForm(() => holdingBody(form, stored, new Date()))
+  const stored = await storedHolding(cms, id)
+  const read = readForm(() => holdingBody(form, stored.manual, new Date()))
   const saved = read.ok ? await saveEdited(cms, `/api/holdings/${id}`, read.value, form) : read
   if (!saved.ok) {
     return data(
@@ -182,8 +193,15 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
       { status: 400 },
     )
   }
-  if (read.ok && read.value['valuation'] === 'price-feed') {
-    ctx.waitUntil(refreshAfterSave(env, request))
+  if (
+    read.ok &&
+    shouldRefreshHoldingEdit(stored, {
+      valuation: String(read.value['valuation'] ?? ''),
+      lifecycle: toHoldingLifecycle(read.value['lifecycle']),
+      symbol: typeof read.value['symbol'] === 'string' ? read.value['symbol'] : null,
+    })
+  ) {
+    ctx.waitUntil(refreshAfterSave(env, stored.ownerId ?? saved.owner ?? request))
   }
   throw redirect(`/holdings?saved=updated&id=${id}`)
 }

@@ -220,15 +220,20 @@ export function StatusPill({ status }: { status: ResearchStatus }) {
   )
 }
 
-export function StaleFlag({ since }: { since: Since }) {
+export function StaleFlag({
+  since,
+  label = 'not refreshed since',
+  title = `Stale. No refresh has succeeded since ${since.stamp}. The figure may be out of date.`,
+}: {
+  since: Since
+  label?: string
+  title?: string
+}) {
   return (
-    <span
-      className="inline-flex items-baseline gap-1.5 text-xs text-flag"
-      title={`Stale. No refresh has succeeded since ${since.stamp}. The figure may be out of date.`}
-    >
+    <span className="inline-flex items-baseline gap-1.5 text-xs text-flag" title={title}>
       <span aria-hidden={true} className="size-1.5 shrink-0 rounded-full bg-flag" />
       <span>
-        not refreshed since <span className="sm:hidden">{since.day}</span>
+        {label} <span className="sm:hidden">{since.day}</span>
         <span className="hidden sm:inline">{since.stamp}</span>
       </span>
     </span>

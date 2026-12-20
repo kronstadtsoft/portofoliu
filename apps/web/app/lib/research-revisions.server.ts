@@ -1,4 +1,4 @@
-import { getSettings } from './cms-docs.server'
+import { getSettings, type SettingsDoc } from './cms-docs.server'
 import { asNumber, asRecord, asText } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
 import {
@@ -82,6 +82,7 @@ export interface TimelineRequest {
   readonly ownerId: number | null
   readonly quoteSymbol: string | null
   readonly currency: string
+  readonly settings?: Pick<SettingsDoc, 'anchoringStreakThreshold' | 'anchoringFlagEnabled'>
 }
 
 export async function readRevisionTimeline(
@@ -90,7 +91,7 @@ export async function readRevisionTimeline(
 ): Promise<RevisionTimelineData> {
   const [history, settings] = await Promise.all([
     listResearchVersions(cms, request.id, request.ownerId),
-    getSettings(cms),
+    request.settings === undefined ? getSettings(cms) : Promise.resolve(request.settings),
   ])
   const revisions = revisionSeries(history.rows)
   const [first] = revisions

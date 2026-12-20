@@ -101,4 +101,35 @@ describe('the holdings ledger', () => {
   it('states a group of debts as what is owed', () => {
     expect(totalRow(html, 'Loan')).toContain('−50,000.00 EUR −50,000 EUR')
   })
+
+  it('renders distinct stale provenance labels for price, FX rate, and manual value', () => {
+    const staleGroup = group('Stale', [
+      {
+        ...row(10, 'US Stock', 1000),
+        staleDetails: [
+          { kind: 'price', since: { stamp: 'Wed 12 Aug, 06:00', day: 'Wed 12 Aug' } },
+          { kind: 'fx', since: { stamp: 'Mon 10 Aug, 10:00', day: 'Mon 10 Aug' } },
+        ],
+      },
+      {
+        ...row(11, 'Flat', 200_000),
+        staleDetails: [{ kind: 'manual', since: { stamp: '1 Dec 2025', day: '1 Dec 2025' } }],
+      },
+    ])
+    const Table = () =>
+      createElement(HoldingTable, {
+        groups: [staleGroup],
+        baseCurrency: 'EUR',
+        showCost: false,
+        label: 'Holdings by account',
+        owned: staleGroup.gross,
+      })
+    const Stub = createRoutesStub([{ path: '/holdings', Component: Table }])
+    const rendered = renderToStaticMarkup(createElement(Stub, { initialEntries: ['/holdings'] }))
+
+    expect(rendered).toContain('price not refreshed since')
+    expect(rendered).toContain('FX rate not refreshed since')
+    expect(rendered).toContain('manual value from')
+    expect(rendered).toContain('1 Dec 2025')
+  })
 })
