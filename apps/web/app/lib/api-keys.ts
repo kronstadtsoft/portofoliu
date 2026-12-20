@@ -3,8 +3,10 @@ import {
   API_PLAN_LIMITS,
   type ApiKeyScope,
   type ApiPlan,
+  connectionExpiryCutoff,
   DEFAULT_API_PLAN,
   isApiKeyScope,
+  isExpiredConnection,
   MAX_API_KEY_LABEL,
   usageDayOf,
 } from '@portfolio/shared'
@@ -110,11 +112,17 @@ function readApiKeyUsage(docs: readonly Record<string, unknown>[]): ApiUsage {
 export function readApiKeys(
   docs: readonly Record<string, unknown>[],
   usage: ReadonlyMap<number, number>,
+  now: Date = new Date(),
 ): readonly ApiKeyRow[] {
   return docs.flatMap((doc) => {
     const id = asNumber(doc['id'])
     const keyPrefix = asText(doc['keyPrefix'])
     if (id === null || keyPrefix === null) {
+      return []
+    }
+    const grantTxn = asText(doc['grantTxn'])
+    const createdAt = asText(doc['createdAt'])
+    if (isExpiredConnection({ grantTxn, createdAt }, now)) {
       return []
     }
     const label = asText(doc['label']) ?? keyPrefix
@@ -123,33 +131,38 @@ export function readApiKeys(
         id,
         keyPrefix,
         label,
-        connection: asText(doc['grantTxn']) !== null,
+        connection: grantTxn !== null,
         scope: asScope(doc['scope']),
         lastUsedAt: asText(doc['lastUsedAt']),
-        createdAt: asText(doc['createdAt']),
+        createdAt,
         operationsToday: usage.get(id) ?? 0,
       },
     ]
   })
 }
 
-export const CONNECTION_QUERY = `/api/api-keys?${query({
-  depth: '0',
-  limit: '1',
-  'where[grantTxn][exists]': 'true',
-})}`
+export function connectionQuery(now: Date = new Date()): string {
+  const params = query({
+    depth: '0',
+    limit: '1',
+    'where[grantTxn][exists]': 'true',
+    'where[createdAt][greater_than]': connectionExpiryCutoff(now),
+  })
+  return `/api/api-keys?${params}`
+}
 
-export function hasConnection(keyPage: unknown): boolean {
-  return readApiKeys(docsOf(keyPage), new Map()).some((key) => key.connection)
+export function hasConnection(keyPage: unknown, now: Date = new Date()): boolean {
+  return readApiKeys(docsOf(keyPage), new Map(), now).some((key) => key.connection)
 }
 
 export function apiKeySection(
   keyPage: unknown,
   usagePage: unknown,
   plan: ApiPlan | undefined,
+  now: Date = new Date(),
 ): ApiKeySection {
   const usage = readApiKeyUsage(docsOf(usagePage))
-  const keys = readApiKeys(docsOf(keyPage), usage.byKey)
+  const keys = readApiKeys(docsOf(keyPage), usage.byKey, now)
   return {
     keys,
     connected: keys.some((key) => key.connection),

@@ -3,7 +3,7 @@ import { CopyButton } from '../components/copy-button'
 import { Step } from '../components/onboarding'
 import { RouteErrorBoundary } from '../components/route-error'
 import { AccentLink, Card, CODE_VALUE, KICKER, Notice, PageHeading } from '../components/ui'
-import { CONNECTION_QUERY, hasConnection } from '../lib/api-keys'
+import { connectionQuery, hasConnection } from '../lib/api-keys'
 import {
   ADDRESS_LABEL,
   ADDRESS_NOTE,
@@ -42,9 +42,10 @@ export function meta() {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
-  const keyPage = await cmsReader(env, request).read(CONNECTION_QUERY)
+  const now = new Date()
+  const keyPage = await cmsReader(env, request).read(connectionQuery(now))
   return {
-    connected: hasConnection(keyPage),
+    connected: hasConnection(keyPage, now),
     askExpired: new URL(request.url).searchParams.get('ask') === 'expired',
   }
 }

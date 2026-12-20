@@ -1,7 +1,14 @@
 import { API_KEY_SCOPE_LABELS, API_KEY_SCOPES, MAX_API_KEY_LABEL } from '@portfolio/shared'
 import type { CollectionConfig } from 'payload'
 import { apiKeyAccess } from '../access/tenant'
-import { approvalNeeds, approve, endConnectionOfKey, grant, retire } from '../auth/mcpGrant'
+import {
+  approvalNeeds,
+  approve,
+  endConnectionOfKey,
+  grant,
+  pruneConnections,
+  retire,
+} from '../auth/mcpGrant'
 import { mint } from '../auth/mintKey'
 import { toOptions } from '../fields/options'
 import { normaliseOwner, stampOwner, tenantOwnerField } from '../fields/owner'
@@ -17,7 +24,7 @@ export const ApiKeys: CollectionConfig = {
     group: 'System',
     useAsTitle: 'label',
   },
-  endpoints: [mint, grant, approvalNeeds, approve, retire],
+  endpoints: [mint, grant, approvalNeeds, approve, retire, pruneConnections],
   hooks: {
     afterDelete: [endConnectionOfKey],
     beforeChange: [stampOwner],

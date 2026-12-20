@@ -1,4 +1,6 @@
 import {
+  connectionExpiryCutoff,
+  isExpiredConnection,
   MAX_API_KEY_LABEL,
   MCP_KEY_LABEL_PREFIX,
   openConsentGrant,
@@ -11,7 +13,9 @@ import {
   type CollectionAfterDeleteHook,
   type Endpoint,
   type PayloadRequest,
+  type Where,
 } from 'payload'
+import { machineReach } from '../access/surface'
 import { mcpGrantErasure, mcpGrantPublicKey } from '../env'
 import { countOwnRows, findOwnRows } from '../fields/owner'
 import { QUOTA_RETIRING_ROWS } from '../hooks/quota'
@@ -98,22 +102,34 @@ const rowId = (row: Record<string, unknown>): number | string | null => {
   return typeof id === 'number' || typeof id === 'string' ? id : null
 }
 
+interface EarlierKey {
+  readonly id: number | string
+  readonly createdAt: string | null
+}
+
 const earlierConnection = async (
   req: PayloadRequest,
   owner: number,
   grantClient: string,
-): Promise<readonly (number | string)[]> => {
+): Promise<readonly EarlierKey[]> => {
   const held = await findOwnRows(
     req,
     'api-keys',
     { and: [{ owner: { equals: owner } }, { grantClient: { equals: grantClient } }] },
-    { grantClient: true },
+    { createdAt: true, grantClient: true },
   )
   return held.flatMap((row) => {
     const id = rowId(row)
-    return id === null ? [] : [id]
+    return id === null
+      ? []
+      : [{ id, createdAt: typeof row['createdAt'] === 'string' ? row['createdAt'] : null }]
   })
 }
+
+const liveEarlier = (earlier: readonly EarlierKey[], now: Date): readonly EarlierKey[] =>
+  earlier.filter(
+    (row) => !isExpiredConnection({ grantTxn: 'connection', createdAt: row.createdAt }, now),
+  )
 
 const clientOf = (req: PayloadRequest): string | null => {
   const client = req.searchParams.get('client')
@@ -129,8 +145,8 @@ const approvalNeeds: Endpoint = {
       return approver
     }
     const client = clientOf(req)
-    const replacesConnection =
-      client !== null && (await earlierConnection(req, approver.holder.id, client)).length > 0
+    const earlier = client === null ? [] : await earlierConnection(req, approver.holder.id, client)
+    const replacesConnection = liveEarlier(earlier, approver.now).length > 0
     return answer(
       { passwordRequired: asksForPassword(approver.session, approver.now), replacesConnection },
       OK,
@@ -214,10 +230,10 @@ const retireEarlierConnection = async (
 
 const mintReplacing = async (
   req: PayloadRequest,
-  earlier: readonly (number | string)[],
+  retiringLiveCount: number,
   spec: Parameters<typeof mintOneKey>[1],
 ): Promise<Awaited<ReturnType<typeof mintOneKey>>> => {
-  req.context[QUOTA_RETIRING_ROWS] = earlier.length
+  req.context[QUOTA_RETIRING_ROWS] = retiringLiveCount
   try {
     return await mintOneKey(req, spec)
   } finally {
@@ -266,14 +282,18 @@ const grant: Endpoint = {
         return refusal(SPENT_GRANT, CONFLICT)
       }
       const earlier = await earlierConnection(req, holder.id, consented.clientId)
-      const minted = await mintReplacing(req, earlier, {
+      const minted = await mintReplacing(req, liveEarlier(earlier, now).length, {
         grantClient: consented.clientId,
         grantTxn: consented.txn,
         label,
         owner: holder.id,
         scope: consented.scope,
       })
-      await retireEarlierConnection(req, earlier, minted.doc.id)
+      await retireEarlierConnection(
+        req,
+        earlier.map((row) => row.id),
+        minted.doc.id,
+      )
       return mintedAnswer(minted)
     } catch (error) {
       return mintRefusal(req, error)
@@ -350,6 +370,37 @@ const endConnectionOfKey: CollectionAfterDeleteHook<ApiKey> = async ({ doc, req 
   return doc
 }
 
+const expiredConnectionsWhere = (before: string): Where => ({
+  and: [{ grantTxn: { exists: true } }, { createdAt: { less_than_equal: before } }],
+})
+
+// Called daily by portfolio-prices. An assistant connection's OAuth grant expires 90 days after
+// approval; this removes the expired connection keys from D1 while leaving personal API keys alone.
+const pruneConnections: Endpoint = {
+  path: '/prune',
+  method: 'post',
+  handler: async (req) => {
+    if (!machineReach(req.user)) {
+      return refusal(NOT_ALLOWED, FORBIDDEN)
+    }
+
+    const before = connectionExpiryCutoff(new Date())
+    const where = expiredConnectionsWhere(before)
+    const { totalDocs } = await req.payload.count({
+      collection: 'api-keys',
+      overrideAccess: true,
+      req,
+      where,
+    })
+
+    if (totalDocs > 0) {
+      await req.payload.db.deleteMany({ collection: 'api-keys', req, where })
+    }
+
+    return Response.json({ before, deleted: totalDocs })
+  },
+}
+
 export {
   approvalNeeds,
   approve,
@@ -357,6 +408,7 @@ export {
   connectionLabel,
   endConnectionOfKey,
   grant,
+  pruneConnections,
   retire,
   SIGN_IN_ENDED,
 }

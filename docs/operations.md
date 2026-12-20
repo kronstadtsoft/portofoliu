@@ -1134,19 +1134,20 @@ when it happens.
 This section describes what the code deletes and when. What the service promises its members
 about their personal data is the published privacy notice (`/privacy`), not this page.
 
-The nightly housekeeping (`07 3`, before the backup) runs four chores on `portfolio-cms`, in
+The nightly housekeeping (`07 3`, before the backup) runs five chores on `portfolio-cms`, in
 order, and logs each as `<chore> finished` in the `portfolio-prices` log, at error severity when
 the chore reported a failure:
 
-| Chore                   | Endpoint                             | What it deletes |
-| ----------------------- | ------------------------------------ | --------------- |
-| `erasure replay`        | `/api/erasure-ledger/replay`         | Accounts the erasure ledger names that are live again (after a restore), ten a call |
-| `price fetch log prune` | `/api/price-fetch-log/prune`         | `price-fetch-log` rows older than 90 days, in one statement |
-| `market data thinning`  | `/api/market/thin`                   | In `prices` and `fx-rates` older than 90 days, every row but the last of each UTC day per symbol or currency pair, up to 10,000 rows per table a run |
-| `account retention`     | `/api/account-retention/purge`       | Members whose address was never confirmed 7 days after signup, in one statement; suspended members whose `suspendedAt` is older than 12 months, ten a night, through the normal erasure and recorded in the erasure ledger |
+| Chore                       | Endpoint                             | What it deletes |
+| --------------------------- | ------------------------------------ | --------------- |
+| `erasure replay`            | `/api/erasure-ledger/replay`         | Accounts the erasure ledger names that are live again (after a restore), ten a call |
+| `price fetch log prune`     | `/api/price-fetch-log/prune`         | `price-fetch-log` rows older than 90 days, in one statement |
+| `market data thinning`      | `/api/market/thin`                   | In `prices` and `fx-rates` older than 90 days, every row but the last of each UTC day per symbol or currency pair, up to 10,000 rows per table a run |
+| `account retention`         | `/api/account-retention/purge`       | Members whose address was never confirmed 7 days after signup, in one statement; suspended members whose `suspendedAt` is older than 12 months, ten a night, through the normal erasure and recorded in the erasure ledger |
+| `expired connections prune` | `/api/api-keys/prune`                | Assistant connection keys (`grantTxn` set) older than 90 days, in one statement; personal API keys are untouched |
 
 A chore that reports `more: true` or `remaining` above `0` clears its backlog over the next
-nights. `POST /housekeeping` with `x-admin-token` runs all four at once.
+nights. `POST /housekeeping` with `x-admin-token` runs all five at once.
 
 Thinning never removes the newest row of a symbol or a pair: that row is also the fallback price
 when a whole source chain fails, and the reference the magnitude guard compares a new quote

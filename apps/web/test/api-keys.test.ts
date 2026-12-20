@@ -10,6 +10,7 @@ import {
   apiKeyProblem,
   apiKeySection,
   apiKeyUsageQuery,
+  connectionQuery,
   hasConnection,
   operationsNote,
   planNote,
@@ -106,17 +107,91 @@ describe('readApiKeys', () => {
     expect(rows[0]?.id, 'an unknown scope dropped the row, leaving the key un-revokable').toBe(11)
     expect(rows[0]?.scope).toBeNull()
   })
+
+  it('hides expired assistant connections while keeping live connections and old personal keys', () => {
+    const now = new Date('2026-12-20T12:00:00.000Z')
+    const rows = readApiKeys(
+      [
+        {
+          id: 21,
+          label: `${MCP_KEY_LABEL_PREFIX}Expired`,
+          scope: 'read',
+          keyPrefix: 'pat_ex111111',
+          grantTxn: 'txn-expired',
+          createdAt: '2026-09-21T12:00:00.000Z',
+        },
+        {
+          id: 22,
+          label: `${MCP_KEY_LABEL_PREFIX}Live`,
+          scope: 'read',
+          keyPrefix: 'pat_lv222222',
+          grantTxn: 'txn-live',
+          createdAt: '2026-09-21T12:00:01.000Z',
+        },
+        {
+          id: 23,
+          label: 'Old script',
+          scope: 'read',
+          keyPrefix: 'pat_ps333333',
+          grantTxn: null,
+          createdAt: '2025-01-01T00:00:00.000Z',
+        },
+      ],
+      NO_USAGE,
+      now,
+    )
+
+    expect(rows.map((row) => row.id)).toEqual([22, 23])
+  })
 })
 
-describe('hasConnection', () => {
-  it('is true only when a key was created by approving a connection', () => {
-    expect(hasConnection({ docs: [KEY_DOC] })).toBe(false)
+describe('hasConnection and connectionQuery', () => {
+  const now = new Date('2026-12-20T12:00:00.000Z')
+
+  it('is true only when an unexpired connection exists', () => {
+    expect(hasConnection({ docs: [KEY_DOC] }, now)).toBe(false)
     expect(
-      hasConnection({
-        docs: [{ id: 9, label: 'Claude', scope: 'read-write', keyPrefix: 'pat_x', grantTxn: 't1' }],
-      }),
+      hasConnection(
+        {
+          docs: [
+            {
+              id: 9,
+              label: 'Claude',
+              scope: 'read-write',
+              keyPrefix: 'pat_x',
+              grantTxn: 't1',
+              createdAt: '2026-09-21T12:00:00.000Z',
+            },
+          ],
+        },
+        now,
+      ),
+    ).toBe(false)
+    expect(
+      hasConnection(
+        {
+          docs: [
+            {
+              id: 9,
+              label: 'Claude',
+              scope: 'read-write',
+              keyPrefix: 'pat_x',
+              grantTxn: 't1',
+              createdAt: '2026-09-21T12:00:01.000Z',
+            },
+          ],
+        },
+        now,
+      ),
     ).toBe(true)
-    expect(hasConnection(null)).toBe(false)
+    expect(hasConnection(null, now)).toBe(false)
+  })
+
+  it('asks the CMS only for connections created within the last 90 days', () => {
+    const path = decodeURIComponent(connectionQuery(now))
+    expect(path.startsWith('/api/api-keys?')).toBe(true)
+    expect(path).toContain('where[grantTxn][exists]=true')
+    expect(path).toContain('where[createdAt][greater_than]=2026-09-21T12:00:00.000Z')
   })
 })
 

@@ -3,7 +3,7 @@ import type {
   ClientRegistrationCallbackResult,
   OAuthProviderOptions,
 } from '@cloudflare/workers-oauth-provider'
-import { API_KEY_SCOPES, MCP_ROUTE, MCP_URL } from '@portfolio/shared'
+import { API_KEY_SCOPES, MCP_CONNECTION_TTL_SECONDS, MCP_ROUTE, MCP_URL } from '@portfolio/shared'
 import { consentHandler } from './authorize'
 import { validateRedirectUri } from './redirectUri'
 import { MAX_REGISTERED_CLIENT_NAME } from './registerGuard'
@@ -11,7 +11,7 @@ import { mcpHandler, SERVER_NAME } from './server'
 
 const ACCESS_TOKEN_TTL_SECONDS = 3600
 
-const REFRESH_TOKEN_TTL_SECONDS = 7_776_000
+const REFRESH_TOKEN_TTL_SECONDS = MCP_CONNECTION_TTL_SECONDS
 
 const CLIENT_REGISTRATION_TTL_SECONDS = REFRESH_TOKEN_TTL_SECONDS
 

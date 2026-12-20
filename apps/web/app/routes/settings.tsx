@@ -113,11 +113,12 @@ function noticeFor(params: URLSearchParams, baseCurrency: string): string | null
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
+  const now = new Date()
   const [mine, tagDocs, keyPage, usagePage, user] = await Promise.all([
     cms.read('/api/user-settings/mine'),
     listTags(cms),
     cms.read(API_KEYS_QUERY),
-    cms.read(apiKeyUsageQuery(new Date())),
+    cms.read(apiKeyUsageQuery(now)),
     currentUser(env, request),
   ])
   const settings = readSettings(mine)
@@ -128,7 +129,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     timeZone: settings.timeZone,
     timeZones: timeZoneOptions(settings.timeZone),
     tags: readSettingsTags(tagDocs),
-    apiKeys: apiKeySection(keyPage, usagePage, user?.plan),
+    apiKeys: apiKeySection(keyPage, usagePage, user?.plan, now),
     email: user?.email ?? '',
     notice: noticeFor(params, settings.baseCurrency),
     exportRefusal: exportRefusalFor(params),

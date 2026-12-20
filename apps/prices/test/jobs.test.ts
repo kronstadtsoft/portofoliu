@@ -94,6 +94,7 @@ describe('scheduled', () => {
       '/api/price-fetch-log/prune',
       '/api/market/thin',
       '/api/account-retention/purge',
+      '/api/api-keys/prune',
     ])
     expect(mailer.sent).toHaveLength(0)
   })

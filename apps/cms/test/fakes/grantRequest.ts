@@ -98,10 +98,19 @@ interface Held {
   readonly client?: string
   readonly txn?: string
   readonly label?: string
+  readonly createdAt?: string
 }
 
-const connectionKey = ({ client, id, label = CLAUDE, owner = BOB, txn }: Held): OwnedRow => ({
+const connectionKey = ({
+  client,
+  createdAt = new Date().toISOString(),
+  id,
+  label = CLAUDE,
+  owner = BOB,
+  txn,
+}: Held): OwnedRow => ({
   collection: 'api-keys',
+  createdAt,
   ...(client === undefined ? {} : { grantClient: client }),
   ...(txn === undefined ? {} : { grantTxn: txn }),
   id,

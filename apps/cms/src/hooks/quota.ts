@@ -1,5 +1,6 @@
 import {
   asRecord,
+  connectionExpiryCutoff,
   MEMBER_ALERT_QUOTA,
   SUPPORT_ADDRESS,
   type TenantCollectionSlug,
@@ -174,6 +175,13 @@ const capHistoryRows = async (
   }
 }
 
+const liveApiKeysWhere = (now: Date): Where => ({
+  or: [
+    { grantTxn: { exists: false } },
+    { createdAt: { greater_than: connectionExpiryCutoff(now) } },
+  ],
+})
+
 const capDocuments =
   (collection: QuotaCollection): CollectionBeforeValidateHook =>
   async ({ data, operation, originalDoc, req }) => {
@@ -194,7 +202,8 @@ const capDocuments =
       return data
     }
     const ceiling = MEMBER_DOCUMENT_QUOTAS[collection] * bound.factor
-    const owned = await ownedCount(req, collection, bound.owner)
+    const only = collection === 'api-keys' ? liveApiKeysWhere(new Date()) : undefined
+    const owned = await ownedCount(req, collection, bound.owner, only)
     if (owned - retiringRows(req) >= ceiling) {
       throw new APIError(countMessage(collection, ceiling, bound.factor), 400)
     }
