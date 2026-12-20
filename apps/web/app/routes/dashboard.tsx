@@ -29,7 +29,7 @@ import {
   Stat,
 } from '../components/ui'
 import { acknowledgeEvent, readAlertInbox } from '../lib/alerts.server'
-import { CONNECTION_QUERY, hasConnection } from '../lib/api-keys'
+import { connectionQuery, hasConnection } from '../lib/api-keys'
 import { categorySlices } from '../lib/categories'
 import { listSnapshotsSince } from '../lib/cms-docs.server'
 import { type CmsReader, cmsReader } from '../lib/cms-read.server'
@@ -246,7 +246,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const { breakdown, previousClose, timeZone } = portfolio
   const since = rangeStart(range, new Date(startOfDayIn(now, timeZone)))
   if (breakdown.holdings.length === 0) {
-    const connected = hasConnection(await cms.read(CONNECTION_QUERY).catch(() => null))
+    const connected = hasConnection(await cms.read(connectionQuery(now)).catch(() => null), now)
     return { empty: true as const, connected, accountCount: portfolio.accounts.length, inbox }
   }
   const history = stored === null ? null : historyOf(stored, breakdown.baseCurrency, since)

@@ -66,8 +66,14 @@ type Actor = Pick<User, 'id' | 'role' | 'status'> | null
 const equalsNumber = (value: unknown, expected: unknown): boolean =>
   Number(value) === Number(expected)
 
-const matchesClause = (row: object, clause: Where): boolean =>
-  Object.entries(clause).every(([field, constraint]) => {
+const matchesClause = (row: object, clause: Where): boolean => {
+  if ('and' in clause && Array.isArray(clause['and'])) {
+    return (clause['and'] as Where[]).every((child) => matches(row, child))
+  }
+  if ('or' in clause && Array.isArray(clause['or'])) {
+    return (clause['or'] as Where[]).some((child) => matches(row, child))
+  }
+  return Object.entries(clause).every(([field, constraint]) => {
     const value = (row as Record<string, unknown>)[field]
     const rule = constraint as Record<string, unknown>
 
@@ -77,6 +83,10 @@ const matchesClause = (row: object, clause: Where): boolean =>
 
     if ('less_than' in rule) {
       return typeof value === 'string' && value < String(rule['less_than'])
+    }
+
+    if ('less_than_equal' in rule) {
+      return typeof value === 'string' && value <= String(rule['less_than_equal'])
     }
 
     if ('greater_than' in rule) {
@@ -97,15 +107,14 @@ const matchesClause = (row: object, clause: Where): boolean =>
     const unwanted = rule['not_equals']
     return typeof unwanted === 'string' ? value !== unwanted : !equalsNumber(value, unwanted)
   })
+}
 
 const matches = (row: object, where: Where | undefined): boolean => {
   if (where === undefined) {
     return true
   }
 
-  const clauses = (where['and'] as Where[] | undefined) ?? [where]
-
-  return clauses.every((clause) => matchesClause(row, clause))
+  return matchesClause(row, where)
 }
 
 const readable = (rows: readonly OwnedRow[], user: Actor, overrideAccess: unknown): OwnedRow[] => {
