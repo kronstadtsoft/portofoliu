@@ -161,10 +161,10 @@ const HTML = `<!doctype html>
   <div class="page">
     <div class="top">
       <div class="wordmark">Portofoliu<span>.</span></div>
-      <div class="kicker">Private · Free · Works with Claude &amp; ChatGPT</div>
+      <div class="kicker">Private · Free · Open Source · Claude &amp; ChatGPT</div>
     </div>
     <h1>A ledger of one’s own.</h1>
-    <p class="lede">A private record of what a household owns and owes, and the research behind each holding.</p>
+    <p class="lede">A private record of what you own and owe, and the research behind each holding.</p>
     <div class="bottom">
       <div class="strip">${strip}</div>
       <div class="foot">

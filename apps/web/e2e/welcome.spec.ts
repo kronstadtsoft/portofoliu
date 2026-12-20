@@ -36,6 +36,10 @@ test.describe('the front door, cookieless', () => {
       'href',
       '/signup',
     )
+    await expect(page.getByRole('link', { name: /View the source on GitHub/ })).toHaveAttribute(
+      'href',
+      'https://github.com/kronstadtsoft/portofoliu',
+    )
     await expect(page.getByText('Nothing here is financial advice. It is a record.')).toBeVisible()
   })
 

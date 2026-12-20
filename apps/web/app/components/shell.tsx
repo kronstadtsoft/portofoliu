@@ -23,6 +23,8 @@ export function Wordmark() {
   )
 }
 
+export const REPOSITORY_URL = 'https://github.com/kronstadtsoft/portofoliu'
+
 export function Colophon() {
   return (
     <p className="text-[11px] uppercase tracking-[0.18em] text-ink-faint">
@@ -30,6 +32,11 @@ export function Colophon() {
       <Link to="/assistants" className={FOOTER_LINK}>
         AI assistants
       </Link>{' '}
+      ·{' '}
+      <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className={FOOTER_LINK}>
+        GitHub
+        <span className="sr-only"> (opens in a new tab)</span>
+      </a>{' '}
       ·{' '}
       <Link to="/privacy" className={FOOTER_LINK}>
         Privacy

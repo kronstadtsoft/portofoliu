@@ -19,7 +19,15 @@ export const COPY_LABEL = 'Copy'
 
 export const COPIED_LABEL = 'Copied'
 
-export const STEPS_LABEL = 'Steps in Claude'
+export const CLAUDE_DIRECTORY_URL = 'https://claude.ai/directory/connectors/portofoliu'
+
+export const CLAUDE_DIRECTORY_LABEL = 'Open Portofoliu in the Claude Connectors directory'
+
+export const CLAUDE_DIRECTORY_NOTE =
+  'Portofoliu is listed in the official Claude Connectors directory. Open it there, choose Connect, ' +
+  'sign in to Portofoliu and approve.'
+
+export const STEPS_LABEL = 'Or add it manually in Claude'
 
 export const STEPS: readonly SetupStep[] = [
   {

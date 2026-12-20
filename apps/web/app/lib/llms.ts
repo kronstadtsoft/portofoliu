@@ -1,18 +1,22 @@
 import { MCP_URL, SUPPORT_ADDRESS } from '@portfolio/shared'
+import { REPOSITORY_URL } from '../components/shell'
+import { CLAUDE_DIRECTORY_URL } from './assistant'
 import { absoluteUrl } from './seo'
 
 export const LLMS_TXT = `# Portofoliu
 
-> Portofoliu is a free, private record of what a household owns and owes: shares, ETFs, funds, bonds, property, gold, crypto, cash and debts, valued in one base currency, together with the research behind each holding. Each member keeps a separate ledger isolated from other members. It is a record, not financial advice. It never moves money or places trades.
+> Portofoliu is a free, MIT open-source private record of what you own and owe: shares, ETFs, funds, bonds, property, gold, crypto, cash and debts, valued in one base currency, together with the research behind each holding. Each member keeps a separate ledger isolated from other members. It is a record, not financial advice. It never moves money or places trades.
 
 Portofoliu is built and run by Kronstadtsoft (Kronstadt Family Invest S.R.L., Brașov, Romania): https://kronstadtsoft.ro/
+Source code (MIT): ${REPOSITORY_URL}
+Claude Connectors directory: ${CLAUDE_DIRECTORY_URL}
 Support: ${SUPPORT_ADDRESS} · Privacy: privacy@portofoliu.app
 
 ## What it records
 
 - Holdings of any kind: stocks, ETFs, funds, bonds, crypto, cash, real estate, gold and anything else valued by hand.
 - Debts such as mortgages and loans, recorded as liabilities and subtracted from net worth.
-- Accounts at banks and brokers, used to group what a household holds.
+- Accounts at banks and brokers, used to group what you hold.
 - Prices that refresh every 15 minutes from public sources: global stocks and ETFs, the Bucharest Stock Exchange (BVB, symbols like TLV.RO) and spot gold. A figure no refresh has confirmed is marked stale.
 - Multi-currency positions converted into the base currency the member chooses, with the exchange rates in use shown.
 - Net worth over time, as a daily series.
@@ -30,7 +34,7 @@ Support: ${SUPPORT_ADDRESS} · Privacy: privacy@portofoliu.app
 
 ## AI assistants (MCP)
 
-Portofoliu runs a remote Model Context Protocol server at ${MCP_URL} (Streamable HTTP, OAuth 2.1 with PKCE and dynamic client registration, so there is no key to copy). It works with Claude, ChatGPT, Claude Code, Cursor and other MCP clients that support remote servers with OAuth. The member approves each connection on a Portofoliu screen and can end it at any time in Settings.
+Portofoliu is listed in the official Claude Connectors directory (${CLAUDE_DIRECTORY_URL}) and runs a remote Model Context Protocol server at ${MCP_URL} (Streamable HTTP, OAuth 2.1 with PKCE and dynamic client registration, so there is no key to copy). It works with Claude, ChatGPT, Claude Code, Cursor and other MCP clients that support remote servers with OAuth. The member approves each connection on a Portofoliu screen and can end it at any time in Settings.
 
 - Read access: portfolio summary in the base currency, accounts, holdings with valuations (paged, and searchable by name or symbol), exchange rates, net worth history, research notes in full, the calendar, price alerts with recent alert events, and the price fetch log.
 - Read and write access adds: create or update holdings and debts, accounts, research notes (including the thesis, bull and bear case, valuation estimates, scenarios and buy zone) and price alerts. The only thing it can delete is a price alert, and only with explicit confirmation.

@@ -1,8 +1,9 @@
 import { useId } from 'react'
 import { Link, redirect } from 'react-router'
-import { Colophon, SkipLink, Wordmark } from '../components/shell'
+import { Colophon, REPOSITORY_URL, SkipLink, Wordmark } from '../components/shell'
 import { AssistantExchange, Specimen } from '../components/specimen'
 import { AccentLink, ButtonLink, KICKER } from '../components/ui'
+import { CLAUDE_DIRECTORY_URL } from '../lib/assistant'
 import { categoryColor, ILLUSTRATIVE_STRIP } from '../lib/categories'
 import { currentUser } from '../lib/cms.server'
 import { cloudflareContext } from '../lib/context'
@@ -47,6 +48,12 @@ const WELCOME_GRAPH = {
       operatingSystem: 'Web',
       url: absoluteUrl('/welcome'),
       image: OG_IMAGE.url,
+      license: 'https://opensource.org/license/mit',
+      sameAs: [
+        REPOSITORY_URL,
+        CLAUDE_DIRECTORY_URL,
+        'https://registry.modelcontextprotocol.io/v0.1/servers/app.portofoliu%2Fportofoliu/versions/latest',
+      ],
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
       creator: { '@id': ORGANIZATION_ID },
       publisher: { '@id': ORGANIZATION_ID },
@@ -76,7 +83,8 @@ const PASSAGES = [
   },
   {
     kicker: 'Joining and leaving',
-    body: 'Anyone 18 or older can join. Enter your email address, then set a password from the link we send. You start with an empty ledger. To leave, download a copy of everything in Settings, then delete your membership there.',
+    body: 'Anyone 18 or older can join with an email address and password. No broker logins, no ads and no third-party analytics: your records are stored in the EU, and the source code is MIT open source. To leave, download a copy of everything in Settings, then delete your membership there.',
+    externalLink: { href: REPOSITORY_URL, label: 'View the source on GitHub' },
   },
 ] as const
 
@@ -163,7 +171,7 @@ export default function Welcome() {
 
       <main id={mainId} tabIndex={-1} className={`${COLUMN} flex-1 focus:outline-none`}>
         <section className="pt-10 pb-12 sm:pt-20 sm:pb-14">
-          <p className={KICKER}>Private · Free · Works with Claude and ChatGPT</p>
+          <p className={KICKER}>Private · Free · Open source · Works with Claude and ChatGPT</p>
           <h1 className="mt-2 font-display text-4xl font-medium leading-[1.06] tracking-tightest sm:text-5xl md:text-6xl">
             A ledger of one’s own.
           </h1>
@@ -187,6 +195,13 @@ export default function Welcome() {
               {'link' in passage ? (
                 <p className="mt-2.5 text-sm">
                   <AccentLink to={passage.link.to}>{passage.link.label}</AccentLink>
+                </p>
+              ) : null}
+              {'externalLink' in passage ? (
+                <p className="mt-2.5 text-sm">
+                  <AccentLink href={passage.externalLink.href} external={true}>
+                    {passage.externalLink.label}
+                  </AccentLink>
                 </p>
               ) : null}
             </div>
