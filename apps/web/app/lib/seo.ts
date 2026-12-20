@@ -8,7 +8,7 @@ export const OG_IMAGE = {
   url: `${WEB_ORIGIN}/og-image.png`,
   width: 1200,
   height: 630,
-  alt: 'Portofoliu. A ledger of one’s own: a private record of what a household owns and owes.',
+  alt: 'Portofoliu. A ledger of one’s own: a private record of what you own and owe.',
 } as const
 
 export const ORGANIZATION_ID = 'https://kronstadtsoft.ro/#organization'

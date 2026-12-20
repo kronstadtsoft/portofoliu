@@ -143,6 +143,8 @@ describe('GET /llms.txt', () => {
 
     for (const fact of [
       'https://mcp.portofoliu.app/mcp',
+      'https://claude.ai/directory/connectors/portofoliu',
+      'https://github.com/kronstadtsoft/portofoliu',
       'Claude',
       'ChatGPT',
       'Bucharest Stock Exchange',

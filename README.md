@@ -13,10 +13,13 @@ language.
 > Nothing here is financial advice. It is a record.
 
 - **Hosted:** <https://portofoliu.app>
+- **Claude Connector:** <https://claude.ai/directory/connectors/portofoliu>
 - **MCP endpoint:** `https://mcp.portofoliu.app/mcp`
 - **Source:** MIT licensed, this repository
 
-![The dashboard of a seeded demo ledger: net worth, allocation and holdings](docs/images/dashboard.png)
+![The dashboard of a demo ledger: net worth, 30-day trend, allocation and multi-currency holdings](docs/images/dashboard.png)
+
+![A research note in Portofoliu: intrinsic value margin of safety, buy zone and alert](docs/images/research.png)
 
 ## What it does, and what it does not
 
@@ -37,11 +40,10 @@ It never asks for a broker password.
 
 The MCP server is an OAuth 2.1 provider. Your assistant never sees your password.
 
-1. Add a custom connector (or remote MCP server) in your client with the URL
-   `https://mcp.portofoliu.app/mcp`.
+1. In Claude, install **Portofoliu** directly from the [Claude Connectors directory](https://claude.ai/directory/connectors/portofoliu), or in any MCP client, add a custom remote server with the URL `https://mcp.portofoliu.app/mcp`.
 2. Sign in to Portofoliu when the browser opens, choose read-only or read-write access, and
    approve the connection.
-3. Ask: *"What is my net worth in EUR, and what moved it this week?"*
+3. Ask: *"What is my net worth in EUR, and which researched stocks are in their buy zone?"*
 
 It works with any client that speaks MCP over Streamable HTTP with OAuth (Dynamic Client
 Registration and Client ID Metadata Documents are both supported). The tools and the consent

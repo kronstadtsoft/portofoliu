@@ -99,6 +99,7 @@ describe('scheduled', () => {
       '/api/price-fetch-log/prune',
       '/api/market/thin',
       '/api/account-retention/purge',
+      '/api/api-keys/prune',
     ])
     expect(objects.has('state/last-run/housekeeping.json')).toBe(true)
     expect(mailer.sent).toHaveLength(0)

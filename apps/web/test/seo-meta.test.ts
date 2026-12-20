@@ -86,6 +86,12 @@ describe('structured data on /welcome', () => {
       operatingSystem: 'Web',
       url: `${ORIGIN}/welcome`,
       image: `${ORIGIN}/og-image.png`,
+      license: 'https://opensource.org/license/mit',
+      sameAs: [
+        'https://github.com/kronstadtsoft/portofoliu',
+        'https://claude.ai/directory/connectors/portofoliu',
+        'https://registry.modelcontextprotocol.io/v0.1/servers/app.portofoliu%2Fportofoliu/versions/latest',
+      ],
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
       creator: { '@id': 'https://kronstadtsoft.ro/#organization' },
       publisher: { '@id': 'https://kronstadtsoft.ro/#organization' },

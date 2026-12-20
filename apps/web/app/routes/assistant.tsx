@@ -3,7 +3,7 @@ import { CopyButton } from '../components/copy-button'
 import { Step } from '../components/onboarding'
 import { RouteErrorBoundary } from '../components/route-error'
 import { AccentLink, Card, CODE_VALUE, KICKER, Notice, PageHeading } from '../components/ui'
-import { CONNECTION_QUERY, hasConnection } from '../lib/api-keys'
+import { connectionQuery, hasConnection } from '../lib/api-keys'
 import {
   ADDRESS_LABEL,
   ADDRESS_NOTE,
@@ -15,6 +15,9 @@ import {
   CAN_READ,
   CAN_WRITE,
   CANNOT,
+  CLAUDE_DIRECTORY_LABEL,
+  CLAUDE_DIRECTORY_NOTE,
+  CLAUDE_DIRECTORY_URL,
   CONNECTED_NOTE,
   DISCONNECT_LABEL,
   DISCONNECT_LINK,
@@ -42,9 +45,10 @@ export function meta() {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
-  const keyPage = await cmsReader(env, request).read(CONNECTION_QUERY)
+  const now = new Date()
+  const keyPage = await cmsReader(env, request).read(connectionQuery(now))
   return {
-    connected: hasConnection(keyPage),
+    connected: hasConnection(keyPage, now),
     askExpired: new URL(request.url).searchParams.get('ask') === 'expired',
   }
 }
@@ -59,6 +63,18 @@ export default function Assistant({ loaderData }: Route.ComponentProps) {
 
       {loaderData.askExpired ? <Notice title="Connect again">{ASK_EXPIRED_NOTE}</Notice> : null}
       {loaderData.connected ? <Notice>{CONNECTED_NOTE}</Notice> : null}
+
+      <Card className="px-5 py-4">
+        <p className={KICKER}>Official Claude connector</p>
+        <p className="mt-2 max-w-lg text-sm leading-relaxed text-ink-soft">
+          {CLAUDE_DIRECTORY_NOTE}
+        </p>
+        <p className="mt-3 text-sm">
+          <AccentLink href={CLAUDE_DIRECTORY_URL} external={true}>
+            {CLAUDE_DIRECTORY_LABEL}
+          </AccentLink>
+        </p>
+      </Card>
 
       <Card className="px-5 py-4">
         <p className={KICKER}>{ADDRESS_LABEL}</p>

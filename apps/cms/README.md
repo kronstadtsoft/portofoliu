@@ -576,6 +576,8 @@ Daily, through the same housekeeping run (all agent only):
   one statement (they own no rows), and erases members suspended more than 12 months, ten a
   call, through the full chain. It answers 207 when one failed.
 - `POST /api/price-fetch-log/prune` deletes log rows older than 90 days.
+- `POST /api/api-keys/prune` deletes expired assistant connection keys older than 90 days,
+  leaving personal API keys minted in Settings alone.
 - `POST /api/market/thin` keeps every `prices` and `fx-rates` row for 90 days, then the last
   row of each day per symbol or pair.
 

@@ -1,5 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { apiKeyPrefixOf, bearerApiKey, hexDigestsMatch, sha256Hex } from '@portfolio/shared'
+import {
+  apiKeyPrefixOf,
+  bearerApiKey,
+  hexDigestsMatch,
+  isExpiredConnection,
+  sha256Hex,
+} from '@portfolio/shared'
 import type {
   AuthStrategy,
   AuthStrategyResult,
@@ -49,7 +55,7 @@ const rowFor = async (payload: Payload, token: string): Promise<ApiKey | null> =
     where: { keyPrefix: { equals: apiKeyPrefixOf(token) } },
   })
   const [row] = docs
-  if (row === undefined) {
+  if (row === undefined || isExpiredConnection(row, new Date())) {
     return null
   }
   return hexDigestsMatch(await sha256Hex(token), row.keyHash) ? row : null

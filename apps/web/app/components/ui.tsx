@@ -20,20 +20,30 @@ export const QUIET_LINK =
 export function AccentLink({
   to,
   href,
+  external = false,
   children,
 }: {
   to?: string
   href?: string
+  external?: boolean
   children: ReactNode
 }) {
-  return to === undefined ? (
+  if (to !== undefined) {
+    return (
+      <Link to={to} className={ACCENT_LINK}>
+        {children}
+      </Link>
+    )
+  }
+  return external ? (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={ACCENT_LINK}>
+      {children} <span aria-hidden="true">↗</span>
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  ) : (
     <a href={href} className={ACCENT_LINK}>
       {children}
     </a>
-  ) : (
-    <Link to={to} className={ACCENT_LINK}>
-      {children}
-    </Link>
   )
 }
 

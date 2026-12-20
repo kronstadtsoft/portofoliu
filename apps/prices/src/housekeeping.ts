@@ -24,6 +24,7 @@ const CHORES: readonly Chore[] = [
   { name: 'price fetch log prune', path: '/api/price-fetch-log/prune' },
   { name: 'market data thinning', path: '/api/market/thin' },
   { name: 'account retention', path: '/api/account-retention/purge' },
+  { name: 'expired connections prune', path: '/api/api-keys/prune' },
 ]
 
 const runChore = async (cms: Fetcher, apiKey: string, chore: Chore): Promise<ChoreOutcome> => {

@@ -4,7 +4,15 @@ import { Link } from 'react-router'
 import { CopyButton } from '../components/copy-button'
 import { Colophon, Wordmark } from '../components/shell'
 import { AccentLink, Card, CODE_VALUE, KICKER } from '../components/ui'
-import { SAME_ACCOUNT_NOTE, type SetupStep, STEPS } from '../lib/assistant'
+import {
+  CLAUDE_DIRECTORY_LABEL,
+  CLAUDE_DIRECTORY_NOTE,
+  CLAUDE_DIRECTORY_URL,
+  SAME_ACCOUNT_NOTE,
+  type SetupStep,
+  STEPS,
+  STEPS_LABEL,
+} from '../lib/assistant'
 import { publicPageMeta } from '../lib/seo'
 
 const DISCLAIMER = 'Nothing here is financial advice. It is a record.'
@@ -224,6 +232,15 @@ export default function Assistants() {
         </section>
 
         <Section title="Claude" aside="claude.ai and the Claude apps">
+          <p className="mb-3 max-w-lg text-sm leading-relaxed text-ink-soft">
+            {CLAUDE_DIRECTORY_NOTE}
+          </p>
+          <p className="mb-7 text-sm">
+            <AccentLink href={CLAUDE_DIRECTORY_URL} external={true}>
+              {CLAUDE_DIRECTORY_LABEL}
+            </AccentLink>
+          </p>
+          <p className={`mb-4 ${KICKER}`}>{STEPS_LABEL}</p>
           <Steps steps={STEPS} />
           <FinePrint>{SAME_ACCOUNT_NOTE}</FinePrint>
         </Section>
