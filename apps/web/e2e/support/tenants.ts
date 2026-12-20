@@ -4,6 +4,7 @@ import { expect } from '@playwright/test'
 import { FRONT_DOOR_HEADER } from '@portfolio/shared'
 import { cmsOrigin, frontDoorSecret } from './dev-vars'
 import { cmsContext, cmsRequest, type Playwright, sessionToken } from './fixtures'
+import { assertNonProductionOrigin, assertSafeProcessEnv } from './origin-guard'
 import { E2E_PORT } from './paths'
 
 export const TENANT_PASSWORD = 'e2e-tenant-password-2026'
@@ -17,6 +18,11 @@ export interface Tenant {
   readonly api: APIRequestContext
 }
 
+export function assertSafeCmsWrite(): void {
+  assertSafeProcessEnv()
+  assertNonProductionOrigin(cmsOrigin(), 'CMS_DEV_URL')
+}
+
 export function ownerContext(playwright: Playwright): Promise<APIRequestContext> {
   return cmsContext(playwright, sessionToken())
 }
@@ -26,6 +32,7 @@ export async function createDoc(
   collection: string,
   body: Record<string, unknown>,
 ): Promise<number> {
+  assertSafeCmsWrite()
   const response = await api.post(`/api/${collection}`, { data: body })
   expect(
     response.ok(),
@@ -35,6 +42,33 @@ export async function createDoc(
   const id = payload.doc?.id
   expect(typeof id, `create ${collection} returned no id`).toBe('number')
   return id as number
+}
+
+export async function patchDoc(
+  api: APIRequestContext,
+  collection: string,
+  id: number,
+  body: Record<string, unknown>,
+): Promise<void> {
+  assertSafeCmsWrite()
+  const response = await api.patch(`/api/${collection}/${id}`, { data: body })
+  expect(
+    response.ok(),
+    `patch ${collection}/${id} answered ${response.status()}: ${await response.text()}`,
+  ).toBe(true)
+}
+
+export async function deleteDoc(
+  api: APIRequestContext,
+  collection: string,
+  id: number,
+): Promise<void> {
+  assertSafeCmsWrite()
+  const removed = await api.delete(`/api/${collection}/${id}`)
+  expect(
+    removed.ok(),
+    `delete ${collection}/${id} answered ${removed.status()}: ${await removed.text()}`,
+  ).toBe(true)
 }
 
 // Members sign in through apps/web; the public CMS login serves the owner's admin alone.
@@ -111,6 +145,7 @@ export async function tenantPage(browser: Browser, tenant: Tenant): Promise<Page
 }
 
 export async function destroyTenant(owner: APIRequestContext, tenant: Tenant): Promise<void> {
+  assertSafeCmsWrite()
   await tenant.api.dispose()
   const removed = await owner.delete(`/api/users/${tenant.id}`)
   expect(

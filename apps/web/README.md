@@ -13,7 +13,7 @@ enforcement and this app adds none of its own.
 | --- | --- |
 | `CMS` | Service binding to `portfolio-cms`. All data. |
 | `PRICES` | Service binding to `portfolio-prices`. Write-side only: the Refresh button asks for a price pass. Nothing is read through it. |
-| `SIGNUP_LIMITER`, `SIGNUP_ALL_LIMITER`, `RECOVERY_LIMITER`, `LOGIN_LIMITER`, `LOGIN_ACCOUNT_LIMITER`, `EXPORT_LIMITER` | Rate limits, see [Rate limiting](#rate-limiting) |
+| `SIGNUP_LIMITER`, `SIGNUP_ALL_LIMITER`, `RECOVERY_LIMITER`, `LOGIN_LIMITER`, `LOGIN_ACCOUNT_LIMITER`, `EXPORT_LIMITER`, `REFRESH_LIMITER` | Rate limits, see [Rate limiting](#rate-limiting) and [Dashboard (`/`)](#dashboard-) |
 | `SIGNUP_SECRET` | The front-door header value, sent to the CMS on every call |
 | `MCP_CONSENT_REQUEST_SECRET` | HMAC key of the MCP consent request, shared with `portfolio-mcp` |
 | `MCP_GRANT_SIGNING_KEY` | Ed25519 **private** key that signs the MCP consent grant. This worker only. |
@@ -314,13 +314,21 @@ methodology. An empty ledger shows the onboarding card instead.
 - **Format in the loader.** Every number and date is formatted on the server and sent as a
   string. Formatting in the component runs again at hydration with another clock and locale, and
   React reports a mismatch.
-- **Never drop a holding that cannot be valued.** It renders with its reason. Omitting it would
-  make the weights add up and the total look complete when it is not.
+- **Never drop a holding that cannot be valued.** It renders with its reason. Valued holdings
+  with non-blocking issues (`suspended` → "trading suspended", `undated-manual-value` →
+  "undated manual value") keep their value and surface the warning directly under the row.
+  Pending stock splits also surface a banner linking to `/holdings` until the member adjusts or
+  keeps the holding's quantity.
 - The stale flag is dated by `lastConfirmedAt` (`lib/last-confirmed.ts`); the thresholds are in
   [Staleness thresholds](../../docs/operations.md#staleness-thresholds).
 
-`refreshPrices` posts through `env.PRICES`. Under `vite dev` there is no second worker for the
-binding, so it calls `PRICES_DEV_URL` if set and otherwise says Refresh does nothing in dev.
+`refreshPrices` posts through `env.PRICES`, metered by `REFRESH_LIMITER` (`2 / 60 s`) under
+separate per-member keys: `refresh-manual:<owner>` for the Dashboard Refresh button and
+`refresh-auto:<owner>` for background `refreshAfterSave` calls triggered when creating a
+price-feed holding or editing a holding in a way that introduces or revives pricing
+(`shouldRefreshHoldingEdit`). Separate keys ensure automatic post-save refreshes never consume
+the member's manual Refresh button allowance. Under `vite dev` there is no second worker for
+the binding, so it calls `PRICES_DEV_URL` if set and otherwise says Refresh does nothing in dev.
 
 ### Holdings (`/holdings`)
 
@@ -337,6 +345,12 @@ archiving it closes its open holdings, a CMS rule explained in
 [`apps/cms/README.md`](../cms/README.md#archiving-an-account-closes-its-positions). Holdings
 have no hard delete: closed keeps the history and leaves net worth.
 
+**Stock split notices** (`lib/split-notices.ts`) offer one-click apply, keep, and undo actions
+when a price-feed holding predates a symbol's reported split. Before offering or executing
+`split-undo`, `inspectAppliedSplit` walks the holding's Payload version history: if the member
+edited the quantity separately after applying the split, undo is hidden and any stale-tab undo
+POST is refused so the later edit is never overwritten.
+
 ### Research (`/research`)
 
 The loader reads every note in one request and filters, searches and sorts from the URL
@@ -346,10 +360,11 @@ without JavaScript. Prices are looked up by `research.quoteSymbol`, never `ticke
 
 - **Margin of safety** is computed only when the price and the recorded value share a currency;
   otherwise it shows a dash. Across currencies without an exchange rate it would be a confident,
-  wrong number. The value it compares against is the member's choice
-  (`user-settings.ledgerUpsideBasis`): the point estimate, or the probability-weighted value of the
-  scenarios, which falls back to the point estimate so both settings rank the same notes. Rows
-  where the basis changed the figure carry an `EV` mark.
+  wrong number. The detail page (`/research/:id`) also shows a stale-quote flag whenever the
+  stored price's `checkedAt` exceeds `priceStaleAfterMinutes`. The value it compares against is
+  the member's choice (`user-settings.ledgerUpsideBasis`): the point estimate, or the
+  probability-weighted value of the scenarios, which falls back to the point estimate so both
+  settings rank the same notes. Rows where the basis changed the figure carry an `EV` mark.
 - **Scenario arithmetic** (`lib/research-scenarios.ts`) normalises the expected value by the
   actual probability sum, `Σ(value×p)/Σp`, and the detail page says when the sum is not 100.
   Scenarios without a value are left out, not counted as zero. Derived numbers are computed here
@@ -424,9 +439,13 @@ pnpm --filter web test:e2e:ui       # pick and re-run single specs
 pnpm --filter web test:e2e:report   # the last HTML report
 ```
 
-- Playwright starts `vite dev` on port 5199 itself, or reuses one already listening there. Never
-  point it at a deployed site: `/dev-login` exists only under `import.meta.env.DEV`, and the
-  suite creates and erases memberships.
+- Playwright starts `vite dev` on port 5199 itself, or reuses one already listening there. A
+  hard production-origin refusal guard (`e2e/support/origin-guard.ts`) runs at Playwright config
+  load (`e2e/support/paths.ts`), in `global-setup.ts`, when reading `.dev.vars`, and before
+  every CMS API write helper — throwing immediately if any configured web, CMS, prices, or MCP
+  URL resolves to `portofoliu.app` or `*.portofoliu.app`. Never point the suite at a deployed
+  site: `/dev-login` exists only under `import.meta.env.DEV`, and the suite creates and erases
+  memberships.
 - It reads `apps/web/.dev.vars`: `CMS_DEV_URL` (a local CMS), `SIGNUP_SECRET`,
   `DEV_LOGIN_EMAIL` and `DEV_LOGIN_PASSWORD` are required.
 - **The MCP specs need `MCP_DEV_URL`**, the origin of a running MCP worker. CI starts it with
@@ -435,8 +454,12 @@ pnpm --filter web test:e2e:report   # the last HTML report
 - The global setup signs in once through `/dev-login` and saves the session to
   `e2e/.auth/session.local`; credentials never appear in a spec.
 - **Every spec that writes uses a scratch member** (`createTenant` / `tenantPage` in
-  `e2e/support/tenants.ts`) and erases it in `afterAll`. No spec writes the owner's seeded rows.
-  Sign-ins are done once per file, because `/login` allows eight a minute.
+  `e2e/support/tenants.ts`) and erases it in `afterAll`. Specs that seed global market data
+  (`prices`, `fx-rates`, `price-fetch-log`) track every created row ID through
+  `createMarketFixtures` (`e2e/support/market-fixtures.ts`) and delete them reliably in
+  `runTeardown` (including partial `beforeAll` failures), so zero `E2E-*` rows are left behind.
+  No spec writes the owner's seeded rows. Sign-ins are done once per file, because `/login`
+  allows eight a minute.
 - Assert shapes and relationships (a total equals another total, percentages close on 100),
   never literal amounts, which move with every price refresh.
 - `tenancy.spec.ts` is the guard nothing else provides: two members, and every read, update,

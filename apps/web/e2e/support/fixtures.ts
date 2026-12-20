@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { APIRequestContext, PlaywrightWorkerArgs } from '@playwright/test'
 import { cmsOrigin } from './dev-vars'
+import { assertNonProductionOrigin, assertSafeProcessEnv } from './origin-guard'
 import { SESSION_STATE_PATH } from './paths'
 
 const SESSION_COOKIE = '__Host-payload-token'
@@ -15,8 +16,10 @@ export function cmsRequest(
   playwright: Playwright,
   headers: Record<string, string>,
 ): Promise<APIRequestContext> {
+  assertSafeProcessEnv()
+  const baseURL = assertNonProductionOrigin(cmsOrigin(), 'CMS_DEV_URL')
   return playwright.request.newContext({
-    baseURL: cmsOrigin(),
+    baseURL,
     extraHTTPHeaders: { ...headers, Connection: 'close' },
   })
 }

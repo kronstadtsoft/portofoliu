@@ -1,6 +1,7 @@
 import type { APIRequestContext } from '@playwright/test'
 import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { cmsRequest, expect, test } from './support/fixtures'
+import { createMarketFixtures, type MarketFixtures, runTeardown } from './support/market-fixtures'
 import {
   createDoc,
   createTenant,
@@ -17,6 +18,7 @@ interface Market {
 
 interface World {
   readonly owner: APIRequestContext
+  readonly market: MarketFixtures
   readonly alice: Tenant
   readonly bob: Tenant
   readonly key: APIRequestContext
@@ -49,45 +51,62 @@ test.describe('the latest-market read', () => {
   test.beforeAll(async ({ playwright }) => {
     const run = String(Date.now())
     const owner = await ownerContext(playwright)
-    const aliceSymbol = `E2EMKTA${run}`
-    const bobSymbol = `E2EMKTB${run}`
-    for (const [symbol, price] of [
-      [aliceSymbol, 11],
-      [bobSymbol, 22],
-    ] as const) {
-      await createDoc(owner, 'prices', {
-        symbol,
-        price,
-        currency: 'EUR',
-        source: 'yahoo',
-        fetchedAt: new Date().toISOString(),
+    const market = createMarketFixtures(owner)
+    let alice: Tenant | undefined
+    let bob: Tenant | undefined
+    let keyContext: APIRequestContext | undefined
+    try {
+      const aliceSymbol = `E2EMKTA${run}`
+      const bobSymbol = `E2EMKTB${run}`
+      for (const [symbol, price] of [
+        [aliceSymbol, 11],
+        [bobSymbol, 22],
+      ] as const) {
+        await market.seedPrice({
+          symbol,
+          price,
+          currency: 'EUR',
+          source: 'yahoo',
+          fetchedAt: new Date().toISOString(),
+        })
+      }
+      alice = await createTenant(playwright, owner, 'market-alice', run)
+      bob = await createTenant(playwright, owner, 'market-bob', run)
+      await createDoc(alice.api, 'research', {
+        company: `${alice.marker} company`,
+        status: 'watchlist',
+        quoteSymbol: aliceSymbol,
       })
-    }
-    const alice = await createTenant(playwright, owner, 'market-alice', run)
-    const bob = await createTenant(playwright, owner, 'market-bob', run)
-    await createDoc(alice.api, 'research', {
-      company: `${alice.marker} company`,
-      status: 'watchlist',
-      quoteSymbol: aliceSymbol,
-    })
-    await createDoc(bob.api, 'research', {
-      company: `${bob.marker} company`,
-      status: 'watchlist',
-      quoteSymbol: bobSymbol,
-    })
-    const minted = await alice.api.post('/api/api-keys/mint', {
-      data: { label: 'Market read', scope: 'read', currentPassword: TENANT_PASSWORD },
-    })
-    expect(minted.ok(), `minting answered ${minted.status()}`).toBe(true)
-    const { key } = (await minted.json()) as { key: string }
-    built = {
-      owner,
-      alice,
-      bob,
-      key: await cmsRequest(playwright, { Authorization: `Bearer ${key}` }),
-      aliceSymbol,
-      bobSymbol,
-      neverStored: `E2EMKTX${run}`,
+      await createDoc(bob.api, 'research', {
+        company: `${bob.marker} company`,
+        status: 'watchlist',
+        quoteSymbol: bobSymbol,
+      })
+      const minted = await alice.api.post('/api/api-keys/mint', {
+        data: { label: 'Market read', scope: 'read', currentPassword: TENANT_PASSWORD },
+      })
+      expect(minted.ok(), `minting answered ${minted.status()}`).toBe(true)
+      const { key } = (await minted.json()) as { key: string }
+      keyContext = await cmsRequest(playwright, { Authorization: `Bearer ${key}` })
+      built = {
+        owner,
+        market,
+        alice,
+        bob,
+        key: keyContext,
+        aliceSymbol,
+        bobSymbol,
+        neverStored: `E2EMKTX${run}`,
+      }
+    } catch (error) {
+      await runTeardown([
+        ...(keyContext === undefined ? [] : [() => (keyContext as APIRequestContext).dispose()]),
+        ...(bob === undefined ? [] : [() => destroyTenant(owner, bob as Tenant)]),
+        ...(alice === undefined ? [] : [() => destroyTenant(owner, alice as Tenant)]),
+        () => market.cleanup(),
+        () => owner.dispose(),
+      ]).catch(() => undefined)
+      throw error
     }
   })
 
@@ -95,10 +114,15 @@ test.describe('the latest-market read', () => {
     if (built === undefined) {
       return
     }
-    await built.key.dispose()
-    await destroyTenant(built.owner, built.alice)
-    await destroyTenant(built.owner, built.bob)
-    await built.owner.dispose()
+    const current = built
+    built = undefined
+    await runTeardown([
+      () => current.key.dispose(),
+      () => destroyTenant(current.owner, current.alice),
+      () => destroyTenant(current.owner, current.bob),
+      () => current.market.cleanup(),
+      () => current.owner.dispose(),
+    ])
   })
 
   test('gives a member their own symbol and leaves out a stranger’s', async () => {

@@ -1,10 +1,20 @@
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { chromium, type FullConfig } from '@playwright/test'
-import { E2E_PORT, SESSION_STATE_PATH } from './paths'
+import { cmsOrigin, mcpOrigin, pricesOrigin } from './dev-vars'
+import { assertNonProductionOrigin, assertSafeE2eEnvironment } from './origin-guard'
+import { E2E_PORT, SESSION_STATE_PATH, WEB_ROOT } from './paths'
 
 export default async function globalSetup(config: FullConfig): Promise<void> {
-  const baseURL = config.projects[0]?.use.baseURL ?? `http://localhost:${E2E_PORT}`
+  assertSafeE2eEnvironment(WEB_ROOT)
+  cmsOrigin()
+  mcpOrigin()
+  pricesOrigin()
+
+  const baseURL = assertNonProductionOrigin(
+    config.projects[0]?.use.baseURL ?? `http://localhost:${E2E_PORT}`,
+    'playwright.baseURL',
+  )
   await mkdir(dirname(SESSION_STATE_PATH), { recursive: true })
 
   const browser = await chromium.launch()

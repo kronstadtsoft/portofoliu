@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { createMarketFixtures, type MarketFixtures, runTeardown } from './support/market-fixtures'
 import {
   createDoc,
   createTenant,
@@ -57,6 +58,7 @@ async function fillRow(
 
 interface World {
   readonly owner: APIRequestContext
+  readonly market: MarketFixtures
   readonly tenant: Tenant
   readonly page: Page
 }
@@ -77,32 +79,48 @@ test.describe('scenarios and the upside basis', () => {
 
   test.beforeAll(async ({ browser, playwright }) => {
     const owner = await ownerContext(playwright)
-    const run = String(Date.now())
-    const symbol = `E2E-SCEN-${run}`
-    await createDoc(owner, 'prices', {
-      symbol,
-      price: SCRATCH_PRICE,
-      currency: 'EUR',
-      source: 'yahoo',
-      fetchedAt: new Date().toISOString(),
-    })
-    const tenant = await createTenant(playwright, owner, 'scenarios', run)
-    await createDoc(tenant.api, 'research', {
-      company: SCRATCH_COMPANY,
-      status: 'watchlist',
-      quoteSymbol: symbol,
-      intrinsicValue: { valuePerShare: SCRATCH_POINT_VALUE, currency: 'EUR' },
-    })
-    built = { owner, tenant, page: await tenantPage(browser, tenant) }
+    const market = createMarketFixtures(owner)
+    let tenant: Tenant | undefined
+    try {
+      const run = String(Date.now())
+      const symbol = `E2E-SCEN-${run}`
+      await market.seedPrice({
+        symbol,
+        price: SCRATCH_PRICE,
+        currency: 'EUR',
+        source: 'yahoo',
+        fetchedAt: new Date().toISOString(),
+      })
+      tenant = await createTenant(playwright, owner, 'scenarios', run)
+      await createDoc(tenant.api, 'research', {
+        company: SCRATCH_COMPANY,
+        status: 'watchlist',
+        quoteSymbol: symbol,
+        intrinsicValue: { valuePerShare: SCRATCH_POINT_VALUE, currency: 'EUR' },
+      })
+      built = { owner, market, tenant, page: await tenantPage(browser, tenant) }
+    } catch (error) {
+      await runTeardown([
+        ...(tenant === undefined ? [] : [() => destroyTenant(owner, tenant as Tenant)]),
+        () => market.cleanup(),
+        () => owner.dispose(),
+      ]).catch(() => undefined)
+      throw error
+    }
   })
 
   test.afterAll(async () => {
     if (built === undefined) {
       return
     }
-    await built.page.context().close()
-    await destroyTenant(built.owner, built.tenant)
-    await built.owner.dispose()
+    const current = built
+    built = undefined
+    await runTeardown([
+      () => current.page.context().close(),
+      () => destroyTenant(current.owner, current.tenant),
+      () => current.market.cleanup(),
+      () => current.owner.dispose(),
+    ])
   })
 
   test('a note with no scenarios offers to seed bear, base and bull', async () => {
