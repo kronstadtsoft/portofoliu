@@ -1,13 +1,14 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { chunks } from '@portfolio/shared'
 import { z } from 'zod'
-import type { KeyedCms } from '../cms'
-import { type Listed, listed, listedAll, toHolding } from '../docs'
-import { asFlag, asIsoDate, asText } from '../json'
-import { toResearch } from '../notes'
+import { CmsError, type KeyedCms } from '../cms'
+import { type Listed, listed, listedAll } from '../docs'
+import { asFlag, asIsoDate, asNumber, asText } from '../json'
 import { answering, type Cap, limitArg, MAX_LIMIT, paged } from '../shape'
 import { readTool } from './metadata'
 import { rowPage } from './outputs'
+
+const FORBIDDEN = 403
 
 const LOG_LIMIT = 25
 
@@ -32,6 +33,7 @@ const BY_SYMBOL: Cap = {
 }
 
 interface FetchAttempt {
+  readonly id: number
   readonly symbol: string | null
   readonly source: string | null
   readonly ok: boolean
@@ -65,45 +67,64 @@ const sanitizeLogMessage = (raw: string | null): string | null => {
     : `${cleaned.slice(0, MAX_LOG_MESSAGE_LENGTH - 1)}…`
 }
 
-const toAttempt = (record: Record<string, unknown>): readonly FetchAttempt[] => [
-  {
-    symbol: asText(record['symbol']),
-    source: asText(record['source']),
-    ok: asFlag(record['ok']),
-    message: sanitizeLogMessage(asText(record['message'])),
-    at: asIsoDate(record['at']),
-  },
-]
+const toAttempt = (record: Record<string, unknown>): readonly FetchAttempt[] => {
+  const id = asNumber(record['id'])
+
+  return id === null || !Number.isInteger(id)
+    ? []
+    : [
+        {
+          id,
+          symbol: asText(record['symbol']),
+          source: asText(record['source']),
+          ok: asFlag(record['ok']),
+          message: sanitizeLogMessage(asText(record['message'])),
+          at: asIsoDate(record['at']),
+        },
+      ]
+}
+
+const toSymbol =
+  (field: string) =>
+  (record: Record<string, unknown>): readonly string[] => {
+    const symbol = asText(record[field])
+
+    return symbol === null ? [] : [symbol]
+  }
 
 const memberSymbols = async (cms: KeyedCms): Promise<ReadonlySet<string>> => {
   const [holdings, research] = await Promise.all([
-    listedAll(cms, '/api/holdings', { 'where[symbol][exists]': 'true', sort: 'id' }, toHolding),
+    listedAll(
+      cms,
+      '/api/holdings',
+      { 'where[symbol][exists]': 'true', 'select[symbol]': 'true', sort: 'id' },
+      toSymbol('symbol'),
+    ),
     listedAll(
       cms,
       '/api/research',
-      { 'where[quoteSymbol][exists]': 'true', sort: 'id' },
-      toResearch,
+      { 'where[quoteSymbol][exists]': 'true', 'select[quoteSymbol]': 'true', sort: 'id' },
+      toSymbol('quoteSymbol'),
     ),
   ])
-  const owned = new Set<string>()
 
-  for (const holding of holdings.rows) {
-    const trimmed = holding.symbol?.trim()
+  return new Set<string>([...holdings.rows, ...research.rows])
+}
 
-    if (trimmed !== undefined && trimmed !== '') {
-      owned.add(trimmed)
+const readLogPage = async (
+  cms: KeyedCms,
+  params: Record<string, string>,
+): Promise<Listed<FetchAttempt>> => {
+  try {
+    return await listed(cms, '/api/price-fetch-log', params, toAttempt)
+  } catch (error) {
+    // The CMS answers 403 when the member owns none of the requested symbols.
+    if (error instanceof CmsError && error.status === FORBIDDEN) {
+      return { rows: [], total: 0 }
     }
+
+    throw error
   }
-
-  for (const note of research.rows) {
-    const trimmed = note.quoteSymbol?.trim()
-
-    if (trimmed !== undefined && trimmed !== '') {
-      owned.add(trimmed)
-    }
-  }
-
-  return owned
 }
 
 const compareNewest = (left: FetchAttempt, right: FetchAttempt): number =>
@@ -113,51 +134,41 @@ const listPriceLog = async (
   cms: KeyedCms,
   { symbol, ok, limit }: LogQuery,
 ): Promise<Listed<FetchAttempt>> => {
+  const okFilter = ok === undefined ? {} : { 'where[ok][equals]': String(ok) }
+
+  if (symbol !== undefined) {
+    const requested = symbol.trim()
+
+    if (requested === '') {
+      return { rows: [], total: 0 }
+    }
+
+    const page = await readLogPage(cms, {
+      'where[symbol][equals]': requested,
+      ...okFilter,
+      limit: String(limit),
+      sort: '-at',
+    })
+    const rows = page.rows.filter((row) => row.symbol === requested)
+
+    return { rows, total: rows.length === page.rows.length ? page.total : rows.length }
+  }
+
   const owned = await memberSymbols(cms)
 
   if (owned.size === 0) {
     return { rows: [], total: 0 }
   }
 
-  const okFilter = ok === undefined ? {} : { 'where[ok][equals]': String(ok) }
-
-  if (symbol !== undefined) {
-    const requested = symbol.trim()
-
-    if (!owned.has(requested)) {
-      return { rows: [], total: 0 }
-    }
-
-    const page = await listed(
-      cms,
-      '/api/price-fetch-log',
-      {
-        'where[symbol][equals]': requested,
-        ...okFilter,
-        limit: String(limit),
-        sort: '-at',
-      },
-      toAttempt,
-    )
-    const rows = page.rows.filter((row) => row.symbol !== null && owned.has(row.symbol))
-
-    return { rows, total: rows.length === page.rows.length ? page.total : rows.length }
-  }
-
   const batches = chunks([...owned].sort(), MEMBER_SYMBOL_BATCH)
   const pages = await Promise.all(
     batches.map((batch) =>
-      listed(
-        cms,
-        '/api/price-fetch-log',
-        {
-          'where[symbol][in]': batch.join(','),
-          ...okFilter,
-          limit: String(limit),
-          sort: '-at',
-        },
-        toAttempt,
-      ),
+      readLogPage(cms, {
+        'where[symbol][in]': batch.join(','),
+        ...okFilter,
+        limit: String(limit),
+        sort: '-at',
+      }),
     ),
   )
 

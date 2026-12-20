@@ -156,7 +156,7 @@ describe('a symbol the CMS could not confirm', () => {
       return written({ id: 7, valuation: 'price-feed', symbol: 'NOPE.ZZ' })
     }
 
-  it('comes back as a warning with the saved row', async () => {
+  it('comes back as a warning with the saved holding row', async () => {
     const { tools } = toolsAnswering(logging(true))
     const answer = jsonOf(
       await called(tools, 'upsert_holding', {
@@ -168,6 +168,52 @@ describe('a symbol the CMS could not confirm', () => {
 
     expect(answer.saved).toBe(true)
     expect(answer.warnings[0]).toContain('NOPE.ZZ could not be confirmed')
+    expect(answer.warnings[0]).toContain('missing-price')
+  })
+
+  it('uses research-appropriate warning wording without mentioning missing-price', async () => {
+    const { tools } = toolsAnswering(logging(true))
+    const answer = jsonOf(
+      await called(tools, 'record_research_note', { company: 'X', quoteSymbol: 'NOPE.ZZ' }),
+    ) as { saved: boolean; warnings: string[] }
+
+    expect(answer.saved).toBe(true)
+    expect(answer.warnings[0]).toContain('NOPE.ZZ could not be confirmed')
+    expect(answer.warnings[0]).not.toContain('missing-price')
+  })
+
+  it('trims symbol on upsert_holding and quoteSymbol on record_research_note before sending to CMS', async () => {
+    const { cms, tools } = toolsAnswering(logging(false))
+
+    await called(tools, 'upsert_holding', {
+      name: 'Apple',
+      valuation: 'price-feed',
+      symbol: '  AAPL  ',
+    })
+    await called(tools, 'record_research_note', { company: 'Apple', quoteSymbol: '  AAPL  ' })
+
+    expect(cms.calls.find((call) => call.path === '/api/holdings')?.body).toMatchObject({
+      symbol: 'AAPL',
+    })
+    expect(cms.calls.find((call) => call.path === '/api/research')?.body).toMatchObject({
+      quoteSymbol: 'AAPL',
+    })
+  })
+
+  it('skips the price-fetch-log check when saving a delisted holding or when no symbol was given', async () => {
+    const { cms, tools } = toolsAnswering((call) => {
+      if (call.path === '/api/holdings/7') {
+        return written({ id: 7, valuation: 'price-feed', lifecycle: 'delisted', symbol: 'XLM.L' })
+      }
+      return logging(true)(call)
+    })
+
+    await called(tools, 'upsert_holding', { id: 7, lifecycle: 'delisted', symbol: 'XLM.L' })
+    await called(tools, 'upsert_holding', { id: 7, symbol: 'XLM.L' })
+    await called(tools, 'upsert_holding', { id: 8, quantity: 10 })
+    await called(tools, 'record_research_note', { id: 9, company: 'ASML' })
+
+    expect(cms.calls.some((call) => call.path === '/api/price-fetch-log')).toBe(false)
   })
 
   it('adds no warning when the symbol was confirmed', async () => {

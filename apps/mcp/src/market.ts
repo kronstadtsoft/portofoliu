@@ -4,6 +4,7 @@ import {
   type NetWorthPrice,
   parseMarket,
   readLatestMarket,
+  type StockSplit,
 } from '@portfolio/shared'
 import type { KeyedCms } from './cms'
 import { asCurrency, type HoldingDoc, type Listed, listed } from './docs'
@@ -14,6 +15,7 @@ const COUNT_ONLY = 1
 interface Market {
   readonly prices: readonly NetWorthPrice[]
   readonly fxRates: readonly NetWorthFxRate[]
+  readonly splits: ReadonlyMap<string, StockSplit>
 }
 
 interface SnapshotPoint {
@@ -31,6 +33,7 @@ const pricedSymbols = (holdings: readonly HoldingDoc[]): readonly string[] => {
     if (
       holding.closedAt === null &&
       holding.valuation === 'price-feed' &&
+      holding.lifecycle !== 'delisted' &&
       holding.symbol !== null
     ) {
       symbols.add(holding.symbol)
@@ -60,7 +63,7 @@ const toSnapshot = (record: Record<string, unknown>): readonly SnapshotPoint[] =
 const readMarket = async (cms: KeyedCms, symbols: readonly string[] | 'mine'): Promise<Market> => {
   const market = parseMarket(await readLatestMarket(cms.read, symbols))
 
-  return { prices: [...market.prices.values()], fxRates: market.fxRates }
+  return { prices: [...market.prices.values()], fxRates: market.fxRates, splits: market.splits }
 }
 
 const listSnapshots = (

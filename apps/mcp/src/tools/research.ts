@@ -138,24 +138,29 @@ const registerResearchWriteTool = (server: McpServer, cms: KeyedCms): void => {
           .describe('Replace the scenario list. An empty list clears it.'),
       }),
     },
-    async ({ id, requestId, thesis, bullCase, bearCase, ...rest }) =>
-      answering(
+    ({ id, requestId, thesis, bullCase, bearCase, ...rest }) => {
+      const quoteSymbol =
+        typeof rest.quoteSymbol === 'string' ? rest.quoteSymbol.trim() : rest.quoteSymbol
+
+      return answering(
         () =>
           write(cms, {
             slug: 'research',
             id,
             fields: {
               ...rest,
+              quoteSymbol,
               thesis: lexicalOf(thesis),
               bullCase: lexicalOf(bullCase),
               bearCase: lexicalOf(bearCase),
             },
             read: toResearch,
             requestId,
-            checkedSymbol: rest.quoteSymbol,
+            checkedSymbol: quoteSymbol,
           }),
         WRITING,
-      ),
+      )
+    },
   )
 }
 

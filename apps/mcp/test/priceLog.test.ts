@@ -12,6 +12,7 @@ const EARLIER = '2026-08-07T09:15:03.000Z'
 const YESTERDAY = '2026-08-06T20:00:00.000Z'
 
 interface Attempt {
+  readonly id: number
   readonly symbol: string | null
   readonly source: string | null
   readonly ok: boolean
@@ -79,6 +80,17 @@ interface LogFixture {
   readonly research?: readonly Record<string, unknown>[]
 }
 
+const ownedFrom = (
+  holdings: readonly Record<string, unknown>[],
+  research: readonly Record<string, unknown>[],
+): ReadonlySet<string> =>
+  new Set(
+    [
+      ...holdings.map((row) => String(row['symbol'] ?? '').trim()),
+      ...research.map((row) => String(row['quoteSymbol'] ?? '').trim()),
+    ].filter((symbol) => symbol !== ''),
+  )
+
 const logOf =
   ({
     stored = rows,
@@ -98,13 +110,29 @@ const logOf =
       return page([])
     }
 
+    const owned = ownedFrom(holdings, research)
     const symbol = call.search.get('where[symbol][equals]')
     const symbolIn = call.search.get('where[symbol][in]')
-    const allowedIn = symbolIn === null ? null : new Set(symbolIn.split(','))
+    let requested: readonly string[] | null = null
+
+    if (symbol !== null) {
+      requested = [symbol]
+    } else if (symbolIn !== null) {
+      requested = symbolIn.split(',')
+    }
+
+    const allowed = new Set((requested ?? [...owned]).filter((candidate) => owned.has(candidate)))
+
+    if (allowed.size === 0) {
+      return {
+        status: 403,
+        body: { errors: [{ message: 'You are not allowed to perform this action.' }] },
+      }
+    }
+
     const ok = call.search.get('where[ok][equals]')
     const matched = stored
-      .filter((row) => symbol === null || row['symbol'] === symbol)
-      .filter((row) => allowedIn === null || allowedIn.has(String(row['symbol'])))
+      .filter((row) => allowed.has(String(row['symbol'])))
       .filter((row) => ok === null || String(row['ok']) === ok)
     const limit = Number(call.search.get('limit') ?? matched.length)
 
@@ -137,6 +165,7 @@ describe('list_price_log scopes entries to the calling member and sanitizes mess
 
     expect(answer.rows).toEqual([
       {
+        id: 1,
         symbol: 'AAPL',
         source: 'yahoo',
         ok: true,
@@ -144,6 +173,7 @@ describe('list_price_log scopes entries to the calling member and sanitizes mess
         at: NOW,
       },
       {
+        id: 2,
         symbol: 'VOD.L',
         source: 'chain',
         ok: false,
@@ -154,14 +184,20 @@ describe('list_price_log scopes entries to the calling member and sanitizes mess
     const logCall = calls.find((call) => call.path === LOG_PATH)
     expect(logCall?.search.get('sort')).toBe('-at')
     expect(logCall?.search.get('where[symbol][in]')).toBe('AAPL,VOD.L')
+    expect(calls.find((call) => call.path === '/api/holdings')?.search.get('select[symbol]')).toBe(
+      'true',
+    )
+    expect(
+      calls.find((call) => call.path === '/api/research')?.search.get('select[quoteSymbol]'),
+    ).toBe('true')
   })
 
-  it('never returns a foreign symbol even when explicitly requested', async () => {
+  it('never returns a foreign symbol even when explicitly requested, without reading holdings or research', async () => {
     const { calls, answer } = await askingLog({ symbol: 'SECRET.FOREIGN' })
 
     expect(answer.rows).toEqual([])
     expect(answer.total).toBe(0)
-    expect(calls.some((call) => call.path === LOG_PATH)).toBe(false)
+    expect(calls.map((call) => call.path)).toEqual([LOG_PATH])
   })
 
   it('never returns deployment-wide RUN rows even if explicitly requested', async () => {
@@ -169,7 +205,24 @@ describe('list_price_log scopes entries to the calling member and sanitizes mess
 
     expect(answer.rows).toEqual([])
     expect(answer.total).toBe(0)
-    expect(calls.some((call) => call.path === LOG_PATH)).toBe(false)
+    expect(calls.map((call) => call.path)).toEqual([LOG_PATH])
+  })
+
+  it('returns empty without calling CMS when symbol is blank', async () => {
+    const { calls, answer } = await askingLog({ symbol: '   ' })
+
+    expect(answer.rows).toEqual([])
+    expect(answer.total).toBe(0)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('drops rows missing a valid integer id so output rows match rowPage', async () => {
+    const { answer } = await askingLog(
+      { symbol: 'AAPL' },
+      logOf({ stored: [appleOk, { ...appleOk, id: 1.5 }, { ...appleOk, id: 'bad' }] }),
+    )
+
+    expect(answer.rows.map((row) => row.id)).toEqual([1])
   })
 
   it('returns empty results without querying price-fetch-log when the member owns no symbols', async () => {
@@ -199,12 +252,13 @@ describe('list_price_log scopes entries to the calling member and sanitizes mess
     expect(answer.rows.map((row) => row.symbol)).toEqual(['AAPL'])
   })
 
-  it('narrows to one owned feed with symbol, and asks the CMS directly', async () => {
-    const { calls, answer } = await askingLog({ symbol: 'VOD.L' })
+  it('narrows to one owned feed with symbol directly without downloading holdings or research', async () => {
+    const { calls, answer } = await askingLog({ symbol: ' VOD.L ' })
     const logCall = calls.find((call) => call.path === LOG_PATH)
 
     expect(answer.rows.map((row) => row.symbol)).toEqual(['VOD.L'])
     expect(logCall?.search.get('where[symbol][equals]')).toBe('VOD.L')
+    expect(calls.map((call) => call.path)).toEqual([LOG_PATH])
   })
 
   it('narrows to the failures with ok false', async () => {

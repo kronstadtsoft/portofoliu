@@ -169,20 +169,23 @@ const registerHoldingTool = (server: McpServer, cms: KeyedCms): void => {
         notes: z.string().max(MAX_NOTE_LENGTH).optional().describe('Notes about this holding.'),
       }),
     },
-    async ({ id, requestId, expectedQuantity, accountId, ...rest }) =>
-      answering(
+    ({ id, requestId, expectedQuantity, accountId, ...rest }) => {
+      const symbol = typeof rest.symbol === 'string' ? rest.symbol.trim() : rest.symbol
+
+      return answering(
         () =>
           write(cms, {
             slug: 'holdings',
             id,
-            fields: { ...rest, account: accountId },
+            fields: { ...rest, symbol, account: accountId },
             read: toHolding,
             requestId,
             expectedQuantity,
-            checkedSymbol: rest.symbol,
+            checkedSymbol: symbol,
           }),
         WRITING,
-      ),
+      )
+    },
   )
 }
 

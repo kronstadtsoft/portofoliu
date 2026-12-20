@@ -39,6 +39,8 @@ interface FxRow {
   readonly base: string
   readonly quote: string
   readonly rate: number
+  readonly kind: 'direct' | 'inverse' | 'cross'
+  readonly via?: string
   readonly fetchedAt: string
   readonly checkedAt: string
   readonly ageHours: number | null
@@ -50,6 +52,7 @@ interface FxAnswer {
   readonly staleAfterHours: number
   readonly inPlayOnly: boolean
   readonly rows: readonly FxRow[]
+  readonly truncated: boolean
   readonly missingQuotes: readonly string[]
 }
 
@@ -145,12 +148,105 @@ describe('list_fx_rates says which rates are in play', () => {
       base: 'EUR',
       quote: 'USD',
       rate: 1.153,
+      kind: 'direct',
       fetchedAt: NOW,
       checkedAt: NOW,
       ageHours: 0,
       stale: false,
     })
     expect(answer.baseCurrency).toBe('EUR')
+    expect(answer.truncated).toBe(false)
+  })
+})
+
+describe('inverse and triangulated cross rates match valuation parity', () => {
+  const usdToEur = fxRow(98, 'USD', 'EUR', 0.867, NOW)
+  const usdToRon = fxRow(99, 'USD', 'RON', 4.34, NOW)
+
+  it('resolves inverse and cross rates in play without listing them in missingQuotes', async () => {
+    const { answer } = await askingFx(
+      ledger({ ...holdingUsdAndRon, fxRates: [usdToEur, usdToRon] }),
+    )
+
+    expect(answer.missingQuotes).toEqual([])
+    expect(rowFor(answer, 'USD')).toEqual({
+      base: 'EUR',
+      quote: 'USD',
+      rate: 1.1534,
+      kind: 'inverse',
+      fetchedAt: NOW,
+      checkedAt: NOW,
+      ageHours: 0,
+      stale: false,
+    })
+    expect(rowFor(answer, 'RON')).toEqual({
+      base: 'EUR',
+      quote: 'RON',
+      rate: 5.00577,
+      kind: 'cross',
+      via: 'USD',
+      fetchedAt: NOW,
+      checkedAt: NOW,
+      ageHours: 0,
+      stale: false,
+    })
+  })
+
+  it('uses the oldest leg checkedAt when assessing staleness of a cross rate', async () => {
+    const staleUsdToEur = fxRow(100, 'USD', 'EUR', 0.867, A_WEEK_BACK)
+    const { answer } = await askingFx(
+      ledger({ ...holdingUsdAndRon, fxRates: [staleUsdToEur, usdToRon] }),
+    )
+
+    expect(rowFor(answer, 'RON')).toMatchObject({
+      kind: 'cross',
+      via: 'USD',
+      checkedAt: A_WEEK_BACK,
+      ageHours: STALE_HOURS,
+      stale: true,
+    })
+  })
+
+  it('includes resolvable inverse and cross pairs when inPlayOnly is false', async () => {
+    const unrelatedPair = fxRow(101, 'GBP', 'JPY', 190, NOW)
+    const { answer } = await askingFx(
+      ledger({ ...holdingUsdAndRon, fxRates: [usdToEur, usdToRon, unrelatedPair] }),
+      { inPlayOnly: false },
+    )
+
+    expect(quotesOf(answer)).toEqual(['RON', 'USD'])
+    expect(rowFor(answer, 'USD')?.kind).toBe('inverse')
+    expect(rowFor(answer, 'RON')).toMatchObject({ kind: 'cross', via: 'USD' })
+    expect(answer.missingQuotes).toEqual([])
+  })
+
+  it('excludes delisted holdings so their quote currencies do not pollute quotesInPlay', async () => {
+    const delistedGbp = {
+      ...apple,
+      id: 44,
+      name: 'Delisted Corp',
+      symbol: 'XLM.L',
+      lifecycle: 'delisted',
+    }
+    const delistedPrice = {
+      id: 501,
+      symbol: 'XLM.L',
+      price: 0.08,
+      currency: 'GBP',
+      source: 'yahoo',
+      fetchedAt: A_WEEK_BACK,
+      checkedAt: A_WEEK_BACK,
+    }
+    const { answer } = await askingFx(
+      ledger({
+        holdings: [apple, delistedGbp],
+        prices: [{ ...appleRow, fetchedAt: NOW }, delistedPrice],
+        fxRates: [usdRow],
+      }),
+    )
+
+    expect(quotesOf(answer)).toEqual(['USD'])
+    expect(answer.missingQuotes).toEqual([])
   })
 })
 
