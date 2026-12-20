@@ -54,6 +54,11 @@
       "name": "PLUS_KEY_LIMITER",
       "namespace_id": "2004",
       "simple": { "limit": 300, "period": 60 }
+    },
+    {
+      "name": "SYMBOL_CHECK_LIMITER",
+      "namespace_id": "2007",
+      "simple": { "limit": 15, "period": 60 }
     }
   ],
   "upload_source_maps": true,

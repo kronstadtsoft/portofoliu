@@ -145,12 +145,70 @@ const requireCurrency: CollectionBeforeValidateHook = ({ data, originalDoc, req 
   return data
 }
 
-const requireBuyZoneSubject: CollectionBeforeValidateHook = async ({ data, originalDoc, req }) => {
+const hasNonEmptyText = (value: unknown): boolean =>
+  typeof value === 'string' && value.trim() !== ''
+
+const validateHoldingEligibility = async (
+  req: Parameters<CollectionBeforeValidateHook>[0]['req'],
+  owner: number,
+  holdingId: number,
+): Promise<void> => {
+  const holdings = await findOwnRows(
+    req,
+    'holdings',
+    { and: [{ owner: { equals: owner } }, { id: { equals: holdingId } }] },
+    { closedAt: true, lifecycle: true, symbol: true, valuation: true },
+  )
+  const [holding] = holdings
+
+  if (holding === undefined) {
+    return
+  }
+
+  if (holding['valuation'] !== 'price-feed') {
+    refuse(
+      req,
+      'Alerts only watch price-feed holdings. Switch this holding to price-feed with a symbol ' +
+        'before activating an alert on it.',
+      'holding',
+    )
+  }
+
+  if (holding['closedAt'] !== null && holding['closedAt'] !== undefined) {
+    refuse(
+      req,
+      'This holding is closed, so an alert on it cannot fire. Reopen the holding or pause the ' +
+        'alert instead.',
+      'holding',
+    )
+  }
+
+  if (holding['lifecycle'] === 'delisted') {
+    refuse(
+      req,
+      'This holding is marked delisted, so an alert on it cannot fire. Pause the alert or update ' +
+        'the holding lifecycle first.',
+      'holding',
+    )
+  }
+
+  if (!hasNonEmptyText(holding['symbol'])) {
+    refuse(
+      req,
+      'This holding has no price-feed symbol, so an alert on it cannot fire. Add a symbol before ' +
+        'activating this alert.',
+      'holding',
+    )
+  }
+}
+
+const requireEligibleSubject: CollectionBeforeValidateHook = async ({ data, originalDoc, req }) => {
   const row = merged(data, originalDoc)
   const rule = row['rule'] as AlertRule | undefined
   const research = ownerIdOf(row['research'] ?? null)
+  const holding = ownerIdOf(row['holding'] ?? null)
 
-  if (rule === 'enters-buy-zone' && ownerIdOf(row['holding'] ?? null) !== null) {
+  if (rule === 'enters-buy-zone' && holding !== null) {
     refuse(
       req,
       'The buy-zone rule reads the zone written on a research note, and a holding has none. ' +
@@ -159,7 +217,9 @@ const requireBuyZoneSubject: CollectionBeforeValidateHook = async ({ data, origi
     )
   }
 
-  if (rule !== 'enters-buy-zone' || research === null) {
+  // Pausing an existing alert (active: false) must always succeed, even if the underlying
+  // holding was later closed or delisted or the research note lost its quote symbol.
+  if (row['active'] === false) {
     return data
   }
 
@@ -168,21 +228,38 @@ const requireBuyZoneSubject: CollectionBeforeValidateHook = async ({ data, origi
     return data
   }
 
-  const notes = await findOwnRows(
-    req,
-    'research',
-    { and: [{ owner: { equals: owner } }, { id: { equals: research } }] },
-    { buyZone: true },
-  )
-  const [note] = notes
-
-  if (note !== undefined && !hasBuyZone(note)) {
-    refuse(
+  if (research !== null) {
+    const notes = await findOwnRows(
       req,
-      'This note has no buy zone, so "enters-buy-zone" can never fire against it. Give the ' +
-        'note a buy zone with at least one edge before pointing this alert at it.',
       'research',
+      { and: [{ owner: { equals: owner } }, { id: { equals: research } }] },
+      { buyZone: true, quoteSymbol: true },
     )
+    const [note] = notes
+
+    if (note !== undefined) {
+      if (rule === 'enters-buy-zone' && !hasBuyZone(note)) {
+        refuse(
+          req,
+          'This note has no buy zone, so "enters-buy-zone" can never fire against it. Give the ' +
+            'note a buy zone with at least one edge before pointing this alert at it.',
+          'research',
+        )
+      }
+
+      if (!hasNonEmptyText(note['quoteSymbol'])) {
+        refuse(
+          req,
+          'This research note has no quote symbol, so an alert on it cannot fire. Set a quote ' +
+            'symbol on the note before activating this alert.',
+          'research',
+        )
+      }
+    }
+  }
+
+  if (holding !== null) {
+    await validateHoldingEligibility(req, owner, holding)
   }
 
   return data
@@ -204,7 +281,7 @@ export const Alerts: CollectionConfig = {
       requireOneSubject,
       requireThreshold,
       requireCurrency,
-      requireBuyZoneSubject,
+      requireEligibleSubject,
     ],
   },
   indexes: [REQUEST_ID_INDEX],

@@ -4,7 +4,7 @@ import { crossTenantReach } from '../access/surface'
 import { readOwnRows, readOwnVersions } from '../access/tenant'
 import { currencyField } from '../fields/options'
 import { normaliseOwner, stampOwner, tenantOwnerField } from '../fields/owner'
-import { maxJsonBytes } from '../fields/sizeCaps'
+import { MAX_SNAPSHOT_BREAKDOWN_BYTES, maxJsonBytes } from '../fields/sizeCaps'
 import type { Snapshot } from '../payload-types'
 
 const truncateToMidnightUtc: CollectionBeforeValidateHook<Snapshot> = ({ data }) => {
@@ -96,7 +96,7 @@ export const Snapshots: CollectionConfig = {
     {
       name: 'breakdown',
       type: 'json',
-      validate: maxJsonBytes(),
+      validate: maxJsonBytes(MAX_SNAPSHOT_BREAKDOWN_BYTES),
       admin: {
         description: 'Per-category and per-holding values behind the total.',
         components: { Field: '/components/JsonView#JsonView' },

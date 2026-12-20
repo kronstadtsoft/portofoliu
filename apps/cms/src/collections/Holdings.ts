@@ -23,7 +23,11 @@ import { guardLiability } from '../hooks/liability'
 import { stampLifecycleChange } from '../hooks/lifecycle'
 import { capDocuments } from '../hooks/quota'
 import { refuseStaleWrite } from '../hooks/staleWrite'
-import { checkSymbolResolves, validateQuoteSymbol } from '../hooks/symbolCheck'
+import {
+  checkSymbolResolves,
+  recordUnverifiedSymbol,
+  validateQuoteSymbol,
+} from '../hooks/symbolCheck'
 import { settleValuationMode } from '../hooks/valuationMode'
 import type { Holding } from '../payload-types'
 
@@ -48,6 +52,7 @@ export const Holdings: CollectionConfig = {
     useAsTitle: 'name',
   },
   hooks: {
+    afterChange: [recordUnverifiedSymbol],
     beforeDelete: [removeDependents('holding')],
     beforeChange: [stampOwner, stampLifecycleChange],
     beforeValidate: [

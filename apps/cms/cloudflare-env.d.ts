@@ -13,6 +13,7 @@ interface __BaseEnv_CloudflareEnv {
 	PLUS_KEY_LIMITER?: RateLimit;
 	PASSWORD_CHECK_LIMITER?: RateLimit;
 	PUBLIC_LOGIN_ADDRESS_LIMITER?: RateLimit;
+	SYMBOL_CHECK_LIMITER?: RateLimit;
 	MEMBER_CAP?: "150";
 	MCP?: Service /* entrypoint GrantErasure from portfolio-mcp */;
 }

@@ -1,7 +1,8 @@
-import { APP_SURFACE_HEADER, MEMBER_SURFACE } from '@portfolio/shared'
+import { APP_SURFACE_HEADER, IN_VALUES_PER_QUERY, MEMBER_SURFACE } from '@portfolio/shared'
 import type { PayloadRequest } from 'payload'
 import { describe, expect, it } from 'vitest'
 import {
+  MAX_ACCESS_SYMBOLS,
   memberMessage,
   readOwnSymbolLog,
   readOwnSymbolPrices,
@@ -136,6 +137,71 @@ describe('who reads the price fetch log', () => {
     ).toEqual(['A'])
     expect(requestedSymbols({ or: [{ symbol: { equals: 'A' } }] })).toBeNull()
     expect(requestedSymbols(undefined)).toBeNull()
+  })
+
+  it('verifies pinned queries up to 50 symbols against ALL owned symbols without truncating at 40', async () => {
+    expect(MAX_ACCESS_SYMBOLS).toBe(IN_VALUES_PER_QUERY)
+
+    const manySymbols = Array.from(
+      { length: 80 },
+      (_, index) => `S${String(index + 1).padStart(3, '0')}`,
+    )
+    const manyRows: OwnedRow[] = [
+      ...manySymbols.map(
+        (symbol, index) =>
+          ({
+            id: 100 + index,
+            owner: BOB,
+            collection: 'holdings',
+            symbol,
+          }) as unknown as OwnedRow,
+      ),
+      { id: 901, owner: 0, collection: 'prices', symbol: 'S075' } as unknown as OwnedRow,
+    ]
+    const readMany = (where?: unknown, id?: number) => {
+      const { req } = createFakePayload(manyRows, null)
+      const asked = {
+        ...req,
+        headers: new Headers(),
+        query: where === undefined ? {} : { where },
+        user: member,
+      }
+      return Promise.resolve(
+        readOwnSymbolPrices({
+          ...(id === undefined ? {} : { id }),
+          req: asked as unknown as PayloadRequest,
+        }),
+      )
+    }
+
+    // Symbol past the 40th and 50th alphabetically is still recognised as owned.
+    expect(await readMany({ symbol: { equals: 'S075' } })).toEqual({ symbol: { in: ['S075'] } })
+    expect(await readMany(undefined, 901)).toBe(true)
+
+    // A pinned 50-symbol [in] query returns all 50 owned symbols (never truncated at 40).
+    const fiftyPinned = manySymbols.slice(30, 80)
+    expect(fiftyPinned).toHaveLength(50)
+    expect(await readMany({ symbol: { in: fiftyPinned.join(',') } })).toEqual({
+      symbol: { in: fiftyPinned },
+    })
+
+    // Mixing 45 owned and 5 unowned returns all 45 owned symbols and drops the unowned ones.
+    const mixed = [
+      ...manySymbols.slice(35, 80),
+      'FOREIGN1',
+      'FOREIGN2',
+      'FOREIGN3',
+      'FOREIGN4',
+      'FOREIGN5',
+    ]
+    expect(await readMany({ symbol: { in: mixed } })).toEqual({
+      symbol: { in: manySymbols.slice(35, 80) },
+    })
+
+    // An unfiltered list query stays within D1's parameter ceiling (50 symbols).
+    const unfiltered = (await readMany()) as { symbol: { in: readonly string[] } }
+    expect(unfiltered.symbol.in).toHaveLength(IN_VALUES_PER_QUERY)
+    expect(unfiltered.symbol.in).toEqual(manySymbols.slice(0, IN_VALUES_PER_QUERY))
   })
 })
 

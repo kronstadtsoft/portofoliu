@@ -1,11 +1,19 @@
 import type { ChainOutcome, SourceAttempt } from '@portfolio/shared/quotes'
 import type { PayloadRequest } from 'payload'
 import { ValidationError } from 'payload'
-import { checkSymbolResolves, type SymbolResolver } from '../../src/hooks/symbolCheck'
+import {
+  checkQuoteSymbolResolves,
+  checkSymbolResolves,
+  recordUnverifiedQuoteSymbol,
+  recordUnverifiedSymbol,
+  type SymbolResolver,
+} from '../../src/hooks/symbolCheck'
 
 type Hook = ReturnType<typeof checkSymbolResolves>
 
 type HookArgs = Parameters<Hook>[0]
+
+type AfterChangeArgs = Parameters<typeof recordUnverifiedSymbol>[0]
 
 type Save = Record<string, unknown>
 
@@ -14,10 +22,24 @@ interface Recorded {
   readonly data: Record<string, unknown>
 }
 
+interface StoredPriceRow {
+  readonly symbol: string
+  readonly price: number
+  readonly checkedAt: string
+}
+
+interface HarnessOptions {
+  readonly failCreate?: boolean
+  readonly failFind?: boolean
+  readonly prices?: readonly StoredPriceRow[]
+  readonly user?: unknown
+}
+
 interface Harness {
   readonly req: PayloadRequest
   readonly logged: Recorded[]
   readonly warnings: unknown[]
+  readonly findCalls: Record<string, unknown>[]
 }
 
 const TEST_BUDGET_MS = 20
@@ -46,33 +68,52 @@ const quoted = (symbol: string): ChainOutcome => ({
   attempts: [attempt({ ok: true, message: 'quoted', kind: null })],
 })
 
-const harness = (over: { readonly failCreate?: boolean } = {}): Harness => {
+const harness = (over: HarnessOptions = {}): Harness => {
   const logged: Recorded[] = []
   const warnings: unknown[] = []
-  const req = {
-    payload: {
-      create: (args: Recorded) => {
-        if (over.failCreate === true) {
-          return Promise.reject(new Error('the CMS answered 500'))
-        }
+  const findCalls: Record<string, unknown>[] = []
+  const payload: Record<string, unknown> = {
+    create: (args: Recorded) => {
+      if (over.failCreate === true) {
+        return Promise.reject(new Error('the CMS answered 500'))
+      }
 
-        logged.push(args)
+      logged.push(args)
 
-        return Promise.resolve({})
-      },
-      logger: {
-        warn: (detail: unknown) => {
-          warnings.push(detail)
-        },
+      return Promise.resolve({})
+    },
+    logger: {
+      warn: (detail: unknown) => {
+        warnings.push(detail)
       },
     },
+  }
+
+  if (over.prices !== undefined || over.failFind === true) {
+    payload['find'] = (args: Record<string, unknown>) => {
+      findCalls.push(args)
+      if (over.failFind === true) {
+        return Promise.reject(new Error('D1 read failed'))
+      }
+      const where = args['where'] as { symbol?: { equals?: unknown } } | undefined
+      const wanted = where?.symbol?.equals
+      const docs = (over.prices ?? [])
+        .filter((row) => wanted === undefined || row.symbol === wanted)
+        .sort((left, right) => right.checkedAt.localeCompare(left.checkedAt))
+      return Promise.resolve({ docs: docs.slice(0, Number(args['limit'] ?? docs.length)) })
+    }
+  }
+
+  const req = {
+    payload,
     context: {},
+    ...(over.user === undefined ? {} : { user: over.user }),
   } as unknown as PayloadRequest
 
-  return { req, logged, warnings }
+  return { req, logged, warnings, findCalls }
 }
 
-const run = async (
+const validateOnly = async (
   resolve: SymbolResolver,
   args: Save,
   hooks: Harness = harness(),
@@ -86,6 +127,53 @@ const run = async (
     operation: 'create',
     ...args,
   } as unknown as HookArgs)
+
+  return { harness: hooks, result }
+}
+
+const run = async (
+  resolve: SymbolResolver,
+  args: Save,
+  hooks: Harness = harness(),
+  budgetMs: number = TEST_BUDGET_MS,
+): Promise<{ readonly harness: Harness; readonly result: unknown }> => {
+  const { result } = await validateOnly(resolve, args, hooks, budgetMs)
+  const doc = {
+    ...(args['originalDoc'] as Record<string, unknown> | undefined),
+    ...(result as Record<string, unknown> | undefined),
+  }
+
+  await recordUnverifiedSymbol({
+    doc,
+    req: hooks.req,
+  } as unknown as AfterChangeArgs)
+
+  return { harness: hooks, result }
+}
+
+const runResearch = async (
+  resolve: SymbolResolver,
+  args: Save,
+  hooks: Harness = harness(),
+  budgetMs: number = TEST_BUDGET_MS,
+): Promise<{ readonly harness: Harness; readonly result: unknown }> => {
+  const result = await checkQuoteSymbolResolves(
+    resolve,
+    budgetMs,
+  )({
+    req: hooks.req,
+    operation: 'create',
+    ...args,
+  } as unknown as HookArgs)
+  const doc = {
+    ...(args['originalDoc'] as Record<string, unknown> | undefined),
+    ...(result as Record<string, unknown> | undefined),
+  }
+
+  await recordUnverifiedQuoteSymbol({
+    doc,
+    req: hooks.req,
+  } as unknown as AfterChangeArgs)
 
   return { harness: hooks, result }
 }
@@ -124,5 +212,18 @@ const stalls = (): Promise<ChainOutcome> => new Promise<ChainOutcome>(() => unde
 const never = (): Promise<ChainOutcome> =>
   Promise.reject(new Error('the symbol check must not reach a source here'))
 
-export type { Harness, Save }
-export { attempt, failing, feed, harness, never, outcome, quoted, refusal, run, stalls }
+export type { Harness, HarnessOptions, Save, StoredPriceRow }
+export {
+  attempt,
+  failing,
+  feed,
+  harness,
+  never,
+  outcome,
+  quoted,
+  refusal,
+  run,
+  runResearch,
+  stalls,
+  validateOnly,
+}

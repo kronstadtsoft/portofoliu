@@ -19,6 +19,9 @@ interface OwnedRow {
   readonly owner: number
   readonly filesize?: number
   readonly quoteSymbol?: string | null
+  readonly symbol?: string | null
+  readonly valuation?: string
+  readonly lifecycle?: string
   readonly researchQuoteSymbolCap?: number
   readonly collection?: string
   readonly createdAt?: string
