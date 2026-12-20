@@ -38,7 +38,7 @@ type QuoteResult =
 interface QuoteSource {
   readonly id: PriceSource
   readonly supports: (symbol: string) => boolean
-  readonly fetchQuote: (symbol: string) => Promise<QuoteResult>
+  readonly fetchQuote: (symbol: string, signal?: AbortSignal) => Promise<QuoteResult>
 }
 
 const quoteOk = (quote: Quote): QuoteResult => ({ ok: true, quote })

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { MARKET_LATEST_PATH, parseMarket, readLatestMarket } from '../src/market'
+import {
+  MARKET_LATEST_PATH,
+  MARKET_SYMBOLS_MAX_QUERY_BYTES,
+  parseMarket,
+  readLatestMarket,
+} from '../src/market'
 
 const symbols = (count: number): readonly string[] =>
   Array.from({ length: count }, (_, index) => `S${String(index).padStart(4, '0')}`)
@@ -43,6 +48,43 @@ describe('readLatestMarket', () => {
     }
 
     await expect(readLatestMarket(read, symbols(501))).rejects.toThrow('the CMS answered 503')
+  })
+
+  it('batches by encoded symbols query length even when count is below 500', async () => {
+    const longSymbols = Array.from(
+      { length: 250 },
+      (_, index) => `LONG=SYM^${String(index).padStart(14, '0')}`,
+    )
+    const asked: string[] = []
+
+    await readLatestMarket((path) => {
+      asked.push(path)
+      return Promise.resolve({ prices: [], fxRates: [] })
+    }, longSymbols)
+
+    expect(asked.length).toBeGreaterThan(1)
+    for (const path of asked) {
+      const encodedValue = path.split('symbols=')[1]?.split('&')[0] ?? ''
+      expect(encodedValue.length).toBeLessThanOrEqual(MARKET_SYMBOLS_MAX_QUERY_BYTES)
+    }
+    expect(
+      asked.map((path) => new URL(path, 'https://cms.invalid').searchParams.get('fx')),
+    ).toEqual([null, ...new Array(asked.length - 1).fill('0')])
+  })
+
+  it('preserves empty-symbols behavior to still fetch FX rates', async () => {
+    const asked: string[] = []
+
+    const result = await readLatestMarket((path) => {
+      asked.push(path)
+      return Promise.resolve({
+        prices: [],
+        fxRates: [{ base: 'EUR', quote: 'USD', rate: 1.1 }],
+      })
+    }, [])
+
+    expect(asked).toEqual([`${MARKET_LATEST_PATH}?symbols=`])
+    expect(result.fxRates).toHaveLength(1)
   })
 })
 

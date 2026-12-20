@@ -1,31 +1,16 @@
 import { normalizeMinorUnits, toCurrencyCode } from '../currencies'
 import { fetchText, parseJson } from '../http'
 import { asArray, asNonEmptyString, asRecord } from '../json'
+import { CNBC_COUNTRIES, isCryptoPairSymbol, isGoldSpotSymbol } from './instrument'
 import { QUOTE_TIMEOUT_MS, type QuoteResult, type QuoteSource, quoteFailed, quoteOk } from './types'
 
 const CNBC_ENDPOINT = 'https://quote.cnbc.com/quote-html-webservice/quote.htm'
 
 const CNBC_QUERY = 'requestMethod=extended&noform=1&partnerId=2&fund=1&exthrs=1&output=json'
 
-const CNBC_COUNTRIES: Readonly<Record<string, string>> = {
-  L: 'GB',
-  DE: 'DE',
-  AS: 'NL',
-  PA: 'FR',
-  MI: 'IT',
-  MC: 'ES',
-  SW: 'CH',
-  BR: 'BE',
-  LS: 'PT',
-  IR: 'IE',
-  HE: 'FI',
-  ST: 'SE',
-  OL: 'NO',
-  TO: 'CA',
-  AX: 'AU',
-}
-
 const YAHOO_SYMBOL_SHAPE = /^([A-Z0-9]+(?:-[A-Z0-9]+)?)(?:\.([A-Z]{1,2}))?$/
+
+const STRICT_CNBC_NUMBER = /^\d{1,3}(?:,\d{3})*(?:\.\d+)?$|^\d+(?:\.\d+)?$/
 
 const CNBC_FOUND = '0'
 
@@ -33,7 +18,13 @@ const CNBC_FOUND = '0'
 const OFFSET_WITHOUT_COLON = /([+-]\d{2})(\d{2})$/
 
 const cnbcSymbolFor = (symbol: string): string | undefined => {
-  const match = YAHOO_SYMBOL_SHAPE.exec(symbol.trim().toUpperCase())
+  const normalized = symbol.trim().toUpperCase()
+
+  if (isGoldSpotSymbol(normalized) || isCryptoPairSymbol(normalized)) {
+    return undefined
+  }
+
+  const match = YAHOO_SYMBOL_SHAPE.exec(normalized)
 
   if (match === null) {
     return undefined
@@ -64,7 +55,20 @@ const parseCnbcTime = (raw: string | undefined): Date | undefined => {
   return Number.isNaN(at.getTime()) ? undefined : at
 }
 
+const parseCnbcNumber = (raw: string): number | undefined => {
+  const trimmed = raw.trim()
+
+  if (!STRICT_CNBC_NUMBER.test(trimmed)) {
+    return undefined
+  }
+
+  const parsed = Number(trimmed.replaceAll(',', ''))
+
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
 const parseCnbcQuote = (symbol: string, payload: unknown): QuoteResult => {
+  const canonicalSymbol = symbol.trim()
   const quotes = asArray(
     asRecord(asRecord(asRecord(payload)?.['ExtendedQuoteResult'])?.['ExtendedQuote'])?.[
       'QuickQuote'
@@ -79,18 +83,36 @@ const parseCnbcQuote = (symbol: string, payload: unknown): QuoteResult => {
   const code = asNonEmptyString(quote['code'])
 
   if (code !== CNBC_FOUND) {
-    return quoteFailed('no-price', `cnbc has no quote for ${symbol} (code ${code ?? 'missing'})`)
+    return quoteFailed(
+      'no-price',
+      `cnbc has no quote for ${canonicalSymbol} (code ${code ?? 'missing'})`,
+    )
+  }
+
+  const expectedSymbol = cnbcSymbolFor(canonicalSymbol)?.toUpperCase()
+
+  if (expectedSymbol !== undefined) {
+    const returnedSymbol = asNonEmptyString(quote['symbol'])?.toUpperCase()
+    const returnedAltSymbol = asNonEmptyString(quote['altSymbol'])?.toUpperCase()
+    const symbolMatches = returnedSymbol === expectedSymbol || returnedAltSymbol === expectedSymbol
+
+    if ((returnedSymbol !== undefined || returnedAltSymbol !== undefined) && !symbolMatches) {
+      return quoteFailed(
+        'no-price',
+        `cnbc returned symbol ${returnedSymbol ?? returnedAltSymbol} instead of ${expectedSymbol}`,
+      )
+    }
   }
 
   const last = asNonEmptyString(quote['last'])
 
   if (last === undefined) {
-    return quoteFailed('no-price', `cnbc quote for ${symbol} carried no last price`)
+    return quoteFailed('no-price', `cnbc quote for ${canonicalSymbol} carried no last price`)
   }
 
-  const price = Number(last)
+  const price = parseCnbcNumber(last)
 
-  if (!Number.isFinite(price)) {
+  if (price === undefined) {
     return quoteFailed('parse', `cnbc last price "${last}" is not a number`)
   }
 
@@ -121,10 +143,15 @@ const parseCnbcQuote = (symbol: string, payload: unknown): QuoteResult => {
     )
   }
 
-  return quoteOk({ symbol, price: normalized.amount, currency, at: at.toISOString() })
+  return quoteOk({
+    symbol: canonicalSymbol,
+    price: normalized.amount,
+    currency,
+    at: at.toISOString(),
+  })
 }
 
-const fetchCnbcQuote = async (symbol: string): Promise<QuoteResult> => {
+const fetchCnbcQuote = async (symbol: string, signal?: AbortSignal): Promise<QuoteResult> => {
   const cnbcSymbol = cnbcSymbolFor(symbol)
 
   if (cnbcSymbol === undefined) {
@@ -136,6 +163,7 @@ const fetchCnbcQuote = async (symbol: string): Promise<QuoteResult> => {
     'application/json',
     'cnbc',
     QUOTE_TIMEOUT_MS,
+    { signal },
   )
 
   if (!response.ok) {

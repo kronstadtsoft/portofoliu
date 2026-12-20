@@ -24,14 +24,23 @@ const ageInDays = (at: string, now: Date): number | undefined => {
   return minutes === undefined ? undefined : minutes / (MS_PER_DAY / MS_PER_MINUTE)
 }
 
-const oldestOf = (instants: readonly (string | null)[]): string | null =>
-  instants.reduce<string | null>(
-    (oldest, instant) =>
-      instant === null || (oldest !== null && Date.parse(oldest) <= Date.parse(instant))
-        ? oldest
-        : instant,
-    null,
-  )
+const oldestOf = (instants: readonly (string | null)[]): string | null => {
+  let oldest: string | null = null
+  let oldestMs = Number.POSITIVE_INFINITY
+
+  for (const instant of instants) {
+    if (instant !== null) {
+      const ms = Date.parse(instant)
+
+      if (!Number.isNaN(ms) && ms < oldestMs) {
+        oldest = instant
+        oldestMs = ms
+      }
+    }
+  }
+
+  return oldest
+}
 
 const ZONE_PARTS_FORMATTERS = new Map<string, Intl.DateTimeFormat>()
 

@@ -114,9 +114,79 @@ describe('parseYahooChart splits', () => {
       { splits: {} },
       { splits: { x: { date: 1, numerator: 0, denominator: 1 } } },
       { splits: { x: { date: 1, numerator: 2, denominator: 2 } } },
+      { splits: { x: { date: 0, numerator: 2, denominator: 1 } } },
+      { splits: { x: { date: 1e20, numerator: 2, denominator: 1 } } },
     ]) {
       const result = parseYahooChart('AAPL', chart(events), new Date())
       expect(result.ok && 'splits' in result.quote).toBe(false)
+    }
+  })
+})
+
+describe('parseYahooChart guards', () => {
+  const NOW = new Date('2026-08-01T12:00:00.000Z')
+
+  it('rejects non-positive regularMarketPrice as no-price', () => {
+    for (const price of [0, -12.5]) {
+      const result = parseYahooChart(
+        'AAPL',
+        { chart: { result: [{ meta: { currency: 'USD', regularMarketPrice: price } }] } },
+        NOW,
+      )
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.failure.kind).toBe('no-price')
+      }
+    }
+  })
+
+  it('falls back to now instead of throwing RangeError on out-of-range regularMarketTime', () => {
+    for (const time of [0, -100, 1e20]) {
+      const result = parseYahooChart(
+        'AAPL',
+        {
+          chart: {
+            result: [
+              { meta: { currency: 'USD', regularMarketPrice: 100, regularMarketTime: time } },
+            ],
+          },
+        },
+        NOW,
+      )
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        expect(result.quote.at).toBe(NOW.toISOString())
+      }
+    }
+  })
+
+  it('rejects mismatched meta.symbol to prevent wrong-instrument substitution', () => {
+    const mismatch = parseYahooChart(
+      'AAPL',
+      {
+        chart: {
+          result: [{ meta: { symbol: 'WRONG', currency: 'USD', regularMarketPrice: 100 } }],
+        },
+      },
+      NOW,
+    )
+    expect(mismatch.ok).toBe(false)
+    if (!mismatch.ok) {
+      expect(mismatch.failure.kind).toBe('no-price')
+    }
+
+    const matched = parseYahooChart(
+      ' aapl ',
+      {
+        chart: {
+          result: [{ meta: { symbol: 'AAPL', currency: 'USD', regularMarketPrice: 100 } }],
+        },
+      },
+      NOW,
+    )
+    expect(matched.ok).toBe(true)
+    if (matched.ok) {
+      expect(matched.quote.symbol).toBe('aapl')
     }
   })
 })

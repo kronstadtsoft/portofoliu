@@ -1,8 +1,16 @@
+import { describeError } from '../http'
 import type { PriceSource } from '../types'
 import { bvbSource } from './bvb'
 import { cnbcSource } from './cnbc'
 import { goldApiSource } from './goldApi'
-import type { Quote, QuoteFailureKind, QuoteSource } from './types'
+import { resolveInstrument } from './instrument'
+import {
+  type Quote,
+  type QuoteFailureKind,
+  type QuoteResult,
+  type QuoteSource,
+  quoteFailed,
+} from './types'
 import { yahooSource } from './yahoo'
 
 const DEFAULT_SOURCE_CHAIN: readonly QuoteSource[] = [
@@ -30,7 +38,11 @@ interface ChainOutcome {
 const sourcesFor = (
   symbol: string,
   sources: readonly QuoteSource[] = DEFAULT_SOURCE_CHAIN,
-): readonly QuoteSource[] => sources.filter((source) => source.supports(symbol))
+): readonly QuoteSource[] => {
+  const allowed = new Set(resolveInstrument(symbol).allowedSources)
+
+  return sources.filter((source) => allowed.has(source.id) && source.supports(symbol))
+}
 
 const ATTEMPT_SEPARATOR = ' | '
 
@@ -42,6 +54,7 @@ const describeAttempts = (
 const resolveQuote = async (
   symbol: string,
   sources: readonly QuoteSource[] = DEFAULT_SOURCE_CHAIN,
+  signal?: AbortSignal,
 ): Promise<ChainOutcome> => {
   const chain = sourcesFor(symbol, sources)
   const attempts: SourceAttempt[] = []
@@ -64,7 +77,26 @@ const resolveQuote = async (
   }
 
   for (const source of chain) {
-    const result = await source.fetchQuote(symbol)
+    if (signal?.aborted) {
+      const reason = signal.reason === undefined ? 'aborted' : describeError(signal.reason)
+
+      attempts.push({
+        source: source.id,
+        ok: false,
+        message: `network: ${reason}`,
+        kind: 'network',
+        status: null,
+      })
+      break
+    }
+
+    let result: QuoteResult
+
+    try {
+      result = await source.fetchQuote(symbol, signal)
+    } catch (error) {
+      result = quoteFailed('parse', describeError(error))
+    }
 
     if (result.ok) {
       attempts.push({

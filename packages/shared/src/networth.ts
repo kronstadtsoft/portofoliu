@@ -158,7 +158,7 @@ const nativeAmountFor = (
     return undefined
   }
 
-  if (price === undefined) {
+  if (price === undefined || !Number.isFinite(price.price) || price.price <= 0) {
     issues.push('missing-price')
 
     return undefined
@@ -220,9 +220,14 @@ const valueHolding = (
   input: NetWorthInput,
 ): HoldingValuation => {
   const issues: ValuationIssue[] = []
-  const stored = holding.symbol === null ? undefined : prices.get(holding.symbol)
+  const stored =
+    holding.valuation === 'manual' || holding.symbol === null
+      ? undefined
+      : prices.get(holding.symbol)
+  const validStoredPrice =
+    stored !== undefined && Number.isFinite(stored.price) && stored.price > 0 ? stored : undefined
   const native = nativeAmountFor(holding, stored, issues)
-  const price = holding.lifecycle === 'delisted' ? undefined : stored
+  const price = holding.lifecycle === 'delisted' ? undefined : validStoredPrice
   const conversion =
     native === undefined
       ? undefined
@@ -253,7 +258,7 @@ const valueHolding = (
     symbol: holding.symbol,
     quantity: holding.quantity,
     unitMultiplier: holding.unitMultiplier ?? 1,
-    unitPrice: stored?.price ?? null,
+    unitPrice: validStoredPrice?.price ?? null,
     nativeCurrency: native?.currency ?? null,
     nativeValue: native === undefined ? null : roundTo(native.amount, MONEY_PRECISION),
     value,

@@ -1,4 +1,3 @@
-import { chunks } from './chunks'
 import type { NetWorthFxRate } from './conversion'
 import { asFiniteNumber, asNonEmptyString, asRecord } from './json'
 import type { NetWorthPrice } from './networth'
@@ -7,6 +6,10 @@ import { CURRENCY_CODES, type CurrencyCode } from './types'
 const MARKET_LATEST_PATH = '/api/market/latest'
 
 const MARKET_SYMBOLS_PER_REQUEST = 500
+
+const MARKET_SYMBOLS_MAX_QUERY_BYTES = 4000
+
+const ENCODED_COMMA_BYTES = 3 // '%2C'
 
 type Row = Readonly<Record<string, unknown>>
 
@@ -42,6 +45,38 @@ const rowsOf = (value: unknown): readonly Row[] =>
       })
     : []
 
+const encodedParamValueBytes = (value: string): number =>
+  new URLSearchParams([['s', value]]).toString().length - 2
+
+const batchMarketSymbols = (symbols: readonly string[]): readonly (readonly string[])[] => {
+  const batches: string[][] = []
+  let current: string[] = []
+  let currentBytes = 0
+
+  for (const symbol of symbols) {
+    const symbolBytes = encodedParamValueBytes(symbol)
+    const addedBytes = current.length === 0 ? symbolBytes : ENCODED_COMMA_BYTES + symbolBytes
+    const exceedsCount = current.length >= MARKET_SYMBOLS_PER_REQUEST
+    const exceedsBytes =
+      current.length > 0 && currentBytes + addedBytes > MARKET_SYMBOLS_MAX_QUERY_BYTES
+
+    if (exceedsCount || exceedsBytes) {
+      batches.push(current)
+      current = [symbol]
+      currentBytes = symbolBytes
+    } else {
+      current.push(symbol)
+      currentBytes += addedBytes
+    }
+  }
+
+  if (current.length > 0) {
+    batches.push(current)
+  }
+
+  return batches
+}
+
 const marketQuery = (
   symbols: readonly string[] | null,
   before: string | undefined,
@@ -64,8 +99,8 @@ const marketQuery = (
 
 /**
  * The newest stored price of each symbol and the newest rate of every stored currency pair, read
- * in one request per MARKET_SYMBOLS_PER_REQUEST symbols; only the first asks for the rates.
- * `'mine'` asks for every symbol the member holds or watches.
+ * in batches bounded by both MARKET_SYMBOLS_PER_REQUEST and MARKET_SYMBOLS_MAX_QUERY_BYTES; only
+ * the first asks for the rates. `'mine'` asks for every symbol the member holds or watches.
  */
 const readLatestMarket = async (
   read: (path: string) => Promise<unknown>,
@@ -74,9 +109,7 @@ const readLatestMarket = async (
 ): Promise<MarketRows> => {
   const distinct = symbols === 'mine' ? null : [...new Set(symbols)].sort()
   const batches =
-    distinct === null || distinct.length === 0
-      ? [distinct]
-      : chunks(distinct, MARKET_SYMBOLS_PER_REQUEST)
+    distinct === null || distinct.length === 0 ? [distinct] : batchMarketSymbols(distinct)
   const answers = await Promise.all(
     batches.map((batch, index) => read(marketQuery(batch, before, rates && index === 0))),
   )
@@ -153,4 +186,10 @@ const parseMarket = (rows: MarketRows): LatestMarket => ({
 })
 
 export type { LatestMarket, MarketReadOptions, MarketRows, StockSplit }
-export { MARKET_LATEST_PATH, MARKET_SYMBOLS_PER_REQUEST, parseMarket, readLatestMarket }
+export {
+  MARKET_LATEST_PATH,
+  MARKET_SYMBOLS_MAX_QUERY_BYTES,
+  MARKET_SYMBOLS_PER_REQUEST,
+  parseMarket,
+  readLatestMarket,
+}

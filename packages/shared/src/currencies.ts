@@ -3,13 +3,14 @@ import { CURRENCY_CODES, type CurrencyCode } from './types'
 
 const MINOR_UNIT_DIVISOR = 100
 
-const MINOR_UNIT_SHAPE = /^[A-Z]{2}[a-z]$/
-
 const MINOR_UNIT_MAJOR_UNITS: Readonly<Record<string, string>> = {
   GBp: 'GBP',
   GBX: 'GBP',
+  GBx: 'GBP',
   ZAc: 'ZAR',
+  ZAC: 'ZAR',
   ILa: 'ILS',
+  ILA: 'ILS',
 }
 
 interface NormalizedAmount {
@@ -23,10 +24,6 @@ const normalizeMinorUnits = (amount: number, rawCurrency: string): NormalizedAmo
 
   if (mappedMajorUnit !== undefined) {
     return { amount: amount / MINOR_UNIT_DIVISOR, currency: mappedMajorUnit }
-  }
-
-  if (MINOR_UNIT_SHAPE.test(code)) {
-    return { amount: amount / MINOR_UNIT_DIVISOR, currency: code.toUpperCase() }
   }
 
   return { amount, currency: code.toUpperCase() }

@@ -24,21 +24,29 @@ const isSafeQuoteSymbol = (symbol: string): boolean =>
 const yahooChartUrl = (symbol: string): string =>
   `${YAHOO_CHART_ENDPOINT}${encodeURIComponent(symbol)}${YAHOO_CHART_QUERY}`
 
+const validEpochDate = (seconds: number | undefined): Date | undefined => {
+  if (seconds === undefined || !Number.isFinite(seconds) || seconds <= 0) {
+    return undefined
+  }
+
+  const date = new Date(seconds * MILLISECONDS_PER_SECOND)
+
+  return Number.isNaN(date.getTime()) ? undefined : date
+}
+
 const marketTimeToIso = (seconds: number | undefined, fallback: Date): string =>
-  seconds === undefined
-    ? fallback.toISOString()
-    : new Date(seconds * MILLISECONDS_PER_SECOND).toISOString()
+  (validEpochDate(seconds) ?? fallback).toISOString()
 
 const splitsOf = (result: Record<string, unknown> | undefined): readonly QuoteSplit[] =>
   Object.values(asRecord(asRecord(result?.['events'])?.['splits']) ?? {})
     .flatMap((raw) => {
       const split = asRecord(raw)
-      const seconds = asFiniteNumber(split?.['date'])
+      const splitDate = validEpochDate(asFiniteNumber(split?.['date']))
       const numerator = asFiniteNumber(split?.['numerator'])
       const denominator = asFiniteNumber(split?.['denominator'])
 
       if (
-        seconds === undefined ||
+        splitDate === undefined ||
         numerator === undefined ||
         denominator === undefined ||
         !(numerator > 0 && denominator > 0) ||
@@ -47,11 +55,12 @@ const splitsOf = (result: Record<string, unknown> | undefined): readonly QuoteSp
         return []
       }
 
-      return [{ at: marketTimeToIso(seconds, new Date()), ratio: numerator / denominator }]
+      return [{ at: splitDate.toISOString(), ratio: numerator / denominator }]
     })
     .sort((left, right) => left.at.localeCompare(right.at))
 
 const parseYahooChart = (symbol: string, payload: unknown, now: Date): QuoteResult => {
+  const canonicalSymbol = symbol.trim()
   const root = asRecord(payload)
   const chart = asRecord(root?.['chart'])
 
@@ -74,10 +83,27 @@ const parseYahooChart = (symbol: string, payload: unknown, now: Date): QuoteResu
     return quoteFailed('parse', 'response carried no result[0].meta')
   }
 
+  const returnedSymbol = asNonEmptyString(metaRecord['symbol'])
+
+  if (
+    returnedSymbol !== undefined &&
+    returnedSymbol.trim().toUpperCase() !== canonicalSymbol.toUpperCase()
+  ) {
+    return quoteFailed(
+      'no-price',
+      `yahoo returned symbol ${returnedSymbol} instead of ${canonicalSymbol}`,
+    )
+  }
+
   const rawPrice = asFiniteNumber(metaRecord['regularMarketPrice'])
 
-  if (rawPrice === undefined) {
-    return quoteFailed('no-price', 'meta.regularMarketPrice was missing or not a number')
+  if (rawPrice === undefined || rawPrice <= 0) {
+    return quoteFailed(
+      'no-price',
+      rawPrice === undefined
+        ? 'meta.regularMarketPrice was missing or not a number'
+        : `meta.regularMarketPrice was non-positive (${rawPrice})`,
+    )
   }
 
   const rawCurrency = asNonEmptyString(metaRecord['currency'])
@@ -99,7 +125,7 @@ const parseYahooChart = (symbol: string, payload: unknown, now: Date): QuoteResu
   const splits = splitsOf(result)
 
   return quoteOk({
-    symbol,
+    symbol: canonicalSymbol,
     price: normalized.amount,
     currency,
     at: marketTimeToIso(asFiniteNumber(metaRecord['regularMarketTime']), now),
@@ -107,7 +133,7 @@ const parseYahooChart = (symbol: string, payload: unknown, now: Date): QuoteResu
   })
 }
 
-const fetchYahooQuote = async (symbol: string): Promise<QuoteResult> => {
+const fetchYahooQuote = async (symbol: string, signal?: AbortSignal): Promise<QuoteResult> => {
   if (!isSafeQuoteSymbol(symbol)) {
     return quoteFailed('unsupported', `symbol ${symbol} contains characters yahoo cannot address`)
   }
@@ -117,6 +143,7 @@ const fetchYahooQuote = async (symbol: string): Promise<QuoteResult> => {
     'application/json',
     'yahoo',
     QUOTE_TIMEOUT_MS,
+    { signal },
   )
 
   if (!response.ok) {
