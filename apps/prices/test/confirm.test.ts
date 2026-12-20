@@ -37,15 +37,35 @@ describe('confirming a stored price', () => {
     expect(result.logs).toEqual([])
   })
 
-  it('confirms the stored row at its own trade time even when the price differs', async () => {
+  it('does not confirm the stored row at its own trade time when the price differs past tolerance', async () => {
     const cms = fakeCms()
     const result = await store(
       cms,
-      [quoted('AAPL', 310, YESTERDAY)],
+      [quoted('AAPL', 510, YESTERDAY)],
+      [known('AAPL', 300, YESTERDAY)],
+    )
+
+    expect(cms.confirmed).toEqual([])
+    expect(result.confirmed).toBe(0)
+    expect(result.rejected).toBe(1)
+    expect(result.fresh.has('AAPL')).toBe(false)
+    expect(result.prices[0]?.price).toBe(300)
+    expect(result.prices[0]?.checkedAt).toBe(AFTER_THE_CLOSE)
+    expect(result.logs[0]?.message).toBe(
+      'not confirmed — yahoo answered 510 USD at 2026-07-31T20:00:00.000Z, stored 300 USD at 2026-07-31T20:00:00.000Z',
+    )
+  })
+
+  it('confirms the stored row at its own trade time when the price agrees within half a percent', async () => {
+    const cms = fakeCms()
+    const result = await store(
+      cms,
+      [quoted('AAPL', 301, YESTERDAY)],
       [known('AAPL', 300, YESTERDAY)],
     )
 
     expect(cms.confirmed).toEqual([{ collection: 'prices', ids: [42], checkedAt: RUN_CLOCK }])
+    expect(result.fresh.has('AAPL')).toBe(true)
     expect(result.prices[0]?.price).toBe(300)
   })
 

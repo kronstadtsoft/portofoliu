@@ -413,6 +413,7 @@ const usdRate = {
   rate: 1.25,
   source: 'frankfurter',
   fetchedAt: new Date().toISOString(),
+  checkedAt: new Date().toISOString(),
 }
 
 describe('runRefresh for one member', () => {

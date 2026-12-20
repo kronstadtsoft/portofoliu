@@ -1,11 +1,16 @@
-import { describeError, type NetWorthPrice } from '@portfolio/shared'
+import {
+  buildFxIndex,
+  describeError,
+  type NetWorthFxRate,
+  type NetWorthPrice,
+} from '@portfolio/shared'
 import { type ChainOutcome, describeAttempts, type QuoteSplit } from '@portfolio/shared/quotes'
+import { decidePriceObservation, type ObservationDecision } from './admission'
 import type { CmsClient } from './cms'
 import type { FetchLogInput, PriceInput } from './cmsInputs'
 import type { PriceDoc } from './cmsTypes'
-import { type Confirmation, checkOlderAnswer, confirmedValue, confirmStored } from './confirm'
-import { magnitudeAnomaly } from './magnitude'
-import { isNewer, toNetWorthPrice } from './mapping'
+import { type Confirmation, confirmedValue, confirmStored } from './confirm'
+import { toNetWorthPrice } from './mapping'
 
 interface UnpricedSymbol {
   readonly symbol: string
@@ -26,18 +31,18 @@ interface PriceStageResult {
   readonly neverResolved: readonly string[]
   readonly unpricedHeld: readonly UnpricedSymbol[]
   readonly fresh: ReadonlyMap<string, NetWorthPrice>
-  /** The latest split each answered quote reports, by symbol. */
+  /** The latest split each written quote reports, by symbol. */
   readonly splits: ReadonlyMap<string, string>
   readonly logs: readonly FetchLogInput[]
   readonly errors: readonly string[]
 }
 
-interface SymbolPriceOutcome {
+interface AppliedObservation {
+  readonly decision: ObservationDecision
   readonly price: NetWorthPrice | null
   readonly written: boolean
   readonly confirmation: Confirmation | null
-  readonly resolved: boolean
-  readonly rejected: boolean
+  readonly split: QuoteSplit | undefined
   readonly log: FetchLogInput | null
   readonly error: string | null
 }
@@ -48,110 +53,127 @@ const pushDefined = <T>(target: T[], value: T | null): void => {
   }
 }
 
-const priceOutcome = (
-  price: NetWorthPrice | null,
-  over: Partial<SymbolPriceOutcome> = {},
-): SymbolPriceOutcome => ({
-  price,
-  written: false,
-  confirmation: null,
-  resolved: true,
-  rejected: false,
-  log: null,
-  error: null,
-  ...over,
-})
-
 const splitFields = (split: QuoteSplit | undefined): Pick<PriceInput, 'splitAt' | 'splitRatio'> =>
   split === undefined ? {} : { splitAt: split.at, splitRatio: split.ratio }
 
-const storeOneSymbol = async (
+const applyPriceDecision = async (
   cms: CmsClient,
   outcome: ChainOutcome,
-  split: QuoteSplit | undefined,
+  decision: ObservationDecision,
   known: PriceDoc | undefined,
   at: Date,
-  confirmWindow: number,
-): Promise<SymbolPriceOutcome> => {
+): Promise<AppliedObservation> => {
   const fallback = known === undefined ? null : toNetWorthPrice(known)
-  const { quote, source } = outcome
-  const attempted = describeAttempts(outcome.attempts)
 
-  if (quote === null || source === null) {
-    return priceOutcome(fallback, {
-      resolved: false,
-      log: {
-        symbol: outcome.symbol,
-        source: outcome.attempts.at(-1)?.source ?? 'manual',
-        ok: false,
-        message: attempted,
-        at: at.toISOString(),
-      },
-    })
-  }
-
-  const anomaly = magnitudeAnomaly(quote, known)
-
-  if (anomaly !== null) {
-    return priceOutcome(fallback, {
-      rejected: true,
-      log: { symbol: outcome.symbol, source, ok: false, message: anomaly, at: at.toISOString() },
-      error: `price write for ${outcome.symbol}: ${anomaly}`,
-    })
-  }
-
-  if (known !== undefined && !isNewer(quote.at, known.fetchedAt)) {
-    return priceOutcome(
-      fallback,
-      checkOlderAnswer(
-        { value: quote.price, unit: quote.currency, at: quote.at },
-        {
-          value: known.price,
-          unit: known.currency,
-          at: known.fetchedAt,
-          checkedAt: known.checkedAt,
+  switch (decision.kind) {
+    case 'unavailable':
+      return {
+        decision,
+        price: fallback,
+        written: false,
+        confirmation: null,
+        split: undefined,
+        log: {
+          symbol: outcome.symbol,
+          source: decision.source,
+          ok: false,
+          message: decision.message,
+          at: at.toISOString(),
         },
-        { id: known.id, label: outcome.symbol, source },
-        at,
-        confirmWindow,
-      ),
-    )
-  }
+        error: null,
+      }
 
-  try {
-    const created = await cms.createPrice({
-      symbol: outcome.symbol,
-      price: quote.price,
-      currency: quote.currency,
-      source,
-      fetchedAt: quote.at,
-      checkedAt: at.toISOString(),
-      ...splitFields(split),
-    })
+    case 'conflict':
+      return {
+        decision,
+        price: fallback,
+        written: false,
+        confirmation: null,
+        split: undefined,
+        log: {
+          symbol: outcome.symbol,
+          source: decision.source,
+          ok: false,
+          message: decision.message,
+          at: at.toISOString(),
+        },
+        error: decision.error,
+      }
 
-    return priceOutcome(toNetWorthPrice(created), {
-      written: true,
-      log: {
-        symbol: outcome.symbol,
-        source,
-        ok: true,
-        message: attempted,
-        at: at.toISOString(),
-      },
-    })
-  } catch (error) {
-    const message = describeError(error)
+    case 'unchanged':
+      return {
+        decision,
+        price: toNetWorthPrice(decision.known),
+        written: false,
+        confirmation: null,
+        split: undefined,
+        log: null,
+        error: null,
+      }
 
-    return priceOutcome(fallback, {
-      log: {
-        symbol: outcome.symbol,
-        source,
-        ok: false,
-        message: `write rejected — ${message}`,
-        at: at.toISOString(),
-      },
-      error: `price write for ${outcome.symbol}: ${message}`,
-    })
+    case 'confirmed':
+      return {
+        decision,
+        price: toNetWorthPrice(decision.known),
+        written: false,
+        confirmation: decision.confirmation,
+        split: undefined,
+        log: null,
+        error: null,
+      }
+
+    case 'accepted':
+      try {
+        const created = await cms.createPrice({
+          symbol: outcome.symbol,
+          price: decision.quote.price,
+          currency: decision.quote.currency,
+          source: decision.source,
+          fetchedAt: decision.quote.at,
+          checkedAt: at.toISOString(),
+          ...splitFields(decision.split),
+        })
+
+        return {
+          decision,
+          price: toNetWorthPrice(created),
+          written: true,
+          confirmation: null,
+          split: decision.split,
+          log: {
+            symbol: outcome.symbol,
+            source: decision.source,
+            ok: true,
+            message: decision.attemptsMessage,
+            at: at.toISOString(),
+          },
+          error: null,
+        }
+      } catch (error) {
+        const message = describeError(error)
+
+        return {
+          decision,
+          price: fallback,
+          written: false,
+          confirmation: null,
+          split: undefined,
+          log: {
+            symbol: outcome.symbol,
+            source: decision.source,
+            ok: false,
+            message: `write rejected — ${message}`,
+            at: at.toISOString(),
+          },
+          error: `price write for ${outcome.symbol}: ${message}`,
+        }
+      }
+
+    default: {
+      const unexpected: never = decision
+
+      throw new Error(`unhandled observation decision: ${JSON.stringify(unexpected)}`)
+    }
   }
 }
 
@@ -162,6 +184,7 @@ const storePrices = async (
   at: Date,
   held: ReadonlySet<string>,
   confirmWindows: ReadonlyMap<string, number>,
+  fxRates: readonly NetWorthFxRate[] = [],
 ): Promise<PriceStageResult> => {
   const prices: NetWorthPrice[] = []
   const logs: FetchLogInput[] = []
@@ -171,6 +194,7 @@ const storePrices = async (
   const heldFailures: ChainOutcome[] = []
   const fresh = new Map<string, NetWorthPrice>()
   const splits = new Map<string, string>()
+  const fxIndex = fxRates.length === 0 ? undefined : buildFxIndex(fxRates, 'EUR')
   let written = 0
   let resolved = 0
   let failed = 0
@@ -180,19 +204,18 @@ const storePrices = async (
 
   const results = await Promise.all(
     outcomes.map(async (outcome) => {
-      const split = outcome.quote?.splits?.at(-1)
+      const known = latest.get(outcome.symbol)
+      const decision = decidePriceObservation({
+        outcome,
+        known,
+        at,
+        confirmWindow: confirmWindows.get(outcome.symbol) ?? 0,
+        fxIndex,
+      })
 
       return {
         outcome,
-        split,
-        result: await storeOneSymbol(
-          cms,
-          outcome,
-          split,
-          latest.get(outcome.symbol),
-          at,
-          confirmWindows.get(outcome.symbol) ?? 0,
-        ),
+        result: await applyPriceDecision(cms, outcome, decision, known, at),
       }
     }),
   )
@@ -203,7 +226,7 @@ const storePrices = async (
     at,
   )
 
-  for (const { outcome, split, result } of results) {
+  for (const { outcome, result } of results) {
     const price =
       result.price === null ? null : confirmedValue(result.price, result.confirmation, confirmed)
 
@@ -214,30 +237,63 @@ const storePrices = async (
     const backsAHolding = held.has(outcome.symbol)
     const everStored = latest.has(outcome.symbol)
 
-    if (split !== undefined) {
-      splits.set(outcome.symbol, split.at)
-    }
+    switch (result.decision.kind) {
+      case 'accepted':
+        if (result.written && price !== null) {
+          written += 1
+          resolved += 1
+          fresh.set(outcome.symbol, price)
 
-    if (result.resolved && result.error === null && price !== null) {
-      fresh.set(outcome.symbol, price)
-    } else if (!result.resolved) {
-      unresolved.push(outcome.symbol)
+          if (result.split !== undefined) {
+            splits.set(outcome.symbol, result.split.at)
+          }
+        }
+        break
 
-      if (!everStored) {
-        neverResolved.push(outcome.symbol)
+      case 'unchanged':
+        resolved += 1
+
+        if (price !== null) {
+          fresh.set(outcome.symbol, price)
+        }
+        break
+
+      case 'confirmed':
+        if (result.confirmation !== null && confirmed.confirmedIds.has(result.confirmation.id)) {
+          resolved += 1
+
+          if (price !== null) {
+            fresh.set(outcome.symbol, price)
+          }
+        }
+        break
+
+      case 'conflict':
+        rejected += 1
+        break
+
+      case 'unavailable':
+        unresolved.push(outcome.symbol)
+
+        if (!everStored) {
+          neverResolved.push(outcome.symbol)
+        }
+
+        if (backsAHolding) {
+          heldFailures.push(outcome)
+        }
+
+        failed += backsAHolding && everStored ? 1 : 0
+        heldNeverResolved += backsAHolding && !everStored ? 1 : 0
+        watchedFailed += backsAHolding ? 0 : 1
+        break
+
+      default: {
+        const unexpected: never = result.decision
+
+        throw new Error(`unhandled observation decision: ${JSON.stringify(unexpected)}`)
       }
-
-      if (backsAHolding) {
-        heldFailures.push(outcome)
-      }
     }
-
-    written += result.written ? 1 : 0
-    resolved += result.resolved ? 1 : 0
-    failed += !result.resolved && backsAHolding && everStored ? 1 : 0
-    heldNeverResolved += !result.resolved && backsAHolding && !everStored ? 1 : 0
-    watchedFailed += !result.resolved && !backsAHolding ? 1 : 0
-    rejected += result.rejected ? 1 : 0
   }
 
   const never = new Set(neverResolved)

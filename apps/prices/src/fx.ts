@@ -8,6 +8,7 @@ import {
   parseJson,
   toCurrencyCode,
 } from '@portfolio/shared'
+import { startOfUtcDayIso } from './time'
 
 const FRANKFURTER_ENDPOINT = 'https://api.frankfurter.dev/v1/latest'
 
@@ -20,6 +21,7 @@ interface FxQuote {
   readonly quote: CurrencyCode
   readonly rate: number
   readonly at: string
+  readonly source: FxSource
 }
 
 interface FxFailure {
@@ -53,6 +55,7 @@ const collectRates = (
   wanted: readonly CurrencyCode[],
   table: Record<string, unknown>,
   at: string,
+  source: FxSource,
 ): readonly FxQuote[] => {
   const rates: FxQuote[] = []
 
@@ -60,7 +63,7 @@ const collectRates = (
     const rate = quote === base ? undefined : asFiniteNumber(table[quote])
 
     if (rate !== undefined && rate > 0) {
-      rates.push({ base, quote, rate, at })
+      rates.push({ base, quote, rate, at, source })
     }
   }
 
@@ -91,7 +94,7 @@ const parseFrankfurter = (
     return fxFailed('parse', `frankfurter date ${day} is unreadable`)
   }
 
-  const rates = collectRates(base, wanted, table, at.toISOString())
+  const rates = collectRates(base, wanted, table, at.toISOString(), 'frankfurter')
 
   return rates.length === 0
     ? fxFailed('no-rates', 'frankfurter quoted none of the requested currencies')
@@ -116,8 +119,9 @@ const parseErApi = (
   }
 
   const updatedUnix = asFiniteNumber(root['time_last_update_unix'])
-  const at = updatedUnix === undefined ? now : new Date(updatedUnix * MILLISECONDS_PER_SECOND)
-  const rates = collectRates(base, wanted, table, at.toISOString())
+  const rawAt = updatedUnix === undefined ? now : new Date(updatedUnix * MILLISECONDS_PER_SECOND)
+  const at = Number.isNaN(rawAt.getTime()) ? startOfUtcDayIso(now) : startOfUtcDayIso(rawAt)
+  const rates = collectRates(base, wanted, table, at, 'er-api')
 
   return rates.length === 0
     ? fxFailed('no-rates', 'er-api quoted none of the requested currencies')
@@ -168,33 +172,40 @@ const fetchFxRates = async (
   wanted: readonly CurrencyCode[],
 ): Promise<FxOutcome> => {
   const attempts: FxAttempt[] = []
-  const needed = wanted.filter((code) => code !== base)
+  const rates: FxQuote[] = []
+  let remaining = wanted.filter((code) => code !== base)
 
-  if (needed.length === 0) {
+  if (remaining.length === 0) {
     return { source: null, rates: [], attempts }
   }
 
   for (const provider of FX_PROVIDERS) {
-    const result = await provider.fetchRates(base, needed)
+    if (remaining.length === 0) {
+      break
+    }
+
+    const result = await provider.fetchRates(base, remaining)
 
     if (result.ok) {
+      const covered = new Set(result.rates.map((rate) => rate.quote))
+
       attempts.push({
         source: provider.id,
         ok: true,
-        message: `${result.rates.length} of ${needed.length} rates`,
+        message: `${result.rates.length} of ${remaining.length} rates`,
       })
-
-      return { source: provider.id, rates: result.rates, attempts }
+      rates.push(...result.rates)
+      remaining = remaining.filter((code) => !covered.has(code))
+    } else {
+      attempts.push({
+        source: provider.id,
+        ok: false,
+        message: `${result.failure.kind}: ${result.failure.message}`,
+      })
     }
-
-    attempts.push({
-      source: provider.id,
-      ok: false,
-      message: `${result.failure.kind}: ${result.failure.message}`,
-    })
   }
 
-  return { source: null, rates: [], attempts }
+  return { source: rates[0]?.source ?? null, rates, attempts }
 }
 
 const toCurrencyList = (codes: Iterable<string>): readonly CurrencyCode[] => {

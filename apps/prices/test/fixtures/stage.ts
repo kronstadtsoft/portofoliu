@@ -1,5 +1,5 @@
-import type { CurrencyCode } from '@portfolio/shared'
-import type { ChainOutcome, Quote } from '@portfolio/shared/quotes'
+import type { CurrencyCode, NetWorthFxRate } from '@portfolio/shared'
+import type { ChainOutcome, Quote, SourceAttempt } from '@portfolio/shared/quotes'
 import type { PriceDoc } from '../../src/cmsTypes'
 import { priceConfirmWindows } from '../../src/confirm'
 import { storePrices } from '../../src/stages'
@@ -21,11 +21,12 @@ const outcomeOf = (
   symbol: string,
   quote: ChainOutcome['quote'],
   source: ChainOutcome['source'],
+  attempts?: readonly SourceAttempt[],
 ): ChainOutcome => ({
   symbol,
   quote,
   source,
-  attempts: [
+  attempts: attempts ?? [
     {
       source: source ?? 'yahoo',
       ok: quote !== null,
@@ -45,10 +46,11 @@ const quoted = (
   currency: CurrencyCode = 'USD',
   source: ChainOutcome['source'] = 'yahoo',
   splits: Quote['splits'] = [],
+  attempts?: readonly SourceAttempt[],
 ): ChainOutcome => {
   const quote: Quote = { symbol, price, currency, at, ...(splits.length === 0 ? {} : { splits }) }
 
-  return outcomeOf(symbol, quote, source)
+  return outcomeOf(symbol, quote, source, attempts)
 }
 
 const known = (
@@ -58,7 +60,8 @@ const known = (
   currency: CurrencyCode = 'USD',
   checkedAt = AFTER_THE_CLOSE,
   id = 42,
-): PriceDoc => ({ id, symbol, price, currency, source: 'yahoo', fetchedAt, checkedAt })
+  source: PriceDoc['source'] = 'yahoo',
+): PriceDoc => ({ id, symbol, price, currency, source, fetchedAt, checkedAt })
 
 const windowsFor = (...thresholds: readonly number[]) =>
   priceConfirmWindows(
@@ -74,6 +77,7 @@ const store = (
   outcomes: readonly ChainOutcome[],
   stored: readonly PriceDoc[] = [],
   windows = windowsFor(120),
+  fxRates: readonly NetWorthFxRate[] = [],
 ) =>
   storePrices(
     cms.client,
@@ -82,6 +86,7 @@ const store = (
     AT,
     HELD,
     windows,
+    fxRates,
   )
 
 export { AFTER_THE_CLOSE, failed, known, quoted, RUN_CLOCK, store, TODAY, windowsFor, YESTERDAY }

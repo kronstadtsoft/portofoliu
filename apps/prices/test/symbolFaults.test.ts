@@ -52,7 +52,7 @@ const sharedWith = (
   closes: new Map<string, PriceDoc>(),
   unresolved: new Set(unresolved),
   neverResolved: new Set(neverResolved),
-  fxRates: new Map(),
+  fxRates: [],
   startedAt: AT,
   snapshotDate: SNAPSHOT_DATE,
 })

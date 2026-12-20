@@ -32,7 +32,7 @@ interface SharedPrices {
   readonly closes: ReadonlyMap<string, PriceDoc>
   readonly unresolved: ReadonlySet<string>
   readonly neverResolved: ReadonlySet<string>
-  readonly fxRates: ReadonlyMap<CurrencyCode, readonly NetWorthFxRate[]>
+  readonly fxRates: readonly NetWorthFxRate[]
   readonly startedAt: Date
   readonly snapshotDate: string
 }
@@ -155,7 +155,7 @@ const runTenant = async (
     baseCurrency,
     holdings,
     prices: shared.prices,
-    fxRates: shared.fxRates.get(baseCurrency) ?? [],
+    fxRates: shared.fxRates,
     thresholds: {
       priceStaleAfterMinutes: work.settings.priceStaleAfterMinutes,
       fxStaleAfterHours: work.settings.fxStaleAfterHours,

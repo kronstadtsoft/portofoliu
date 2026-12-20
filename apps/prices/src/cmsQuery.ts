@@ -16,21 +16,44 @@ interface StoredMarket {
 
 const query = (params: Record<string, string>): string => new URLSearchParams(params).toString()
 
-const present = <T>(value: T | null): readonly T[] => (value === null ? [] : [value])
-
 const readMarket = async (
   request: Requester,
   symbols: readonly string[],
   options: MarketReadOptions = {},
 ): Promise<StoredMarket> => {
   const rows = await readLatestMarket((path) => request('GET', path), symbols, options)
+  const prices = new Map<string, PriceDoc>()
+  const fxRates: FxRateDoc[] = []
+  let droppedPrices = 0
+  let droppedFx = 0
 
-  return {
-    prices: new Map(
-      rows.prices.flatMap((row) => present(toPrice(row))).map((doc) => [doc.symbol, doc]),
-    ),
-    fxRates: rows.fxRates.flatMap((row) => present(toFxRate(row))),
+  for (const row of rows.prices) {
+    const doc = toPrice(row)
+
+    if (doc === null) {
+      droppedPrices += 1
+    } else {
+      prices.set(doc.symbol, doc)
+    }
   }
+
+  for (const row of rows.fxRates) {
+    const doc = toFxRate(row)
+
+    if (doc === null) {
+      droppedFx += 1
+    } else {
+      fxRates.push(doc)
+    }
+  }
+
+  if (droppedPrices > 0 || droppedFx > 0) {
+    throw new Error(
+      `stored market returned malformed rows (${droppedPrices} prices, ${droppedFx} fx-rates failed decoding)`,
+    )
+  }
+
+  return { prices, fxRates }
 }
 
 const readAllPages = async (

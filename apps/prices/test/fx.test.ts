@@ -18,9 +18,27 @@ describe('parseFrankfurter', () => {
     const rates = expectRates(parseFrankfurter('EUR', WANTED, payload))
 
     expect(rates).toEqual([
-      { base: 'EUR', quote: 'USD', rate: 1.1485, at: '2026-07-31T00:00:00.000Z' },
-      { base: 'EUR', quote: 'RON', rate: 5.2467, at: '2026-07-31T00:00:00.000Z' },
-      { base: 'EUR', quote: 'GBP', rate: 0.855_73, at: '2026-07-31T00:00:00.000Z' },
+      {
+        base: 'EUR',
+        quote: 'USD',
+        rate: 1.1485,
+        at: '2026-07-31T00:00:00.000Z',
+        source: 'frankfurter',
+      },
+      {
+        base: 'EUR',
+        quote: 'RON',
+        rate: 5.2467,
+        at: '2026-07-31T00:00:00.000Z',
+        source: 'frankfurter',
+      },
+      {
+        base: 'EUR',
+        quote: 'GBP',
+        rate: 0.855_73,
+        at: '2026-07-31T00:00:00.000Z',
+        source: 'frankfurter',
+      },
     ])
   })
 
@@ -45,7 +63,7 @@ describe('parseFrankfurter', () => {
 })
 
 describe('parseErApi', () => {
-  it('stamps rates with the provider update time', () => {
+  it('normalizes the provider update time to UTC midnight and tags source as er-api', () => {
     const payload = {
       result: 'success',
       time_last_update_unix: 1_785_542_551,
@@ -55,14 +73,21 @@ describe('parseErApi', () => {
     const rates = expectRates(parseErApi('EUR', WANTED, payload, NOW))
 
     expect(rates).toHaveLength(3)
-    expect(rates[0]?.at).toBe('2026-08-01T00:02:31.000Z')
+    expect(rates[0]).toEqual({
+      base: 'EUR',
+      quote: 'USD',
+      rate: 1.1486,
+      at: '2026-08-01T00:00:00.000Z',
+      source: 'er-api',
+    })
   })
 
-  it('falls back to the run clock when the provider gives no update time', () => {
+  it('falls back to UTC midnight of the run clock when the provider gives no update time', () => {
     const payload = { result: 'success', base_code: 'EUR', rates: { USD: 1.1486 } }
     const [rate] = expectRates(parseErApi('EUR', ['USD'], payload, NOW))
 
-    expect(rate?.at).toBe('2026-08-01T01:00:00.000Z')
+    expect(rate?.at).toBe('2026-08-01T00:00:00.000Z')
+    expect(rate?.source).toBe('er-api')
   })
 
   it('refuses a response that did not report success', () => {

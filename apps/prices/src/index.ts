@@ -113,8 +113,13 @@ const handleRefresh = async (
 
   try {
     const summary = await run
+    const degraded =
+      summary.errors.length > 0 ||
+      summary.quotesFailed > 0 ||
+      summary.quotesRejected > 0 ||
+      summary.partial
 
-    return Response.json(summary, { status: summary.errors.length > 0 ? MULTI_STATUS : 200 })
+    return Response.json(summary, { status: degraded ? MULTI_STATUS : 200 })
   } catch (error) {
     return Response.json(
       { service: SERVICE_NAME, error: 'refresh_failed', message: describeError(error) },

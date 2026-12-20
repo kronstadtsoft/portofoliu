@@ -8,6 +8,7 @@ import type { PriceDoc } from './cmsTypes'
 import { fxConfirmWindows, priceConfirmWindows } from './confirm'
 import { currenciesByBase, settleSharedFx } from './fxStage'
 import { collectHeldSymbols, planSymbols, settleLatestMarket, settleQuotes } from './lookup'
+import { toNetWorthFxRate } from './mapping'
 import { mapLimited } from './pool'
 import { backedOffSymbols, keepBackoff, settleBackoff, updateBackoff } from './quoteBackoff'
 import { requireSecret } from './secrets'
@@ -201,6 +202,7 @@ const refreshWithin = async (
         throw new Error(`stored market lookup: ${describeError(error)}`, { cause: error })
       })
       const heldLatest = heldMarket.prices
+      const storedFxRates = heldMarket.fxRates.map((doc) => toNetWorthFxRate(doc.base, doc))
       const lastCheckedAt = checkedAtOf(heldLatest)
       const plan = planSymbols(works, { backedOff, lastCheckedAt })
       const held = new Set(plan.allHeldSymbols)
@@ -218,20 +220,26 @@ const refreshWithin = async (
         await settleQuotes(
           targets,
           async (batchOutcomes) => {
-            for (const outcome of batchOutcomes) {
-              if (outcome.quote !== null) {
-                resolvedSymbols.add(outcome.symbol)
-                answeredAt.set(outcome.symbol, startedAt.getTime())
-              }
-            }
-
             if (deadline.aborted) {
               return
             }
 
-            batches.push(
-              await storePrices(cms, batchOutcomes, reference, startedAt, held, confirmWindows),
+            const batch = await storePrices(
+              cms,
+              batchOutcomes,
+              reference,
+              startedAt,
+              held,
+              confirmWindows,
+              storedFxRates,
             )
+
+            batches.push(batch)
+
+            for (const symbol of batch.fresh.keys()) {
+              resolvedSymbols.add(symbol)
+              answeredAt.set(symbol, startedAt.getTime())
+            }
           },
           { deadline },
         )

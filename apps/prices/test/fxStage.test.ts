@@ -16,7 +16,9 @@ const VALUE_DATE = '2026-07-31T00:00:00.000Z'
 
 const DAY_BEFORE = '2026-07-30T00:00:00.000Z'
 
-const DOLLAR: readonly FxQuote[] = [{ base: 'EUR', quote: 'USD', rate: 1.1485, at: VALUE_DATE }]
+const DOLLAR: readonly FxQuote[] = [
+  { base: 'EUR', quote: 'USD', rate: 1.1485, at: VALUE_DATE, source: 'frankfurter' },
+]
 
 const fxOutcomeOf = (
   rates: readonly FxQuote[],
@@ -101,7 +103,13 @@ describe('storeFxRates', () => {
 
   it('confirms a stored rate when an older value date is within half a percent of it', async () => {
     const cms = fakeCms()
-    const older: FxQuote = { base: 'EUR', quote: 'USD', rate: 1.146, at: DAY_BEFORE }
+    const older: FxQuote = {
+      base: 'EUR',
+      quote: 'USD',
+      rate: 1.146,
+      at: DAY_BEFORE,
+      source: 'er-api',
+    }
     const result = await store(cms, fxOutcomeOf([older], 'er-api'), [
       storedRate('USD', THIRTEEN_HOURS_AGO),
     ])
@@ -114,7 +122,13 @@ describe('storeFxRates', () => {
 
   it('confirms nothing and logs both rates when an older value date is 70% away', async () => {
     const cms = fakeCms()
-    const older: FxQuote = { base: 'EUR', quote: 'USD', rate: 1.9525, at: DAY_BEFORE }
+    const older: FxQuote = {
+      base: 'EUR',
+      quote: 'USD',
+      rate: 1.9525,
+      at: DAY_BEFORE,
+      source: 'er-api',
+    }
     const result = await store(cms, fxOutcomeOf([older], 'er-api'), [
       storedRate('USD', THIRTEEN_HOURS_AGO),
     ])

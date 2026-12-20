@@ -49,7 +49,7 @@ const degradedReasons = (summary: RunSummary): readonly string[] => {
   }
 
   if (summary.quotesRejected > 0) {
-    reasons.push(`${summary.quotesRejected} price writes were rejected by the magnitude guard`)
+    reasons.push(`${summary.quotesRejected} price observations were rejected`)
   }
 
   if (summary.partial) {
