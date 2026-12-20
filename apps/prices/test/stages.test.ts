@@ -264,4 +264,29 @@ describe('storePrices', () => {
     expect(result.fresh.has('NVDA')).toBe(true)
     expect(result.splits.get('NVDA')).toBe(splitAt)
   })
+
+  it('carries forward recent stored splitAt and splitRatio when a newer fallback write has no split metadata', async () => {
+    const cms = fakeCms()
+    const splitAt = '2026-07-31T13:30:00.000Z'
+    const storedWithSplit = {
+      ...known('NVDA', 120, YESTERDAY, 'USD'),
+      splitAt,
+      splitRatio: 10,
+    }
+    const result = await store(
+      cms,
+      [quoted('NVDA', 121.5, TODAY, 'USD', 'cnbc')],
+      [storedWithSplit],
+    )
+
+    expect(result.written).toBe(1)
+    expect(result.splits.get('NVDA')).toBe(splitAt)
+    expect(cms.prices[0]).toMatchObject({
+      symbol: 'NVDA',
+      price: 121.5,
+      source: 'cnbc',
+      splitAt,
+      splitRatio: 10,
+    })
+  })
 })

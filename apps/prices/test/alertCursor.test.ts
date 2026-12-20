@@ -1,6 +1,7 @@
 import { MARKET_LATEST_PATH, type NetWorthPrice } from '@portfolio/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type AlertCursor, cursorKey, keepCursors, settleCursors } from '../src/alertCursor'
+import { keepRetries, retryKey } from '../src/alertRetry'
 import { evaluateAlerts } from '../src/alertsEval'
 import type { PriceDoc } from '../src/cmsTypes'
 import { runRefresh } from '../src/run'
@@ -665,6 +666,246 @@ describe('cross-tenant alert observation cursor', () => {
 
     expect(summary.errors.some((entry) => entry.includes('alert retry write'))).toBe(true)
     // Because keepRetries failed for owner 2, their cursor stays at 90 USD so the crossing is not lost.
+    expect(JSON.parse(objects.get(cursorKey(2))?.body ?? '{}')).toEqual({
+      AAPL: { price: 90, currency: 'USD', fetchedAt: '2026-08-05T10:00:00.000Z' },
+    })
+  })
+
+  it('refuses to overwrite unread retry objects when R2 listing fails', async () => {
+    const existing = [
+      {
+        owner: 2,
+        alert: 10,
+        firedAt: '2026-08-05T09:00:00.000Z',
+        message: 'earlier crossing',
+        price: 101,
+        currency: 'USD' as const,
+        link: '/holdings/2',
+      },
+    ]
+    const { bucket, objects } = createFakeBucket([
+      [retryKey(2), { body: JSON.stringify(existing), uploaded: new Date() }],
+    ])
+    const errors: string[] = []
+
+    const failed = await keepRetries(
+      bucket,
+      { entries: new Map(), unreadableOwners: new Set(), listFailed: true },
+      [
+        {
+          owner: 2,
+          alert: 20,
+          firedAt: '2026-08-05T10:00:00.000Z',
+          message: 'newer crossing',
+          price: 105,
+          currency: 'USD',
+          link: '/holdings/2',
+        },
+      ],
+      errors,
+    )
+
+    expect(failed.has(2)).toBe(true)
+    expect(JSON.parse(objects.get(retryKey(2))?.body ?? '[]')).toEqual(existing)
+  })
+
+  it('holds a shared holding+research symbol cursor when research lookup fails', async () => {
+    const cms = fakeCms()
+    const env = {
+      EMAIL: createFakeMailer().binding,
+      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
+    } as unknown as Env
+    const prior: AlertCursor = {
+      price: 90,
+      currency: 'USD',
+      fetchedAt: '2026-08-05T10:00:00.000Z',
+    }
+    const current = {
+      symbol: 'AAPL',
+      price: 105,
+      currency: 'USD' as const,
+      fetchedAt: '2026-08-05T10:15:00.000Z',
+      checkedAt: '2026-08-05T10:15:00.000Z',
+      source: 'yahoo' as const,
+    }
+    const alerts = [
+      alertDoc({
+        id: 1,
+        research: null,
+        holding: 10,
+        rule: 'crosses-above',
+        threshold: 200,
+        currency: 'USD',
+      }),
+      alertDoc({
+        id: 2,
+        research: 5,
+        holding: null,
+        rule: 'crosses-above',
+        threshold: 100,
+        currency: 'USD',
+      }),
+    ]
+    const holdings = new Map([[10, holdingDoc({ id: 10, symbol: 'AAPL' })]])
+
+    // Tick 1: research lookup failed while AAPL moved 90 -> 105 -> do NOT advance AAPL cursor past 90!
+    const failedResearch = await evaluateAlerts(env, {
+      cms: cms.client,
+      owner: 1,
+      ownerEmail: 'a@example.invalid',
+      alerts,
+      research: new Map(),
+      holdings,
+      prices: new Map([['AAPL', current]]),
+      previous: new Map(),
+      closes: new Map(),
+      researchReadable: false,
+      closesReadable: true,
+      cursors: new Map([['AAPL', prior]]),
+      retries: [],
+      now: new Date('2026-08-05T10:15:00.000Z'),
+    })
+
+    expect(failedResearch.cursors.get('AAPL')).toEqual(prior)
+
+    // Tick 2: research lookup recovers -> the research threshold of 100 fires!
+    const recovered = await evaluateAlerts(env, {
+      cms: cms.client,
+      owner: 1,
+      ownerEmail: 'a@example.invalid',
+      alerts,
+      research: new Map([[5, researchDoc({ id: 5, quoteSymbol: 'AAPL' })]]),
+      holdings,
+      prices: new Map([['AAPL', current]]),
+      previous: new Map(),
+      closes: new Map(),
+      researchReadable: true,
+      closesReadable: true,
+      cursors: failedResearch.cursors,
+      retries: [],
+      now: new Date('2026-08-05T10:30:00.000Z'),
+    })
+
+    expect(recovered.fired).toBe(1)
+    expect(cms.events[0]?.alert).toBe(2)
+    expect(recovered.cursors.get('AAPL')?.price).toBe(105)
+  })
+
+  it('persists the pre-crossing baseline cursor on a first crossing when both event write and retry write fail', async () => {
+    const { bucket, objects } = createFakeBucket()
+    const basePut = bucket.put.bind(bucket)
+    const retryFailingBucket: R2Bucket = {
+      ...bucket,
+      put: (key: string, value: string, options?: R2PutOptions) =>
+        key.startsWith('state/alert-retries/')
+          ? Promise.reject(new Error('R2 retry write failed'))
+          : basePut(key, value, options),
+    } as unknown as R2Bucket
+
+    vi.stubGlobal('fetch', (input: unknown) => {
+      if (String(input).includes('/v8/finance/chart/AAPL')) {
+        return Promise.resolve(
+          yahooQuoteResponse(105, Math.floor(Date.parse('2026-08-05T10:15:00.000Z') / 1000)),
+        )
+      }
+
+      return Promise.resolve(new Response('not found', { status: 404 }))
+    })
+
+    const cms: Pick<Fetcher, 'fetch'> = {
+      fetch: (input, init) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString())
+        const method = init?.method ?? 'GET'
+
+        if (method === 'POST' && url.pathname === '/api/alert-events') {
+          return Promise.resolve(new Response('D1 down', { status: 503 }))
+        }
+
+        if (method === 'POST' || method === 'PATCH') {
+          return Promise.resolve(
+            Response.json({ doc: { id: 99, ...JSON.parse(String(init?.body ?? '{}')) } }),
+          )
+        }
+
+        if (url.pathname === '/api/user-settings') {
+          return Promise.resolve(Response.json({ docs: [settingsRow(2)] }))
+        }
+
+        if (url.pathname === '/api/holdings') {
+          return Promise.resolve(
+            Response.json({
+              docs: [
+                {
+                  id: 2,
+                  owner: 2,
+                  kind: 'stock',
+                  valuation: 'price-feed',
+                  lifecycle: 'active',
+                  symbol: 'AAPL',
+                  quantity: 10,
+                  closedAt: null,
+                },
+              ],
+            }),
+          )
+        }
+
+        if (url.pathname === '/api/alerts') {
+          return Promise.resolve(
+            Response.json({
+              docs: [
+                {
+                  id: 20,
+                  owner: 2,
+                  holding: 2,
+                  research: null,
+                  rule: 'crosses-above',
+                  threshold: 100,
+                  currency: 'USD',
+                  lastFiredAt: null,
+                  cooldownHours: 0,
+                  active: true,
+                },
+              ],
+            }),
+          )
+        }
+
+        if (url.pathname === MARKET_LATEST_PATH) {
+          return Promise.resolve(
+            Response.json({
+              prices: [
+                {
+                  id: 10,
+                  symbol: 'AAPL',
+                  price: 90,
+                  currency: 'USD',
+                  source: 'yahoo',
+                  fetchedAt: '2026-08-05T10:00:00.000Z',
+                  checkedAt: '2026-08-05T10:00:00.000Z',
+                },
+              ],
+              fxRates: [],
+            }),
+          )
+        }
+
+        return Promise.resolve(Response.json({ docs: [] }))
+      },
+    }
+
+    const env = {
+      CMS: cms as Fetcher,
+      OPS: retryFailingBucket,
+      EMAIL: createFakeMailer().binding,
+      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
+      AGENT_API_KEY: 'agent-key',
+      REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
+    } as unknown as Env
+
+    await runRefresh(env, 'cron')
+
+    // Even with NO prior cursor, the pre-crossing baseline (90 USD) is persisted so the next run fires!
     expect(JSON.parse(objects.get(cursorKey(2))?.body ?? '{}')).toEqual({
       AAPL: { price: 90, currency: 'USD', fetchedAt: '2026-08-05T10:00:00.000Z' },
     })

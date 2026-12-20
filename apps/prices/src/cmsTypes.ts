@@ -56,6 +56,7 @@ interface PriceDoc {
   readonly fetchedAt: string
   readonly checkedAt: string
   readonly splitAt?: string | null
+  readonly splitRatio?: number | null
 }
 
 interface FxRateDoc {
@@ -209,6 +210,8 @@ const toPrice = (value: unknown): PriceDoc | null => {
   }
 
   const splitAt = asValidTimestamp(record['splitAt'])
+  const rawSplitRatio = asFiniteNumber(record['splitRatio'])
+  const splitRatio = rawSplitRatio !== undefined && rawSplitRatio > 0 ? rawSplitRatio : null
 
   return {
     id,
@@ -219,6 +222,7 @@ const toPrice = (value: unknown): PriceDoc | null => {
     fetchedAt,
     checkedAt,
     ...(splitAt === null ? {} : { splitAt }),
+    ...(splitAt === null || splitRatio === null ? {} : { splitRatio }),
   }
 }
 

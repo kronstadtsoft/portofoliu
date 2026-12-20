@@ -71,8 +71,41 @@ const latestSplitAt = (
   return Date.parse(left) >= Date.parse(second) ? left : second
 }
 
-const splitFields = (split: QuoteSplit | undefined): Pick<PriceInput, 'splitAt' | 'splitRatio'> =>
-  split === undefined ? {} : { splitAt: split.at, splitRatio: split.ratio }
+const SPLIT_CARRY_WINDOW_MS = 31 * 24 * 60 * 60 * 1000
+
+const splitFields = (
+  split: QuoteSplit | undefined,
+  known: PriceDoc | undefined,
+  quoteAt: string,
+): Pick<PriceInput, 'splitAt' | 'splitRatio'> => {
+  if (split !== undefined) {
+    return { splitAt: split.at, splitRatio: split.ratio }
+  }
+
+  const storedAt = known?.splitAt ?? null
+
+  if (storedAt === null) {
+    return {}
+  }
+
+  const splitMs = Date.parse(storedAt)
+  const quoteMs = Date.parse(quoteAt)
+
+  if (
+    Number.isNaN(splitMs) ||
+    Number.isNaN(quoteMs) ||
+    splitMs > quoteMs ||
+    quoteMs - splitMs > SPLIT_CARRY_WINDOW_MS
+  ) {
+    return {}
+  }
+
+  const ratio = known?.splitRatio ?? null
+
+  return ratio !== null && ratio > 0
+    ? { splitAt: storedAt, splitRatio: ratio }
+    : { splitAt: storedAt }
+}
 
 const applyPriceDecision = async (
   cms: CmsClient,
@@ -142,6 +175,7 @@ const applyPriceDecision = async (
 
     case 'accepted':
       try {
+        const carriedSplit = splitFields(decision.split, known, decision.quote.at)
         const created = await cms.createPrice({
           symbol: outcome.symbol,
           price: decision.quote.price,
@@ -149,7 +183,7 @@ const applyPriceDecision = async (
           source: decision.source,
           fetchedAt: decision.quote.at,
           checkedAt: at.toISOString(),
-          ...splitFields(decision.split),
+          ...carriedSplit,
         })
 
         return {
@@ -157,7 +191,11 @@ const applyPriceDecision = async (
           price: toNetWorthPrice(created),
           written: true,
           confirmation: null,
-          split: decision.split,
+          split:
+            decision.split ??
+            (carriedSplit.splitAt !== undefined && carriedSplit.splitRatio !== undefined
+              ? { at: carriedSplit.splitAt, ratio: carriedSplit.splitRatio }
+              : undefined),
           log: {
             symbol: outcome.symbol,
             source: decision.source,

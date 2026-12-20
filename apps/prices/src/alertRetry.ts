@@ -83,7 +83,7 @@ const keepRetries = async (
   const updates: Array<readonly [number, readonly Firing[]]> = []
 
   for (const [owner, firings] of owed) {
-    if (before.unreadableOwners.has(owner)) {
+    if (before.listFailed || before.unreadableOwners.has(owner)) {
       failedOwners.add(owner)
     } else {
       updates.push([owner, firings])

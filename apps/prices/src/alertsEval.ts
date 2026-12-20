@@ -43,6 +43,7 @@ interface AlertStageResult {
   readonly errors: readonly string[]
   readonly pending: readonly PendingFiring[]
   readonly cursors: TenantCursors
+  readonly baselineCursors: TenantCursors
 }
 
 interface PruneOutcome {
@@ -61,6 +62,7 @@ const NOTHING: AlertStageResult = {
   errors: [],
   pending: [],
   cursors: EMPTY_CURSORS,
+  baselineCursors: EMPTY_CURSORS,
 }
 
 const BAD_REQUEST = 400
@@ -170,6 +172,56 @@ const readingFor = (
   }
 }
 
+const holdBaselineFor = (
+  symbol: string,
+  priorCursors: TenantCursors,
+  previous: ReadonlyMap<string, PriceDoc>,
+): AlertCursor | undefined => {
+  const prior = priorCursors.get(symbol)
+
+  if (prior !== undefined) {
+    return prior
+  }
+
+  const prev = previous.get(symbol)
+
+  return prev === undefined
+    ? undefined
+    : { price: prev.price, currency: prev.currency, fetchedAt: prev.fetchedAt }
+}
+
+const baselineCursorsFor = (
+  alerts: readonly AlertDoc[],
+  source: SubjectSource,
+  previous: ReadonlyMap<string, PriceDoc>,
+  priorCursors: TenantCursors,
+  researchReadable: boolean,
+): TenantCursors => {
+  const baseline = new Map<string, AlertCursor>()
+
+  for (const alert of alerts) {
+    const subject = subjectOf(alert, source)
+
+    if (subject !== null && !baseline.has(subject.symbol)) {
+      const held = holdBaselineFor(subject.symbol, priorCursors, previous)
+
+      if (held !== undefined) {
+        baseline.set(subject.symbol, held)
+      }
+    }
+  }
+
+  if (!researchReadable) {
+    for (const [symbol, prior] of priorCursors) {
+      if (!baseline.has(symbol)) {
+        baseline.set(symbol, prior)
+      }
+    }
+  }
+
+  return baseline
+}
+
 const advanceCursors = (
   alerts: readonly AlertDoc[],
   source: SubjectSource,
@@ -178,6 +230,13 @@ const advanceCursors = (
   priorCursors: TenantCursors,
   options: { readonly researchReadable: boolean; readonly closesReadable: boolean },
 ): TenantCursors => {
+  const hasUnreadableResearchAlert =
+    !options.researchReadable && alerts.some((alert) => alert.research !== null)
+
+  if (hasUnreadableResearchAlert) {
+    return baselineCursorsFor(alerts, source, previous, priorCursors, options.researchReadable)
+  }
+
   const next = new Map<string, AlertCursor>()
   const holdDayMoveSymbols = options.closesReadable
     ? new Set<string>()
@@ -190,18 +249,10 @@ const advanceCursors = (
       const prior = priorCursors.get(subject.symbol)
 
       if (holdDayMoveSymbols.has(subject.symbol)) {
-        if (prior !== undefined) {
-          next.set(subject.symbol, prior)
-        } else {
-          const prev = previous.get(subject.symbol)
+        const held = holdBaselineFor(subject.symbol, priorCursors, previous)
 
-          if (prev !== undefined) {
-            next.set(subject.symbol, {
-              price: prev.price,
-              currency: prev.currency,
-              fetchedAt: prev.fetchedAt,
-            })
-          }
+        if (held !== undefined) {
+          next.set(subject.symbol, held)
         }
       } else {
         const current = observedPrices.get(subject.symbol)
@@ -369,6 +420,14 @@ const evaluateAlerts = async (env: Env, input: AlertStageInput): Promise<AlertSt
 
   const priorCursors = input.cursors ?? EMPTY_CURSORS
   const splits = input.splits ?? EMPTY_SPLITS
+  const researchReadable = input.researchReadable ?? true
+  const baselineCursors = baselineCursorsFor(
+    input.alerts,
+    input,
+    input.previous,
+    priorCursors,
+    researchReadable,
+  )
   const nextCursors = advanceCursors(
     input.alerts,
     input,
@@ -376,7 +435,7 @@ const evaluateAlerts = async (env: Env, input: AlertStageInput): Promise<AlertSt
     input.previous,
     priorCursors,
     {
-      researchReadable: input.researchReadable ?? true,
+      researchReadable,
       closesReadable: input.closesReadable ?? true,
     },
   )
@@ -401,7 +460,15 @@ const evaluateAlerts = async (env: Env, input: AlertStageInput): Promise<AlertSt
 
   const mailed = await deliver(env, input, recorded, errors)
 
-  return { evaluated, fired: recorded.length, mailed, errors, pending, cursors: nextCursors }
+  return {
+    evaluated,
+    fired: recorded.length,
+    mailed,
+    errors,
+    pending,
+    cursors: nextCursors,
+    baselineCursors,
+  }
 }
 
 const pruneAcknowledgedEvents = async (

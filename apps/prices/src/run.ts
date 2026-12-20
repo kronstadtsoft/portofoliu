@@ -382,17 +382,20 @@ const refreshWithin = async (
       ),
     ),
   )
-  const nextCursors = new Map<number, TenantCursors>(
-    outcomes.map((outcome) => [outcome.summary.owner, outcome.cursors]),
-  )
   const failedRetryOwners = await keepRetries(
     env.OPS,
     owed,
     outcomes.flatMap((outcome) => outcome.pending),
     errors,
   )
+  const nextCursors = new Map<number, TenantCursors>(
+    outcomes.map((outcome) => [
+      outcome.summary.owner,
+      failedRetryOwners.has(outcome.summary.owner) ? outcome.baselineCursors : outcome.cursors,
+    ]),
+  )
 
-  await keepCursors(env.OPS, priorCursors, nextCursors, errors, failedRetryOwners)
+  await keepCursors(env.OPS, priorCursors, nextCursors, errors)
   const perTenant = outcomes.map((outcome) => outcome.summary)
   const logs: FetchLogInput[] = [
     ...priceStage.logs,

@@ -66,6 +66,7 @@ interface TenantOutcome {
   readonly logs: readonly FetchLogInput[]
   readonly pending: readonly PendingFiring[]
   readonly cursors: TenantCursors
+  readonly baselineCursors: TenantCursors
 }
 
 const settle = async <T>(
@@ -149,6 +150,7 @@ const skipTenant = (
   logs: [],
   pending: retries,
   cursors,
+  baselineCursors: cursors,
 })
 
 const runTenant = async (
@@ -236,6 +238,7 @@ const runTenant = async (
     logs: snapshot.log === null ? [] : [snapshot.log],
     pending: alerts.pending,
     cursors: work.alertsReadable === false ? cursors : alerts.cursors,
+    baselineCursors: work.alertsReadable === false ? cursors : alerts.baselineCursors,
   }
 }
 
