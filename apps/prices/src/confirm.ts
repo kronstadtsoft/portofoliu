@@ -139,14 +139,38 @@ const confirmStored = async (
 
   for (const batch of inBatches(pending)) {
     try {
-      await cms.confirmRows(
+      const result = await cms.confirmRows(
         collection,
         batch.map((entry) => entry.id),
         checkedAt,
       )
 
-      for (const entry of batch) {
-        confirmedIds.add(entry.id)
+      for (const id of result.confirmedIds) {
+        confirmedIds.add(id)
+      }
+
+      const failedEntries = batch.filter((entry) => !confirmedIds.has(entry.id))
+
+      for (const entry of failedEntries) {
+        const reason = result.failed.get(entry.id) ?? 'not confirmed by CMS'
+
+        logs.push({
+          symbol: entry.label,
+          source: entry.source,
+          ok: false,
+          message: `confirmation rejected — ${reason}`,
+          at: checkedAt,
+        })
+      }
+
+      if (failedEntries.length > 0) {
+        const detail = failedEntries
+          .map(
+            (entry) => `${entry.label}: ${result.failed.get(entry.id) ?? 'not confirmed by CMS'}`,
+          )
+          .join('; ')
+
+        errors.push(`${collection} confirmation failed for ${detail}`)
       }
     } catch (error) {
       const message = describeError(error)

@@ -1,4 +1,5 @@
 import { type NetWorthPrice, oldestOf } from '@portfolio/shared'
+import type { AlertCursor } from './alertCursor'
 import type { PriceDoc } from './cmsTypes'
 
 // A split moves the quote by its ratio and is no event in the holding's value, so a symbol whose
@@ -8,12 +9,14 @@ const withoutSplitJumps = (
   splits: ReadonlyMap<string, string>,
   closes: ReadonlyMap<string, PriceDoc>,
   previous: ReadonlyMap<string, PriceDoc>,
+  cursors: ReadonlyMap<string, AlertCursor> = new Map(),
 ): ReadonlyMap<string, NetWorthPrice> =>
   new Map(
     [...fresh].filter(([symbol]) => {
       const splitAt = splits.get(symbol)
       const baseline = oldestOf([
         closes.get(symbol)?.fetchedAt ?? null,
+        cursors.get(symbol)?.fetchedAt ?? null,
         previous.get(symbol)?.fetchedAt ?? null,
       ])
 

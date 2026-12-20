@@ -20,6 +20,7 @@ import {
 } from './confirm'
 import { type FxOutcome, type FxQuote, fetchFxRates } from './fx'
 import { toNetWorthFxRate, toNetWorthHolding } from './mapping'
+import { CMS_WRITE_CONCURRENCY, mapLimited } from './pool'
 import { pushDefined } from './stages'
 import type { TenantWork } from './tenantRun'
 import { isoDateOf } from './time'
@@ -151,10 +152,8 @@ const storeFxRates = async (
   const logs: FetchLogInput[] = []
   const errors: string[] = []
   const covered = new Set<string>(quotes.map((quote) => quote.quote))
-  const results = await Promise.all(
-    quotes.map((quote) =>
-      storeOneRate(cms, base, quote, latest.get(quote.quote), at, confirmWindow),
-    ),
+  const results = await mapLimited(quotes, CMS_WRITE_CONCURRENCY, (quote) =>
+    storeOneRate(cms, base, quote, latest.get(quote.quote), at, confirmWindow),
   )
   const confirmed = await confirmStored(
     cms,
@@ -268,18 +267,17 @@ const mergeFxRates = (
   return [...byPair.values()]
 }
 
-const settleOneBase = async (
+const storeFetchedBase = async (
   cms: CmsClient,
   base: CurrencyCode,
   wanted: readonly CurrencyCode[],
-  stored: readonly FxRateDoc[],
+  latest: ReadonlyMap<string, FxRateDoc>,
+  outcome: FxOutcome,
   deadline: AbortSignal,
   at: Date,
   confirmWindow: number,
 ): Promise<FxStageResult> => {
   const errors: string[] = []
-  const latest = storedAgainst(stored, base, wanted)
-  const outcome = deadline.aborted ? NO_FX : await fetchFxRates(base, wanted)
   const stage = await storeFxRates(cms, base, outcome, latest, at, confirmWindow)
   const logs = [...stage.logs]
 
@@ -338,13 +336,33 @@ const settleSharedFx = async (
   at: Date,
   confirmWindows: ReadonlyMap<CurrencyCode, number>,
 ): Promise<SharedFx> => {
-  const stages = await Promise.all(
-    [...wantedByBase].map(([base, wanted]) => {
-      const confirmWindow = confirmWindows.get(base) ?? 0
-
-      return settleOneBase(cms, base, wanted, stored, deadline, at, confirmWindow)
+  const fetched = await mapLimited(
+    [...wantedByBase],
+    CMS_WRITE_CONCURRENCY,
+    async ([base, wanted]) => ({
+      base,
+      wanted,
+      latest: storedAgainst(stored, base, wanted),
+      outcome: deadline.aborted ? NO_FX : await fetchFxRates(base, wanted),
     }),
   )
+  const stages: FxStageResult[] = []
+
+  // Store one base at a time so nested base x quote CMS writes never exceed CMS_WRITE_CONCURRENCY.
+  for (const { base, wanted, latest, outcome } of fetched) {
+    stages.push(
+      await storeFetchedBase(
+        cms,
+        base,
+        wanted,
+        latest,
+        outcome,
+        deadline,
+        at,
+        confirmWindows.get(base) ?? 0,
+      ),
+    )
+  }
 
   return {
     rates: mergeFxRates(

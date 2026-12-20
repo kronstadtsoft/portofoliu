@@ -14,7 +14,7 @@ const MINUTE_MS = 60 * MS_PER_SECOND
 
 const HOUR_MS = 60 * MINUTE_MS
 
-const JOB_NAMES = ['refresh', 'backup', 'report'] as const
+const JOB_NAMES = ['refresh', 'backup', 'housekeeping', 'report'] as const
 
 type JobName = (typeof JOB_NAMES)[number]
 
@@ -23,6 +23,7 @@ const ADVISORY_JOBS: ReadonlySet<JobName> = new Set(['report'])
 const STALE_AFTER_MS: Record<JobName, number> = {
   refresh: 45 * MINUTE_MS,
   backup: 26 * HOUR_MS,
+  housekeeping: 26 * HOUR_MS,
   report: 8 * 24 * HOUR_MS,
 }
 
@@ -124,9 +125,10 @@ const readBackupBeat = async (backup: Fetcher | undefined): Promise<string | nul
 }
 
 const readWatchdog = async (ops: R2Bucket, now: Date, backup?: Fetcher): Promise<Watchdog> => {
-  const [refresh, backupBeat, report] = await Promise.all([
+  const [refresh, backupBeat, housekeeping, report] = await Promise.all([
     readHeartbeat(ops, 'refresh'),
     readBackupBeat(backup),
+    readHeartbeat(ops, 'housekeeping'),
     readHeartbeat(ops, 'report'),
   ])
 
@@ -134,6 +136,7 @@ const readWatchdog = async (ops: R2Bucket, now: Date, backup?: Fetcher): Promise
     new Map<JobName, string | null>([
       ['refresh', refresh],
       ['backup', backupBeat],
+      ['housekeeping', housekeeping],
       ['report', report],
     ]),
     now,

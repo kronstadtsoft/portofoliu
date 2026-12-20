@@ -49,4 +49,16 @@ describe('withoutSplitJumps', () => {
 
     expect([...kept.keys()]).toEqual(['NVDA', 'AAPL'])
   })
+
+  it('suppresses a symbol when a tenant cursor predates its split even if global previous is post-split', () => {
+    const kept = withoutSplitJumps(
+      fresh,
+      new Map([['NVDA', '2026-08-03T13:30:00.000Z']]),
+      new Map(),
+      new Map([['NVDA', stored('NVDA', '2026-08-03T14:00:00.000Z')]]),
+      new Map([['NVDA', { price: 1200, currency: 'USD', fetchedAt: '2026-08-02T20:00:00.000Z' }]]),
+    )
+
+    expect([...kept.keys()]).toEqual(['AAPL'])
+  })
 })

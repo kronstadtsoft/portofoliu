@@ -11,6 +11,7 @@ import type { FetchLogInput, PriceInput } from './cmsInputs'
 import type { PriceDoc } from './cmsTypes'
 import { type Confirmation, confirmedValue, confirmStored } from './confirm'
 import { toNetWorthPrice } from './mapping'
+import { CMS_WRITE_CONCURRENCY, mapLimited } from './pool'
 
 interface UnpricedSymbol {
   readonly symbol: string
@@ -106,7 +107,7 @@ const applyPriceDecision = async (
         price: toNetWorthPrice(decision.known),
         written: false,
         confirmation: null,
-        split: undefined,
+        split: outcome.quote?.splits?.at(-1),
         log: null,
         error: null,
       }
@@ -117,7 +118,7 @@ const applyPriceDecision = async (
         price: toNetWorthPrice(decision.known),
         written: false,
         confirmation: decision.confirmation,
-        split: undefined,
+        split: outcome.quote?.splits?.at(-1),
         log: null,
         error: null,
       }
@@ -232,30 +233,28 @@ const storePrices = async (
   let watchedFailed = 0
   let rejected = 0
 
-  const results = await Promise.all(
-    outcomes.map(async (outcome) => {
-      if (quarantined.has(outcome.symbol)) {
-        return {
-          outcome,
-          result: quarantinedObservation(outcome, at),
-        }
-      }
-
-      const known = latest.get(outcome.symbol)
-      const decision = decidePriceObservation({
-        outcome,
-        known,
-        at,
-        confirmWindow: confirmWindows.get(outcome.symbol) ?? 0,
-        fxIndex,
-      })
-
+  const results = await mapLimited(outcomes, CMS_WRITE_CONCURRENCY, async (outcome) => {
+    if (quarantined.has(outcome.symbol)) {
       return {
         outcome,
-        result: await applyPriceDecision(cms, outcome, decision, known, at),
+        result: quarantinedObservation(outcome, at),
       }
-    }),
-  )
+    }
+
+    const known = latest.get(outcome.symbol)
+    const decision = decidePriceObservation({
+      outcome,
+      known,
+      at,
+      confirmWindow: confirmWindows.get(outcome.symbol) ?? 0,
+      fxIndex,
+    })
+
+    return {
+      outcome,
+      result: await applyPriceDecision(cms, outcome, decision, known, at),
+    }
+  })
   const confirmed = await confirmStored(
     cms,
     'prices',
@@ -292,6 +291,10 @@ const storePrices = async (
 
         if (price !== null) {
           fresh.set(outcome.symbol, price)
+
+          if (result.split !== undefined) {
+            splits.set(outcome.symbol, result.split.at)
+          }
         }
         break
 
@@ -301,6 +304,10 @@ const storePrices = async (
 
           if (price !== null) {
             fresh.set(outcome.symbol, price)
+
+            if (result.split !== undefined) {
+              splits.set(outcome.symbol, result.split.at)
+            }
           }
         }
         break
@@ -443,15 +450,13 @@ const writeFetchLog = async (
   entries: readonly FetchLogInput[],
   errors: string[],
 ): Promise<void> => {
-  await Promise.all(
-    entries.map(async (entry) => {
-      try {
-        await cms.logFetch(entry)
-      } catch (error) {
-        errors.push(`fetch-log write for ${entry.symbol}: ${describeError(error)}`)
-      }
-    }),
-  )
+  await mapLimited(entries, CMS_WRITE_CONCURRENCY, async (entry) => {
+    try {
+      await cms.logFetch(entry)
+    } catch (error) {
+      errors.push(`fetch-log write for ${entry.symbol}: ${describeError(error)}`)
+    }
+  })
 }
 
 export type { PriceStageResult, UnpricedSymbol }

@@ -242,6 +242,33 @@ describe('reviewRun', () => {
       expect.stringContaining('the price cron aborted'),
     ])
   })
+
+  it('alerts on flapping 3-degraded / 1-clean cycles and recovers only after two clean runs', async () => {
+    const { bucket } = createFakeBucket()
+    const { env, mailer } = envWith(bucket, createFakeMailer())
+
+    await reviewRun(env, degradedRun)
+    await reviewRun(env, degradedRun)
+    await reviewRun(env, degradedRun)
+    await reviewRun(env, cleanRun)
+    expect(mailer.sent).toHaveLength(0)
+
+    await reviewRun(env, degradedRun)
+    expect(mailer.sent.map((mail) => mail.subject)).toEqual([
+      '[portofoliu] the price cron is running degraded',
+    ])
+
+    // One clean tick inside a flapping spell does not prematurely send a recovery mail.
+    await reviewRun(env, cleanRun)
+    expect(mailer.sent).toHaveLength(1)
+
+    // Second consecutive clean tick confirms recovery and sends exactly one recovery mail.
+    await reviewRun(env, cleanRun)
+    expect(mailer.sent.map((mail) => mail.subject)).toEqual([
+      '[portofoliu] the price cron is running degraded',
+      '[portofoliu] recovered — run-degraded',
+    ])
+  })
 })
 
 describe('delivery failures', () => {

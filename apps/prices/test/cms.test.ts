@@ -281,15 +281,49 @@ describe('createCmsClient', () => {
     expect(calls[0]?.search.get('where[id][in]')).toBe('7')
   })
 
-  it('turns a partly refused confirmation into a CmsError', async () => {
+  it('reconciles per-row results when a bulk confirmation returns HTTP 400 with docs and errors', async () => {
     const calls: Capture[] = []
+    const succeededIds = Array.from({ length: 18 }, (_, index) => index + 1)
+    const allIds = [...succeededIds, 19]
     const { fetcher } = stubFetcher(
-      [{ status: 400, body: { docs: [], errors: [{ id: 42, message: 'Something went wrong.' }] } }],
+      [
+        {
+          status: 400,
+          body: {
+            docs: succeededIds.map((id) => ({ id })),
+            errors: [{ id: 19, message: 'The following field is invalid: symbol' }],
+          },
+        },
+      ],
+      calls,
+    )
+
+    const result = await createCmsClient(fetcher, API_KEY).confirmRows(
+      'prices',
+      allIds,
+      '2026-08-01T01:00:00.000Z',
+    )
+
+    expect(result.confirmedIds).toEqual(succeededIds)
+    expect(result.failed).toEqual(new Map([[19, 'The following field is invalid: symbol']]))
+  })
+
+  it('throws CmsError when a 400 bulk confirmation carries no docs array or on non-400 failure', async () => {
+    const calls: Capture[] = []
+    const { fetcher: noDocs } = stubFetcher(
+      [{ status: 400, body: { errors: [{ message: 'Invalid query' }] } }],
+      calls,
+    )
+    const { fetcher: serverError } = stubFetcher(
+      [{ status: 500, body: { docs: [], errors: [{ id: 42, message: 'D1 unavailable' }] } }],
       calls,
     )
 
     await expect(
-      createCmsClient(fetcher, API_KEY).confirmRows('prices', [42], '2026-08-01T01:00:00.000Z'),
+      createCmsClient(noDocs, API_KEY).confirmRows('prices', [42], '2026-08-01T01:00:00.000Z'),
+    ).rejects.toBeInstanceOf(CmsError)
+    await expect(
+      createCmsClient(serverError, API_KEY).confirmRows('prices', [42], '2026-08-01T01:00:00.000Z'),
     ).rejects.toBeInstanceOf(CmsError)
   })
 

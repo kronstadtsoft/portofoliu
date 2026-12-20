@@ -260,6 +260,7 @@ describe('/watchdog', () => {
 
   const beatLocalJobs = async (bucket: R2Bucket): Promise<void> => {
     await recordHeartbeat(bucket, 'refresh', new Date())
+    await recordHeartbeat(bucket, 'housekeeping', new Date())
     await recordHeartbeat(bucket, 'report', new Date())
   }
 
@@ -295,6 +296,7 @@ describe('/watchdog', () => {
     const { bucket } = createFakeBucket()
 
     await recordHeartbeat(bucket, 'refresh', new Date())
+    await recordHeartbeat(bucket, 'housekeeping', new Date())
 
     const response = await call(
       get('/watchdog?case=no-report'),
@@ -304,6 +306,27 @@ describe('/watchdog', () => {
 
     expect(response.status).toBe(200)
     expect(body.jobs.find((job) => job.job === 'report')?.status).toBe('unknown')
+    expect(body.jobs.find((job) => job.job === 'housekeeping')?.status).toBe('ok')
+  })
+
+  it('fails the check when housekeeping has not left a heartbeat', async () => {
+    const { bucket } = createFakeBucket()
+
+    await recordHeartbeat(bucket, 'refresh', new Date())
+    await recordHeartbeat(bucket, 'report', new Date())
+
+    const response = await call(
+      get('/watchdog?case=no-housekeeping'),
+      envWith({ OPS: bucket, BACKUP: backupFetcher(new Date().toISOString()) }),
+    )
+    const body = (await response.json()) as {
+      status: string
+      jobs: { job: string; status: string }[]
+    }
+
+    expect(response.status).toBe(503)
+    expect(body.status).toBe('unknown')
+    expect(body.jobs.find((job) => job.job === 'housekeeping')?.status).toBe('unknown')
   })
 
   it('fails the check when only the price refresh is beating', async () => {

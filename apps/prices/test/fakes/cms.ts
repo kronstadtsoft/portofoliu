@@ -1,4 +1,9 @@
-import { type CmsClient, CmsError, type ConfirmableCollection } from '../../src/cms'
+import {
+  type CmsClient,
+  CmsError,
+  type ConfirmableCollection,
+  type ConfirmBatchResult,
+} from '../../src/cms'
 import type { AlertDoc, AlertEventInput } from '../../src/cmsAlerts'
 import type { FetchLogInput, FxRateInput, PriceInput, SnapshotInput } from '../../src/cmsInputs'
 import type {
@@ -40,6 +45,7 @@ interface FakeOptions {
   readonly failCreatePrice?: boolean
   readonly failConfirm?: boolean
   readonly failConfirmCall?: number
+  readonly confirmResult?: (ids: readonly number[]) => ConfirmBatchResult
   readonly failCreateAlertEvent?: boolean
   readonly refuseCreateAlertEvent?: boolean
   readonly storedEvents?: readonly AlertEventInput[]
@@ -203,7 +209,11 @@ const fakeCms = (options: FakeOptions = {}): FakeCms => {
 
       confirmed.push({ collection, ids, checkedAt })
 
-      return Promise.resolve()
+      return Promise.resolve(
+        options.confirmResult === undefined
+          ? { confirmedIds: [...ids], failed: new Map<number, string>() }
+          : options.confirmResult(ids),
+      )
     },
     getSnapshotForDate: () => Promise.resolve(stored),
     createSnapshot: (input) => {

@@ -1,0 +1,384 @@
+import { MARKET_LATEST_PATH, type NetWorthPrice } from '@portfolio/shared'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cursorKey, keepCursors, settleCursors } from '../src/alertCursor'
+import { evaluateAlerts } from '../src/alertsEval'
+import type { PriceDoc } from '../src/cmsTypes'
+import { runRefresh } from '../src/run'
+import { createFakeBucket, createFakeMailer } from './fakes/bindings'
+import { alertDoc, fakeCms, holdingDoc, researchDoc } from './fakes/cms'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+const settingsRow = (owner: number) => ({
+  id: owner,
+  owner: { id: owner, email: `member${owner}@example.invalid`, status: 'active' },
+  baseCurrency: 'USD',
+  priceStaleAfterMinutes: 120,
+  fxStaleAfterHours: 36,
+  manualValueStaleAfterDays: 180,
+})
+
+const yahooQuoteResponse = (
+  price: number,
+  unixSeconds: number,
+  splits?: Record<string, { date: number; numerator: number; denominator: number }>,
+) =>
+  Response.json({
+    chart: {
+      result: [
+        {
+          meta: {
+            regularMarketPrice: price,
+            currency: 'USD',
+            regularMarketTime: unixSeconds,
+          },
+          ...(splits === undefined ? {} : { events: { splits } }),
+        },
+      ],
+    },
+  })
+
+describe('cross-tenant alert observation cursor', () => {
+  it('fires Member B crosses-above alert on fleet cron after Member A refresh moved AAPL 90 -> 105, and does not double-fire', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+
+    const t0 = Date.parse('2026-08-05T10:00:00.000Z')
+    const t1 = Date.parse('2026-08-05T10:05:00.000Z')
+    const t2 = Date.parse('2026-08-05T10:15:00.000Z')
+    const t3 = Date.parse('2026-08-05T10:30:00.000Z')
+
+    let livePrice = 90
+    let liveUnix = Math.floor(t0 / 1000)
+
+    vi.stubGlobal('fetch', (input: unknown) => {
+      const url = String(input)
+
+      if (url.includes('/v8/finance/chart/AAPL')) {
+        return Promise.resolve(yahooQuoteResponse(livePrice, liveUnix))
+      }
+
+      return Promise.resolve(new Response('not found', { status: 404 }))
+    })
+
+    let storedPrice: PriceDoc = {
+      id: 10,
+      symbol: 'AAPL',
+      price: 90,
+      currency: 'USD',
+      source: 'yahoo',
+      fetchedAt: new Date(t0).toISOString(),
+      checkedAt: new Date(t0).toISOString(),
+    }
+    const alertEvents: Array<Record<string, unknown>> = []
+    const bucket = createFakeBucket()
+    const mailer = createFakeMailer()
+    let nextId = 100
+
+    const cms: Pick<Fetcher, 'fetch'> = {
+      fetch: (input, init) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString())
+        const method = init?.method ?? 'GET'
+
+        if (method === 'POST' && url.pathname === '/api/prices') {
+          const body = JSON.parse(String(init?.body)) as Omit<PriceDoc, 'id'>
+          storedPrice = { id: nextId++, ...body }
+
+          return Promise.resolve(Response.json({ doc: storedPrice }, { status: 201 }))
+        }
+
+        if (method === 'PATCH' && url.pathname === '/api/prices') {
+          const body = JSON.parse(String(init?.body)) as { checkedAt: string }
+          storedPrice = { ...storedPrice, checkedAt: body.checkedAt }
+
+          return Promise.resolve(Response.json({ docs: [storedPrice], errors: [] }))
+        }
+
+        if (method === 'POST' && url.pathname === '/api/alert-events') {
+          const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+          alertEvents.push(body)
+
+          return Promise.resolve(Response.json({ doc: { id: nextId++, ...body } }, { status: 201 }))
+        }
+
+        if (method === 'POST' || method === 'PATCH') {
+          return Promise.resolve(
+            Response.json({ doc: { id: nextId++, ...JSON.parse(String(init?.body ?? '{}')) } }),
+          )
+        }
+
+        if (url.pathname === '/api/user-settings') {
+          const onlyOwner = url.searchParams.get('where[owner][equals]')
+          const docs =
+            onlyOwner === null ? [settingsRow(1), settingsRow(2)] : [settingsRow(Number(onlyOwner))]
+
+          return Promise.resolve(Response.json({ docs }))
+        }
+
+        if (url.pathname === '/api/holdings') {
+          const owners = (url.searchParams.get('where[owner][in]') ?? '').split(',').map(Number)
+          const docs = owners.map((owner) => ({
+            id: owner,
+            owner,
+            kind: 'stock',
+            valuation: 'price-feed',
+            lifecycle: 'active',
+            symbol: 'AAPL',
+            quantity: 10,
+            closedAt: null,
+          }))
+
+          return Promise.resolve(Response.json({ docs }))
+        }
+
+        if (url.pathname === '/api/alerts') {
+          const owners = (url.searchParams.get('where[owner][in]') ?? '').split(',').map(Number)
+          const docs = owners.includes(2)
+            ? [
+                {
+                  id: 20,
+                  owner: 2,
+                  holding: 2,
+                  research: null,
+                  rule: 'crosses-above',
+                  threshold: 100,
+                  currency: 'USD',
+                  lastFiredAt: null,
+                  cooldownHours: 0,
+                  active: true,
+                },
+              ]
+            : []
+
+          return Promise.resolve(Response.json({ docs }))
+        }
+
+        if (url.pathname === MARKET_LATEST_PATH) {
+          return Promise.resolve(Response.json({ prices: [storedPrice], fxRates: [] }))
+        }
+
+        return Promise.resolve(Response.json({ docs: [] }))
+      },
+    }
+
+    const env = {
+      CMS: cms as Fetcher,
+      OPS: bucket.bucket,
+      EMAIL: mailer.binding,
+      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
+      AGENT_API_KEY: 'agent-key',
+      REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
+    } as unknown as Env
+
+    // Tick 0: fleet cron observes AAPL at 90 USD -> records Member B's cursor at 90 USD.
+    vi.setSystemTime(t0)
+    await runRefresh(env, 'cron')
+    expect(alertEvents).toHaveLength(0)
+    expect(JSON.parse(bucket.objects.get(cursorKey(2))?.body ?? '{}')).toEqual({
+      AAPL: { price: 90, currency: 'USD', fetchedAt: new Date(t0).toISOString() },
+    })
+
+    // Member A triggers a member refresh while AAPL jumps to 105 USD.
+    livePrice = 105
+    liveUnix = Math.floor(t1 / 1000)
+    vi.setSystemTime(t1)
+    await runRefresh(env, 'member', 20_000, 1)
+    expect(storedPrice.price).toBe(105)
+    expect(alertEvents).toHaveLength(0)
+    // Member B's cursor is untouched by Member A's refresh.
+    expect(JSON.parse(bucket.objects.get(cursorKey(2))?.body ?? '{}')).toEqual({
+      AAPL: { price: 90, currency: 'USD', fetchedAt: new Date(t0).toISOString() },
+    })
+
+    // Tick 1: fleet cron runs; AAPL is unchanged at 105 USD (t1), yet Member B's cursor is 90 USD (t0).
+    vi.setSystemTime(t2)
+    await runRefresh(env, 'cron')
+    expect(alertEvents).toHaveLength(1)
+    expect(alertEvents[0]).toMatchObject({
+      owner: 2,
+      alert: 20,
+      price: 105,
+      currency: 'USD',
+      message: 'AAPL crossed above 100.00 at 105.00 USD',
+    })
+    expect(JSON.parse(bucket.objects.get(cursorKey(2))?.body ?? '{}')).toEqual({
+      AAPL: { price: 105, currency: 'USD', fetchedAt: new Date(t1).toISOString() },
+    })
+
+    // Tick 2: subsequent fleet cron with cooldownHours: 0 must NOT double-fire.
+    vi.setSystemTime(t3)
+    await runRefresh(env, 'cron')
+    expect(alertEvents).toHaveLength(1)
+  })
+
+  it('suppresses false split alerts between tenant cursor and current price while advancing cursor past the split', async () => {
+    const cms = fakeCms()
+    const mailer = createFakeMailer()
+    const env = { EMAIL: mailer.binding, MEMBER_MAIL_FROM: 'no-reply@portofoliu.app' } as Env
+    const current: NetWorthPrice = {
+      symbol: 'NVDA',
+      price: 120,
+      currency: 'USD',
+      fetchedAt: '2026-08-03T20:00:00.000Z',
+      checkedAt: '2026-08-03T20:05:00.000Z',
+      source: 'yahoo',
+    }
+    const result = await evaluateAlerts(env, {
+      cms: cms.client,
+      owner: 2,
+      ownerEmail: 'b@example.invalid',
+      alerts: [
+        alertDoc({
+          id: 9,
+          research: 1,
+          rule: 'crosses-below',
+          threshold: 500,
+          currency: 'USD',
+        }),
+      ],
+      research: new Map([[1, researchDoc({ id: 1, quoteSymbol: 'NVDA' })]]),
+      holdings: new Map(),
+      prices: new Map([['NVDA', current]]),
+      previous: new Map([
+        [
+          'NVDA',
+          {
+            id: 5,
+            symbol: 'NVDA',
+            price: 120,
+            currency: 'USD',
+            source: 'yahoo',
+            fetchedAt: '2026-08-03T20:00:00.000Z',
+            checkedAt: '2026-08-03T20:00:00.000Z',
+          },
+        ],
+      ]),
+      closes: new Map(),
+      cursors: new Map([
+        ['NVDA', { price: 1200, currency: 'USD', fetchedAt: '2026-08-02T20:00:00.000Z' }],
+      ]),
+      splits: new Map([['NVDA', '2026-08-03T13:30:00.000Z']]),
+      retries: [],
+      now: new Date('2026-08-03T20:05:00.000Z'),
+    })
+
+    expect(result.fired).toBe(0)
+    expect(cms.events).toEqual([])
+    expect(result.cursors.get('NVDA')).toEqual({
+      price: 120,
+      currency: 'USD',
+      fetchedAt: '2026-08-03T20:00:00.000Z',
+    })
+  })
+
+  it('ignores alerts on delisted holdings and preserves prior cursors for symbols unavailable this run', async () => {
+    const cms = fakeCms()
+    const mailer = createFakeMailer()
+    const env = { EMAIL: mailer.binding, MEMBER_MAIL_FROM: 'no-reply@portofoliu.app' } as Env
+    const prior = { price: 95, currency: 'USD' as const, fetchedAt: '2026-08-01T10:00:00.000Z' }
+    const result = await evaluateAlerts(env, {
+      cms: cms.client,
+      owner: 3,
+      ownerEmail: 'c@example.invalid',
+      alerts: [
+        alertDoc({
+          id: 1,
+          research: null,
+          holding: 10,
+          rule: 'crosses-above',
+          threshold: 50,
+          currency: 'USD',
+        }),
+        alertDoc({
+          id: 2,
+          research: 2,
+          holding: null,
+          rule: 'crosses-above',
+          threshold: 100,
+          currency: 'USD',
+        }),
+      ],
+      holdings: new Map([
+        [10, holdingDoc({ id: 10, symbol: 'OLD', valuation: 'price-feed', lifecycle: 'delisted' })],
+      ]),
+      research: new Map([[2, researchDoc({ id: 2, quoteSymbol: 'UNAVAIL' })]]),
+      prices: new Map([
+        [
+          'OLD',
+          {
+            symbol: 'OLD',
+            price: 120,
+            currency: 'USD',
+            fetchedAt: '2026-08-02T10:00:00.000Z',
+            checkedAt: '2026-08-02T10:00:00.000Z',
+            source: 'yahoo',
+          },
+        ],
+      ]),
+      previous: new Map([
+        [
+          'OLD',
+          {
+            id: 1,
+            symbol: 'OLD',
+            price: 40,
+            currency: 'USD',
+            source: 'yahoo',
+            fetchedAt: '2026-08-01T10:00:00.000Z',
+            checkedAt: '2026-08-01T10:00:00.000Z',
+          },
+        ],
+      ]),
+      closes: new Map(),
+      cursors: new Map([['UNAVAIL', prior]]),
+      retries: [],
+      now: new Date('2026-08-02T10:05:00.000Z'),
+    })
+
+    expect(result.evaluated).toBe(0)
+    expect(result.fired).toBe(0)
+    expect(result.cursors.has('OLD')).toBe(false)
+    expect(result.cursors.get('UNAVAIL')).toEqual(prior)
+  })
+
+  it('cleans up erased-account cursor objects on fleet runs while leaving untouched members alone', async () => {
+    const { bucket, objects } = createFakeBucket([
+      [
+        cursorKey(1),
+        {
+          body: JSON.stringify({
+            AAPL: { price: 100, currency: 'USD', fetchedAt: '2026-08-01T00:00:00.000Z' },
+          }),
+          uploaded: new Date(),
+        },
+      ],
+      [
+        cursorKey(99),
+        {
+          body: JSON.stringify({
+            MSFT: { price: 200, currency: 'USD', fetchedAt: '2026-08-01T00:00:00.000Z' },
+          }),
+          uploaded: new Date(),
+        },
+      ],
+    ])
+    const errors: string[] = []
+    const before = await settleCursors(bucket, null, errors)
+    const after = new Map([
+      [
+        1,
+        new Map([
+          ['AAPL', { price: 100, currency: 'USD' as const, fetchedAt: '2026-08-01T00:00:00.000Z' }],
+        ]),
+      ],
+    ])
+
+    await keepCursors(bucket, before, after, errors)
+
+    expect(errors).toEqual([])
+    expect(objects.has(cursorKey(1))).toBe(true)
+    expect(objects.has(cursorKey(99))).toBe(false)
+  })
+})

@@ -17,6 +17,7 @@ const ago = (ms: number): string => new Date(NOW.getTime() - ms).toISOString()
 const fresh = new Map([
   ['refresh', ago(0)],
   ['backup', ago(0)],
+  ['housekeeping', ago(0)],
   ['report', ago(0)],
 ] as const)
 
@@ -83,6 +84,7 @@ describe('judge', () => {
       new Map([
         ['refresh', ago(0)],
         ['backup', ago(0)],
+        ['housekeeping', ago(0)],
         ['report', ago(9 * day)],
       ] as const),
       NOW,
@@ -90,6 +92,31 @@ describe('judge', () => {
 
     expect(verdict.status).toBe('ok')
     expect(verdict.jobs.find((job) => job.job === 'report')?.status).toBe('stale')
+  })
+
+  it('fails the watchdog when housekeeping is missing or stale past its 26h budget', () => {
+    const missing = judge(
+      new Map([
+        ['refresh', ago(0)],
+        ['backup', ago(0)],
+        ['report', ago(0)],
+      ] as const),
+      NOW,
+    )
+    const stale = judge(
+      new Map([
+        ['refresh', ago(0)],
+        ['backup', ago(0)],
+        ['housekeeping', ago(STALE_AFTER_MS.housekeeping + 1000)],
+        ['report', ago(0)],
+      ] as const),
+      NOW,
+    )
+
+    expect(missing.status).toBe('unknown')
+    expect(missing.jobs.find((job) => job.job === 'housekeeping')?.status).toBe('unknown')
+    expect(stale.status).toBe('stale')
+    expect(stale.jobs.find((job) => job.job === 'housekeeping')?.status).toBe('stale')
   })
 
   it('prefers a stale job to an unknown one, because stale is the actionable one', () => {
@@ -129,6 +156,7 @@ describe('the heartbeat round trip', () => {
     const { bucket, objects } = createFakeBucket()
 
     await recordHeartbeat(bucket, 'refresh', NOW)
+    await recordHeartbeat(bucket, 'housekeeping', NOW)
     await recordHeartbeat(bucket, 'report', NOW)
 
     const verdict = await readWatchdog(bucket, NOW, backupFetcher(NOW.toISOString()))
@@ -136,7 +164,7 @@ describe('the heartbeat round trip', () => {
     expect(verdict.status).toBe('ok')
     expect(verdict.jobs.every((job) => job.lastRunAt === NOW.toISOString())).toBe(true)
     expect([...objects.keys()].sort()).toEqual(
-      [heartbeatKey('refresh'), heartbeatKey('report')].sort(),
+      [heartbeatKey('refresh'), heartbeatKey('housekeeping'), heartbeatKey('report')].sort(),
     )
   })
 

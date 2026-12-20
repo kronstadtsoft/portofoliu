@@ -1,7 +1,12 @@
 import { describeError } from '@portfolio/shared'
-import { reportRunFailure, reviewRun } from './alerts'
+import {
+  clearHousekeepingFailure,
+  reportHousekeepingFailure,
+  reportRunFailure,
+  reviewRun,
+} from './alerts'
 import { beat } from './heartbeat'
-import { keepHouse } from './housekeeping'
+import { isFailedChore, keepHouse } from './housekeeping'
 import { refreshOnce } from './refresh'
 import { logRunFailure, type RunSummary } from './run'
 import { runWeeklyReport } from './weeklyReport'
@@ -41,7 +46,21 @@ const refreshTick = async (env: Env): Promise<void> => {
 }
 
 const housekeepingTick = async (env: Env): Promise<void> => {
-  await keepHouse(env)
+  const outcomes = await keepHouse(env)
+  const failed = outcomes.filter(isFailedChore)
+
+  if (failed.length === 0) {
+    await beat(env, 'housekeeping')
+    await clearHousekeepingFailure(env)
+
+    return
+  }
+
+  await reportHousekeepingFailure(env, failed)
+
+  throw new Error(
+    `housekeeping failed for ${failed.map((outcome) => `${outcome.chore} (${outcome.status === null ? 'error' : `HTTP ${outcome.status}`})`).join(', ')}`,
+  )
 }
 
 const reportTick = async (env: Env): Promise<void> => {

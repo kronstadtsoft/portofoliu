@@ -2,11 +2,19 @@ import { describeError } from '@portfolio/shared'
 import { type ChainOutcome, isSafeQuoteSymbol, resolveQuote } from '@portfolio/shared/quotes'
 import type { CmsClient } from './cms'
 import { recordMalformedMarket, type StoredMarket } from './cmsQuery'
-import { mapLimited } from './pool'
+import { mapLimited, waitFor } from './pool'
 
-const QUOTE_CONCURRENCY = 8
+const QUOTE_CONCURRENCY = 5
 
 const QUOTE_BATCH_SIZE = 20
+
+const QUOTE_STAGGER_MS = 75
+
+const QUOTE_RETRY_DELAY_MS = 300
+
+const TRANSIENT_HTTP_STATUSES: ReadonlySet<number> = new Set([
+  429, 500, 502, 503, 504, 520, 522, 524, 525,
+])
 
 const MAX_HELD_PER_TENANT = 100
 
@@ -25,6 +33,7 @@ interface SymbolPlanOptions {
   readonly globalCap?: number
   readonly backedOff?: ReadonlySet<string>
   readonly lastCheckedAt?: ReadonlyMap<string, string>
+  readonly lastAttemptedAt?: ReadonlyMap<string, string>
 }
 
 interface PlannedSymbols {
@@ -40,8 +49,10 @@ interface PlannedSymbols {
 interface SettleQuotesOptions {
   readonly concurrency?: number
   readonly batchSize?: number
+  readonly staggerMs?: number
+  readonly retryDelayMs?: number
   readonly deadline?: AbortSignal
-  readonly resolve?: (symbol: string) => Promise<ChainOutcome>
+  readonly resolve?: (symbol: string, signal?: AbortSignal) => Promise<ChainOutcome>
 }
 
 const roundRobinCollect = (
@@ -92,11 +103,22 @@ const roundRobinCollect = (
   return collected
 }
 
+const freshnessAt = (
+  symbol: string,
+  lastAttemptedAt: ReadonlyMap<string, string>,
+  lastCheckedAt: ReadonlyMap<string, string>,
+): string => {
+  const attempted = lastAttemptedAt.get(symbol) ?? ''
+  const checked = lastCheckedAt.get(symbol) ?? ''
+
+  return attempted >= checked ? attempted : checked
+}
+
 const compareStalestFirst =
-  (lastCheckedAt: ReadonlyMap<string, string>) =>
+  (lastAttemptedAt: ReadonlyMap<string, string>, lastCheckedAt: ReadonlyMap<string, string>) =>
   (left: string, right: string): number => {
-    const leftAt = lastCheckedAt.get(left) ?? ''
-    const rightAt = lastCheckedAt.get(right) ?? ''
+    const leftAt = freshnessAt(left, lastAttemptedAt, lastCheckedAt)
+    const rightAt = freshnessAt(right, lastAttemptedAt, lastCheckedAt)
 
     return leftAt === rightAt ? 0 : leftAt.localeCompare(rightAt)
   }
@@ -124,7 +146,8 @@ const planSymbols = (
   const globalCap = options.globalCap ?? GLOBAL_SYMBOL_CAP
   const backedOff = options.backedOff ?? new Set<string>()
   const lastCheckedAt = options.lastCheckedAt ?? new Map<string, string>()
-  const byStalest = compareStalestFirst(lastCheckedAt)
+  const lastAttemptedAt = options.lastAttemptedAt ?? new Map<string, string>()
+  const byStalest = compareStalestFirst(lastAttemptedAt, lastCheckedAt)
   const malformed = new Set<string>()
   const skippedBackoff = new Set<string>()
   const allHeld = new Set<string>()
@@ -185,14 +208,58 @@ const planSymbols = (
   }
 }
 
+const isTransientFailure = (outcome: ChainOutcome): boolean => {
+  if (outcome.quote !== null) {
+    return false
+  }
+
+  const last = outcome.attempts.at(-1)
+
+  if (last === undefined) {
+    return false
+  }
+
+  if (last.kind === 'network') {
+    return true
+  }
+
+  return last.kind === 'http' && last.status !== null && TRANSIENT_HTTP_STATUSES.has(last.status)
+}
+
+const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true
+
+const resolveWithRetry = async (
+  symbol: string,
+  resolve: (symbol: string, signal?: AbortSignal) => Promise<ChainOutcome> = (target, signal) =>
+    resolveQuote(target, undefined, signal),
+  options: { readonly deadline?: AbortSignal | undefined; readonly retryDelayMs?: number } = {},
+): Promise<ChainOutcome> => {
+  const { deadline, retryDelayMs = QUOTE_RETRY_DELAY_MS } = options
+  const first = await resolve(symbol, deadline)
+
+  if (!isTransientFailure(first) || isAborted(deadline)) {
+    return first
+  }
+
+  await waitFor(retryDelayMs, deadline)
+
+  if (isAborted(deadline)) {
+    return first
+  }
+
+  return resolve(symbol, deadline)
+}
+
 const settleQuotes = async (
   symbols: readonly string[],
   onBatch?: (outcomes: readonly ChainOutcome[]) => Promise<void> | void,
   {
     concurrency = QUOTE_CONCURRENCY,
     batchSize = QUOTE_BATCH_SIZE,
+    staggerMs = QUOTE_STAGGER_MS,
+    retryDelayMs = QUOTE_RETRY_DELAY_MS,
     deadline,
-    resolve = (symbol: string) => resolveQuote(symbol),
+    resolve = (symbol: string, signal?: AbortSignal) => resolveQuote(symbol, undefined, signal),
   }: SettleQuotesOptions = {},
 ): Promise<readonly ChainOutcome[]> => {
   const safeSymbols = symbols.filter(isSafeQuoteSymbol)
@@ -204,8 +271,14 @@ const settleQuotes = async (
     }
 
     const chunk = safeSymbols.slice(offset, offset + batchSize)
-    const settled = await mapLimited(chunk, concurrency, (symbol) =>
-      deadline?.aborted === true ? Promise.resolve(null) : resolve(symbol),
+    const settled = await mapLimited(
+      chunk,
+      concurrency,
+      (symbol) =>
+        deadline?.aborted === true
+          ? Promise.resolve(null)
+          : resolveWithRetry(symbol, resolve, { deadline, retryDelayMs }),
+      { staggerMs, ...(deadline === undefined ? {} : { signal: deadline }) },
     )
     const batchOutcomes = settled.filter((outcome): outcome is ChainOutcome => outcome !== null)
 
@@ -243,11 +316,15 @@ export type { PlannedSymbols, SettleQuotesOptions, SymbolPlanOptions, TenantSymb
 export {
   collectHeldSymbols,
   GLOBAL_SYMBOL_CAP,
+  isTransientFailure,
   MAX_HELD_PER_TENANT,
   MAX_WATCHED_PER_TENANT,
   planSymbols,
   QUOTE_BATCH_SIZE,
   QUOTE_CONCURRENCY,
+  QUOTE_RETRY_DELAY_MS,
+  QUOTE_STAGGER_MS,
+  resolveWithRetry,
   settleLatestMarket,
   settleQuotes,
 }

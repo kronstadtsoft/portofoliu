@@ -1,14 +1,32 @@
 import {
+  asArray,
   asFiniteNumber,
+  asNonEmptyString,
   asRecord,
   inBatches,
   type MarketReadOptions,
+  parseJson,
   readLatestMarket,
   readPages,
 } from '@portfolio/shared'
 import { allDocs, type FxRateDoc, type PriceDoc, relationId, toFxRate, toPrice } from './cmsTypes'
 
+const BAD_REQUEST = 400
+
 type Requester = (method: string, path: string, body?: unknown) => Promise<unknown>
+
+interface RawResponse {
+  readonly status: number
+  readonly ok: boolean
+  readonly text: string
+}
+
+type RawRequester = (method: string, path: string, body?: unknown) => Promise<RawResponse>
+
+interface ConfirmBatchResult {
+  readonly confirmedIds: readonly number[]
+  readonly failed: ReadonlyMap<number, string>
+}
 
 interface StoredMarket {
   readonly prices: ReadonlyMap<string, PriceDoc>
@@ -126,20 +144,153 @@ const listByOwner = async <T>(
   return grouped
 }
 
-const patchIn = async (
-  request: Requester,
-  collection: string,
-  ids: readonly number[],
-  body: unknown,
-): Promise<void> => {
-  for (const batch of inBatches(ids)) {
-    await request(
-      'PATCH',
-      `/api/${collection}?${query({ 'where[id][in]': batch.join(','), depth: '0' })}`,
-      body,
-    )
+const extractNumericId = (value: unknown): number | undefined => {
+  const numeric = asFiniteNumber(value)
+
+  if (numeric !== undefined) {
+    return numeric
+  }
+
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+
+    return Number.isFinite(parsed) ? parsed : undefined
+  }
+
+  return undefined
+}
+
+const extractDocIds = (
+  docs: readonly unknown[],
+  requested: ReadonlySet<number>,
+): readonly number[] => {
+  const confirmed = new Set<number>()
+
+  for (const doc of docs) {
+    const id = extractNumericId(asRecord(doc)?.['id'])
+
+    if (id !== undefined && requested.has(id)) {
+      confirmed.add(id)
+    }
+  }
+
+  return [...confirmed]
+}
+
+const extractBulkErrors = (
+  errors: readonly unknown[] | undefined,
+  fallback: string,
+): { readonly byId: ReadonlyMap<number, string>; readonly fallbackMessage: string } => {
+  const byId = new Map<number, string>()
+  const general: string[] = []
+
+  for (const entry of errors ?? []) {
+    if (typeof entry === 'string' && entry.trim() !== '') {
+      general.push(entry.trim())
+    } else {
+      const record = asRecord(entry)
+      const message = asNonEmptyString(record?.['message'])
+      const id = extractNumericId(record?.['id'])
+
+      if (id !== undefined && message !== undefined) {
+        byId.set(id, message)
+      } else if (message !== undefined) {
+        general.push(message)
+      }
+    }
+  }
+
+  return {
+    byId,
+    fallbackMessage: general.length > 0 ? general.join('; ') : fallback,
   }
 }
 
-export type { Requester, StoredMarket }
+const reconcilePatchBatch = (
+  batch: readonly number[],
+  path: string,
+  response: RawResponse,
+  createError: (method: string, path: string, status: number, body: string) => Error,
+): ConfirmBatchResult => {
+  const parsed = parseJson(response.text)
+
+  if (response.ok) {
+    if (parsed === undefined) {
+      throw createError('PATCH', path, response.status, 'the response body was not JSON')
+    }
+
+    const record = asRecord(parsed)
+    const docs = asArray(record?.['docs'])
+    const errors = asArray(record?.['errors'])
+    const requested = new Set(batch)
+    const confirmedIds = docs === undefined ? [] : extractDocIds(docs, requested)
+
+    if (confirmedIds.length === 0 && (errors === undefined || errors.length === 0)) {
+      return { confirmedIds: [...batch], failed: new Map() }
+    }
+
+    const confirmed = new Set(confirmedIds)
+    const { byId, fallbackMessage } = extractBulkErrors(errors, 'not confirmed by CMS')
+    const failed = new Map<number, string>()
+
+    for (const id of batch) {
+      if (!confirmed.has(id)) {
+        failed.set(id, byId.get(id) ?? fallbackMessage)
+      }
+    }
+
+    return { confirmedIds, failed }
+  }
+
+  if (response.status === BAD_REQUEST) {
+    const record = asRecord(parsed)
+    const docs = asArray(record?.['docs'])
+
+    if (docs !== undefined) {
+      const requested = new Set(batch)
+      const confirmedIds = extractDocIds(docs, requested)
+      const confirmed = new Set(confirmedIds)
+      const fallback = createError('PATCH', path, response.status, response.text).message
+      const { byId, fallbackMessage } = extractBulkErrors(asArray(record?.['errors']), fallback)
+      const failed = new Map<number, string>()
+
+      for (const id of batch) {
+        if (!confirmed.has(id)) {
+          failed.set(id, byId.get(id) ?? fallbackMessage)
+        }
+      }
+
+      return { confirmedIds, failed }
+    }
+  }
+
+  throw createError('PATCH', path, response.status, response.text)
+}
+
+const patchIn = async (
+  send: RawRequester,
+  collection: string,
+  ids: readonly number[],
+  body: unknown,
+  createError: (method: string, path: string, status: number, body: string) => Error,
+): Promise<ConfirmBatchResult> => {
+  const confirmedIds: number[] = []
+  const failed = new Map<number, string>()
+
+  for (const batch of inBatches(ids)) {
+    const path = `/api/${collection}?${query({ 'where[id][in]': batch.join(','), depth: '0' })}`
+    const response = await send('PATCH', path, body)
+    const batchResult = reconcilePatchBatch(batch, path, response, createError)
+
+    confirmedIds.push(...batchResult.confirmedIds)
+
+    for (const [id, reason] of batchResult.failed) {
+      failed.set(id, reason)
+    }
+  }
+
+  return { confirmedIds, failed }
+}
+
+export type { ConfirmBatchResult, RawRequester, RawResponse, Requester, StoredMarket }
 export { listByOwner, patchIn, query, readAllPages, readMarket, recordMalformedMarket }

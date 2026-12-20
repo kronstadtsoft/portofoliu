@@ -220,4 +220,43 @@ describe('confirming a stored price', () => {
       'prices confirmation for S051, S052, S053, S054, S055, S056, S057, S058, S059, S060: the CMS answered 500',
     ])
   })
+
+  it('reconciles a partial bulk 400 response so 18 confirmed rows keep their checkedAt and only 1 failed row logs an error', async () => {
+    const symbols = Array.from(
+      { length: 19 },
+      (_, index) => `S${String(index + 1).padStart(2, '0')}`,
+    )
+    const cms = fakeCms({
+      confirmResult: (ids) => ({
+        confirmedIds: ids.filter((id) => id !== 19),
+        failed: new Map([[19, 'The following field is invalid: symbol']]),
+      }),
+    })
+    const result = await store(
+      cms,
+      symbols.map((symbol) => quoted(symbol, 300, YESTERDAY)),
+      symbols.map((symbol, index) =>
+        known(symbol, 300, YESTERDAY, 'USD', AFTER_THE_CLOSE, index + 1),
+      ),
+    )
+
+    expect(result.confirmed).toBe(18)
+    expect(result.resolved).toBe(18)
+    expect(result.fresh.size).toBe(18)
+    expect(result.fresh.has('S19')).toBe(false)
+    expect(result.prices.filter((price) => price.checkedAt === RUN_CLOCK)).toHaveLength(18)
+    expect(result.prices.find((price) => price.symbol === 'S19')?.checkedAt).toBe(AFTER_THE_CLOSE)
+    expect(result.logs).toEqual([
+      {
+        symbol: 'S19',
+        source: 'yahoo',
+        ok: false,
+        message: 'confirmation rejected — The following field is invalid: symbol',
+        at: RUN_CLOCK,
+      },
+    ])
+    expect(result.errors).toEqual([
+      'prices confirmation failed for S19: The following field is invalid: symbol',
+    ])
+  })
 })
