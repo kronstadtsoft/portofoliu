@@ -1006,4 +1006,362 @@ describe('cross-tenant alert observation cursor', () => {
       },
     })
   })
+
+  it('migrates legacy symbol-keyed R2 cursors without dropping crossings and avoids numeric symbol collisions', async () => {
+    const cms = fakeCms()
+    const env = {
+      EMAIL: createFakeMailer().binding,
+      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
+    } as unknown as Env
+    // Legacy R2 payload had bare symbol keys (no `symbol` field), including a numeric ticker "1234"
+    // that matches an unrelated alert's numeric ID.
+    const { bucket } = createFakeBucket([
+      [
+        cursorKey(2),
+        {
+          body: JSON.stringify({
+            AAPL: { price: 90, currency: 'USD', fetchedAt: '2026-08-05T10:00:00.000Z' },
+            '1234': { price: 50, currency: 'USD', fetchedAt: '2026-08-05T10:00:00.000Z' },
+          }),
+          uploaded: new Date(),
+        },
+      ],
+    ])
+    const errors: string[] = []
+    const settled = await settleCursors(bucket, 2, errors)
+
+    expect(errors).toEqual([])
+
+    const aapl105: NetWorthPrice = {
+      symbol: 'AAPL',
+      price: 105,
+      currency: 'USD',
+      fetchedAt: '2026-08-05T10:15:00.000Z',
+      checkedAt: '2026-08-05T10:15:00.000Z',
+      source: 'yahoo',
+    }
+    const msft120: NetWorthPrice = {
+      symbol: 'MSFT',
+      price: 120,
+      currency: 'USD',
+      fetchedAt: '2026-08-05T10:15:00.000Z',
+      checkedAt: '2026-08-05T10:15:00.000Z',
+      source: 'yahoo',
+    }
+    const result = await evaluateAlerts(env, {
+      cms: cms.client,
+      owner: 2,
+      ownerEmail: 'member2@example.invalid',
+      alerts: [
+        alertDoc({
+          id: 20,
+          research: null,
+          holding: 10,
+          rule: 'crosses-above',
+          threshold: 100,
+          currency: 'USD',
+        }),
+        alertDoc({
+          id: 1234,
+          research: null,
+          holding: 11,
+          rule: 'crosses-above',
+          threshold: 100,
+          currency: 'USD',
+        }),
+      ],
+      research: new Map(),
+      holdings: new Map([
+        [10, holdingDoc({ id: 10, symbol: 'AAPL' })],
+        [11, holdingDoc({ id: 11, symbol: 'MSFT' })],
+      ]),
+      prices: new Map([
+        ['AAPL', aapl105],
+        ['MSFT', msft120],
+      ]),
+      // Shared CMS price for AAPL is already 105 (updated by another tenant before deploy).
+      previous: new Map([
+        [
+          'AAPL',
+          {
+            id: 1,
+            symbol: 'AAPL',
+            price: 105,
+            currency: 'USD',
+            source: 'yahoo',
+            fetchedAt: '2026-08-05T10:15:00.000Z',
+            checkedAt: '2026-08-05T10:15:00.000Z',
+          },
+        ],
+      ]),
+      closes: new Map(),
+      cursors: settled.cursors.get(2) ?? new Map(),
+      retries: [],
+      now: new Date('2026-08-05T10:15:00.000Z'),
+    })
+
+    // AAPL alert 20 fires from the legacy AAPL=90 baseline, while MSFT alert 1234 does NOT falsely
+    // collide with legacy numeric symbol "1234"=50.
+    expect(result.fired).toBe(1)
+    expect(cms.events).toHaveLength(1)
+    expect(cms.events[0]?.alert).toBe(20)
+    // Next cursors migrate cleanly to namespaced `alert:<id>` keys and drop legacy bare symbol keys.
+    expect(result.cursors.has('AAPL')).toBe(false)
+    expect(result.cursors.has('1234')).toBe(false)
+    expect(result.cursors.get(alertCursorKey(20))).toEqual({
+      symbol: 'AAPL',
+      price: 105,
+      currency: 'USD',
+      fetchedAt: '2026-08-05T10:15:00.000Z',
+    })
+    expect(result.cursors.get(alertCursorKey(1234))).toEqual({
+      symbol: 'MSFT',
+      price: 120,
+      currency: 'USD',
+      fetchedAt: '2026-08-05T10:15:00.000Z',
+    })
+  })
+
+  it('rolls back only affected alert IDs when retry persistence fails so unrelated holding 90->105->95 still fires crosses-below 100', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.parse('2026-08-05T10:15:00.000Z'))
+
+    const state: { failRetryWrite: boolean; failAlertEvent: boolean; msftPrice: number } = {
+      failRetryWrite: true,
+      failAlertEvent: true,
+      msftPrice: 105,
+    }
+    let liveUnix = Math.floor(Date.parse('2026-08-05T10:15:00.000Z') / 1000)
+
+    const { bucket: baseBucket, objects } = createFakeBucket([
+      [
+        cursorKey(2),
+        {
+          body: JSON.stringify({
+            [alertCursorKey(20)]: {
+              symbol: 'AAPL',
+              price: 90,
+              currency: 'USD',
+              fetchedAt: '2026-08-05T10:00:00.000Z',
+            },
+            [alertCursorKey(21)]: {
+              symbol: 'MSFT',
+              price: 90,
+              currency: 'USD',
+              fetchedAt: '2026-08-05T10:00:00.000Z',
+            },
+          }),
+          uploaded: new Date(),
+        },
+      ],
+    ])
+    const conditionalBucket = {
+      ...baseBucket,
+      put: (key: string, value: unknown) => {
+        if (state.failRetryWrite && key.startsWith('state/alert-retries/')) {
+          return Promise.reject(new Error('R2 retry write failed'))
+        }
+
+        return baseBucket.put(key, value as Parameters<R2Bucket['put']>[1])
+      },
+    } as unknown as R2Bucket
+
+    vi.stubGlobal('fetch', (input: unknown) => {
+      const url = String(input)
+
+      if (url.includes('/v8/finance/chart/AAPL')) {
+        return Promise.resolve(yahooQuoteResponse(105, liveUnix))
+      }
+
+      if (url.includes('/v8/finance/chart/MSFT')) {
+        return Promise.resolve(yahooQuoteResponse(state.msftPrice, liveUnix))
+      }
+
+      return Promise.resolve(new Response('not found', { status: 404 }))
+    })
+
+    const alertEvents: Array<Record<string, unknown>> = []
+    let storedAapl: PriceDoc = {
+      id: 10,
+      symbol: 'AAPL',
+      price: 90,
+      currency: 'USD',
+      source: 'yahoo',
+      fetchedAt: '2026-08-05T10:00:00.000Z',
+      checkedAt: '2026-08-05T10:00:00.000Z',
+    }
+    let storedMsft: PriceDoc = {
+      id: 11,
+      symbol: 'MSFT',
+      price: 90,
+      currency: 'USD',
+      source: 'yahoo',
+      fetchedAt: '2026-08-05T10:00:00.000Z',
+      checkedAt: '2026-08-05T10:00:00.000Z',
+    }
+    let nextId = 200
+
+    const cms: Pick<Fetcher, 'fetch'> = {
+      fetch: (input, init) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString())
+        const method = init?.method ?? 'GET'
+
+        if (method === 'POST' && url.pathname === '/api/prices') {
+          const body = JSON.parse(String(init?.body)) as Omit<PriceDoc, 'id'>
+          const row = { id: nextId++, ...body }
+
+          if (row.symbol === 'AAPL') {
+            storedAapl = row
+          } else if (row.symbol === 'MSFT') {
+            storedMsft = row
+          }
+
+          return Promise.resolve(Response.json({ doc: row }, { status: 201 }))
+        }
+
+        if (method === 'PATCH' && url.pathname === '/api/prices') {
+          const body = JSON.parse(String(init?.body)) as { checkedAt: string }
+          storedAapl = { ...storedAapl, checkedAt: body.checkedAt }
+
+          return Promise.resolve(Response.json({ docs: [storedAapl], errors: [] }))
+        }
+
+        if (method === 'POST' && url.pathname === '/api/alert-events') {
+          if (state.failAlertEvent) {
+            return Promise.resolve(new Response('D1 down', { status: 503 }))
+          }
+
+          const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+          alertEvents.push(body)
+
+          return Promise.resolve(Response.json({ doc: { id: nextId++, ...body } }, { status: 201 }))
+        }
+
+        if (method === 'POST' || method === 'PATCH') {
+          return Promise.resolve(
+            Response.json({ doc: { id: nextId++, ...JSON.parse(String(init?.body ?? '{}')) } }),
+          )
+        }
+
+        if (url.pathname === '/api/user-settings') {
+          return Promise.resolve(Response.json({ docs: [settingsRow(2)] }))
+        }
+
+        if (url.pathname === '/api/holdings') {
+          return Promise.resolve(
+            Response.json({
+              docs: [
+                {
+                  id: 2,
+                  owner: 2,
+                  kind: 'stock',
+                  valuation: 'price-feed',
+                  lifecycle: 'active',
+                  symbol: 'AAPL',
+                  quantity: 10,
+                  closedAt: null,
+                },
+                {
+                  id: 3,
+                  owner: 2,
+                  kind: 'stock',
+                  valuation: 'price-feed',
+                  lifecycle: 'active',
+                  symbol: 'MSFT',
+                  quantity: 10,
+                  closedAt: null,
+                },
+              ],
+            }),
+          )
+        }
+
+        if (url.pathname === '/api/alerts') {
+          return Promise.resolve(
+            Response.json({
+              docs: [
+                {
+                  id: 20,
+                  owner: 2,
+                  holding: 2,
+                  research: null,
+                  rule: 'crosses-above',
+                  threshold: 100,
+                  currency: 'USD',
+                  lastFiredAt: null,
+                  cooldownHours: 0,
+                  active: true,
+                },
+                {
+                  id: 21,
+                  owner: 2,
+                  holding: 3,
+                  research: null,
+                  rule: 'crosses-below',
+                  threshold: 100,
+                  currency: 'USD',
+                  lastFiredAt: null,
+                  cooldownHours: 0,
+                  active: true,
+                },
+              ],
+            }),
+          )
+        }
+
+        if (url.pathname === MARKET_LATEST_PATH) {
+          return Promise.resolve(
+            Response.json({
+              prices: [storedAapl, storedMsft],
+              fxRates: [],
+            }),
+          )
+        }
+
+        return Promise.resolve(Response.json({ docs: [] }))
+      },
+    }
+
+    const env = {
+      CMS: cms as Fetcher,
+      OPS: conditionalBucket,
+      EMAIL: createFakeMailer().binding,
+      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
+      AGENT_API_KEY: 'agent-key',
+      REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
+    } as unknown as Env
+
+    // Tick 1: AAPL 90 -> 105 fires alert 20, but CMS alert write + R2 retry write both fail.
+    // MSFT 90 -> 105 does NOT fire alert 21, and its cursor MUST still advance to 105.
+    await runRefresh(env, 'cron')
+
+    expect(JSON.parse(objects.get(cursorKey(2))?.body ?? '{}')).toEqual({
+      [alertCursorKey(20)]: {
+        symbol: 'AAPL',
+        price: 90,
+        currency: 'USD',
+        fetchedAt: '2026-08-05T10:00:00.000Z',
+      },
+      [alertCursorKey(21)]: {
+        symbol: 'MSFT',
+        price: 105,
+        currency: 'USD',
+        fetchedAt: '2026-08-05T10:15:00.000Z',
+      },
+    })
+
+    // Tick 2: CMS & R2 recover; AAPL remains 105, MSFT drops 105 -> 95.
+    // Both alert 20 (crosses-above 100) AND alert 21 (crosses-below 100) fire!
+    state.failRetryWrite = false
+    state.failAlertEvent = false
+    state.msftPrice = 95
+    vi.setSystemTime(Date.parse('2026-08-05T10:30:00.000Z'))
+    liveUnix = Math.floor(Date.parse('2026-08-05T10:30:00.000Z') / 1000)
+
+    await runRefresh(env, 'cron')
+
+    expect(alertEvents.map((event) => Number(event['alert'])).sort((a, b) => a - b)).toEqual([
+      20, 21,
+    ])
+  })
 })

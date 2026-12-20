@@ -1,5 +1,6 @@
 import type { NetWorthPrice } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
+import { alertCursorKey } from '../src/alertCursor'
 import type { PendingFiring } from '../src/alertRetry'
 import {
   ACKNOWLEDGED_EVENT_RETENTION_DAYS,
@@ -383,11 +384,11 @@ describe('evaluateAlerts', () => {
       ]),
       cursors: new Map([
         [
-          '1',
+          alertCursorKey(1),
           { symbol: 'NVDA', price: 120, currency: 'USD', fetchedAt: '2026-08-03T14:00:00.000Z' },
         ],
         [
-          '2',
+          alertCursorKey(2),
           { symbol: 'NVDA', price: 120, currency: 'USD', fetchedAt: '2026-08-03T14:00:00.000Z' },
         ],
       ]),
@@ -429,7 +430,7 @@ describe('evaluateAlerts', () => {
       prices: new Map([['ASML.AS', olderQuote]]),
       previous: new Map(),
       closes: new Map(),
-      cursors: new Map([['1', cursor]]),
+      cursors: new Map([[alertCursorKey(1), cursor]]),
       retries: [],
       now: NOW,
     })
@@ -437,7 +438,7 @@ describe('evaluateAlerts', () => {
     expect(result.evaluated).toBe(0)
     expect(result.fired).toBe(0)
     expect(cms.events).toEqual([])
-    expect(result.cursors.get('1')).toEqual(cursor)
+    expect(result.cursors.get(alertCursorKey(1))).toEqual(cursor)
   })
 })
 

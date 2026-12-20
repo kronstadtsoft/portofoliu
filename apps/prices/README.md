@@ -395,7 +395,7 @@ An `alerts` row is one account's standing question about one symbol: a research 
 is the only place they are evaluated. `alertRules.ts` is pure: a rule, a reading, a clock.
 
 **Every rule fires on a crossing, never on a state.** Each account tracks its last evaluated
-price observation per symbol in `state/alert-cursors/<owner>.json` in `OPS`, so a reading pairs
+price observation per active alert (`alert:<id>`) in `state/alert-cursors/<owner>.json` in `OPS`, so a reading pairs
 this run's quote with the observation that account actually saw last — even when another
 tenant's manual refresh or a partial run interleaved writes in between. "Below 120" is not a
 firing condition; *falling through* 120 is. A state rule would be true on every run of a day

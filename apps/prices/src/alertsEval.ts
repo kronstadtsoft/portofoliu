@@ -1,5 +1,10 @@
 import { alertSubjectPath, describeError, type NetWorthPrice, WEB_ORIGIN } from '@portfolio/shared'
-import { type AlertCursor, alertCursorKey, type TenantCursors } from './alertCursor'
+import {
+  type AlertCursor,
+  alertCursorKey,
+  isAlertCursorKey,
+  type TenantCursors,
+} from './alertCursor'
 import type { PendingFiring } from './alertRetry'
 import { evaluateAlert, type Firing, type PricePoint, type Reading } from './alertRules'
 import { type CmsClient, CmsError } from './cms'
@@ -110,9 +115,28 @@ const cursorForAlert = (
 ): AlertCursor | undefined => {
   const byAlert = cursors.get(alertCursorKey(alert.id))
 
-  return byAlert !== undefined && (byAlert.symbol === undefined || byAlert.symbol === symbol)
-    ? byAlert
+  if (byAlert !== undefined) {
+    return byAlert.symbol === undefined || byAlert.symbol === symbol ? byAlert : undefined
+  }
+
+  // Legacy R2 objects stored bare symbol keys without a `symbol` field. Fall back once so the
+  // deploy transition does not drop an in-flight crossing, then migrate onto `alert:<id>`.
+  const legacy = cursors.get(symbol)
+
+  return legacy !== undefined && !isAlertCursorKey(symbol) && legacy.symbol === undefined
+    ? legacy
     : undefined
+}
+
+const preserveLegacyCursors = (
+  target: Map<string, AlertCursor>,
+  priorCursors: TenantCursors,
+): void => {
+  for (const [key, entry] of priorCursors) {
+    if (!isAlertCursorKey(key) && entry.symbol === undefined) {
+      target.set(key, entry)
+    }
+  }
 }
 
 const effectivePrevious = (
@@ -218,6 +242,8 @@ const baselineCursorsFor = (
 ): TenantCursors => {
   const baseline = new Map<string, AlertCursor>()
 
+  let preserveLegacy = false
+
   for (const alert of alerts) {
     const key = alertCursorKey(alert.id)
     const subject = subjectOf(alert, source)
@@ -226,7 +252,9 @@ const baselineCursorsFor = (
       if (!researchReadable && alert.research !== null) {
         const prior = priorCursors.get(key)
 
-        if (prior !== undefined) {
+        if (prior === undefined) {
+          preserveLegacy = true
+        } else {
           baseline.set(key, prior)
         }
       }
@@ -237,6 +265,10 @@ const baselineCursorsFor = (
         baseline.set(key, held)
       }
     }
+  }
+
+  if (preserveLegacy) {
+    preserveLegacyCursors(baseline, priorCursors)
   }
 
   return baseline
@@ -251,6 +283,7 @@ const advanceCursors = (
   options: { readonly researchReadable: boolean; readonly closesReadable: boolean },
 ): TenantCursors => {
   const next = new Map<string, AlertCursor>()
+  let preserveLegacy = false
 
   for (const alert of alerts) {
     const key = alertCursorKey(alert.id)
@@ -260,7 +293,9 @@ const advanceCursors = (
       if (!options.researchReadable && alert.research !== null) {
         const prior = priorCursors.get(key)
 
-        if (prior !== undefined) {
+        if (prior === undefined) {
+          preserveLegacy = true
+        } else {
           next.set(key, prior)
         }
       }
@@ -302,6 +337,10 @@ const advanceCursors = (
         })
       }
     }
+  }
+
+  if (preserveLegacy) {
+    preserveLegacyCursors(next, priorCursors)
   }
 
   return next

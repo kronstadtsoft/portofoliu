@@ -1,5 +1,5 @@
 import { describeError } from '@portfolio/shared'
-import { keepCursors, settleCursors, type TenantCursors } from './alertCursor'
+import { keepCursors, rollbackAlertCursors, settleCursors, type TenantCursors } from './alertCursor'
 import { keepRetries, settleRetries } from './alertRetry'
 import { symbolsNeedingCloses } from './alertsEval'
 import type { CmsClient } from './cms'
@@ -391,7 +391,13 @@ const refreshWithin = async (
   const nextCursors = new Map<number, TenantCursors>(
     outcomes.map((outcome) => [
       outcome.summary.owner,
-      failedRetryOwners.has(outcome.summary.owner) ? outcome.baselineCursors : outcome.cursors,
+      failedRetryOwners.has(outcome.summary.owner)
+        ? rollbackAlertCursors(
+            outcome.cursors,
+            outcome.baselineCursors,
+            new Set(outcome.pending.map((firing) => firing.alert)),
+          )
+        : outcome.cursors,
     ]),
   )
 

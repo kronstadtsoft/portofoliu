@@ -14,7 +14,36 @@ const CURSOR_PREFIX = 'state/alert-cursors/'
 
 const cursorKey = (owner: number): string => ownerStateKey(CURSOR_PREFIX, owner)
 
-const alertCursorKey = (alertId: number): string => String(alertId)
+const ALERT_KEY_PREFIX = 'alert:'
+
+const alertCursorKey = (alertId: number): string => `${ALERT_KEY_PREFIX}${alertId}`
+
+const isAlertCursorKey = (key: string): boolean => key.startsWith(ALERT_KEY_PREFIX)
+
+const rollbackAlertCursors = (
+  next: TenantCursors,
+  baseline: TenantCursors,
+  failedAlertIds: ReadonlySet<number>,
+): TenantCursors => {
+  if (failedAlertIds.size === 0) {
+    return next
+  }
+
+  const merged = new Map(next)
+
+  for (const alertId of failedAlertIds) {
+    const key = alertCursorKey(alertId)
+    const prior = baseline.get(key)
+
+    if (prior === undefined) {
+      merged.delete(key)
+    } else {
+      merged.set(key, prior)
+    }
+  }
+
+  return merged
+}
 
 interface AlertCursor {
   readonly symbol?: string
@@ -151,4 +180,12 @@ const keepCursors = async (
 }
 
 export type { AlertCursor, CursorBook, CursorState, OwnerCursors, TenantCursors }
-export { alertCursorKey, CURSOR_PREFIX, cursorKey, keepCursors, settleCursors }
+export {
+  alertCursorKey,
+  CURSOR_PREFIX,
+  cursorKey,
+  isAlertCursorKey,
+  keepCursors,
+  rollbackAlertCursors,
+  settleCursors,
+}
