@@ -1,5 +1,5 @@
 import { alertSubjectPath, describeError, type NetWorthPrice, WEB_ORIGIN } from '@portfolio/shared'
-import type { AlertCursor, TenantCursors } from './alertCursor'
+import { type AlertCursor, alertCursorKey, type TenantCursors } from './alertCursor'
 import type { PendingFiring } from './alertRetry'
 import { evaluateAlert, type Firing, type PricePoint, type Reading } from './alertRules'
 import { type CmsClient, CmsError } from './cms'
@@ -103,12 +103,25 @@ const subjectOf = (alert: AlertDoc, source: SubjectSource): Subject | null => {
   return symbol === null ? null : { symbol, zone: null }
 }
 
+const cursorForAlert = (
+  alert: AlertDoc,
+  symbol: string,
+  cursors: TenantCursors,
+): AlertCursor | undefined => {
+  const byAlert = cursors.get(alertCursorKey(alert.id))
+
+  return byAlert !== undefined && (byAlert.symbol === undefined || byAlert.symbol === symbol)
+    ? byAlert
+    : undefined
+}
+
 const effectivePrevious = (
+  alert: AlertDoc,
   symbol: string,
   cursors: TenantCursors,
   previous: ReadonlyMap<string, PriceDoc>,
 ): { readonly point: PricePoint; readonly fetchedAt: string } | null => {
-  const cursor = cursors.get(symbol)
+  const cursor = cursorForAlert(alert, symbol, cursors)
 
   if (cursor !== undefined) {
     return {
@@ -137,7 +150,7 @@ const readingFor = (
     return null
   }
 
-  const cursor = cursors.get(subject.symbol)
+  const cursor = cursorForAlert(alert, subject.symbol, cursors)
 
   if (cursor !== undefined) {
     const currentMs = Date.parse(price.fetchedAt)
@@ -148,7 +161,7 @@ const readingFor = (
     }
   }
 
-  const prior = effectivePrevious(subject.symbol, cursors, input.previous)
+  const prior = effectivePrevious(alert, subject.symbol, cursors, input.previous)
   const closeDoc = input.closes.get(subject.symbol)
 
   if (
@@ -173,21 +186,27 @@ const readingFor = (
 }
 
 const holdBaselineFor = (
+  alert: AlertDoc,
   symbol: string,
   priorCursors: TenantCursors,
   previous: ReadonlyMap<string, PriceDoc>,
 ): AlertCursor | undefined => {
-  const prior = priorCursors.get(symbol)
+  const prior = cursorForAlert(alert, symbol, priorCursors)
 
   if (prior !== undefined) {
-    return prior
+    return {
+      symbol,
+      price: prior.price,
+      currency: prior.currency,
+      fetchedAt: prior.fetchedAt,
+    }
   }
 
   const prev = previous.get(symbol)
 
   return prev === undefined
     ? undefined
-    : { price: prev.price, currency: prev.currency, fetchedAt: prev.fetchedAt }
+    : { symbol, price: prev.price, currency: prev.currency, fetchedAt: prev.fetchedAt }
 }
 
 const baselineCursorsFor = (
@@ -200,21 +219,22 @@ const baselineCursorsFor = (
   const baseline = new Map<string, AlertCursor>()
 
   for (const alert of alerts) {
+    const key = alertCursorKey(alert.id)
     const subject = subjectOf(alert, source)
 
-    if (subject !== null && !baseline.has(subject.symbol)) {
-      const held = holdBaselineFor(subject.symbol, priorCursors, previous)
+    if (subject === null) {
+      if (!researchReadable && alert.research !== null) {
+        const prior = priorCursors.get(key)
+
+        if (prior !== undefined) {
+          baseline.set(key, prior)
+        }
+      }
+    } else {
+      const held = holdBaselineFor(alert, subject.symbol, priorCursors, previous)
 
       if (held !== undefined) {
-        baseline.set(subject.symbol, held)
-      }
-    }
-  }
-
-  if (!researchReadable) {
-    for (const [symbol, prior] of priorCursors) {
-      if (!baseline.has(symbol)) {
-        baseline.set(symbol, prior)
+        baseline.set(key, held)
       }
     }
   }
@@ -230,58 +250,56 @@ const advanceCursors = (
   priorCursors: TenantCursors,
   options: { readonly researchReadable: boolean; readonly closesReadable: boolean },
 ): TenantCursors => {
-  const hasUnreadableResearchAlert =
-    !options.researchReadable && alerts.some((alert) => alert.research !== null)
-
-  if (hasUnreadableResearchAlert) {
-    return baselineCursorsFor(alerts, source, previous, priorCursors, options.researchReadable)
-  }
-
   const next = new Map<string, AlertCursor>()
-  const holdDayMoveSymbols = options.closesReadable
-    ? new Set<string>()
-    : new Set(symbolsNeedingCloses(alerts, source))
 
   for (const alert of alerts) {
+    const key = alertCursorKey(alert.id)
     const subject = subjectOf(alert, source)
 
-    if (subject !== null && !next.has(subject.symbol)) {
-      const prior = priorCursors.get(subject.symbol)
+    if (subject === null) {
+      if (!options.researchReadable && alert.research !== null) {
+        const prior = priorCursors.get(key)
 
-      if (holdDayMoveSymbols.has(subject.symbol)) {
-        const held = holdBaselineFor(subject.symbol, priorCursors, previous)
-
-        if (held !== undefined) {
-          next.set(subject.symbol, held)
-        }
-      } else {
-        const current = observedPrices.get(subject.symbol)
-
-        if (current !== undefined) {
-          const priorMs =
-            prior === undefined ? Number.NEGATIVE_INFINITY : Date.parse(prior.fetchedAt)
-          const currentMs = Date.parse(current.fetchedAt)
-
-          if (prior === undefined || Number.isNaN(priorMs) || currentMs >= priorMs) {
-            next.set(subject.symbol, {
-              price: current.price,
-              currency: current.currency,
-              fetchedAt: current.fetchedAt,
-            })
-          } else {
-            next.set(subject.symbol, prior)
-          }
-        } else if (prior !== undefined) {
-          next.set(subject.symbol, prior)
+        if (prior !== undefined) {
+          next.set(key, prior)
         }
       }
-    }
-  }
+    } else if (alert.rule === 'day-move-exceeds-pct' && !options.closesReadable) {
+      const held = holdBaselineFor(alert, subject.symbol, priorCursors, previous)
 
-  if (!options.researchReadable) {
-    for (const [symbol, prior] of priorCursors) {
-      if (!next.has(symbol)) {
-        next.set(symbol, prior)
+      if (held !== undefined) {
+        next.set(key, held)
+      }
+    } else {
+      const prior = cursorForAlert(alert, subject.symbol, priorCursors)
+      const current = observedPrices.get(subject.symbol)
+
+      if (current !== undefined) {
+        const priorMs = prior === undefined ? Number.NEGATIVE_INFINITY : Date.parse(prior.fetchedAt)
+        const currentMs = Date.parse(current.fetchedAt)
+
+        if (prior === undefined || Number.isNaN(priorMs) || currentMs >= priorMs) {
+          next.set(key, {
+            symbol: subject.symbol,
+            price: current.price,
+            currency: current.currency,
+            fetchedAt: current.fetchedAt,
+          })
+        } else {
+          next.set(key, {
+            symbol: subject.symbol,
+            price: prior.price,
+            currency: prior.currency,
+            fetchedAt: prior.fetchedAt,
+          })
+        }
+      } else if (prior !== undefined) {
+        next.set(key, {
+          symbol: subject.symbol,
+          price: prior.price,
+          currency: prior.currency,
+          fetchedAt: prior.fetchedAt,
+        })
       }
     }
   }

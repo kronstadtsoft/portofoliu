@@ -1,6 +1,12 @@
 import { MARKET_LATEST_PATH, type NetWorthPrice } from '@portfolio/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type AlertCursor, cursorKey, keepCursors, settleCursors } from '../src/alertCursor'
+import {
+  type AlertCursor,
+  alertCursorKey,
+  cursorKey,
+  keepCursors,
+  settleCursors,
+} from '../src/alertCursor'
 import { keepRetries, retryKey } from '../src/alertRetry'
 import { evaluateAlerts } from '../src/alertsEval'
 import type { PriceDoc } from '../src/cmsTypes'
@@ -178,7 +184,12 @@ describe('cross-tenant alert observation cursor', () => {
     await runRefresh(env, 'cron')
     expect(alertEvents).toHaveLength(0)
     expect(JSON.parse(bucket.objects.get(cursorKey(2))?.body ?? '{}')).toEqual({
-      AAPL: { price: 90, currency: 'USD', fetchedAt: new Date(t0).toISOString() },
+      [alertCursorKey(20)]: {
+        symbol: 'AAPL',
+        price: 90,
+        currency: 'USD',
+        fetchedAt: new Date(t0).toISOString(),
+      },
     })
 
     // Member A triggers a member refresh while AAPL jumps to 105 USD.
@@ -190,7 +201,12 @@ describe('cross-tenant alert observation cursor', () => {
     expect(alertEvents).toHaveLength(0)
     // Member B's cursor is untouched by Member A's refresh.
     expect(JSON.parse(bucket.objects.get(cursorKey(2))?.body ?? '{}')).toEqual({
-      AAPL: { price: 90, currency: 'USD', fetchedAt: new Date(t0).toISOString() },
+      [alertCursorKey(20)]: {
+        symbol: 'AAPL',
+        price: 90,
+        currency: 'USD',
+        fetchedAt: new Date(t0).toISOString(),
+      },
     })
 
     // Tick 1: fleet cron runs; AAPL is unchanged at 105 USD (t1), yet Member B's cursor is 90 USD (t0).
@@ -205,7 +221,12 @@ describe('cross-tenant alert observation cursor', () => {
       message: 'AAPL crossed above 100.00 at 105.00 USD',
     })
     expect(JSON.parse(bucket.objects.get(cursorKey(2))?.body ?? '{}')).toEqual({
-      AAPL: { price: 105, currency: 'USD', fetchedAt: new Date(t1).toISOString() },
+      [alertCursorKey(20)]: {
+        symbol: 'AAPL',
+        price: 105,
+        currency: 'USD',
+        fetchedAt: new Date(t1).toISOString(),
+      },
     })
 
     // Tick 2: subsequent fleet cron with cooldownHours: 0 must NOT double-fire.
@@ -258,7 +279,10 @@ describe('cross-tenant alert observation cursor', () => {
       ]),
       closes: new Map(),
       cursors: new Map([
-        ['NVDA', { price: 1200, currency: 'USD', fetchedAt: '2026-08-02T20:00:00.000Z' }],
+        [
+          alertCursorKey(9),
+          { symbol: 'NVDA', price: 1200, currency: 'USD', fetchedAt: '2026-08-02T20:00:00.000Z' },
+        ],
       ]),
       splits: new Map([['NVDA', '2026-08-03T13:30:00.000Z']]),
       retries: [],
@@ -267,7 +291,8 @@ describe('cross-tenant alert observation cursor', () => {
 
     expect(result.fired).toBe(0)
     expect(cms.events).toEqual([])
-    expect(result.cursors.get('NVDA')).toEqual({
+    expect(result.cursors.get(alertCursorKey(9))).toEqual({
+      symbol: 'NVDA',
       price: 120,
       currency: 'USD',
       fetchedAt: '2026-08-03T20:00:00.000Z',
@@ -278,7 +303,12 @@ describe('cross-tenant alert observation cursor', () => {
     const cms = fakeCms()
     const mailer = createFakeMailer()
     const env = { EMAIL: mailer.binding, MEMBER_MAIL_FROM: 'no-reply@portofoliu.app' } as Env
-    const prior = { price: 95, currency: 'USD' as const, fetchedAt: '2026-08-01T10:00:00.000Z' }
+    const prior = {
+      symbol: 'UNAVAIL',
+      price: 95,
+      currency: 'USD' as const,
+      fetchedAt: '2026-08-01T10:00:00.000Z',
+    }
     const result = await evaluateAlerts(env, {
       cms: cms.client,
       owner: 3,
@@ -333,15 +363,15 @@ describe('cross-tenant alert observation cursor', () => {
         ],
       ]),
       closes: new Map(),
-      cursors: new Map([['UNAVAIL', prior]]),
+      cursors: new Map([[alertCursorKey(2), prior]]),
       retries: [],
       now: new Date('2026-08-02T10:05:00.000Z'),
     })
 
     expect(result.evaluated).toBe(0)
     expect(result.fired).toBe(0)
-    expect(result.cursors.has('OLD')).toBe(false)
-    expect(result.cursors.get('UNAVAIL')).toEqual(prior)
+    expect(result.cursors.has(alertCursorKey(1))).toBe(false)
+    expect(result.cursors.get(alertCursorKey(2))).toEqual(prior)
   })
 
   it('cleans up erased-account cursor objects on fleet runs while leaving untouched members alone', async () => {
@@ -451,11 +481,13 @@ describe('cross-tenant alert observation cursor', () => {
     const mailer = createFakeMailer()
     const env = { EMAIL: mailer.binding, MEMBER_MAIL_FROM: 'no-reply@portofoliu.app' } as Env
     const priorResearch = {
+      symbol: 'ASML.AS',
       price: 800,
       currency: 'EUR' as const,
       fetchedAt: '2026-08-04T12:00:00.000Z',
     }
     const priorHolding = {
+      symbol: 'AAPL',
       price: 101,
       currency: 'USD' as const,
       fetchedAt: '2026-08-05T10:00:00.000Z',
@@ -495,16 +527,16 @@ describe('cross-tenant alert observation cursor', () => {
       researchReadable: false,
       closesReadable: false,
       cursors: new Map<string, AlertCursor>([
-        ['ASML.AS', priorResearch],
-        ['AAPL', priorHolding],
+        [alertCursorKey(1), priorResearch],
+        [alertCursorKey(2), priorHolding],
       ]),
       retries: [],
       now: new Date('2026-08-05T11:00:00.000Z'),
     })
 
     expect(failedDeps.fired).toBe(0)
-    expect(failedDeps.cursors.get('ASML.AS')).toEqual(priorResearch)
-    expect(failedDeps.cursors.get('AAPL')).toEqual(priorHolding)
+    expect(failedDeps.cursors.get(alertCursorKey(1))).toEqual(priorResearch)
+    expect(failedDeps.cursors.get(alertCursorKey(2))).toEqual(priorHolding)
 
     // Tick 2: closes become readable -> the 10% day move fires instead of being lost!
     const nextTick = await evaluateAlerts(env, {
@@ -537,7 +569,7 @@ describe('cross-tenant alert observation cursor', () => {
 
     expect(nextTick.fired).toBe(1)
     expect(cms.events[0]?.message).toContain('+10.0%')
-    expect(nextTick.cursors.get('AAPL')?.price).toBe(110)
+    expect(nextTick.cursors.get(alertCursorKey(2))?.price).toBe(110)
   })
 
   it('preserves an owner cursor when persisting their pending alert retries fails', async () => {
@@ -546,7 +578,12 @@ describe('cross-tenant alert observation cursor', () => {
         cursorKey(2),
         {
           body: JSON.stringify({
-            AAPL: { price: 90, currency: 'USD', fetchedAt: '2026-08-05T10:00:00.000Z' },
+            [alertCursorKey(20)]: {
+              symbol: 'AAPL',
+              price: 90,
+              currency: 'USD',
+              fetchedAt: '2026-08-05T10:00:00.000Z',
+            },
           }),
           uploaded: new Date(),
         },
@@ -667,7 +704,12 @@ describe('cross-tenant alert observation cursor', () => {
     expect(summary.errors.some((entry) => entry.includes('alert retry write'))).toBe(true)
     // Because keepRetries failed for owner 2, their cursor stays at 90 USD so the crossing is not lost.
     expect(JSON.parse(objects.get(cursorKey(2))?.body ?? '{}')).toEqual({
-      AAPL: { price: 90, currency: 'USD', fetchedAt: '2026-08-05T10:00:00.000Z' },
+      [alertCursorKey(20)]: {
+        symbol: 'AAPL',
+        price: 90,
+        currency: 'USD',
+        fetchedAt: '2026-08-05T10:00:00.000Z',
+      },
     })
   })
 
@@ -709,23 +751,46 @@ describe('cross-tenant alert observation cursor', () => {
     expect(JSON.parse(objects.get(retryKey(2))?.body ?? '[]')).toEqual(existing)
   })
 
-  it('holds a shared holding+research symbol cursor when research lookup fails', async () => {
+  it('isolates per-alert cursors when research lookup fails: shared research alert holds at 90 while unrelated holding 90->105->95 still fires crosses-below 100', async () => {
     const cms = fakeCms()
     const env = {
       EMAIL: createFakeMailer().binding,
       MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
     } as unknown as Env
-    const prior: AlertCursor = {
+    const priorAapl: AlertCursor = {
+      symbol: 'AAPL',
       price: 90,
       currency: 'USD',
       fetchedAt: '2026-08-05T10:00:00.000Z',
     }
-    const current = {
+    const priorMsft: AlertCursor = {
+      symbol: 'MSFT',
+      price: 90,
+      currency: 'USD',
+      fetchedAt: '2026-08-05T10:00:00.000Z',
+    }
+    const aapl105 = {
       symbol: 'AAPL',
       price: 105,
       currency: 'USD' as const,
       fetchedAt: '2026-08-05T10:15:00.000Z',
       checkedAt: '2026-08-05T10:15:00.000Z',
+      source: 'yahoo' as const,
+    }
+    const msft105 = {
+      symbol: 'MSFT',
+      price: 105,
+      currency: 'USD' as const,
+      fetchedAt: '2026-08-05T10:15:00.000Z',
+      checkedAt: '2026-08-05T10:15:00.000Z',
+      source: 'yahoo' as const,
+    }
+    const msft95 = {
+      symbol: 'MSFT',
+      price: 95,
+      currency: 'USD' as const,
+      fetchedAt: '2026-08-05T10:30:00.000Z',
+      checkedAt: '2026-08-05T10:30:00.000Z',
       source: 'yahoo' as const,
     }
     const alerts = [
@@ -745,10 +810,22 @@ describe('cross-tenant alert observation cursor', () => {
         threshold: 100,
         currency: 'USD',
       }),
+      alertDoc({
+        id: 3,
+        research: null,
+        holding: 11,
+        rule: 'crosses-below',
+        threshold: 100,
+        currency: 'USD',
+      }),
     ]
-    const holdings = new Map([[10, holdingDoc({ id: 10, symbol: 'AAPL' })]])
+    const holdings = new Map([
+      [10, holdingDoc({ id: 10, symbol: 'AAPL' })],
+      [11, holdingDoc({ id: 11, symbol: 'MSFT' })],
+    ])
 
-    // Tick 1: research lookup failed while AAPL moved 90 -> 105 -> do NOT advance AAPL cursor past 90!
+    // Tick 1: research lookup failed while AAPL and MSFT both moved 90 -> 105.
+    // Holding alerts (1 & 3) advance independently to 105; research alert (2) holds at 90!
     const failedResearch = await evaluateAlerts(env, {
       cms: cms.client,
       owner: 1,
@@ -756,19 +833,29 @@ describe('cross-tenant alert observation cursor', () => {
       alerts,
       research: new Map(),
       holdings,
-      prices: new Map([['AAPL', current]]),
+      prices: new Map([
+        ['AAPL', aapl105],
+        ['MSFT', msft105],
+      ]),
       previous: new Map(),
       closes: new Map(),
       researchReadable: false,
       closesReadable: true,
-      cursors: new Map([['AAPL', prior]]),
+      cursors: new Map([
+        [alertCursorKey(1), priorAapl],
+        [alertCursorKey(2), priorAapl],
+        [alertCursorKey(3), priorMsft],
+      ]),
       retries: [],
       now: new Date('2026-08-05T10:15:00.000Z'),
     })
 
-    expect(failedResearch.cursors.get('AAPL')).toEqual(prior)
+    expect(failedResearch.cursors.get(alertCursorKey(1))?.price).toBe(105)
+    expect(failedResearch.cursors.get(alertCursorKey(2))).toEqual(priorAapl)
+    expect(failedResearch.cursors.get(alertCursorKey(3))?.price).toBe(105)
 
-    // Tick 2: research lookup recovers -> the research threshold of 100 fires!
+    // Tick 2: research lookup recovers AND MSFT drops 105 -> 95.
+    // BOTH the recovered AAPL research alert (2) AND MSFT crosses-below 100 (3) fire!
     const recovered = await evaluateAlerts(env, {
       cms: cms.client,
       owner: 1,
@@ -776,7 +863,10 @@ describe('cross-tenant alert observation cursor', () => {
       alerts,
       research: new Map([[5, researchDoc({ id: 5, quoteSymbol: 'AAPL' })]]),
       holdings,
-      prices: new Map([['AAPL', current]]),
+      prices: new Map([
+        ['AAPL', aapl105],
+        ['MSFT', msft95],
+      ]),
       previous: new Map(),
       closes: new Map(),
       researchReadable: true,
@@ -786,9 +876,10 @@ describe('cross-tenant alert observation cursor', () => {
       now: new Date('2026-08-05T10:30:00.000Z'),
     })
 
-    expect(recovered.fired).toBe(1)
-    expect(cms.events[0]?.alert).toBe(2)
-    expect(recovered.cursors.get('AAPL')?.price).toBe(105)
+    expect(recovered.fired).toBe(2)
+    expect(cms.events.map((event) => event.alert)).toEqual([2, 3])
+    expect(recovered.cursors.get(alertCursorKey(2))?.price).toBe(105)
+    expect(recovered.cursors.get(alertCursorKey(3))?.price).toBe(95)
   })
 
   it('persists the pre-crossing baseline cursor on a first crossing when both event write and retry write fail', async () => {
@@ -907,7 +998,12 @@ describe('cross-tenant alert observation cursor', () => {
 
     // Even with NO prior cursor, the pre-crossing baseline (90 USD) is persisted so the next run fires!
     expect(JSON.parse(objects.get(cursorKey(2))?.body ?? '{}')).toEqual({
-      AAPL: { price: 90, currency: 'USD', fetchedAt: '2026-08-05T10:00:00.000Z' },
+      [alertCursorKey(20)]: {
+        symbol: 'AAPL',
+        price: 90,
+        currency: 'USD',
+        fetchedAt: '2026-08-05T10:00:00.000Z',
+      },
     })
   })
 })

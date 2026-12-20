@@ -14,7 +14,10 @@ const CURSOR_PREFIX = 'state/alert-cursors/'
 
 const cursorKey = (owner: number): string => ownerStateKey(CURSOR_PREFIX, owner)
 
+const alertCursorKey = (alertId: number): string => String(alertId)
+
 interface AlertCursor {
+  readonly symbol?: string
   readonly price: number
   readonly currency: CurrencyCode
   readonly fetchedAt: string
@@ -41,8 +44,9 @@ const parseTenantCursors = (raw: unknown): OwnerCursors => {
 
   const cursors = new Map<string, AlertCursor>()
 
-  for (const [symbol, value] of Object.entries(record)) {
+  for (const [key, value] of Object.entries(record)) {
     const entry = asRecord(value)
+    const symbol = asNonEmptyString(entry?.['symbol'])
     const price = asFiniteNumber(entry?.['price'])
     const currency = toCurrencyCode(asNonEmptyString(entry?.['currency']))
     const fetchedAt = asNonEmptyString(entry?.['fetchedAt'])
@@ -54,7 +58,7 @@ const parseTenantCursors = (raw: unknown): OwnerCursors => {
       fetchedAt !== undefined &&
       !Number.isNaN(Date.parse(fetchedAt))
     ) {
-      cursors.set(symbol, { price, currency, fetchedAt })
+      cursors.set(key, { ...(symbol === undefined ? {} : { symbol }), price, currency, fetchedAt })
     }
   }
 
@@ -86,11 +90,12 @@ const cursorsEqual = (left: OwnerCursors | undefined, right: OwnerCursors): bool
     return false
   }
 
-  for (const [symbol, entry] of left) {
-    const other = right.get(symbol)
+  for (const [key, entry] of left) {
+    const other = right.get(key)
 
     if (
       other === undefined ||
+      other.symbol !== entry.symbol ||
       other.price !== entry.price ||
       other.currency !== entry.currency ||
       other.fetchedAt !== entry.fetchedAt
@@ -146,4 +151,4 @@ const keepCursors = async (
 }
 
 export type { AlertCursor, CursorBook, CursorState, OwnerCursors, TenantCursors }
-export { CURSOR_PREFIX, cursorKey, keepCursors, settleCursors }
+export { alertCursorKey, CURSOR_PREFIX, cursorKey, keepCursors, settleCursors }

@@ -382,7 +382,14 @@ describe('evaluateAlerts', () => {
         ],
       ]),
       cursors: new Map([
-        ['NVDA', { price: 120, currency: 'USD', fetchedAt: '2026-08-03T14:00:00.000Z' }],
+        [
+          '1',
+          { symbol: 'NVDA', price: 120, currency: 'USD', fetchedAt: '2026-08-03T14:00:00.000Z' },
+        ],
+        [
+          '2',
+          { symbol: 'NVDA', price: 120, currency: 'USD', fetchedAt: '2026-08-03T14:00:00.000Z' },
+        ],
       ]),
       splits: new Map([['NVDA', '2026-08-03T13:30:00.000Z']]),
       retries: [],
@@ -406,7 +413,12 @@ describe('evaluateAlerts', () => {
       checkedAt: '2026-08-05T12:00:00.000Z',
       source: 'cnbc',
     }
-    const cursor = { price: 130, currency: 'EUR' as const, fetchedAt: '2026-08-05T11:30:00.000Z' }
+    const cursor = {
+      symbol: 'ASML.AS',
+      price: 130,
+      currency: 'EUR' as const,
+      fetchedAt: '2026-08-05T11:30:00.000Z',
+    }
     const result = await evaluateAlerts(env, {
       cms: cms.client,
       owner: OWNER,
@@ -417,7 +429,7 @@ describe('evaluateAlerts', () => {
       prices: new Map([['ASML.AS', olderQuote]]),
       previous: new Map(),
       closes: new Map(),
-      cursors: new Map([['ASML.AS', cursor]]),
+      cursors: new Map([['1', cursor]]),
       retries: [],
       now: NOW,
     })
@@ -425,7 +437,7 @@ describe('evaluateAlerts', () => {
     expect(result.evaluated).toBe(0)
     expect(result.fired).toBe(0)
     expect(cms.events).toEqual([])
-    expect(result.cursors.get('ASML.AS')).toEqual(cursor)
+    expect(result.cursors.get('1')).toEqual(cursor)
   })
 })
 
