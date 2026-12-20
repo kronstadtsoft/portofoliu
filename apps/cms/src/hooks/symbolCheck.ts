@@ -17,7 +17,9 @@ import { ValidationError } from 'payload'
 import { authedByKey } from '../access/apiKey'
 import type { Holding } from '../payload-types'
 
-type SymbolResolver = (symbol: string) => Promise<ChainOutcome>
+type SymbolResolver = (symbol: string, signal?: AbortSignal) => Promise<ChainOutcome>
+
+const defaultResolve: SymbolResolver = (symbol, signal) => resolveQuote(symbol, undefined, signal)
 
 type SymbolCollection = 'holdings' | 'research'
 
@@ -105,7 +107,7 @@ const withinBudget = (
     )
   })
 
-  return Promise.race([resolve(symbol), expired])
+  return Promise.race([resolve(symbol, expiry), expired])
 }
 
 const contextRecord = (req: PayloadRequest): Record<string, unknown> | null => {
@@ -397,7 +399,7 @@ const normaliseSymbolField = (
 const symbolCheckFor =
   (field: SymbolField) =>
   (
-    resolve: SymbolResolver = resolveQuote,
+    resolve: SymbolResolver = defaultResolve,
     budgetMs: number = SYMBOL_CHECK_BUDGET_MS,
   ): CollectionBeforeValidateHook =>
   async ({ data, originalDoc, req }) => {
@@ -467,8 +469,10 @@ const holdingSymbol: SymbolField = {
     (merged as Partial<Holding>).valuation === 'price-feed' &&
     (merged as Partial<Holding>).lifecycle !== 'delisted',
   revived: (merged, original) =>
-    (original as Partial<Holding>).lifecycle === 'delisted' &&
-    (merged as Partial<Holding>).lifecycle !== 'delisted',
+    ((original as Partial<Holding>).lifecycle === 'delisted' &&
+      (merged as Partial<Holding>).lifecycle !== 'delisted') ||
+    ((original as Partial<Holding>).valuation === 'manual' &&
+      (merged as Partial<Holding>).valuation === 'price-feed'),
 }
 
 const researchQuoteSymbol: SymbolField = {
