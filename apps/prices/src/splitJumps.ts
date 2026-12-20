@@ -1,29 +1,26 @@
-import { type NetWorthPrice, oldestOf } from '@portfolio/shared'
-import type { AlertCursor } from './alertCursor'
-import type { PriceDoc } from './cmsTypes'
+import { type AlertRule, oldestOf } from '@portfolio/shared'
 
-// A split moves the quote by its ratio and is no event in the holding's value, so a symbol whose
-// split falls after the figure an alert compares against is left out of this run's alerts.
-const withoutSplitJumps = (
-  fresh: ReadonlyMap<string, NetWorthPrice>,
-  splits: ReadonlyMap<string, string>,
-  closes: ReadonlyMap<string, PriceDoc>,
-  previous: ReadonlyMap<string, PriceDoc>,
-  cursors: ReadonlyMap<string, AlertCursor> = new Map(),
-): ReadonlyMap<string, NetWorthPrice> =>
-  new Map(
-    [...fresh].filter(([symbol]) => {
-      const splitAt = splits.get(symbol)
-      const baseline = oldestOf([
-        closes.get(symbol)?.fetchedAt ?? null,
-        cursors.get(symbol)?.fetchedAt ?? null,
-        previous.get(symbol)?.fetchedAt ?? null,
-      ])
+// A split moves the quote by its ratio and is no event in the holding's value, so a rule whose
+// own comparison baseline predates the symbol's split is suppressed for this observation.
+const isSplitSuppressed = (
+  rule: AlertRule,
+  splitAt: string | undefined,
+  previousAt: string | null,
+  closeAt: string | null,
+): boolean => {
+  if (splitAt === undefined) {
+    return false
+  }
 
-      return (
-        splitAt === undefined || baseline === null || Date.parse(splitAt) <= Date.parse(baseline)
-      )
-    }),
-  )
+  const splitMs = Date.parse(splitAt)
 
-export { withoutSplitJumps }
+  if (Number.isNaN(splitMs)) {
+    return false
+  }
+
+  const baseline = rule === 'day-move-exceeds-pct' ? oldestOf([closeAt, previousAt]) : previousAt
+
+  return baseline !== null && splitMs > Date.parse(baseline)
+}
+
+export { isSplitSuppressed }

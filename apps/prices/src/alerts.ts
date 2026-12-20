@@ -63,7 +63,7 @@ const readRecentDegraded = (value: unknown): readonly boolean[] | undefined => {
     .filter((item): item is boolean => typeof item === 'boolean')
     .slice(-DEGRADED_WINDOW_SIZE)
 
-  return flags.some(Boolean) ? flags : undefined
+  return flags.length > 0 ? flags : undefined
 }
 
 const readBook = async (bucket: R2Bucket): Promise<AlertBook> => {

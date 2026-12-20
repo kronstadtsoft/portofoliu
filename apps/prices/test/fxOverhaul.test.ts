@@ -354,4 +354,22 @@ describe('full FX set triangulation in tenantRun', () => {
     expect(outcome.summary.unvaluedCount).toBe(0)
     expect(outcome.summary.totalValue).toBeCloseTo(2400, 6)
   })
+
+  it('propagates deadline AbortSignal into fetchFxRates and stops before falling back to secondary providers', async () => {
+    const controller = new AbortController()
+    const calledUrls: string[] = []
+
+    vi.stubGlobal('fetch', (input: unknown, init?: RequestInit) => {
+      calledUrls.push(String(input))
+      controller.abort(new Error('run deadline fired'))
+
+      return Promise.reject(init?.signal?.reason ?? new Error('aborted'))
+    })
+
+    const outcome = await fetchFxRates('EUR', ['USD', 'RON'], controller.signal)
+
+    expect(calledUrls).toHaveLength(1)
+    expect(calledUrls[0]).toContain('frankfurter')
+    expect(outcome.rates).toEqual([])
+  })
 })

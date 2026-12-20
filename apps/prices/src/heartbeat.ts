@@ -20,6 +20,11 @@ type JobName = (typeof JOB_NAMES)[number]
 
 const ADVISORY_JOBS: ReadonlySet<JobName> = new Set(['report'])
 
+// First-deploy bootstrap grace: a missing housekeeping heartbeat before the first 03:07 UTC run
+// stays visible as `unknown` in `jobs` without failing `/watchdog`, while any stale housekeeping
+// heartbeat past 26h still fails `/watchdog` with HTTP 503.
+const BOOTSTRAP_GRACE_JOBS: ReadonlySet<JobName> = new Set(['housekeeping'])
+
 const STALE_AFTER_MS: Record<JobName, number> = {
   refresh: 45 * MINUTE_MS,
   backup: 26 * HOUR_MS,
@@ -89,11 +94,15 @@ const judgeJob = (job: JobName, lastRunAt: string | null, now: Date): JobWatchdo
   }
 }
 
+const effectiveStatus = (job: JobWatchdog): WatchdogStatus =>
+  BOOTSTRAP_GRACE_JOBS.has(job.job) && job.status === 'unknown' ? 'ok' : job.status
+
 const worstOf = (jobs: readonly JobWatchdog[]): WatchdogStatus =>
-  jobs.reduce<WatchdogStatus>(
-    (worst, job) => (SEVERITY[job.status] > SEVERITY[worst] ? job.status : worst),
-    'ok',
-  )
+  jobs.reduce<WatchdogStatus>((worst, job) => {
+    const status = effectiveStatus(job)
+
+    return SEVERITY[status] > SEVERITY[worst] ? status : worst
+  }, 'ok')
 
 const judge = (beats: ReadonlyMap<JobName, string | null>, now: Date): Watchdog => {
   const jobs = JOB_NAMES.map((job) => judgeJob(job, beats.get(job) ?? null, now))

@@ -481,7 +481,8 @@ row.
 The grace window on `run-degraded` is the whole anti-noise mechanism: a single bad tick stays
 quiet, while either sustained degradation over an hour or a flapping rolling window of
 alternating degraded/healthy ticks raises the alert instead of letting one clean tick reset the
-clock forever. `run-failed` waits for a second abort within six hours, clean runs between them
+clock forever; recovery requires both two consecutive clean ticks and the rolling window
+clearing below threshold. `run-failed` waits for a second abort within six hours, clean runs between them
 or not: one abort on its own sends nothing. `housekeeping-failed` alerts immediately when a
 nightly chore fails or reports partial failure (`207`), because housekeeping runs only once a
 day. A refresh or housekeeping job that stops firing altogether is `/watchdog`'s job, not this
@@ -576,9 +577,12 @@ curl -sS https://prices.portofoliu.app/watchdog   # PRICES_ORIGIN
 (three missed ticks), `housekeeping` 26 hours (one missed night plus slack), `backup` 26 hours
 (one missed night plus slack), and `report` 8 days (one missed Monday plus a day). Anything
 past that is `stale`; a job with no readable heartbeat is `unknown`. The top-level `status` is
-the worst of `refresh`, `housekeeping` and `backup`, and any of them `stale` or `unknown`
-answers **503**. `report` is listed but does not change the top-level `status`: a missing
-weekly report is not an outage.
+the worst of `refresh`, `housekeeping` and `backup`, and any of them `stale` — or `refresh` /
+`backup` `unknown` — answers **503**. Before the first housekeeping run lands (`housekeeping`
+`unknown`), `/watchdog` grants first-deploy bootstrap grace (`200` while `refresh` and `backup`
+are `ok`), and manual `POST /housekeeping` stamps the same heartbeat; once recorded, a stale
+`housekeeping` heartbeat always answers **503**. `report` is listed but does not change the
+top-level `status`: a missing weekly report is not an outage.
 
 The backup's budget matters as much as the refresh's. A refresh that stops is visible within
 the day: the dashboard goes stale. A backup that stops is silent: nothing throws, so no

@@ -6,7 +6,7 @@ import {
   reviewRun,
 } from './alerts'
 import { beat } from './heartbeat'
-import { isFailedChore, keepHouse } from './housekeeping'
+import { type ChoreOutcome, isFailedChore, keepHouse } from './housekeeping'
 import { refreshOnce } from './refresh'
 import { logRunFailure, type RunSummary } from './run'
 import { runWeeklyReport } from './weeklyReport'
@@ -16,6 +16,11 @@ type CronJobName = 'refresh' | 'housekeeping' | 'report'
 interface CronJob {
   readonly name: CronJobName
   readonly run: (env: Env) => Promise<void>
+}
+
+interface HousekeepingJobResult {
+  readonly chores: readonly ChoreOutcome[]
+  readonly failed: readonly ChoreOutcome[]
 }
 
 const failScheduled = async (env: Env, error: unknown): Promise<never> => {
@@ -45,22 +50,28 @@ const refreshTick = async (env: Env): Promise<void> => {
   await reviewRun(env, summary)
 }
 
-const housekeepingTick = async (env: Env): Promise<void> => {
-  const outcomes = await keepHouse(env)
-  const failed = outcomes.filter(isFailedChore)
+const runHousekeepingJob = async (env: Env): Promise<HousekeepingJobResult> => {
+  const chores = await keepHouse(env)
+  const failed = chores.filter(isFailedChore)
 
   if (failed.length === 0) {
     await beat(env, 'housekeeping')
     await clearHousekeepingFailure(env)
-
-    return
+  } else {
+    await reportHousekeepingFailure(env, failed)
   }
 
-  await reportHousekeepingFailure(env, failed)
+  return { chores, failed }
+}
 
-  throw new Error(
-    `housekeeping failed for ${failed.map((outcome) => `${outcome.chore} (${outcome.status === null ? 'error' : `HTTP ${outcome.status}`})`).join(', ')}`,
-  )
+const housekeepingTick = async (env: Env): Promise<void> => {
+  const { failed } = await runHousekeepingJob(env)
+
+  if (failed.length > 0) {
+    throw new Error(
+      `housekeeping failed for ${failed.map((outcome) => `${outcome.chore} (${outcome.status === null ? 'error' : `HTTP ${outcome.status}`})`).join(', ')}`,
+    )
+  }
 }
 
 const reportTick = async (env: Env): Promise<void> => {
@@ -73,5 +84,5 @@ const CRON_JOBS: Record<string, CronJob> = {
   '11 6 * * 1': { name: 'report', run: reportTick },
 }
 
-export type { CronJob, CronJobName }
-export { CRON_JOBS }
+export type { CronJob, CronJobName, HousekeepingJobResult }
+export { CRON_JOBS, runHousekeepingJob }

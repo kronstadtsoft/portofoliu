@@ -43,6 +43,14 @@ describe('strict toPrice decoding', () => {
     expect(toPrice(VALID_PRICE)).toEqual(VALID_PRICE)
   })
 
+  it('preserves a valid splitAt timestamp and omits null or invalid splitAt', () => {
+    const splitAt = '2026-08-01T13:30:00.000Z'
+
+    expect(toPrice({ ...VALID_PRICE, splitAt })).toEqual({ ...VALID_PRICE, splitAt })
+    expect(toPrice({ ...VALID_PRICE, splitAt: null })).toEqual(VALID_PRICE)
+    expect(toPrice({ ...VALID_PRICE, splitAt: 'not-a-date' })).toEqual(VALID_PRICE)
+  })
+
   it.each([
     ['empty symbol', { ...VALID_PRICE, symbol: '   ' }],
     ['missing symbol', { ...VALID_PRICE, symbol: undefined }],
@@ -164,6 +172,16 @@ describe('/refresh HTTP status on degraded observations', () => {
 
         if (init?.method === 'POST' || init?.method === 'PATCH') {
           const body = JSON.parse(String(init.body)) as Record<string, unknown>
+          const bulkIds = url.searchParams.get('where[id][in]')
+
+          if (init.method === 'PATCH' && bulkIds !== null) {
+            const docs = bulkIds
+              .split(',')
+              .filter((raw) => raw !== '')
+              .map((raw) => ({ id: Number(raw), ...body }))
+
+            return Promise.resolve(Response.json({ docs, errors: [] }))
+          }
 
           return Promise.resolve(Response.json({ doc: { id: 1, ...body } }))
         }

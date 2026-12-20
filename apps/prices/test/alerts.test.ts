@@ -243,7 +243,7 @@ describe('reviewRun', () => {
     ])
   })
 
-  it('alerts on flapping 3-degraded / 1-clean cycles and recovers only after two clean runs', async () => {
+  it('alerts on flapping 3-degraded / 1-clean cycles and recovers once the rolling window clears', async () => {
     const { bucket } = createFakeBucket()
     const { env, mailer } = envWith(bucket, createFakeMailer())
 
@@ -258,11 +258,13 @@ describe('reviewRun', () => {
       '[portofoliu] the price cron is running degraded',
     ])
 
-    // One clean tick inside a flapping spell does not prematurely send a recovery mail.
+    // Clean ticks while 4 of the last 8 ticks remain degraded do not prematurely send recovery.
+    await reviewRun(env, cleanRun)
+    await reviewRun(env, cleanRun)
     await reviewRun(env, cleanRun)
     expect(mailer.sent).toHaveLength(1)
 
-    // Second consecutive clean tick confirms recovery and sends exactly one recovery mail.
+    // Once the rolling window drops below the flapping threshold with >=2 clean ticks, recover once.
     await reviewRun(env, cleanRun)
     expect(mailer.sent.map((mail) => mail.subject)).toEqual([
       '[portofoliu] the price cron is running degraded',

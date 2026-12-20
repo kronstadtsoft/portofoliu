@@ -277,4 +277,83 @@ describe('quote concurrency, abort propagation, and transient retry', () => {
     expect(calls).toBe(1)
     expect(outcome.quote).toBeNull()
   })
+
+  it('preserves first-pass diagnostics on retry failure while keeping retry success clean for admission', async () => {
+    let failCalls = 0
+    const failedBoth = await resolveWithRetry(
+      'TLV.RO',
+      (symbol) => {
+        failCalls += 1
+
+        return Promise.resolve(
+          failCalls === 1
+            ? failureOutcome(symbol, 'http', 520)
+            : failureOutcome(symbol, 'http', 525),
+        )
+      },
+      { retryDelayMs: 0 },
+    )
+
+    expect(failedBoth.quote).toBeNull()
+    expect(failedBoth.attempts.map((attempt) => attempt.status)).toEqual([520, 525])
+
+    let okCalls = 0
+    const succeededRetry = await resolveWithRetry(
+      'AAPL',
+      (symbol) => {
+        okCalls += 1
+
+        return Promise.resolve(
+          okCalls === 1
+            ? failureOutcome(symbol, 'http', 429)
+            : quoted(symbol, 210, TODAY, 'USD', 'yahoo'),
+        )
+      },
+      { retryDelayMs: 0 },
+    )
+
+    expect(succeededRetry.quote?.price).toBe(210)
+    // Only the winning pass's single attempt is kept so admission does not treat primary retry as fallback.
+    expect(succeededRetry.attempts).toHaveLength(1)
+  })
+
+  it('invokes onBatch for completed symbols and records all attempted symbols via onAttemptStart when one symbol hits deadline', async () => {
+    const controller = new AbortController()
+    const attempted: string[] = []
+    const flushed: string[] = []
+
+    await settleQuotes(
+      ['FAST1', 'FAST2', 'SLOW1'],
+      (outcomes) => {
+        flushed.push(...outcomes.map((outcome) => outcome.symbol))
+      },
+      {
+        concurrency: 3,
+        batchSize: 3,
+        staggerMs: 0,
+        retryDelayMs: 0,
+        deadline: controller.signal,
+        onAttemptStart: (symbol) => {
+          attempted.push(symbol)
+        },
+        resolve: async (symbol, signal) => {
+          if (symbol === 'SLOW1') {
+            await new Promise<void>((resolve) => {
+              signal?.addEventListener('abort', () => resolve(), { once: true })
+              setTimeout(() => {
+                controller.abort()
+              }, 20)
+            })
+
+            return failureOutcome(symbol, 'network')
+          }
+
+          return quoted(symbol, 100, TODAY)
+        },
+      },
+    )
+
+    expect(attempted).toEqual(['FAST1', 'FAST2', 'SLOW1'])
+    expect(flushed).toEqual(['FAST1', 'FAST2'])
+  })
 })

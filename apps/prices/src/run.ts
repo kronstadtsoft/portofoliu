@@ -15,6 +15,7 @@ import { mapLimited } from './pool'
 import { backedOffSymbols, keepBackoff, settleBackoff, updateBackoff } from './quoteBackoff'
 import {
   keepScheduleAttempts,
+  type ScheduleAttempts,
   settleScheduleAttempts,
   updateScheduleAttempts,
 } from './scheduleState'
@@ -46,6 +47,8 @@ import { startOfUtcDayIso } from './time'
 type RunTrigger = 'cron' | 'manual' | 'member'
 
 const RUN_DEADLINE_MS = 60_000
+
+const TICK_INTERVAL_MS = 15 * 60_000
 
 const REUSE_WITHIN_MS = 120_000
 
@@ -105,26 +108,31 @@ const sum = (rows: readonly TenantSummary[], of: (row: TenantSummary) => number)
 const countAction = (rows: readonly TenantSummary[], actions: ReadonlySet<string>): number =>
   rows.filter((row) => actions.has(row.snapshotAction)).length
 
+interface ClosesRead {
+  readonly closes: ReadonlyMap<string, PriceDoc>
+  readonly ok: boolean
+}
+
 const settleCloses = async (
   cms: CmsClient,
   works: readonly TenantWork[],
   before: string,
   errors: string[],
-): Promise<ReadonlyMap<string, PriceDoc>> => {
+): Promise<ClosesRead> => {
   const symbols = [
     ...new Set(works.flatMap((work) => symbolsNeedingCloses(work.alerts, subjectsOf(work)))),
   ]
 
   if (symbols.length === 0) {
-    return new Map<string, PriceDoc>()
+    return { closes: new Map<string, PriceDoc>(), ok: true }
   }
 
   try {
-    return await cms.listPreviousCloses(symbols, before)
+    return { closes: await cms.listPreviousCloses(symbols, before), ok: true }
   } catch (error) {
     errors.push(`previous-close lookup: ${describeError(error)}`)
 
-    return new Map<string, PriceDoc>()
+    return { closes: new Map<string, PriceDoc>(), ok: false }
   }
 }
 
@@ -182,7 +190,10 @@ const refreshWithin = async (
   const retriesRead = settleRetries(env.OPS, owner, errors)
   const cursorsRead = settleCursors(env.OPS, owner, errors)
   const backoffRead = settleBackoff(env.OPS, errors)
-  const scheduleRead = settleScheduleAttempts(env.OPS, errors)
+  const scheduleRead =
+    owner === null
+      ? settleScheduleAttempts(env.OPS, errors)
+      : Promise.resolve<ScheduleAttempts>(new Map())
   const works = await clock.time('gatherMs', async () => {
     const tenants = await cms.listUserSettings(owner)
 
@@ -201,7 +212,7 @@ const refreshWithin = async (
   const allHeldSymbols = collectHeldSymbols(works)
   const resolvedSymbols = new Set<string>()
   const attemptedSymbols = new Set<string>()
-  const { latestPrices, storedFx, planned, priceStage, closes } = await clock.time(
+  const { latestPrices, storedFx, planned, priceStage, closesRead } = await clock.time(
     'quotesMs',
     async () => {
       const closesPromise = settleCloses(cms, works, snapshotDate, errors)
@@ -220,6 +231,7 @@ const refreshWithin = async (
         backedOff,
         lastCheckedAt,
         lastAttemptedAt: priorSchedule,
+        startOffset: Math.floor(startedAt.getTime() / TICK_INTERVAL_MS),
       })
       const held = new Set(plan.allHeldSymbols)
       const confirmWindows = priceConfirmWindows(works)
@@ -237,12 +249,8 @@ const refreshWithin = async (
         await settleQuotes(
           targets,
           async (batchOutcomes) => {
-            if (deadline.aborted) {
-              return
-            }
-
             const batch = await storePrices(
-              cms,
+              deadline.aborted ? closing : cms,
               batchOutcomes,
               reference,
               startedAt,
@@ -263,7 +271,12 @@ const refreshWithin = async (
               answeredAt.set(symbol, startedAt.getTime())
             }
           },
-          { deadline },
+          {
+            deadline,
+            onAttemptStart: (symbol) => {
+              attemptedSymbols.add(symbol)
+            },
+          },
         )
       }
 
@@ -304,7 +317,7 @@ const refreshWithin = async (
         storedFx: heldMarket.fxRates,
         planned: plan,
         priceStage: mergePriceStages(batches, latest),
-        closes: previousCloses,
+        closesRead: previousCloses,
       }
     },
   )
@@ -348,7 +361,8 @@ const refreshWithin = async (
     fresh: priceStage.fresh,
     splits: priceStage.splits,
     previous: latestPrices,
-    closes,
+    closes: closesRead.closes,
+    closesReadable: closesRead.ok,
     unresolved: new Set(priceStage.unresolved),
     neverResolved: new Set(priceStage.neverResolved),
     fxRates: fx.rates,
@@ -363,24 +377,22 @@ const refreshWithin = async (
         closing,
         work,
         shared,
-        owed.get(work.settings.owner),
-        priorCursors.get(work.settings.owner),
+        owed.entries.get(work.settings.owner),
+        priorCursors.cursors.get(work.settings.owner),
       ),
     ),
   )
   const nextCursors = new Map<number, TenantCursors>(
     outcomes.map((outcome) => [outcome.summary.owner, outcome.cursors]),
   )
+  const failedRetryOwners = await keepRetries(
+    env.OPS,
+    owed,
+    outcomes.flatMap((outcome) => outcome.pending),
+    errors,
+  )
 
-  await Promise.all([
-    keepRetries(
-      env.OPS,
-      owed,
-      outcomes.flatMap((outcome) => outcome.pending),
-      errors,
-    ),
-    keepCursors(env.OPS, priorCursors, nextCursors, errors),
-  ])
+  await keepCursors(env.OPS, priorCursors, nextCursors, errors, failedRetryOwners)
   const perTenant = outcomes.map((outcome) => outcome.summary)
   const logs: FetchLogInput[] = [
     ...priceStage.logs,

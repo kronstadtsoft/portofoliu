@@ -9,7 +9,16 @@ const AT = new Date('2026-08-01T01:00:00.000Z')
 
 const RUN_CLOCK = '2026-08-01T01:00:00.000Z'
 
-const HELD: ReadonlySet<string> = new Set(['AAPL', 'VOD.L', 'NOPE'])
+const HELD: ReadonlySet<string> = new Set([
+  'AAPL',
+  'VOD.L',
+  'NOPE',
+  'NVDA',
+  'IEAG.AS',
+  'XAU',
+  'R2808AE.RO',
+  'TLV.RO',
+])
 
 const YESTERDAY = '2026-07-31T20:00:00.000Z'
 

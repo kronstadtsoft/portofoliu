@@ -79,6 +79,25 @@ describe('planSymbols tick-fair rotation', () => {
     // HEALTHY2 is now prioritized FIRST instead of being starved behind FAIL1/FAIL2 forever.
     expect(tick2.heldSymbols[0]).toBe('HEALTHY2')
   })
+
+  it('rotates the starting tenant via startOffset under global saturation (501+ tenants)', () => {
+    const tenants = Array.from({ length: 505 }, (_, index) => ({
+      heldSymbols: [`T${String(index).padStart(3, '0')}`],
+      watchedSymbols: [],
+    }))
+
+    const tick0 = planSymbols(tenants, { globalCap: 500, startOffset: 0 })
+    const tick1 = planSymbols(tenants, { globalCap: 500, startOffset: 10 })
+
+    expect(tick0.heldSymbols).toHaveLength(500)
+    expect(tick0.deferredHeldCount).toBe(5)
+    expect(tick0.heldSymbols).not.toContain('T504')
+
+    expect(tick1.heldSymbols).toHaveLength(500)
+    expect(tick1.deferredHeldCount).toBe(5)
+    expect(tick1.heldSymbols).toContain('T504')
+    expect(tick1.heldSymbols[0]).toBe('T010')
+  })
 })
 
 describe('scheduleState persistence and pruning', () => {
@@ -219,5 +238,20 @@ describe('end-to-end watched symbol rotation across fleet ticks', () => {
       'W058',
       'W059',
     ])
+
+    // Member runs must NOT read state/schedule-attempts.json since only fleet runs write it.
+    const readKeys: string[] = []
+    const baseGet = bucket.bucket.get.bind(bucket.bucket)
+    const trackedBucket: R2Bucket = {
+      ...bucket.bucket,
+      get: (key: string) => {
+        readKeys.push(key)
+
+        return baseGet(key)
+      },
+    } as unknown as R2Bucket
+
+    await runRefresh({ ...env, OPS: trackedBucket } as unknown as Env, 'member', 15_000, 1)
+    expect(readKeys).not.toContain(SCHEDULE_ATTEMPTS_KEY)
   })
 })

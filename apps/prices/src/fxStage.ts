@@ -343,8 +343,9 @@ const settleSharedFx = async (
       base,
       wanted,
       latest: storedAgainst(stored, base, wanted),
-      outcome: deadline.aborted ? NO_FX : await fetchFxRates(base, wanted),
+      outcome: deadline.aborted ? NO_FX : await fetchFxRates(base, wanted, deadline),
     }),
+    { signal: deadline },
   )
   const stages: FxStageResult[] = []
 

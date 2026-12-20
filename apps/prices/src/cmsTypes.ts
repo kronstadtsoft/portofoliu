@@ -55,6 +55,7 @@ interface PriceDoc {
   readonly source: PriceSource | null
   readonly fetchedAt: string
   readonly checkedAt: string
+  readonly splitAt?: string | null
 }
 
 interface FxRateDoc {
@@ -207,6 +208,8 @@ const toPrice = (value: unknown): PriceDoc | null => {
     return null
   }
 
+  const splitAt = asValidTimestamp(record['splitAt'])
+
   return {
     id,
     symbol,
@@ -215,6 +218,7 @@ const toPrice = (value: unknown): PriceDoc | null => {
     source: asString(record['source']) as PriceSource | null,
     fetchedAt,
     checkedAt,
+    ...(splitAt === null ? {} : { splitAt }),
   }
 }
 

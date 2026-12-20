@@ -94,7 +94,7 @@ describe('judge', () => {
     expect(verdict.jobs.find((job) => job.job === 'report')?.status).toBe('stale')
   })
 
-  it('fails the watchdog when housekeeping is missing or stale past its 26h budget', () => {
+  it('treats missing housekeeping as first-deploy bootstrap grace while failing stale housekeeping past 26h', () => {
     const missing = judge(
       new Map([
         ['refresh', ago(0)],
@@ -113,7 +113,7 @@ describe('judge', () => {
       NOW,
     )
 
-    expect(missing.status).toBe('unknown')
+    expect(missing.status).toBe('ok')
     expect(missing.jobs.find((job) => job.job === 'housekeeping')?.status).toBe('unknown')
     expect(stale.status).toBe('stale')
     expect(stale.jobs.find((job) => job.job === 'housekeeping')?.status).toBe('stale')

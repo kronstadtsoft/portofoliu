@@ -151,14 +151,27 @@ const recordingEnv = (settings: unknown, ledger: Ledger): Recorded => {
     }
 
     if (init?.method === 'POST' || init?.method === 'PATCH') {
-      writes.push({ method: init.method, path: url.pathname, body: JSON.parse(String(init.body)) })
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>
+
+      writes.push({ method: init.method, path: url.pathname, body })
       fxWrites += url.pathname === '/api/fx-rates' ? 1 : 0
 
       if (init.method === 'PATCH' && url.pathname === '/api/fx-rates') {
         fxConfirms.push(url.searchParams.get('where[id][in]'))
       }
 
-      return Response.json({ doc: { id: 1, ...JSON.parse(String(init.body)) } })
+      const bulkIds = url.searchParams.get('where[id][in]')
+
+      if (init.method === 'PATCH' && bulkIds !== null) {
+        const docs = bulkIds
+          .split(',')
+          .filter((raw) => raw !== '')
+          .map((raw) => ({ id: Number(raw), ...body }))
+
+        return Response.json({ docs, errors: [] })
+      }
+
+      return Response.json({ doc: { id: 1, ...body } })
     }
 
     if (url.pathname === '/api/user-settings') {

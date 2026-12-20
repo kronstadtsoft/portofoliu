@@ -101,10 +101,11 @@ const degradedReasons = (summary: RunSummary): readonly string[] => {
 const appendDegradedWindow = (
   window: readonly boolean[] | undefined,
   degraded: boolean,
+  keepAllClean = false,
 ): readonly boolean[] | undefined => {
   const next = [...(window ?? []), degraded].slice(-DEGRADED_WINDOW_SIZE)
 
-  return next.some(Boolean) ? next : undefined
+  return keepAllClean || next.some(Boolean) ? next : undefined
 }
 
 const countDegraded = (window: readonly boolean[] | undefined): number =>
@@ -170,7 +171,12 @@ const noteFailing = (book: AlertBook, kind: AlertKind, now: Date): FailingDecisi
   const sinceNotified = elapsedSince(seen.lastNotifiedAt, now)
   const nextWindow =
     kind === 'run-degraded' ? appendDegradedWindow(book.recentDegraded, true) : book.recentDegraded
-  const flapping = kind === 'run-degraded' && countDegraded(nextWindow) >= FLAPPING_THRESHOLD
+  // Only bypass graceMs when the rolling window actually flapped (at least one clean tick between
+  // degraded ticks, spanning >= 5 ticks / 1h) so 45m of continuous degradation still respects 1h grace.
+  const flapping =
+    kind === 'run-degraded' &&
+    countDegraded(nextWindow) >= FLAPPING_THRESHOLD &&
+    (nextWindow?.includes(false) ?? false)
   const notify =
     (policy.confirmWithinMs === undefined || seen.occurrences > 1) &&
     (waited >= policy.graceMs || flapping) &&
@@ -201,7 +207,11 @@ const noteHealthy = (book: AlertBook, kind: AlertKind, now: Date): HealthyDecisi
   const known = book[kind]
 
   if (kind === 'run-degraded') {
-    const nextWindow = appendDegradedWindow(book.recentDegraded, false)
+    const nextWindow = appendDegradedWindow(
+      book.recentDegraded,
+      false,
+      known?.lastNotifiedAt !== undefined && known.lastNotifiedAt !== null,
+    )
 
     if (known === undefined) {
       return {
@@ -216,7 +226,7 @@ const noteHealthy = (book: AlertBook, kind: AlertKind, now: Date): HealthyDecisi
 
     if (known.lastNotifiedAt !== null) {
       const windowHealthy =
-        countDegraded(nextWindow) < FLAPPING_THRESHOLD ||
+        countDegraded(nextWindow) < FLAPPING_THRESHOLD &&
         trailingCleanCount(nextWindow) >= RECOVERY_CLEAN_STREAK
 
       if (!windowHealthy) {

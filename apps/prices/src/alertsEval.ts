@@ -6,7 +6,7 @@ import { type CmsClient, CmsError } from './cms'
 import type { AlertDoc } from './cmsAlerts'
 import type { BuyZone, HoldingDoc, PriceDoc, ResearchDoc } from './cmsTypes'
 import { sendMemberMail } from './mail'
-import { withoutSplitJumps } from './splitJumps'
+import { isSplitSuppressed } from './splitJumps'
 
 interface Subject {
   readonly symbol: string
@@ -28,6 +28,8 @@ interface AlertStageInput {
   readonly prices: ReadonlyMap<string, NetWorthPrice>
   readonly previous: ReadonlyMap<string, PriceDoc>
   readonly closes: ReadonlyMap<string, PriceDoc>
+  readonly researchReadable?: boolean
+  readonly closesReadable?: boolean
   readonly cursors?: TenantCursors
   readonly splits?: ReadonlyMap<string, string>
   readonly retries: readonly PendingFiring[]
@@ -103,26 +105,58 @@ const effectivePrevious = (
   symbol: string,
   cursors: TenantCursors,
   previous: ReadonlyMap<string, PriceDoc>,
-): PricePoint | null => {
+): { readonly point: PricePoint; readonly fetchedAt: string } | null => {
   const cursor = cursors.get(symbol)
 
   if (cursor !== undefined) {
-    return { price: cursor.price, currency: cursor.currency }
+    return {
+      point: { price: cursor.price, currency: cursor.currency },
+      fetchedAt: cursor.fetchedAt,
+    }
   }
 
-  return asPoint(previous.get(symbol))
+  const stored = previous.get(symbol)
+
+  return stored === undefined
+    ? null
+    : { point: { price: stored.price, currency: stored.currency }, fetchedAt: stored.fetchedAt }
 }
 
 const readingFor = (
   alert: AlertDoc,
   input: AlertStageInput,
-  evaluablePrices: ReadonlyMap<string, NetWorthPrice>,
   cursors: TenantCursors,
+  splits: ReadonlyMap<string, string>,
 ): Reading | null => {
   const subject = subjectOf(alert, input)
-  const price = subject === null ? undefined : evaluablePrices.get(subject.symbol)
+  const price = subject === null ? undefined : input.prices.get(subject.symbol)
 
   if (subject === null || price === undefined) {
+    return null
+  }
+
+  const cursor = cursors.get(subject.symbol)
+
+  if (cursor !== undefined) {
+    const currentMs = Date.parse(price.fetchedAt)
+    const cursorMs = Date.parse(cursor.fetchedAt)
+
+    if (Number.isNaN(currentMs) || (!Number.isNaN(cursorMs) && currentMs < cursorMs)) {
+      return null
+    }
+  }
+
+  const prior = effectivePrevious(subject.symbol, cursors, input.previous)
+  const closeDoc = input.closes.get(subject.symbol)
+
+  if (
+    isSplitSuppressed(
+      alert.rule,
+      splits.get(subject.symbol),
+      prior === null ? null : prior.fetchedAt,
+      closeDoc === undefined ? null : closeDoc.fetchedAt,
+    )
+  ) {
     return null
   }
 
@@ -130,8 +164,8 @@ const readingFor = (
     symbol: subject.symbol,
     price: price.price,
     currency: price.currency,
-    previous: effectivePrevious(subject.symbol, cursors, input.previous),
-    close: asPoint(input.closes.get(subject.symbol)),
+    previous: prior === null ? null : prior.point,
+    close: asPoint(closeDoc),
     zone: subject.zone,
   }
 }
@@ -140,32 +174,63 @@ const advanceCursors = (
   alerts: readonly AlertDoc[],
   source: SubjectSource,
   observedPrices: ReadonlyMap<string, NetWorthPrice>,
+  previous: ReadonlyMap<string, PriceDoc>,
   priorCursors: TenantCursors,
+  options: { readonly researchReadable: boolean; readonly closesReadable: boolean },
 ): TenantCursors => {
   const next = new Map<string, AlertCursor>()
+  const holdDayMoveSymbols = options.closesReadable
+    ? new Set<string>()
+    : new Set(symbolsNeedingCloses(alerts, source))
 
   for (const alert of alerts) {
     const subject = subjectOf(alert, source)
 
     if (subject !== null && !next.has(subject.symbol)) {
-      const current = observedPrices.get(subject.symbol)
       const prior = priorCursors.get(subject.symbol)
 
-      if (current !== undefined) {
-        const priorMs = prior === undefined ? Number.NEGATIVE_INFINITY : Date.parse(prior.fetchedAt)
-        const currentMs = Date.parse(current.fetchedAt)
-
-        if (prior === undefined || Number.isNaN(priorMs) || currentMs >= priorMs) {
-          next.set(subject.symbol, {
-            price: current.price,
-            currency: current.currency,
-            fetchedAt: current.fetchedAt,
-          })
+      if (holdDayMoveSymbols.has(subject.symbol)) {
+        if (prior !== undefined) {
+          next.set(subject.symbol, prior)
         } else {
+          const prev = previous.get(subject.symbol)
+
+          if (prev !== undefined) {
+            next.set(subject.symbol, {
+              price: prev.price,
+              currency: prev.currency,
+              fetchedAt: prev.fetchedAt,
+            })
+          }
+        }
+      } else {
+        const current = observedPrices.get(subject.symbol)
+
+        if (current !== undefined) {
+          const priorMs =
+            prior === undefined ? Number.NEGATIVE_INFINITY : Date.parse(prior.fetchedAt)
+          const currentMs = Date.parse(current.fetchedAt)
+
+          if (prior === undefined || Number.isNaN(priorMs) || currentMs >= priorMs) {
+            next.set(subject.symbol, {
+              price: current.price,
+              currency: current.currency,
+              fetchedAt: current.fetchedAt,
+            })
+          } else {
+            next.set(subject.symbol, prior)
+          }
+        } else if (prior !== undefined) {
           next.set(subject.symbol, prior)
         }
-      } else if (prior !== undefined) {
-        next.set(subject.symbol, prior)
+      }
+    }
+  }
+
+  if (!options.researchReadable) {
+    for (const [symbol, prior] of priorCursors) {
+      if (!next.has(symbol)) {
+        next.set(symbol, prior)
       }
     }
   }
@@ -276,17 +341,15 @@ const deliver = async (
 
 const freshFirings = (
   input: AlertStageInput,
-  evaluablePrices: ReadonlyMap<string, NetWorthPrice>,
   cursors: TenantCursors,
+  splits: ReadonlyMap<string, string>,
 ): { evaluated: number; firings: PendingFiring[] } => {
   const retried = new Set(input.retries.map((firing) => firing.alert))
   const firings: PendingFiring[] = []
   let evaluated = 0
 
   for (const alert of input.alerts) {
-    const reading = retried.has(alert.id)
-      ? null
-      : readingFor(alert, input, evaluablePrices, cursors)
+    const reading = retried.has(alert.id) ? null : readingFor(alert, input, cursors, splits)
     const firing = reading === null ? null : evaluateAlert(alert, reading, input.now)
 
     evaluated += reading === null ? 0 : 1
@@ -306,18 +369,21 @@ const evaluateAlerts = async (env: Env, input: AlertStageInput): Promise<AlertSt
 
   const priorCursors = input.cursors ?? EMPTY_CURSORS
   const splits = input.splits ?? EMPTY_SPLITS
-  const evaluablePrices = withoutSplitJumps(
+  const nextCursors = advanceCursors(
+    input.alerts,
+    input,
     input.prices,
-    splits,
-    input.closes,
     input.previous,
     priorCursors,
+    {
+      researchReadable: input.researchReadable ?? true,
+      closesReadable: input.closesReadable ?? true,
+    },
   )
-  const nextCursors = advanceCursors(input.alerts, input, input.prices, priorCursors)
   const errors: string[] = []
   const recorded: PendingFiring[] = []
   const pending: PendingFiring[] = []
-  const { evaluated, firings } = freshFirings(input, evaluablePrices, priorCursors)
+  const { evaluated, firings } = freshFirings(input, priorCursors, splits)
   const attempts = [
     ...input.retries.map((firing) => ({ firing, retry: true })),
     ...firings.map((firing) => ({ firing, retry: false })),

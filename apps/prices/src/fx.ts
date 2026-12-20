@@ -131,12 +131,15 @@ const parseErApi = (
 const fetchFrankfurter = async (
   base: CurrencyCode,
   wanted: readonly CurrencyCode[],
+  signal?: AbortSignal,
 ): Promise<FxResult> => {
   const symbols = wanted.filter((code) => code !== base).join(',')
   const response = await fetchText(
     `${FRANKFURTER_ENDPOINT}?base=${base}&symbols=${symbols}`,
     'application/json',
     'frankfurter',
+    undefined,
+    signal === undefined ? undefined : { signal },
   )
 
   if (!response.ok) {
@@ -149,8 +152,15 @@ const fetchFrankfurter = async (
 const fetchErApi = async (
   base: CurrencyCode,
   wanted: readonly CurrencyCode[],
+  signal?: AbortSignal,
 ): Promise<FxResult> => {
-  const response = await fetchText(`${ER_API_ENDPOINT}/${base}`, 'application/json', 'er-api')
+  const response = await fetchText(
+    `${ER_API_ENDPOINT}/${base}`,
+    'application/json',
+    'er-api',
+    undefined,
+    signal === undefined ? undefined : { signal },
+  )
 
   if (!response.ok) {
     return fxFailed(response.kind, response.message)
@@ -161,30 +171,37 @@ const fetchErApi = async (
 
 const FX_PROVIDERS: readonly {
   readonly id: FxSource
-  readonly fetchRates: (base: CurrencyCode, wanted: readonly CurrencyCode[]) => Promise<FxResult>
+  readonly fetchRates: (
+    base: CurrencyCode,
+    wanted: readonly CurrencyCode[],
+    signal?: AbortSignal,
+  ) => Promise<FxResult>
 }[] = [
   { id: 'frankfurter', fetchRates: fetchFrankfurter },
   { id: 'er-api', fetchRates: fetchErApi },
 ]
 
+const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true
+
 const fetchFxRates = async (
   base: CurrencyCode,
   wanted: readonly CurrencyCode[],
+  signal?: AbortSignal,
 ): Promise<FxOutcome> => {
   const attempts: FxAttempt[] = []
   const rates: FxQuote[] = []
   let remaining = wanted.filter((code) => code !== base)
 
-  if (remaining.length === 0) {
+  if (remaining.length === 0 || isAborted(signal)) {
     return { source: null, rates: [], attempts }
   }
 
   for (const provider of FX_PROVIDERS) {
-    if (remaining.length === 0) {
+    if (remaining.length === 0 || isAborted(signal)) {
       break
     }
 
-    const result = await provider.fetchRates(base, remaining)
+    const result = await provider.fetchRates(base, remaining, signal)
 
     if (result.ok) {
       const covered = new Set(result.rates.map((rate) => rate.quote))

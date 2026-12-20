@@ -31,6 +31,7 @@ interface SymbolPlanOptions {
   readonly maxHeldPerTenant?: number
   readonly maxWatchedPerTenant?: number
   readonly globalCap?: number
+  readonly startOffset?: number
   readonly backedOff?: ReadonlySet<string>
   readonly lastCheckedAt?: ReadonlyMap<string, string>
   readonly lastAttemptedAt?: ReadonlyMap<string, string>
@@ -52,6 +53,7 @@ interface SettleQuotesOptions {
   readonly staggerMs?: number
   readonly retryDelayMs?: number
   readonly deadline?: AbortSignal
+  readonly onAttemptStart?: (symbol: string) => void
   readonly resolve?: (symbol: string, signal?: AbortSignal) => Promise<ChainOutcome>
 }
 
@@ -60,7 +62,15 @@ const roundRobinCollect = (
   perTenantLimit: number,
   selected: Set<string>,
   globalCap: number,
+  startOffset = 0,
 ): readonly string[] => {
+  const count = queues.length
+
+  if (count === 0) {
+    return []
+  }
+
+  const offset = ((Math.trunc(startOffset) % count) + count) % count
   const cursors = queues.map(() => 0)
   const taken = queues.map(() => 0)
   const collected: string[] = []
@@ -68,7 +78,9 @@ const roundRobinCollect = (
   while (selected.size < globalCap) {
     let progressed = false
 
-    for (let index = 0; index < queues.length; index += 1) {
+    for (let step = 0; step < count; step += 1) {
+      const index = (offset + step) % count
+
       if (selected.size >= globalCap) {
         break
       }
@@ -144,6 +156,7 @@ const planSymbols = (
   const maxHeldPerTenant = options.maxHeldPerTenant ?? MAX_HELD_PER_TENANT
   const maxWatchedPerTenant = options.maxWatchedPerTenant ?? MAX_WATCHED_PER_TENANT
   const globalCap = options.globalCap ?? GLOBAL_SYMBOL_CAP
+  const startOffset = options.startOffset ?? 0
   const backedOff = options.backedOff ?? new Set<string>()
   const lastCheckedAt = options.lastCheckedAt ?? new Map<string, string>()
   const lastAttemptedAt = options.lastAttemptedAt ?? new Map<string, string>()
@@ -187,12 +200,19 @@ const planSymbols = (
   )
 
   const selected = new Set<string>()
-  const heldPlanned = roundRobinCollect(validHeldByTenant, maxHeldPerTenant, selected, globalCap)
+  const heldPlanned = roundRobinCollect(
+    validHeldByTenant,
+    maxHeldPerTenant,
+    selected,
+    globalCap,
+    startOffset,
+  )
   const watchedPlanned = roundRobinCollect(
     validWatchedByTenant,
     maxWatchedPerTenant,
     selected,
     globalCap,
+    startOffset,
   )
   const allHeldSymbols = [...allHeld].sort()
   const deferredHeldCount = allHeldSymbols.filter((symbol) => !selected.has(symbol)).length
@@ -247,7 +267,13 @@ const resolveWithRetry = async (
     return first
   }
 
-  return resolve(symbol, deadline)
+  const second = await resolve(symbol, deadline)
+
+  // Preserve both passes in failure diagnostics while keeping successful retry outcomes clean so
+  // admission does not mistake a primary retry for a fallback attempt.
+  return second.quote !== null
+    ? second
+    : { ...second, attempts: [...first.attempts, ...second.attempts] }
 }
 
 const settleQuotes = async (
@@ -259,6 +285,7 @@ const settleQuotes = async (
     staggerMs = QUOTE_STAGGER_MS,
     retryDelayMs = QUOTE_RETRY_DELAY_MS,
     deadline,
+    onAttemptStart,
     resolve = (symbol: string, signal?: AbortSignal) => resolveQuote(symbol, undefined, signal),
   }: SettleQuotesOptions = {},
 ): Promise<readonly ChainOutcome[]> => {
@@ -274,10 +301,17 @@ const settleQuotes = async (
     const settled = await mapLimited(
       chunk,
       concurrency,
-      (symbol) =>
-        deadline?.aborted === true
-          ? Promise.resolve(null)
-          : resolveWithRetry(symbol, resolve, { deadline, retryDelayMs }),
+      async (symbol) => {
+        if (isAborted(deadline)) {
+          return null
+        }
+
+        onAttemptStart?.(symbol)
+
+        const outcome = await resolveWithRetry(symbol, resolve, { deadline, retryDelayMs })
+
+        return isAborted(deadline) && outcome.quote === null ? null : outcome
+      },
       { staggerMs, ...(deadline === undefined ? {} : { signal: deadline }) },
     )
     const batchOutcomes = settled.filter((outcome): outcome is ChainOutcome => outcome !== null)

@@ -1,6 +1,6 @@
 import { MARKET_LATEST_PATH, type NetWorthPrice } from '@portfolio/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cursorKey, keepCursors, settleCursors } from '../src/alertCursor'
+import { type AlertCursor, cursorKey, keepCursors, settleCursors } from '../src/alertCursor'
 import { evaluateAlerts } from '../src/alertsEval'
 import type { PriceDoc } from '../src/cmsTypes'
 import { runRefresh } from '../src/run'
@@ -380,5 +380,293 @@ describe('cross-tenant alert observation cursor', () => {
     expect(errors).toEqual([])
     expect(objects.has(cursorKey(1))).toBe(true)
     expect(objects.has(cursorKey(99))).toBe(false)
+  })
+
+  it('isolates one failed owner R2 read so other owners stay readable and the unreadable owner is never overwritten or deleted', async () => {
+    const { bucket, objects } = createFakeBucket([
+      [
+        cursorKey(1),
+        {
+          body: JSON.stringify({
+            AAPL: { price: 100, currency: 'USD', fetchedAt: '2026-08-01T00:00:00.000Z' },
+          }),
+          uploaded: new Date(),
+        },
+      ],
+      [
+        cursorKey(2),
+        {
+          body: JSON.stringify({
+            MSFT: { price: 250, currency: 'USD', fetchedAt: '2026-08-01T00:00:00.000Z' },
+          }),
+          uploaded: new Date(),
+        },
+      ],
+    ])
+    const baseGet = bucket.get.bind(bucket)
+    const flakyBucket: R2Bucket = {
+      ...bucket,
+      get: (key: string) =>
+        key === cursorKey(2) ? Promise.reject(new Error('R2 transient read error')) : baseGet(key),
+    } as unknown as R2Bucket
+
+    const errors: string[] = []
+    const read = await settleCursors(flakyBucket, null, errors)
+
+    expect(read.listFailed).toBe(false)
+    expect(read.cursors.get(1)?.get('AAPL')?.price).toBe(100)
+    expect(read.cursors.has(2)).toBe(false)
+    expect([...read.unreadableOwners]).toEqual([2])
+    expect(errors).toHaveLength(1)
+
+    // Updating owner 1 and omitting/changing owner 2 must NOT overwrite or delete owner 2's R2 object.
+    const next = new Map([
+      [
+        1,
+        new Map([
+          ['AAPL', { price: 110, currency: 'USD' as const, fetchedAt: '2026-08-01T01:00:00.000Z' }],
+        ]),
+      ],
+      [
+        2,
+        new Map([
+          ['MSFT', { price: 999, currency: 'USD' as const, fetchedAt: '2026-08-01T01:00:00.000Z' }],
+        ]),
+      ],
+    ])
+
+    await keepCursors(flakyBucket, read, next, errors)
+
+    expect(JSON.parse(objects.get(cursorKey(1))?.body ?? '{}')).toEqual({
+      AAPL: { price: 110, currency: 'USD', fetchedAt: '2026-08-01T01:00:00.000Z' },
+    })
+    expect(JSON.parse(objects.get(cursorKey(2))?.body ?? '{}')).toEqual({
+      MSFT: { price: 250, currency: 'USD', fetchedAt: '2026-08-01T00:00:00.000Z' },
+    })
+  })
+
+  it('preserves research cursors when research lookup failed and preserves day-move cursors when closes failed', async () => {
+    const cms = fakeCms()
+    const mailer = createFakeMailer()
+    const env = { EMAIL: mailer.binding, MEMBER_MAIL_FROM: 'no-reply@portofoliu.app' } as Env
+    const priorResearch = {
+      price: 800,
+      currency: 'EUR' as const,
+      fetchedAt: '2026-08-04T12:00:00.000Z',
+    }
+    const priorHolding = {
+      price: 101,
+      currency: 'USD' as const,
+      fetchedAt: '2026-08-05T10:00:00.000Z',
+    }
+    const currentHolding: NetWorthPrice = {
+      symbol: 'AAPL',
+      price: 110,
+      currency: 'USD',
+      fetchedAt: '2026-08-05T11:00:00.000Z',
+      checkedAt: '2026-08-05T11:00:00.000Z',
+      source: 'yahoo',
+    }
+    const alerts = [
+      alertDoc({
+        id: 1,
+        research: 5,
+        holding: null,
+        rule: 'crosses-below',
+        threshold: 750,
+        currency: 'EUR',
+      }),
+      alertDoc({ id: 2, research: null, holding: 10, rule: 'day-move-exceeds-pct', threshold: 5 }),
+    ]
+    const holdings = new Map([[10, holdingDoc({ id: 10, symbol: 'AAPL' })]])
+
+    // Tick 1: BOTH research and closes lookups failed -> research cursor and AAPL day-move cursor preserved!
+    const failedDeps = await evaluateAlerts(env, {
+      cms: cms.client,
+      owner: 1,
+      ownerEmail: 'a@example.invalid',
+      alerts,
+      research: new Map(),
+      holdings,
+      prices: new Map([['AAPL', currentHolding]]),
+      previous: new Map(),
+      closes: new Map(),
+      researchReadable: false,
+      closesReadable: false,
+      cursors: new Map<string, AlertCursor>([
+        ['ASML.AS', priorResearch],
+        ['AAPL', priorHolding],
+      ]),
+      retries: [],
+      now: new Date('2026-08-05T11:00:00.000Z'),
+    })
+
+    expect(failedDeps.fired).toBe(0)
+    expect(failedDeps.cursors.get('ASML.AS')).toEqual(priorResearch)
+    expect(failedDeps.cursors.get('AAPL')).toEqual(priorHolding)
+
+    // Tick 2: closes become readable -> the 10% day move fires instead of being lost!
+    const nextTick = await evaluateAlerts(env, {
+      cms: cms.client,
+      owner: 1,
+      ownerEmail: 'a@example.invalid',
+      alerts,
+      research: new Map([[5, researchDoc({ id: 5, quoteSymbol: 'ASML.AS' })]]),
+      holdings,
+      prices: new Map([['AAPL', currentHolding]]),
+      previous: new Map(),
+      closes: new Map([
+        [
+          'AAPL',
+          {
+            id: 1,
+            symbol: 'AAPL',
+            price: 100,
+            currency: 'USD',
+            source: 'yahoo',
+            fetchedAt: '2026-08-04T20:00:00.000Z',
+            checkedAt: '2026-08-04T20:00:00.000Z',
+          },
+        ],
+      ]),
+      cursors: failedDeps.cursors,
+      retries: [],
+      now: new Date('2026-08-05T11:15:00.000Z'),
+    })
+
+    expect(nextTick.fired).toBe(1)
+    expect(cms.events[0]?.message).toContain('+10.0%')
+    expect(nextTick.cursors.get('AAPL')?.price).toBe(110)
+  })
+
+  it('preserves an owner cursor when persisting their pending alert retries fails', async () => {
+    const { bucket, objects } = createFakeBucket([
+      [
+        cursorKey(2),
+        {
+          body: JSON.stringify({
+            AAPL: { price: 90, currency: 'USD', fetchedAt: '2026-08-05T10:00:00.000Z' },
+          }),
+          uploaded: new Date(),
+        },
+      ],
+    ])
+    const basePut = bucket.put.bind(bucket)
+    const retryFailingBucket: R2Bucket = {
+      ...bucket,
+      put: (key: string, value: string, options?: R2PutOptions) =>
+        key.startsWith('state/alert-retries/')
+          ? Promise.reject(new Error('R2 retry write failed'))
+          : basePut(key, value, options),
+    } as unknown as R2Bucket
+
+    vi.stubGlobal('fetch', (input: unknown) => {
+      if (String(input).includes('/v8/finance/chart/AAPL')) {
+        return Promise.resolve(
+          yahooQuoteResponse(105, Math.floor(Date.parse('2026-08-05T10:15:00.000Z') / 1000)),
+        )
+      }
+
+      return Promise.resolve(new Response('not found', { status: 404 }))
+    })
+
+    const cms: Pick<Fetcher, 'fetch'> = {
+      fetch: (input, init) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString())
+        const method = init?.method ?? 'GET'
+
+        if (method === 'POST' && url.pathname === '/api/alert-events') {
+          return Promise.resolve(new Response('D1 down', { status: 503 }))
+        }
+
+        if (method === 'POST' || method === 'PATCH') {
+          return Promise.resolve(
+            Response.json({ doc: { id: 99, ...JSON.parse(String(init?.body ?? '{}')) } }),
+          )
+        }
+
+        if (url.pathname === '/api/user-settings') {
+          return Promise.resolve(Response.json({ docs: [settingsRow(2)] }))
+        }
+
+        if (url.pathname === '/api/holdings') {
+          return Promise.resolve(
+            Response.json({
+              docs: [
+                {
+                  id: 2,
+                  owner: 2,
+                  kind: 'stock',
+                  valuation: 'price-feed',
+                  lifecycle: 'active',
+                  symbol: 'AAPL',
+                  quantity: 10,
+                  closedAt: null,
+                },
+              ],
+            }),
+          )
+        }
+
+        if (url.pathname === '/api/alerts') {
+          return Promise.resolve(
+            Response.json({
+              docs: [
+                {
+                  id: 20,
+                  owner: 2,
+                  holding: 2,
+                  research: null,
+                  rule: 'crosses-above',
+                  threshold: 100,
+                  currency: 'USD',
+                  lastFiredAt: null,
+                  cooldownHours: 0,
+                  active: true,
+                },
+              ],
+            }),
+          )
+        }
+
+        if (url.pathname === MARKET_LATEST_PATH) {
+          return Promise.resolve(
+            Response.json({
+              prices: [
+                {
+                  id: 10,
+                  symbol: 'AAPL',
+                  price: 90,
+                  currency: 'USD',
+                  source: 'yahoo',
+                  fetchedAt: '2026-08-05T10:00:00.000Z',
+                  checkedAt: '2026-08-05T10:00:00.000Z',
+                },
+              ],
+              fxRates: [],
+            }),
+          )
+        }
+
+        return Promise.resolve(Response.json({ docs: [] }))
+      },
+    }
+
+    const env = {
+      CMS: cms as Fetcher,
+      OPS: retryFailingBucket,
+      EMAIL: createFakeMailer().binding,
+      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
+      AGENT_API_KEY: 'agent-key',
+      REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
+    } as unknown as Env
+
+    const summary = await runRefresh(env, 'cron')
+
+    expect(summary.errors.some((entry) => entry.includes('alert retry write'))).toBe(true)
+    // Because keepRetries failed for owner 2, their cursor stays at 90 USD so the crossing is not lost.
+    expect(JSON.parse(objects.get(cursorKey(2))?.body ?? '{}')).toEqual({
+      AAPL: { price: 90, currency: 'USD', fetchedAt: '2026-08-05T10:00:00.000Z' },
+    })
   })
 })

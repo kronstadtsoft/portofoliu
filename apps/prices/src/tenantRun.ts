@@ -23,6 +23,7 @@ interface TenantWork {
   readonly heldSymbols: readonly string[]
   readonly watchedSymbols: readonly string[]
   readonly priceable: boolean
+  readonly researchReadable?: boolean
   readonly alertsReadable?: boolean
   readonly errors: readonly string[]
 }
@@ -33,6 +34,7 @@ interface SharedPrices {
   readonly splits?: ReadonlyMap<string, string>
   readonly previous: ReadonlyMap<string, PriceDoc>
   readonly closes: ReadonlyMap<string, PriceDoc>
+  readonly closesReadable?: boolean
   readonly unresolved: ReadonlySet<string>
   readonly neverResolved: ReadonlySet<string>
   readonly fxRates: readonly NetWorthFxRate[]
@@ -104,6 +106,7 @@ const gatherTenants = async (
       heldSymbols: symbolsToPrice(holdings),
       watchedSymbols: symbolsWatched(research),
       priceable: holdingsByOwner !== null,
+      researchReadable: researchByOwner !== null,
       alertsReadable: alertsByOwner !== null,
       errors,
     }
@@ -194,6 +197,8 @@ const runTenant = async (
       prices: shared.fresh,
       previous: shared.previous,
       closes: shared.closes,
+      researchReadable: work.researchReadable ?? true,
+      closesReadable: shared.closesReadable ?? true,
       cursors,
       ...(shared.splits === undefined ? {} : { splits: shared.splits }),
       retries,

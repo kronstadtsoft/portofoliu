@@ -97,6 +97,25 @@ describe('noteFailing', () => {
     expect(decision.book['run-failed']?.lastNotifiedAt).toBeNull()
   })
 
+  it('respects the 1h grace window during 45 minutes of continuous degradation (4 consecutive ticks)', () => {
+    let book: AlertBook = {}
+    const notifiedAt: number[] = []
+
+    for (const index of [0, 1, 2, 3, 4]) {
+      const at = later(index * 15 * MINUTE_MS)
+      const decision = noteFailing(book, 'run-degraded', at)
+
+      book = decision.notify ? markNotified(decision.book, 'run-degraded', at) : decision.book
+
+      if (decision.notify) {
+        notifiedAt.push(index)
+      }
+    }
+
+    // 0m, 15m, 30m, 45m stay quiet; 60m (tick 4) notifies once 1h grace has elapsed.
+    expect(notifiedAt).toEqual([4])
+  })
+
   it('notifies on flapping 3-degraded / 1-clean ticks once 4 of the last 8 ticks degrade, while respecting the 24h repeat window', () => {
     let book: AlertBook = {}
     const ticks: readonly boolean[] = [true, true, true, false, true, true, true, false, true]
@@ -114,7 +133,7 @@ describe('noteFailing', () => {
           notifiedAtTicks.push(index)
         }
       } else {
-        book = noteHealthy(book, 'run-degraded', at).book
+        ;({ book } = noteHealthy(book, 'run-degraded', at))
       }
     }
 
@@ -124,7 +143,41 @@ describe('noteFailing', () => {
     expect(book['run-degraded']?.lastNotifiedAt).not.toBeNull()
   })
 
-  it('requires two consecutive clean ticks to recover from a notified flapping spell and resets the window', () => {
+  it('does not falsely recover or re-alert every 2 hours on repeating DDCC flapping cycles', () => {
+    let book: AlertBook = {}
+    const pattern: readonly boolean[] = [true, true, false, false]
+    const alerts: number[] = []
+    const recoveries: number[] = []
+
+    // Simulate 10 hours (40 ticks) of DDCCDDCC...
+    for (let index = 0; index < 40; index += 1) {
+      const at = later(index * 15 * MINUTE_MS)
+      const isDegraded = pattern[index % pattern.length] ?? false
+
+      if (isDegraded) {
+        const decision = noteFailing(book, 'run-degraded', at)
+
+        book = decision.notify ? markNotified(decision.book, 'run-degraded', at) : decision.book
+
+        if (decision.notify) {
+          alerts.push(index)
+        }
+      } else {
+        const decision = noteHealthy(book, 'run-degraded', at)
+
+        ;({ book } = decision)
+
+        if (decision.recovered) {
+          recoveries.push(index)
+        }
+      }
+    }
+
+    expect(alerts).toEqual([5])
+    expect(recoveries).toEqual([])
+  })
+
+  it('requires both 2 consecutive clean ticks AND the rolling window to clear before recovering', () => {
     let book: AlertBook = {}
 
     for (const [index, isDegraded] of [true, true, true, false, true].entries()) {
@@ -135,23 +188,46 @@ describe('noteFailing', () => {
 
         book = decision.notify ? markNotified(decision.book, 'run-degraded', at) : decision.book
       } else {
-        book = noteHealthy(book, 'run-degraded', at).book
+        ;({ book } = noteHealthy(book, 'run-degraded', at))
       }
     }
 
-    const firstClean = noteHealthy(book, 'run-degraded', later(75 * MINUTE_MS))
+    // Clean ticks 1-3 still leave 4 degraded ticks inside the 8-tick rolling window.
+    for (const offset of [5, 6, 7]) {
+      const clean = noteHealthy(book, 'run-degraded', later(offset * 15 * MINUTE_MS))
 
-    expect(firstClean.recovered).toBe(false)
-    expect(firstClean.book['run-degraded']).toBeDefined()
+      expect(clean.recovered).toBe(false)
+      expect(clean.book['run-degraded']).toBeDefined()
+      ;({ book } = clean)
+    }
 
-    const secondClean = noteHealthy(firstClean.book, 'run-degraded', later(90 * MINUTE_MS))
+    // Clean tick 4 drops degraded count to 3 (< 4) with 4 trailing clean ticks -> recovers and resets.
+    const recovered = noteHealthy(book, 'run-degraded', later(8 * 15 * MINUTE_MS))
 
-    expect(secondClean.recovered).toBe(true)
-    expect(secondClean.book['run-degraded']).toBeUndefined()
-    expect(secondClean.book.recentDegraded).toBeUndefined()
+    expect(recovered.recovered).toBe(true)
+    expect(recovered.book['run-degraded']).toBeUndefined()
+    expect(recovered.book.recentDegraded).toBeUndefined()
 
     // One isolated degraded run after recovery must not immediately re-alert.
-    expect(noteFailing(secondClean.book, 'run-degraded', later(105 * MINUTE_MS)).notify).toBe(false)
+    expect(noteFailing(recovered.book, 'run-degraded', later(9 * 15 * MINUTE_MS)).notify).toBe(
+      false,
+    )
+  })
+
+  it('requires 2 consecutive clean ticks even when fewer than 4 degraded ticks were recorded', () => {
+    const first = noteFailing({}, 'run-degraded', NOW)
+    const second = noteFailing(first.book, 'run-degraded', later(HOUR_MS))
+    const notified = markNotified(second.book, 'run-degraded', later(HOUR_MS))
+
+    const clean1 = noteHealthy(notified, 'run-degraded', later(75 * MINUTE_MS))
+
+    expect(clean1.recovered).toBe(false)
+    expect(clean1.book['run-degraded']).toBeDefined()
+
+    const clean2 = noteHealthy(clean1.book, 'run-degraded', later(90 * MINUTE_MS))
+
+    expect(clean2.recovered).toBe(true)
+    expect(clean2.book['run-degraded']).toBeUndefined()
   })
 })
 

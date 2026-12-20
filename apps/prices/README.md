@@ -66,11 +66,12 @@ off each other, so two jobs never share an invocation's subrequest budget. The b
 | `/refresh`      | POST   | `X-Refresh-Token`        | Run a refresh now. No body: the fleet. `{ "owner": <id> }`: one member. |
 | `/report`       | GET    | `X-Admin-Token`          | The newest weekly report; `404` before the first. |
 | `/report`       | POST   | `X-Admin-Token`          | Build and store a report over the last 7 days now. |
-| `/housekeeping` | POST   | `X-Admin-Token`          | Run the nightly chores now and return each chore's answer. |
+| `/housekeeping` | POST   | `X-Admin-Token`          | Run the nightly chores now, stamp the heartbeat or raise `housekeeping-failed`, and return `200`/`207`/`502`. |
 
-`/refresh` answers `200` on a clean run, `207` when the run finished with non-fatal errors,
-and `502` when it could not run at all. A member refresh answers `202` without running when a
-fleet run is already scheduled, because the fleet run prices that member anyway.
+`/refresh` answers `200` on a clean run, `207` when `degradedReasons(summary)` is non-empty
+(matching operator alerting), and `502` when it could not run at all. A member refresh answers
+`202` without running when a fleet run is already scheduled, because the fleet run prices that
+member anyway.
 
 **The anonymous health payload says nothing about the data.** A run summary names every
 symbol held, the totals and the instruments that failed: a description of private portfolios.
@@ -379,8 +380,11 @@ fallback price. 5× is far from a plausible day's move and clear of a takeover s
 returning a different currency is rejected outright as `currency-mismatch`; a primary recovery
 from an earlier fallback is allowed to restore the primary currency. A stock split reported by
 the source between the two prices also lets the quote through when the split ratio explains the
-move, and the symbol is left out of that run's price alerts (`splitJumps.ts`), since a split is
-no event in the holding's value. A genuine 5× move is rejected and logged; a person decides.
+move; `splitJumps.ts` then suppresses each price alert rule individually only when that rule's
+own baseline predates the split (using both live split metadata and the stored row's `splitAt`).
+A genuine 5× move is rejected and logged; a person decides. Watch-only symbol conflicts roll
+into `watchedFailed` rather than `quotesRejected` or `errors`, so a bad research `quoteSymbol`
+never pages the operator.
 
 ## Price alerts
 
@@ -447,7 +451,9 @@ itself, from `ALERT_FROM` to `ALERT_TO`. What it does not catch is in
   mail gets filtered. There is no success mail.
 - **`run-degraded` is flapping-aware.** It waits an hour before its first mail and repeats at
   most daily, using a rolling observation window so alternating degraded and healthy ticks
-  cannot indefinitely reset the grace clock. A single isolated bad tick never reaches anyone.
+  cannot indefinitely reset the grace clock; recovery requires both two consecutive clean ticks
+  and the rolling window clearing below threshold. A single isolated bad tick never reaches
+  anyone.
 - **`run-failed` mails on the second abort within six hours** and repeats at most every six
   hours. Single aborts recovered by the next tick are common (a cold CMS, a slow source) and
   need no action. A refresh that stops for good shows on `/watchdog` after 45 minutes.
@@ -472,7 +478,7 @@ and `GET /watchdog` answers `200` only while every critical job is inside its bu
 | Job            | Heartbeat                                                | Stale after |
 | -------------- | -------------------------------------------------------- | ----------- |
 | `refresh`      | `state/last-run/refresh.json` in `OPS`                   | 45 minutes  |
-| `housekeeping` | `state/last-run/housekeeping.json` in `OPS`              | 26 hours    |
+| `housekeeping` | `state/last-run/housekeeping.json` in `OPS`              | 26 hours (`unknown` is bootstrap-grace before first run; `stale` fails with `503`) |
 | `backup`       | read from `portfolio-backup`'s `/watchdog` over `BACKUP` | 26 hours    |
 | `report`       | `state/last-run/report.json` in `OPS`                    | 8 days; listed but does not change the top-level status |
 

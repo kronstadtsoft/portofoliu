@@ -288,7 +288,7 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
 
     fetchedUrls.length = 0
     const secondRun = await runRefresh(env, 'manual', 10_000)
-    expect(secondRun.heldSymbols).toEqual(['AAPL', 'TLV.RO', 'ASML.AS'])
+    expect([...secondRun.heldSymbols].sort()).toEqual(['AAPL', 'ASML.AS', 'TLV.RO'])
     expect(fetchedUrls.some((url) => url.includes('BOGUS10'))).toBe(false)
   })
 

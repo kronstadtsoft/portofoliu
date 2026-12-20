@@ -54,6 +54,23 @@ const pushDefined = <T>(target: T[], value: T | null): void => {
   }
 }
 
+const latestSplitAt = (
+  left: string | undefined,
+  right: string | null | undefined,
+): string | undefined => {
+  const second = right ?? undefined
+
+  if (left === undefined) {
+    return second
+  }
+
+  if (second === undefined) {
+    return left
+  }
+
+  return Date.parse(left) >= Date.parse(second) ? left : second
+}
+
 const splitFields = (split: QuoteSplit | undefined): Pick<PriceInput, 'splitAt' | 'splitRatio'> =>
   split === undefined ? {} : { splitAt: split.at, splitRatio: split.ratio }
 
@@ -265,13 +282,24 @@ const storePrices = async (
   for (const { outcome, result } of results) {
     const price =
       result.price === null ? null : confirmedValue(result.price, result.confirmation, confirmed)
+    const backsAHolding = held.has(outcome.symbol)
+    const known = latest.get(outcome.symbol)
+    const everStored = known !== undefined
 
     pushDefined(prices, price)
     pushDefined(logs, result.log)
-    pushDefined(errors, result.error)
 
-    const backsAHolding = held.has(outcome.symbol)
-    const everStored = latest.has(outcome.symbol)
+    if (result.decision.kind !== 'conflict' || backsAHolding) {
+      pushDefined(errors, result.error)
+    }
+
+    const recordSplit = (): void => {
+      const splitAt = latestSplitAt(result.split?.at, known?.splitAt)
+
+      if (splitAt !== undefined) {
+        splits.set(outcome.symbol, splitAt)
+      }
+    }
 
     switch (result.decision.kind) {
       case 'accepted':
@@ -279,10 +307,7 @@ const storePrices = async (
           written += 1
           resolved += 1
           fresh.set(outcome.symbol, price)
-
-          if (result.split !== undefined) {
-            splits.set(outcome.symbol, result.split.at)
-          }
+          recordSplit()
         }
         break
 
@@ -291,10 +316,7 @@ const storePrices = async (
 
         if (price !== null) {
           fresh.set(outcome.symbol, price)
-
-          if (result.split !== undefined) {
-            splits.set(outcome.symbol, result.split.at)
-          }
+          recordSplit()
         }
         break
 
@@ -304,16 +326,17 @@ const storePrices = async (
 
           if (price !== null) {
             fresh.set(outcome.symbol, price)
-
-            if (result.split !== undefined) {
-              splits.set(outcome.symbol, result.split.at)
-            }
+            recordSplit()
           }
         }
         break
 
       case 'conflict':
-        rejected += 1
+        if (backsAHolding) {
+          rejected += 1
+        } else {
+          watchedFailed += 1
+        }
         break
 
       case 'unavailable':
@@ -403,7 +426,11 @@ const mergePriceStages = (
     }
 
     for (const [symbol, at] of batch.splits) {
-      splits.set(symbol, at)
+      const merged = latestSplitAt(splits.get(symbol), at)
+
+      if (merged !== undefined) {
+        splits.set(symbol, merged)
+      }
     }
 
     unresolved.push(...batch.unresolved)
@@ -423,6 +450,12 @@ const mergePriceStages = (
   for (const [symbol, doc] of latest) {
     if (!pricedSymbols.has(symbol)) {
       prices.push(toNetWorthPrice(doc))
+    }
+
+    const mergedSplit = latestSplitAt(splits.get(symbol), doc.splitAt)
+
+    if (mergedSplit !== undefined) {
+      splits.set(symbol, mergedSplit)
     }
   }
 

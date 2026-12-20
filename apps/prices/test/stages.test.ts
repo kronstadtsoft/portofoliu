@@ -231,4 +231,37 @@ describe('storePrices', () => {
     expect(result.heldNeverResolved).toBe(0)
     expect(result.watchedFailed).toBe(1)
   })
+
+  it('isolates watch-only conflicts into watchedFailed so they never increment quotesRejected or errors', async () => {
+    const cms = fakeCms()
+    const result = await store(
+      cms,
+      [quoted('ASML', 9000, TODAY, 'EUR')],
+      [known('ASML', 900, YESTERDAY, 'EUR')],
+    )
+
+    expect(cms.prices).toHaveLength(0)
+    expect(result.rejected).toBe(0)
+    expect(result.watchedFailed).toBe(1)
+    expect(result.errors).toEqual([])
+    expect(result.logs[0]?.message).toContain('magnitude-anomaly')
+  })
+
+  it('preserves stored splitAt when a fallback confirms an unchanged quote without split metadata', async () => {
+    const cms = fakeCms()
+    const splitAt = '2026-07-31T13:30:00.000Z'
+    const storedWithSplit = {
+      ...known('NVDA', 120, YESTERDAY, 'USD'),
+      splitAt,
+    }
+    const result = await store(
+      cms,
+      [quoted('NVDA', 120, YESTERDAY, 'USD', 'cnbc')],
+      [storedWithSplit],
+    )
+
+    expect(result.confirmed).toBe(1)
+    expect(result.fresh.has('NVDA')).toBe(true)
+    expect(result.splits.get('NVDA')).toBe(splitAt)
+  })
 })

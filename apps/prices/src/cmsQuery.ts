@@ -214,57 +214,33 @@ const reconcilePatchBatch = (
 ): ConfirmBatchResult => {
   const parsed = parseJson(response.text)
 
-  if (response.ok) {
-    if (parsed === undefined) {
-      throw createError('PATCH', path, response.status, 'the response body was not JSON')
-    }
-
-    const record = asRecord(parsed)
-    const docs = asArray(record?.['docs'])
-    const errors = asArray(record?.['errors'])
-    const requested = new Set(batch)
-    const confirmedIds = docs === undefined ? [] : extractDocIds(docs, requested)
-
-    if (confirmedIds.length === 0 && (errors === undefined || errors.length === 0)) {
-      return { confirmedIds: [...batch], failed: new Map() }
-    }
-
-    const confirmed = new Set(confirmedIds)
-    const { byId, fallbackMessage } = extractBulkErrors(errors, 'not confirmed by CMS')
-    const failed = new Map<number, string>()
-
-    for (const id of batch) {
-      if (!confirmed.has(id)) {
-        failed.set(id, byId.get(id) ?? fallbackMessage)
-      }
-    }
-
-    return { confirmedIds, failed }
+  if (response.ok && parsed === undefined) {
+    throw createError('PATCH', path, response.status, 'the response body was not JSON')
   }
 
-  if (response.status === BAD_REQUEST) {
-    const record = asRecord(parsed)
-    const docs = asArray(record?.['docs'])
+  const record = asRecord(parsed)
+  const docs = asArray(record?.['docs'])
 
-    if (docs !== undefined) {
-      const requested = new Set(batch)
-      const confirmedIds = extractDocIds(docs, requested)
-      const confirmed = new Set(confirmedIds)
-      const fallback = createError('PATCH', path, response.status, response.text).message
-      const { byId, fallbackMessage } = extractBulkErrors(asArray(record?.['errors']), fallback)
-      const failed = new Map<number, string>()
+  if ((!response.ok && response.status !== BAD_REQUEST) || docs === undefined) {
+    throw createError('PATCH', path, response.status, response.text)
+  }
 
-      for (const id of batch) {
-        if (!confirmed.has(id)) {
-          failed.set(id, byId.get(id) ?? fallbackMessage)
-        }
-      }
+  const requested = new Set(batch)
+  const confirmedIds = extractDocIds(docs, requested)
+  const confirmed = new Set(confirmedIds)
+  const fallback = response.ok
+    ? 'not confirmed by CMS'
+    : createError('PATCH', path, response.status, response.text).message
+  const { byId, fallbackMessage } = extractBulkErrors(asArray(record?.['errors']), fallback)
+  const failed = new Map<number, string>()
 
-      return { confirmedIds, failed }
+  for (const id of batch) {
+    if (!confirmed.has(id)) {
+      failed.set(id, byId.get(id) ?? fallbackMessage)
     }
   }
 
-  throw createError('PATCH', path, response.status, response.text)
+  return { confirmedIds, failed }
 }
 
 const patchIn = async (
