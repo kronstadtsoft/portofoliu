@@ -19,48 +19,66 @@ export interface SplitNotice {
   readonly undoable: boolean
 }
 
+export type AppliedSplitBlockReason = 'quantity-changed' | 'history-unavailable'
+
 export type AppliedSplitCheck =
-  | { readonly kind: 'safe'; readonly restoreQuantity: number | null }
-  | { readonly kind: 'quantity-changed' }
+  | { readonly status: 'safe'; readonly restoreQuantity: number }
+  | { readonly status: 'blocked'; readonly reason: AppliedSplitBlockReason }
 
 /**
- * Walks a holding's version history (newest first) to verify whether its current quantity still
- * matches what was written when `splitAt` was applied, and to recover the exact pre-split
- * quantity when available.
+ * Walks a holding's version history (newest first) to verify whether automatic undo is safe.
+ * Fails closed unless history explicitly confirms BOTH:
+ * 1. An unambiguous transition of `splitDecisions[splitAt]` from undecided to `'applied'` with an
+ *    immediate pre-application version carrying a valid positive `quantity`, AND
+ * 2. No manual quantity edits occurred after the split was applied.
  */
 export function inspectAppliedSplit(
   currentQuantity: number,
   splitAt: string,
   versions: readonly HoldingVersionRow[] | null | undefined,
 ): AppliedSplitCheck {
-  if (versions === null || versions === undefined || versions.length === 0) {
-    return { kind: 'safe', restoreQuantity: null }
+  if (
+    !Number.isFinite(currentQuantity) ||
+    versions === null ||
+    versions === undefined ||
+    versions.length === 0
+  ) {
+    return { status: 'blocked', reason: 'history-unavailable' }
   }
-  let appliedIndex = -1
-  for (let index = 0; index < versions.length; index += 1) {
-    const version = versions[index]
-    if (version?.splitDecisions[splitAt] === 'applied') {
-      appliedIndex = index
-    } else if (appliedIndex !== -1) {
-      break
-    }
+  if (versions[0]?.splitDecisions[splitAt] !== 'applied') {
+    return { status: 'blocked', reason: 'history-unavailable' }
   }
-  if (appliedIndex === -1) {
-    return { kind: 'safe', restoreQuantity: null }
+  let appliedIndex = 0
+  while (
+    appliedIndex + 1 < versions.length &&
+    versions[appliedIndex + 1]?.splitDecisions[splitAt] === 'applied'
+  ) {
+    appliedIndex += 1
   }
   const appliedVersion = versions[appliedIndex]
-  if (
-    appliedVersion !== undefined &&
-    roundTo(currentQuantity, QUANTITY_PRECISION) !==
-      roundTo(appliedVersion.quantity, QUANTITY_PRECISION)
-  ) {
-    return { kind: 'quantity-changed' }
-  }
   const previousVersion = versions[appliedIndex + 1]
-  return {
-    kind: 'safe',
-    restoreQuantity: previousVersion === undefined ? null : previousVersion.quantity,
+  if (
+    appliedVersion === undefined ||
+    previousVersion === undefined ||
+    previousVersion.splitDecisions[splitAt] !== undefined ||
+    !Number.isFinite(previousVersion.quantity) ||
+    previousVersion.quantity <= 0 ||
+    !Number.isFinite(appliedVersion.quantity) ||
+    appliedVersion.quantity <= 0
+  ) {
+    return { status: 'blocked', reason: 'history-unavailable' }
   }
+  const appliedQuantity = roundTo(appliedVersion.quantity, QUANTITY_PRECISION)
+  if (roundTo(currentQuantity, QUANTITY_PRECISION) !== appliedQuantity) {
+    return { status: 'blocked', reason: 'quantity-changed' }
+  }
+  for (let index = 0; index < appliedIndex; index += 1) {
+    const later = versions[index]
+    if (later === undefined || roundTo(later.quantity, QUANTITY_PRECISION) !== appliedQuantity) {
+      return { status: 'blocked', reason: 'quantity-changed' }
+    }
+  }
+  return { status: 'safe', restoreQuantity: previousVersion.quantity }
 }
 
 /** "10-for-1", "1-for-4": the split as a member would hear it announced. */
@@ -71,7 +89,8 @@ export function ratioLabel(ratio: number): string {
 /**
  * A holding is asked about a split of its symbol once: when it was recorded before the split and
  * its member has not answered yet. One whose quantity was adjusted keeps a line with the undo
- * until the quantity is edited separately.
+ * only while version history explicitly verifies the pre-split quantity and no later quantity
+ * edit occurred.
  */
 export function splitNotices(
   holdings: readonly HoldingDoc[],
@@ -101,12 +120,8 @@ export function splitNotices(
     const check = applied
       ? inspectAppliedSplit(holding.quantity, split.at, versionsByHolding?.get(holding.id))
       : null
-    const undoable = !applied || check?.kind === 'safe'
-    const restored =
-      check?.kind === 'safe' && check.restoreQuantity !== null
-        ? check.restoreQuantity
-        : roundTo(holding.quantity / split.ratio, QUANTITY_PRECISION)
-    const before = applied ? restored : holding.quantity
+    const undoable = !applied || check?.status === 'safe'
+    const before = applied && check?.status === 'safe' ? check.restoreQuantity : holding.quantity
     const adjusted = applied
       ? holding.quantity
       : roundTo(holding.quantity * split.ratio, QUANTITY_PRECISION)
@@ -127,7 +142,11 @@ export function splitNotices(
   })
 }
 
-export type SplitAnswerRefusal = 'stale' | 'quantity-changed'
+export type SplitAnswerRefusal =
+  | 'stale'
+  | 'quantity-changed'
+  | 'history-unavailable'
+  | 'rounds-to-zero'
 
 export type SplitAnswerResult =
   | {
@@ -160,36 +179,28 @@ export function resolveSplitAnswer(
       return { ok: false, reason: 'stale' }
     }
     const check = inspectAppliedSplit(holding.quantity, splitAt, versions)
-    if (check.kind === 'quantity-changed') {
-      return { ok: false, reason: 'quantity-changed' }
+    if (check.status === 'blocked') {
+      return { ok: false, reason: check.reason }
     }
     return {
       ok: true,
-      quantity:
-        check.restoreQuantity ?? roundTo(holding.quantity / split.ratio, QUANTITY_PRECISION),
+      quantity: check.restoreQuantity,
       splitDecisions: others,
     }
   }
   if (decision !== undefined) {
     return { ok: false, reason: 'stale' }
   }
-  return intent === 'split-apply'
-    ? {
-        ok: true,
-        quantity: roundTo(holding.quantity * split.ratio, QUANTITY_PRECISION),
-        splitDecisions: { ...others, [splitAt]: 'applied' },
-      }
-    : { ok: true, quantity: holding.quantity, splitDecisions: { ...others, [splitAt]: 'kept' } }
-}
-
-/** The quantity and decisions a member's answer writes, or null when it no longer applies. */
-export function splitAnswer(
-  holding: HoldingDoc,
-  split: StockSplit | undefined,
-  splitAt: string,
-  intent: SplitIntent,
-  versions?: readonly HoldingVersionRow[] | null,
-): { quantity: number; splitDecisions: Record<string, SplitDecision> } | null {
-  const result = resolveSplitAnswer(holding, split, splitAt, intent, versions)
-  return result.ok ? { quantity: result.quantity, splitDecisions: result.splitDecisions } : null
+  if (intent === 'split-apply') {
+    const adjusted = roundTo(holding.quantity * split.ratio, QUANTITY_PRECISION)
+    if (!Number.isFinite(adjusted) || (holding.quantity > 0 && adjusted <= 0)) {
+      return { ok: false, reason: 'rounds-to-zero' }
+    }
+    return {
+      ok: true,
+      quantity: adjusted,
+      splitDecisions: { ...others, [splitAt]: 'applied' },
+    }
+  }
+  return { ok: true, quantity: holding.quantity, splitDecisions: { ...others, [splitAt]: 'kept' } }
 }

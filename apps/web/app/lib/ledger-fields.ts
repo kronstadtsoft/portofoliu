@@ -273,6 +273,19 @@ export function shouldRefreshHoldingEdit(
   )
 }
 
+/**
+ * Only trigger an automatic price refresh after reopening a holding when it was previously closed,
+ * is priced by feed, is not delisted, and carries a symbol.
+ */
+export function shouldRefreshHoldingReopen(before: HoldingRefreshSnapshot): boolean {
+  return (
+    before.closedAt !== null &&
+    before.valuation === 'price-feed' &&
+    before.lifecycle !== 'delisted' &&
+    before.symbol !== null
+  )
+}
+
 export function dateInputValue(iso: string | null): string {
   return iso === null ? '' : iso.slice(0, 10)
 }

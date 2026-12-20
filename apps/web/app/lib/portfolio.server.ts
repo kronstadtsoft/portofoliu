@@ -34,6 +34,8 @@ const REFRESH_TIMEOUT_MS = 15_000
 
 const MAX_NAMED_SYMBOLS = 5
 
+// Mirrors `isSafeQuoteSymbol` in `@portfolio/shared/quotes` without importing that subpath,
+// which intentionally keeps quote scrapers out of the `portfolio-web` worker bundle.
 const SAFE_SYMBOL = /^[A-Za-z0-9.=^_-]{1,24}$/
 
 export type RefreshKind = 'manual' | 'auto'
@@ -136,43 +138,76 @@ function formatSymbolList(symbols: readonly string[]): string {
   return `${symbols.slice(0, MAX_NAMED_SYMBOLS).join(', ')} and ${symbols.length - MAX_NAMED_SYMBOLS} more`
 }
 
-function summarizePartial(body: unknown): RefreshResult {
+function matchesOwnerScope(summary: Record<string, unknown>, owner: number): boolean {
+  const perTenant = summary['perTenant']
+  if (perTenant === undefined) {
+    return true
+  }
+  if (!Array.isArray(perTenant) || perTenant.length !== 1) {
+    return false
+  }
+  return asNumber(asRecord(perTenant[0])?.['owner']) === owner
+}
+
+function deferredNotice(count: number): string {
+  if (count <= 0) {
+    return ''
+  }
+  return count === 1
+    ? ' One holding was deferred to the next refresh.'
+    : ` ${count} holdings were deferred to the next refresh.`
+}
+
+function summarizePartial(body: unknown, owner: number): RefreshResult {
   const summary = asRecord(body)
+  if (summary !== null && !matchesOwnerScope(summary, owner)) {
+    return {
+      state: 'partial',
+      message:
+        'The refresh ran, but some symbols failed. The figures below are the ones that did arrive.',
+    }
+  }
   const symbols = summary === null ? [] : safeHeldSymbols(summary)
   const partial = summary?.['partial'] === true
   const quotesFailed = asNumber(summary?.['quotesFailed']) ?? 0
   const quotesRejected = asNumber(summary?.['quotesRejected']) ?? 0
+  const deferredHeldCount = Math.max(0, Math.trunc(asNumber(summary?.['deferredHeldCount']) ?? 0))
+  const deferred = deferredNotice(deferredHeldCount)
 
   if (symbols.length > 0) {
     const named = formatSymbolList(symbols)
     return {
       state: 'partial',
       message: partial
-        ? `The refresh ran out of time and could not price ${named}. The figures below are the ones that did arrive.`
-        : `The refresh ran, but could not price ${named}. The figures below are the ones that did arrive.`,
+        ? `The refresh ran out of time and could not price ${named}.${deferred} The figures below are the ones that did arrive.`
+        : `The refresh ran, but could not price ${named}.${deferred} The figures below are the ones that did arrive.`,
     }
   }
   if (partial) {
     return {
       state: 'partial',
-      message:
-        'The refresh ran out of time before finishing every holding. The figures below are the ones that did arrive.',
+      message: `The refresh ran out of time before finishing every holding.${deferred} The figures below are the ones that did arrive.`,
     }
   }
   if (quotesRejected > 0 && quotesFailed === 0) {
     return {
       state: 'partial',
-      message: `The refresh ran, but ${quotesRejected === 1 ? 'one quote was' : `${quotesRejected} quotes were`} held back for safety. The figures below are the ones that did arrive.`,
+      message: `The refresh ran, but ${quotesRejected === 1 ? 'one quote was' : `${quotesRejected} quotes were`} held back for safety.${deferred} The figures below are the ones that did arrive.`,
+    }
+  }
+  if (deferredHeldCount > 0 && quotesFailed === 0) {
+    return {
+      state: 'partial',
+      message: `The refresh ran, and ${deferredHeldCount === 1 ? 'one holding was' : `${deferredHeldCount} holdings were`} deferred to the next refresh. The figures below are the ones that did arrive.`,
     }
   }
   return {
     state: 'partial',
-    message:
-      'The refresh ran, but some symbols failed. The figures below are the ones that did arrive.',
+    message: `The refresh ran, but some symbols failed.${deferred} The figures below are the ones that did arrive.`,
   }
 }
 
-async function summarize(response: Response): Promise<RefreshResult> {
+async function summarize(response: Response, owner: number): Promise<RefreshResult> {
   if (response.status === OK) {
     return { state: 'ok', message: 'Prices refreshed.' }
   }
@@ -185,7 +220,7 @@ async function summarize(response: Response): Promise<RefreshResult> {
   }
   if (response.status === MULTI_STATUS) {
     const body = await response.json().catch(() => null)
-    return summarizePartial(body)
+    return summarizePartial(body, owner)
   }
   return {
     state: 'failed',
@@ -237,7 +272,7 @@ export async function refreshPrices(
       devOrigin === null
         ? await env.PRICES.fetch(`${PRICES_ORIGIN}/refresh`, init)
         : await fetch(`${devOrigin}/refresh`, init)
-    return await summarize(response)
+    return await summarize(response, owner)
   } catch (error) {
     if (isTimeoutError(error)) {
       return {

@@ -4,7 +4,6 @@ import {
   inspectAppliedSplit,
   ratioLabel,
   resolveSplitAnswer,
-  splitAnswer,
   splitNotices,
 } from '../app/lib/split-notices'
 
@@ -31,6 +30,11 @@ const holding = (overrides: Partial<HoldingDoc> = {}): HoldingDoc => ({
 })
 
 const splits = new Map([['NVDA', { at: SPLIT_AT, ratio: 10 }]])
+
+const verifiedVersions: readonly HoldingVersionRow[] = [
+  { quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } },
+  { quantity: 5, splitDecisions: {} },
+]
 
 describe('splitNotices', () => {
   it('asks about a split of a holding recorded before it', () => {
@@ -66,13 +70,34 @@ describe('splitNotices', () => {
     ).toEqual([])
   })
 
-  it('keeps a line with the way back once the quantity was adjusted', () => {
+  it('keeps an undoable line once the quantity was adjusted and history verifies the transition', () => {
+    const versions = new Map<number, readonly HoldingVersionRow[] | null>([[7, verifiedVersions]])
     const [notice] = splitNotices(
       [holding({ quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } })],
       splits,
       'UTC',
+      versions,
     )
     expect(notice).toMatchObject({ applied: true, undoable: true, quantity: '5', adjusted: '50' })
+  })
+
+  it('marks an applied split as not undoable when version history is missing, empty, or evicted', () => {
+    const applied = holding({ quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } })
+    const [withoutHistory] = splitNotices([applied], splits, 'UTC')
+    expect(withoutHistory).toMatchObject({ applied: true, undoable: false })
+
+    const [failedRead] = splitNotices([applied], splits, 'UTC', new Map([[7, null]]))
+    expect(failedRead).toMatchObject({ applied: true, undoable: false })
+
+    const [emptyHistory] = splitNotices([applied], splits, 'UTC', new Map([[7, []]]))
+    expect(emptyHistory).toMatchObject({ applied: true, undoable: false })
+
+    const evicted = Array.from({ length: 20 }, () => ({
+      quantity: 50,
+      splitDecisions: { [SPLIT_AT]: 'applied' as const },
+    }))
+    const [evictedNotice] = splitNotices([applied], splits, 'UTC', new Map([[7, evicted]]))
+    expect(evictedNotice).toMatchObject({ applied: true, undoable: false })
   })
 
   it('marks an applied split as not undoable when the user later edited quantity', () => {
@@ -96,60 +121,160 @@ describe('splitNotices', () => {
   })
 })
 
-describe('splitAnswer and resolveSplitAnswer', () => {
+describe('inspectAppliedSplit', () => {
+  it('fails closed when versions are null, undefined, empty, or lack a pre-application transition', () => {
+    expect(inspectAppliedSplit(50, SPLIT_AT, null)).toEqual({
+      status: 'blocked',
+      reason: 'history-unavailable',
+    })
+    expect(inspectAppliedSplit(50, SPLIT_AT, undefined)).toEqual({
+      status: 'blocked',
+      reason: 'history-unavailable',
+    })
+    expect(inspectAppliedSplit(50, SPLIT_AT, [])).toEqual({
+      status: 'blocked',
+      reason: 'history-unavailable',
+    })
+
+    // 20 retained versions all carrying `'applied'` — the pre-application snapshot was evicted.
+    const evictedVersions: readonly HoldingVersionRow[] = Array.from({ length: 20 }, () => ({
+      quantity: 50,
+      splitDecisions: { [SPLIT_AT]: 'applied' },
+    }))
+    expect(inspectAppliedSplit(50, SPLIT_AT, evictedVersions)).toEqual({
+      status: 'blocked',
+      reason: 'history-unavailable',
+    })
+
+    // Latest version does not record the split as applied.
+    expect(
+      inspectAppliedSplit(50, SPLIT_AT, [
+        { quantity: 50, splitDecisions: {} },
+        { quantity: 5, splitDecisions: {} },
+      ]),
+    ).toEqual({ status: 'blocked', reason: 'history-unavailable' })
+
+    // Pre-application version has a non-positive quantity.
+    expect(
+      inspectAppliedSplit(50, SPLIT_AT, [
+        { quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } },
+        { quantity: 0, splitDecisions: {} },
+      ]),
+    ).toEqual({ status: 'blocked', reason: 'history-unavailable' })
+  })
+
+  it('allows undo when non-quantity edits followed the split and blocks any intermediate quantity edit', () => {
+    const notesEdited: readonly HoldingVersionRow[] = [
+      { quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } },
+      { quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } },
+      { quantity: 5, splitDecisions: {} },
+    ]
+    expect(inspectAppliedSplit(50, SPLIT_AT, notesEdited)).toEqual({
+      status: 'safe',
+      restoreQuantity: 5,
+    })
+
+    const roundTrippedEdit: readonly HoldingVersionRow[] = [
+      { quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } },
+      { quantity: 60, splitDecisions: { [SPLIT_AT]: 'applied' } },
+      { quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } },
+      { quantity: 5, splitDecisions: {} },
+    ]
+    expect(inspectAppliedSplit(50, SPLIT_AT, roundTrippedEdit)).toEqual({
+      status: 'blocked',
+      reason: 'quantity-changed',
+    })
+  })
+})
+
+describe('resolveSplitAnswer', () => {
   const split = { at: SPLIT_AT, ratio: 10 }
 
-  it('multiplies the quantity once and records it, and undo divides it back', () => {
-    const applied = splitAnswer(holding(), split, SPLIT_AT, 'split-apply')
-    expect(applied).toEqual({ quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } })
+  it('multiplies the quantity once and records it, and undo restores exact pre-split quantity from history', () => {
+    const applied = resolveSplitAnswer(holding(), split, SPLIT_AT, 'split-apply')
+    expect(applied).toEqual({
+      ok: true,
+      quantity: 50,
+      splitDecisions: { [SPLIT_AT]: 'applied' },
+    })
 
     const adjusted = holding({ quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } })
-    expect(splitAnswer(adjusted, split, SPLIT_AT, 'split-apply')).toBeNull()
-    expect(splitAnswer(adjusted, split, SPLIT_AT, 'split-undo')).toEqual({
+    expect(resolveSplitAnswer(adjusted, split, SPLIT_AT, 'split-apply')).toEqual({
+      ok: false,
+      reason: 'stale',
+    })
+    expect(resolveSplitAnswer(adjusted, split, SPLIT_AT, 'split-undo', verifiedVersions)).toEqual({
+      ok: true,
       quantity: 5,
       splitDecisions: {},
     })
   })
 
-  it('rounds apply and undo quantities cleanly to avoid IEEE-754 drift', () => {
+  it('rounds apply cleanly to avoid IEEE-754 drift and restores exact pre-split quantity on undo', () => {
     const fractional = { at: SPLIT_AT, ratio: 0.3 }
-    const applied = splitAnswer(holding({ quantity: 7 }), fractional, SPLIT_AT, 'split-apply')
-    expect(applied).toEqual({ quantity: 2.1, splitDecisions: { [SPLIT_AT]: 'applied' } })
+    const applied = resolveSplitAnswer(
+      holding({ quantity: 7 }),
+      fractional,
+      SPLIT_AT,
+      'split-apply',
+    )
+    expect(applied).toEqual({
+      ok: true,
+      quantity: 2.1,
+      splitDecisions: { [SPLIT_AT]: 'applied' },
+    })
 
-    const undone = splitAnswer(
+    const versions: readonly HoldingVersionRow[] = [
+      { quantity: 2.1, splitDecisions: { [SPLIT_AT]: 'applied' } },
+      { quantity: 7, splitDecisions: {} },
+    ]
+    const undone = resolveSplitAnswer(
       holding({ quantity: 2.1, splitDecisions: { [SPLIT_AT]: 'applied' } }),
       fractional,
       SPLIT_AT,
       'split-undo',
+      versions,
     )
-    expect(undone).toEqual({ quantity: 7, splitDecisions: {} })
+    expect(undone).toEqual({ ok: true, quantity: 7, splitDecisions: {} })
   })
 
-  it('refuses undo when quantity was edited after the split was applied, and restores exact pre-split quantity when unchanged', () => {
-    const unchangedVersions: readonly HoldingVersionRow[] = [
-      { quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } },
-      { quantity: 5, splitDecisions: {} },
-    ]
-    expect(inspectAppliedSplit(50, SPLIT_AT, unchangedVersions)).toEqual({
-      kind: 'safe',
-      restoreQuantity: 5,
-    })
+  it('refuses reverse split apply when a positive quantity would round down to 0', () => {
+    const reverse = { at: SPLIT_AT, ratio: 0.1 }
     expect(
-      resolveSplitAnswer(
-        holding({ quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } }),
-        split,
-        SPLIT_AT,
-        'split-undo',
-        unchangedVersions,
-      ),
-    ).toEqual({ ok: true, quantity: 5, splitDecisions: {} })
+      resolveSplitAnswer(holding({ quantity: 0.000_000_01 }), reverse, SPLIT_AT, 'split-apply'),
+    ).toEqual({ ok: false, reason: 'rounds-to-zero' })
+  })
 
+  it('fails closed on undo when history is null, empty, or evicted past 20 versions', () => {
+    const adjusted = holding({ quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } })
+    expect(resolveSplitAnswer(adjusted, split, SPLIT_AT, 'split-undo', null)).toEqual({
+      ok: false,
+      reason: 'history-unavailable',
+    })
+    expect(resolveSplitAnswer(adjusted, split, SPLIT_AT, 'split-undo', [])).toEqual({
+      ok: false,
+      reason: 'history-unavailable',
+    })
+    const evicted: readonly HoldingVersionRow[] = Array.from({ length: 20 }, () => ({
+      quantity: 50,
+      splitDecisions: { [SPLIT_AT]: 'applied' },
+    }))
+    expect(resolveSplitAnswer(adjusted, split, SPLIT_AT, 'split-undo', evicted)).toEqual({
+      ok: false,
+      reason: 'history-unavailable',
+    })
+  })
+
+  it('refuses undo when quantity was edited after the split was applied', () => {
     const editedVersions: readonly HoldingVersionRow[] = [
       { quantity: 60, splitDecisions: { [SPLIT_AT]: 'applied' } },
       { quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } },
       { quantity: 5, splitDecisions: {} },
     ]
-    expect(inspectAppliedSplit(60, SPLIT_AT, editedVersions)).toEqual({ kind: 'quantity-changed' })
+    expect(inspectAppliedSplit(60, SPLIT_AT, editedVersions)).toEqual({
+      status: 'blocked',
+      reason: 'quantity-changed',
+    })
     expect(
       resolveSplitAnswer(
         holding({ quantity: 60, splitDecisions: { [SPLIT_AT]: 'applied' } }),
@@ -159,31 +284,31 @@ describe('splitAnswer and resolveSplitAnswer', () => {
         editedVersions,
       ),
     ).toEqual({ ok: false, reason: 'quantity-changed' })
-    expect(
-      splitAnswer(
-        holding({ quantity: 60, splitDecisions: { [SPLIT_AT]: 'applied' } }),
-        split,
-        SPLIT_AT,
-        'split-undo',
-        editedVersions,
-      ),
-    ).toBeNull()
   })
 
   it('records keep without touching the quantity', () => {
-    expect(splitAnswer(holding(), split, SPLIT_AT, 'split-keep')).toEqual({
+    expect(resolveSplitAnswer(holding(), split, SPLIT_AT, 'split-keep')).toEqual({
+      ok: true,
       quantity: 5,
       splitDecisions: { [SPLIT_AT]: 'kept' },
     })
   })
 
   it('refuses an answer to a split that is not the one the price carries, or for a delisted holding', () => {
-    expect(splitAnswer(holding(), split, '2025-01-01T00:00:00.000Z', 'split-apply')).toBeNull()
-    expect(splitAnswer(holding(), undefined, SPLIT_AT, 'split-apply')).toBeNull()
-    expect(splitAnswer(holding(), split, SPLIT_AT, 'split-undo')).toBeNull()
+    expect(resolveSplitAnswer(holding(), split, '2025-01-01T00:00:00.000Z', 'split-apply')).toEqual(
+      { ok: false, reason: 'stale' },
+    )
+    expect(resolveSplitAnswer(holding(), undefined, SPLIT_AT, 'split-apply')).toEqual({
+      ok: false,
+      reason: 'stale',
+    })
+    expect(resolveSplitAnswer(holding(), split, SPLIT_AT, 'split-undo', verifiedVersions)).toEqual({
+      ok: false,
+      reason: 'stale',
+    })
     expect(
-      splitAnswer(holding({ lifecycle: 'delisted' }), split, SPLIT_AT, 'split-apply'),
-    ).toBeNull()
+      resolveSplitAnswer(holding({ lifecycle: 'delisted' }), split, SPLIT_AT, 'split-apply'),
+    ).toEqual({ ok: false, reason: 'stale' })
   })
 })
 

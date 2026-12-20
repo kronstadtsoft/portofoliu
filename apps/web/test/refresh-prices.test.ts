@@ -1,8 +1,9 @@
 import { RouterContextProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cloudflareContext } from '../app/lib/context'
-import { shouldRefreshHoldingEdit } from '../app/lib/ledger-fields'
+import { shouldRefreshHoldingEdit, shouldRefreshHoldingReopen } from '../app/lib/ledger-fields'
 import { refreshAfterSave, refreshPrices } from '../app/lib/portfolio.server'
+import { action as holdingsAction } from '../app/routes/holdings'
 import { action as editHoldingAction } from '../app/routes/holdings.$id.edit'
 import { action as newHoldingAction } from '../app/routes/holdings.new'
 import { action as editResearchAction } from '../app/routes/research.$id.edit'
@@ -154,6 +155,90 @@ describe('refreshPrices', () => {
         'The refresh ran, but some symbols failed. The figures below are the ones that did arrive.',
     })
   })
+
+  it('surfaces deferredHeldCount on 207 alone and alongside unpriced symbols', async () => {
+    answering(207, {
+      unpricedHeld: [],
+      quotesFailed: 0,
+      quotesRejected: 0,
+      deferredHeldCount: 1,
+      partial: false,
+      perTenant: [{ owner: 7 }],
+    })
+    expect(await refreshPrices(env, 7)).toEqual({
+      state: 'partial',
+      message:
+        'The refresh ran, and one holding was deferred to the next refresh. The figures below are the ones that did arrive.',
+    })
+
+    answering(207, {
+      unpricedHeld: [],
+      quotesFailed: 0,
+      quotesRejected: 0,
+      deferredHeldCount: 12,
+      partial: false,
+      perTenant: [{ owner: 7 }],
+    })
+    expect(await refreshPrices(env, 7)).toEqual({
+      state: 'partial',
+      message:
+        'The refresh ran, and 12 holdings were deferred to the next refresh. The figures below are the ones that did arrive.',
+    })
+
+    answering(207, {
+      unpricedHeld: [{ symbol: 'AAPL', reason: 'network', neverPriced: false }],
+      quotesFailed: 1,
+      quotesRejected: 0,
+      deferredHeldCount: 4,
+      partial: false,
+      perTenant: [{ owner: 7 }],
+    })
+    expect(await refreshPrices(env, 7)).toEqual({
+      state: 'partial',
+      message:
+        'The refresh ran, but could not price AAPL. 4 holdings were deferred to the next refresh. The figures below are the ones that did arrive.',
+    })
+  })
+
+  it('refuses to display unpricedHeld symbols on 207 when perTenant does not match the requesting owner', async () => {
+    // Mismatched single tenant
+    answering(207, {
+      unpricedHeld: [{ symbol: 'SECRET', reason: 'network', neverPriced: false }],
+      quotesFailed: 1,
+      quotesRejected: 0,
+      deferredHeldCount: 3,
+      partial: false,
+      perTenant: [{ owner: 99 }],
+    })
+    const mismatched = await refreshPrices(env, 7)
+    expect(mismatched.state).toBe('partial')
+    expect(mismatched.message).not.toContain('SECRET')
+    expect(mismatched.message).not.toContain('deferred')
+
+    // Fleet summary with multiple tenants
+    answering(207, {
+      unpricedHeld: [{ symbol: 'FLEETSYM', reason: 'network', neverPriced: false }],
+      quotesFailed: 1,
+      quotesRejected: 0,
+      partial: false,
+      perTenant: [{ owner: 7 }, { owner: 8 }],
+    })
+    const fleet = await refreshPrices(env, 7)
+    expect(fleet.state).toBe('partial')
+    expect(fleet.message).not.toContain('FLEETSYM')
+
+    // Empty perTenant list
+    answering(207, {
+      unpricedHeld: [{ symbol: 'EMPTY', reason: 'network', neverPriced: false }],
+      quotesFailed: 1,
+      quotesRejected: 0,
+      partial: false,
+      perTenant: [],
+    })
+    const empty = await refreshPrices(env, 7)
+    expect(empty.state).toBe('partial')
+    expect(empty.message).not.toContain('EMPTY')
+  })
 })
 
 describe('refreshAfterSave', () => {
@@ -250,6 +335,55 @@ describe('shouldRefreshHoldingEdit', () => {
         valuation: 'manual',
         lifecycle: 'active',
         symbol: null,
+      }),
+    ).toBe(false)
+  })
+})
+
+describe('shouldRefreshHoldingReopen', () => {
+  it('returns true only for previously closed, non-delisted price-feed holdings with a symbol', () => {
+    expect(
+      shouldRefreshHoldingReopen({
+        closedAt: '2026-05-01T00:00:00.000Z',
+        valuation: 'price-feed',
+        lifecycle: 'active',
+        symbol: 'AAPL',
+      }),
+    ).toBe(true)
+
+    expect(
+      shouldRefreshHoldingReopen({
+        closedAt: '2026-05-01T00:00:00.000Z',
+        valuation: 'price-feed',
+        lifecycle: 'suspended',
+        symbol: 'AAPL',
+      }),
+    ).toBe(true)
+
+    expect(
+      shouldRefreshHoldingReopen({
+        closedAt: null,
+        valuation: 'price-feed',
+        lifecycle: 'active',
+        symbol: 'AAPL',
+      }),
+    ).toBe(false)
+
+    expect(
+      shouldRefreshHoldingReopen({
+        closedAt: '2026-05-01T00:00:00.000Z',
+        valuation: 'manual',
+        lifecycle: 'active',
+        symbol: null,
+      }),
+    ).toBe(false)
+
+    expect(
+      shouldRefreshHoldingReopen({
+        closedAt: '2026-05-01T00:00:00.000Z',
+        valuation: 'price-feed',
+        lifecycle: 'delisted',
+        symbol: 'OLD',
       }),
     ).toBe(false)
   })
@@ -414,6 +548,124 @@ describe('post-save refresh triggers across routes', () => {
     await Promise.all(changed.waited)
     expect(changed.waited).toHaveLength(1)
     expect(sent).toHaveLength(1)
+  })
+
+  it('fires refreshAfterSave when reopening an eligible price-feed holding from both holdings and holdings.$id.edit', async () => {
+    const sent = answering(200)
+    const closedFeedDoc = {
+      id: 14,
+      owner: 7,
+      name: 'Apple',
+      kind: 'stock',
+      valuation: 'price-feed',
+      lifecycle: 'active',
+      symbol: 'AAPL',
+      quantity: 5,
+      closedAt: '2026-05-01T00:00:00.000Z',
+      manualValue: null,
+    }
+    const closedManualDoc = {
+      id: 15,
+      owner: 7,
+      name: 'Cash',
+      kind: 'cash',
+      valuation: 'manual',
+      lifecycle: 'active',
+      symbol: null,
+      quantity: 1,
+      closedAt: '2026-05-01T00:00:00.000Z',
+      manualValue: { amount: 100, currency: 'EUR' },
+    }
+    const closedDelistedDoc = {
+      ...closedFeedDoc,
+      id: 16,
+      lifecycle: 'delisted',
+    }
+
+    // Reopen from /holdings/:id/edit -> refreshes for eligible feed holding
+    const editReopen = makeContext((_url, init) => {
+      if (init?.method === 'PATCH') {
+        return Response.json({ doc: { id: 14, owner: 7 } })
+      }
+      return Response.json(closedFeedDoc)
+    })
+    await expect(
+      editHoldingAction(
+        actionArgs(
+          '/holdings/14/edit',
+          '/holdings/:id/edit',
+          { intent: 'reopen' },
+          { id: '14' },
+          editReopen.context,
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 302 })
+    await Promise.all(editReopen.waited)
+    expect(editReopen.waited).toHaveLength(1)
+    expect(sent).toHaveLength(1)
+
+    // Reopen from /holdings -> refreshes for eligible feed holding
+    const listReopen = makeContext((_url, init) => {
+      if (init?.method === 'PATCH') {
+        return Response.json({ doc: { id: 14, owner: 7 } })
+      }
+      return Response.json(closedFeedDoc)
+    })
+    await expect(
+      holdingsAction(
+        actionArgs(
+          '/holdings',
+          '/holdings',
+          { id: '14', intent: 'reopen' },
+          {},
+          listReopen.context,
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 302 })
+    await Promise.all(listReopen.waited)
+    expect(listReopen.waited).toHaveLength(1)
+    expect(sent).toHaveLength(2)
+
+    // Reopening a manual holding from /holdings does not trigger refresh
+    const manualReopen = makeContext((_url, init) => {
+      if (init?.method === 'PATCH') {
+        return Response.json({ doc: { id: 15, owner: 7 } })
+      }
+      return Response.json(closedManualDoc)
+    })
+    await expect(
+      holdingsAction(
+        actionArgs(
+          '/holdings',
+          '/holdings',
+          { id: '15', intent: 'reopen' },
+          {},
+          manualReopen.context,
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 302 })
+    expect(manualReopen.waited).toHaveLength(0)
+
+    // Reopening a delisted holding from /holdings/:id/edit does not trigger refresh
+    const delistedReopen = makeContext((_url, init) => {
+      if (init?.method === 'PATCH') {
+        return Response.json({ doc: { id: 16, owner: 7 } })
+      }
+      return Response.json(closedDelistedDoc)
+    })
+    await expect(
+      editHoldingAction(
+        actionArgs(
+          '/holdings/16/edit',
+          '/holdings/:id/edit',
+          { intent: 'reopen' },
+          { id: '16' },
+          delistedReopen.context,
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 302 })
+    expect(delistedReopen.waited).toHaveLength(0)
+    expect(sent).toHaveLength(2)
   })
 
   it('fires refreshAfterSave on research.new and research.$id.edit only when quoteSymbol is new or changed', async () => {

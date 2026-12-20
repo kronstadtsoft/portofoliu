@@ -5,6 +5,7 @@ import {
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
+  isSplitDecisions,
   type LatestMarket,
   type LedgerUpsideBasis,
   type MarketReadOptions,
@@ -273,7 +274,7 @@ export interface HoldingVersionRow {
   readonly splitDecisions: SplitDecisions
 }
 
-const HOLDING_VERSIONS_LIMIT = 50
+const HOLDING_VERSIONS_LIMIT = 25
 
 export async function listHoldingVersions(
   cms: CmsReader,
@@ -288,25 +289,33 @@ export async function listHoldingVersions(
         'where[parent][equals]': String(id),
       })}`,
     )
-    return docsOf(payload).flatMap((record) => {
-      const version = asRecord(record['version'])
+    const rawDocs = asRecord(payload)?.['docs']
+    if (!Array.isArray(rawDocs)) {
+      return null
+    }
+    const rows: HoldingVersionRow[] = []
+    for (const entry of rawDocs) {
+      const record = asRecord(entry)
+      const version = asRecord(record?.['version'])
       const quantity = asNumber(version?.['quantity'])
-      if (version === null || quantity === null) {
-        return []
+      if (version === null || quantity === null || !isSplitDecisions(version['splitDecisions'])) {
+        return null
       }
-      return [{ quantity, splitDecisions: splitDecisionsOf(version['splitDecisions']) }]
-    })
+      rows.push({ quantity, splitDecisions: splitDecisionsOf(version['splitDecisions']) })
+    }
+    return rows
   } catch {
     return null
   }
 }
 
-const UNVERIFIED_TOLERANCE_MS = 10_000
+const UNVERIFIED_BEFORE_MS = 5_000
+const UNVERIFIED_AFTER_MS = 60_000
 
 /**
- * Checks whether the CMS logged that `symbol` was saved without verification during a recent
- * upstream outage (within a short tolerance of `savedAt`). Never throws: a failed log lookup
- * simply reports false so the member's page still loads.
+ * Checks whether the CMS logged that `symbol` was saved without verification during an upstream
+ * outage within `[savedAt - 5s, savedAt + 60s]`. Never throws: a missing/invalid timestamp or
+ * failed log lookup simply reports false so the member's page still loads without false warnings.
  */
 export async function wasSymbolUnverified(
   cms: CmsReader,
@@ -314,9 +323,11 @@ export async function wasSymbolUnverified(
   savedAt: string | null,
 ): Promise<boolean> {
   const stamp = savedAt === null ? Number.NaN : Date.parse(savedAt)
-  const since = new Date(
-    (Number.isNaN(stamp) ? Date.now() : stamp) - UNVERIFIED_TOLERANCE_MS,
-  ).toISOString()
+  if (Number.isNaN(stamp)) {
+    return false
+  }
+  const sinceMs = stamp - UNVERIFIED_BEFORE_MS
+  const untilMs = stamp + UNVERIFIED_AFTER_MS
   try {
     const payload = await cms.read(
       `/api/price-fetch-log?${query({
@@ -326,10 +337,18 @@ export async function wasSymbolUnverified(
         'where[symbol][equals]': symbol,
         'where[source][equals]': 'cms',
         'where[ok][equals]': 'false',
-        'where[at][greater_than_equal]': since,
+        'where[at][greater_than_equal]': new Date(sinceMs).toISOString(),
+        'where[at][less_than_equal]': new Date(untilMs).toISOString(),
       })}`,
     )
-    return docsOf(payload).length > 0
+    return docsOf(payload).some((doc) => {
+      const at = asText(doc['at'])
+      if (at === null) {
+        return false
+      }
+      const atMs = Date.parse(at)
+      return !Number.isNaN(atMs) && atMs >= sinceMs && atMs <= untilMs
+    })
   } catch {
     return false
   }

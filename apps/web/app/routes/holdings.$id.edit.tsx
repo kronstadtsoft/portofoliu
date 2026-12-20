@@ -30,6 +30,7 @@ import {
   holdingBody,
   readForm,
   shouldRefreshHoldingEdit,
+  shouldRefreshHoldingReopen,
   textOf,
   todayIso,
 } from '../lib/ledger-fields'
@@ -177,9 +178,13 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
     if (problem !== null) {
       return data({ ...NO_ERRORS, failure: { message: problem, fields: {} } }, { status: 400 })
     }
+    const before = intent === 'reopen' ? await storedHolding(cms, id) : null
     const changed = await writeDoc(cms, `/api/holdings/${id}`, 'PATCH', { closedAt })
     if (!changed.ok) {
       return data({ ...NO_ERRORS, failure: changed.failure }, { status: 400 })
+    }
+    if (before !== null && shouldRefreshHoldingReopen(before)) {
+      ctx.waitUntil(refreshAfterSave(env, before.ownerId ?? changed.owner ?? request))
     }
     throw redirect(`/holdings?saved=${intent === 'reopen' ? 'reopened' : 'closed'}&id=${id}`)
   }

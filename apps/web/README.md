@@ -325,8 +325,8 @@ methodology. An empty ledger shows the onboarding card instead.
 `refreshPrices` posts through `env.PRICES`, metered by `REFRESH_LIMITER` (`2 / 60 s`) under
 separate per-member keys: `refresh-manual:<owner>` for the Dashboard Refresh button and
 `refresh-auto:<owner>` for background `refreshAfterSave` calls triggered when creating a
-price-feed holding or editing a holding in a way that introduces or revives pricing
-(`shouldRefreshHoldingEdit`). Separate keys ensure automatic post-save refreshes never consume
+price-feed holding, reopening a closed price-feed holding (`shouldRefreshHoldingReopen`), or
+editing a holding in a way that introduces or revives pricing (`shouldRefreshHoldingEdit`). Separate keys ensure automatic post-save refreshes never consume
 the member's manual Refresh button allowance. Under `vite dev` there is no second worker for
 the binding, so it calls `PRICES_DEV_URL` if set and otherwise says Refresh does nothing in dev.
 
@@ -347,9 +347,12 @@ have no hard delete: closed keeps the history and leaves net worth.
 
 **Stock split notices** (`lib/split-notices.ts`) offer one-click apply, keep, and undo actions
 when a price-feed holding predates a symbol's reported split. Before offering or executing
-`split-undo`, `inspectAppliedSplit` walks the holding's Payload version history: if the member
-edited the quantity separately after applying the split, undo is hidden and any stale-tab undo
-POST is refused so the later edit is never overwritten.
+`split-undo`, `inspectAppliedSplit` walks the holding's Payload version history and fails closed:
+undo is only permitted when version history explicitly verifies the pre-split quantity transition
+and confirms no later quantity edit occurred. If the member edited the quantity separately, or if
+version history is unavailable, malformed, or evicted past CMS retention, undo is hidden and any
+stale-tab undo POST is refused with guidance to edit the quantity manually. Reverse splits that
+would round a positive share count down to `0` are also refused.
 
 ### Research (`/research`)
 
