@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { Link, redirect } from 'react-router'
 import { Colophon, REPOSITORY_URL, SkipLink, Wordmark } from '../components/shell'
-import { AssistantExchange, Specimen } from '../components/specimen'
+import { ProductShowcase } from '../components/showcase'
 import { AccentLink, ButtonLink, KICKER } from '../components/ui'
 import { CLAUDE_DIRECTORY_URL } from '../lib/assistant'
 import { categoryColor, ILLUSTRATIVE_STRIP } from '../lib/categories'
@@ -154,6 +154,8 @@ function Doors() {
 
 const COLUMN = 'mx-auto w-full max-w-2xl px-6'
 
+const WIDE = 'mx-auto w-full max-w-5xl px-4 sm:px-6'
+
 export default function Welcome() {
   const mainId = useId()
   return (
@@ -169,8 +171,8 @@ export default function Welcome() {
         </Link>
       </header>
 
-      <main id={mainId} tabIndex={-1} className={`${COLUMN} flex-1 focus:outline-none`}>
-        <section className="pt-10 pb-12 sm:pt-20 sm:pb-14">
+      <main id={mainId} tabIndex={-1} className="flex-1 focus:outline-none">
+        <section className={`${COLUMN} pt-10 pb-12 sm:pt-20 sm:pb-14`}>
           <p className={KICKER}>Private · Free · Open source · Works with Claude and ChatGPT</p>
           <h1 className="mt-2 font-display text-4xl font-medium leading-[1.06] tracking-tightest sm:text-5xl md:text-6xl">
             A ledger of one’s own.
@@ -182,34 +184,37 @@ export default function Welcome() {
           <AllocationStrip />
         </section>
 
-        <section aria-label="What a ledger looks like" className="space-y-5 pb-12 sm:pb-14">
-          <Specimen />
-          <AssistantExchange />
+        <section aria-label="What a ledger looks like" className={`${WIDE} pb-12 sm:pb-16`}>
+          <ProductShowcase />
         </section>
 
-        <section className="grid gap-10 border-t border-hairline py-12 sm:grid-cols-2 sm:gap-8 sm:py-14">
-          {PASSAGES.map((passage) => (
-            <div key={passage.kicker}>
-              <h2 className={KICKER}>{passage.kicker}</h2>
-              <p className="mt-2.5 text-sm leading-relaxed text-ink-soft">{passage.body}</p>
-              {'link' in passage ? (
-                <p className="mt-2.5 text-sm">
-                  <AccentLink to={passage.link.to}>{passage.link.label}</AccentLink>
-                </p>
-              ) : null}
-              {'externalLink' in passage ? (
-                <p className="mt-2.5 text-sm">
-                  <AccentLink href={passage.externalLink.href} external={true}>
-                    {passage.externalLink.label}
-                  </AccentLink>
-                </p>
-              ) : null}
-            </div>
-          ))}
+        <section className={`${COLUMN}`}>
+          <div className="grid gap-10 border-t border-hairline py-12 sm:grid-cols-2 sm:gap-8 sm:py-14">
+            {PASSAGES.map((passage) => (
+              <div key={passage.kicker}>
+                <h2 className={KICKER}>{passage.kicker}</h2>
+                <p className="mt-2.5 text-sm leading-relaxed text-ink-soft">{passage.body}</p>
+                {'link' in passage ? (
+                  <p className="mt-2.5 text-sm">
+                    <AccentLink to={passage.link.to}>{passage.link.label}</AccentLink>
+                  </p>
+                ) : null}
+                {'externalLink' in passage ? (
+                  <p className="mt-2.5 text-sm">
+                    <AccentLink href={passage.externalLink.href} external={true}>
+                      {passage.externalLink.label}
+                    </AccentLink>
+                  </p>
+                ) : null}
+              </div>
+            ))}
+          </div>
         </section>
 
-        <section aria-label="Join" className="border-t border-hairline py-12">
-          <Doors />
+        <section aria-label="Join" className={`${COLUMN}`}>
+          <div className="border-t border-hairline py-12">
+            <Doors />
+          </div>
         </section>
       </main>
 
