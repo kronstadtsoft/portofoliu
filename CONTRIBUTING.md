@@ -36,8 +36,8 @@ commit the change; CI fails on drift. Run it before `pnpm build`: once `apps/cms
 exists, it writes an extra entry that CI does not reproduce.
 
 The Playwright suite (`pnpm test:e2e`) runs against the local stack from the README. CI runs it
-after each merge to `main`, not on pull requests, so run the specs that cover your change
-yourself.
+on every pull request and every push to `main` after the `ci` job passes; running the specs that
+cover your change locally gives faster feedback.
 
 ## Pull requests
 

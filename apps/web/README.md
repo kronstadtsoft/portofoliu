@@ -429,9 +429,9 @@ would need declaration output that the repo-wide `noEmit` forbids.
 
 ### Playwright
 
-`e2e/` drives the app in Chromium. CI runs it on every push to `main` against a throwaway stack
-(the `e2e` job in `.github/workflows/ci.yml`, which is also the shortest complete statement of
-what it needs).
+`e2e/` drives the app in Chromium. CI runs it on every pull request and every push to `main`
+against a throwaway stack (the `e2e` job in `.github/workflows/ci.yml`, which is also the
+shortest complete statement of what it needs).
 
 To run it locally, first start a **local** CMS seeded with an owner, as in
 [Run it locally](../../README.md#run-it-locally), then:

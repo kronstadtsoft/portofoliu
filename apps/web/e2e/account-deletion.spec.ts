@@ -2,11 +2,13 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import { TENANT_COLLECTION_SLUGS } from '@portfolio/shared'
 import { mcpOrigin } from './support/dev-vars'
 import { cmsRequest, expect, type Playwright, test } from './support/fixtures'
+import { createMarketFixtures, type MarketFixtures, runTeardown } from './support/market-fixtures'
 import { type Connection, connectClient, mcpConfigured, mcpStatus } from './support/mcp'
 import { tinyPdf } from './support/pdf'
 import {
   createDoc,
   createTenant,
+  destroyTenant,
   ownerContext,
   TENANT_PASSWORD,
   type Tenant,
@@ -18,6 +20,7 @@ type Estate = Readonly<Record<string, readonly number[]>>
 
 interface World {
   readonly owner: APIRequestContext
+  readonly market: MarketFixtures
   readonly tenant: Tenant
   readonly estate: Estate
   readonly page: Page
@@ -28,6 +31,8 @@ const deletionForm = (page: Page) =>
   page.locator('form').filter({ has: page.locator('input[name=intent][value=delete-account]') })
 
 const CLIENT_NAME = 'Portofoliu erasure e2e client'
+
+const QUOTE = 100
 
 const OK = 200
 
@@ -157,6 +162,7 @@ async function furnishEveryCollection(
   owner: APIRequestContext,
   tenant: Tenant,
   playwright: Playwright,
+  quoteSymbol: string,
 ): Promise<Estate> {
   const minted = await mintApiKey(tenant)
   await spendOneOperation(playwright, minted.key)
@@ -169,6 +175,7 @@ async function furnishEveryCollection(
   const research = await createDoc(tenant.api, 'research', {
     company: `${tenant.marker} company`,
     status: 'watchlist',
+    quoteSymbol,
     tags: [tag],
   })
   const holding = await createDoc(tenant.api, 'holdings', {
@@ -231,14 +238,37 @@ test.describe.configure({ mode: 'serial' })
 test.describe('deleting the account from settings', () => {
   test.beforeAll(async ({ browser, playwright }) => {
     const owner = await ownerContext(playwright)
-    const tenant = await createTenant(playwright, owner, 'erasure', String(Date.now()))
-    const estate = await furnishEveryCollection(owner, tenant, playwright)
-    built = {
-      owner,
-      tenant,
-      estate,
-      page: await tenantPage(browser, tenant),
-      mcp: mcpConfigured() ? await playwright.request.newContext({ baseURL: mcpOrigin() }) : null,
+    const market = createMarketFixtures(owner)
+    let tenant: Tenant | undefined
+    let page: Page | undefined
+    let mcp: APIRequestContext | null = null
+    try {
+      const run = String(Date.now())
+      const symbol = `E2E-ERASURE-${run}`
+      await market.seedPrice({
+        symbol,
+        price: QUOTE,
+        currency: 'EUR',
+        source: 'yahoo',
+        fetchedAt: new Date().toISOString(),
+      })
+      tenant = await createTenant(playwright, owner, 'erasure', run)
+      const estate = await furnishEveryCollection(owner, tenant, playwright, symbol)
+      page = await tenantPage(browser, tenant)
+      mcp = mcpConfigured() ? await playwright.request.newContext({ baseURL: mcpOrigin() }) : null
+      built = { owner, market, tenant, estate, page, mcp }
+    } catch (error) {
+      const createdMcp = mcp
+      const createdPage = page
+      const createdTenant = tenant
+      await runTeardown([
+        ...(createdMcp === null ? [] : [() => createdMcp.dispose()]),
+        ...(createdPage === undefined ? [] : [() => createdPage.context().close()]),
+        ...(createdTenant === undefined ? [] : [() => destroyTenant(owner, createdTenant)]),
+        () => market.cleanup(),
+        () => owner.dispose(),
+      ]).catch(() => undefined)
+      throw error
     }
   })
 
@@ -246,10 +276,18 @@ test.describe('deleting the account from settings', () => {
     if (built === undefined) {
       return
     }
-    await built.mcp?.dispose()
-    await built.page.context().close()
-    await built.tenant.api.dispose()
-    await built.owner.dispose()
+    const current = built
+    built = undefined
+    const { mcp } = current
+    await runTeardown([
+      ...(mcp === null ? [] : [() => mcp.dispose()]),
+      () => current.page.context().close(),
+      ...(erasure === undefined
+        ? [() => destroyTenant(current.owner, current.tenant)]
+        : [() => current.tenant.api.dispose()]),
+      () => current.market.cleanup(),
+      () => current.owner.dispose(),
+    ])
   })
 
   test('the scratch tenant owns a row in every one of the fourteen collections', async () => {
