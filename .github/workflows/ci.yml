@@ -157,15 +157,14 @@ jobs:
   # deletes tenants, so it builds its own database here and throws it away.
   e2e:
     name: e2e (playwright)
-    # e2e runs on main only. One run at a time;
-    # a newer merge replaces the waiting run, so a burst of merges costs at most two runs.
-    if: github.event_name == 'push'
     concurrency:
-      group: e2e-${{ github.repository }}
-      cancel-in-progress: false
-    # The suite peaks at about 4.5 GB, which a standard hosted runner holds. It only runs on a
-    # push to main, but it stays hosted like every job here so no self-hosted label is left
-    # in a workflow a fork can copy.
+      group: e2e-${{ github.ref }}
+      # Superseded PR runs get cancelled; pushes to main always run to completion so every
+      # commit on the default branch ends up with a verdict.
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+    # The suite peaks at about 4.5 GB, which a standard hosted runner holds. It runs on pull
+    # requests and pushes to main with no credentials, staying hosted like every job here so no
+    # self-hosted label is left in a workflow a fork can copy.
     runs-on: ubuntu-latest # hosted: public repository; no self-hosted label in any workflow
     needs: ci
     timeout-minutes: 20
