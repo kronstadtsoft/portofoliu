@@ -15,8 +15,6 @@ import {
 } from '../lib/assistant'
 import { publicPageMeta } from '../lib/seo'
 
-const DISCLAIMER = 'Nothing here is financial advice. It is a record.'
-
 const TITLE = 'Connect Claude, ChatGPT or any MCP assistant — Portofoliu'
 
 const DESCRIPTION =
@@ -303,9 +301,8 @@ export default function Assistants() {
           </p>
         </Section>
 
-        <footer className="mt-auto flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-t border-hairline py-6">
+        <footer className="mt-auto border-t border-hairline py-6">
           <Colophon />
-          <p className="text-xs text-ink-soft">{DISCLAIMER}</p>
         </footer>
       </div>
     </main>

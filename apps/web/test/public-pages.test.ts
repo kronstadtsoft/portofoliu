@@ -67,12 +67,11 @@ describe('/assistants', () => {
     expect(text).toContain('Reach any other member’s ledger.')
   })
 
-  it('says how to disconnect, offers support contact, and states nothing is advice', () => {
+  it('says how to disconnect and offers support contact', () => {
     expect(text).toContain('Settings lists it under API keys as a connected application.')
     expect(html).toContain('href="/settings"')
     expect(html).toContain('href="mailto:contact@kronstadtsoft.ro"')
     expect(text).toContain('the thesis, bull and bear case, status, value per share, scenarios')
-    expect(text).toContain('Nothing here is financial advice. It is a record.')
   })
 
   it('lets a keyboard reach and name each code block that may scroll sideways', () => {
@@ -138,7 +137,7 @@ describe('/welcome', () => {
     const end = html.indexOf('</main>')
     expect(html.indexOf('Skip to content')).toBeLessThan(main)
     expect(html.indexOf('<header')).toBeLessThan(main)
-    expect(html.indexOf('Nothing here is financial advice')).toBeGreaterThan(end)
+    expect(html.indexOf('href="/terms"')).toBeGreaterThan(end)
     expect(html.slice(main, end)).not.toMatch(/<header|<footer/u)
   })
 
