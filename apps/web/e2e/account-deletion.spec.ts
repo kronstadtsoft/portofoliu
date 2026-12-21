@@ -244,7 +244,7 @@ test.describe('deleting the account from settings', () => {
     let mcp: APIRequestContext | null = null
     try {
       const run = String(Date.now())
-      const symbol = `E2E-ERASURE-${run}`
+      const symbol = `E2E-DEL-${run}`
       await market.seedPrice({
         symbol,
         price: QUOTE,
