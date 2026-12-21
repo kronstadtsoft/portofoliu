@@ -67,4 +67,8 @@ const keepHouse = async (env: Env): Promise<readonly ChoreOutcome[]> => {
   return outcomes
 }
 
-export { keepHouse }
+const isFailedChore = (outcome: ChoreOutcome): boolean =>
+  outcome.status === null || outcome.status === MULTI_STATUS
+
+export type { ChoreOutcome }
+export { isFailedChore, keepHouse }

@@ -26,6 +26,7 @@ interface StoredFigure extends Figure {
 }
 
 interface OlderAnswer {
+  readonly agreed: boolean
   readonly confirmation: Confirmation | null
   readonly log: FetchLogInput | null
 }
@@ -79,12 +80,22 @@ const confirmedWithin = (checkedAt: string, at: Date, windowMinutes: number): bo
   return age !== undefined && age < windowMinutes
 }
 
-const agrees = (answered: Figure, stored: Figure): boolean =>
+const agrees = (
+  answered: Figure,
+  stored: Figure,
+  tolerance: number = AGREEMENT_TOLERANCE,
+): boolean =>
   answered.unit === stored.unit &&
-  (Date.parse(answered.at) === Date.parse(stored.at) ||
-    Math.abs(answered.value - stored.value) <= Math.abs(stored.value) * AGREEMENT_TOLERANCE)
+  Number.isFinite(answered.value) &&
+  answered.value > 0 &&
+  Number.isFinite(stored.value) &&
+  stored.value > 0 &&
+  Math.abs(answered.value - stored.value) <= Math.abs(stored.value) * tolerance
 
 const describeFigure = ({ value, unit, at }: Figure): string => `${value} ${unit} at ${at}`
+
+const notConfirmedMessage = (source: string, answered: Figure, stored: Figure): string =>
+  `not confirmed — ${source} answered ${describeFigure(answered)}, stored ${describeFigure(stored)}`
 
 const checkOlderAnswer = (
   answered: Figure,
@@ -92,21 +103,24 @@ const checkOlderAnswer = (
   candidate: Confirmation,
   at: Date,
   windowMinutes: number,
+  tolerance: number = AGREEMENT_TOLERANCE,
 ): OlderAnswer => {
-  if (!agrees(answered, stored)) {
+  if (!agrees(answered, stored, tolerance)) {
     return {
+      agreed: false,
       confirmation: null,
       log: {
         symbol: candidate.label,
         source: candidate.source,
         ok: false,
-        message: `not confirmed — ${candidate.source} answered ${describeFigure(answered)}, stored ${describeFigure(stored)}`,
+        message: notConfirmedMessage(candidate.source, answered, stored),
         at: at.toISOString(),
       },
     }
   }
 
   return {
+    agreed: true,
     confirmation: confirmedWithin(stored.checkedAt, at, windowMinutes) ? null : candidate,
     log: null,
   }
@@ -125,14 +139,38 @@ const confirmStored = async (
 
   for (const batch of inBatches(pending)) {
     try {
-      await cms.confirmRows(
+      const result = await cms.confirmRows(
         collection,
         batch.map((entry) => entry.id),
         checkedAt,
       )
 
-      for (const entry of batch) {
-        confirmedIds.add(entry.id)
+      for (const id of result.confirmedIds) {
+        confirmedIds.add(id)
+      }
+
+      const failedEntries = batch.filter((entry) => !confirmedIds.has(entry.id))
+
+      for (const entry of failedEntries) {
+        const reason = result.failed.get(entry.id) ?? 'not confirmed by CMS'
+
+        logs.push({
+          symbol: entry.label,
+          source: entry.source,
+          ok: false,
+          message: `confirmation rejected — ${reason}`,
+          at: checkedAt,
+        })
+      }
+
+      if (failedEntries.length > 0) {
+        const detail = failedEntries
+          .map(
+            (entry) => `${entry.label}: ${result.failed.get(entry.id) ?? 'not confirmed by CMS'}`,
+          )
+          .join('; ')
+
+        errors.push(`${collection} confirmation failed for ${detail}`)
       }
     } catch (error) {
       const message = describeError(error)
@@ -164,5 +202,16 @@ const confirmedValue = <T extends { readonly checkedAt: string }>(
     ? value
     : { ...value, checkedAt: outcome.checkedAt }
 
-export type { Confirmation }
-export { checkOlderAnswer, confirmedValue, confirmStored, fxConfirmWindows, priceConfirmWindows }
+export type { Confirmation, Figure, OlderAnswer, StoredFigure }
+export {
+  AGREEMENT_TOLERANCE,
+  agrees,
+  checkOlderAnswer,
+  confirmedValue,
+  confirmedWithin,
+  confirmStored,
+  describeFigure,
+  fxConfirmWindows,
+  notConfirmedMessage,
+  priceConfirmWindows,
+}

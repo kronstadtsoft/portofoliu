@@ -1,8 +1,12 @@
-import { STRICT_TRANSPORT } from '@portfolio/shared'
-import { beforeEach, describe, expect, it } from 'vitest'
-import { recordHeartbeat } from '../src/heartbeat'
+import { MARKET_LATEST_PATH, STRICT_TRANSPORT } from '@portfolio/shared'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { recordHeartbeat, STALE_AFTER_MS } from '../src/heartbeat'
 import worker from '../src/index'
-import { createFakeBucket } from './fakes/bindings'
+import { createFakeBucket, createFakeMailer } from './fakes/bindings'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 const TOKEN = 'test-refresh-token-not-a-real-secret'
 
@@ -231,6 +235,125 @@ describe('/refresh', () => {
     await Promise.all(waits)
   })
 
+  it('returns HTTP 207 when held symbols are deferred by scheduling caps', async () => {
+    const symbols = Array.from(
+      { length: 101 },
+      (_, index) => `DEF${String(index).padStart(3, '0')}`,
+    )
+    const nowIso = new Date().toISOString()
+    const tradeUnix = Math.floor(Date.now() / 1000)
+
+    vi.stubGlobal('fetch', (input: unknown) => {
+      if (String(input).startsWith('https://query1.finance.yahoo.com/')) {
+        return Promise.resolve(
+          Response.json({
+            chart: {
+              result: [
+                {
+                  meta: {
+                    currency: 'USD',
+                    regularMarketTime: tradeUnix,
+                    regularMarketPrice: 10,
+                  },
+                },
+              ],
+            },
+          }),
+        )
+      }
+
+      return Promise.resolve(new Response('not found', { status: 404 }))
+    })
+
+    const cms: Pick<Fetcher, 'fetch'> = {
+      fetch: (input, init) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString())
+
+        if (init?.method === 'POST' || init?.method === 'PATCH') {
+          const body = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>
+          const bulkIds = url.searchParams.get('where[id][in]')
+
+          if (init.method === 'PATCH' && bulkIds !== null) {
+            return Promise.resolve(
+              Response.json({
+                docs: bulkIds
+                  .split(',')
+                  .filter(Boolean)
+                  .map((id) => ({ id: Number(id), ...body })),
+                errors: [],
+              }),
+            )
+          }
+
+          return Promise.resolve(Response.json({ doc: { id: 1, ...body } }))
+        }
+
+        if (url.pathname === '/api/user-settings') {
+          return Promise.resolve(
+            Response.json({
+              docs: [
+                {
+                  id: 1,
+                  owner: { id: 1, email: 'a@example.invalid', status: 'active' },
+                  baseCurrency: 'USD',
+                  priceStaleAfterMinutes: 120,
+                  fxStaleAfterHours: 36,
+                  manualValueStaleAfterDays: 180,
+                },
+              ],
+            }),
+          )
+        }
+
+        if (url.pathname === '/api/holdings') {
+          return Promise.resolve(
+            Response.json({
+              docs: symbols.map((symbol, index) => ({
+                id: index + 1,
+                owner: 1,
+                kind: 'stock',
+                valuation: 'price-feed',
+                symbol,
+                quantity: 1,
+                closedAt: null,
+              })),
+            }),
+          )
+        }
+
+        if (url.pathname === MARKET_LATEST_PATH) {
+          return Promise.resolve(
+            Response.json({
+              prices: symbols.map((symbol, index) => ({
+                id: index + 1,
+                symbol,
+                price: 10,
+                currency: 'USD',
+                source: 'yahoo',
+                fetchedAt: nowIso,
+                checkedAt: nowIso,
+              })),
+              fxRates: [],
+            }),
+          )
+        }
+
+        return Promise.resolve(Response.json({ docs: [] }))
+      },
+    }
+
+    const { bucket } = createFakeBucket()
+    const response = await call(post('/refresh', TOKEN), envWith({ CMS: cms, OPS: bucket }))
+    const summary = (await response.json()) as {
+      deferredHeldCount: number
+      errors: readonly string[]
+    }
+
+    expect(summary.deferredHeldCount).toBe(1)
+    expect(summary.errors).toEqual([])
+    expect(response.status).toBe(207)
+  })
+
   it('names the missing secret rather than failing obscurely', async () => {
     const env = envWith({ AGENT_API_KEY: undefined })
     const response = await call(post('/refresh', TOKEN), env)
@@ -260,6 +383,7 @@ describe('/watchdog', () => {
 
   const beatLocalJobs = async (bucket: R2Bucket): Promise<void> => {
     await recordHeartbeat(bucket, 'refresh', new Date())
+    await recordHeartbeat(bucket, 'housekeeping', new Date())
     await recordHeartbeat(bucket, 'report', new Date())
   }
 
@@ -295,6 +419,7 @@ describe('/watchdog', () => {
     const { bucket } = createFakeBucket()
 
     await recordHeartbeat(bucket, 'refresh', new Date())
+    await recordHeartbeat(bucket, 'housekeeping', new Date())
 
     const response = await call(
       get('/watchdog?case=no-report'),
@@ -304,6 +429,49 @@ describe('/watchdog', () => {
 
     expect(response.status).toBe(200)
     expect(body.jobs.find((job) => job.job === 'report')?.status).toBe('unknown')
+    expect(body.jobs.find((job) => job.job === 'housekeeping')?.status).toBe('ok')
+  })
+
+  it('returns 200 ok on first deploy before housekeeping has run once, showing housekeeping as unknown', async () => {
+    const { bucket } = createFakeBucket()
+
+    await recordHeartbeat(bucket, 'refresh', new Date())
+    await recordHeartbeat(bucket, 'report', new Date())
+
+    const response = await call(
+      get('/watchdog?case=no-housekeeping'),
+      envWith({ OPS: bucket, BACKUP: backupFetcher(new Date().toISOString()) }),
+    )
+    const body = (await response.json()) as {
+      status: string
+      jobs: { job: string; status: string }[]
+    }
+
+    expect(response.status).toBe(200)
+    expect(body.status).toBe('ok')
+    expect(body.jobs.find((job) => job.job === 'housekeeping')?.status).toBe('unknown')
+  })
+
+  it('returns 503 stale once a housekeeping heartbeat exists and goes past 26h', async () => {
+    const { bucket } = createFakeBucket()
+    const staleAt = new Date(Date.now() - STALE_AFTER_MS.housekeeping - 60_000)
+
+    await recordHeartbeat(bucket, 'refresh', new Date())
+    await recordHeartbeat(bucket, 'housekeeping', staleAt)
+    await recordHeartbeat(bucket, 'report', new Date())
+
+    const response = await call(
+      get('/watchdog?case=stale-housekeeping'),
+      envWith({ OPS: bucket, BACKUP: backupFetcher(new Date().toISOString()) }),
+    )
+    const body = (await response.json()) as {
+      status: string
+      jobs: { job: string; status: string }[]
+    }
+
+    expect(response.status).toBe(503)
+    expect(body.status).toBe('stale')
+    expect(body.jobs.find((job) => job.job === 'housekeeping')?.status).toBe('stale')
   })
 
   it('fails the check when only the price refresh is beating', async () => {
@@ -383,6 +551,87 @@ describe('/backup', () => {
 describe('/housekeeping', () => {
   it('refuses a caller holding only the refresh token', async () => {
     expect((await call(post('/housekeeping', TOKEN), envWith())).status).toBe(401)
+  })
+
+  it('stamps the housekeeping heartbeat and clears prior failure alerts when all chores succeed', async () => {
+    const { bucket, objects } = createFakeBucket([
+      [
+        'state/alerts.json',
+        {
+          body: JSON.stringify({
+            'housekeeping-failed': {
+              firstSeenAt: '2026-08-01T03:07:00.000Z',
+              lastNotifiedAt: '2026-08-01T03:07:00.000Z',
+              occurrences: 1,
+            },
+          }),
+          uploaded: new Date(),
+        },
+      ],
+    ])
+    const mailer = createFakeMailer()
+    const cms = {
+      fetch: () => Promise.resolve(Response.json({ ok: true })),
+    } as unknown as Fetcher
+    const response = await call(
+      adminPost('/housekeeping', ADMIN_TOKEN),
+      envWith({
+        CMS: cms,
+        OPS: bucket,
+        EMAIL: mailer.binding,
+        ALERT_FROM: 'alerts@example.invalid',
+        ALERT_TO: 'owner@example.invalid',
+      }),
+    )
+
+    expect(response.status).toBe(200)
+    expect(objects.has('state/last-run/housekeeping.json')).toBe(true)
+    expect(mailer.sent.map((mail) => mail.subject)).toEqual([
+      '[portofoliu] recovered — housekeeping-failed',
+    ])
+  })
+
+  it('returns 207 on partial chore failure and 502 when all chores fail without stamping the heartbeat', async () => {
+    const { bucket, objects } = createFakeBucket()
+    const mailer = createFakeMailer()
+    const partialCms = {
+      fetch: (url: string) =>
+        Promise.resolve(
+          new URL(url).pathname === '/api/market/thin'
+            ? new Response('db down', { status: 503 })
+            : Response.json({ ok: true }),
+        ),
+    } as unknown as Fetcher
+    const partial = await call(
+      adminPost('/housekeeping', ADMIN_TOKEN),
+      envWith({
+        CMS: partialCms,
+        OPS: bucket,
+        EMAIL: mailer.binding,
+        ALERT_FROM: 'alerts@example.invalid',
+        ALERT_TO: 'owner@example.invalid',
+      }),
+    )
+
+    expect(partial.status).toBe(207)
+    expect(objects.has('state/last-run/housekeeping.json')).toBe(false)
+    expect(mailer.sent.map((mail) => mail.subject)).toEqual([
+      '[portofoliu] daily housekeeping failed',
+    ])
+
+    const allFail = await call(
+      adminPost('/housekeeping', ADMIN_TOKEN),
+      envWith({
+        CMS: unreachableCms,
+        OPS: bucket,
+        EMAIL: mailer.binding,
+        ALERT_FROM: 'alerts@example.invalid',
+        ALERT_TO: 'owner@example.invalid',
+      }),
+    )
+
+    expect(allFail.status).toBe(502)
+    expect(objects.has('state/last-run/housekeeping.json')).toBe(false)
   })
 })
 

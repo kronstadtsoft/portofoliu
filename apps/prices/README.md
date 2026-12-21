@@ -20,7 +20,7 @@ This file explains why the engine is built this way. For running it (reading
 | ------------------ | ------------- | -------- |
 | `CMS`              | Service       | `portfolio-cms`. Every member-data read and write. |
 | `BACKUP`           | Service       | `portfolio-backup`. Only `GET /watchdog`, so this worker's `/watchdog` can report the backup job beside its own. |
-| `OPS`              | R2 bucket     | `portfolio-ops` (EU). The operator alert book, the `refresh` and `report` heartbeats, pending alert retries, the quote backoff state and the weekly reports. No access to the D1 dumps. |
+| `OPS`              | R2 bucket     | `portfolio-ops` (EU). The operator alert book, the `refresh`, `housekeeping` and `report` heartbeats, per-owner alert observation cursors (`state/alert-cursors/<owner>.json`), pending alert retries, the quote backoff state and the weekly reports. No access to the D1 dumps. |
 | `EMAIL`            | `send_email`  | Operator alerts and member price-alert mail. |
 | `ALERT_FROM`       | Var           | `alerts@portofoliu.app`: the service talking about itself. |
 | `MEMBER_MAIL_FROM` | Var           | `no-reply@portofoliu.app`: price alerts sent to a member. |
@@ -48,7 +48,7 @@ values, differ on every machine, and fail CI's drift gate. The secrets are decla
 | Cron                 | Job            | What it does |
 | -------------------- | -------------- | ------------ |
 | `4,19,34,49 * * * *` | `refresh`      | The fleet refresh, then the `refresh` heartbeat and the operator alert review. |
-| `7 3 * * *`          | `housekeeping` | Asks the CMS, in order, to replay the erasure ledger, prune `price-fetch-log`, thin old market data, and purge accounts past their retention. |
+| `7 3 * * *`          | `housekeeping` | Asks the CMS, in order, to replay the erasure ledger, prune `price-fetch-log`, thin old market data, and purge accounts past their retention; then records the `housekeeping` heartbeat and reports any chore failure or `207` as `housekeeping-failed`. |
 | `11 6 * * 1`         | `report`       | The weekly price-failure report, then the `report` heartbeat. |
 
 `jobs.ts` maps each cron string to its job. The minutes sit off the `:00/:15/:30/:45` grid and
@@ -62,15 +62,16 @@ off each other, so two jobs never share an invocation's subrequest budget. The b
 | `/`, `/health`  | GET    | none                     | `{ service, status, time }` and nothing else. |
 | `/`, `/health`  | GET    | `X-Admin-Token`          | The same, plus `lastRun` and `lastRunError` of the last fleet run in this isolate. |
 | `/version`      | GET    | none                     | `{ commit }`: the stamped `DEPLOYED_COMMIT`, or `null`. |
-| `/watchdog`     | GET    | none                     | Whether `refresh`, `backup` and `report` ran recently. `200` or `503`. |
+| `/watchdog`     | GET    | none                     | Whether `refresh`, `housekeeping`, `backup` and `report` ran recently. `200` or `503`. |
 | `/refresh`      | POST   | `X-Refresh-Token`        | Run a refresh now. No body: the fleet. `{ "owner": <id> }`: one member. |
 | `/report`       | GET    | `X-Admin-Token`          | The newest weekly report; `404` before the first. |
 | `/report`       | POST   | `X-Admin-Token`          | Build and store a report over the last 7 days now. |
-| `/housekeeping` | POST   | `X-Admin-Token`          | Run the nightly chores now and return each chore's answer. |
+| `/housekeeping` | POST   | `X-Admin-Token`          | Run the nightly chores now, stamp the heartbeat or raise `housekeeping-failed`, and return `200`/`207`/`502`. |
 
-`/refresh` answers `200` on a clean run, `207` when the run finished with non-fatal errors,
-and `502` when it could not run at all. A member refresh answers `202` without running when a
-fleet run is already scheduled, because the fleet run prices that member anyway.
+`/refresh` answers `200` on a clean run, `207` when `degradedReasons(summary)` is non-empty
+(matching operator alerting), and `502` when it could not run at all. A member refresh answers
+`202` without running when a fleet run is already scheduled, because the fleet run prices that
+member anyway.
 
 **The anonymous health payload says nothing about the data.** A run summary names every
 symbol held, the totals and the instruments that failed: a description of private portfolios.
@@ -106,7 +107,7 @@ index.ts          fetch() and scheduled(): routes, token checks
     lookup.ts     symbol planning and the quote fetches
     quoteBackoff.ts  watched symbols that keep failing are retried less often
     fx.ts / fxStage.ts  the FX providers, once per base currency
-    stages.ts / confirm.ts  price writes, confirmations, the fetch log
+    stages.ts / admission.ts / confirm.ts  observation admission, price writes, confirmations, the fetch log
     magnitude.ts / splitJumps.ts  the 5x guard and its split exception
     tenantRun.ts  one account: net worth, snapshot, alerts
       snapshot.ts   the daily snapshot upsert
@@ -130,11 +131,21 @@ The sources live in `packages/shared/src/quotes/`, reached as `@portfolio/shared
 same chain a refresh asks; `cms` importing `prices` would invert the deploy-unit boundary. The
 separate export path keeps the scrapers out of the `web` and `mcp` bundles.
 
-Every source implements `id`, `supports(symbol)` and `fetchQuote(symbol)`. `chain.ts` filters
-the ordered list (Yahoo, gold-api, CNBC, BVB) by `supports` and walks it until one answers, so
-the chain falls out of the symbol: `AAPL` and `ASML.AS` get Yahoo then CNBC, `TLV.RO` Yahoo
-then the BVB scrape, `GC=F` Yahoo then gold-api. [ADR-004](../../docs/adr/004-cnbc-replaces-stooq.md)
-records why CNBC is the fallback for US and western European listings.
+Every source implements `id`, `supports(symbol)` and `fetchQuote(symbol, signal?)`.
+`resolveInstrument` in `packages/shared/src/quotes/instrument.ts` classifies each symbol first
+and pins both its `allowedSources` and (where known) `expectedCurrency`; `chain.ts` then walks
+only the allowed sources that claim the symbol until one answers and rejects any response whose
+currency disagrees with `expectedCurrency`:
+
+- `gold-spot` (`XAU`, `XAUUSD`, `XAUUSD=X`) → `gold-api` only (`expectedCurrency: 'USD'`)
+- `gold-future` (`GC=F`) → `yahoo` → `gold-api` (`expectedCurrency: 'USD'`)
+- `bvb-bond` (`R\d{4}[A-Z]{1,2}\.RO`) → `scrape` only, with trading currency parsed from BVB
+- `bvb-equity` (`*.RO`) → `yahoo` → `scrape`
+- `crypto` (`<BASE>-<QUOTE>`, e.g. `BTC-USD`) → `yahoo` only (`expectedCurrency` = `<QUOTE>`)
+- `equity` → `yahoo` → `cnbc` (when mapped in `CNBC_COUNTRIES`), otherwise `yahoo` only
+
+[ADR-004](../../docs/adr/004-cnbc-replaces-stooq.md) records why CNBC is the fallback for US and
+western European listings.
 
 Constraints the code relies on:
 
@@ -143,21 +154,28 @@ Constraints the code relies on:
   `price-fetch-log`, not a stack trace.
 - **Parsing is split from fetching.** Every `parse*` function is pure over a decoded body, so
   the tests cover every provider from captured fixtures with no network.
-- **Each source gets 4 s** (`QUOTE_TIMEOUT_MS`). The chain is sequential, so a source that
-  never answers would otherwise delay every symbol the primary failed on.
-- **Minor currency units are normalised.** London quotes in `GBp` (pence). Storing
-  `117.85 GBP` for a £1.18 share is a hundredfold error nothing downstream would catch.
-  `currencies.ts` maps the known minor units to their major unit and divides by 100; a code
-  outside `CURRENCY_CODES` is rejected as `unknown-currency`. The currency comes from each
-  quote, because one market lists instruments in several currencies.
-- **Yahoo's symbol is not percent-encoded.** The chart route does not resolve `GC%3DF`; a
-  character allowlist (`isSafeQuoteSymbol`) guards the interpolation instead.
+- **Each source gets 4 s** (`QUOTE_TIMEOUT_MS`), with caller `AbortSignal` propagation so
+  shorter budgets (like the CMS symbol check) cancel in-flight fetches cleanly.
+- **Returned-symbol identity and strict number parsing.** Both Yahoo (`meta.symbol`) and CNBC
+  (`symbol` / `altSymbol`) verify the returned ticker against the requested symbol and reject a
+  mismatch as `no-price`. CNBC parses `last` with a strict grouped-thousands grammar
+  (`STRICT_CNBC_NUMBER`) instead of loosely stripping commas, and non-positive prices (`<= 0`)
+  are rejected at parse time across all sources.
+- **Explicit minor-unit mapping.** `currencies.ts` maps known minor-unit codes (`GBp`, `GBX`,
+  `GBx` → `GBP`; `ZAc`, `ZAC` → `ZAR`; `ILa`, `ILA` → `ILS`) to their major unit by dividing by
+  100 rather than using case heuristics; any code outside `CURRENCY_CODES` is rejected as
+  `unknown-currency`.
+- **Yahoo symbols are allowlisted and encoded.** `isSafeQuoteSymbol` enforces a 1–24 character
+  allowlist (disallowing `..`) before `encodeURIComponent` builds the chart URL.
 - **gold-api and `GC=F` are different instruments** (spot XAU against the COMEX front-month
-  future). Yahoo stays primary so the stored series does not switch instrument between runs;
-  `prices.source` shows a substitution.
+  future). Yahoo stays primary for `GC=F` so the stored series does not switch instrument
+  between runs, while explicit spot symbols (`XAU`, `XAUUSD`, `XAUUSD=X`) go straight to
+  `gold-api`.
 - **The BVB parser works on table rows, not byte offsets.** The page carries two `Data/ora`
-  rows; the right one is the first after `Ultimul pret`. Labels match without diacritics, and
-  the Bucharest wall clock is converted through `Intl`, so EET and EEST are both right.
+  rows; the right one is the first after `Ultimul pret`. Labels match without diacritics, the
+  currency row (`Moneda` / `Currency` / `Trading currency`) is parsed so EUR-denominated Fidelis
+  bonds keep `EUR` (defaulting to `RON` when absent), and the Bucharest wall clock is converted
+  through `Intl`, so EET and EEST are both right.
 - **CNBC and Yahoo are undocumented endpoints.** The chain asks a fallback only for a symbol
   the source before it failed on.
 
@@ -178,10 +196,12 @@ across tenants, so this batching exists only here. The cost: a failed read fails
 account, and each account's summary carries the error.
 
 **Symbol planning is fair across accounts.** `planSymbols` takes symbols round-robin across
-accounts, stalest first, up to 100 held and 50 watched per account and 500 per run. Held
-symbols beyond the cap are counted as `deferredHeldCount` and wait for a later run. A watched
-symbol that fails three runs in a row backs off exponentially, up to a day; a held symbol
-never backs off.
+accounts, ordered by oldest per-symbol attempt so neither a busy account nor a repeatedly
+failing symbol starves others, up to 100 held and 50 watched per account and 500 per run. Held
+symbols beyond the cap are counted as `deferredHeldCount` (which marks the run degraded) and
+wait for a later run. A watched symbol that fails three runs in a row backs off exponentially,
+up to a day; a held symbol never backs off. Quote fetches and CMS writes run under bounded
+concurrency pools with stagger and one retry on transient failures.
 
 **Accounts run in a pool of three** (`TENANT_CONCURRENCY`). A Worker invocation has six
 simultaneous outbound connections; a request over the cap waits, and its 5 s CMS timeout
@@ -202,20 +222,43 @@ base. Readers in `apps/mcp` ask for the same set. A watched-only symbol never ad
 ### FX
 
 `frankfurter.dev` (ECB reference rates, no key; publishes RON) with `open.er-api.com` behind
-it. One call covers every currency of a base.
+it. One provider walk covers every currency of a base, with mixed-provider per-currency
+coverage: `frankfurter` runs first and `er-api` is asked only for the currencies `frankfurter`
+omitted. If currencies remain uncovered after both providers, the run logs an `incomplete-fx`
+entry and records the gap in `errors`. Only positive finite rates (`> 0`) are accepted.
 
-An FX row's `fetchedAt` is the provider's value date, not the fetch time, so the write is
-idempotent: a day of runs sees the same date and adds one row. `checkedAt` is the run clock of
-the last refresh that confirmed the rate, and it is what staleness is measured against. A rate
-stays confirmed over a weekend while the providers answer; only an outage or a stopped cron
-makes it `stale-fx`.
+Both providers normalise `fetchedAt` to midnight UTC on their value date
+(`YYYY-MM-DDT00:00:00.000Z`), so the write is idempotent: a day of runs sees the same UTC day
+and adds one row. On the same value day, `frankfurter` takes precedence over `er-api`
+(`FX_PROVIDER_RANK`). `checkedAt` is the run clock of the last refresh that confirmed the rate,
+and it is what staleness is measured against. Confirmations allow 0.5% tolerance within the same
+provider and 1.5% across providers (`CROSS_PROVIDER_FX_TOLERANCE`). A rate stays confirmed over
+a weekend while the providers answer; only an outage or a stopped cron makes it `stale-fx`.
 
-### Idempotency
+### Authoritative observation admission and idempotency
+
+Every resolved quote passes through `decidePriceObservation` in `admission.ts`, returning an
+`ObservationDecision` (`accepted`, `confirmed`, `unchanged`, `conflict`, or `unavailable`):
+
+- **Positive-only and clock-bounded.** Non-finite or non-positive (`<= 0`) prices are rejected
+  as `invalid-price`; timestamps more than 10 minutes ahead of the run clock are rejected as
+  `future-timestamp`.
+- **Currency-mismatch protection and primary recovery.** If a fallback provider (such as CNBC
+  when the stored row came from Yahoo, or any later attempt in a chain) returns a different
+  currency than the stored row, it is rejected as `currency-mismatch` without writing or
+  confirming. Primary recovery from an earlier fallback is allowed to restore the primary
+  currency; BVB bonds recovering from an older `RON` row to parsed `EUR` are checked against the
+  magnitude guard; same-provider currency switches are verified through `fxIndex` (applying the
+  5× magnitude guard in the stored currency) and rejected as `currency-mismatch` if no FX rate
+  can verify bounds.
+- **`gold-api` unchanged-price dedup.** Because `gold-api` advances its timestamp even when spot
+  gold has not moved, an identical price and currency from `gold-api` confirms `checkedAt` (or
+  stays `unchanged` inside the confirm window) rather than inserting a duplicate row every tick.
 
 `[symbol, fetchedAt]` on `prices` and `[base, quote, fetchedAt]` on `fx-rates` are unique, and
 Payload reports a unique violation as HTTP 500, indistinguishable from a real fault. So nothing
-is inserted blind: the latest row is read first, and only a strictly newer quote becomes a row.
-Outside market hours that is the normal case, and a run adds nothing.
+is inserted blind: the latest row is read first, and only a strictly newer accepted quote
+becomes a row. Outside market hours that is the normal case, and a run adds nothing.
 
 **A run that adds nothing still records that it checked.** A quote that is not newer, in the
 same currency, with the same trade time or within 0.5% of the stored price, confirms the row by
@@ -227,8 +270,9 @@ threshold. A quote that disagrees confirms nothing and logs
 **A confirmation is written only when due**: when the stored `checkedAt` is older than a
 quarter of the smallest threshold among the accounts holding the symbol. A symbol costs at most
 one write per run. Confirmations go out as one bulk `PATCH ... where[id][in]=…` of
-`{ checkedAt }` per 50 rows; a refused batch keeps its symbols' earlier `checkedAt` and logs a
-row per symbol.
+`{ checkedAt }` per 50 rows; when a bulk `PATCH` answers `400` with partial errors, confirmed
+IDs are reconciled individually so succeeded rows keep their new `checkedAt` and only failed
+rows keep their earlier `checkedAt` and log an error.
 
 **The latest row is also the fallback price.** When a symbol's whole chain fails, net worth
 uses the last stored row with its `checkedAt` unchanged. A snapshot does not get a hole because
@@ -236,10 +280,12 @@ one provider was down.
 
 The latest rows come from one CMS endpoint, `GET /api/market/latest`
 (`apps/cms/src/marketLatest.ts`), through `readLatestMarket` in `packages/shared/src/market.ts`:
-the newest row per symbol and the newest rate per pair, one index probe per key, 500 symbols per
-request. The web app and the MCP server read prices the same way, so the three agree on which
-row is newest. The budget it protects: 1000 subrequests per invocation on Workers Paid, and
-every CMS call, quote and FX call spends one.
+the newest row per symbol and the newest rate per pair, one index probe per key, batched by both
+symbol count (`MARKET_SYMBOLS_PER_REQUEST = 500`) and encoded query byte length
+(`MARKET_SYMBOLS_MAX_QUERY_BYTES = 4000`, staying well under Cloudflare's 16 KB URL limit). The
+web app and the MCP server read prices the same way, so the three agree on which row is newest.
+The subrequest ceiling on Workers Paid defaults to 10,000 per invocation, and every CMS call,
+quote and FX call spends one.
 
 ### Every `[in]` list is split at 50
 
@@ -322,18 +368,23 @@ the facts, so a failed FX row names the provider that was actually tried last.
 
 ### The magnitude guard
 
-A quote more than **5×** away from the last stored price, in either direction, *with the
-currency unchanged*, is rejected: nothing is written or confirmed, the summary counts it in
+A quote more than **5×** away from the last stored price, in either direction — in the same
+currency, or converted through `fxIndex` on a verified primary currency change — is rejected by
+`decidePriceObservation`: nothing is written or confirmed, the summary counts it in
 `quotesRejected`, and a `magnitude-anomaly` row names both figures. A source that keeps sending
 such a number lets the stored row go stale rather than vouching for it.
 
 Minor-unit mistakes, a different instrument under the same ticker, a lost decimal point: all
 are wrong by a factor that no type or schema can see, and once stored, the bad value becomes the
-fallback price. 5× is far from a plausible day's move and clear of a takeover spike. A changed
-currency bypasses the guard, because the ratio is then meaningless. A stock split reported by
+fallback price. 5× is far from a plausible day's move and clear of a takeover spike. A fallback
+returning a different currency is rejected outright as `currency-mismatch`; a primary recovery
+from an earlier fallback is allowed to restore the primary currency. A stock split reported by
 the source between the two prices also lets the quote through when the split ratio explains the
-move, and the symbol is left out of that run's price alerts (`splitJumps.ts`), since a split is
-no event in the holding's value. A genuine 5× move is rejected and logged; a person decides.
+move; `splitJumps.ts` then suppresses each price alert rule individually only when that rule's
+own baseline predates the split (using both live split metadata and the stored row's `splitAt`).
+A genuine 5× move is rejected and logged; a person decides. Watch-only symbol conflicts roll
+into `watchedFailed` rather than `quotesRejected` or `errors`, so a bad research `quoteSymbol`
+never pages the operator.
 
 ## Price alerts
 
@@ -343,12 +394,14 @@ An `alerts` row is one account's standing question about one symbol: a research 
 [`apps/cms/README.md`](../cms/README.md#alerts-and-their-events)); this worker
 is the only place they are evaluated. `alertRules.ts` is pure: a rule, a reading, a clock.
 
-**Every rule fires on a crossing, never on a state.** A reading carries this run's quote and
-`previous`, the newest row stored before the run wrote anything. "Below 120" is not a firing
-condition; *falling through* 120 is. A state rule would be true on every run of a day under the
-line and turn the cooldown into the whole notification policy. A closed market evaluates every
-rule and fires none, with no market-hours special case; a symbol with no stored row has no
-`previous` and stays silent.
+**Every rule fires on a crossing, never on a state.** Each account tracks its last evaluated
+price observation per active alert (`alert:<id>`) in `state/alert-cursors/<owner>.json` in `OPS`, so a reading pairs
+this run's quote with the observation that account actually saw last — even when another
+tenant's manual refresh or a partial run interleaved writes in between. "Below 120" is not a
+firing condition; *falling through* 120 is. A state rule would be true on every run of a day
+under the line and turn the cooldown into the whole notification policy. A closed market
+evaluates every rule and fires none, with no market-hours special case; a symbol with no prior
+observation stays silent. Fleet runs prune cursor objects belonging to departed accounts.
 
 **A threshold must be in the quote's currency.** A price rule whose currency differs from the
 quote's is skipped, not guessed. The CMS refuses the write, the web explains it on the note,
@@ -391,16 +444,21 @@ itself, from `ALERT_FROM` to `ALERT_TO`. What it does not catch is in
 [`docs/operations.md`](../../docs/operations.md#alerting-and-what-it-cannot-see).
 
 - **No second notion of "degraded".** `degradedReasons` in `alertPolicy.ts` reads the
-  `RunSummary` the run already produced (`quotesFailed`, `quotesRejected`, `partial`, kept,
-  skipped and failed snapshots, `errors`).
+  `RunSummary` the run already produced (`quotesFailed`, `quotesRejected`,
+  `deferredHeldCount > 0`, `partial`, kept, skipped and failed snapshots, `errors`).
 - **Steady states do not mail.** `unvaluedCount` and `stale` are shown on the dashboard; a
   closed market or a manual holding without a value would otherwise mail every day, and a daily
   mail gets filtered. There is no success mail.
-- **`run-degraded` waits an hour** (four ticks) before its first mail and repeats at most daily.
-  A single bad tick never reaches anyone.
+- **`run-degraded` is flapping-aware.** It waits an hour before its first mail and repeats at
+  most daily, using a rolling observation window so alternating degraded and healthy ticks
+  cannot indefinitely reset the grace clock; recovery requires both two consecutive clean ticks
+  and the rolling window clearing below threshold. A single isolated bad tick never reaches
+  anyone.
 - **`run-failed` mails on the second abort within six hours** and repeats at most every six
   hours. Single aborts recovered by the next tick are common (a cold CMS, a slow source) and
   need no action. A refresh that stops for good shows on `/watchdog` after 45 minutes.
+- **`housekeeping-failed` mails immediately** (repeating at most every 12 hours) whenever the
+  nightly housekeeping job throws or any chore reports an error/`207`.
 - **The state outlives the isolate**, in `state/alerts.json` in `OPS`. A module variable would
   reset the grace window on every eviction.
 - **Nothing about alerting can fail a run.** Every entry point is wrapped and logs on failure.
@@ -415,15 +473,16 @@ itself, from `ALERT_FROM` to `ALERT_TO`. What it does not catch is in
 
 An alert sent from inside the worker cannot report that the worker never ran, and Cloudflare has
 no built-in alert for failed cron triggers below Enterprise. So each job publishes a heartbeat
-and `GET /watchdog` answers `200` only while every one is inside its budget:
+and `GET /watchdog` answers `200` only while every critical job is inside its budget:
 
-| Job       | Heartbeat                                   | Stale after |
-| --------- | ------------------------------------------- | ----------- |
-| `refresh` | `state/last-run/refresh.json` in `OPS`      | 45 minutes  |
-| `backup`  | read from `portfolio-backup`'s `/watchdog` over `BACKUP` | 26 hours |
-| `report`  | `state/last-run/report.json` in `OPS`       | 8 days; listed but does not change the top-level status |
+| Job            | Heartbeat                                                | Stale after |
+| -------------- | -------------------------------------------------------- | ----------- |
+| `refresh`      | `state/last-run/refresh.json` in `OPS`                   | 45 minutes  |
+| `housekeeping` | `state/last-run/housekeeping.json` in `OPS`              | 26 hours (`unknown` is bootstrap-grace before first run; `stale` fails with `503`) |
+| `backup`       | read from `portfolio-backup`'s `/watchdog` over `BACKUP` | 26 hours    |
+| `report`       | `state/last-run/report.json` in `OPS`                    | 8 days; listed but does not change the top-level status |
 
-One external HTTP monitor on this URL therefore covers the refresh and the backup. If the
+One external HTTP monitor on this URL therefore covers refresh, housekeeping and backup. If the
 backup worker cannot be reached, the backup job reads `unknown` and the top-level status is not
 `ok`. The answer is cached for 60 seconds, because each uncached probe costs R2 reads. It is
 built on durable heartbeats, not on `lastRun`, because an evicted isolate would report a healthy
@@ -452,10 +511,13 @@ it. The rules that are easy to undo by accident:
   shrink net worth and look like a real number. The same goes for a zero, negative or
   non-finite `unitMultiplier` (`invalid-multiplier`); the multiplier is what lets grams of gold
   meet a per-troy-ounce feed.
-- **Conversion tries direct, inverse, then any available bridge currency.** Triangulation is not
-  dead code: after a member changes the base currency, the stored rates are quoted from the old
-  base until the next run, and a cross rate through it is the only way to value foreign holdings
-  in that gap.
+- **Conversion tries direct, inverse, then bidirectional triangulation across any available
+  bridge currency.** When both a direct and inverse rate exist for a leg, `resolveConversion`
+  prefers the fresher `checkedAt`. Triangulation is not dead code: after a member changes the
+  base currency (or when mixed currencies share a common bridge in the full market FX set), a
+  cross rate bridges the gap until the next run settles direct pairs.
+- **Positive-only prices and rates.** `computeNetWorth` ignores any stored price or FX rate
+  that is non-finite or `<= 0`, matching parser, admission and CMS validation rules.
 - **`stale` comes only from the age issues** (`stale-price`, `stale-fx`, `stale-manual-value`).
   Stale means "real but unconfirmed for too long"; a missing number is a different issue and is
   counted as unvalued. A manual value with no date is `undated-manual-value`, which does not set

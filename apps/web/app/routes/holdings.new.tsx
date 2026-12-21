@@ -40,8 +40,13 @@ export async function action({ request, context }: Route.ActionArgs) {
   if (!result.ok) {
     return data({ failure: result.failure, draft: draftOf(form) }, { status: 400 })
   }
-  if (read.ok && read.value['valuation'] === 'price-feed') {
-    ctx.waitUntil(refreshAfterSave(env, request))
+  if (
+    read.ok &&
+    read.value['valuation'] === 'price-feed' &&
+    read.value['lifecycle'] !== 'delisted' &&
+    read.value['symbol'] !== null
+  ) {
+    ctx.waitUntil(refreshAfterSave(env, result.owner ?? request))
   }
   throw redirect(`/holdings?saved=added&id=${result.id ?? ''}`)
 }

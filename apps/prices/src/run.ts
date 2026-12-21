@@ -1,17 +1,25 @@
 import { describeError } from '@portfolio/shared'
+import { keepCursors, rollbackAlertCursors, settleCursors, type TenantCursors } from './alertCursor'
 import { keepRetries, settleRetries } from './alertRetry'
 import { symbolsNeedingCloses } from './alertsEval'
 import type { CmsClient } from './cms'
 import { createCmsClient } from './cms'
 import type { FetchLogInput } from './cmsInputs'
+import { recordMalformedMarket } from './cmsQuery'
 import type { PriceDoc } from './cmsTypes'
 import { fxConfirmWindows, priceConfirmWindows } from './confirm'
 import { currenciesByBase, settleSharedFx } from './fxStage'
 import { collectHeldSymbols, planSymbols, settleLatestMarket, settleQuotes } from './lookup'
+import { toNetWorthFxRate } from './mapping'
 import { mapLimited } from './pool'
 import { backedOffSymbols, keepBackoff, settleBackoff, updateBackoff } from './quoteBackoff'
+import {
+  keepScheduleAttempts,
+  type ScheduleAttempts,
+  settleScheduleAttempts,
+  updateScheduleAttempts,
+} from './scheduleState'
 import { requireSecret } from './secrets'
-import { withoutSplitJumps } from './splitJumps'
 import {
   describeTimings,
   STAGE_LABELS,
@@ -39,6 +47,8 @@ import { startOfUtcDayIso } from './time'
 type RunTrigger = 'cron' | 'manual' | 'member'
 
 const RUN_DEADLINE_MS = 60_000
+
+const TICK_INTERVAL_MS = 15 * 60_000
 
 const REUSE_WITHIN_MS = 120_000
 
@@ -98,26 +108,31 @@ const sum = (rows: readonly TenantSummary[], of: (row: TenantSummary) => number)
 const countAction = (rows: readonly TenantSummary[], actions: ReadonlySet<string>): number =>
   rows.filter((row) => actions.has(row.snapshotAction)).length
 
+interface ClosesRead {
+  readonly closes: ReadonlyMap<string, PriceDoc>
+  readonly ok: boolean
+}
+
 const settleCloses = async (
   cms: CmsClient,
   works: readonly TenantWork[],
   before: string,
   errors: string[],
-): Promise<ReadonlyMap<string, PriceDoc>> => {
+): Promise<ClosesRead> => {
   const symbols = [
     ...new Set(works.flatMap((work) => symbolsNeedingCloses(work.alerts, subjectsOf(work)))),
   ]
 
   if (symbols.length === 0) {
-    return new Map<string, PriceDoc>()
+    return { closes: new Map<string, PriceDoc>(), ok: true }
   }
 
   try {
-    return await cms.listPreviousCloses(symbols, before)
+    return { closes: await cms.listPreviousCloses(symbols, before), ok: true }
   } catch (error) {
     errors.push(`previous-close lookup: ${describeError(error)}`)
 
-    return new Map<string, PriceDoc>()
+    return { closes: new Map<string, PriceDoc>(), ok: false }
   }
 }
 
@@ -134,7 +149,7 @@ const forgetOldAnswers = (at: Date): void => {
 }
 
 const checkedAtOf = (prices: ReadonlyMap<string, PriceDoc>): ReadonlyMap<string, string> =>
-  new Map([...prices].map(([symbol, doc]) => [symbol, doc.checkedAt ?? doc.fetchedAt]))
+  new Map([...prices].map(([symbol, doc]) => [symbol, doc.checkedAt]))
 
 // A member's run leaves out a quote some run had answered in the last two minutes: a second
 // press, or a symbol another member just refreshed, costs no upstream request.
@@ -173,7 +188,12 @@ const refreshWithin = async (
   const closing = createCmsClient(env.CMS, apiKey)
   const snapshotDate = startOfUtcDayIso(startedAt)
   const retriesRead = settleRetries(env.OPS, owner, errors)
+  const cursorsRead = settleCursors(env.OPS, owner, errors)
   const backoffRead = settleBackoff(env.OPS, errors)
+  const scheduleRead =
+    owner === null
+      ? settleScheduleAttempts(env.OPS, errors)
+      : Promise.resolve<ScheduleAttempts>(new Map())
   const works = await clock.time('gatherMs', async () => {
     const tenants = await cms.listUserSettings(owner)
 
@@ -187,11 +207,12 @@ const refreshWithin = async (
 
     return gatherTenants(cms, tenants)
   })
-  const priorBackoff = await backoffRead
+  const [priorBackoff, priorSchedule] = await Promise.all([backoffRead, scheduleRead])
   const backedOff = backedOffSymbols(priorBackoff, startedAt)
   const allHeldSymbols = collectHeldSymbols(works)
   const resolvedSymbols = new Set<string>()
-  const { latestPrices, storedFx, planned, priceStage, closes } = await clock.time(
+  const attemptedSymbols = new Set<string>()
+  const { latestPrices, storedFx, planned, priceStage, closesRead } = await clock.time(
     'quotesMs',
     async () => {
       const closesPromise = settleCloses(cms, works, snapshotDate, errors)
@@ -200,9 +221,18 @@ const refreshWithin = async (
         // no confirmation, and a snapshot valued on nothing. Stop before anything is written.
         throw new Error(`stored market lookup: ${describeError(error)}`, { cause: error })
       })
+
+      recordMalformedMarket(heldMarket, errors)
+
       const heldLatest = heldMarket.prices
+      const storedFxRates = heldMarket.fxRates.map((doc) => toNetWorthFxRate(doc.base, doc))
       const lastCheckedAt = checkedAtOf(heldLatest)
-      const plan = planSymbols(works, { backedOff, lastCheckedAt })
+      const plan = planSymbols(works, {
+        backedOff,
+        lastCheckedAt,
+        lastAttemptedAt: priorSchedule,
+        startOffset: Math.floor(startedAt.getTime() / TICK_INTERVAL_MS),
+      })
       const held = new Set(plan.allHeldSymbols)
       const confirmWindows = priceConfirmWindows(works)
       const batches: PriceStageResult[] = []
@@ -210,6 +240,7 @@ const refreshWithin = async (
       const settleAndStore = async (
         targets: readonly string[],
         reference: ReadonlyMap<string, PriceDoc>,
+        quarantined: ReadonlySet<string>,
       ): Promise<void> => {
         if (targets.length === 0 || deadline.aborted) {
           return
@@ -218,22 +249,34 @@ const refreshWithin = async (
         await settleQuotes(
           targets,
           async (batchOutcomes) => {
-            for (const outcome of batchOutcomes) {
-              if (outcome.quote !== null) {
-                resolvedSymbols.add(outcome.symbol)
-                answeredAt.set(outcome.symbol, startedAt.getTime())
-              }
-            }
-
-            if (deadline.aborted) {
-              return
-            }
-
-            batches.push(
-              await storePrices(cms, batchOutcomes, reference, startedAt, held, confirmWindows),
+            const batch = await storePrices(
+              deadline.aborted ? closing : cms,
+              batchOutcomes,
+              reference,
+              startedAt,
+              held,
+              confirmWindows,
+              storedFxRates,
+              quarantined,
             )
+
+            batches.push(batch)
+
+            for (const outcome of batchOutcomes) {
+              attemptedSymbols.add(outcome.symbol)
+            }
+
+            for (const symbol of batch.fresh.keys()) {
+              resolvedSymbols.add(symbol)
+              answeredAt.set(symbol, startedAt.getTime())
+            }
           },
-          { deadline },
+          {
+            deadline,
+            onAttemptStart: (symbol) => {
+              attemptedSymbols.add(symbol)
+            },
+          },
         )
       }
 
@@ -243,19 +286,27 @@ const refreshWithin = async (
       await settleAndStore(
         plan.heldSymbols.filter(dueForQuote(owner, lastCheckedAt, startedAt)),
         heldLatest,
+        heldMarket.malformedSymbols,
       )
 
-      const watchedOnly = plan.watchedSymbols.filter((symbol) => !heldLatest.has(symbol))
+      const watchedOnly = plan.watchedSymbols.filter(
+        (symbol) => !heldLatest.has(symbol) && !heldMarket.malformedSymbols.has(symbol),
+      )
       const watchedMarket =
         watchedOnly.length > 0 && !deadline.aborted
           ? await settleLatestMarket(cms, watchedOnly, errors, { rates: false })
           : null
       const latest = new Map<string, PriceDoc>([...heldLatest, ...(watchedMarket?.prices ?? [])])
+      const allQuarantined = new Set<string>([
+        ...heldMarket.malformedSymbols,
+        ...(watchedMarket?.malformedSymbols ?? []),
+      ])
 
       if (watchedOnly.length === 0 || watchedMarket !== null) {
         await settleAndStore(
           plan.watchedSymbols.filter(dueForQuote(owner, checkedAtOf(latest), startedAt)),
           latest,
+          allQuarantined,
         )
       }
 
@@ -266,7 +317,7 @@ const refreshWithin = async (
         storedFx: heldMarket.fxRates,
         planned: plan,
         priceStage: mergePriceStages(batches, latest),
-        closes: previousCloses,
+        closesRead: previousCloses,
       }
     },
   )
@@ -278,7 +329,19 @@ const refreshWithin = async (
   const failedWatched = priceStage.unresolved.filter((symbol) => !held.has(symbol))
   const nextBackoff = updateBackoff(priorBackoff, resolvedSymbols, failedWatched, startedAt)
 
-  await keepBackoff(env.OPS, priorBackoff, nextBackoff, errors)
+  await Promise.all([
+    keepBackoff(env.OPS, priorBackoff, nextBackoff, errors),
+    ...(owner === null
+      ? [
+          keepScheduleAttempts(
+            env.OPS,
+            priorSchedule,
+            updateScheduleAttempts(priorSchedule, attemptedSymbols, startedAt),
+            errors,
+          ),
+        ]
+      : []),
+  ])
 
   const fx = await clock.time('fxMs', () =>
     settleSharedFx(
@@ -295,28 +358,50 @@ const refreshWithin = async (
 
   const shared: SharedPrices = {
     prices: priceStage.prices,
-    fresh: withoutSplitJumps(priceStage.fresh, priceStage.splits, closes, latestPrices),
+    fresh: priceStage.fresh,
+    splits: priceStage.splits,
     previous: latestPrices,
-    closes,
+    closes: closesRead.closes,
+    closesReadable: closesRead.ok,
     unresolved: new Set(priceStage.unresolved),
     neverResolved: new Set(priceStage.neverResolved),
     fxRates: fx.rates,
     startedAt,
     snapshotDate,
   }
-  const owed = await retriesRead
+  const [owed, priorCursors] = await Promise.all([retriesRead, cursorsRead])
   const outcomes = await clock.time('tenantsMs', () =>
     mapLimited(works, TENANT_CONCURRENCY, (work) =>
-      runTenant(env, closing, work, shared, owed.get(work.settings.owner)),
+      runTenant(
+        env,
+        closing,
+        work,
+        shared,
+        owed.entries.get(work.settings.owner),
+        priorCursors.cursors.get(work.settings.owner),
+      ),
     ),
   )
-
-  await keepRetries(
+  const failedRetryOwners = await keepRetries(
     env.OPS,
     owed,
     outcomes.flatMap((outcome) => outcome.pending),
     errors,
   )
+  const nextCursors = new Map<number, TenantCursors>(
+    outcomes.map((outcome) => [
+      outcome.summary.owner,
+      failedRetryOwners.has(outcome.summary.owner)
+        ? rollbackAlertCursors(
+            outcome.cursors,
+            outcome.baselineCursors,
+            new Set(outcome.pending.map((firing) => firing.alert)),
+          )
+        : outcome.cursors,
+    ]),
+  )
+
+  await keepCursors(env.OPS, priorCursors, nextCursors, errors)
   const perTenant = outcomes.map((outcome) => outcome.summary)
   const logs: FetchLogInput[] = [
     ...priceStage.logs,

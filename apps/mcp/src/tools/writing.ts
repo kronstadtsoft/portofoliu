@@ -42,9 +42,13 @@ const NOTHING_EXTRA: Extra = () => ({})
 const defined = (fields: Fields): Fields =>
   Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
 
-const unverifiedWarning = (symbol: string): string =>
-  `${symbol} could not be confirmed with a quote source when it was saved. It shows ` +
-  'missing-price until a refresh prices it. Check the symbol with the member if that persists.'
+const unverifiedWarning = (slug: string, symbol: string): string =>
+  slug === 'research'
+    ? `${symbol} could not be confirmed with a quote source when it was saved. Price checks ` +
+      'and alerts on this note will wait until a refresh prices it. Check the symbol with the ' +
+      'member if that persists.'
+    : `${symbol} could not be confirmed with a quote source when it was saved. It shows ` +
+      'missing-price until a refresh prices it. Check the symbol with the member if that persists.'
 
 const rowWithRequestId = async (
   cms: KeyedCms,
@@ -61,6 +65,7 @@ const rowWithRequestId = async (
 // The CMS records a symbol it could not confirm in the price log, during the save itself.
 const symbolWarnings = async (
   cms: KeyedCms,
+  slug: string,
   symbol: string | null | undefined,
   since: Date,
 ): Promise<readonly string[]> => {
@@ -80,7 +85,7 @@ const symbolWarnings = async (
       })}`,
     )
 
-    return docsOf(payload).length === 0 ? [] : [unverifiedWarning(symbol.trim())]
+    return docsOf(payload).length === 0 ? [] : [unverifiedWarning(slug, symbol.trim())]
   } catch {
     return []
   }
@@ -174,6 +179,24 @@ const editedFromFor = (
     ? Promise.resolve(undefined)
     : quantityStamp(cms, id, expectedQuantity)
 
+const operationOf = (
+  id: number | undefined,
+  repeated: boolean,
+): 'created' | 'already-created' | 'updated' => {
+  if (id !== undefined) {
+    return 'updated'
+  }
+
+  return repeated ? 'already-created' : 'created'
+}
+
+const isDelistedHolding = (
+  slug: string,
+  fields: Fields,
+  doc: Record<string, unknown> | null,
+): boolean =>
+  slug === 'holdings' && (fields['lifecycle'] === 'delisted' || doc?.['lifecycle'] === 'delisted')
+
 const write = async <T>(cms: KeyedCms, options: WriteOptions<T>): Promise<unknown> => {
   const { slug, id, read, extra = NOTHING_EXTRA, requestId, expectedQuantity } = options
 
@@ -200,13 +223,14 @@ const write = async <T>(cms: KeyedCms, options: WriteOptions<T>): Promise<unknow
           repeated: false,
         }
   const mapped = outcome.doc === null ? [] : read(outcome.doc)
-  const warnings = outcome.repeated
+  const skipCheck = outcome.repeated || isDelistedHolding(slug, body, outcome.doc)
+  const warnings = skipCheck
     ? []
-    : await symbolWarnings(cms, options.checkedSymbol, startedAt)
+    : await symbolWarnings(cms, slug, options.checkedSymbol, startedAt)
 
   return {
     saved: true,
-    operation: id === undefined ? (outcome.repeated ? 'already-created' : 'created') : 'updated',
+    operation: operationOf(id, outcome.repeated),
     collection: slug,
     doc: mapped[0] ?? null,
     ...(warnings.length === 0 ? {} : { warnings }),

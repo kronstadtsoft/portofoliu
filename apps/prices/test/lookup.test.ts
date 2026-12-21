@@ -27,6 +27,8 @@ describe('settleLatestMarket', () => {
         return Promise.resolve({
           prices: new Map(symbols.map((symbol) => [symbol, stored(symbol, 1)])),
           fxRates: [],
+          malformedSymbols: new Set<string>(),
+          malformedFxCount: 0,
         })
       },
     }

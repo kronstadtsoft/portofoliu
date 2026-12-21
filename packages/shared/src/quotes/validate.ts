@@ -16,22 +16,55 @@ const sourceSpoke = (attempt: SourceAttempt): boolean => {
   return attempt.kind !== 'network' && attempt.kind !== 'parse'
 }
 
+const isUnsupportedCurrencyOutcome = (outcome: ChainOutcome): boolean =>
+  outcome.quote === null &&
+  outcome.attempts.length > 0 &&
+  outcome.attempts.some((attempt) => attempt.kind === 'unknown-currency') &&
+  outcome.attempts.every(
+    (attempt) => attempt.kind === 'unknown-currency' || attempt.kind === 'unsupported',
+  )
+
 const verdictFor = (outcome: ChainOutcome): SymbolVerdict => {
   if (outcome.quote !== null) {
     return 'resolved'
   }
 
+  if (outcome.attempts.length === 0) {
+    return 'unreachable'
+  }
+
   return outcome.attempts.every(sourceSpoke) ? 'unknown' : 'unreachable'
 }
 
-const unknownSymbolMessage = (symbol: string, outcome: ChainOutcome): string =>
-  `No price source recognises the symbol ${symbol}. Check the spelling and the market suffix — ` +
-  `Yahoo's dialect is what this reads: AAPL, ASML.AS, TLV.RO, GC=F. ` +
+const unsupportedCurrencyMessage = (symbol: string, outcome: ChainOutcome): string =>
+  `The symbol ${symbol} is priced in a currency this portfolio does not support yet. ` +
   `What the sources said: ${describeAttempts(outcome.attempts)}`
 
-const unreachableSymbolMessage = (symbol: string, outcome: ChainOutcome): string =>
-  `the holding carrying ${symbol} was saved without the symbol being checked — a price source ` +
+const unknownSymbolMessage = (symbol: string, outcome: ChainOutcome): string => {
+  if (isUnsupportedCurrencyOutcome(outcome)) {
+    return unsupportedCurrencyMessage(symbol, outcome)
+  }
+
+  return (
+    `No price source recognises the symbol ${symbol}. Check the spelling and the market suffix — ` +
+    `Yahoo's dialect is what this reads: AAPL, ASML.AS, TLV.RO, GC=F. ` +
+    `What the sources said: ${describeAttempts(outcome.attempts)}`
+  )
+}
+
+const unreachableSymbolMessage = (
+  symbol: string,
+  outcome: ChainOutcome,
+  noun = 'holding',
+): string =>
+  `the ${noun} carrying ${symbol} was saved without the symbol being checked — a price source ` +
   `could not be reached: ${describeAttempts(outcome.attempts)}`
 
 export type { SymbolVerdict }
-export { unknownSymbolMessage, unreachableSymbolMessage, verdictFor }
+export {
+  isUnsupportedCurrencyOutcome,
+  unknownSymbolMessage,
+  unreachableSymbolMessage,
+  unsupportedCurrencyMessage,
+  verdictFor,
+}

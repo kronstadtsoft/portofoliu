@@ -6,6 +6,7 @@ import {
   dayIn,
   HOLDING_KINDS,
   type HoldingKind,
+  type HoldingLifecycle,
   toHoldingLifecycle,
   type ValuationSource,
 } from '@portfolio/shared'
@@ -240,6 +241,49 @@ export function holdingBody(
     unitMultiplier: 1,
     manualValue: manualValueOf(form, stored, now),
   }
+}
+
+export interface HoldingRefreshSnapshot {
+  readonly closedAt: string | null
+  readonly valuation: string
+  readonly lifecycle: HoldingLifecycle
+  readonly symbol: string | null
+}
+
+/**
+ * Only trigger an automatic price refresh after editing a holding when the saved holding is open,
+ * priced by feed, not delisted, has a symbol, AND the edit introduced or revived pricing for it.
+ */
+export function shouldRefreshHoldingEdit(
+  before: HoldingRefreshSnapshot,
+  after: Omit<HoldingRefreshSnapshot, 'closedAt'>,
+): boolean {
+  if (
+    before.closedAt !== null ||
+    after.valuation !== 'price-feed' ||
+    after.lifecycle === 'delisted' ||
+    after.symbol === null
+  ) {
+    return false
+  }
+  return (
+    after.symbol !== before.symbol ||
+    before.valuation !== 'price-feed' ||
+    before.lifecycle === 'delisted'
+  )
+}
+
+/**
+ * Only trigger an automatic price refresh after reopening a holding when it was previously closed,
+ * is priced by feed, is not delisted, and carries a symbol.
+ */
+export function shouldRefreshHoldingReopen(before: HoldingRefreshSnapshot): boolean {
+  return (
+    before.closedAt !== null &&
+    before.valuation === 'price-feed' &&
+    before.lifecycle !== 'delisted' &&
+    before.symbol !== null
+  )
 }
 
 export function dateInputValue(iso: string | null): string {

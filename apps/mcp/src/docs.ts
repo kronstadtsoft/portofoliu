@@ -8,6 +8,8 @@ import {
   type HoldingKind,
   type HoldingLifecycle,
   readPages,
+  type SplitDecisions,
+  splitDecisionsOf,
   toHoldingLifecycle,
   VALUATION_SOURCES,
   type ValuationSource,
@@ -73,6 +75,8 @@ interface HoldingDoc {
   readonly manualValue: Money | null
   readonly closedAt: string | null
   readonly notes: string | null
+  readonly createdAt: string | null
+  readonly splitDecisions: SplitDecisions
 }
 
 const asCurrency = (value: unknown): CurrencyCode | null =>
@@ -139,6 +143,8 @@ const toHolding = (record: Record<string, unknown>): readonly HoldingDoc[] => {
           manualValue: asMoney(record['manualValue']),
           closedAt: asIsoDate(record['closedAt']),
           notes: asText(record['notes']),
+          createdAt: asIsoDate(record['createdAt']),
+          splitDecisions: splitDecisionsOf(record['splitDecisions']),
         },
       ]
 }

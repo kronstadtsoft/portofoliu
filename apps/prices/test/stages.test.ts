@@ -143,16 +143,55 @@ describe('storePrices', () => {
     expect(cms.prices).toHaveLength(0)
   })
 
-  it('lets a genuine currency change through the magnitude guard', async () => {
+  it('rejects a 100x drop disguised as a currency change, with or without FX rates', async () => {
+    const eurGbp = [
+      {
+        base: 'EUR' as const,
+        quote: 'GBP' as const,
+        rate: 0.85,
+        fetchedAt: YESTERDAY,
+        checkedAt: AFTER_THE_CLOSE,
+      },
+    ]
+
+    for (const fxRates of [[], eurGbp]) {
+      const cms = fakeCms()
+      const result = await store(
+        cms,
+        [quoted('VOD.L', 1.1785, TODAY, 'EUR')],
+        [known('VOD.L', 117.85, YESTERDAY, 'GBP')],
+        undefined,
+        fxRates,
+      )
+
+      expect(result.rejected).toBe(1)
+      expect(cms.prices).toHaveLength(0)
+      expect(result.fresh.has('VOD.L')).toBe(false)
+    }
+  })
+
+  it('allows a genuine primary relisting currency change when FX-converted price is within bounds', async () => {
     const cms = fakeCms()
+    const eurGbp = [
+      {
+        base: 'EUR' as const,
+        quote: 'GBP' as const,
+        rate: 0.85,
+        fetchedAt: YESTERDAY,
+        checkedAt: AFTER_THE_CLOSE,
+      },
+    ]
     const result = await store(
       cms,
-      [quoted('VOD.L', 1.1785, TODAY, 'EUR')],
-      [known('VOD.L', 117.85, YESTERDAY, 'GBP')],
+      [quoted('VOD.L', 117, TODAY, 'EUR')],
+      [known('VOD.L', 100, YESTERDAY, 'GBP')],
+      undefined,
+      eurGbp,
     )
 
     expect(result.rejected).toBe(0)
     expect(cms.prices).toHaveLength(1)
+    expect(result.fresh.get('VOD.L')?.currency).toBe('EUR')
   })
 
   it('keeps a routine move inside the guard', async () => {
@@ -191,5 +230,63 @@ describe('storePrices', () => {
     expect(result.failed).toBe(1)
     expect(result.heldNeverResolved).toBe(0)
     expect(result.watchedFailed).toBe(1)
+  })
+
+  it('isolates watch-only conflicts into watchedFailed so they never increment quotesRejected or errors', async () => {
+    const cms = fakeCms()
+    const result = await store(
+      cms,
+      [quoted('ASML', 9000, TODAY, 'EUR')],
+      [known('ASML', 900, YESTERDAY, 'EUR')],
+    )
+
+    expect(cms.prices).toHaveLength(0)
+    expect(result.rejected).toBe(0)
+    expect(result.watchedFailed).toBe(1)
+    expect(result.errors).toEqual([])
+    expect(result.logs[0]?.message).toContain('magnitude-anomaly')
+  })
+
+  it('preserves stored splitAt when a fallback confirms an unchanged quote without split metadata', async () => {
+    const cms = fakeCms()
+    const splitAt = '2026-07-31T13:30:00.000Z'
+    const storedWithSplit = {
+      ...known('NVDA', 120, YESTERDAY, 'USD'),
+      splitAt,
+    }
+    const result = await store(
+      cms,
+      [quoted('NVDA', 120, YESTERDAY, 'USD', 'cnbc')],
+      [storedWithSplit],
+    )
+
+    expect(result.confirmed).toBe(1)
+    expect(result.fresh.has('NVDA')).toBe(true)
+    expect(result.splits.get('NVDA')).toBe(splitAt)
+  })
+
+  it('carries forward recent stored splitAt and splitRatio when a newer fallback write has no split metadata', async () => {
+    const cms = fakeCms()
+    const splitAt = '2026-07-31T13:30:00.000Z'
+    const storedWithSplit = {
+      ...known('NVDA', 120, YESTERDAY, 'USD'),
+      splitAt,
+      splitRatio: 10,
+    }
+    const result = await store(
+      cms,
+      [quoted('NVDA', 121.5, TODAY, 'USD', 'cnbc')],
+      [storedWithSplit],
+    )
+
+    expect(result.written).toBe(1)
+    expect(result.splits.get('NVDA')).toBe(splitAt)
+    expect(cms.prices[0]).toMatchObject({
+      symbol: 'NVDA',
+      price: 121.5,
+      source: 'cnbc',
+      splitAt,
+      splitRatio: 10,
+    })
   })
 })

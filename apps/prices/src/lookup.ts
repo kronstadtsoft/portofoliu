@@ -1,12 +1,20 @@
 import { describeError } from '@portfolio/shared'
 import { type ChainOutcome, isSafeQuoteSymbol, resolveQuote } from '@portfolio/shared/quotes'
 import type { CmsClient } from './cms'
-import type { StoredMarket } from './cmsQuery'
-import { mapLimited } from './pool'
+import { recordMalformedMarket, type StoredMarket } from './cmsQuery'
+import { mapLimited, waitFor } from './pool'
 
-const QUOTE_CONCURRENCY = 8
+const QUOTE_CONCURRENCY = 5
 
 const QUOTE_BATCH_SIZE = 20
+
+const QUOTE_STAGGER_MS = 75
+
+const QUOTE_RETRY_DELAY_MS = 300
+
+const TRANSIENT_HTTP_STATUSES: ReadonlySet<number> = new Set([
+  429, 500, 502, 503, 504, 520, 522, 524, 525,
+])
 
 const MAX_HELD_PER_TENANT = 100
 
@@ -23,8 +31,10 @@ interface SymbolPlanOptions {
   readonly maxHeldPerTenant?: number
   readonly maxWatchedPerTenant?: number
   readonly globalCap?: number
+  readonly startOffset?: number
   readonly backedOff?: ReadonlySet<string>
   readonly lastCheckedAt?: ReadonlyMap<string, string>
+  readonly lastAttemptedAt?: ReadonlyMap<string, string>
 }
 
 interface PlannedSymbols {
@@ -40,8 +50,11 @@ interface PlannedSymbols {
 interface SettleQuotesOptions {
   readonly concurrency?: number
   readonly batchSize?: number
+  readonly staggerMs?: number
+  readonly retryDelayMs?: number
   readonly deadline?: AbortSignal
-  readonly resolve?: (symbol: string) => Promise<ChainOutcome>
+  readonly onAttemptStart?: (symbol: string) => void
+  readonly resolve?: (symbol: string, signal?: AbortSignal) => Promise<ChainOutcome>
 }
 
 const roundRobinCollect = (
@@ -49,7 +62,15 @@ const roundRobinCollect = (
   perTenantLimit: number,
   selected: Set<string>,
   globalCap: number,
+  startOffset = 0,
 ): readonly string[] => {
+  const count = queues.length
+
+  if (count === 0) {
+    return []
+  }
+
+  const offset = ((Math.trunc(startOffset) % count) + count) % count
   const cursors = queues.map(() => 0)
   const taken = queues.map(() => 0)
   const collected: string[] = []
@@ -57,7 +78,9 @@ const roundRobinCollect = (
   while (selected.size < globalCap) {
     let progressed = false
 
-    for (let index = 0; index < queues.length; index += 1) {
+    for (let step = 0; step < count; step += 1) {
+      const index = (offset + step) % count
+
       if (selected.size >= globalCap) {
         break
       }
@@ -92,11 +115,22 @@ const roundRobinCollect = (
   return collected
 }
 
+const freshnessAt = (
+  symbol: string,
+  lastAttemptedAt: ReadonlyMap<string, string>,
+  lastCheckedAt: ReadonlyMap<string, string>,
+): string => {
+  const attempted = lastAttemptedAt.get(symbol) ?? ''
+  const checked = lastCheckedAt.get(symbol) ?? ''
+
+  return attempted >= checked ? attempted : checked
+}
+
 const compareStalestFirst =
-  (lastCheckedAt: ReadonlyMap<string, string>) =>
+  (lastAttemptedAt: ReadonlyMap<string, string>, lastCheckedAt: ReadonlyMap<string, string>) =>
   (left: string, right: string): number => {
-    const leftAt = lastCheckedAt.get(left) ?? ''
-    const rightAt = lastCheckedAt.get(right) ?? ''
+    const leftAt = freshnessAt(left, lastAttemptedAt, lastCheckedAt)
+    const rightAt = freshnessAt(right, lastAttemptedAt, lastCheckedAt)
 
     return leftAt === rightAt ? 0 : leftAt.localeCompare(rightAt)
   }
@@ -122,9 +156,11 @@ const planSymbols = (
   const maxHeldPerTenant = options.maxHeldPerTenant ?? MAX_HELD_PER_TENANT
   const maxWatchedPerTenant = options.maxWatchedPerTenant ?? MAX_WATCHED_PER_TENANT
   const globalCap = options.globalCap ?? GLOBAL_SYMBOL_CAP
+  const startOffset = options.startOffset ?? 0
   const backedOff = options.backedOff ?? new Set<string>()
   const lastCheckedAt = options.lastCheckedAt ?? new Map<string, string>()
-  const byStalest = compareStalestFirst(lastCheckedAt)
+  const lastAttemptedAt = options.lastAttemptedAt ?? new Map<string, string>()
+  const byStalest = compareStalestFirst(lastAttemptedAt, lastCheckedAt)
   const malformed = new Set<string>()
   const skippedBackoff = new Set<string>()
   const allHeld = new Set<string>()
@@ -164,12 +200,19 @@ const planSymbols = (
   )
 
   const selected = new Set<string>()
-  const heldPlanned = roundRobinCollect(validHeldByTenant, maxHeldPerTenant, selected, globalCap)
+  const heldPlanned = roundRobinCollect(
+    validHeldByTenant,
+    maxHeldPerTenant,
+    selected,
+    globalCap,
+    startOffset,
+  )
   const watchedPlanned = roundRobinCollect(
     validWatchedByTenant,
     maxWatchedPerTenant,
     selected,
     globalCap,
+    startOffset,
   )
   const allHeldSymbols = [...allHeld].sort()
   const deferredHeldCount = allHeldSymbols.filter((symbol) => !selected.has(symbol)).length
@@ -185,14 +228,65 @@ const planSymbols = (
   }
 }
 
+const isTransientFailure = (outcome: ChainOutcome): boolean => {
+  if (outcome.quote !== null) {
+    return false
+  }
+
+  const last = outcome.attempts.at(-1)
+
+  if (last === undefined) {
+    return false
+  }
+
+  if (last.kind === 'network') {
+    return true
+  }
+
+  return last.kind === 'http' && last.status !== null && TRANSIENT_HTTP_STATUSES.has(last.status)
+}
+
+const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true
+
+const resolveWithRetry = async (
+  symbol: string,
+  resolve: (symbol: string, signal?: AbortSignal) => Promise<ChainOutcome> = (target, signal) =>
+    resolveQuote(target, undefined, signal),
+  options: { readonly deadline?: AbortSignal | undefined; readonly retryDelayMs?: number } = {},
+): Promise<ChainOutcome> => {
+  const { deadline, retryDelayMs = QUOTE_RETRY_DELAY_MS } = options
+  const first = await resolve(symbol, deadline)
+
+  if (!isTransientFailure(first) || isAborted(deadline)) {
+    return first
+  }
+
+  await waitFor(retryDelayMs, deadline)
+
+  if (isAborted(deadline)) {
+    return first
+  }
+
+  const second = await resolve(symbol, deadline)
+
+  // Preserve both passes in failure diagnostics while keeping successful retry outcomes clean so
+  // admission does not mistake a primary retry for a fallback attempt.
+  return second.quote !== null
+    ? second
+    : { ...second, attempts: [...first.attempts, ...second.attempts] }
+}
+
 const settleQuotes = async (
   symbols: readonly string[],
   onBatch?: (outcomes: readonly ChainOutcome[]) => Promise<void> | void,
   {
     concurrency = QUOTE_CONCURRENCY,
     batchSize = QUOTE_BATCH_SIZE,
+    staggerMs = QUOTE_STAGGER_MS,
+    retryDelayMs = QUOTE_RETRY_DELAY_MS,
     deadline,
-    resolve = (symbol: string) => resolveQuote(symbol),
+    onAttemptStart,
+    resolve = (symbol: string, signal?: AbortSignal) => resolveQuote(symbol, undefined, signal),
   }: SettleQuotesOptions = {},
 ): Promise<readonly ChainOutcome[]> => {
   const safeSymbols = symbols.filter(isSafeQuoteSymbol)
@@ -204,8 +298,21 @@ const settleQuotes = async (
     }
 
     const chunk = safeSymbols.slice(offset, offset + batchSize)
-    const settled = await mapLimited(chunk, concurrency, (symbol) =>
-      deadline?.aborted === true ? Promise.resolve(null) : resolve(symbol),
+    const settled = await mapLimited(
+      chunk,
+      concurrency,
+      async (symbol) => {
+        if (isAborted(deadline)) {
+          return null
+        }
+
+        onAttemptStart?.(symbol)
+
+        const outcome = await resolveWithRetry(symbol, resolve, { deadline, retryDelayMs })
+
+        return isAborted(deadline) && outcome.quote === null ? null : outcome
+      },
+      { staggerMs, ...(deadline === undefined ? {} : { signal: deadline }) },
     )
     const batchOutcomes = settled.filter((outcome): outcome is ChainOutcome => outcome !== null)
 
@@ -227,7 +334,11 @@ const settleLatestMarket = async (
   options?: { readonly rates?: boolean },
 ): Promise<StoredMarket | null> => {
   try {
-    return await cms.latestMarket(symbols, options)
+    const market = await cms.latestMarket(symbols, options)
+
+    recordMalformedMarket(market, errors)
+
+    return market
   } catch (error) {
     errors.push(`stored market lookup: ${describeError(error)}`)
 
@@ -239,11 +350,15 @@ export type { PlannedSymbols, SettleQuotesOptions, SymbolPlanOptions, TenantSymb
 export {
   collectHeldSymbols,
   GLOBAL_SYMBOL_CAP,
+  isTransientFailure,
   MAX_HELD_PER_TENANT,
   MAX_WATCHED_PER_TENANT,
   planSymbols,
   QUOTE_BATCH_SIZE,
   QUOTE_CONCURRENCY,
+  QUOTE_RETRY_DELAY_MS,
+  QUOTE_STAGGER_MS,
+  resolveWithRetry,
   settleLatestMarket,
   settleQuotes,
 }

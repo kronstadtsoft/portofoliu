@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SymbolResolver } from '../src/hooks/symbolCheck'
 import {
   attempt,
@@ -21,8 +21,47 @@ describe('the symbol check has its own budget', () => {
     expect(String(used.logged[0]?.data['message'])).toContain('gave up after')
   })
 
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('never refuses a write because the check ran out of time', async () => {
     expect(await refusal(stalls, feed('NOTAREALTICKER123'))).toBe('the write was accepted')
+  })
+
+  it('aborts the signal on timeout and clears its timer on fast resolution', async () => {
+    vi.useFakeTimers()
+
+    let fastSignal: AbortSignal | undefined
+    const fastCheck = run(
+      (symbol, signal) => {
+        fastSignal = signal
+        return Promise.resolve(quoted(symbol))
+      },
+      feed('AAPL'),
+      harness(),
+      4000,
+    )
+
+    await fastCheck
+    expect(fastSignal?.aborted).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+
+    let timedOutSignal: AbortSignal | undefined
+    const slowCheck = run(
+      (_symbol, signal) => {
+        timedOutSignal = signal
+        return stalls()
+      },
+      feed('TLV.RO'),
+      harness(),
+      4000,
+    )
+
+    await vi.advanceTimersByTimeAsync(4000)
+    await slowCheck
+    expect(timedOutSignal?.aborted).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
 

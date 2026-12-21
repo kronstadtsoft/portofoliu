@@ -27,6 +27,7 @@ import { cloudflareContext } from '../lib/context'
 import { clearedSessionCookie, sessionCookie } from '../lib/cookies.server'
 import type { Draft } from '../lib/ledger-fields'
 import { draftOf, type FormFailure, failureText, NO_FAILURE } from '../lib/payload-errors'
+import { refreshAfterSave } from '../lib/portfolio.server'
 import { requireRowId } from '../lib/row.server'
 import { timeZoneOptions } from '../lib/select-options'
 import {
@@ -169,7 +170,7 @@ async function signedBackIn(
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
-  const { env } = context.get(cloudflareContext)
+  const { env, ctx } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const form = await request.formData()
   const intent = String(form.get('intent') ?? '')
@@ -177,6 +178,9 @@ export async function action({ request, context }: Route.ActionArgs) {
   if (intent === 'ledger') {
     const saved = await saveLedgerSettings(cms, form)
     if (saved.ok) {
+      if (saved.baseCurrencyChanged) {
+        ctx.waitUntil(refreshAfterSave(env, saved.ownerId ?? request))
+      }
       throw redirect('/settings?saved=ledger')
     }
     return data<ActionState>(

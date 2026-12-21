@@ -10,6 +10,7 @@ import { cloudflareContext } from '../lib/context'
 import { readForm } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
+import { refreshAfterSave } from '../lib/portfolio.server'
 import {
   NO_VALUATION,
   PROSE_KEYS,
@@ -51,7 +52,7 @@ export async function action(args: Route.ActionArgs) {
 }
 
 async function create({ request, context }: Route.ActionArgs, form: FormData) {
-  const { env } = context.get(cloudflareContext)
+  const { env, ctx } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const tags = await resolveTags(cms, form, readTags(await listTags(cms)))
   if (tags.failure !== null) {
@@ -78,6 +79,13 @@ async function create({ request, context }: Route.ActionArgs, form: FormData) {
       { failure: result.failure, draft: draftOf(form), tagIds: [...tags.ids] },
       { status: 400 },
     )
+  }
+  if (
+    read.ok &&
+    typeof read.value['quoteSymbol'] === 'string' &&
+    read.value['quoteSymbol'] !== ''
+  ) {
+    ctx.waitUntil(refreshAfterSave(env, result.owner ?? request))
   }
   throw redirect(result.id === null ? '/research' : `/research/${result.id}?saved=added`)
 }

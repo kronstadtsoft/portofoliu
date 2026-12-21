@@ -39,8 +39,12 @@ const tick = async (
   return { tasks }
 }
 
-const alertingEnv = (): { env: Env; mailer: FakeMailer } => {
-  const { bucket } = createFakeBucket()
+const alertingEnv = (): {
+  env: Env
+  mailer: FakeMailer
+  objects: Map<string, { readonly body: string; readonly uploaded: Date }>
+} => {
+  const { bucket, objects } = createFakeBucket()
   const mailer = createFakeMailer()
 
   return {
@@ -51,6 +55,7 @@ const alertingEnv = (): { env: Env; mailer: FakeMailer } => {
       ALERT_TO: 'owner@example.invalid',
     } as unknown as Env,
     mailer,
+    objects,
   }
 }
 
@@ -72,13 +77,13 @@ describe('the cron dispatch table', () => {
 })
 
 describe('scheduled', () => {
-  it('asks the CMS for the daily chores on the 03:07 UTC cron without running a D1 backup', async () => {
-    const { env, mailer } = alertingEnv()
+  it('asks the CMS for the daily chores on the 03:07 UTC cron and records the housekeeping heartbeat on success', async () => {
+    const { env, mailer, objects } = alertingEnv()
     const asked: string[] = []
     const cms = {
       fetch: (url: string) => {
         asked.push(new URL(url).pathname)
-        return Promise.resolve(new Response('{"errors":[]}', { status: 503 }))
+        return Promise.resolve(Response.json({ deleted: 0 }))
       },
     }
     const { tasks } = await tick('7 3 * * *', {
@@ -96,7 +101,67 @@ describe('scheduled', () => {
       '/api/account-retention/purge',
       '/api/api-keys/prune',
     ])
+    expect(objects.has('state/last-run/housekeeping.json')).toBe(true)
     expect(mailer.sent).toHaveLength(0)
+  })
+
+  it('alerts and throws without stamping the heartbeat when a housekeeping chore fails with HTTP 503', async () => {
+    const { env, mailer, objects } = alertingEnv()
+    const cms = {
+      fetch: (url: string) => {
+        const path = new URL(url).pathname
+        return Promise.resolve(
+          path === '/api/market/thin'
+            ? new Response('{"errors":["db unavailable"]}', { status: 503 })
+            : Response.json({ ok: true }),
+        )
+      },
+    }
+    const { tasks } = await tick('7 3 * * *', {
+      ...env,
+      AGENT_API_KEY: 'agent-key',
+      CMS: cms,
+    } as unknown as Env)
+
+    expect(tasks).toHaveLength(1)
+    await expect(tasks[0]).rejects.toThrow(/market data thinning/)
+    expect(objects.has('state/last-run/housekeeping.json')).toBe(false)
+    expect(mailer.sent).toHaveLength(1)
+    expect(mailer.sent[0]?.subject).toContain('daily housekeeping failed')
+    expect(mailer.sent[0]?.text).toContain('market data thinning')
+  })
+
+  it('alerts and throws when a housekeeping chore answers HTTP 207 partial failure, and recovers on a clean run', async () => {
+    const { env, mailer, objects } = alertingEnv()
+    let replayStatus = 207
+    const cms = {
+      fetch: (url: string) => {
+        const path = new URL(url).pathname
+        if (path === '/api/erasure-ledger/replay' && replayStatus !== 200) {
+          return Promise.resolve(Response.json({ failed: 1 }, { status: replayStatus }))
+        }
+
+        return Promise.resolve(Response.json({ ok: true }))
+      },
+    }
+    const wiredEnv = { ...env, AGENT_API_KEY: 'agent-key', CMS: cms } as unknown as Env
+    const failedTick = await tick('7 3 * * *', wiredEnv)
+
+    await expect(failedTick.tasks[0]).rejects.toThrow(/erasure replay \(HTTP 207\)/)
+    expect(objects.has('state/last-run/housekeeping.json')).toBe(false)
+    expect(mailer.sent.map((mail) => mail.subject)).toEqual([
+      '[portofoliu] daily housekeeping failed',
+    ])
+
+    replayStatus = 200
+    const cleanTick = await tick('7 3 * * *', wiredEnv)
+
+    await expect(cleanTick.tasks[0]).resolves.toBeUndefined()
+    expect(objects.has('state/last-run/housekeeping.json')).toBe(true)
+    expect(mailer.sent.map((mail) => mail.subject)).toEqual([
+      '[portofoliu] daily housekeeping failed',
+      '[portofoliu] recovered — housekeeping-failed',
+    ])
   })
 
   it('stores the weekly report and its heartbeat on the Monday cron', async () => {

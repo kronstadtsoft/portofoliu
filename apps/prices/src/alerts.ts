@@ -1,4 +1,5 @@
 import {
+  asArray,
   asFiniteNumber,
   asNonEmptyString,
   asRecord,
@@ -10,6 +11,7 @@ import {
   type AlertBook,
   type AlertKind,
   type AlertRecord,
+  DEGRADED_WINDOW_SIZE,
   degradedReasons,
   HOUR_MS,
   markNotified,
@@ -17,6 +19,7 @@ import {
   noteHealthy,
   POLICIES,
 } from './alertPolicy'
+import type { ChoreOutcome } from './housekeeping'
 import { log } from './log'
 import { sendAlertMail } from './mail'
 import type { RunSummary } from './run'
@@ -49,6 +52,20 @@ const readRecord = (value: unknown): AlertRecord | undefined => {
   }
 }
 
+const readRecentDegraded = (value: unknown): readonly boolean[] | undefined => {
+  const items = asArray(value)
+
+  if (items === undefined) {
+    return undefined
+  }
+
+  const flags = items
+    .filter((item): item is boolean => typeof item === 'boolean')
+    .slice(-DEGRADED_WINDOW_SIZE)
+
+  return flags.length > 0 ? flags : undefined
+}
+
 const readBook = async (bucket: R2Bucket): Promise<AlertBook> => {
   const object = await bucket.get(STATE_KEY)
 
@@ -57,7 +74,7 @@ const readBook = async (bucket: R2Bucket): Promise<AlertBook> => {
   }
 
   const payload = asRecord(parseJson(await object.text()))
-  const book: AlertBook = {}
+  const book: Partial<Record<AlertKind, AlertRecord>> & { recentDegraded?: readonly boolean[] } = {}
 
   for (const kind of ALERT_KINDS) {
     const record = readRecord(payload?.[kind])
@@ -65,6 +82,12 @@ const readBook = async (bucket: R2Bucket): Promise<AlertBook> => {
     if (record !== undefined) {
       book[kind] = record
     }
+  }
+
+  const recentDegraded = readRecentDegraded(payload?.['recentDegraded'])
+
+  if (recentDegraded !== undefined) {
+    book.recentDegraded = recentDegraded
   }
 
   return book
@@ -115,14 +138,15 @@ const clear = async (
   lines: readonly string[],
 ): Promise<AlertBook> => {
   const decision = noteHealthy(book, kind, new Date())
+  const changed = JSON.stringify(book) !== JSON.stringify(decision.book)
 
-  if (decision.record === null) {
+  if (!changed && decision.record === null) {
     return book
   }
 
   await writeBook(env.OPS, decision.book)
 
-  if (!decision.recovered) {
+  if (!decision.recovered || decision.record === null) {
     return decision.book
   }
 
@@ -179,6 +203,38 @@ const runDegradedBody = (summary: RunSummary): readonly string[] => [
   `  price-fetch-log, newest failures first — ${LOG_DOC}`,
 ]
 
+const describeChoreFailure = (outcome: ChoreOutcome): string => {
+  const statusLabel = outcome.status === null ? 'error' : `HTTP ${outcome.status}`
+  const detail =
+    typeof outcome.result === 'string' ? outcome.result : JSON.stringify(outcome.result)
+
+  return `  - ${outcome.chore} (${statusLabel}): ${detail}`
+}
+
+const housekeepingFailureBody = (failures: readonly ChoreOutcome[]): readonly string[] => [
+  'The daily housekeeping cron did not complete cleanly.',
+  '',
+  ...failures.map(describeChoreFailure),
+  '',
+  'Where to look:',
+  `  ${TAIL}`,
+]
+
+const reportHousekeepingFailure = (env: Env, failures: readonly ChoreOutcome[]): Promise<void> =>
+  guarded('housekeeping-failed', async () =>
+    raise(env, await readBook(env.OPS), 'housekeeping-failed', {
+      subject: 'daily housekeeping failed',
+      lines: housekeepingFailureBody(failures),
+    }),
+  )
+
+const clearHousekeepingFailure = (env: Env): Promise<void> =>
+  guarded('housekeeping-failed', async () => {
+    await clear(env, await readBook(env.OPS), 'housekeeping-failed', [
+      'Daily housekeeping completed cleanly again.',
+    ])
+  })
+
 const reportRunFailure = (env: Env, message: string): Promise<void> =>
   guarded('run-failed', async () =>
     raise(env, await readBook(env.OPS), 'run-failed', {
@@ -205,4 +261,10 @@ const reviewRun = (env: Env, summary: RunSummary): Promise<void> =>
     })
   })
 
-export { readBook, reportRunFailure, reviewRun }
+export {
+  clearHousekeepingFailure,
+  readBook,
+  reportHousekeepingFailure,
+  reportRunFailure,
+  reviewRun,
+}

@@ -125,6 +125,15 @@
       "name": "PUBLIC_LOGIN_ADDRESS_LIMITER",
       "namespace_id": "2006",
       "simple": { "limit": 30, "period": 60 }
+    },
+    {
+      // Per signed-in user (or anon): live upstream symbol resolution checks on holdings and
+      // research saves when D1 has no recent stored price for the symbol. Applies to both
+      // apps/web session users and personal API keys so an uncached probe loop cannot flood
+      // upstream quote providers.
+      "name": "SYMBOL_CHECK_LIMITER",
+      "namespace_id": "2007",
+      "simple": { "limit": 15, "period": 60 }
     }
   ],
   "upload_source_maps": true,

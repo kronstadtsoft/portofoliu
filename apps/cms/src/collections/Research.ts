@@ -23,7 +23,11 @@ import { stampBuyZone } from '../hooks/buyZone'
 import { removeDependents } from '../hooks/ledgerDelete'
 import { capDocuments, capQuoteSymbols } from '../hooks/quota'
 import { refuseStaleWrite } from '../hooks/staleWrite'
-import { checkQuoteSymbolResolves, validateQuoteSymbol } from '../hooks/symbolCheck'
+import {
+  checkQuoteSymbolResolves,
+  recordUnverifiedQuoteSymbol,
+  validateQuoteSymbol,
+} from '../hooks/symbolCheck'
 
 const MAX_UPDATES = 100
 
@@ -39,6 +43,7 @@ export const Research: CollectionConfig = {
     useAsTitle: 'company',
   },
   hooks: {
+    afterChange: [recordUnverifiedQuoteSymbol],
     beforeDelete: [removeDependents('research')],
     beforeChange: [stampOwner, stampBuyZone],
     beforeValidate: [

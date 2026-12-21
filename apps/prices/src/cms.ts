@@ -2,6 +2,7 @@ import { CMS_ORIGIN, isTimeout, parseJson } from '@portfolio/shared'
 import { type AlertsApi, alertsApi } from './cmsAlerts'
 import type { FetchLogInput, FxRateInput, PriceInput, SnapshotInput } from './cmsInputs'
 import {
+  type ConfirmBatchResult,
   listByOwner,
   patchIn,
   query,
@@ -57,7 +58,7 @@ interface CmsClient extends AlertsApi {
     collection: ConfirmableCollection,
     ids: readonly number[],
     checkedAt: string,
-  ) => Promise<void>
+  ) => Promise<ConfirmBatchResult>
   readonly getSnapshotForDate: (owner: number, date: string) => Promise<SnapshotDoc | null>
   readonly createSnapshot: (input: SnapshotInput) => Promise<SnapshotDoc>
   readonly updateSnapshot: (id: number, input: SnapshotInput) => Promise<SnapshotDoc>
@@ -188,7 +189,18 @@ const createCmsClient = (cms: Fetcher, apiKey: string, deadline?: AbortSignal): 
     createFxRate: (input) =>
       write('POST', '/api/fx-rates', input, toFxRate, `the ${input.base}/${input.quote} rate`),
 
-    confirmRows: (collection, ids, checkedAt) => patchIn(request, collection, ids, { checkedAt }),
+    confirmRows: (collection, ids, checkedAt) =>
+      patchIn(
+        async (method, path, body) => {
+          const { response, text } = await sendRetrying(method, path, body)
+
+          return { status: response.status, ok: response.ok, text }
+        },
+        collection,
+        ids,
+        { checkedAt },
+        (method, path, status, body) => new CmsError(method, path, status, body),
+      ),
 
     getSnapshotForDate: async (owner, date) =>
       toSnapshot(
@@ -229,5 +241,6 @@ const createCmsClient = (cms: Fetcher, apiKey: string, deadline?: AbortSignal): 
   }
 }
 
+export type { ConfirmBatchResult } from './cmsQuery'
 export type { CmsClient, ConfirmableCollection }
 export { CmsError, createCmsClient }

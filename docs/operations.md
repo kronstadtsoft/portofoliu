@@ -164,28 +164,46 @@ Every refresh run does the same thing, start to finish:
    is the one fatal case — there is then nothing to compute for. When the holdings read fails,
    every account is skipped (`snapshotAction: 'skipped-unreadable'`), each with the error, and
    the run still writes the fetch log.
-3. **Quote.** One source chain per distinct symbol across *every* account, run in parallel but
-   staggered ~100 ms apart so Yahoo does not see a burst from one IP. `prices` is
-   symbol-keyed and tenant-agnostic, so a symbol two accounts share is fetched once.
-4. **Write prices.** The latest stored row per symbol is read first (one batched query, not
-   one per symbol). The **magnitude guard** then rejects any quote more than 5× from the
-   stored price with the currency unchanged. A quote whose trade time is strictly newer
-   becomes a new row. A quote that is not newer confirms the stored row instead, when it
-   agrees with the row and the row's last confirmation is older than a quarter of the
-   smallest `priceStaleAfterMinutes` among the accounts that hold or watch the symbol. The
-   quote agrees when it has the same currency, and the same trade time or a price within
-   0.5% of the stored one. One bulk `PATCH` per run moves `checkedAt` on all those rows. A
-   quote that disagrees confirms nothing and leaves a `not confirmed —` row in
-   `price-fetch-log`. A symbol whose chain failed is not confirmed either, and its
-   `checkedAt` stays where it was.
-5. **FX.** One provider call per distinct base currency covers every currency any account
-   with that base has in play — `frankfurter.dev`, with `open.er-api.com` behind it. Accounts
-   that share a base share the call, the latest-rate read, the writes and the confirmations.
-   Identity is the provider's value date, so only the first run of a publication day adds a
-   row. A later run that sees the same value date, or an older one with a rate within 0.5% of
-   the stored rate, confirms the stored row the same way, when its last confirmation is older
-   than a quarter of the smallest `fxStaleAfterHours` among the accounts on that base
-   currency. Each base currency sends one bulk `PATCH`.
+3. **Quote.** `resolveInstrument` (`packages/shared/src/quotes/instrument.ts`) routes each
+   distinct symbol across *every* account to its allowed provider chain (`gold-spot` →
+   `gold-api`, `gold-future` → `yahoo`/`gold-api`, `bvb-bond` → `scrape`, `bvb-equity` →
+   `yahoo`/`scrape`, `crypto` → `yahoo`, `equity` → `yahoo`/`cnbc`), enforcing
+   `expectedCurrency`, returned-symbol identity checks (Yahoo/CNBC), strict grouped-thousands
+   parsing (CNBC), explicit minor-unit mapping (`GBp`/`GBX`/`GBx`, `ZAc`/`ZAC`, `ILa`/`ILA`),
+   and parsed BVB currency. Symbols are planned fairly across accounts by oldest attempt
+   (overflow held symbols are counted in `deferredHeldCount`) and fetched with bounded
+   concurrency, stagger, and one retry on transient failures. `prices` is symbol-keyed and
+   tenant-agnostic, so a symbol two accounts share is fetched once.
+4. **Write prices.** The latest stored row per symbol is read first through
+   `GET /api/market/latest` (batched by both count and encoded URL length). Every observation
+   passes through `decidePriceObservation` (`ObservationDecision` in
+   `apps/prices/src/admission.ts`): prices must be finite and positive (`> 0`), timestamps
+   cannot exceed the run clock by more than 10 minutes, fallback currency mismatches are
+   rejected while primary recovery is permitted (and same-provider currency changes are
+   checked against `fxIndex`), and the **magnitude guard** rejects any quote more than 5×
+   from the stored price unless a reported split explains it. A strictly newer accepted quote
+   becomes a new row. When `gold-api` returns an unchanged price in the same currency, or any
+   source returns a quote that is not newer and agrees (same currency, within 0.5% of the
+   stored price), the run confirms the stored row by advancing `checkedAt` when its last
+   confirmation is older than a quarter of the smallest `priceStaleAfterMinutes` among
+   accounts using the symbol. Confirmations go out in bulk `PATCH` batches of up to 50 rows;
+   partial `400` responses are reconciled per row so succeeded IDs still advance `checkedAt`
+   while only rejected IDs log errors. Disagreements confirm nothing and leave a
+   `not confirmed —` row in `price-fetch-log`; failed chains leave `checkedAt` unchanged.
+5. **FX.** One provider walk per distinct base currency covers every currency any account
+   with that base has in play — `frankfurter.dev` first, with `open.er-api.com` filling only
+   the currencies `frankfurter` omitted (mixed-provider per-currency coverage; missing
+   currencies are logged and added to `errors`). Accounts that share a base share the call,
+   the latest-rate read, the writes and the confirmations. Both providers normalise
+   `fetchedAt` to midnight UTC on their value date (`YYYY-MM-DDT00:00:00.000Z`), so only the
+   first run of a publication day adds a row; on the same value day, `frankfurter` takes
+   precedence over `er-api`. A later run that sees the same or an older value date within
+   tolerance (0.5% same-provider, 1.5% cross-provider) confirms the stored row when its last
+   confirmation is older than a quarter of the smallest `fxStaleAfterHours` among accounts on
+   that base currency. Positive rates (`> 0`) are enforced on parse, admission, and CMS write.
+   Downstream valuation (`buildFxIndex` / `resolveConversion`) triangulates bidirectionally
+   across direct rates, inverse rates (preferring the fresher `checkedAt`), and any available
+   bridge currency.
 6. **Compute.** `computeNetWorth` from `@portfolio/shared` — the same pure module the web
    dashboard runs, which is why the page and the stored snapshot cannot disagree.
 7. **Snapshot.** Upsert one row for today's UTC day, per account, **always** — with whatever
@@ -198,11 +216,13 @@ Every refresh run does the same thing, start to finish:
    (`snapshotAction: 'skipped-unreadable'`): there is then no valuation to store, and writing
    a zero would be a lie rather than a hole.
 8. **Alerts.** Evaluate that account's active rules against the quotes this run resolved,
-   write an `alert-events` row for each firing, stamp its cooldown, and send the account one
+   using that member's persisted observation cursor (`state/alert-cursors/<owner>.json` in
+   `OPS`) so crossings are neither missed nor double-fired across partial or interleaved runs.
+   Write an `alert-events` row for each firing, stamp its cooldown, and send the account one
    mail listing them — from `MEMBER_MAIL_FROM`, to the address on its own user record, and
    never through the operator's `ALERT_FROM`. Then prune that account's acknowledged events
    older than 90 days. Nothing in this step can fail the run.
-9. **Log.** Write the collected `price-fetch-log` entries.
+9. **Log.** Write the collected `price-fetch-log` entries with bounded CMS concurrency.
 
 Step 2 costs three reads whatever the number of accounts, so `gatherMs` stays flat as accounts
 are added. Steps 6 to 8 run **once per account**, up to three accounts at a time, over the shared price
@@ -235,8 +255,10 @@ recording, so its volume tracks real events rather than the cron schedule.
 
 The two `curl` calls below are the operator's way in. A member — or an agent acting as one —
 asks the same two questions through the MCP server instead: `list_price_log({ ok: false })`
-and `list_price_log({ symbol: "VOD.L" })`, which are the same query with the same sort. Any
-active account reads the collection; only a cross-tenant request writes it.
+and `list_price_log({ symbol: "VOD.L" })`. Members see only rows for symbols their own
+holdings or research notes carry, with upstream error text redacted to safe categories
+(`readOwnSymbolLog` / `redactForMembers`); only a cross-tenant request sees all rows and full
+messages, and only a cross-tenant request writes the collection.
 
 ```bash
 export PORTFOLIO_API_KEY=$(grep '^AGENT_API_KEY=' apps/cms/.admin-credentials.local | cut -d= -f2-)
@@ -270,13 +292,14 @@ and disagrees with the stored row gets an `ok: false` row whose message begins
 | ------------------- | --------------------------------------------------------------------- |
 | `RUN cron`          | A scheduled run aborted before it could finish. `message` has the cause. |
 | `SNAPSHOT <date>`   | The day's snapshot was written although this run could value fewer holdings than the stored row, with both unvalued counts. The row is a record of the degradation, not of a skip. |
-| `FX <base>`         | No FX provider answered.                                              |
-| `FX <base>/<quote>` | The CMS refused a new rate, or refused the confirmation of a stored one, or a provider answered an older rate more than 0.5% from the stored one. |
+| `FX <base>`         | No FX provider answered, or the providers left requested currencies uncovered (`incomplete-fx`). |
+| `FX <base>/<quote>` | The CMS refused a new rate, or refused the confirmation of a stored one, or a provider answered an older rate outside tolerance from the stored one. |
 
 One kind of row is written by `apps/cms` rather than by `apps/prices`: `source: "cms"`, an
-ordinary ticker in `symbol`, and a message beginning "the holding carrying …". That is the
-symbol check on `holdings.symbol` reporting that it could not reach a price source and let
-the write through unverified. See
+ordinary ticker in `symbol`, and a message beginning "the holding carrying …" or "the research
+note carrying …". That is the symbol check on `holdings.symbol` / `research.quoteSymbol`
+reporting (in `afterChange`, only once the document actually saved) that it could not reach a
+price source and let the write through unverified. See
 [`apps/cms/README.md`](../apps/cms/README.md#a-price-feed-symbol-is-checked-before-it-is-stored).
 
 Failure kinds, and what each one usually means:
@@ -285,11 +308,14 @@ Failure kinds, and what each one usually means:
 | ------------------- | ------------------------------------------------------------------------- |
 | `unsupported`       | No source in the chain claims this symbol shape. Check the ticker.        |
 | `http` / `network`  | The provider answered badly or not at all. Usually transient; a `429` from Yahoo means the run got rate-limited. |
-| `parse`             | The body was not what the parser expects, for example an HTML error page, or a CNBC quote with no trade time. |
-| `no-price`          | The provider resolved the symbol but returned no quote — often the wrong ticker. `TLV` resolves to an unrelated NasdaqGS row with `currency: null`; `TLV.RO` is the Bucharest listing. |
-| `unknown-currency`  | The quote currency is not in `CURRENCY_CODES`. Rejected rather than stored under a guess. |
-| `magnitude-anomaly` | The quote is more than 5× from the stored price with the same currency. Nothing was written or confirmed. |
-| `not confirmed`     | The quote is not newer than the stored row and disagrees with it: another currency, or more than 0.5% from its price at another trade time. Nothing was written or confirmed. |
+| `parse`             | The body was not what the parser expects, for example an HTML error page, a CNBC quote with malformed grouped digits or no trade time, or a BVB page with no labelled rows. |
+| `no-price`          | The provider resolved the symbol but returned no quote, returned a non-positive price, or returned a different ticker than requested — often the wrong symbol. `TLV` resolves to an unrelated NasdaqGS row with `currency: null`; `TLV.RO` is the Bucharest listing. |
+| `unknown-currency`  | The quote currency is not in `CURRENCY_CODES`, or disagrees with `resolveInstrument`'s `expectedCurrency`. Rejected rather than stored under a guess. |
+| `invalid-price`     | The provider returned a non-finite or non-positive price (`<= 0`). Nothing was written or confirmed. |
+| `future-timestamp`  | The quote timestamp exceeded the run clock by more than 10 minutes. Nothing was written or confirmed. |
+| `currency-mismatch` | A fallback provider returned a different currency than the stored row, or a primary provider switched currency without an FX rate to verify bounds. Nothing was written or confirmed. |
+| `magnitude-anomaly` | The quote is more than 5× from the stored price (in the same currency or converted through `fxIndex`) with no explaining split. Nothing was written or confirmed. |
+| `not confirmed`     | The quote is not newer than the stored row and disagrees with it: another currency, or more than 0.5% from its price (1.5% for cross-provider FX) at another trade time. Nothing was written or confirmed. |
 
 A `magnitude-anomaly` is the one that wants a human. It exists for the failure class that no
 type check can see — a minor-unit mistake, a provider serving a different instrument under
@@ -401,13 +427,14 @@ Two distinctions worth keeping straight when reading the flags:
 
 `portfolio-prices` and `portfolio-backup` send mail through the Cloudflare `send_email`
 binding, from `ALERT_FROM` (`alerts@portofoliu.app`, a var in each `wrangler.jsonc`), to the
-address in the `ALERT_TO` secret. Three conditions, each with its own noise budget:
+address in the `ALERT_TO` secret. Four conditions, each with its own noise budget:
 
-| Condition        | Sent by            | Raised when                                        | First mail | Repeats |
-| ---------------- | ------------------ | -------------------------------------------------- | ---------- | ------- |
-| `run-failed`     | `portfolio-prices` | A cron refresh threw for the second time within 6h. | 2nd abort  | 6h      |
-| `run-degraded`   | `portfolio-prices` | A cron refresh finished, but not cleanly.           | after 1h   | 24h     |
-| `backup-failed`  | `portfolio-backup` | The nightly D1 export did not land in R2.           | at once    | 12h     |
+| Condition             | Sent by            | Raised when                                                          | First mail | Repeats |
+| --------------------- | ------------------ | -------------------------------------------------------------------- | ---------- | ------- |
+| `run-failed`          | `portfolio-prices` | A cron refresh threw for the second time within 6h.                  | 2nd abort  | 6h      |
+| `run-degraded`        | `portfolio-prices` | A cron refresh finished degraded (sustained or flapping window).     | after 1h   | 24h     |
+| `housekeeping-failed` | `portfolio-prices` | The nightly housekeeping job threw or a chore returned an error/`207`. | at once  | 12h     |
+| `backup-failed`       | `portfolio-backup` | The nightly D1 export did not land in R2.                            | at once    | 12h     |
 
 **This is the operator's channel, and it is not the members'.** A price alert somebody wrote
 on a research note is evaluated by the same worker in the same run, but it is mailed from
@@ -426,8 +453,9 @@ the operator was actually told about. A spell that resolved before anyone heard 
 unmentioned.
 
 "Degraded" is not a new judgement. It is read off the `RunSummary` the run already produces:
-`quotesFailed`, `quotesRejected`, `partial`, a `snapshotAction` of `kept-stored`,
-`skipped-unreadable` or `failed`, and the `errors` list that already decides whether `/refresh` answers `207`.
+`quotesFailed`, `quotesRejected`, `deferredHeldCount > 0`, `partial`, a `snapshotAction` of
+`kept-stored`, `skipped-unreadable` or `failed`, and the `errors` list that already decides
+whether `/refresh` answers `207`.
 `unvaluedCount` and `stale` are deliberately **not** in it — a manual holding with no value
 is a data-quality fact the dashboard already shows, and alerting on it would mail every day
 forever about something no run can fix. Nor is `watchedFailed`: `quotesFailed` counts only
@@ -450,13 +478,17 @@ stay near zero: what is left for it to catch is a write the symbol check let thr
 because no source answered, and a source dropping a listing before it ever produced a stored
 row.
 
-The hour of grace on `run-degraded` is the whole anti-noise mechanism: at one run every 15
-minutes it means **four consecutive failing runs**. `run-failed` waits for a second abort within
-six hours, clean runs between them or not: one abort on its own sends nothing. A refresh that stops for
-good is the `/watchdog`'s job, not this mail's. A single Yahoo `429` that the next tick recovers from
-never reaches a mailbox. The counter is kept in R2 (`state/alerts.json` in `portfolio-ops`)
-rather than in a module global, because a module global does not survive an isolate and
-would reset the grace window on every eviction.
+The grace window on `run-degraded` is the whole anti-noise mechanism: a single bad tick stays
+quiet, while either sustained degradation over an hour or a flapping rolling window of
+alternating degraded/healthy ticks raises the alert instead of letting one clean tick reset the
+clock forever; recovery requires both two consecutive clean ticks and the rolling window
+clearing below threshold. `run-failed` waits for a second abort within six hours, clean runs between them
+or not: one abort on its own sends nothing. `housekeeping-failed` alerts immediately when a
+nightly chore fails or reports partial failure (`207`), because housekeeping runs only once a
+day. A refresh or housekeeping job that stops firing altogether is `/watchdog`'s job, not this
+mail's. The alert state is kept in R2 (`state/alerts.json` in `portfolio-ops`) rather than in a
+module global, because a module global does not survive an isolate and would reset the window
+on every eviction.
 
 Nothing about alerting can fail a run. Every path is wrapped; a broken `EMAIL` binding or a
 missing `ALERT_TO` is logged and swallowed.
@@ -533,6 +565,8 @@ curl -sS https://prices.portofoliu.app/watchdog   # PRICES_ORIGIN
 # {"service":"portfolio-prices","status":"ok","jobs":[
 #   {"job":"refresh","status":"ok","lastRunAt":"2026-08-01T09:04:12.114Z",
 #    "ageSeconds":588,"staleAfterSeconds":2700},
+#   {"job":"housekeeping","status":"ok","lastRunAt":"2026-08-01T03:07:19.402Z",
+#    "ageSeconds":21995,"staleAfterSeconds":93600},
 #   {"job":"backup","status":"ok","lastRunAt":"2026-08-01T03:12:41.802Z",
 #    "ageSeconds":21679,"staleAfterSeconds":93600},
 #   {"job":"report","status":"ok","lastRunAt":"2026-07-27T06:11:30.020Z",
@@ -540,29 +574,34 @@ curl -sS https://prices.portofoliu.app/watchdog   # PRICES_ORIGIN
 ```
 
 **It lists every job, each against a budget of its own.** `refresh` may be 45 minutes behind
-(three missed ticks), `backup` 26 hours (one missed night plus slack), and `report` 8 days (one
-missed Monday plus a day). Anything past that is `stale`; a job with no readable heartbeat is
-`unknown`. The top-level `status` is the worst of `refresh` and `backup`, and either of them
-`stale` or `unknown` answers **503**. `report` is listed but does not change the top-level
-`status`: a missing weekly report is not an outage.
+(three missed ticks), `housekeeping` 26 hours (one missed night plus slack), `backup` 26 hours
+(one missed night plus slack), and `report` 8 days (one missed Monday plus a day). Anything
+past that is `stale`; a job with no readable heartbeat is `unknown`. The top-level `status` is
+the worst of `refresh`, `housekeeping` and `backup`, and any of them `stale` — or `refresh` /
+`backup` `unknown` — answers **503**. Before the first housekeeping run lands (`housekeeping`
+`unknown`), `/watchdog` grants first-deploy bootstrap grace (`200` while `refresh` and `backup`
+are `ok`), and manual `POST /housekeeping` stamps the same heartbeat; once recorded, a stale
+`housekeeping` heartbeat always answers **503**. `report` is listed but does not change the
+top-level `status`: a missing weekly report is not an outage.
 
 The backup's budget matters as much as the refresh's. A refresh that stops is visible within
 the day: the dashboard goes stale. A backup that stops is silent: nothing throws, so no
 `backup-failed` alert is raised, and the retention floor keeps the last seven dumps in the
 bucket, so the bucket looks populated while its newest copy ages past usefulness.
 
-The `refresh` and `report` timestamps come from `state/last-run/<job>.json` in `portfolio-ops`,
-written by the job when it *completes*. The `backup` timestamp comes from `portfolio-backup`'s
-own `GET /watchdog`, read over the `BACKUP` binding, which reads `state/last-run/backup.json` in
-`portfolio-backups`. If that binding is missing or the call fails, `backup` reads `unknown` and
-the endpoint answers 503. None of this uses the `lastRun` module variable that the detailed
-`/health` reports: that variable lives in one isolate, and an evicted isolate would report a
-healthy worker as dead. `portfolio-backup` also answers `GET /watchdog` itself, with the
-`backup` job alone.
+The `refresh`, `housekeeping` and `report` timestamps come from `state/last-run/<job>.json` in
+`portfolio-ops`, written by the job when it *completes*. The `backup` timestamp comes from
+`portfolio-backup`'s own `GET /watchdog`, read over the `BACKUP` binding, which reads
+`state/last-run/backup.json` in `portfolio-backups`. If that binding is missing or the call
+fails, `backup` reads `unknown` and the endpoint answers 503. None of this uses the `lastRun`
+module variable that the detailed `/health` reports: that variable lives in one isolate, and an
+evicted isolate would report a healthy worker as dead. `portfolio-backup` also answers
+`GET /watchdog` itself, with the `backup` job alone.
 
 Point **one** external HTTP monitor at that URL (UptimeRobot's free tier is enough), alerting on
-any non-2xx. It covers both jobs, and it is the only thing in this system that can tell you the
-worker stopped running, because it is the only thing that is not the worker.
+any non-2xx. It covers refresh, housekeeping and backup, and it is the only thing in this
+system that can tell you a worker stopped running, because it is the only thing that is not the
+worker.
 
 The answer is cached for 60 seconds. The endpoint is unauthenticated, and each uncached hit
 costs a billed R2 read per job; a 30-second monitor would be thousands a day, and anyone who
@@ -1084,32 +1123,40 @@ The steps:
 3. **Never throw.** Return `quoteOk(quote)` or `quoteFailed(kind, message)`. A provider
    going down is data — it belongs in `price-fetch-log`, not in a stack trace nobody reads.
 4. **Normalise the currency.** Run the quote's currency through `normalizeMinorUnits` and
-   `toCurrencyCode` in `packages/shared/src/currencies.ts`. Minor units are the trap: the LSE quotes in pence
-   and reports `GBp`, and storing `117.85 GBP` for a share worth £1.18 is a hundredfold error
-   nothing downstream would catch. Anything outside `CURRENCY_CODES` must be rejected as
-   `unknown-currency`, not guessed.
-5. **Register it in `DEFAULT_SOURCE_CHAIN` in `packages/shared/src/quotes/chain.ts`**, in
-   priority order. `chain.ts` filters the list by `supports(symbol)` and walks it until one answers, so the
-   chain for a symbol falls out of the symbol itself.
+   `toCurrencyCode` in `packages/shared/src/currencies.ts`. Explicit minor-unit codes (`GBp`,
+   `GBX`, `GBx` → `GBP`; `ZAc`, `ZAC` → `ZAR`; `ILa`, `ILA` → `ILS`) divide by 100 rather than
+   relying on case heuristics: the LSE quotes in pence, and storing `117.85 GBP` for a £1.18
+   share is a hundredfold error nothing downstream would catch. Anything outside
+   `CURRENCY_CODES` must be rejected as `unknown-currency`, not guessed.
+5. **Register it in `DEFAULT_SOURCE_CHAIN` in `packages/shared/src/quotes/chain.ts` and
+   `resolveInstrument` in `packages/shared/src/quotes/instrument.ts`.** `resolveInstrument`
+   classifies each symbol first and constrains both `allowedSources` and (where known)
+   `expectedCurrency`; `chain.ts` then walks only the allowed sources that claim the symbol
+   and rejects any response whose currency disagrees with `expectedCurrency`.
 6. **Add a fixture and a test.** Capture a real body into `test/fixtures/` and assert the
    parser against it, including at least one failure case. `test/sources.test.ts` has a
    cross-source assertion — the same `VOD.L` quote read through two parsers must agree to
    within 1% — which is the shape to copy if the new source overlaps an existing one.
 
-The current chain:
+The current instrument routing (`resolveInstrument`):
 
-| Symbol shape | Chain                      |
-| ------------ | -------------------------- |
-| `AAPL`       | yahoo → cnbc               |
-| `ASML.AS`    | yahoo → cnbc               |
-| `TLV.RO`     | yahoo → bvb scrape         |
-| `GC=F`       | yahoo → gold-api           |
+| Instrument class | Symbol shape / examples | Allowed chain | `expectedCurrency` |
+| ---------------- | ----------------------- | ------------- | ------------------ |
+| `gold-spot`      | `XAU`, `XAUUSD`, `XAUUSD=X` | `gold-api` only | `USD` |
+| `gold-future`    | `GC=F`                  | `yahoo` → `gold-api` | `USD` |
+| `bvb-bond`       | `R\d{4}[A-Z]{1,2}\.RO` (e.g. `R2704AE.RO`) | `scrape` only (parses BVB currency row, e.g. `EUR` or `RON`) | parsed from BVB |
+| `bvb-equity`     | `*.RO` (e.g. `TLV.RO`)  | `yahoo` → `scrape` | from quote |
+| `crypto`         | `<BASE>-<QUOTE>` (e.g. `BTC-USD`, `ETH-EUR`) | `yahoo` only | `<QUOTE>` |
+| `equity`         | `AAPL`, `ASML.AS`, `VOD.L`, etc. | `yahoo` → `cnbc` (if mapped), else `yahoo` only | from quote |
+
+Both Yahoo (`meta.symbol`) and CNBC (`symbol` / `altSymbol`) verify the returned ticker against
+the requested symbol so a provider substituting another listing is rejected as `no-price`, and
+CNBC parses prices with a strict grouped-thousands grammar (`STRICT_CNBC_NUMBER`).
 
 CNBC is offered only for the markets that answered when it was chosen (ADR-004): US, London,
 XETRA, Amsterdam, Paris, Brussels, Lisbon, Dublin, Milan, Madrid, Swiss, Stockholm, Helsinki, Oslo,
-Toronto and Sydney. To
-add a market, probe a real listing from a Worker, then add its row to `CNBC_COUNTRIES` in
-`packages/shared/src/quotes/cnbc.ts`.
+Toronto and Sydney. To add a market, probe a real listing from a Worker, then add its row to
+`CNBC_COUNTRIES` in `packages/shared/src/quotes/instrument.ts`.
 
 Note that a fallback can be a *different instrument*. `gold-api` quotes spot XAU; `GC=F` is
 the COMEX front-month future. Both are USD per troy ounce and they tracked ~1.4% apart on the
@@ -1122,7 +1169,9 @@ when it happens.
 | Limit                            | Value                    | Why it matters here                            |
 | -------------------------------- | ------------------------ | ---------------------------------------------- |
 | Worker bundle size               | 10 MB compressed (Paid)  | The `portfolio-cms` bundle exceeds the free-plan limit, which is why this project needs **Workers Paid**. Payload + Next is the bulk of it; watch the number after adding a Payload plugin. |
-| Subrequests per invocation       | 1000 (Paid)              | Every CMS call, every quote and every FX call spends one. The latest-price and latest-FX reads are batched into one query per 50 symbols, so the read cost grows by one subrequest per 50 symbols, not one per holding. The confirmations are batched the same way: one bulk `PATCH` per 50 prices a run confirmed. The per-symbol quote fetches are irreducible. The FX stage adds a fixed handful per distinct base currency — its latest-rate read, its provider call, its writes and one confirmation `PATCH`. The gather costs three reads, plus one for each further page or each further 50 accounts. The per-account loop then adds a roughly fixed handful per active account — its snapshot upsert, its alert stage and its prune — so the ceiling is a function of accounts *and* symbols. A few hundred price-feed holdings, or a few dozen accounts, is the scale at which to re-check. |
+| Subrequests per invocation       | 10,000 default (Paid)    | Every CMS call, every quote and every FX call spends one. The latest-price and latest-FX reads go through `GET /api/market/latest`, batched by both symbol count (up to 500) and encoded URL length (`4000` query bytes). Confirmations are batched at 50 rows per bulk `PATCH`. The per-symbol quote fetches are irreducible. The FX stage adds a fixed handful per distinct base currency — its provider walk, writes and one confirmation `PATCH`. The gather costs three reads, plus one for each further page or each further 50 accounts. The per-account loop adds a fixed handful per active account — snapshot upsert, alert evaluation/cursor persistence and prune — so the ceiling is a function of accounts *and* symbols. |
+| URL length limit                 | 16 KB (Workers / HTTP)   | Long `symbols=…` query strings on `GET /api/market/latest` can exceed URL limits if batched only by count. `readLatestMarket` (`packages/shared/src/market.ts`) batches by both encoded query-string byte length (`MARKET_SYMBOLS_MAX_QUERY_BYTES = 4000`) and count (`MARKET_SYMBOLS_PER_REQUEST = 500`), leaving ample headroom under 16 KB. |
+| `Snapshots.breakdown` size cap   | 256 KiB                  | `MAX_SNAPSHOT_BREAKDOWN_BYTES` (`apps/cms/src/fields/sizeCaps.ts`) gives `snapshots.breakdown` a dedicated 256 KiB ceiling so a member at the full 300-holding quota (~135 KiB serialised breakdown) never fails a snapshot write, while every other JSON field stays capped at 64 KiB (`MAX_JSON_BYTES`). |
 | Cron expressions per Worker      | 5                        | `portfolio-prices` uses three: `4,19,34,49 * * * *` for the refresh, `7 3 * * *` for daily housekeeping and `11 6 * * 1` for the weekly report. `portfolio-backup` uses one (`12 3 * * *`) in its own isolate. |
 | R2 single-part upload            | ~5 GiB via the binding   | The nightly dump is streamed from the signed export URL into `BACKUPS.put()` in one part. A database that outgrew this would need a multipart upload. |
 | D1 queries per invocation        | 1000 (Paid)              | One request to `portfolio-cms` is one invocation. Account erasure deletes one table per statement rather than one row per Payload delete for this reason, the erasure replay and the account-retention purge of suspended accounts each stop at ten accounts a call, and market-data thinning deletes at most 10,000 rows per table a call. |

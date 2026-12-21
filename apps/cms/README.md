@@ -32,6 +32,7 @@ API guide.
 | `FREE_KEY_LIMITER` | Rate limit, 60 / 60 s | Per personal API key, `free` plan |
 | `PLUS_KEY_LIMITER` | Rate limit, 300 / 60 s | Per personal API key, `plus` plan |
 | `PASSWORD_CHECK_LIMITER` | Rate limit, 5 / 60 s | Current-password checks, per membership |
+| `SYMBOL_CHECK_LIMITER` | Rate limit, 15 / 60 s | Live uncached symbol checks, per signed-in user (or anon) |
 | `MEMBER_CAP` | Var, `150` | Confirmed active members before registration closes |
 | `PAYLOAD_SECRET` | Secret | Payload's signing and encryption secret |
 | `SIGNUP_SECRET` | Secret, shared with `portfolio-web` | The front-door header; see [The front door](#the-front-door) |
@@ -235,9 +236,10 @@ already answered. The copy happens in `apps/web`. `checklist-templates` is not v
 answers are the record.
 
 **`research.ticker` is display text; `research.quoteSymbol` is the opt-in to live pricing.** A
-note on an unlisted business can carry a ticker, and a note can be priced under a different
-listing. `quoteSymbol` is not validated against the price sources: refusing a note because a
-ticker did not resolve would block writing down an idea.
+note on an unlisted business can carry a ticker and leave `quoteSymbol` empty, and a note can
+be priced under a different listing. When `quoteSymbol` is set or changed, it goes through the
+same symbol check as `holdings.symbol` (`checkQuoteSymbolResolves`), so a mistyped symbol is
+caught on save while an upstream outage still lets the note save unverified.
 
 **`research.scenarios`** (at most six) carry no currency of their own; they are read in
 `intrinsicValue.currency`. Probabilities are not required to sum to 100, because a
@@ -293,28 +295,45 @@ optional; `null` means held directly, with no sentinel account.
 
 **`snapshots.date` is truncated to midnight UTC** on write, so the `(owner, date)` unique index
 really means one per day over REST. `valuedCount` and `unvaluedCount` are real columns so the
-prices worker can refuse to overwrite a complete day with a degraded one.
+prices worker can refuse to overwrite a complete day with a degraded one. `snapshots.breakdown`
+has a dedicated **256 KiB** cap (`MAX_SNAPSHOT_BREAKDOWN_BYTES` in `src/fields/sizeCaps.ts`) so
+a member at the full 300-holding quota (~135 KiB serialised breakdown) never hits the 64 KiB
+limit (`MAX_JSON_BYTES`) that applies to other JSON fields.
 
-**`fx-rates.title` and `price-fetch-log.title`** are computed, because a list of rows all named
-`EUR` is unusable.
+**`prices.price`, `prices.splitRatio` and `fx-rates.rate`** require finite positive numbers
+(`positiveNumber` in `src/fields/positiveNumber.ts`), and **`fx-rates.title` and
+`price-fetch-log.title`** are computed, because a list of rows all named `EUR` is unusable.
 
 ### A price-feed symbol is checked before it is stored
 
-`checkSymbolResolves` (`beforeValidate` on `holdings`) resolves a new or changed symbol through
-`resolveQuote` from `@portfolio/shared/quotes`, the same source chain a refresh walks, and
-refuses it when no source recognises it. It sits in the CMS, not in the web form or the MCP
+`checkSymbolResolves` (`beforeValidate` on `holdings`) and `checkQuoteSymbolResolves`
+(`beforeValidate` on `research`) trim incoming symbols canonically (`normaliseSymbolField`),
+validate the safe character shape (`validateQuoteSymbol`), and resolve any new, changed or
+revived symbol (`manual` → `price-feed` or `delisted` → `active`/`suspended` on holdings)
+through `resolveQuote` from `@portfolio/shared/quotes`, the same source chain a refresh walks,
+refusing any symbol no source recognises. It sits in the CMS, not in the web form or the MCP
 tool, so neither caller can drive around it.
 
-- **An outage is not a verdict.** Only HTTP `400`, `404`, `410` and the explicit "no such
-  symbol" answers count as a source speaking. Every other status (including `401` and `403`,
-  which Yahoo sends to datacentre traffic), network errors and parse errors make the walk
-  unreachable, and an unreachable walk accepts the write. A rate limit must not stop a member
-  entering their own portfolio.
-- **The check has a 4-second budget** (`SYMBOL_CHECK_BUDGET_MS`), shorter than the MCP
-  worker's timeout for the whole call. Without it, a hung source made the MCP call time out
-  while the CMS went on to create the row, and a retry duplicated the holding.
+- **D1 recent-price short-circuit.** Before touching any external provider or spending a
+  rate-limit token, `hasRecentStoredPrice` checks `prices` for a positive row with `checkedAt`
+  within 7 days (`RECENT_PRICE_MAX_AGE_MS`). A known, recently priced symbol resolves locally
+  in milliseconds.
+- **Rate-limited live probes (`SYMBOL_CHECK_LIMITER`, `15 / 60 s`).** Uncached upstream checks
+  are metered per signed-in user (or `anon`), covering both web sessions and personal API keys
+  so an uncached probe loop cannot flood quote providers. Machine/agent calls are exempt.
+- **An outage is not a verdict.** Only HTTP `400`, `404`, `410` and explicit "no such symbol" /
+  unsupported-currency answers count as a source speaking. Every other status (including `401`
+  and `403`, which Yahoo sends to datacentre traffic), network errors and parse errors make the
+  walk unreachable, and an unreachable walk accepts the write. A rate limit must not stop a
+  member entering their own portfolio.
+- **The check has a 4-second budget with `AbortSignal` propagation** (`SYMBOL_CHECK_BUDGET_MS`),
+  shorter than the MCP worker's timeout for the whole call. Passing the abort signal into
+  `resolveQuote` cancels hung upstream requests cleanly when the budget expires.
 - **One request checks a symbol once**, memoised in `req.context`.
-- An accepted but unchecked symbol gets one `price-fetch-log` row with `source: "cms"`.
+- **Deferred `afterChange` unverified logging.** An unreachable verdict is stashed on
+  `req.context` during `beforeValidate` and written to `price-fetch-log` (`source: "cms"`) only
+  by `recordUnverifiedSymbol` / `recordUnverifiedQuoteSymbol` in `afterChange` after the
+  document actually commits, so a later validation error never leaves an orphan log entry.
 - A delisted holding's symbol is not checked.
 
 ### Writes from an older version are refused

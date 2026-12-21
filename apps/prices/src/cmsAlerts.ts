@@ -9,6 +9,7 @@ import {
 } from '@portfolio/shared'
 import { listByOwner, query, type Requester, readMarket } from './cmsQuery'
 import { allDocs, type PriceDoc, relationId } from './cmsTypes'
+import { log } from './log'
 
 const EVENT_PRUNE_LIMIT = 500
 
@@ -71,8 +72,17 @@ const alertsApi = (request: Requester): AlertsApi => ({
   listActiveAlerts: (owners) =>
     listByOwner(request, 'alerts', { 'where[active][equals]': 'true' }, owners, toAlert),
 
-  listPreviousCloses: async (symbols, before) =>
-    (await readMarket(request, symbols, { before, rates: false })).prices,
+  listPreviousCloses: async (symbols, before) => {
+    const market = await readMarket(request, symbols, { before, rates: false })
+
+    if (market.malformedSymbols.size > 0) {
+      log('warn', 'previous-close lookup skipped malformed price rows', {
+        symbols: [...market.malformedSymbols].sort(),
+      })
+    }
+
+    return market.prices
+  },
 
   alertEventExists: async (alert, firedAt) => {
     const payload = await request(

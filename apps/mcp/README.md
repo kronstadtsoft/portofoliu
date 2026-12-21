@@ -367,14 +367,14 @@ into the base, so a holding's `fxRate` is often the reciprocal of the pair's `ra
 ### `list_price_log` is a log of attempts, not of prices
 
 It answers why a holding has `missing-price`. A symbol with no rows has never been attempted,
-which is different from one that failed. The rows are deployment-wide: `price-fetch-log` has no
-owner, so a symbol in the list is no evidence that this member holds it. Rows are written only
-when something happens, so a quiet stretch is not a failure. A symbol delisted on every holding
-drops out of the refresh, but a research note that still watches it keeps it being attempted.
+which is different from one that failed. Rows are written only when something happens, so a
+quiet stretch is not a failure. A symbol delisted on every holding drops out of the refresh,
+but a research note that still watches it keeps it being attempted.
 
-Members may read this collection (the same `marketDataAccess` as prices and FX rates), which
-discloses failed symbol strings and provider error messages to every active member. That is the
-accepted cost of letting a member answer their own `missing-price`.
+Members see only rows for symbols their own holdings or research notes carry
+(`readOwnSymbolLog` in `apps/cms/src/access/priceFetchLog.ts`), and upstream error text is
+redacted to safe categories (`redactForMembers`) so neither other members' symbols nor raw
+untrusted provider text reach a member or their assistant.
 
 ## The CMS's two 429s
 

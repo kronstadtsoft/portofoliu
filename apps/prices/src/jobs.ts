@@ -1,7 +1,12 @@
 import { describeError } from '@portfolio/shared'
-import { reportRunFailure, reviewRun } from './alerts'
+import {
+  clearHousekeepingFailure,
+  reportHousekeepingFailure,
+  reportRunFailure,
+  reviewRun,
+} from './alerts'
 import { beat } from './heartbeat'
-import { keepHouse } from './housekeeping'
+import { type ChoreOutcome, isFailedChore, keepHouse } from './housekeeping'
 import { refreshOnce } from './refresh'
 import { logRunFailure, type RunSummary } from './run'
 import { runWeeklyReport } from './weeklyReport'
@@ -11,6 +16,11 @@ type CronJobName = 'refresh' | 'housekeeping' | 'report'
 interface CronJob {
   readonly name: CronJobName
   readonly run: (env: Env) => Promise<void>
+}
+
+interface HousekeepingJobResult {
+  readonly chores: readonly ChoreOutcome[]
+  readonly failed: readonly ChoreOutcome[]
 }
 
 const failScheduled = async (env: Env, error: unknown): Promise<never> => {
@@ -40,8 +50,28 @@ const refreshTick = async (env: Env): Promise<void> => {
   await reviewRun(env, summary)
 }
 
+const runHousekeepingJob = async (env: Env): Promise<HousekeepingJobResult> => {
+  const chores = await keepHouse(env)
+  const failed = chores.filter(isFailedChore)
+
+  if (failed.length === 0) {
+    await beat(env, 'housekeeping')
+    await clearHousekeepingFailure(env)
+  } else {
+    await reportHousekeepingFailure(env, failed)
+  }
+
+  return { chores, failed }
+}
+
 const housekeepingTick = async (env: Env): Promise<void> => {
-  await keepHouse(env)
+  const { failed } = await runHousekeepingJob(env)
+
+  if (failed.length > 0) {
+    throw new Error(
+      `housekeeping failed for ${failed.map((outcome) => `${outcome.chore} (${outcome.status === null ? 'error' : `HTTP ${outcome.status}`})`).join(', ')}`,
+    )
+  }
 }
 
 const reportTick = async (env: Env): Promise<void> => {
@@ -54,5 +84,5 @@ const CRON_JOBS: Record<string, CronJob> = {
   '11 6 * * 1': { name: 'report', run: reportTick },
 }
 
-export type { CronJob, CronJobName }
-export { CRON_JOBS }
+export type { CronJob, CronJobName, HousekeepingJobResult }
+export { CRON_JOBS, runHousekeepingJob }

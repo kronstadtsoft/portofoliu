@@ -3,6 +3,7 @@ import type { CollectionConfig } from 'payload'
 import { marketDataAccess } from '../access/tenant'
 import { computedTitleField, isoPrefix } from '../fields/computedTitle'
 import { currencyField, toOptions } from '../fields/options'
+import { positiveNumber } from '../fields/positiveNumber'
 import type { FxRate } from '../payload-types'
 
 export const FxRates: CollectionConfig = {
@@ -27,6 +28,7 @@ export const FxRates: CollectionConfig = {
       name: 'rate',
       type: 'number',
       required: true,
+      validate: positiveNumber('FX rate', { required: true }),
     },
     {
       name: 'source',

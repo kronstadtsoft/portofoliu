@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { createMarketFixtures, type MarketFixtures, runTeardown } from './support/market-fixtures'
 import {
   createDoc,
   createTenant,
@@ -68,6 +69,7 @@ function currencySelect(page: Page): Locator {
 
 interface World {
   readonly owner: APIRequestContext
+  readonly market: MarketFixtures
   readonly tenant: Tenant
   readonly page: Page
   readonly zoned: number
@@ -90,51 +92,67 @@ test.describe('buy zones on a research note', () => {
 
   test.beforeAll(async ({ browser, playwright }) => {
     const owner = await ownerContext(playwright)
-    const run = String(Date.now())
-    const symbol = `E2E-ZONE-${run}`
-    await createDoc(owner, 'prices', {
-      symbol,
-      price: QUOTE,
-      currency: 'EUR',
-      source: 'yahoo',
-      fetchedAt: new Date().toISOString(),
-    })
-    const tenant = await createTenant(playwright, owner, 'zones', run)
-    const valued = { valuePerShare: FIRST_VALUE, currency: 'EUR' }
-    const zoned = await createDoc(tenant.api, 'research', {
-      company: ZONED,
-      status: 'watchlist',
-      quoteSymbol: symbol,
-      intrinsicValue: valued,
-    })
-    await createDoc(tenant.api, 'research', {
-      company: INSIDE,
-      status: 'watchlist',
-      quoteSymbol: symbol,
-      intrinsicValue: valued,
-      buyZone: { low: 90, high: 120, currency: 'EUR' },
-    })
-    await createDoc(tenant.api, 'research', {
-      company: UNZONED,
-      status: 'watchlist',
-      quoteSymbol: symbol,
-      intrinsicValue: valued,
-    })
-    const refused = await createDoc(tenant.api, 'research', {
-      company: REFUSED,
-      status: 'watchlist',
-      intrinsicValue: valued,
-    })
-    built = { owner, tenant, page: await tenantPage(browser, tenant), zoned, refused }
+    const market = createMarketFixtures(owner)
+    let tenant: Tenant | undefined
+    try {
+      const run = String(Date.now())
+      const symbol = `E2E-ZONE-${run}`
+      await market.seedPrice({
+        symbol,
+        price: QUOTE,
+        currency: 'EUR',
+        source: 'yahoo',
+        fetchedAt: new Date().toISOString(),
+      })
+      tenant = await createTenant(playwright, owner, 'zones', run)
+      const valued = { valuePerShare: FIRST_VALUE, currency: 'EUR' }
+      const zoned = await createDoc(tenant.api, 'research', {
+        company: ZONED,
+        status: 'watchlist',
+        quoteSymbol: symbol,
+        intrinsicValue: valued,
+      })
+      await createDoc(tenant.api, 'research', {
+        company: INSIDE,
+        status: 'watchlist',
+        quoteSymbol: symbol,
+        intrinsicValue: valued,
+        buyZone: { low: 90, high: 120, currency: 'EUR' },
+      })
+      await createDoc(tenant.api, 'research', {
+        company: UNZONED,
+        status: 'watchlist',
+        quoteSymbol: symbol,
+        intrinsicValue: valued,
+      })
+      const refused = await createDoc(tenant.api, 'research', {
+        company: REFUSED,
+        status: 'watchlist',
+        intrinsicValue: valued,
+      })
+      built = { owner, market, tenant, page: await tenantPage(browser, tenant), zoned, refused }
+    } catch (error) {
+      await runTeardown([
+        ...(tenant === undefined ? [] : [() => destroyTenant(owner, tenant as Tenant)]),
+        () => market.cleanup(),
+        () => owner.dispose(),
+      ]).catch(() => undefined)
+      throw error
+    }
   })
 
   test.afterAll(async () => {
     if (built === undefined) {
       return
     }
-    await built.page.context().close()
-    await destroyTenant(built.owner, built.tenant)
-    await built.owner.dispose()
+    const current = built
+    built = undefined
+    await runTeardown([
+      () => current.page.context().close(),
+      () => destroyTenant(current.owner, current.tenant),
+      () => current.market.cleanup(),
+      () => current.owner.dispose(),
+    ])
   })
 
   test('a note with no zone says so, and its empty state opens the editor', async () => {

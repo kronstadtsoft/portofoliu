@@ -262,6 +262,109 @@ describe('the stale flag on the holdings page', () => {
 
     expect(row?.staleSince?.stamp).toMatch(/12 Aug, 06:00$/)
     expect(row?.staleSince?.day).toMatch(/^Wed,? 12 Aug$/)
+    expect(row?.staleDetails).toHaveLength(1)
+    expect(row?.staleDetails?.[0]?.kind).toBe('price')
+    expect(row?.flags).toEqual([])
+  })
+
+  it('distinguishes stale FX and stale price with separate timestamps instead of dropping FX timestamps', () => {
+    const portfolio: Portfolio = {
+      holdings: [QUOTED],
+      accounts: [BANK, BROKER],
+      snapshots: [],
+      timeZone: 'UTC',
+      splits: new Map(),
+      previousClose: null,
+      breakdown: computeNetWorth({
+        baseCurrency: 'EUR',
+        holdings: [
+          {
+            id: QUOTED.id,
+            name: QUOTED.name,
+            kind: QUOTED.kind,
+            valuation: QUOTED.valuation,
+            accountId: QUOTED.accountId,
+            symbol: QUOTED.symbol,
+            quantity: QUOTED.quantity,
+            unitMultiplier: QUOTED.unitMultiplier,
+            manualValue: null,
+            closedAt: null,
+            lifecycle: QUOTED.lifecycle,
+          },
+        ],
+        prices: [
+          {
+            symbol: 'AAPL',
+            price: 250,
+            currency: 'USD',
+            fetchedAt: '2026-08-11T15:30:00.000Z',
+            checkedAt: '2026-08-12T06:00:00.000Z',
+            source: 'yahoo',
+          },
+        ],
+        fxRates: [
+          {
+            base: 'USD',
+            quote: 'EUR',
+            rate: 0.9,
+            fetchedAt: '2026-08-09T12:00:00.000Z',
+            checkedAt: '2026-08-10T10:00:00.000Z',
+          },
+        ],
+        thresholds: {
+          priceStaleAfterMinutes: 120,
+          fxStaleAfterHours: 36,
+          manualValueStaleAfterDays: 180,
+        },
+        asOf: NOW,
+      }),
+    }
+    const row = shapeHoldings(portfolio, 'account').groups[0]?.rows[0]
+
+    expect(row?.staleSince?.stamp).toMatch(/10 Aug, 10:00$/)
+    expect(row?.staleDetails?.map((detail) => detail.kind)).toEqual(['price', 'fx'])
+    expect(row?.staleDetails?.[0]?.since.stamp).toMatch(/12 Aug, 06:00$/)
+    expect(row?.staleDetails?.[1]?.since.stamp).toMatch(/10 Aug, 10:00$/)
+    expect(row?.flags).toEqual([])
+  })
+
+  it('surfaces a stale manual value with the date it was last entered', () => {
+    const staleDate = '2025-12-01T00:00:00.000Z'
+    const manualHolding: HoldingDoc = {
+      ...holdingOf({ id: 40, kind: 'real-estate', accountId: null, amount: 250_000 }),
+      manualValueAsOf: staleDate,
+    }
+    const portfolio: Portfolio = {
+      holdings: [manualHolding],
+      accounts: [BANK, BROKER],
+      snapshots: [],
+      timeZone: 'UTC',
+      splits: new Map(),
+      previousClose: null,
+      breakdown: computeNetWorth({
+        baseCurrency: 'EUR',
+        holdings: [
+          {
+            ...toNetWorth({ id: 40, kind: 'real-estate', accountId: null, amount: 250_000 }),
+            manualValue: { amount: 250_000, currency: 'EUR', asOf: staleDate },
+          },
+        ],
+        prices: [],
+        fxRates: [],
+        thresholds: {
+          priceStaleAfterMinutes: 120,
+          fxStaleAfterHours: 36,
+          manualValueStaleAfterDays: 180,
+        },
+        asOf: NOW,
+      }),
+    }
+    const row = shapeHoldings(portfolio, 'account').groups[0]?.rows[0]
+
+    expect(row?.staleSince).not.toBeNull()
+    expect(row?.staleDetails).toEqual([
+      { kind: 'manual', since: { stamp: '1 Dec 2025', day: '1 Dec 2025' } },
+    ])
     expect(row?.flags).toEqual([])
   })
 })
@@ -416,5 +519,47 @@ describe('gain on cost', () => {
 
     expect(debt?.gain).toBeNull()
     expect(view.gain?.of).toBe(3)
+  })
+
+  it('computes a -100% gain for a legitimately zero-valued foreign-currency manual holding', () => {
+    const worthless: HoldingDoc = {
+      ...holdingOf({ id: 50, kind: 'stock', accountId: BROKER.id, amount: 0 }),
+      name: 'Wiped out',
+      manualValue: { amount: 0, currency: 'USD' },
+      costBasis: { amount: 1000, currency: 'USD' },
+    }
+    const portfolio: Portfolio = {
+      holdings: [worthless],
+      accounts: [BANK, BROKER],
+      snapshots: [],
+      timeZone: 'UTC',
+      splits: new Map(),
+      previousClose: null,
+      breakdown: computeNetWorth({
+        baseCurrency: 'EUR',
+        holdings: [
+          {
+            ...toNetWorth({ id: 50, kind: 'stock', accountId: BROKER.id, amount: 0 }),
+            name: 'Wiped out',
+            manualValue: { amount: 0, currency: 'USD', asOf: NOW.toISOString() },
+          },
+        ],
+        prices: [],
+        fxRates: [{ base: 'USD', quote: 'EUR', rate: 0.9, fetchedAt: AT, checkedAt: AT }],
+        thresholds: {
+          priceStaleAfterMinutes: 120,
+          fxStaleAfterHours: 36,
+          manualValueStaleAfterDays: 180,
+        },
+        asOf: NOW,
+      }),
+    }
+
+    const view = shapeHoldings(portfolio, 'account')
+    const row = view.groups[0]?.rows[0]
+
+    expect(row?.gain).toEqual({ amount: -1000, currency: 'USD', pct: -100 })
+    expect(view.gain?.amount).toBeCloseTo(-900, 6)
+    expect(view.gain?.pct).toBeCloseTo(-100, 6)
   })
 })

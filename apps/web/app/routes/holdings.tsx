@@ -1,3 +1,4 @@
+import { chunks } from '@portfolio/shared'
 import { data, Form, Link, redirect } from 'react-router'
 import { Gain, HoldingTable, QuietSection } from '../components/holdings-ledger'
 import { RouteErrorBoundary } from '../components/route-error'
@@ -12,25 +13,43 @@ import {
   QUIET_LINK,
   SavedNotice,
 } from '../components/ui'
-import { type HoldingDoc, readMarket, toHolding } from '../lib/cms-docs.server'
+import {
+  asRelationId,
+  type HoldingDoc,
+  type HoldingVersionRow,
+  listHoldingVersions,
+  readMarket,
+  toHolding,
+  wasSymbolUnverified,
+} from '../lib/cms-docs.server'
 import { asRecord } from '../lib/cms-json'
 import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { rounded } from '../lib/formats'
 import { type GainTotal, type GroupMode, groupModeOf, shapeHoldings } from '../lib/holdings-data'
-import { savedOf } from '../lib/ledger-fields'
+import { savedOf, shouldRefreshHoldingReopen } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
 import { failureText, WRITE_FALLBACK } from '../lib/payload-errors'
-import { computePortfolio } from '../lib/portfolio.server'
+import { computePortfolio, refreshAfterSave } from '../lib/portfolio.server'
 import { isRowId } from '../lib/row.server'
-import { type SplitIntent, type SplitNotice, splitAnswer, splitNotices } from '../lib/split-notices'
+import {
+  resolveSplitAnswer,
+  type SplitAnswerRefusal,
+  type SplitIntent,
+  type SplitNotice,
+  splitNotices,
+} from '../lib/split-notices'
 import type { Route } from './+types/holdings'
 
 export function meta() {
   return [{ title: 'Holdings — Portofoliu' }]
 }
 
-function noticeFor(params: URLSearchParams, holdings: readonly HoldingDoc[]): string | null {
+function noticeFor(
+  params: URLSearchParams,
+  holdings: readonly HoldingDoc[],
+  unverifiedSymbol: string | null = null,
+): string | null {
   const saved = savedOf(params)
   if (saved?.kind === 'deleted') {
     return 'Deleted the holding.'
@@ -39,52 +58,154 @@ function noticeFor(params: URLSearchParams, holdings: readonly HoldingDoc[]): st
   if (saved === null || holding === undefined) {
     return null
   }
+  const unverifiedNote =
+    unverifiedSymbol === null
+      ? null
+      : `${unverifiedSymbol} could not be checked because price sources were unreachable — double-check the symbol if no price arrives.`
   if (saved.kind === 'added') {
-    return holding.valuation === 'price-feed'
-      ? `Added ${holding.name}. Price on its way.`
-      : `Added ${holding.name}.`
+    if (
+      holding.closedAt === null &&
+      holding.valuation === 'price-feed' &&
+      holding.lifecycle !== 'delisted' &&
+      holding.symbol !== null
+    ) {
+      return unverifiedNote === null
+        ? `Added ${holding.name}. Price on its way.`
+        : `Added ${holding.name}. ${unverifiedNote}`
+    }
+    return `Added ${holding.name}.`
   }
   if (saved.kind === 'closed') {
     return `Closed ${holding.name}. It sits in the closed section now and stops counting toward net worth.`
   }
-  return saved.kind === 'reopened' ? `Reopened ${holding.name}.` : `Updated ${holding.name}.`
+  if (saved.kind === 'reopened') {
+    return `Reopened ${holding.name}.`
+  }
+  return unverifiedNote === null
+    ? `Updated ${holding.name}.`
+    : `Updated ${holding.name}. ${unverifiedNote}`
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
+  const cms = cmsReader(env, request)
   const params = new URL(request.url).searchParams
   const mode = groupModeOf(params.get('group'))
-  const portfolio = await computePortfolio(cmsReader(env, request))
+  const portfolio = await computePortfolio(cms)
+  const saved = savedOf(params)
+  const savedHolding =
+    saved !== null && (saved.kind === 'added' || saved.kind === 'updated')
+      ? portfolio.holdings.find((row) => row.id === saved.id)
+      : undefined
+  const savedValuation =
+    savedHolding === undefined
+      ? undefined
+      : portfolio.breakdown.holdings.find((entry) => entry.holdingId === savedHolding.id)
+  const checkUnverified =
+    savedHolding !== undefined &&
+    savedHolding.closedAt === null &&
+    savedHolding.valuation === 'price-feed' &&
+    savedHolding.lifecycle !== 'delisted' &&
+    savedHolding.symbol !== null &&
+    (savedValuation === undefined || savedValuation.unitPrice === null)
+
+  const appliedSplitHoldings = portfolio.holdings.filter((holding) => {
+    if (
+      holding.symbol === null ||
+      holding.valuation !== 'price-feed' ||
+      holding.closedAt !== null ||
+      holding.lifecycle === 'delisted'
+    ) {
+      return false
+    }
+    const split = portfolio.splits.get(holding.symbol)
+    return split !== undefined && holding.splitDecisions[split.at] === 'applied'
+  })
+
+  const [unverified, versionsByHolding] = await Promise.all([
+    checkUnverified && savedHolding.symbol !== null
+      ? wasSymbolUnverified(cms, savedHolding.symbol, savedHolding.updatedAt)
+      : Promise.resolve(false),
+    listVersionsForHoldings(cms, appliedSplitHoldings),
+  ])
+
   return {
     ...shapeHoldings(portfolio, mode),
-    splits: splitNotices(portfolio.holdings, portfolio.splits, portfolio.timeZone),
-    notice: noticeFor(params, portfolio.holdings),
+    splits: splitNotices(
+      portfolio.holdings,
+      portfolio.splits,
+      portfolio.timeZone,
+      versionsByHolding,
+    ).filter((split) => !split.applied || split.undoable),
+    notice: noticeFor(
+      params,
+      portfolio.holdings,
+      unverified ? (savedHolding?.symbol ?? null) : null,
+    ),
   }
+}
+
+const VERSION_FETCH_BATCH_SIZE = 4
+
+async function listVersionsForHoldings(
+  cms: CmsReader,
+  holdings: readonly HoldingDoc[],
+): Promise<ReadonlyMap<number, readonly HoldingVersionRow[] | null>> {
+  const versionsByHolding = new Map<number, readonly HoldingVersionRow[] | null>()
+  for (const batch of chunks(holdings, VERSION_FETCH_BATCH_SIZE)) {
+    const entries = await Promise.all(
+      batch.map(
+        async (holding) => [holding.id, await listHoldingVersions(cms, holding.id)] as const,
+      ),
+    )
+    for (const [id, versions] of entries) {
+      versionsByHolding.set(id, versions)
+    }
+  }
+  return versionsByHolding
 }
 
 const SPLIT_INTENTS: ReadonlySet<string> = new Set(['split-apply', 'split-keep', 'split-undo'])
 
-const SPLIT_GONE = 'That split was already answered, or the holding changed. Nothing was saved.'
+const SPLIT_REFUSAL_MESSAGE: Record<SplitAnswerRefusal, string> = {
+  stale: 'That split was already answered, or the holding changed. Nothing was saved.',
+  'quantity-changed':
+    'This holding’s quantity changed after the split was applied, so undoing it automatically would overwrite your later edit. Update the quantity by hand instead.',
+  'history-unavailable':
+    'This holding’s pre-split quantity could not be verified from version history, so automatic undo is unavailable. Edit the holding’s quantity by hand instead.',
+  'rounds-to-zero':
+    'Applying this reverse split would round the holding’s quantity down to 0. Edit the holding’s quantity by hand instead.',
+}
 
 async function answerSplit(cms: CmsReader, id: string, form: FormData, intent: SplitIntent) {
   const record = asRecord(await cms.readMaybe(`/api/holdings/${id}?depth=0`))
   const holding = record === null ? null : toHolding(record)
   if (holding === null || holding.symbol === null) {
-    return data({ error: SPLIT_GONE }, { status: 400 })
+    return data({ error: SPLIT_REFUSAL_MESSAGE.stale }, { status: 400 })
   }
-  const { splits } = await readMarket(cms, [holding.symbol], { rates: false })
-  const answer = splitAnswer(
+  const [{ splits }, versions] = await Promise.all([
+    readMarket(cms, [holding.symbol], { rates: false }),
+    intent === 'split-undo' ? listHoldingVersions(cms, id) : Promise.resolve(null),
+  ])
+  const answer = resolveSplitAnswer(
     holding,
     splits.get(holding.symbol),
     String(form.get('splitAt') ?? ''),
     intent,
+    versions,
   )
-  if (answer === null) {
-    return data({ error: SPLIT_GONE }, { status: 400 })
+  if (!answer.ok) {
+    return data({ error: SPLIT_REFUSAL_MESSAGE[answer.reason] }, { status: 400 })
   }
-  const result = await writeDoc(cms, `/api/holdings/${id}`, 'PATCH', answer, {
-    editedFrom: holding.updatedAt ?? '',
-  })
+  const result = await writeDoc(
+    cms,
+    `/api/holdings/${id}`,
+    'PATCH',
+    { quantity: answer.quantity, splitDecisions: answer.splitDecisions },
+    {
+      editedFrom: holding.updatedAt ?? '',
+    },
+  )
   if (!result.ok) {
     return data({ error: failureText(result.failure, WRITE_FALLBACK) }, { status: 400 })
   }
@@ -92,7 +213,7 @@ async function answerSplit(cms: CmsReader, id: string, form: FormData, intent: S
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
-  const { env } = context.get(cloudflareContext)
+  const { env, ctx } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const form = await request.formData()
   const id = String(form.get('id') ?? '')
@@ -103,9 +224,16 @@ export async function action({ request, context }: Route.ActionArgs) {
   if (intent !== 'reopen' || !isRowId(id)) {
     return data({ error: 'That holding makes no sense.' }, { status: 400 })
   }
+  const existing = asRecord(await cms.readMaybe(`/api/holdings/${id}?depth=0`))
   const result = await writeDoc(cms, `/api/holdings/${id}`, 'PATCH', { closedAt: null })
   if (!result.ok) {
     return data({ error: failureText(result.failure, WRITE_FALLBACK) }, { status: 400 })
+  }
+  const before = existing === null ? null : toHolding(existing)
+  if (before !== null && shouldRefreshHoldingReopen(before)) {
+    ctx.waitUntil(
+      refreshAfterSave(env, asRelationId(existing?.['owner']) ?? result.owner ?? request),
+    )
   }
   throw redirect(`/holdings?saved=reopened&id=${id}`)
 }

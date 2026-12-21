@@ -12,7 +12,7 @@ import { checklistScore, readChecklistItems } from './checklist-items'
 import { asArray, asNumber, asRecord, asText, docsOf } from './cms-json'
 import { savedOf } from './ledger-fields'
 import { INDICATOR_FIELDS } from './research-fields'
-import { marginFor, readStatus, readTags, upsideValueOf } from './research-list'
+import { isPriceStale, marginFor, readStatus, readTags, upsideValueOf } from './research-list'
 import { readScenarios, scenarioSummary } from './research-scenarios'
 
 function readIndicators(value: unknown): readonly IndicatorItem[] {
@@ -79,16 +79,21 @@ export function savedNoticeFor(
   params: URLSearchParams,
   company: string,
   zoneAlertLive: boolean,
+  unverifiedSymbol: string | null = null,
 ): string | null {
   const saved = savedOf(params)
   if (saved === null) {
     return null
   }
+  const warning =
+    unverifiedSymbol === null
+      ? ''
+      : ` ${unverifiedSymbol} could not be checked because price sources were unreachable — double-check the symbol if no price arrives.`
   if (saved.kind === 'added') {
-    return `Filed ${company}.`
+    return `Filed ${company}.${warning}`
   }
   if (saved.kind === 'updated') {
-    return `Saved ${company}.`
+    return `Saved ${company}.${warning}`
   }
   if (saved.kind === 'confirmed') {
     return zoneAlertLive ? ZONE_CONFIRMED_ALERT_LIVE : ZONE_CONFIRMED
@@ -109,11 +114,17 @@ export function uncomparedBecause(
   return ` — no price for ${quoteSymbol} has arrived yet, so nothing is compared.`
 }
 
+export interface ResearchStaleness {
+  readonly staleAfterMinutes: number
+  readonly now: Date
+}
+
 export function shapeResearchDetail(
   id: string,
   doc: Record<string, unknown>,
   price: NetWorthPrice | undefined,
   upsideBasis: LedgerUpsideBasis,
+  staleness?: ResearchStaleness,
 ) {
   const intrinsic = asRecord(doc['intrinsicValue'])
   const valuePerShare = asNumber(intrinsic?.['valuePerShare'])
@@ -152,7 +163,16 @@ export function shapeResearchDetail(
     quote:
       price === undefined
         ? null
-        : { price: price.price, currency: price.currency, fetchedAt: price.fetchedAt },
+        : {
+            price: price.price,
+            currency: price.currency,
+            fetchedAt: price.fetchedAt,
+            checkedAt: price.checkedAt,
+            stale:
+              staleness === undefined
+                ? false
+                : isPriceStale(price.checkedAt, staleness.now, staleness.staleAfterMinutes),
+          },
     comparable,
     scenarios,
     buyZone,

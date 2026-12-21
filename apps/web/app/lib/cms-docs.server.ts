@@ -5,6 +5,7 @@ import {
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
+  isSplitDecisions,
   type LatestMarket,
   type LedgerUpsideBasis,
   type MarketReadOptions,
@@ -266,4 +267,89 @@ export async function listSnapshotsSince(
     'where[date][greater_than_equal]': since,
   })
   return docs.flatMap(toSnapshot)
+}
+
+export interface HoldingVersionRow {
+  readonly quantity: number
+  readonly splitDecisions: SplitDecisions
+}
+
+const HOLDING_VERSIONS_LIMIT = 25
+
+export async function listHoldingVersions(
+  cms: CmsReader,
+  id: number | string,
+): Promise<readonly HoldingVersionRow[] | null> {
+  try {
+    const payload = await cms.read(
+      `/api/holdings/versions?${query({
+        depth: '0',
+        sort: '-updatedAt',
+        limit: String(HOLDING_VERSIONS_LIMIT),
+        'where[parent][equals]': String(id),
+      })}`,
+    )
+    const rawDocs = asRecord(payload)?.['docs']
+    if (!Array.isArray(rawDocs)) {
+      return null
+    }
+    const rows: HoldingVersionRow[] = []
+    for (const entry of rawDocs) {
+      const record = asRecord(entry)
+      const version = asRecord(record?.['version'])
+      const quantity = asNumber(version?.['quantity'])
+      if (version === null || quantity === null || !isSplitDecisions(version['splitDecisions'])) {
+        return null
+      }
+      rows.push({ quantity, splitDecisions: splitDecisionsOf(version['splitDecisions']) })
+    }
+    return rows
+  } catch {
+    return null
+  }
+}
+
+const UNVERIFIED_BEFORE_MS = 5_000
+const UNVERIFIED_AFTER_MS = 60_000
+
+/**
+ * Checks whether the CMS logged that `symbol` was saved without verification during an upstream
+ * outage within `[savedAt - 5s, savedAt + 60s]`. Never throws: a missing/invalid timestamp or
+ * failed log lookup simply reports false so the member's page still loads without false warnings.
+ */
+export async function wasSymbolUnverified(
+  cms: CmsReader,
+  symbol: string,
+  savedAt: string | null,
+): Promise<boolean> {
+  const stamp = savedAt === null ? Number.NaN : Date.parse(savedAt)
+  if (Number.isNaN(stamp)) {
+    return false
+  }
+  const sinceMs = stamp - UNVERIFIED_BEFORE_MS
+  const untilMs = stamp + UNVERIFIED_AFTER_MS
+  try {
+    const payload = await cms.read(
+      `/api/price-fetch-log?${query({
+        depth: '0',
+        limit: '1',
+        sort: '-at',
+        'where[symbol][equals]': symbol,
+        'where[source][equals]': 'cms',
+        'where[ok][equals]': 'false',
+        'where[at][greater_than_equal]': new Date(sinceMs).toISOString(),
+        'where[at][less_than_equal]': new Date(untilMs).toISOString(),
+      })}`,
+    )
+    return docsOf(payload).some((doc) => {
+      const at = asText(doc['at'])
+      if (at === null) {
+        return false
+      }
+      const atMs = Date.parse(at)
+      return !Number.isNaN(atMs) && atMs >= sinceMs && atMs <= untilMs
+    })
+  } catch {
+    return false
+  }
 }

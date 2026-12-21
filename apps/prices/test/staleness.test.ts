@@ -63,7 +63,7 @@ const yahooFails: ChainOutcome = {
 
 const frankfurterAnswers: FxOutcome = {
   source: 'frankfurter',
-  rates: [{ base: 'EUR', quote: 'USD', rate: 1.25, at: ECB_FRIDAY }],
+  rates: [{ base: 'EUR', quote: 'USD', rate: 1.25, at: ECB_FRIDAY, source: 'frankfurter' }],
   attempts: [{ source: 'frankfurter', ok: true, message: '1 of 1 rates' }],
 }
 

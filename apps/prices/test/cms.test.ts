@@ -255,9 +255,12 @@ describe('createCmsClient', () => {
 
   it('confirms rows in one bulk patch that carries only checkedAt', async () => {
     const calls: Capture[] = []
-    const { fetcher } = stubFetcher([{ body: { docs: [], errors: [] } }], calls)
+    const { fetcher } = stubFetcher(
+      [{ body: { docs: [{ id: 42 }, { id: 43 }], errors: [] } }],
+      calls,
+    )
 
-    await createCmsClient(fetcher, API_KEY).confirmRows(
+    const result = await createCmsClient(fetcher, API_KEY).confirmRows(
       'prices',
       [42, 43],
       '2026-08-01T01:00:00.000Z',
@@ -269,27 +272,87 @@ describe('createCmsClient', () => {
     expect(calls[0]?.search.get('where[id][in]')).toBe('42,43')
     expect(calls[0]?.search.get('depth')).toBe('0')
     expect(calls[0]?.body).toEqual({ checkedAt: '2026-08-01T01:00:00.000Z' })
+    expect(result.confirmedIds).toEqual([42, 43])
+    expect(result.failed.size).toBe(0)
+  })
+
+  it('does NOT blanket-confirm when HTTP 200 returns empty docs and empty errors', async () => {
+    const calls: Capture[] = []
+    const { fetcher } = stubFetcher([{ body: { docs: [], errors: [] } }], calls)
+
+    const result = await createCmsClient(fetcher, API_KEY).confirmRows(
+      'prices',
+      [42, 43],
+      '2026-08-01T01:00:00.000Z',
+    )
+
+    expect(result.confirmedIds).toEqual([])
+    expect(result.failed).toEqual(
+      new Map([
+        [42, 'not confirmed by CMS'],
+        [43, 'not confirmed by CMS'],
+      ]),
+    )
   })
 
   it('confirms rates through the fx-rates collection', async () => {
     const calls: Capture[] = []
-    const { fetcher } = stubFetcher([{ body: { docs: [], errors: [] } }], calls)
+    const { fetcher } = stubFetcher([{ body: { docs: [{ id: 7 }], errors: [] } }], calls)
 
-    await createCmsClient(fetcher, API_KEY).confirmRows('fx-rates', [7], '2026-08-01T01:00:00.000Z')
+    const result = await createCmsClient(fetcher, API_KEY).confirmRows(
+      'fx-rates',
+      [7],
+      '2026-08-01T01:00:00.000Z',
+    )
 
     expect(calls[0]?.path).toBe('/api/fx-rates')
     expect(calls[0]?.search.get('where[id][in]')).toBe('7')
+    expect(result.confirmedIds).toEqual([7])
   })
 
-  it('turns a partly refused confirmation into a CmsError', async () => {
+  it('reconciles per-row results when a bulk confirmation returns HTTP 400 with docs and errors', async () => {
     const calls: Capture[] = []
+    const succeededIds = Array.from({ length: 18 }, (_, index) => index + 1)
+    const allIds = [...succeededIds, 19]
     const { fetcher } = stubFetcher(
-      [{ status: 400, body: { docs: [], errors: [{ id: 42, message: 'Something went wrong.' }] } }],
+      [
+        {
+          status: 400,
+          body: {
+            docs: succeededIds.map((id) => ({ id })),
+            errors: [{ id: 19, message: 'The following field is invalid: symbol' }],
+          },
+        },
+      ],
+      calls,
+    )
+
+    const result = await createCmsClient(fetcher, API_KEY).confirmRows(
+      'prices',
+      allIds,
+      '2026-08-01T01:00:00.000Z',
+    )
+
+    expect(result.confirmedIds).toEqual(succeededIds)
+    expect(result.failed).toEqual(new Map([[19, 'The following field is invalid: symbol']]))
+  })
+
+  it('throws CmsError when a 400 bulk confirmation carries no docs array or on non-400 failure', async () => {
+    const calls: Capture[] = []
+    const { fetcher: noDocs } = stubFetcher(
+      [{ status: 400, body: { errors: [{ message: 'Invalid query' }] } }],
+      calls,
+    )
+    const { fetcher: serverError } = stubFetcher(
+      [{ status: 500, body: { docs: [], errors: [{ id: 42, message: 'D1 unavailable' }] } }],
       calls,
     )
 
     await expect(
-      createCmsClient(fetcher, API_KEY).confirmRows('prices', [42], '2026-08-01T01:00:00.000Z'),
+      createCmsClient(noDocs, API_KEY).confirmRows('prices', [42], '2026-08-01T01:00:00.000Z'),
+    ).rejects.toBeInstanceOf(CmsError)
+    await expect(
+      createCmsClient(serverError, API_KEY).confirmRows('prices', [42], '2026-08-01T01:00:00.000Z'),
     ).rejects.toBeInstanceOf(CmsError)
   })
 
@@ -536,11 +599,24 @@ const priceRow = (symbol: string, price: number) => ({
 describe('a list past 50 values', () => {
   it('confirms 120 rows in patches of 50, 50 and 20 ids, each carrying checkedAt', async () => {
     const calls: Capture[] = []
-    const { fetcher } = stubFetcher([{ body: { docs: [], errors: [] } }], calls)
     const ids = Array.from({ length: 120 }, (_, index) => index + 1)
+    const { fetcher } = stubFetcher(
+      [
+        { body: { docs: ids.slice(0, 50).map((id) => ({ id })), errors: [] } },
+        { body: { docs: ids.slice(50, 100).map((id) => ({ id })), errors: [] } },
+        { body: { docs: ids.slice(100, 120).map((id) => ({ id })), errors: [] } },
+      ],
+      calls,
+    )
 
-    await createCmsClient(fetcher, API_KEY).confirmRows('prices', ids, '2026-08-01T01:00:00.000Z')
+    const result = await createCmsClient(fetcher, API_KEY).confirmRows(
+      'prices',
+      ids,
+      '2026-08-01T01:00:00.000Z',
+    )
 
+    expect(result.confirmedIds).toEqual(ids)
+    expect(result.failed.size).toBe(0)
     expect(
       calls.map((call) => {
         const batch = call.search.get('where[id][in]')?.split(',') ?? []

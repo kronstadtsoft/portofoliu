@@ -5,6 +5,7 @@ import {
   type NetWorthFxRate,
   type NetWorthPrice,
 } from '@portfolio/shared'
+import type { TenantCursors } from './alertCursor'
 import type { PendingFiring } from './alertRetry'
 import { evaluateAlerts, pruneAcknowledgedEvents, type SubjectSource } from './alertsEval'
 import type { CmsClient } from './cms'
@@ -22,17 +23,21 @@ interface TenantWork {
   readonly heldSymbols: readonly string[]
   readonly watchedSymbols: readonly string[]
   readonly priceable: boolean
+  readonly researchReadable?: boolean
+  readonly alertsReadable?: boolean
   readonly errors: readonly string[]
 }
 
 interface SharedPrices {
   readonly prices: readonly NetWorthPrice[]
   readonly fresh: ReadonlyMap<string, NetWorthPrice>
+  readonly splits?: ReadonlyMap<string, string>
   readonly previous: ReadonlyMap<string, PriceDoc>
   readonly closes: ReadonlyMap<string, PriceDoc>
+  readonly closesReadable?: boolean
   readonly unresolved: ReadonlySet<string>
   readonly neverResolved: ReadonlySet<string>
-  readonly fxRates: ReadonlyMap<CurrencyCode, readonly NetWorthFxRate[]>
+  readonly fxRates: readonly NetWorthFxRate[]
   readonly startedAt: Date
   readonly snapshotDate: string
 }
@@ -60,6 +65,8 @@ interface TenantOutcome {
   readonly summary: TenantSummary
   readonly logs: readonly FetchLogInput[]
   readonly pending: readonly PendingFiring[]
+  readonly cursors: TenantCursors
+  readonly baselineCursors: TenantCursors
 }
 
 const settle = async <T>(
@@ -100,6 +107,8 @@ const gatherTenants = async (
       heldSymbols: symbolsToPrice(holdings),
       watchedSymbols: symbolsWatched(research),
       priceable: holdingsByOwner !== null,
+      researchReadable: researchByOwner !== null,
+      alertsReadable: alertsByOwner !== null,
       errors,
     }
   })
@@ -113,7 +122,13 @@ const subjectsOf = (work: TenantWork): SubjectSource => ({
   holdings: byId(work.holdings),
 })
 
-const skipTenant = (work: TenantWork, retries: readonly PendingFiring[]): TenantOutcome => ({
+const EMPTY_CURSORS: TenantCursors = new Map()
+
+const skipTenant = (
+  work: TenantWork,
+  retries: readonly PendingFiring[],
+  cursors: TenantCursors,
+): TenantOutcome => ({
   summary: {
     owner: work.settings.owner,
     baseCurrency: work.settings.baseCurrency,
@@ -134,6 +149,8 @@ const skipTenant = (work: TenantWork, retries: readonly PendingFiring[]): Tenant
   },
   logs: [],
   pending: retries,
+  cursors,
+  baselineCursors: cursors,
 })
 
 const runTenant = async (
@@ -142,9 +159,10 @@ const runTenant = async (
   work: TenantWork,
   shared: SharedPrices,
   retries: readonly PendingFiring[] = [],
+  cursors: TenantCursors = EMPTY_CURSORS,
 ): Promise<TenantOutcome> => {
   if (!work.priceable) {
-    return skipTenant(work, retries)
+    return skipTenant(work, retries, cursors)
   }
 
   const errors = [...work.errors]
@@ -155,7 +173,7 @@ const runTenant = async (
     baseCurrency,
     holdings,
     prices: shared.prices,
-    fxRates: shared.fxRates.get(baseCurrency) ?? [],
+    fxRates: shared.fxRates,
     thresholds: {
       priceStaleAfterMinutes: work.settings.priceStaleAfterMinutes,
       fxStaleAfterHours: work.settings.fxStaleAfterHours,
@@ -181,6 +199,10 @@ const runTenant = async (
       prices: shared.fresh,
       previous: shared.previous,
       closes: shared.closes,
+      researchReadable: work.researchReadable ?? true,
+      closesReadable: shared.closesReadable ?? true,
+      cursors,
+      ...(shared.splits === undefined ? {} : { splits: shared.splits }),
       retries,
       now: shared.startedAt,
     }),
@@ -215,6 +237,8 @@ const runTenant = async (
     },
     logs: snapshot.log === null ? [] : [snapshot.log],
     pending: alerts.pending,
+    cursors: work.alertsReadable === false ? cursors : alerts.cursors,
+    baselineCursors: work.alertsReadable === false ? cursors : alerts.baselineCursors,
   }
 }
 

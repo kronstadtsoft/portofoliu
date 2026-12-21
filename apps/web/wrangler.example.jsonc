@@ -51,6 +51,11 @@
       "name": "EXPORT_LIMITER",
       "namespace_id": "1004",
       "simple": { "limit": 2, "period": 60 }
+    },
+    {
+      "name": "REFRESH_LIMITER",
+      "namespace_id": "1007",
+      "simple": { "limit": 2, "period": 60 }
     }
   ],
   "upload_source_maps": true,

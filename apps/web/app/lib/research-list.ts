@@ -122,7 +122,7 @@ export function marginFor(
     : null
 }
 
-function isStale(checkedAt: string, now: Date, staleAfterMinutes: number): boolean {
+export function isPriceStale(checkedAt: string, now: Date, staleAfterMinutes: number): boolean {
   const age = ageInMinutes(checkedAt, now)
   return age === undefined || age > staleAfterMinutes
 }
@@ -174,7 +174,7 @@ function toEntry(doc: Record<string, unknown>, input: ResearchListInput): Entry 
             currency: price.currency,
             fetchedAt: price.fetchedAt,
             checkedAt: price.checkedAt,
-            stale: isStale(price.checkedAt, input.now, input.staleAfterMinutes),
+            stale: isPriceStale(price.checkedAt, input.now, input.staleAfterMinutes),
           },
     margin: marginFor(price, upside.value, asText(intrinsic?.['currency'])),
     marginBasis: upside.basis,

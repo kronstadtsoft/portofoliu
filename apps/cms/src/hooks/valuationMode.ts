@@ -86,9 +86,11 @@ const settleValuationMode: CollectionBeforeValidateHook<Holding> = ({ data, orig
     throw new ValidationError({ collection: 'holdings', errors: [...refusals], req })
   }
 
-  return valuation === 'price-feed'
-    ? { ...data, manualValue: { ...CLEARED_MANUAL_VALUE } }
-    : { ...data, symbol: null }
+  if (valuation === 'price-feed') {
+    return { ...data, manualValue: { ...CLEARED_MANUAL_VALUE } }
+  }
+
+  return { ...data, symbol: null }
 }
 
 export { settleValuationMode }

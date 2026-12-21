@@ -1,15 +1,28 @@
-import { ageInHours, type CurrencyCode, type NetWorthFxRate, roundTo } from '@portfolio/shared'
+import {
+  ageInHours,
+  buildFxIndex,
+  type CurrencyCode,
+  type FxIndex,
+  type NetWorthFxRate,
+  resolveConversion,
+  roundTo,
+} from '@portfolio/shared'
 import type { KeyedCms } from './cms'
 import { readSettings, type SettingsDoc } from './docs'
 import { readMarket } from './market'
 import { readPortfolio } from './portfolio'
+import { significant } from './shape'
 
 const AGE_PRECISION = 1
+
+type FxRowKind = 'direct' | 'inverse' | 'cross'
 
 interface FxRateRow {
   readonly base: CurrencyCode
   readonly quote: CurrencyCode
   readonly rate: number
+  readonly kind: FxRowKind
+  readonly via?: CurrencyCode
   readonly fetchedAt: string
   readonly checkedAt: string
   readonly ageHours: number | null
@@ -22,23 +35,55 @@ interface FxReading {
   readonly quotesInPlay: readonly CurrencyCode[]
 }
 
-const asRow =
-  (staleAfterHours: number, at: Date) =>
-  (rate: NetWorthFxRate): FxRateRow => {
-    const age = ageInHours(rate.checkedAt, at)
+const resolveRow = (
+  base: CurrencyCode,
+  quote: CurrencyCode,
+  index: FxIndex,
+  staleAfterHours: number,
+  at: Date,
+): FxRateRow | null => {
+  const conversion = resolveConversion(base, quote, index)
 
-    return {
-      base: rate.base,
-      quote: rate.quote,
-      rate: rate.rate,
-      fetchedAt: rate.fetchedAt,
-      checkedAt: rate.checkedAt,
-      ageHours: age === undefined ? null : roundTo(age, AGE_PRECISION),
-      stale: age === undefined || age > staleAfterHours,
+  if (conversion === undefined || conversion.kind === 'none' || conversion.checkedAt === null) {
+    return null
+  }
+
+  const fetchedAt = conversion.fetchedAt ?? conversion.checkedAt
+  const age = ageInHours(conversion.checkedAt, at)
+
+  return {
+    base,
+    quote,
+    rate: conversion.kind === 'direct' ? conversion.factor : significant(conversion.factor),
+    kind: conversion.kind,
+    ...(conversion.via === null ? {} : { via: conversion.via }),
+    fetchedAt,
+    checkedAt: conversion.checkedAt,
+    ageHours: age === undefined ? null : roundTo(age, AGE_PRECISION),
+    stale: age === undefined || age > staleAfterHours,
+  }
+}
+
+const byQuote = (left: FxRateRow, right: FxRateRow): number => left.quote.localeCompare(right.quote)
+
+const storedQuotes = (
+  rates: readonly NetWorthFxRate[],
+  base: CurrencyCode,
+): readonly CurrencyCode[] => {
+  const quotes = new Set<CurrencyCode>()
+
+  for (const rate of rates) {
+    if (rate.base !== base) {
+      quotes.add(rate.base)
+    }
+
+    if (rate.quote !== base) {
+      quotes.add(rate.quote)
     }
   }
 
-const byQuote = (left: FxRateRow, right: FxRateRow): number => left.quote.localeCompare(right.quote)
+  return [...quotes].sort()
+}
 
 const missingFrom = (
   quotes: readonly CurrencyCode[],
@@ -54,7 +99,7 @@ const storedReading = async (cms: KeyedCms): Promise<FxReading> => {
 
   return {
     settings,
-    fxRates: market.fxRates.filter((rate) => rate.base === settings.baseCurrency),
+    fxRates: market.fxRates,
     quotesInPlay: [],
   }
 }
@@ -63,13 +108,22 @@ const listFxRates = async (cms: KeyedCms, inPlayOnly: boolean): Promise<unknown>
   const at = new Date()
   const reading: FxReading = await (inPlayOnly ? readPortfolio(cms) : storedReading(cms))
   const { baseCurrency, fxStaleAfterHours } = reading.settings
-  const rows = reading.fxRates.map(asRow(fxStaleAfterHours, at)).sort(byQuote)
+  const index = buildFxIndex(reading.fxRates, baseCurrency)
+  const candidates = inPlayOnly ? reading.quotesInPlay : storedQuotes(reading.fxRates, baseCurrency)
+  const rows = candidates
+    .flatMap((quote) => {
+      const row = resolveRow(baseCurrency, quote, index, fxStaleAfterHours, at)
+
+      return row === null ? [] : [row]
+    })
+    .sort(byQuote)
 
   return {
     baseCurrency,
     staleAfterHours: fxStaleAfterHours,
     inPlayOnly,
     rows,
+    truncated: false,
     missingQuotes: missingFrom(reading.quotesInPlay, rows),
   }
 }

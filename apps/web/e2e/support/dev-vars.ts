@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { assertNonProductionOrigin, assertSafeOriginsFromMap } from './origin-guard'
 import { WEB_ROOT } from './paths'
 
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/
@@ -24,6 +25,7 @@ function readDevVars(): ReadonlyMap<string, string> {
       values.set(name, (match[2] ?? '').replace(/^["']|["']$/g, ''))
     }
   }
+  assertSafeOriginsFromMap(values, 'apps/web/.dev.vars')
   return values
 }
 
@@ -43,7 +45,7 @@ function devVar(name: string): string {
 }
 
 export function cmsOrigin(): string {
-  return devVar('CMS_DEV_URL').replace(/\/+$/, '')
+  return assertNonProductionOrigin(devVar('CMS_DEV_URL'), 'CMS_DEV_URL')
 }
 
 export function frontDoorSecret(): string {
@@ -59,5 +61,9 @@ export function turnstileSiteKey(): string {
 }
 
 export function mcpOrigin(): string {
-  return optionalDevVar('MCP_DEV_URL').replace(/\/+$/, '')
+  return assertNonProductionOrigin(optionalDevVar('MCP_DEV_URL'), 'MCP_DEV_URL')
+}
+
+export function pricesOrigin(): string {
+  return assertNonProductionOrigin(optionalDevVar('PRICES_DEV_URL'), 'PRICES_DEV_URL')
 }

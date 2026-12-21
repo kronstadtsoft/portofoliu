@@ -1,5 +1,7 @@
+import { toCurrencyCode } from '../currencies'
 import { fetchText } from '../http'
 import { wallClockToUtc } from '../time'
+import type { CurrencyCode } from '../types'
 import { QUOTE_TIMEOUT_MS, type QuoteResult, type QuoteSource, quoteFailed, quoteOk } from './types'
 
 const BVB_ENDPOINT =
@@ -7,11 +9,15 @@ const BVB_ENDPOINT =
 
 const BVB_TIME_ZONE = 'Europe/Bucharest'
 
+const BVB_ACCEPT_LANGUAGE = 'ro-RO,ro;q=0.9'
+
 const BVB_SYMBOL_SHAPE = /^([A-Z0-9]{1,8})\.RO$/
 
 const LAST_PRICE_LABEL = 'ultimul pret'
 
 const TIMESTAMP_LABEL = 'data/ora'
+
+const CURRENCY_LABELS: readonly string[] = ['moneda', 'currency', 'trading currency']
 
 const ROW_SHAPE = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi
 
@@ -27,6 +33,10 @@ interface LabelledRow {
   readonly label: string
   readonly value: string
 }
+
+type BvbCurrencyResult =
+  | { readonly ok: true; readonly currency: CurrencyCode }
+  | { readonly ok: false; readonly raw: string }
 
 const bvbTicker = (symbol: string): string | undefined =>
   BVB_SYMBOL_SHAPE.exec(symbol.trim().toUpperCase())?.[1]
@@ -81,6 +91,21 @@ const labelledRows = (html: string): readonly LabelledRow[] => {
 const rowIndexFor = (rows: readonly LabelledRow[], label: string, from: number): number =>
   rows.findIndex((row, index) => index >= from && row.label.startsWith(label))
 
+const parseBvbCurrency = (rows: readonly LabelledRow[]): BvbCurrencyResult => {
+  const currencyRow = rows.find(
+    (row) =>
+      row.value.trim() !== '' && CURRENCY_LABELS.some((label) => row.label.startsWith(label)),
+  )
+
+  if (currencyRow === undefined) {
+    return { ok: true, currency: 'RON' }
+  }
+
+  const currency = toCurrencyCode(currencyRow.value)
+
+  return currency === undefined ? { ok: false, raw: currencyRow.value } : { ok: true, currency }
+}
+
 const parseBvbTimestamp = (
   rows: readonly LabelledRow[],
   fromIndex: number,
@@ -107,6 +132,7 @@ const parseBvbTimestamp = (
 }
 
 const parseBvbDetails = (symbol: string, html: string, now: Date): QuoteResult => {
+  const canonicalSymbol = symbol.trim()
   const rows = labelledRows(html)
   const priceIndex = rowIndexFor(rows, LAST_PRICE_LABEL, 0)
 
@@ -117,7 +143,7 @@ const parseBvbDetails = (symbol: string, html: string, now: Date): QuoteResult =
   if (priceIndex === -1) {
     return quoteFailed(
       'no-price',
-      `the BVB details page answered and named no instrument for ${symbol}: no "Ultimul pret" row`,
+      `the BVB details page answered and named no instrument for ${canonicalSymbol}: no "Ultimul pret" row`,
     )
   }
 
@@ -128,17 +154,34 @@ const parseBvbDetails = (symbol: string, html: string, now: Date): QuoteResult =
     return quoteFailed('no-price', `BVB reported "${raw}" as the last price`)
   }
 
-  return quoteOk({ symbol, price, currency: 'RON', at: parseBvbTimestamp(rows, priceIndex, now) })
+  const currencyResult = parseBvbCurrency(rows)
+
+  if (!currencyResult.ok) {
+    return quoteFailed(
+      'unknown-currency',
+      `BVB currency ${currencyResult.raw} is outside the supported currency vocabulary`,
+    )
+  }
+
+  return quoteOk({
+    symbol: canonicalSymbol,
+    price,
+    currency: currencyResult.currency,
+    at: parseBvbTimestamp(rows, priceIndex, now),
+  })
 }
 
-const fetchBvbQuote = async (symbol: string): Promise<QuoteResult> => {
+const fetchBvbQuote = async (symbol: string, signal?: AbortSignal): Promise<QuoteResult> => {
   const ticker = bvbTicker(symbol)
 
   if (ticker === undefined) {
     return quoteFailed('unsupported', `${symbol} is not a Bucharest listing`)
   }
 
-  const response = await fetchText(bvbUrl(ticker), 'text/html', 'bvb.ro', QUOTE_TIMEOUT_MS)
+  const response = await fetchText(bvbUrl(ticker), 'text/html', 'bvb.ro', QUOTE_TIMEOUT_MS, {
+    signal,
+    acceptLanguage: BVB_ACCEPT_LANGUAGE,
+  })
 
   if (!response.ok) {
     return quoteFailed(response.kind, response.message, response.status)

@@ -18,6 +18,7 @@ import {
   readMarket,
   type SnapshotPoint,
 } from './cms-docs.server'
+import { asArray, asNumber, asRecord } from './cms-json'
 import type { CmsReader } from './cms-read.server'
 import { log } from './log.server'
 
@@ -28,6 +29,16 @@ const OK = 200
 const ACCEPTED = 202
 
 const MULTI_STATUS = 207
+
+const REFRESH_TIMEOUT_MS = 15_000
+
+const MAX_NAMED_SYMBOLS = 5
+
+// Mirrors `isSafeQuoteSymbol` in `@portfolio/shared/quotes` without importing that subpath,
+// which intentionally keeps quote scrapers out of the `portfolio-web` worker bundle.
+const SAFE_SYMBOL = /^[A-Za-z0-9.=^_-]{1,24}$/
+
+export type RefreshKind = 'manual' | 'auto'
 
 export interface Portfolio {
   readonly breakdown: NetWorthBreakdown
@@ -104,35 +115,132 @@ function devRefreshOrigin(env: Env): string | null {
   return url === undefined || url === '' ? null : url.replace(/\/+$/, '')
 }
 
-function summarize(status: number): RefreshResult {
-  if (status === OK) {
+function safeHeldSymbols(summary: Record<string, unknown>): readonly string[] {
+  const seen = new Set<string>()
+  const symbols: string[] = []
+  for (const entry of asArray(summary['unpricedHeld'])) {
+    const raw = asRecord(entry)?.['symbol']
+    if (typeof raw === 'string') {
+      const symbol = raw.trim()
+      if (SAFE_SYMBOL.test(symbol) && !symbol.includes('..') && !seen.has(symbol)) {
+        seen.add(symbol)
+        symbols.push(symbol)
+      }
+    }
+  }
+  return symbols
+}
+
+function formatSymbolList(symbols: readonly string[]): string {
+  if (symbols.length <= MAX_NAMED_SYMBOLS) {
+    return symbols.join(', ')
+  }
+  return `${symbols.slice(0, MAX_NAMED_SYMBOLS).join(', ')} and ${symbols.length - MAX_NAMED_SYMBOLS} more`
+}
+
+function matchesOwnerScope(summary: Record<string, unknown>, owner: number): boolean {
+  const perTenant = summary['perTenant']
+  if (perTenant === undefined) {
+    return true
+  }
+  if (!Array.isArray(perTenant) || perTenant.length !== 1) {
+    return false
+  }
+  return asNumber(asRecord(perTenant[0])?.['owner']) === owner
+}
+
+function deferredNotice(count: number): string {
+  if (count <= 0) {
+    return ''
+  }
+  return count === 1
+    ? ' One holding was deferred to the next refresh.'
+    : ` ${count} holdings were deferred to the next refresh.`
+}
+
+function summarizePartial(body: unknown, owner: number): RefreshResult {
+  const summary = asRecord(body)
+  if (summary !== null && !matchesOwnerScope(summary, owner)) {
+    return {
+      state: 'partial',
+      message:
+        'The refresh ran, but some symbols failed. The figures below are the ones that did arrive.',
+    }
+  }
+  const symbols = summary === null ? [] : safeHeldSymbols(summary)
+  const partial = summary?.['partial'] === true
+  const quotesFailed = asNumber(summary?.['quotesFailed']) ?? 0
+  const quotesRejected = asNumber(summary?.['quotesRejected']) ?? 0
+  const deferredHeldCount = Math.max(0, Math.trunc(asNumber(summary?.['deferredHeldCount']) ?? 0))
+  const deferred = deferredNotice(deferredHeldCount)
+
+  if (symbols.length > 0) {
+    const named = formatSymbolList(symbols)
+    return {
+      state: 'partial',
+      message: partial
+        ? `The refresh ran out of time and could not price ${named}.${deferred} The figures below are the ones that did arrive.`
+        : `The refresh ran, but could not price ${named}.${deferred} The figures below are the ones that did arrive.`,
+    }
+  }
+  if (partial) {
+    return {
+      state: 'partial',
+      message: `The refresh ran out of time before finishing every holding.${deferred} The figures below are the ones that did arrive.`,
+    }
+  }
+  if (quotesRejected > 0 && quotesFailed === 0) {
+    return {
+      state: 'partial',
+      message: `The refresh ran, but ${quotesRejected === 1 ? 'one quote was' : `${quotesRejected} quotes were`} held back for safety.${deferred} The figures below are the ones that did arrive.`,
+    }
+  }
+  if (deferredHeldCount > 0 && quotesFailed === 0) {
+    return {
+      state: 'partial',
+      message: `The refresh ran, and ${deferredHeldCount === 1 ? 'one holding was' : `${deferredHeldCount} holdings were`} deferred to the next refresh. The figures below are the ones that did arrive.`,
+    }
+  }
+  return {
+    state: 'partial',
+    message: `The refresh ran, but some symbols failed.${deferred} The figures below are the ones that did arrive.`,
+  }
+}
+
+async function summarize(response: Response, owner: number): Promise<RefreshResult> {
+  if (response.status === OK) {
     return { state: 'ok', message: 'Prices refreshed.' }
   }
-  if (status === ACCEPTED) {
+  if (response.status === ACCEPTED) {
     return {
       state: 'skipped',
       message:
         'Prices are being refreshed for every account right now. Reload in a minute to see them.',
     }
   }
-  if (status === MULTI_STATUS) {
-    return {
-      state: 'partial',
-      message:
-        'The refresh ran but some symbols failed. The figures below are the ones that did arrive.',
-    }
+  if (response.status === MULTI_STATUS) {
+    const body = await response.json().catch(() => null)
+    return summarizePartial(body, owner)
   }
   return {
     state: 'failed',
-    message: `The price refresh was refused (${status}). Nothing was refreshed.`,
+    message: `The price refresh was refused (${response.status}). Nothing was refreshed.`,
   }
 }
 
-export async function refreshPrices(env: Env, owner: number): Promise<RefreshResult> {
+function isTimeoutError(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+}
+
+export async function refreshPrices(
+  env: Env,
+  owner: number,
+  kind: RefreshKind = 'manual',
+): Promise<RefreshResult> {
   const allowed = await withinRateLimit({
-    binding: 'EXPORT_LIMITER',
-    key: `refresh:${owner}`,
-    limiter: env.EXPORT_LIMITER,
+    binding: 'REFRESH_LIMITER',
+    key: kind === 'auto' ? `refresh-auto:${owner}` : `refresh-manual:${owner}`,
+    limiter: env.REFRESH_LIMITER,
     log,
   })
   if (!allowed) {
@@ -157,14 +265,22 @@ export async function refreshPrices(env: Env, owner: number): Promise<RefreshRes
     method: 'POST',
     headers: { 'X-Refresh-Token': token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ owner }),
+    signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
   }
   try {
     const response =
       devOrigin === null
         ? await env.PRICES.fetch(`${PRICES_ORIGIN}/refresh`, init)
         : await fetch(`${devOrigin}/refresh`, init)
-    return summarize(response.status)
-  } catch {
+    return await summarize(response, owner)
+  } catch (error) {
+    if (isTimeoutError(error)) {
+      return {
+        state: 'failed',
+        message:
+          'The price refresh timed out. Prices may still arrive — reload in a minute to check.',
+      }
+    }
     return {
       state: 'failed',
       message: 'The price refresh could not be reached. Nothing was refreshed.',
@@ -172,9 +288,18 @@ export async function refreshPrices(env: Env, owner: number): Promise<RefreshRes
   }
 }
 
-export async function refreshAfterSave(env: Env, request: Request): Promise<void> {
-  const user = await currentUser(env, request)
-  if (user !== null) {
-    await refreshPrices(env, user.id)
+export async function refreshAfterSave(env: Env, source: number | Request): Promise<void> {
+  let owner: number | undefined
+  if (typeof source === 'number') {
+    owner = source
+  } else {
+    try {
+      owner = (await currentUser(env, source))?.id
+    } catch {
+      return
+    }
+  }
+  if (owner !== undefined) {
+    await refreshPrices(env, owner, 'auto')
   }
 }

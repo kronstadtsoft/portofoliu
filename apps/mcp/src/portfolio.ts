@@ -10,6 +10,7 @@ import {
   type NetWorthFxRate,
   type NetWorthHolding,
   previousDayClose,
+  type StockSplit,
 } from '@portfolio/shared'
 import type { KeyedCms } from './cms'
 import {
@@ -39,6 +40,7 @@ interface Portfolio {
   readonly breakdown: NetWorthBreakdown
   readonly fxRates: readonly NetWorthFxRate[]
   readonly quotesInPlay: readonly CurrencyCode[]
+  readonly splits: ReadonlyMap<string, StockSplit>
 }
 
 const toNetWorthHolding = (holding: HoldingDoc): NetWorthHolding => {
@@ -79,10 +81,9 @@ const readPortfolio = async (
   return {
     settings,
     holdings,
-    fxRates: market.fxRates.filter(
-      (rate) => rate.base === baseCurrency && quotesInPlay.includes(rate.quote),
-    ),
+    fxRates: market.fxRates,
     quotesInPlay,
+    splits: market.splits,
     breakdown: computeNetWorth({
       baseCurrency,
       holdings: rows,

@@ -32,8 +32,8 @@ describe('normalizeMinorUnits', () => {
     expect(normalizeMinorUnits(5000, 'ZAc')).toEqual({ amount: 50, currency: 'ZAR' })
   })
 
-  it('divides any unmapped two-letter-plus-lowercase code generically', () => {
-    expect(normalizeMinorUnits(250, 'XXc')).toEqual({ amount: 2.5, currency: 'XXC' })
+  it('does not divide an unmapped two-letter-plus-lowercase code generically', () => {
+    expect(normalizeMinorUnits(250, 'XXc')).toEqual({ amount: 250, currency: 'XXC' })
   })
 
   it('leaves an ordinary major unit alone', () => {
@@ -117,7 +117,7 @@ describe('parseCnbcQuote', () => {
     expect(expectFailure(parseCnbcQuote('AAPL', { QuickQuoteResult: {} })).kind).toBe('parse')
   })
 
-  it('reads a grouped or blank last price as a parse failure, a zero one as no price', () => {
+  it('parses strictly grouped thousands prices and rejects malformed, zero or blank last prices', () => {
     const quoted = (last: string) =>
       cnbcBody({
         symbol: 'ASML-NL',
@@ -127,7 +127,8 @@ describe('parseCnbcQuote', () => {
         reg_last_time: '2026-10-16T17:37:55.000+0200',
       })
 
-    expect(expectFailure(parseCnbcQuote('ASML.AS', quoted('1,477.20'))).kind).toBe('parse')
+    expect(expectQuote(parseCnbcQuote('ASML.AS', quoted('1,477.20'))).price).toBe(1477.2)
+    expect(expectFailure(parseCnbcQuote('ASML.AS', quoted('1,47.20'))).kind).toBe('parse')
     expect(expectFailure(parseCnbcQuote('ASML.AS', quoted('0.00'))).kind).toBe('no-price')
     expect(expectFailure(parseCnbcQuote('ASML.AS', quoted(''))).kind).toBe('no-price')
   })

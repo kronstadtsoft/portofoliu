@@ -1,5 +1,6 @@
 import type { NetWorthPrice } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
+import { alertCursorKey } from '../src/alertCursor'
 import type { PendingFiring } from '../src/alertRetry'
 import {
   ACKNOWLEDGED_EVENT_RETENTION_DAYS,
@@ -330,6 +331,114 @@ describe('evaluateAlerts', () => {
 
     expect(result).toMatchObject({ evaluated: 1, fired: 1 })
     expect(cms.events[0]?.message).toContain('+10.0%')
+  })
+
+  it('suppresses a pre-split day-move alert without suppressing another rule whose own cursor is post-split', async () => {
+    const cms = fakeCms()
+    const mailer = createFakeMailer()
+    const env = { EMAIL: mailer.binding, MEMBER_MAIL_FROM: 'no-reply@portofoliu.app' } as Env
+    const current: NetWorthPrice = {
+      symbol: 'NVDA',
+      price: 135,
+      currency: 'USD',
+      fetchedAt: '2026-08-03T15:00:00.000Z',
+      checkedAt: '2026-08-03T15:00:00.000Z',
+      source: 'yahoo',
+    }
+    const result = await evaluateAlerts(env, {
+      cms: cms.client,
+      owner: OWNER,
+      ownerEmail: 'member@example.invalid',
+      alerts: [
+        alertDoc({
+          id: 1,
+          research: 1,
+          rule: 'crosses-above',
+          threshold: 130,
+          currency: 'USD',
+        }),
+        alertDoc({
+          id: 2,
+          research: 1,
+          rule: 'day-move-exceeds-pct',
+          threshold: 5,
+        }),
+      ],
+      research: new Map([[1, researchDoc({ id: 1, quoteSymbol: 'NVDA' })]]),
+      holdings: new Map(),
+      prices: new Map([['NVDA', current]]),
+      previous: new Map(),
+      closes: new Map([
+        [
+          'NVDA',
+          {
+            id: 1,
+            symbol: 'NVDA',
+            price: 1200,
+            currency: 'USD',
+            source: 'yahoo',
+            fetchedAt: '2026-08-02T20:00:00.000Z',
+            checkedAt: '2026-08-02T20:00:00.000Z',
+          },
+        ],
+      ]),
+      cursors: new Map([
+        [
+          alertCursorKey(1),
+          { symbol: 'NVDA', price: 120, currency: 'USD', fetchedAt: '2026-08-03T14:00:00.000Z' },
+        ],
+        [
+          alertCursorKey(2),
+          { symbol: 'NVDA', price: 120, currency: 'USD', fetchedAt: '2026-08-03T14:00:00.000Z' },
+        ],
+      ]),
+      splits: new Map([['NVDA', '2026-08-03T13:30:00.000Z']]),
+      retries: [],
+      now: new Date('2026-08-03T15:00:00.000Z'),
+    })
+
+    expect(result.evaluated).toBe(1)
+    expect(result.fired).toBe(1)
+    expect(cms.events.map((event) => event.alert)).toEqual([1])
+  })
+
+  it('skips evaluation and does not fire when an observation is older than the tenant cursor', async () => {
+    const cms = fakeCms()
+    const mailer = createFakeMailer()
+    const env = { EMAIL: mailer.binding, MEMBER_MAIL_FROM: 'no-reply@portofoliu.app' } as Env
+    const olderQuote: NetWorthPrice = {
+      symbol: 'ASML.AS',
+      price: 110,
+      currency: 'EUR',
+      fetchedAt: '2026-08-05T11:00:00.000Z',
+      checkedAt: '2026-08-05T12:00:00.000Z',
+      source: 'cnbc',
+    }
+    const cursor = {
+      symbol: 'ASML.AS',
+      price: 130,
+      currency: 'EUR' as const,
+      fetchedAt: '2026-08-05T11:30:00.000Z',
+    }
+    const result = await evaluateAlerts(env, {
+      cms: cms.client,
+      owner: OWNER,
+      ownerEmail: 'member@example.invalid',
+      alerts: [alertDoc({ id: 1, rule: 'crosses-below', threshold: 120, currency: 'EUR' })],
+      research: new Map([[1, zonedNote()]]),
+      holdings: new Map(),
+      prices: new Map([['ASML.AS', olderQuote]]),
+      previous: new Map(),
+      closes: new Map(),
+      cursors: new Map([[alertCursorKey(1), cursor]]),
+      retries: [],
+      now: NOW,
+    })
+
+    expect(result.evaluated).toBe(0)
+    expect(result.fired).toBe(0)
+    expect(cms.events).toEqual([])
+    expect(result.cursors.get(alertCursorKey(1))).toEqual(cursor)
   })
 })
 

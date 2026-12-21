@@ -8,6 +8,7 @@ import {
   type HoldingKind,
   type HoldingLifecycle,
   type PriceSource,
+  toCurrencyCode,
   toHoldingLifecycle,
   type ValuationSource,
 } from '@portfolio/shared'
@@ -54,6 +55,8 @@ interface PriceDoc {
   readonly source: PriceSource | null
   readonly fetchedAt: string
   readonly checkedAt: string
+  readonly splitAt?: string | null
+  readonly splitRatio?: number | null
 }
 
 interface FxRateDoc {
@@ -126,6 +129,8 @@ const toHolding = (value: unknown): HoldingDoc | null => {
     return null
   }
 
+  const trimmedSymbol = asString(record['symbol'])?.trim() ?? ''
+
   return {
     id,
     name: asString(record['name']) ?? `holding ${id}`,
@@ -133,7 +138,7 @@ const toHolding = (value: unknown): HoldingDoc | null => {
     kind: (asString(record['kind']) ?? 'other') as HoldingKind,
     valuation: (asString(record['valuation']) ?? 'manual') as ValuationSource,
     lifecycle: toHoldingLifecycle(record['lifecycle']),
-    symbol: asString(record['symbol']),
+    symbol: trimmedSymbol === '' ? null : trimmedSymbol,
     unitMultiplier: asFiniteNumber(record['unitMultiplier']) ?? null,
     quantity: asNumber(record['quantity']),
     manualValue: toMoney(record['manualValue']),
@@ -175,42 +180,81 @@ const toResearch = (value: unknown): ResearchDoc | null => {
   }
 }
 
+const asValidTimestamp = (value: unknown): string | null => {
+  const raw = asString(value)?.trim() ?? ''
+
+  return raw !== '' && !Number.isNaN(Date.parse(raw)) ? raw : null
+}
+
 const toPrice = (value: unknown): PriceDoc | null => {
   const record = asRecord(value)
   const id = record === undefined ? undefined : asFiniteNumber(record['id'])
-  const fetchedAt = record === undefined ? null : asString(record['fetchedAt'])
-  const checkedAt = record === undefined ? null : asString(record['checkedAt'])
+  const symbol = record === undefined ? '' : (asString(record['symbol']) ?? '').trim()
+  const price = record === undefined ? undefined : asFiniteNumber(record['price'])
+  const currency =
+    record === undefined ? undefined : toCurrencyCode(asString(record['currency']) ?? undefined)
+  const fetchedAt = record === undefined ? null : asValidTimestamp(record['fetchedAt'])
+  const checkedAt = record === undefined ? null : asValidTimestamp(record['checkedAt'])
 
-  if (record === undefined || id === undefined || fetchedAt === null || checkedAt === null) {
+  if (
+    record === undefined ||
+    id === undefined ||
+    symbol === '' ||
+    price === undefined ||
+    !(price > 0) ||
+    currency === undefined ||
+    fetchedAt === null ||
+    checkedAt === null
+  ) {
     return null
   }
 
+  const splitAt = asValidTimestamp(record['splitAt'])
+  const rawSplitRatio = asFiniteNumber(record['splitRatio'])
+  const splitRatio = rawSplitRatio !== undefined && rawSplitRatio > 0 ? rawSplitRatio : null
+
   return {
     id,
-    symbol: asString(record['symbol']) ?? '',
-    price: asNumber(record['price']),
-    currency: (asString(record['currency']) ?? 'EUR') as CurrencyCode,
+    symbol,
+    price,
+    currency,
     source: asString(record['source']) as PriceSource | null,
     fetchedAt,
     checkedAt,
+    ...(splitAt === null ? {} : { splitAt }),
+    ...(splitAt === null || splitRatio === null ? {} : { splitRatio }),
   }
 }
 
 const toFxRate = (value: unknown): FxRateDoc | null => {
   const record = asRecord(value)
   const id = record === undefined ? undefined : asFiniteNumber(record['id'])
-  const fetchedAt = record === undefined ? null : asString(record['fetchedAt'])
-  const checkedAt = record === undefined ? null : asString(record['checkedAt'])
+  const base =
+    record === undefined ? undefined : toCurrencyCode(asString(record['base']) ?? undefined)
+  const quote =
+    record === undefined ? undefined : toCurrencyCode(asString(record['quote']) ?? undefined)
+  const rate = record === undefined ? undefined : asFiniteNumber(record['rate'])
+  const fetchedAt = record === undefined ? null : asValidTimestamp(record['fetchedAt'])
+  const checkedAt = record === undefined ? null : asValidTimestamp(record['checkedAt'])
 
-  if (record === undefined || id === undefined || fetchedAt === null || checkedAt === null) {
+  if (
+    record === undefined ||
+    id === undefined ||
+    base === undefined ||
+    quote === undefined ||
+    rate === undefined ||
+    !(rate > 0) ||
+    fetchedAt === null ||
+    checkedAt === null
+  ) {
     return null
   }
 
   return {
     id,
-    base: (asString(record['base']) ?? 'EUR') as CurrencyCode,
-    quote: (asString(record['quote']) ?? 'EUR') as CurrencyCode,
-    rate: asNumber(record['rate']),
+    base,
+    quote,
+    rate,
     source: asString(record['source']) as FxSource | null,
     fetchedAt,
     checkedAt,

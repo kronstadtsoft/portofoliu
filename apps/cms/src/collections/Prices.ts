@@ -3,6 +3,7 @@ import type { CollectionConfig } from 'payload'
 import { readOwnSymbolPrices } from '../access/priceFetchLog'
 import { marketDataAccess } from '../access/tenant'
 import { currencyField, toOptions } from '../fields/options'
+import { positiveNumber } from '../fields/positiveNumber'
 
 export const Prices: CollectionConfig = {
   slug: 'prices',
@@ -24,6 +25,7 @@ export const Prices: CollectionConfig = {
       name: 'price',
       type: 'number',
       required: true,
+      validate: positiveNumber('Price', { required: true }),
     },
     currencyField({ name: 'currency', required: true }),
     {
@@ -50,7 +52,7 @@ export const Prices: CollectionConfig = {
     {
       name: 'splitRatio',
       type: 'number',
-      min: 0,
+      validate: positiveNumber('Split ratio', { required: false }),
       admin: {
         description: 'Shares after that split for each share before it.',
       },

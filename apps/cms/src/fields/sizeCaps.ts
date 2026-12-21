@@ -12,6 +12,10 @@ const MAX_RICH_TEXT_BYTES = 64 * 1024
 
 const MAX_JSON_BYTES = 64 * 1024
 
+// Member quota allows 300 open holdings (~135 KiB serialised breakdown), so snapshots.breakdown
+// gets a dedicated ceiling while every other JSON field stays at MAX_JSON_BYTES (64 KiB).
+const MAX_SNAPSHOT_BREAKDOWN_BYTES = 256 * 1024
+
 const MAX_DOCUMENT_BYTES = 256 * 1024
 
 const MAX_ARRAY_TEXT_LENGTH = 4000
@@ -69,6 +73,7 @@ export {
   MAX_JSON_BYTES,
   MAX_RICH_TEXT_BYTES,
   MAX_SHORT_TEXT_LENGTH,
+  MAX_SNAPSHOT_BREAKDOWN_BYTES,
   maxJsonBytes,
   maxRichTextBytes,
   serializedBytes,

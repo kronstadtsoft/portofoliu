@@ -6,9 +6,9 @@ import {
   versionResponse,
   withStrictTransport,
 } from '@portfolio/shared'
+import { degradedReasons } from './alertPolicy'
 import { readWatchdog } from './heartbeat'
-import { keepHouse } from './housekeeping'
-import { CRON_JOBS } from './jobs'
+import { CRON_JOBS, runHousekeepingJob } from './jobs'
 import { log, SERVICE_NAME } from './log'
 import { fleetRefreshScheduled, type LastRun, lastRunDetail, refreshOnce } from './refresh'
 import { readLatestReport, runWeeklyReport } from './weeklyReport'
@@ -113,8 +113,9 @@ const handleRefresh = async (
 
   try {
     const summary = await run
+    const degraded = degradedReasons(summary).length > 0
 
-    return Response.json(summary, { status: summary.errors.length > 0 ? MULTI_STATUS : 200 })
+    return Response.json(summary, { status: degraded ? MULTI_STATUS : 200 })
   } catch (error) {
     return Response.json(
       { service: SERVICE_NAME, error: 'refresh_failed', message: describeError(error) },
@@ -216,7 +217,11 @@ const handleHousekeeping = async (request: Request, env: Env): Promise<Response>
     return unauthorized()
   }
 
-  return Response.json({ service: SERVICE_NAME, chores: await keepHouse(env) })
+  const { chores, failed } = await runHousekeepingJob(env)
+  const status =
+    failed.length === 0 ? 200 : failed.length === chores.length ? BAD_GATEWAY : MULTI_STATUS
+
+  return Response.json({ service: SERVICE_NAME, chores }, { status })
 }
 
 const answer = (

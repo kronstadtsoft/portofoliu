@@ -86,6 +86,36 @@ describe('switching a holding between manual and price-feed', () => {
     expect(hand.row['valuation']).toBe('manual')
     expect(manualValueOf(hand.row)).toMatchObject({ amount: 140_000, currency: 'EUR' })
   })
+
+  it('trims surrounding whitespace on holdings.symbol when saving a price-feed holding', async () => {
+    const { row, refused } = await attempt({
+      data: {
+        name: 'Apple Inc.',
+        kind: 'stock',
+        valuation: 'price-feed',
+        symbol: '  AAPL  ',
+        quantity: 10,
+      },
+      resolve: resolves,
+    })
+
+    expect(refused).toBeNull()
+    expect(row['symbol']).toBe('AAPL')
+
+    const whitespaceOnly = await attempt({
+      data: {
+        name: 'Blank symbol',
+        kind: 'stock',
+        valuation: 'price-feed',
+        symbol: '   ',
+        quantity: 10,
+      },
+      resolve: resolves,
+    })
+
+    expect(whitespaceOnly.written).toBe(0)
+    expect(whitespaceOnly.refused).toContain('A price-feed holding needs a symbol')
+  })
 })
 
 describe('a contradictory holding is refused, and nothing is written', () => {

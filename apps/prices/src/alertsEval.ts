@@ -1,10 +1,17 @@
 import { alertSubjectPath, describeError, type NetWorthPrice, WEB_ORIGIN } from '@portfolio/shared'
+import {
+  type AlertCursor,
+  alertCursorKey,
+  isAlertCursorKey,
+  type TenantCursors,
+} from './alertCursor'
 import type { PendingFiring } from './alertRetry'
 import { evaluateAlert, type Firing, type PricePoint, type Reading } from './alertRules'
 import { type CmsClient, CmsError } from './cms'
 import type { AlertDoc } from './cmsAlerts'
 import type { BuyZone, HoldingDoc, PriceDoc, ResearchDoc } from './cmsTypes'
 import { sendMemberMail } from './mail'
+import { isSplitSuppressed } from './splitJumps'
 
 interface Subject {
   readonly symbol: string
@@ -26,6 +33,10 @@ interface AlertStageInput {
   readonly prices: ReadonlyMap<string, NetWorthPrice>
   readonly previous: ReadonlyMap<string, PriceDoc>
   readonly closes: ReadonlyMap<string, PriceDoc>
+  readonly researchReadable?: boolean
+  readonly closesReadable?: boolean
+  readonly cursors?: TenantCursors
+  readonly splits?: ReadonlyMap<string, string>
   readonly retries: readonly PendingFiring[]
   readonly now: Date
 }
@@ -36,6 +47,8 @@ interface AlertStageResult {
   readonly mailed: boolean
   readonly errors: readonly string[]
   readonly pending: readonly PendingFiring[]
+  readonly cursors: TenantCursors
+  readonly baselineCursors: TenantCursors
 }
 
 interface PruneOutcome {
@@ -43,12 +56,18 @@ interface PruneOutcome {
   readonly errors: readonly string[]
 }
 
+const EMPTY_CURSORS: TenantCursors = new Map()
+
+const EMPTY_SPLITS: ReadonlyMap<string, string> = new Map()
+
 const NOTHING: AlertStageResult = {
   evaluated: 0,
   fired: 0,
   mailed: false,
   errors: [],
   pending: [],
+  cursors: EMPTY_CURSORS,
+  baselineCursors: EMPTY_CURSORS,
 }
 
 const BAD_REQUEST = 400
@@ -65,7 +84,10 @@ const asPoint = (doc: PriceDoc | undefined): PricePoint | null =>
 const holdingSymbol = (holding: HoldingDoc | undefined): string | null => {
   const symbol = holding?.symbol?.trim() ?? ''
 
-  return holding === undefined || holding.valuation !== 'price-feed' || symbol === ''
+  return holding === undefined ||
+    holding.valuation !== 'price-feed' ||
+    holding.lifecycle === 'delisted' ||
+    symbol === ''
     ? null
     : symbol
 }
@@ -86,7 +108,65 @@ const subjectOf = (alert: AlertDoc, source: SubjectSource): Subject | null => {
   return symbol === null ? null : { symbol, zone: null }
 }
 
-const readingFor = (alert: AlertDoc, input: AlertStageInput): Reading | null => {
+const cursorForAlert = (
+  alert: AlertDoc,
+  symbol: string,
+  cursors: TenantCursors,
+): AlertCursor | undefined => {
+  const byAlert = cursors.get(alertCursorKey(alert.id))
+
+  if (byAlert !== undefined) {
+    return byAlert.symbol === undefined || byAlert.symbol === symbol ? byAlert : undefined
+  }
+
+  // Legacy R2 objects stored bare symbol keys without a `symbol` field. Fall back once so the
+  // deploy transition does not drop an in-flight crossing, then migrate onto `alert:<id>`.
+  const legacy = cursors.get(symbol)
+
+  return legacy !== undefined && !isAlertCursorKey(symbol) && legacy.symbol === undefined
+    ? legacy
+    : undefined
+}
+
+const preserveLegacyCursors = (
+  target: Map<string, AlertCursor>,
+  priorCursors: TenantCursors,
+): void => {
+  for (const [key, entry] of priorCursors) {
+    if (!isAlertCursorKey(key) && entry.symbol === undefined) {
+      target.set(key, entry)
+    }
+  }
+}
+
+const effectivePrevious = (
+  alert: AlertDoc,
+  symbol: string,
+  cursors: TenantCursors,
+  previous: ReadonlyMap<string, PriceDoc>,
+): { readonly point: PricePoint; readonly fetchedAt: string } | null => {
+  const cursor = cursorForAlert(alert, symbol, cursors)
+
+  if (cursor !== undefined) {
+    return {
+      point: { price: cursor.price, currency: cursor.currency },
+      fetchedAt: cursor.fetchedAt,
+    }
+  }
+
+  const stored = previous.get(symbol)
+
+  return stored === undefined
+    ? null
+    : { point: { price: stored.price, currency: stored.currency }, fetchedAt: stored.fetchedAt }
+}
+
+const readingFor = (
+  alert: AlertDoc,
+  input: AlertStageInput,
+  cursors: TenantCursors,
+  splits: ReadonlyMap<string, string>,
+): Reading | null => {
   const subject = subjectOf(alert, input)
   const price = subject === null ? undefined : input.prices.get(subject.symbol)
 
@@ -94,14 +174,176 @@ const readingFor = (alert: AlertDoc, input: AlertStageInput): Reading | null => 
     return null
   }
 
+  const cursor = cursorForAlert(alert, subject.symbol, cursors)
+
+  if (cursor !== undefined) {
+    const currentMs = Date.parse(price.fetchedAt)
+    const cursorMs = Date.parse(cursor.fetchedAt)
+
+    if (Number.isNaN(currentMs) || (!Number.isNaN(cursorMs) && currentMs < cursorMs)) {
+      return null
+    }
+  }
+
+  const prior = effectivePrevious(alert, subject.symbol, cursors, input.previous)
+  const closeDoc = input.closes.get(subject.symbol)
+
+  if (
+    isSplitSuppressed(
+      alert.rule,
+      splits.get(subject.symbol),
+      prior === null ? null : prior.fetchedAt,
+      closeDoc === undefined ? null : closeDoc.fetchedAt,
+    )
+  ) {
+    return null
+  }
+
   return {
     symbol: subject.symbol,
     price: price.price,
     currency: price.currency,
-    previous: asPoint(input.previous.get(subject.symbol)),
-    close: asPoint(input.closes.get(subject.symbol)),
+    previous: prior === null ? null : prior.point,
+    close: asPoint(closeDoc),
     zone: subject.zone,
   }
+}
+
+const holdBaselineFor = (
+  alert: AlertDoc,
+  symbol: string,
+  priorCursors: TenantCursors,
+  previous: ReadonlyMap<string, PriceDoc>,
+): AlertCursor | undefined => {
+  const prior = cursorForAlert(alert, symbol, priorCursors)
+
+  if (prior !== undefined) {
+    return {
+      symbol,
+      price: prior.price,
+      currency: prior.currency,
+      fetchedAt: prior.fetchedAt,
+    }
+  }
+
+  const prev = previous.get(symbol)
+
+  return prev === undefined
+    ? undefined
+    : { symbol, price: prev.price, currency: prev.currency, fetchedAt: prev.fetchedAt }
+}
+
+const baselineCursorsFor = (
+  alerts: readonly AlertDoc[],
+  source: SubjectSource,
+  previous: ReadonlyMap<string, PriceDoc>,
+  priorCursors: TenantCursors,
+  researchReadable: boolean,
+): TenantCursors => {
+  const baseline = new Map<string, AlertCursor>()
+
+  let preserveLegacy = false
+
+  for (const alert of alerts) {
+    const key = alertCursorKey(alert.id)
+    const subject = subjectOf(alert, source)
+
+    if (subject === null) {
+      if (!researchReadable && alert.research !== null) {
+        const prior = priorCursors.get(key)
+
+        if (prior === undefined) {
+          preserveLegacy = true
+        } else {
+          baseline.set(key, prior)
+        }
+      }
+    } else {
+      const held = holdBaselineFor(alert, subject.symbol, priorCursors, previous)
+
+      if (held !== undefined) {
+        baseline.set(key, held)
+      }
+    }
+  }
+
+  if (preserveLegacy) {
+    preserveLegacyCursors(baseline, priorCursors)
+  }
+
+  return baseline
+}
+
+const advanceCursors = (
+  alerts: readonly AlertDoc[],
+  source: SubjectSource,
+  observedPrices: ReadonlyMap<string, NetWorthPrice>,
+  previous: ReadonlyMap<string, PriceDoc>,
+  priorCursors: TenantCursors,
+  options: { readonly researchReadable: boolean; readonly closesReadable: boolean },
+): TenantCursors => {
+  const next = new Map<string, AlertCursor>()
+  let preserveLegacy = false
+
+  for (const alert of alerts) {
+    const key = alertCursorKey(alert.id)
+    const subject = subjectOf(alert, source)
+
+    if (subject === null) {
+      if (!options.researchReadable && alert.research !== null) {
+        const prior = priorCursors.get(key)
+
+        if (prior === undefined) {
+          preserveLegacy = true
+        } else {
+          next.set(key, prior)
+        }
+      }
+    } else if (alert.rule === 'day-move-exceeds-pct' && !options.closesReadable) {
+      const held = holdBaselineFor(alert, subject.symbol, priorCursors, previous)
+
+      if (held !== undefined) {
+        next.set(key, held)
+      }
+    } else {
+      const prior = cursorForAlert(alert, subject.symbol, priorCursors)
+      const current = observedPrices.get(subject.symbol)
+
+      if (current !== undefined) {
+        const priorMs = prior === undefined ? Number.NEGATIVE_INFINITY : Date.parse(prior.fetchedAt)
+        const currentMs = Date.parse(current.fetchedAt)
+
+        if (prior === undefined || Number.isNaN(priorMs) || currentMs >= priorMs) {
+          next.set(key, {
+            symbol: subject.symbol,
+            price: current.price,
+            currency: current.currency,
+            fetchedAt: current.fetchedAt,
+          })
+        } else {
+          next.set(key, {
+            symbol: subject.symbol,
+            price: prior.price,
+            currency: prior.currency,
+            fetchedAt: prior.fetchedAt,
+          })
+        }
+      } else if (prior !== undefined) {
+        next.set(key, {
+          symbol: subject.symbol,
+          price: prior.price,
+          currency: prior.currency,
+          fetchedAt: prior.fetchedAt,
+        })
+      }
+    }
+  }
+
+  if (preserveLegacy) {
+    preserveLegacyCursors(next, priorCursors)
+  }
+
+  return next
 }
 
 const symbolsNeedingCloses = (
@@ -205,13 +447,17 @@ const deliver = async (
   }
 }
 
-const freshFirings = (input: AlertStageInput): { evaluated: number; firings: PendingFiring[] } => {
+const freshFirings = (
+  input: AlertStageInput,
+  cursors: TenantCursors,
+  splits: ReadonlyMap<string, string>,
+): { evaluated: number; firings: PendingFiring[] } => {
   const retried = new Set(input.retries.map((firing) => firing.alert))
   const firings: PendingFiring[] = []
   let evaluated = 0
 
   for (const alert of input.alerts) {
-    const reading = retried.has(alert.id) ? null : readingFor(alert, input)
+    const reading = retried.has(alert.id) ? null : readingFor(alert, input, cursors, splits)
     const firing = reading === null ? null : evaluateAlert(alert, reading, input.now)
 
     evaluated += reading === null ? 0 : 1
@@ -229,10 +475,31 @@ const evaluateAlerts = async (env: Env, input: AlertStageInput): Promise<AlertSt
     return NOTHING
   }
 
+  const priorCursors = input.cursors ?? EMPTY_CURSORS
+  const splits = input.splits ?? EMPTY_SPLITS
+  const researchReadable = input.researchReadable ?? true
+  const baselineCursors = baselineCursorsFor(
+    input.alerts,
+    input,
+    input.previous,
+    priorCursors,
+    researchReadable,
+  )
+  const nextCursors = advanceCursors(
+    input.alerts,
+    input,
+    input.prices,
+    input.previous,
+    priorCursors,
+    {
+      researchReadable,
+      closesReadable: input.closesReadable ?? true,
+    },
+  )
   const errors: string[] = []
   const recorded: PendingFiring[] = []
   const pending: PendingFiring[] = []
-  const { evaluated, firings } = freshFirings(input)
+  const { evaluated, firings } = freshFirings(input, priorCursors, splits)
   const attempts = [
     ...input.retries.map((firing) => ({ firing, retry: true })),
     ...firings.map((firing) => ({ firing, retry: false })),
@@ -250,7 +517,15 @@ const evaluateAlerts = async (env: Env, input: AlertStageInput): Promise<AlertSt
 
   const mailed = await deliver(env, input, recorded, errors)
 
-  return { evaluated, fired: recorded.length, mailed, errors, pending }
+  return {
+    evaluated,
+    fired: recorded.length,
+    mailed,
+    errors,
+    pending,
+    cursors: nextCursors,
+    baselineCursors,
+  }
 }
 
 const pruneAcknowledgedEvents = async (

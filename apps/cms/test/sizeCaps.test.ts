@@ -10,6 +10,7 @@ import {
   MAX_DOCUMENT_BYTES,
   MAX_JSON_BYTES,
   MAX_RICH_TEXT_BYTES,
+  MAX_SNAPSHOT_BREAKDOWN_BYTES,
   maxJsonBytes,
   maxRichTextBytes,
   serializedBytes,
@@ -70,18 +71,50 @@ describe('the rich-text cap', () => {
 })
 
 describe('the snapshot breakdown cap', () => {
-  it('refuses a breakdown larger than 64 KB', async () => {
+  it('keeps other JSON fields capped at 64 KB by default', async () => {
     const huge = { rows: 'y'.repeat(MAX_JSON_BYTES) }
 
     expect(await maxJsonBytes()(huge as never, options)).toMatch(/at most 64 KB/)
-  })
-
-  it('accepts an ordinary breakdown', async () => {
     expect(await maxJsonBytes()({ stock: 1000, cash: 20 } as never, options)).toBe(true)
   })
 
-  it('is on snapshots.breakdown', () => {
-    expect(typeof named(Snapshots.fields, 'breakdown')['validate']).toBe('function')
+  it('accepts a 300-holding snapshot breakdown (~140 KB) and refuses one over 256 KB', async () => {
+    const validate = named(Snapshots.fields, 'breakdown')['validate'] as (
+      value: unknown,
+      opts: unknown,
+    ) => Promise<string | true> | string | true
+
+    expect(typeof validate).toBe('function')
+
+    const holdings = Array.from({ length: 300 }, (_, index) => ({
+      id: index + 1,
+      name: `Example Holding Company Number ${String(index + 1).padStart(3, '0')}`,
+      symbol: `SYM${String(index + 1).padStart(3, '0')}.US`,
+      kind: 'stock',
+      valuation: 'price-feed',
+      quantity: 125.5,
+      unitMultiplier: 1,
+      price: 245.67,
+      currency: 'USD',
+      valueInBase: 28_432.19,
+      fxRate: 0.9234,
+      priceAt: '2026-12-18T16:00:00.000Z',
+      checkedAt: '2026-12-18T16:05:00.000Z',
+      fxAt: '2026-12-18T15:00:00.000Z',
+      source: 'yahoo',
+      account: 'Interactive Brokers Margin Account (EU)',
+      notes: 'Long-term core equity position held inside primary European brokerage account.',
+    }))
+    const payload = { byKind: { stock: 8_529_657 }, holdings }
+    const bytes = serializedBytes(payload)
+
+    expect(bytes).toBeGreaterThan(135 * 1024)
+    expect(bytes).toBeLessThan(MAX_SNAPSHOT_BREAKDOWN_BYTES)
+    expect(await validate(payload, options)).toBe(true)
+    expect(await maxJsonBytes()(payload as never, options)).toMatch(/at most 64 KB/)
+
+    const oversized = { rows: 'z'.repeat(MAX_SNAPSHOT_BREAKDOWN_BYTES) }
+    expect(await validate(oversized, options)).toMatch(/at most 256 KB/)
   })
 })
 

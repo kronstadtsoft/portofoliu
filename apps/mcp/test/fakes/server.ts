@@ -12,12 +12,13 @@ const KEY = `pat_${'b'.repeat(43)}`
 type Args = Record<string, unknown>
 
 interface Parser {
-  parse: (value: unknown) => Args
+  parse: (value: unknown) => unknown
 }
 
 interface Registered {
   readonly title: string | undefined
   readonly description: string | undefined
+  readonly outputSchema: Parser | undefined
   readonly call: (args?: Args) => Promise<CallToolResult>
 }
 
@@ -32,15 +33,32 @@ const recordingServer = (): RecordingServer => {
   const server = {
     registerTool: (
       name: string,
-      config: { title?: string; description?: string; inputSchema?: unknown },
+      config: {
+        title?: string
+        description?: string
+        inputSchema?: unknown
+        outputSchema?: unknown
+      },
       handler: (args: Args) => Promise<CallToolResult>,
     ) => {
-      const schema = config.inputSchema as Parser | undefined
+      const inputSchema = config.inputSchema as Parser | undefined
+      const outputSchema = config.outputSchema as Parser | undefined
 
       tools.set(name, {
         title: config.title,
         description: config.description,
-        call: (args = {}) => handler(schema === undefined ? args : schema.parse(args)),
+        outputSchema,
+        call: (args = {}) => {
+          const parsed = (inputSchema === undefined ? args : inputSchema.parse(args)) as Args
+
+          return handler(parsed).then((result) => {
+            if (outputSchema !== undefined && result.isError !== true) {
+              outputSchema.parse(result.structuredContent)
+            }
+
+            return result
+          })
+        },
       })
 
       return {}

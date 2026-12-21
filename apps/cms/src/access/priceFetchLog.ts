@@ -37,7 +37,17 @@ const pinnedBy = (constraint: unknown): readonly string[] | null => {
 const asWhere = (value: unknown): Where | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Where) : null
 
-const MAX_ACCESS_SYMBOLS = 40
+// D1 enforces a hard 100-bound-parameter ceiling per SQL statement, and Payload ANDs the
+// returned access `Where` alongside any user `where` filters plus LIMIT/OFFSET.
+// Capping at `IN_VALUES_PER_QUERY` (50):
+// - Verifies every pinned `where[symbol][equals]` / `where[symbol][in]` request (up to the
+//   50-value middleware `inListGuard` ceiling) against ALL owned symbols without silently
+//   dropping symbols 41..50.
+// - Keeps unfiltered member list queries safely under D1's 100-parameter limit without breaking
+//   Payload's `/api/access` permission checks. Callers reading >50 owned symbols should batch
+//   pinned `where[symbol][in]` queries (<=25 symbols per request when combining user and access
+//   IN lists) or use `/api/market/latest` (which binds one JSON array via `json_each`).
+const MAX_ACCESS_SYMBOLS = IN_VALUES_PER_QUERY
 
 type SymbolCollection = 'price-fetch-log' | 'prices'
 
@@ -108,7 +118,7 @@ const readOwnSymbol =
       if (owned.has(symbol) && !seen.has(symbol)) {
         seen.add(symbol)
         allowed.push(symbol)
-        if (allowed.length >= Math.min(IN_VALUES_PER_QUERY, MAX_ACCESS_SYMBOLS)) {
+        if (allowed.length >= MAX_ACCESS_SYMBOLS) {
           break
         }
       }

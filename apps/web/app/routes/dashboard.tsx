@@ -66,6 +66,7 @@ import {
   refreshPrices,
 } from '../lib/portfolio.server'
 import { requireActiveUser } from '../lib/session.server'
+import { type SplitNotice, splitNotices } from '../lib/split-notices'
 import type { Route } from './+types/dashboard'
 
 const UNNAMED_ACCOUNT = '—'
@@ -87,12 +88,20 @@ interface LedgerRow {
   readonly tradedOn: string | null
   readonly staleSince: Since | null
   readonly reason: string | null
+  readonly warning: string | null
 }
 
 function reasonOf(issues: readonly ValuationIssue[]): string | null {
   const blocking = issues.filter((issue) => !issue.startsWith('stale-'))
   const spoken = (blocking.length > 0 ? blocking : issues).map((issue) => ISSUE_LABELS[issue])
   return spoken.length === 0 ? null : spoken.join(' · ')
+}
+
+function warningOf(issues: readonly ValuationIssue[]): string | null {
+  const warnings = issues
+    .filter((issue) => !issue.startsWith('stale-'))
+    .map((issue) => ISSUE_LABELS[issue])
+  return warnings.length === 0 ? null : warnings.join(' · ')
 }
 
 function accountLabel(accountId: number | null, names: ReadonlyMap<number, string>): string {
@@ -132,6 +141,7 @@ function toRows(
         tradedOn: tradedOn === valuedOn ? null : tradedOn,
         staleSince: formatSince(lastConfirmedAt(holding, manualAsOf), portfolio.timeZone),
         reason: holding.value === null ? reasonOf(holding.issues) : null,
+        warning: holding.value === null ? null : warningOf(holding.issues),
       }
     })
     .sort(
@@ -255,10 +265,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const manualAsOf = new Map(portfolio.holdings.map((row) => [row.id, row.manualValueAsOf]))
   const lastConfirmed = breakdown.holdings.map((holding) => lastConfirmedAt(holding, manualAsOf))
   const rows = toRows(portfolio, manualAsOf)
+  const pendingSplits = splitNotices(portfolio.holdings, portfolio.splits, timeZone).filter(
+    (split) => !split.applied,
+  )
 
   return {
     empty: false as const,
     inbox,
+    pendingSplits,
     baseCurrency: breakdown.baseCurrency,
     totalValue: total,
     grossAssets: breakdown.grossAssets,
@@ -441,6 +455,9 @@ function HoldingRow({ row, baseCurrency }: { row: LedgerRow; baseCurrency: strin
         {row.reason === null ? null : (
           <span className="block text-xs text-flag">Unvalued: {row.reason}</span>
         )}
+        {row.warning === null ? null : (
+          <span className="block text-xs text-flag">{row.warning}</span>
+        )}
       </Td>
       <Td collapse="lg">
         <AccountCell account={row.account} />
@@ -498,11 +515,34 @@ function RestRow({ rest, baseCurrency }: { rest: Rest; baseCurrency: string }) {
 }
 
 function ActionNotice({ actionData }: { actionData: Route.ComponentProps['actionData'] }) {
-  if (actionData === undefined || actionData.state === 'ok') {
+  if (actionData === undefined) {
     return null
   }
+  const tone =
+    actionData.state === 'failed' ? 'alert' : actionData.state === 'partial' ? 'warn' : 'quiet'
+  return <Notice tone={tone}>{actionData.message}</Notice>
+}
+
+function PendingSplitsNotice({ splits }: { splits: readonly SplitNotice[] }) {
+  if (splits.length === 0) {
+    return null
+  }
+  const [first] = splits
+  if (splits.length === 1 && first !== undefined) {
+    return (
+      <Notice title="Stock split to review" tone="warn">
+        {first.symbol} split {first.ratio} on {first.day}. Review {first.name} so your share count
+        matches the new price. <AccentLink to="/holdings">Review on Holdings</AccentLink>
+      </Notice>
+    )
+  }
+  const symbols = [...new Set(splits.map((split) => split.symbol))].join(', ')
   return (
-    <Notice tone={actionData.state === 'skipped' ? 'quiet' : 'alert'}>{actionData.message}</Notice>
+    <Notice title="Stock splits to review" tone="warn">
+      {splits.length} holdings have stock splits to review ({symbols}). Until you adjust or keep
+      their quantities, net worth may look off.{' '}
+      <AccentLink to="/holdings">Review on Holdings</AccentLink>
+    </Notice>
   )
 }
 
@@ -522,6 +562,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
   }
   const {
     inbox,
+    pendingSplits,
     baseCurrency,
     totalValue,
     grossAssets,
@@ -554,6 +595,8 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
       />
 
       <ActionNotice actionData={actionData} />
+
+      <PendingSplitsNotice splits={pendingSplits} />
 
       <section aria-label="Net worth">
         <p className="flex flex-wrap items-baseline gap-x-2">
