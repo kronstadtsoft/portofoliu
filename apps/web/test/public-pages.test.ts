@@ -2,7 +2,13 @@ import { type ComponentType, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createRoutesStub } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { PHONE_ROWS, SPECIMEN_ETF, SPECIMEN_ROWS } from '../app/components/specimen'
+import {
+  AssistantExchange,
+  PHONE_ROWS,
+  SPECIMEN_ETF,
+  SPECIMEN_ROWS,
+  Specimen,
+} from '../app/components/specimen'
 import Assistants from '../app/routes/assistants'
 import Welcome from '../app/routes/welcome'
 
@@ -111,6 +117,43 @@ describe('/welcome', () => {
     expect(doors.filter((door) => door === 'signup:Sign up free')).toHaveLength(2)
   })
 
+  it('labels the product showcase as invented demo figures and offers all four views', () => {
+    expect(text).toContain('Inside the ledger · invented demo figures')
+    expect(text).toContain('Every member’s ledger starts empty. Demo figures are invented.')
+    expect(html.match(/role="tab"/gu)).toHaveLength(4)
+    expect(html).toContain('role="tabpanel" tabindex="0"')
+    for (const label of ['Net worth', 'Holdings', 'Research', 'With Claude']) {
+      expect(text).toContain(label)
+    }
+    expect(html).toContain('<picture>')
+    expect(html).toContain('(prefers-color-scheme: dark)')
+  })
+
+  it('writes no em or en dashes in the landing page body', () => {
+    expect(text).not.toMatch(DASHES)
+  })
+
+  it('puts the skip link and the banner before main, and the colophon after it', () => {
+    const main = html.indexOf('<main')
+    const end = html.indexOf('</main>')
+    expect(html.indexOf('Skip to content')).toBeLessThan(main)
+    expect(html.indexOf('<header')).toBeLessThan(main)
+    expect(html.indexOf('Nothing here is financial advice')).toBeGreaterThan(end)
+    expect(html.slice(main, end)).not.toMatch(/<header|<footer/u)
+  })
+
+  it('promises one email and nothing more than that', () => {
+    expect(text).toContain('Signing up sends you one email: the link to set your password.')
+    expect(text).not.toContain('and nothing else')
+  })
+})
+
+describe('Specimen component (used on /design)', () => {
+  const html = renderToStaticMarkup(
+    createElement('div', null, createElement(Specimen), createElement(AssistantExchange)),
+  )
+  const text = textOf(html)
+
   it('labels the specimen as invented and keeps it out of the tab order', () => {
     expect(text).toContain('Specimen ledger · invented figures')
     expect(text).toContain('Every member’s ledger starts empty. This one is made up')
@@ -142,19 +185,5 @@ describe('/welcome', () => {
     expect(text).toContain(`${SPECIMEN_ETF.name} EUR ${WHOLE.format(value)} EUR`)
     expect(text).toContain(`Updated ${SPECIMEN_ETF.name} to ${SPECIMEN_ETF.units} units.`)
     expect(text).toContain(`that is ${CENTS.format(value)} EUR`)
-  })
-
-  it('puts the skip link and the banner before main, and the colophon after it', () => {
-    const main = html.indexOf('<main')
-    const end = html.indexOf('</main>')
-    expect(html.indexOf('Skip to content')).toBeLessThan(main)
-    expect(html.indexOf('<header')).toBeLessThan(main)
-    expect(html.indexOf('Nothing here is financial advice')).toBeGreaterThan(end)
-    expect(html.slice(main, end)).not.toMatch(/<header|<footer/u)
-  })
-
-  it('promises one email and nothing more than that', () => {
-    expect(text).toContain('Signing up sends you one email: the link to set your password.')
-    expect(text).not.toContain('and nothing else')
   })
 })

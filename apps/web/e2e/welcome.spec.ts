@@ -56,11 +56,46 @@ test.describe('the front door, cookieless', () => {
     })
   }
 
-  test('the specimen is labelled as invented and cannot be focused', async ({ page }) => {
+  test('the product showcase is labelled as invented and switches between all four views', async ({
+    page,
+  }) => {
     await page.goto('/welcome')
-    const specimen = page.getByRole('figure', { name: /This one is made up/ })
-    await expect(specimen.getByText('Specimen ledger · invented figures')).toBeVisible()
-    await expect(specimen.locator('a, button, [tabindex]:not([tabindex="-1"])')).toHaveCount(0)
+    const showcase = page.getByRole('figure', { name: /Demo figures are invented/ })
+    await expect(showcase.getByText('Inside the ledger · invented demo figures')).toBeVisible()
+
+    const netWorthTab = showcase.getByRole('tab', { name: 'Net worth' })
+    const holdingsTab = showcase.getByRole('tab', { name: 'Holdings' })
+    const researchTab = showcase.getByRole('tab', { name: 'Research' })
+    const claudeTab = showcase.getByRole('tab', { name: 'With Claude' })
+
+    await expect(netWorthTab).toHaveAttribute('aria-selected', 'true')
+    await expect(showcase.getByRole('tabpanel')).toHaveAttribute('tabindex', '0')
+    await expect(showcase.locator('img')).toBeVisible()
+
+    await holdingsTab.click()
+    await expect(holdingsTab).toHaveAttribute('aria-selected', 'true')
+    await expect(showcase.getByRole('img', { name: /Holdings screen/ })).toBeVisible()
+
+    await holdingsTab.press('ArrowRight')
+    await expect(researchTab).toBeFocused()
+    await expect(researchTab).toHaveAttribute('aria-selected', 'true')
+    await expect(showcase.getByRole('img', { name: /ASML Holding/ })).toBeVisible()
+
+    await researchTab.press('End')
+    await expect(claudeTab).toBeFocused()
+    await expect(claudeTab).toHaveAttribute('aria-selected', 'true')
+    await expect(showcase.getByText('Called portfolio_summary · list_research')).toBeVisible()
+    await expect(
+      showcase.getByRole('link', { name: /Claude Connectors directory/ }),
+    ).toHaveAttribute('href', 'https://claude.ai/directory/connectors/portofoliu')
+
+    await claudeTab.press('Home')
+    await expect(netWorthTab).toBeFocused()
+    await expect(netWorthTab).toHaveAttribute('aria-selected', 'true')
+
+    await netWorthTab.press('ArrowLeft')
+    await expect(claudeTab).toBeFocused()
+    await expect(claudeTab).toHaveAttribute('aria-selected', 'true')
   })
 
   test('credits the studio in the page flow', async ({ page }) => {
