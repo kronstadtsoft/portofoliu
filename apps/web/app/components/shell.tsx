@@ -28,7 +28,6 @@ export const REPOSITORY_URL = 'https://github.com/kronstadtsoft/portofoliu'
 export function Colophon() {
   return (
     <p className="text-[11px] uppercase tracking-[0.18em] text-ink-faint">
-      Private · Est. 2026 ·{' '}
       <Link to="/assistants" className={FOOTER_LINK}>
         AI assistants
       </Link>{' '}

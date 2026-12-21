@@ -10,8 +10,6 @@ position: theses, buy zones, checklists and a calendar of what to revisit.
 Connect Claude, ChatGPT or any MCP client to your own ledger, and ask it what you own in plain
 language.
 
-> Nothing here is financial advice. It is a record.
-
 - **Hosted:** <https://portofoliu.app>
 - **Claude Connector:** <https://claude.ai/directory/connectors/portofoliu>
 - **MCP endpoint:** `https://mcp.portofoliu.app/mcp`

@@ -220,9 +220,8 @@ export default function Welcome() {
 
       {/* The page's contentinfo is the studio credit the root layout renders below this. */}
       <div className={COLUMN}>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-t border-hairline py-6">
+        <div className="border-t border-hairline py-6">
           <Colophon />
-          <p className="text-xs text-ink-soft">Nothing here is financial advice. It is a record.</p>
         </div>
       </div>
     </>

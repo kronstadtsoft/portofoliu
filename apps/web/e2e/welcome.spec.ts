@@ -40,7 +40,7 @@ test.describe('the front door, cookieless', () => {
       'href',
       'https://github.com/kronstadtsoft/portofoliu',
     )
-    await expect(page.getByText('Nothing here is financial advice. It is a record.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms')
   })
 
   for (const viewport of [
@@ -179,7 +179,7 @@ test.describe('the front door, cookieless', () => {
       page.getByRole('heading', { level: 1, name: 'Your ledger, in your assistant.' }),
     ).toBeVisible()
     await expect(page.getByText('https://mcp.portofoliu.app/mcp').first()).toBeVisible()
-    await expect(page.getByText('Nothing here is financial advice. It is a record.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms')
   })
 
   test('an unknown address renders the styled 404, not the scaffold', async ({ page }) => {
