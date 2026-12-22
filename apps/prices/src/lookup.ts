@@ -13,7 +13,7 @@ const QUOTE_STAGGER_MS = 75
 const QUOTE_RETRY_DELAY_MS = 300
 
 const TRANSIENT_HTTP_STATUSES: ReadonlySet<number> = new Set([
-  429, 500, 502, 503, 504, 520, 522, 524, 525,
+  429, 500, 502, 503, 504, 520, 521, 522, 524, 525,
 ])
 
 const MAX_HELD_PER_TENANT = 100
