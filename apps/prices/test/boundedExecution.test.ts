@@ -195,6 +195,7 @@ describe('quote concurrency, abort propagation, and transient retry', () => {
 
   it.each([
     { label: 'HTTP 520', kind: 'http' as const, status: 520 },
+    { label: 'HTTP 521', kind: 'http' as const, status: 521 },
     { label: 'HTTP 525', kind: 'http' as const, status: 525 },
     { label: 'HTTP 429', kind: 'http' as const, status: 429 },
     { label: 'network error', kind: 'network' as const, status: null },
