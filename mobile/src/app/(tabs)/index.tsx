@@ -1,0 +1,617 @@
+import { Ionicons } from '@expo/vector-icons'
+import { isLiabilityKind } from '@portfolio/shared'
+import * as Haptics from 'expo-haptics'
+import { router } from 'expo-router'
+import { useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { useDashboardQuery, useInvalidateLedger } from '@/hooks/useLedger'
+import { useI18n } from '@/i18n'
+import { formatMoney, formatSignedPct, formatWeight, ISSUE_LABELS } from '@/lib/format'
+import { maskMoney, toggleHideAmounts, useHideAmounts } from '@/lib/privacy'
+import { useSession } from '@/lib/session'
+import type { HistoryRange } from '@/lib/types'
+import { DonutChart, DonutLegend, type DonutSlice, TrendChart } from '@/ui/Charts'
+import {
+  Button,
+  Card,
+  Chip,
+  CurrencyChip,
+  Disclaimer,
+  DisplayHeading,
+  ErrorState,
+  Kicker,
+  LoadingState,
+  MonoText,
+  Notice,
+  ScreenScroll,
+  StatusBadge,
+  Wordmark,
+} from '@/ui/primitives'
+import { CATEGORIES, fonts, MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
+
+const RANGES: readonly HistoryRange[] = ['30d', 'ytd', '1y', 'all']
+
+export default function NetWorthScreen() {
+  const c = useColors()
+  const { t, locale } = useI18n()
+  const { api } = useSession()
+  const invalidate = useInvalidateLedger()
+  const hideAmounts = useHideAmounts()
+
+  const [range, setRange] = useState<HistoryRange>('30d')
+  const [refreshMsg, setRefreshMsg] = useState<{
+    tone: 'info' | 'warn' | 'alert'
+    text: string
+  } | null>(null)
+  const [refreshingPrices, setRefreshingPrices] = useState(false)
+
+  const query = useDashboardQuery(range)
+  const data = query.data
+
+  async function handleRefreshPrices() {
+    setRefreshingPrices(true)
+    setRefreshMsg(null)
+    try {
+      const res = await api.refreshPrices()
+      setRefreshMsg({
+        tone: res.state === 'ok' ? 'info' : res.state === 'skipped' ? 'warn' : 'alert',
+        text: res.message,
+      })
+      await invalidate()
+    } catch (err) {
+      setRefreshMsg({
+        tone: 'alert',
+        text: err instanceof Error ? err.message : t.common.offlineError,
+      })
+    } finally {
+      setRefreshingPrices(false)
+    }
+  }
+
+  async function handleAckAlert(id: number) {
+    try {
+      await api.acknowledgeAlert(id)
+      await invalidate()
+    } catch {
+      // Refetch will restore accurate inbox state.
+    }
+  }
+
+  if (query.isLoading && !data) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
+        <LoadingState label={t.common.loading} />
+      </SafeAreaView>
+    )
+  }
+
+  if (query.isError && !data) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
+        <ErrorState
+          message={query.error instanceof Error ? query.error.message : t.common.offlineError}
+          retryLabel={t.common.retry}
+          onRetry={() => void query.refetch()}
+        />
+      </SafeAreaView>
+    )
+  }
+
+  const empty = !data || data.holdings.length === 0
+
+  const slices: DonutSlice[] = data
+    ? CATEGORIES.map((cat) => {
+        const value = data.byKind
+          .filter((entry) => !isLiabilityKind(entry.kind) && cat.kinds.includes(entry.kind))
+          .reduce((sum, entry) => sum + entry.value, 0)
+        const label =
+          t.dashboard.categories[cat.key as keyof typeof t.dashboard.categories] ?? cat.key
+        return { key: cat.key, label, color: c[cat.token], value }
+      })
+        .filter((s) => s.value > 0)
+        .sort((a, b) => b.value - a.value)
+    : []
+
+  const topHoldings = data
+    ? [...data.holdings]
+        .sort(
+          (a, b) =>
+            Number(isLiabilityKind(a.kind)) - Number(isLiabilityKind(b.kind)) ||
+            (b.value ?? -1) - (a.value ?? -1),
+        )
+        .slice(0, 10)
+    : []
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
+      <ScreenScroll
+        refreshing={query.isRefetching}
+        onRefresh={() => {
+          setRefreshMsg(null)
+          void query.refetch()
+        }}
+      >
+        <View style={styles.topBar}>
+          <Wordmark size={20} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={hideAmounts ? t.dashboard.showAmounts : t.dashboard.hideAmounts}
+              accessibilityState={{ selected: hideAmounts }}
+              onPress={() => {
+                void Haptics.selectionAsync()
+                toggleHideAmounts()
+              }}
+              style={{
+                minWidth: TOUCH,
+                minHeight: TOUCH,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: hideAmounts ? c.accent : c.hairline,
+                backgroundColor: hideAmounts ? c.accentWash : c.surface,
+              }}
+            >
+              <Ionicons
+                name={hideAmounts ? 'eye-off-outline' : 'eye-outline'}
+                size={20}
+                color={hideAmounts ? c.accent : c.inkSoft}
+              />
+            </Pressable>
+            <Button
+              label={refreshingPrices ? t.dashboard.refreshing : t.dashboard.refreshPrices}
+              variant="quiet"
+              compact={true}
+              busy={refreshingPrices}
+              onPress={() => void handleRefreshPrices()}
+            />
+          </View>
+        </View>
+
+        <DisplayHeading
+          title={t.dashboard.title}
+          aside={
+            <Button
+              label={t.dashboard.addHolding}
+              compact={true}
+              onPress={() => router.push('/holding-form')}
+            />
+          }
+        />
+
+        {refreshMsg ? <Notice tone={refreshMsg.tone}>{refreshMsg.text}</Notice> : null}
+
+        {empty ? (
+          <Card style={{ gap: space.md }}>
+            <Text
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
+              style={{ fontFamily: fonts.display, fontSize: 22, color: c.ink }}
+            >
+              {t.dashboard.emptyTitle}
+            </Text>
+            <Text
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
+              style={{ fontSize: 14, lineHeight: 20, color: c.inkSoft }}
+            >
+              {t.dashboard.emptyLede}
+            </Text>
+            <Button label={t.dashboard.addHolding} onPress={() => router.push('/holding-form')} />
+          </Card>
+        ) : (
+          <>
+            {/* Hero total (tap to toggle discreet privacy mode) */}
+            <View style={{ gap: space.sm }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint={hideAmounts ? t.dashboard.showAmounts : t.dashboard.hideAmounts}
+                onPress={() => {
+                  void Haptics.selectionAsync()
+                  toggleHideAmounts()
+                }}
+              >
+                <Text
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  accessibilityRole="header"
+                  style={{
+                    fontFamily: fonts.display,
+                    fontSize: 40,
+                    lineHeight: 46,
+                    letterSpacing: -1.4,
+                    color: c.ink,
+                  }}
+                >
+                  {maskMoney(
+                    formatMoney(data.netWorth, data.baseCurrency, { whole: true, locale }),
+                    hideAmounts,
+                    data.baseCurrency,
+                  )}
+                </Text>
+              </Pressable>
+              <View style={styles.metaRow}>
+                {hideAmounts ? (
+                  <StatusBadge tone="accent" label={t.dashboard.privacyActive} />
+                ) : null}
+                {data.staleSince ? (
+                  <StatusBadge tone="flag" label={`${t.common.stale} · ${data.staleSince.day}`} />
+                ) : (
+                  <Text
+                    maxFontSizeMultiplier={MAX_FONT_SCALE}
+                    style={{ fontSize: 12, color: c.inkSoft }}
+                  >
+                    {t.dashboard.valuedAt} {data.asOfLabel}
+                  </Text>
+                )}
+                {data.unvaluedCount > 0 ? (
+                  <StatusBadge tone="flag" label={`${data.unvaluedCount} ${t.common.unvalued}`} />
+                ) : null}
+              </View>
+            </View>
+
+            {/* Stat grid */}
+            <View style={styles.statGrid}>
+              <Card style={styles.statCard}>
+                <Kicker>{t.dashboard.day}</Kicker>
+                <MonoText
+                  style={{
+                    fontSize: 20,
+                    fontWeight: '600',
+                    marginTop: 4,
+                    color:
+                      data.dayChangePct === null
+                        ? c.inkFaint
+                        : data.dayChangePct > 0
+                          ? c.up
+                          : data.dayChangePct < 0
+                            ? c.down
+                            : c.ink,
+                  }}
+                >
+                  {data.dayChangePct === null ? '—' : formatSignedPct(data.dayChangePct, 1, locale)}
+                </MonoText>
+                <Text
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  style={{ fontSize: 11, lineHeight: 15, color: c.inkFaint, marginTop: 2 }}
+                >
+                  {data.dayChangeNote}
+                </Text>
+              </Card>
+
+              <Card style={styles.statCard}>
+                <Kicker>{t.dashboard.holdings}</Kicker>
+                <MonoText style={{ fontSize: 20, fontWeight: '600', marginTop: 4 }}>
+                  {data.valuedCount + data.unvaluedCount}
+                </MonoText>
+                <Text
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  style={{ fontSize: 11, color: c.inkFaint, marginTop: 2 }}
+                >
+                  {data.valuedCount} {t.dashboard.valued} · {data.unvaluedCount} {t.common.unvalued}{' '}
+                  · {data.staleCount} {t.dashboard.staleCount}
+                </Text>
+              </Card>
+
+              {data.totalLiabilities > 0 ? (
+                <>
+                  <Card style={styles.statCard}>
+                    <Kicker>{t.dashboard.grossAssets}</Kicker>
+                    <MonoText style={{ fontSize: 18, fontWeight: '600', marginTop: 4 }}>
+                      {maskMoney(
+                        formatMoney(data.grossAssets, data.baseCurrency, { whole: true, locale }),
+                        hideAmounts,
+                        data.baseCurrency,
+                      )}
+                    </MonoText>
+                  </Card>
+                  <Card style={styles.statCard}>
+                    <Kicker>{t.dashboard.owed}</Kicker>
+                    <MonoText
+                      style={{ fontSize: 18, fontWeight: '600', marginTop: 4, color: c.down }}
+                    >
+                      {maskMoney(
+                        formatMoney(data.totalLiabilities, data.baseCurrency, {
+                          whole: true,
+                          owed: true,
+                          locale,
+                        }),
+                        hideAmounts,
+                        data.baseCurrency,
+                      )}
+                    </MonoText>
+                  </Card>
+                </>
+              ) : null}
+            </View>
+
+            {/* Alert inbox */}
+            {data.inbox.rows.length > 0 ? (
+              <Card style={{ gap: space.sm }}>
+                <Kicker>{t.dashboard.alerts}</Kicker>
+                {data.inbox.rows.map((alert) => (
+                  <View key={alert.id} style={[styles.alertRow, { borderTopColor: c.hairline }]}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text
+                        maxFontSizeMultiplier={MAX_FONT_SCALE}
+                        style={{ fontSize: 14, color: c.ink }}
+                      >
+                        {alert.message}
+                      </Text>
+                      <Text
+                        maxFontSizeMultiplier={MAX_FONT_SCALE}
+                        style={{ fontSize: 12, color: c.inkFaint }}
+                      >
+                        {alert.firedAgo}
+                      </Text>
+                    </View>
+                    <Button
+                      label={t.dashboard.clearAlert}
+                      variant="quiet"
+                      compact={true}
+                      onPress={() => void handleAckAlert(alert.id)}
+                    />
+                  </View>
+                ))}
+              </Card>
+            ) : null}
+
+            {/* Category Donut */}
+            {slices.length > 0 ? (
+              <Card style={{ gap: space.md }}>
+                <Kicker>{t.dashboard.byCategory}</Kicker>
+                <View style={{ alignItems: 'center' }}>
+                  <DonutChart slices={slices} size={140} />
+                </View>
+                <DonutLegend
+                  slices={slices}
+                  grossAssets={data.grossAssets}
+                  currency={data.baseCurrency}
+                  locale={locale}
+                  hideAmounts={hideAmounts}
+                />
+                {data.totalLiabilities > 0 ? (
+                  <Text
+                    maxFontSizeMultiplier={MAX_FONT_SCALE}
+                    style={{
+                      fontSize: 12,
+                      lineHeight: 17,
+                      color: c.inkSoft,
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderTopColor: c.hairline,
+                      paddingTop: space.sm,
+                    }}
+                  >
+                    {t.dashboard.debtFootnote}
+                  </Text>
+                ) : null}
+              </Card>
+            ) : null}
+
+            {/* Trend Card */}
+            <Card style={{ gap: space.md }}>
+              <View style={styles.trendHeader}>
+                <Kicker>{t.dashboard.trend}</Kicker>
+                <View style={styles.rangeRow}>
+                  {RANGES.map((opt) => (
+                    <Chip
+                      key={opt}
+                      label={t.dashboard.ranges[opt]}
+                      selected={range === opt}
+                      onPress={() => setRange(opt)}
+                    />
+                  ))}
+                </View>
+              </View>
+
+              {data.history && data.history.points.length >= 2 ? (
+                <>
+                  <TrendChart
+                    points={data.history.points}
+                    accessibilityLabel={`Net worth trend ${t.dashboard.ranges[range]} from ${data.history.fromLabel}`}
+                  />
+                  <View style={styles.trendFoot}>
+                    <Text
+                      maxFontSizeMultiplier={MAX_FONT_SCALE}
+                      style={{ fontSize: 12, color: c.inkSoft }}
+                    >
+                      {t.dashboard.since} {data.history.fromLabel}
+                    </Text>
+                    {data.history.changePct === null ? null : (
+                      <MonoText
+                        style={{
+                          fontSize: 13,
+                          fontWeight: '600',
+                          color:
+                            data.history.changePct > 0
+                              ? c.up
+                              : data.history.changePct < 0
+                                ? c.down
+                                : c.inkSoft,
+                        }}
+                      >
+                        {formatSignedPct(data.history.changePct, 1, locale)}
+                      </MonoText>
+                    )}
+                  </View>
+                </>
+              ) : (
+                <Text
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
+                >
+                  {t.dashboard.noTrendYet}
+                </Text>
+              )}
+            </Card>
+
+            {/* Largest holdings */}
+            <Card style={{ gap: space.sm }}>
+              <View style={styles.topBar}>
+                <Kicker>{t.dashboard.largestHoldings}</Kicker>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push('/(tabs)/holdings')}
+                  hitSlop={10}
+                >
+                  <Text
+                    maxFontSizeMultiplier={MAX_FONT_SCALE}
+                    style={{ fontSize: 13, fontWeight: '600', color: c.accent }}
+                  >
+                    {t.dashboard.allHoldings}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {topHoldings.map((row) => {
+                const owed = isLiabilityKind(row.kind)
+                const blocking = row.issues.filter((i) => !i.startsWith('stale-'))
+                const reason =
+                  row.value === null && blocking.length > 0
+                    ? blocking.map((i) => ISSUE_LABELS[locale][i]).join(' · ')
+                    : null
+                return (
+                  <Pressable
+                    key={row.holdingId}
+                    accessibilityRole="button"
+                    onPress={() => router.push(`/holding-form?id=${row.holdingId}`)}
+                    style={[styles.holdingRow, { borderTopColor: c.hairline }]}
+                  >
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <View style={styles.nameRow}>
+                        <Text
+                          maxFontSizeMultiplier={MAX_FONT_SCALE}
+                          numberOfLines={1}
+                          style={{ fontSize: 15, fontWeight: '500', color: c.ink, flexShrink: 1 }}
+                        >
+                          {row.name}
+                        </Text>
+                        {row.nativeCurrency ? <CurrencyChip code={row.nativeCurrency} /> : null}
+                      </View>
+                      <Text
+                        maxFontSizeMultiplier={MAX_FONT_SCALE}
+                        numberOfLines={1}
+                        style={{ fontSize: 12, color: c.inkFaint }}
+                      >
+                        {row.accountName}
+                      </Text>
+                      {row.staleSince ? (
+                        <Text
+                          maxFontSizeMultiplier={MAX_FONT_SCALE}
+                          style={{ fontSize: 11, color: c.flagInk }}
+                        >
+                          {t.common.stale} · {row.staleSince.day}
+                        </Text>
+                      ) : null}
+                      {reason ? (
+                        <Text
+                          maxFontSizeMultiplier={MAX_FONT_SCALE}
+                          style={{ fontSize: 11, color: c.flagInk }}
+                        >
+                          {t.common.unvalued}: {reason}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                      {row.value === null ? (
+                        <Text
+                          maxFontSizeMultiplier={MAX_FONT_SCALE}
+                          style={{ fontSize: 13, color: c.flagInk }}
+                        >
+                          {t.common.unvalued}
+                        </Text>
+                      ) : (
+                        <MonoText
+                          style={{ fontSize: 15, fontWeight: '600', color: owed ? c.down : c.ink }}
+                        >
+                          {maskMoney(
+                            formatMoney(row.value, data.baseCurrency, {
+                              whole: true,
+                              owed,
+                              locale,
+                            }),
+                            hideAmounts,
+                            data.baseCurrency,
+                          )}
+                        </MonoText>
+                      )}
+                      <MonoText style={{ fontSize: 12, color: c.inkFaint }}>
+                        {owed ? t.common.owed : formatWeight(row.value, data.grossAssets)}
+                      </MonoText>
+                    </View>
+                  </Pressable>
+                )
+              })}
+            </Card>
+          </>
+        )}
+
+        <Disclaimer text={t.disclaimer} />
+      </ScreenScroll>
+    </SafeAreaView>
+  )
+}
+
+const styles = StyleSheet.create({
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  statGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.md,
+  },
+  statCard: {
+    flexGrow: 1,
+    flexBasis: '45%',
+    minWidth: 145,
+    padding: space.md,
+  },
+  alertRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: space.sm,
+    minHeight: TOUCH,
+  },
+  trendHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+  },
+  rangeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  trendFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  holdingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: space.md,
+    minHeight: TOUCH,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+})

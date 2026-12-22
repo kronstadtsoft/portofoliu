@@ -1,4 +1,4 @@
-import { passwordProblemCodeOf, SUPPORT_ADDRESS } from '@portfolio/shared'
+import { passwordProblemCodeOf, REAUTH_REQUIRED_CODE, SUPPORT_ADDRESS } from '@portfolio/shared'
 import { apiKeyBody, apiKeyProblem, type MintedKey, readMintedKey } from './api-keys'
 import type { CmsUser } from './cms.server'
 import { asRelationId } from './cms-docs.server'
@@ -26,6 +26,7 @@ import {
   tagBody,
   WRONG_CURRENT_PASSWORD,
 } from './settings-fields'
+import { revokeAppleTokens } from './social-auth.server'
 
 const INVALID_CURRENT_PASSWORD = 'INVALID_CURRENT_PASSWORD'
 
@@ -183,8 +184,9 @@ export async function changePassword(
   cms: CmsReader,
   form: FormData,
   email: string,
+  hasPassword = true,
 ): Promise<PasswordOutcome> {
-  const problem = passwordChangeProblem(form, email)
+  const problem = passwordChangeProblem(form, email, hasPassword)
   if (Object.keys(problem).length > 0) {
     return invalid(problem)
   }
@@ -192,7 +194,7 @@ export async function changePassword(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      currentPassword: rawOf(form, 'currentPassword'),
+      currentPassword: hasPassword ? rawOf(form, 'currentPassword') : '',
       newPassword: rawOf(form, 'newPassword'),
       disconnect: form.get('disconnect') === 'true',
     }),
@@ -214,21 +216,52 @@ export async function deleteAccount(
   cms: CmsReader,
   user: CmsUser | null,
   form: FormData,
+  env?: Env,
 ): Promise<WriteOutcome> {
   if (user === null) {
     return refused(NO_USER_TO_DELETE)
   }
-  const problem = deletionProblem(form, user.email)
+  const requirePassword = user.hasPassword !== false
+  const problem = deletionProblem(form, user.email, requirePassword)
   if (Object.keys(problem).length > 0) {
     return invalid(problem)
   }
   const response = await cms.fetch('/api/users/delete-membership', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ currentPassword: rawOf(form, 'currentPassword') }),
+    body: JSON.stringify({
+      currentPassword: requirePassword ? rawOf(form, 'currentPassword') : '',
+    }),
   })
   if (await refusedCurrentPassword(response)) {
     return { ok: false, failure: WRONG_CURRENT }
   }
-  return response.ok ? DONE : { ok: false, failure: await readFailure(response, DELETION_REFUSED) }
+  if (!response.ok) {
+    const cloned = asRecord(
+      await response
+        .clone()
+        .json()
+        .catch(() => null),
+    )
+    if (cloned?.['code'] === REAUTH_REQUIRED_CODE) {
+      return {
+        ok: false,
+        failure: {
+          message:
+            'Sign in again with Apple or Google (using the re-verify link below) before deleting your membership.',
+          fields: {},
+        },
+      }
+    }
+    return { ok: false, failure: await readFailure(response, DELETION_REFUSED) }
+  }
+  if (env !== undefined) {
+    const body = asRecord(await response.json().catch(() => null))
+    const rawTokens = body?.['appleRevocationTokens']
+    if (Array.isArray(rawTokens)) {
+      const tokens = rawTokens.filter((entry): entry is string => typeof entry === 'string')
+      await revokeAppleTokens(env, tokens)
+    }
+  }
+  return DONE
 }

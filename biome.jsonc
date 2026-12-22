@@ -22,7 +22,11 @@
       "!**/apps/cms/src/app/(payload)",
       // Local agent rule files are excluded from formatting so external sync checks see no diffs.
       "!**/.claude",
-      "!**/pnpm-lock.yaml"
+      "!**/pnpm-lock.yaml",
+      "!mobile/.expo",
+      "!mobile/ios",
+      "!mobile/android",
+      "!mobile/web-build"
     ]
   },
   "formatter": {
@@ -183,6 +187,7 @@
       // application code. They are Node programs whose whole user interface is stdout,
       // and they read `process.env` for the endpoint they talk to.
       "includes": ["**/scripts/**"],
+      "javascript": { "globals": ["Bun"] },
       "linter": {
         "rules": {
           "correctness": {
@@ -275,6 +280,37 @@
       // is wrapped in try/catch regardless.
       "includes": ["**/apps/cms/src/env.ts"],
       "linter": { "rules": { "correctness": { "noProcessGlobal": "off" } } }
+    },
+    {
+      // React Native + Expo Router app in `mobile/` (ADR-009). Expo Router requires default
+      // exports for route modules, Metro inlines `process.env.EXPO_PUBLIC_*` from the global
+      // `process`, and mobile test/config scripts use `node:*` and Bun globals.
+      "includes": ["**/mobile/**"],
+      "javascript": { "globals": ["__DEV__", "Bun", "process"] },
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noNodejsModules": "off",
+            "noProcessGlobal": "off"
+          },
+          "style": {
+            "noCommonJs": "off",
+            "noDefaultExport": "off",
+            "noExcessiveLinesPerFile": "off",
+            "noNestedTernary": "off",
+            "noProcessEnv": "off",
+            "useComponentExportOnlyModules": "off",
+            "useExportsLast": "off",
+            "useFilenamingConvention": "off"
+          },
+          "suspicious": {
+            // `mobile/` holds its own `node_modules` outside the root pnpm workspace, so root
+            // Biome cannot resolve its package types for type-aware condition checks; `mobile`
+            // runs a 3-pass `tsc --noEmit` in CI instead.
+            "noUnnecessaryConditions": "off"
+          }
+        }
+      }
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { isSocialProvider, REAUTH_REQUIRED_CODE } from '@portfolio/shared'
 import {
   type Access,
   addDataAndFileToRequest,
@@ -10,10 +11,16 @@ import { membershipDeletedEmail } from '../email/templates'
 import type { User } from '../payload-types'
 import { answer, refusal, signedInRefusal } from './changePassword'
 import { currentPasswordOf, provenHash } from './currentPassword'
-import { NOT_SIGNED_IN, UNAUTHORIZED } from './mintKey'
+import { carriesFrontDoorSecret } from './frontDoor'
+import { BAD_REQUEST, NOT_SIGNED_IN, UNAUTHORIZED } from './mintKey'
+import {
+  findUserIdByIdentity,
+  hasFreshSocialSession,
+  readAppleRevocationTokens,
+} from './socialIdentities'
 
-// Set only by the endpoint below, after the password matched. A plain `DELETE /api/users/:id`
-// cannot carry it, so a member's own deletion always passes through the password.
+// Set only by the endpoint below, after the password (or fresh social re-auth for passwordless
+// accounts) matched. A plain `DELETE /api/users/:id` cannot carry it.
 const DELETING_MEMBERSHIP = 'deletingMembership'
 
 const ownerOrConfirmedSelf: Access = ({ req }) => {
@@ -34,14 +41,61 @@ const deleteMembership: Endpoint = {
       return refused ?? refusal(NOT_SIGNED_IN, UNAUTHORIZED)
     }
     await addDataAndFileToRequest(req)
-    const holder = req.user
-    const proven = await provenHash(req, holder, currentPasswordOf(req.data))
-    if (proven instanceof Response) {
-      return proven
+    const holder = req.user as User & { _sid?: unknown }
+    const frontDoor = await carriesFrontDoorSecret(req.headers)
+    const rawReauth = (
+      req.data as { socialReauth?: { provider?: unknown; subject?: unknown } } | undefined
+    )?.socialReauth
+    let socialReauthVerified = false
+    if (
+      frontDoor &&
+      rawReauth !== undefined &&
+      isSocialProvider(rawReauth.provider) &&
+      typeof rawReauth.subject === 'string' &&
+      rawReauth.subject.trim() !== ''
+    ) {
+      const linkedId = await findUserIdByIdentity(
+        req.payload,
+        rawReauth.provider,
+        rawReauth.subject.trim(),
+      )
+      socialReauthVerified = linkedId === holder.id
     }
+
+    if (holder.hasPassword === false) {
+      if (!socialReauthVerified && !hasFreshSocialSession(holder)) {
+        return answer(
+          {
+            errors: [
+              {
+                message: 'Sign in again with Apple or Google before deleting your membership.',
+              },
+            ],
+            code: REAUTH_REQUIRED_CODE,
+          },
+          BAD_REQUEST,
+        )
+      }
+    } else {
+      const proven = await provenHash(req, holder, currentPasswordOf(req.data))
+      if (proven instanceof Response) {
+        return proven
+      }
+    }
+
+    const appleRevocationTokens = await readAppleRevocationTokens(
+      req.payload,
+      holder.id,
+      holder.identities,
+    )
     req.context[DELETING_MEMBERSHIP] = true
     await req.payload.delete({ collection: 'users', id: holder.id, overrideAccess: false, req })
-    return answer({ ok: true }, 200)
+    return answer(
+      frontDoor && appleRevocationTokens.length > 0
+        ? { ok: true, appleRevocationTokens }
+        : { ok: true },
+      200,
+    )
   },
 }
 

@@ -1,0 +1,92 @@
+{
+  "expo": {
+    "name": "Portofoliu",
+    "slug": "portofoliu",
+    "owner": "kronstadtsoft",
+    "scheme": "portofoliu",
+    "version": "0.1.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "ro.kronstadtsoft.portofoliu",
+      "supportsTablet": true,
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "ro.kronstadtsoft.portofoliu",
+      "adaptiveIcon": {
+        "backgroundColor": "#faf7f1",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png"
+      },
+      "predictiveBackGestureEnabled": true,
+      "blockedPermissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Portofoliu uses Face ID to unlock your ledger when you turn on biometric lock in Settings."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Portofoliu uses Face ID to unlock your ledger when you turn on biometric lock in Settings."
+        }
+      ],
+      [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "ios": ["en", "ro"]
+          }
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#faf7f1",
+          "image": "./assets/splash-ground.png",
+          "imageWidth": 140,
+          "dark": {
+            "backgroundColor": "#15120e",
+            "image": "./assets/splash-ground-dark.png"
+          }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#035844"
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Portofoliu only accesses your calendar when you tap Add to Calendar on an event."
+        }
+      ],
+      "expo-apple-authentication",
+      "expo-web-browser",
+      "expo-font"
+    ],
+    "locales": {
+      "en": "./locales/en.json",
+      "ro": "./locales/ro.json"
+    }
+  }
+}

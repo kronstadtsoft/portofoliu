@@ -5,7 +5,9 @@ import {
   DEFAULT_API_PLAN,
   FRONT_DOOR_HEADER,
   isApiPlan,
+  isSocialProvider,
   MEMBER_SURFACE,
+  type SocialProvider,
   USER_ROLES,
   USER_STATUSES,
   type UserRole,
@@ -22,6 +24,8 @@ export interface CmsUser {
   readonly status: UserStatus
   readonly verified: boolean
   readonly plan: ApiPlan
+  readonly hasPassword: boolean
+  readonly providers: readonly SocialProvider[]
 }
 
 function devOrigin(env: Env): string | null {
@@ -123,6 +127,20 @@ export function asUser(value: unknown): CmsUser | null {
     status: USER_STATUSES.includes(status as UserStatus) ? (status as UserStatus) : 'suspended',
     verified: record['_verified'] === true,
     plan: isApiPlan(record['plan']) ? record['plan'] : DEFAULT_API_PLAN,
+    hasPassword: record['hasPassword'] !== false,
+    providers: Array.isArray(record['identities'])
+      ? Array.from(
+          new Set(
+            record['identities'].flatMap((entry) => {
+              const prov =
+                typeof entry === 'object' && entry !== null
+                  ? (entry as Record<string, unknown>)['provider']
+                  : null
+              return isSocialProvider(prov) ? [prov] : []
+            }),
+          ),
+        )
+      : [],
   }
 }
 

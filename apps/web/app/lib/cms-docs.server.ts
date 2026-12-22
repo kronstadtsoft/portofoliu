@@ -56,6 +56,7 @@ export interface HoldingDoc {
   readonly manualValue: MoneyDoc | null
   readonly manualValueAsOf: string | null
   readonly closedAt: string | null
+  readonly notes?: string | null
   readonly createdAt: string | null
   readonly updatedAt: string | null
   readonly splitDecisions: SplitDecisions
@@ -140,6 +141,7 @@ export function toHolding(record: Record<string, unknown>): HoldingDoc | null {
     manualValue: asMoney(record['manualValue']),
     manualValueAsOf: asText(asRecord(record['manualValue'])?.['asOf']),
     closedAt: asText(record['closedAt']),
+    notes: asText(record['notes']),
     createdAt: asText(record['createdAt']),
     updatedAt: asText(record['updatedAt']),
     splitDecisions: splitDecisionsOf(record['splitDecisions']),

@@ -1,6 +1,12 @@
-import { type AccessAfterChange, passwordProblem, SHORT_PASSWORD_MESSAGE } from '@portfolio/shared'
+import {
+  type AccessAfterChange,
+  passwordProblem,
+  REAUTH_REQUIRED_CODE,
+  SHORT_PASSWORD_MESSAGE,
+} from '@portfolio/shared'
 import { addDataAndFileToRequest, type Endpoint, type PayloadRequest } from 'payload'
 import { authedByKey } from '../access/apiKey'
+import type { User } from '../payload-types'
 import { currentPasswordOf, provenHash } from './currentPassword'
 import {
   BAD_REQUEST,
@@ -12,6 +18,7 @@ import {
 } from './mintKey'
 import { ACCESS_AFTER_CHANGE, CHANGING_PASSWORD, CHECKED_HASH } from './passwordContext'
 import { revokeAccess } from './revokeAccess'
+import { hasFreshSocialSession } from './socialIdentities'
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' } as const
 
@@ -84,14 +91,34 @@ const changePassword: Endpoint = {
     if (typeof asked === 'string') {
       return refusal(asked, BAD_REQUEST)
     }
-    const holder = req.user
+    const holder = req.user as User & { _sid?: unknown }
     const problem = passwordProblem(asked.newPassword, { email: holder.email, name: holder.name })
     if (problem !== null) {
       return refusal(problem, BAD_REQUEST)
     }
-    const checked = await provenHash(req, holder, asked.currentPassword)
-    if (checked instanceof Response) {
-      return checked
+    let checked: string | null = null
+    if (holder.hasPassword === false) {
+      if (!hasFreshSocialSession(holder)) {
+        return answer(
+          {
+            errors: [{ message: 'Sign in again with Apple or Google before setting a password.' }],
+            code: REAUTH_REQUIRED_CODE,
+          },
+          BAD_REQUEST,
+        )
+      }
+      const row = (await req.payload.db.findOne({
+        collection: 'users',
+        req,
+        where: { id: { equals: holder.id } },
+      })) as { hash?: unknown } | null
+      checked = typeof row?.hash === 'string' ? row.hash : null
+    } else {
+      const proven = await provenHash(req, holder, asked.currentPassword)
+      if (proven instanceof Response) {
+        return proven
+      }
+      checked = proven
     }
     // Access ends before the password changes, as in a reset: a failure in between leaves the
     // old password standing with fewer ways in, never a new password with the old keys.
@@ -102,9 +129,12 @@ const changePassword: Endpoint = {
         context: {
           [ACCESS_AFTER_CHANGE]: access,
           [CHANGING_PASSWORD]: true,
-          [CHECKED_HASH]: checked,
+          ...(checked === null ? {} : { [CHECKED_HASH]: checked }),
         },
-        data: { password: asked.newPassword },
+        data: {
+          password: asked.newPassword,
+          ...(holder.hasPassword === false ? { hasPassword: true } : {}),
+        },
         id: holder.id,
         overrideAccess: true,
         req,

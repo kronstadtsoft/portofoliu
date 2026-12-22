@@ -1,0 +1,417 @@
+import type {
+  ApiKeyScope,
+  ApiPlan,
+  CurrencyCode,
+  EventType,
+  HoldingKind,
+  HoldingLifecycle,
+  LedgerUpsideBasis,
+  ResearchStatus,
+  SocialProvider,
+  UserRole,
+  UserStatus,
+  ValuationIssue,
+  ValuationSource,
+} from '@portfolio/shared'
+
+export interface MobileUser {
+  readonly id: number
+  readonly email: string
+  readonly name: string | null
+  readonly role: UserRole
+  readonly status: UserStatus
+  readonly verified: boolean
+  readonly plan: ApiPlan
+  readonly hasPassword?: boolean
+  readonly providers?: readonly SocialProvider[]
+}
+
+export interface SocialProvidersStatus {
+  readonly google: boolean
+  readonly appleWeb: boolean
+  readonly appleNative: boolean
+}
+
+export interface AuthSession {
+  readonly origin: string
+  readonly token: string
+  readonly exp: number
+  readonly user: MobileUser
+}
+
+export type HistoryRange = '30d' | 'ytd' | '1y' | 'all'
+
+export interface SinceStamp {
+  readonly stamp: string
+  readonly day: string
+}
+
+export interface AccountItem {
+  readonly id: number
+  readonly name: string
+  readonly institution: string | null
+  readonly type: string | null
+  readonly currency: CurrencyCode | null
+  readonly archived: boolean
+}
+
+export interface DashboardHolding {
+  readonly holdingId: number
+  readonly name: string
+  readonly kind: HoldingKind
+  readonly valuation: ValuationSource
+  readonly lifecycle: HoldingLifecycle
+  readonly accountId: number | null
+  readonly accountName: string
+  readonly symbol: string | null
+  readonly quantity: number
+  readonly unitMultiplier: number
+  readonly unitPrice: number | null
+  readonly nativeCurrency: CurrencyCode | null
+  readonly nativeValue: number | null
+  readonly value: number | null
+  readonly issues: readonly ValuationIssue[]
+  readonly stale: boolean
+  readonly staleSince: SinceStamp | null
+}
+
+export interface AlertInboxRow {
+  readonly id: number
+  readonly message: string
+  readonly firedAgo: string
+  readonly to: string | null
+}
+
+export interface DashboardData {
+  readonly user: MobileUser
+  readonly range: HistoryRange
+  readonly timeZone: string
+  readonly baseCurrency: CurrencyCode
+  readonly asOf: string
+  readonly asOfLabel: string
+  readonly staleSince: SinceStamp | null
+  readonly netWorth: number
+  readonly grossAssets: number
+  readonly totalLiabilities: number
+  readonly valuedCount: number
+  readonly unvaluedCount: number
+  readonly staleCount: number
+  readonly dayChangePct: number | null
+  readonly dayChangeNote: string
+  readonly byKind: readonly {
+    readonly kind: HoldingKind
+    readonly value: number
+    readonly share: number | null
+  }[]
+  readonly history: {
+    readonly points: readonly { readonly date: string; readonly value: number }[]
+    readonly days: number
+    readonly missing: number
+    readonly excluded: number
+    readonly trimmed: number
+    readonly changePct: number | null
+    readonly fromLabel: string
+  } | null
+  readonly inbox: {
+    readonly rows: readonly AlertInboxRow[]
+    readonly more: number
+    readonly unavailable: boolean
+  }
+  readonly holdings: readonly DashboardHolding[]
+  readonly accounts: readonly AccountItem[]
+}
+
+export interface RawHoldingDoc {
+  readonly id: number
+  readonly name: string
+  readonly accountId: number | null
+  readonly kind: HoldingKind
+  readonly valuation: ValuationSource
+  readonly lifecycle: HoldingLifecycle
+  readonly symbol: string | null
+  readonly unitMultiplier: number | null
+  readonly quantity: number
+  readonly costBasis: { readonly amount: number; readonly currency: CurrencyCode | null } | null
+  readonly manualValue: { readonly amount: number; readonly currency: CurrencyCode | null } | null
+  readonly manualValueAsOf: string | null
+  readonly closedAt: string | null
+  readonly notes?: string | null
+  readonly updatedAt: string | null
+}
+
+export interface HoldingRowView {
+  readonly id: number
+  readonly name: string
+  readonly symbol: string | null
+  readonly currency: string | null
+  readonly quantity: number | null
+  readonly unitMultiplier: number
+  readonly value: number | null
+  readonly owed: boolean
+  readonly cost: { readonly amount: number; readonly currency: string } | null
+  readonly gain: { readonly amount: number; readonly currency: string; readonly pct: number } | null
+  readonly staleSince: SinceStamp | null
+  readonly flags: readonly string[]
+  readonly closedOn: string | null
+}
+
+export interface HoldingGroupView {
+  readonly key: string
+  readonly title: string
+  readonly meta: readonly string[]
+  readonly subtotal: number
+  readonly gross: number
+  readonly owed: number
+  readonly unvaluedCount: number
+  readonly rows: readonly HoldingRowView[]
+}
+
+export interface HoldingsResponse {
+  readonly shaped: {
+    readonly mode: 'account' | 'category'
+    readonly baseCurrency: CurrencyCode
+    readonly valuedAt: string | null
+    readonly total: number
+    readonly owned: number
+    readonly gain: {
+      readonly amount: number
+      readonly pct: number | null
+      readonly covered: number
+      readonly of: number
+    } | null
+    readonly groups: readonly HoldingGroupView[]
+    readonly archivedGroups: readonly HoldingGroupView[]
+    readonly archivedCount: number
+    readonly closedGroups: readonly HoldingGroupView[]
+    readonly closedCount: number
+  }
+  readonly holdings: readonly RawHoldingDoc[]
+  readonly accounts: readonly AccountItem[]
+  readonly baseCurrency: CurrencyCode
+  readonly timeZone: string
+}
+
+export interface ResearchEntry {
+  readonly id: number
+  readonly company: string
+  readonly ticker: string | null
+  readonly quoteSymbol: string | null
+  readonly status: ResearchStatus
+  readonly tags: readonly {
+    readonly id: number
+    readonly name: string
+    readonly color: string | null
+  }[]
+  readonly score: number
+  readonly scoreTotal: number
+  readonly expectedReturn: number | null
+  readonly lastPrice: {
+    readonly price: number
+    readonly currency: string
+    readonly fetchedAt: string
+    readonly checkedAt: string
+    readonly stale: boolean
+  } | null
+  readonly margin: number | null
+  readonly marginBasis: LedgerUpsideBasis
+  readonly zone: { readonly inside: boolean; readonly pct: number } | null
+}
+
+export interface ResearchListData {
+  readonly entries: readonly ResearchEntry[]
+  readonly total: number
+  readonly tags: readonly { readonly id: number; readonly name: string }[]
+  readonly timeZone: string
+}
+
+export interface ResearchScenarioRow {
+  readonly id: string
+  readonly name: string
+  readonly valuePerShare: number | null
+  readonly probabilityPct: number | null
+  readonly note: string | null
+}
+
+export interface ResearchChecklistRow {
+  readonly key: string
+  readonly label: string
+  readonly checked: boolean
+  readonly note: string | null
+}
+
+export interface ResearchAlertRow {
+  readonly id: number
+  readonly sentence: string
+  readonly cooldown: string
+  readonly lastFired: string | null
+  readonly paused: boolean
+  readonly warning: string | null
+}
+
+export interface ResearchDetailData {
+  readonly id: string
+  readonly company: string
+  readonly ticker: string | null
+  readonly quoteSymbol: string | null
+  readonly status: ResearchStatus
+  readonly tags: readonly {
+    readonly id: number
+    readonly name: string
+    readonly color: string | null
+  }[]
+  readonly description: string | null
+  readonly thesis: unknown
+  readonly bullCase: unknown
+  readonly bearCase: unknown
+  readonly updatedAt: string | null
+  readonly rawMethod: string | null
+  readonly valuation: {
+    readonly valuePerShare: number | null
+    readonly currency: string | null
+    readonly methodLabel: string | null
+    readonly notes: string | null
+    readonly asOf: string | null
+  }
+  readonly quote: {
+    readonly price: number
+    readonly currency: string
+    readonly fetchedAt: string
+  } | null
+  readonly comparable: boolean
+  readonly scenarios: {
+    readonly rows: readonly ResearchScenarioRow[]
+    readonly expectedValue: number | null
+    readonly probabilitySum: number
+    readonly probabilityWarning: boolean
+    readonly downsideAtBearPct: number | null
+    readonly upsideDownsideRatio: number | null
+    readonly allUpside: boolean
+    readonly allDownside: boolean
+  }
+  readonly buyZone: {
+    readonly low: number | null
+    readonly high: number | null
+    readonly currency: string | null
+    readonly rationaleNote: string | null
+    readonly stale: boolean
+  } | null
+  readonly zoneGap: { readonly inside: boolean; readonly pct: number } | null
+  readonly upside: { readonly value: number | null; readonly basis: LedgerUpsideBasis }
+  readonly margin: number | null
+  readonly expectedReturn: {
+    readonly annualizedPct: number | null
+    readonly horizonYears: number | null
+    readonly notes: string | null
+  }
+  readonly checklist: readonly ResearchChecklistRow[]
+  readonly checklistScore: { readonly met: number; readonly total: number }
+  readonly checklistTemplate: string | null
+  readonly indicators: readonly {
+    readonly label: string
+    readonly value: number | null
+    readonly suffix: string
+  }[]
+  readonly updates: readonly {
+    readonly id: string
+    readonly date: string | null
+    readonly note: string
+    readonly priceAtUpdate: number | null
+  }[]
+  readonly artifacts: readonly {
+    readonly id: number
+    readonly type: string
+    readonly typeLabel: string
+    readonly year: number | null
+    readonly filename: string
+    readonly filesize: number | null
+    readonly notes: string | null
+  }[]
+  readonly alerts: {
+    readonly rows: readonly ResearchAlertRow[]
+    readonly watchingZone: boolean
+    readonly zoneAlertLive: boolean
+    readonly blocked: string | null
+    readonly zoneBlocked: string | null
+  }
+  readonly today: string
+  readonly timeZone: string
+}
+
+export interface EventDetailView {
+  readonly id: number
+  readonly title: string
+  readonly date: string
+  readonly type: EventType | string
+  readonly done: boolean
+  readonly notes: string | null
+  readonly holdingId: number | null
+  readonly researchId: number | null
+}
+
+export interface CalendarEventView {
+  readonly id: number
+  readonly title: string
+  readonly type: EventType | string
+  readonly done: boolean
+  readonly iso?: string
+  readonly date?: string
+  readonly notes?: string | null
+  readonly related?: { readonly to: string; readonly label: string } | null
+}
+
+export interface CalendarDayView {
+  readonly iso: string
+  readonly label: string
+  readonly inMonth: boolean
+  readonly isToday: boolean
+  readonly events: readonly CalendarEventView[]
+}
+
+export interface CalendarData {
+  readonly type: EventType | null
+  readonly month: string
+  readonly monthLabel: string
+  readonly previousMonth: string
+  readonly nextMonth: string
+  readonly thisMonth: string
+  readonly monthCount: number
+  readonly totalCount: number
+  readonly days: readonly CalendarDayView[]
+  readonly upcoming: readonly CalendarEventView[]
+  readonly subjects: {
+    readonly holdings: readonly { readonly value: string; readonly label: string }[]
+    readonly research: readonly { readonly value: string; readonly label: string }[]
+  }
+  readonly timeZone: string
+}
+
+export interface SettingsData {
+  readonly user: MobileUser
+  readonly settings: {
+    readonly id: number | null
+    readonly baseCurrency: CurrencyCode
+    readonly priceStaleAfterMinutes: number
+    readonly fxStaleAfterHours: number
+    readonly manualValueStaleAfterDays: number
+    readonly ledgerUpsideBasis: LedgerUpsideBasis
+    readonly anchoringStreakThreshold: number
+    readonly anchoringFlagEnabled: boolean
+    readonly timeZone: string
+  }
+  readonly tags: readonly { readonly id: number; readonly name: string; readonly color: string }[]
+  readonly apiKeys: {
+    readonly keys: readonly {
+      readonly id: number
+      readonly label: string
+      readonly scope: ApiKeyScope | null
+      readonly keyPrefix: string
+      readonly lastUsedAt: string | null
+      readonly operationsToday: number
+      readonly connection: boolean
+    }[]
+    readonly connected: boolean
+    readonly operationsToday: number
+    readonly plan: ApiPlan
+  }
+  readonly mcpUrl: string
+}

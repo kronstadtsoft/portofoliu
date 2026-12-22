@@ -38,7 +38,8 @@ export function documentPolicy(nonce: string, pathname: string): string {
 
 // An assistant's sign-in window may pass through these pages, and its last page reports back to
 // the window that opened it, which a same-origin opener policy anywhere in the chain would cut.
-const OPENER_CHAIN_PATH = /^\/(?:connect|login|signup)(?:\/|\.data$|$)/i
+const OPENER_CHAIN_PATH =
+  /^\/(?:connect|login|signup|mobile-auth|auth\/(?:apple|google))(?:\/|\.data$|$)/i
 
 // Native HTML form posts under `no-referrer` make Chromium emit `Origin: null`, tripping the
 // worker-level CSRF guard on unhydrated submissions; `same-origin` still strips Referer on every

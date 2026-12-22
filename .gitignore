@@ -21,6 +21,10 @@ build/
 .react-router/
 .vercel/
 .turbo/
+mobile/.expo/
+mobile/ios/
+mobile/android/
+mobile/web-build/
 
 # cloudflare
 .wrangler/

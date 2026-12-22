@@ -2,12 +2,14 @@ import { connectNext, EMAIL_SHAPE, MINIMUM_AGE, SIGNUP_LINK_HOURS } from '@portf
 import { useState } from 'react'
 import { data, Form, redirect, useNavigation } from 'react-router'
 import { AuthErrorBoundary, AuthLayout, AuthOutcome } from '../components/auth-layout'
+import { SocialAuthButtons } from '../components/social-auth'
 import { checkedLabel, TurnstileField } from '../components/turnstile'
 import { AccentLink, Button, Field, FormAlert, Notice } from '../components/ui'
 import { currentUser } from '../lib/cms.server'
 import { register } from '../lib/cms-auth.server'
 import { cloudflareContext } from '../lib/context'
 import { guardPublicForm } from '../lib/guard.server'
+import { socialProvidersOf } from '../lib/social-auth.server'
 import { turnstileSiteKey } from '../lib/turnstile.server'
 import type { Route } from './+types/signup'
 
@@ -22,8 +24,10 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (user !== null) {
     throw redirect('/')
   }
+  const providers = socialProvidersOf(env)
   return {
     next: connectNext(new URL(request.url).searchParams.get('next')),
+    social: { apple: providers.appleWeb, google: providers.google },
     siteKey: turnstileSiteKey(env),
   }
 }
@@ -167,6 +171,11 @@ export default function Signup({ loaderData, actionData }: Route.ComponentProps)
           </div>
         }
       >
+        <SocialAuthButtons
+          apple={loaderData.social.apple}
+          google={loaderData.social.google}
+          next={next}
+        />
         <Form method="post" className="mt-8 space-y-5">
           <Field
             label="Email"

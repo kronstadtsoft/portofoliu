@@ -1,0 +1,7 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "Portofoliu uses Face ID to unlock your ledger when you turn on biometric lock in Settings.",
+    "NSCalendarsFullAccessUsageDescription": "Portofoliu adds investment checkpoints and dividend dates to your calendar when you tap Add to Calendar.",
+    "NSCalendarsUsageDescription": "Portofoliu adds investment checkpoints and dividend dates to your calendar when you tap Add to Calendar."
+  }
+}

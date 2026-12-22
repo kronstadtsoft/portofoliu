@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { data, Form, redirect, useNavigation } from 'react-router'
 import { AuthErrorBoundary, AuthLayout } from '../components/auth-layout'
 import { PasswordField } from '../components/password-field'
+import { SOCIAL_ERROR_NOTES, SocialAuthButtons, socialErrorReason } from '../components/social-auth'
 import { checkedLabel, TurnstileField } from '../components/turnstile'
 import { AccentLink, Button, Field, FormAlert, Notice } from '../components/ui'
 import { currentUser, safeNext } from '../lib/cms.server'
@@ -10,6 +11,7 @@ import { login } from '../lib/cms-auth.server'
 import { cloudflareContext } from '../lib/context'
 import { sessionCookie } from '../lib/cookies.server'
 import { guardPublicForm } from '../lib/guard.server'
+import { socialProvidersOf } from '../lib/social-auth.server'
 import { turnstileSiteKey } from '../lib/turnstile.server'
 import type { Route } from './+types/login'
 
@@ -42,9 +44,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     }
     throw redirect(safeNext(url.searchParams.get('next')))
   }
+  const rawNext = url.searchParams.get('next')
+  const providers = socialProvidersOf(env)
   return {
     ended: endedReason(url.searchParams),
-    next: connectNext(url.searchParams.get('next')),
+    socialError: socialErrorReason(url.searchParams),
+    next: connectNext(rawNext),
+    rawNext: rawNext ? safeNext(rawNext) : null,
+    social: { apple: providers.appleWeb, google: providers.google },
     siteKey: turnstileSiteKey(env),
   }
 }
@@ -125,6 +132,18 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
           <Notice title="Signed out">{ENDED_NOTES[loaderData.ended]}</Notice>
         </div>
       )}
+      {loaderData.socialError === null ? null : (
+        <div className="mt-8">
+          <FormAlert key={loaderData.socialError}>
+            {SOCIAL_ERROR_NOTES[loaderData.socialError]}
+          </FormAlert>
+        </div>
+      )}
+      <SocialAuthButtons
+        apple={loaderData.social.apple}
+        google={loaderData.social.google}
+        next={loaderData.rawNext}
+      />
       <Form method="post" className="mt-8 space-y-5">
         <Field
           label="Email"
