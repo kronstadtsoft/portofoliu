@@ -1,5 +1,6 @@
 import { addressLimitKey, clientBucketOf, withinRateLimit } from '@portfolio/shared'
 import { log } from './log.server'
+import { isMobileApiPath, rejectBrowserOriginOnMobileApi } from './mobile-auth.server'
 import { TURNSTILE_FIELD, type TurnstileAction } from './turnstile'
 import {
   TURNSTILE_FAILED_MESSAGE,
@@ -21,6 +22,16 @@ const RATE_LIMITED_MESSAGE = 'Too many attempts from this connection. Wait a min
 const CROSS_SITE_MESSAGE = 'This form was submitted from somewhere else and was refused.'
 
 export function rejectCrossOrigin(request: Request): Response | null {
+  const { pathname } = new URL(request.url)
+  if (isMobileApiPath(pathname)) {
+    return rejectBrowserOriginOnMobileApi(request)
+  }
+  // Apple Sign In (`response_mode=form_post`) delivers its OIDC callback as a cross-site POST from
+  // `https://appleid.apple.com`; the route verifies its AES-256-GCM sealed `state`, CSRF cookie,
+  // and RS256 ID token + nonce directly.
+  if (pathname === '/auth/apple/callback' && request.method === 'POST') {
+    return null
+  }
   if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
     return null
   }

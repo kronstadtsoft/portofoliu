@@ -32,6 +32,9 @@ export const DISALLOWED_PREFIXES = [
   '/connect',
   '/artifacts',
   '/design',
+  '/mobile-auth',
+  '/api/mobile',
+  '/auth',
 ] as const
 
 const SESSIONLESS_PATHS: readonly string[] = [
@@ -41,6 +44,8 @@ const SESSIONLESS_PATHS: readonly string[] = [
   '/logout',
   '/dev-login',
   '/version',
+  '/api/mobile',
+  '/auth',
 ]
 
 /**

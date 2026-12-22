@@ -21,12 +21,21 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   await db.run(sql`CREATE INDEX \`users_suspended_at_idx\` ON \`users\` (\`suspended_at\`);`)
 
   // A confirmed account that was still pending was never provisioned; it is active now.
+  // Select only the columns that exist at this point in the migration chain so later fields on
+  // `users` never break fresh-database replays.
   const { docs } = await payload.find({
     collection: 'users',
     depth: 0,
     overrideAccess: true,
     pagination: false,
     req,
+    select: {
+      id: true,
+      email: true,
+      role: true,
+      status: true,
+      _verified: true,
+    },
     where: {
       and: [
         { role: { equals: 'member' } },

@@ -205,6 +205,22 @@ export interface User {
    * What this account's personal API keys may spend. Free allows 60 requests a minute and 1,000 operations a day; Plus allows 300 requests a minute and 20,000 operations a day. Assigned by hand — there is nothing to buy.
    */
   plan: 'free' | 'plus';
+  /**
+   * False when a member created their account via Apple or Google and has not chosen a password yet.
+   */
+  hasPassword?: boolean | null;
+  /**
+   * Apple and Google identities linked to this membership.
+   */
+  identities?:
+    | {
+        provider: 'apple' | 'google';
+        subject: string;
+        email?: string | null;
+        revocationToken?: string | null;
+        id?: string | null;
+      }[]
+    | null;
   updatedAt: string;
   createdAt: string;
   enableAPIKey?: boolean | null;
@@ -1377,6 +1393,16 @@ export interface UsersSelect<T extends boolean = true> {
   suspendedAt?: T;
   verificationRequestedAt?: T;
   plan?: T;
+  hasPassword?: T;
+  identities?:
+    | T
+    | {
+        provider?: T;
+        subject?: T;
+        email?: T;
+        revocationToken?: T;
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
   enableAPIKey?: T;

@@ -60,7 +60,11 @@ export default function Privacy() {
           count of its operations for each day it was used, which stays with the ledger after the
           key is removed. If you have connected an application — an AI assistant, through the
           connection server — then the permission you granted is held too: which application, what
-          you allowed it to do, and the key it uses, kept encrypted.
+          you allowed it to do, and the key it uses, kept encrypted. If you choose to sign in with
+          Apple or Google, we store the opaque identifier your provider gives us alongside your
+          verified email address so future sign-ins find your ledger — and, for Sign in with Apple,
+          an encrypted revocation token used solely to revoke Apple access if you delete your
+          membership.
         </LegalProse>
         <LegalProse>
           <LegalTerm>Your ledger.</LegalTerm> Everything you enter is held so it can be shown back
@@ -98,14 +102,16 @@ export default function Privacy() {
           banner. One session cookie keeps you signed in and is pinned to this hostname alone. Two
           short-lived cookies carry a token from an emailed link to the form it opens — one for
           choosing your first password, one for resetting it — each working once and cleared the
-          moment it is used. None follows you anywhere. The three forms that cause an email to be
-          sent — signing up, asking for a new sign-up link, and asking for a password-reset link —
-          also carry a Cloudflare Turnstile check, the quiet box that tells people from robots, and
-          so does the sign-in form once one address has been tried several times in a minute. That
-          count is kept for a minute against a keyed hash of the address, not the address itself.
-          Cloudflare inspects the browser, and is told the address the request came from, for that
-          purpose alone; the check issues a one-time token to the form and sets no cookie of its
-          own.
+          moment it is used. If you choose Sign in with Apple or Sign in with Google on the web, a
+          fourth short-lived cookie carries a random anti-forgery token during the redirect and is
+          cleared immediately on return. None follows you anywhere. The three forms that cause an
+          email to be sent — signing up, asking for a new sign-up link, and asking for a
+          password-reset link — also carry a Cloudflare Turnstile check, the quiet box that tells
+          people from robots, and so does the sign-in form once one address has been tried several
+          times in a minute. That count is kept for a minute against a keyed hash of the address,
+          not the address itself. Cloudflare inspects the browser, and is told the address the
+          request came from, for that purpose alone; the check issues a one-time token to the form
+          and sets no cookie of its own.
         </LegalProse>
       </LegalSection>
 
@@ -157,6 +163,13 @@ export default function Privacy() {
             Cloudflare’s data processing addendum
           </AccentLink>
           .
+        </LegalProse>
+        <LegalProse>
+          <LegalTerm>Apple and Google (only if you choose them).</LegalTerm> If you tap Sign in with
+          Apple or Continue with Google, that provider authenticates you and shares your verified
+          email address and account identifier with Portofoliu so we can open your ledger. Nothing
+          from your ledger is ever sent to Apple or Google, and if you sign in with email and
+          password neither provider is contacted at all.
         </LegalProse>
         <LegalProse>
           <LegalTerm>Price providers</LegalTerm> — Yahoo Finance, CNBC, the Bucharest Stock

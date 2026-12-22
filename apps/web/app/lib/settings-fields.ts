@@ -253,20 +253,31 @@ export const WRONG_CURRENT_PASSWORD = 'That is not the password you have now.'
 export const currentPasswordProblem = (form: FormData): FieldErrors =>
   rawOf(form, 'currentPassword') === '' ? { currentPassword: CURRENT_PASSWORD_MISSING } : {}
 
-export function deletionProblem(form: FormData, email: string): FieldErrors {
+export function deletionProblem(
+  form: FormData,
+  email: string,
+  requirePassword = true,
+): FieldErrors {
+  const passwordErr = requirePassword ? currentPasswordProblem(form) : {}
   const typed = rawOf(form, 'confirmEmail').trim()
   if (typed === '') {
-    return { confirmEmail: DELETION_UNCONFIRMED, ...currentPasswordProblem(form) }
+    return { confirmEmail: DELETION_UNCONFIRMED, ...passwordErr }
   }
   return typed.toLowerCase() === email.trim().toLowerCase()
-    ? currentPasswordProblem(form)
-    : { confirmEmail: DELETION_MISMATCH, ...currentPasswordProblem(form) }
+    ? passwordErr
+    : { confirmEmail: DELETION_MISMATCH, ...passwordErr }
 }
 
-export function passwordChangeProblem(form: FormData, email: string): FieldErrors {
-  const missing = currentPasswordProblem(form)
-  if (Object.keys(missing).length > 0) {
-    return missing
+export function passwordChangeProblem(
+  form: FormData,
+  email: string,
+  requireCurrent = true,
+): FieldErrors {
+  if (requireCurrent) {
+    const missing = currentPasswordProblem(form)
+    if (Object.keys(missing).length > 0) {
+      return missing
+    }
   }
   const next = rawOf(form, 'newPassword')
   const problem = passwordProblem(next, { email })

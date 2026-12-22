@@ -1,0 +1,223 @@
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useMemo } from 'react'
+import { type CacheScope, cacheEpoch, readCacheSync, writeCache } from '@/lib/cache'
+import { useSession } from '@/lib/session'
+import type {
+  CalendarData,
+  DashboardData,
+  HistoryRange,
+  HoldingsResponse,
+  ResearchListData,
+  SettingsData,
+} from '@/lib/types'
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null
+}
+
+function useScope(): CacheScope | null {
+  const { session } = useSession()
+  return useMemo(
+    () => (session ? { server: session.origin, userId: session.user.id } : null),
+    [session],
+  )
+}
+
+export function useDashboardQuery(range: HistoryRange) {
+  const { api, session } = useSession()
+  const scope = useScope()
+
+  const cached = useMemo(() => {
+    if (!scope || range !== '30d') {
+      return undefined
+    }
+    return (
+      readCacheSync(
+        'dashboard',
+        scope,
+        (v): v is DashboardData => isObject(v) && typeof v['netWorth'] === 'number',
+      )?.data ?? undefined
+    )
+  }, [scope, range])
+
+  return useQuery({
+    queryKey: ['dashboard', session?.user.id, range],
+    enabled: session !== null,
+    initialData: cached,
+    initialDataUpdatedAt: 0,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+    queryFn: async () => {
+      const epoch = cacheEpoch()
+      const data = await api.getDashboard(range)
+      if (scope && range === '30d') {
+        void writeCache('dashboard', scope, data, epoch)
+      }
+      return data
+    },
+  })
+}
+
+export function useHoldingsQuery(group: 'account' | 'category') {
+  const { api, session } = useSession()
+  const scope = useScope()
+
+  const cached = useMemo(() => {
+    if (!scope || group !== 'account') {
+      return undefined
+    }
+    return (
+      readCacheSync(
+        'holdings',
+        scope,
+        (v): v is HoldingsResponse => isObject(v) && isObject(v['shaped']),
+      )?.data ?? undefined
+    )
+  }, [scope, group])
+
+  return useQuery({
+    queryKey: ['holdings', session?.user.id, group],
+    enabled: session !== null,
+    initialData: cached,
+    initialDataUpdatedAt: 0,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+    queryFn: async () => {
+      const epoch = cacheEpoch()
+      const data = await api.getHoldings(group)
+      if (scope && group === 'account') {
+        void writeCache('holdings', scope, data, epoch)
+      }
+      return data
+    },
+  })
+}
+
+export function useResearchListQuery(filters: { status: string; q: string; sort: string }) {
+  const { api, session } = useSession()
+  const scope = useScope()
+  const isDefault = filters.status === '' && filters.q === '' && filters.sort === 'company'
+
+  const cached = useMemo(() => {
+    if (!scope || !isDefault) {
+      return undefined
+    }
+    return (
+      readCacheSync(
+        'research',
+        scope,
+        (v): v is ResearchListData => isObject(v) && Array.isArray(v['entries']),
+      )?.data ?? undefined
+    )
+  }, [scope, isDefault])
+
+  return useQuery({
+    queryKey: ['research', session?.user.id, filters.status, filters.q, filters.sort],
+    enabled: session !== null,
+    initialData: cached,
+    initialDataUpdatedAt: 0,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+    queryFn: async () => {
+      const epoch = cacheEpoch()
+      const data = await api.getResearch(filters)
+      if (scope && isDefault) {
+        void writeCache('research', scope, data, epoch)
+      }
+      return data
+    },
+  })
+}
+
+export function useResearchDetailQuery(id: string) {
+  const { api, session } = useSession()
+  return useQuery({
+    queryKey: ['research-detail', session?.user.id, id],
+    enabled: session !== null && id !== '',
+    queryFn: () => api.getResearchDetail(id),
+  })
+}
+
+export function useCalendarQuery(month?: string, type?: string) {
+  const { api, session } = useSession()
+  const scope = useScope()
+  const isDefault = !month && !type
+
+  const cached = useMemo(() => {
+    if (!scope || !isDefault) {
+      return undefined
+    }
+    return (
+      readCacheSync(
+        'calendar',
+        scope,
+        (v): v is CalendarData => isObject(v) && Array.isArray(v['days']),
+      )?.data ?? undefined
+    )
+  }, [scope, isDefault])
+
+  return useQuery({
+    queryKey: ['calendar', session?.user.id, month ?? 'now', type ?? 'all'],
+    enabled: session !== null,
+    initialData: cached,
+    initialDataUpdatedAt: 0,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+    queryFn: async () => {
+      const epoch = cacheEpoch()
+      const data = await api.getCalendar(month, type)
+      if (scope && isDefault) {
+        void writeCache('calendar', scope, data, epoch)
+      }
+      return data
+    },
+  })
+}
+
+export function useSettingsQuery() {
+  const { api, session } = useSession()
+  const scope = useScope()
+
+  const cached = useMemo(() => {
+    if (!scope) {
+      return undefined
+    }
+    return (
+      readCacheSync(
+        'settings',
+        scope,
+        (v): v is SettingsData => isObject(v) && isObject(v['settings']),
+      )?.data ?? undefined
+    )
+  }, [scope])
+
+  return useQuery({
+    queryKey: ['settings', session?.user.id],
+    enabled: session !== null,
+    initialData: cached,
+    initialDataUpdatedAt: 0,
+    staleTime: 0,
+    queryFn: async () => {
+      const epoch = cacheEpoch()
+      const data = await api.getSettings()
+      if (scope) {
+        void writeCache('settings', scope, data, epoch)
+      }
+      return data
+    },
+  })
+}
+
+export function useInvalidateLedger() {
+  const queryClient = useQueryClient()
+  return useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      queryClient.invalidateQueries({ queryKey: ['holdings'] }),
+      queryClient.invalidateQueries({ queryKey: ['research'] }),
+      queryClient.invalidateQueries({ queryKey: ['research-detail'] }),
+      queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+      queryClient.invalidateQueries({ queryKey: ['settings'] }),
+    ])
+  }, [queryClient])
+}

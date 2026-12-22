@@ -1,0 +1,578 @@
+import { EXPECTED_UPDATED_AT_HEADER, SESSION_SECONDS } from '@portfolio/shared'
+import { Platform } from 'react-native'
+import { normalizeOrigin } from './config'
+import type {
+  AccountItem,
+  AuthSession,
+  CalendarData,
+  DashboardData,
+  EventDetailView,
+  HistoryRange,
+  HoldingsResponse,
+  MobileUser,
+  ResearchDetailData,
+  ResearchListData,
+  SettingsData,
+  SocialProvidersStatus,
+} from './types'
+
+const CLIENT_HEADER = `mobile/0.1.0 ${Platform.OS}`
+const REQUEST_TIMEOUT_MS = 20_000
+const EXPORT_TIMEOUT_MS = 60_000
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string | null
+  readonly fields: Readonly<Record<string, string>>
+
+  constructor(
+    message: string,
+    status: number,
+    code: string | null = null,
+    fields: Readonly<Record<string, string>> = {},
+  ) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+    this.fields = fields
+  }
+}
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
+
+export interface ClientHooks {
+  readonly getSession: () => AuthSession | null
+  readonly onSessionUpdated: (session: AuthSession) => void
+  readonly onSessionEnded: (reason: 'expired' | 'suspended') => void
+  readonly fetchImpl?: FetchLike
+  readonly allowHttp?: boolean
+}
+
+function parseErrorPayload(body: unknown, status: number): ApiError {
+  if (typeof body === 'object' && body !== null) {
+    const rec = body as Record<string, unknown>
+    const msg = typeof rec['error'] === 'string' ? rec['error'] : `Request failed (${status}).`
+    const code = typeof rec['code'] === 'string' ? rec['code'] : null
+    const rawFields = rec['fields']
+    const fields: Record<string, string> = {}
+    if (typeof rawFields === 'object' && rawFields !== null) {
+      for (const [k, val] of Object.entries(rawFields)) {
+        if (typeof val === 'string') {
+          fields[k] = val
+        }
+      }
+    }
+    return new ApiError(msg, status, code, fields)
+  }
+  return new ApiError(`Request failed (${status}).`, status)
+}
+
+export function createApiClient(hooks: ClientHooks) {
+  const fetchFn = hooks.fetchImpl ?? fetch
+  let refreshing: Promise<AuthSession | null> | null = null
+
+  async function rawRequest(
+    origin: string,
+    path: string,
+    init: RequestInit = {},
+    timeoutMs = REQUEST_TIMEOUT_MS,
+  ): Promise<Response> {
+    const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
+    const headers = new Headers(init.headers)
+    headers.set('X-Portofoliu-Client', CLIENT_HEADER)
+    headers.set('Accept', 'application/json')
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+      return await fetchFn(`${safeOrigin}${path}`, {
+        ...init,
+        headers,
+        signal: controller.signal,
+      })
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        throw new ApiError('The server took too long to respond. Try again.', 0, 'timeout')
+      }
+      throw new ApiError('Could not reach Portofoliu. Check your connection.', 0, 'network')
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  function refreshSession(current: AuthSession): Promise<AuthSession | null> {
+    if (refreshing !== null) {
+      return refreshing
+    }
+    refreshing = (async () => {
+      try {
+        const res = await rawRequest(current.origin, '/api/mobile/auth/refresh', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${current.token}` },
+        })
+        if (res.status === 401) {
+          hooks.onSessionEnded('expired')
+          return null
+        }
+        if (res.status === 403) {
+          const errBody = await res.json().catch(() => null)
+          if (
+            typeof errBody === 'object' &&
+            errBody !== null &&
+            (errBody as Record<string, unknown>)['code'] === 'account-suspended'
+          ) {
+            hooks.onSessionEnded('suspended')
+            return null
+          }
+          return null
+        }
+        if (!res.ok) {
+          return null
+        }
+        const data = (await res.json()) as { token?: string; exp?: number; user?: MobileUser }
+        if (typeof data.token !== 'string' || typeof data.exp !== 'number') {
+          return null
+        }
+        const updated: AuthSession = {
+          origin: current.origin,
+          token: data.token,
+          exp: data.exp,
+          user: data.user ?? current.user,
+        }
+        hooks.onSessionUpdated(updated)
+        return updated
+      } catch {
+        return null
+      } finally {
+        refreshing = null
+      }
+    })()
+    return refreshing
+  }
+
+  async function authedFetch(
+    path: string,
+    init: RequestInit = {},
+    timeoutMs = REQUEST_TIMEOUT_MS,
+  ): Promise<Response> {
+    let session = hooks.getSession()
+    if (session === null) {
+      throw new ApiError('Sign in to continue.', 401, 'signed-out')
+    }
+    const nowSec = Math.floor(Date.now() / 1000)
+    if (session.exp > 0 && session.exp - nowSec < SESSION_SECONDS / 2) {
+      const renewed = await refreshSession(session)
+      if (renewed !== null) {
+        session = renewed
+      }
+    }
+    const send = (tok: string) => {
+      const headers = new Headers(init.headers)
+      headers.set('Authorization', `Bearer ${tok}`)
+      return rawRequest(session.origin, path, { ...init, headers }, timeoutMs)
+    }
+
+    let response = await send(session.token)
+    if (response.status === 401) {
+      const renewed = await refreshSession(session)
+      if (renewed === null) {
+        if (hooks.getSession() !== null) {
+          hooks.onSessionEnded('expired')
+        }
+        throw new ApiError('Your session ended. Sign in again.', 401, 'session-ended')
+      }
+      response = await send(renewed.token)
+      if (response.status === 401) {
+        hooks.onSessionEnded('expired')
+        throw new ApiError('Your session ended. Sign in again.', 401, 'session-ended')
+      }
+    }
+    if (response.status === 403) {
+      const cloned = await response
+        .clone()
+        .json()
+        .catch(() => null)
+      if (
+        typeof cloned === 'object' &&
+        cloned !== null &&
+        (cloned as Record<string, unknown>)['code'] === 'account-suspended'
+      ) {
+        hooks.onSessionEnded('suspended')
+      }
+    }
+    return response
+  }
+
+  async function authedJson<T>(
+    path: string,
+    init: RequestInit = {},
+    timeoutMs = REQUEST_TIMEOUT_MS,
+  ): Promise<T> {
+    const response = await authedFetch(path, init, timeoutMs)
+    const body = await response.json().catch(() => null)
+    if (!response.ok) {
+      throw parseErrorPayload(body, response.status)
+    }
+    return body as T
+  }
+
+  function jsonBody(body: Record<string, unknown>, expectedUpdatedAt?: string | null): RequestInit {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (expectedUpdatedAt) {
+      headers[EXPECTED_UPDATED_AT_HEADER] = expectedUpdatedAt
+    }
+    return { headers, body: JSON.stringify(body) }
+  }
+
+  return {
+    async login(origin: string, email: string, password: string): Promise<AuthSession> {
+      const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
+      const response = await rawRequest(safeOrigin, '/api/mobile/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      })
+      const body = await response.json().catch(() => null)
+      if (!response.ok) {
+        throw parseErrorPayload(body, response.status)
+      }
+      const data = body as { token: string; exp: number; user: MobileUser }
+      return { origin: safeOrigin, token: data.token, exp: data.exp, user: data.user }
+    },
+
+    async exchangePkce(origin: string, code: string, codeVerifier: string): Promise<AuthSession> {
+      const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
+      const response = await rawRequest(safeOrigin, '/api/mobile/auth/exchange', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, codeVerifier }),
+      })
+      const body = await response.json().catch(() => null)
+      if (!response.ok) {
+        throw parseErrorPayload(body, response.status)
+      }
+      const data = body as { token: string; exp: number; user: MobileUser }
+      return { origin: safeOrigin, token: data.token, exp: data.exp, user: data.user }
+    },
+
+    async getAuthProviders(origin: string): Promise<SocialProvidersStatus> {
+      const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
+      const response = await rawRequest(safeOrigin, '/api/mobile/auth/providers', {
+        method: 'GET',
+      })
+      const body = (await response
+        .json()
+        .catch(() => null)) as Partial<SocialProvidersStatus> | null
+      if (!response.ok || body === null) {
+        return { google: false, appleWeb: false, appleNative: false }
+      }
+      return {
+        google: body.google === true,
+        appleWeb: body.appleWeb === true,
+        appleNative: body.appleNative === true,
+      }
+    },
+
+    async loginWithAppleNative(
+      origin: string,
+      payload: {
+        readonly identityToken: string
+        readonly rawNonce: string
+        readonly authorizationCode?: string | null
+        readonly fullName?: string | null
+      },
+    ): Promise<AuthSession> {
+      const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
+      const response = await rawRequest(safeOrigin, '/api/mobile/auth/apple', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const body = await response.json().catch(() => null)
+      if (!response.ok) {
+        throw parseErrorPayload(body, response.status)
+      }
+      const data = body as { token: string; exp: number; user: MobileUser }
+      return { origin: safeOrigin, token: data.token, exp: data.exp, user: data.user }
+    },
+
+    async revokeSession(session: AuthSession): Promise<void> {
+      try {
+        await rawRequest(session.origin, '/api/mobile/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.token}` },
+        })
+      } catch {
+        // Sign-out always completes locally first; background revoke is best-effort.
+      }
+    },
+
+    me(): Promise<{ readonly user: MobileUser }> {
+      return authedJson('/api/mobile/auth/me')
+    },
+
+    getDashboard(range: HistoryRange): Promise<DashboardData> {
+      return authedJson(`/api/mobile/dashboard?range=${encodeURIComponent(range)}`)
+    },
+
+    refreshPrices(): Promise<{ readonly state: string; readonly message: string }> {
+      return authedJson('/api/mobile/refresh-prices', { method: 'POST' }, 30_000)
+    },
+
+    acknowledgeAlert(id: number): Promise<unknown> {
+      return authedJson('/api/mobile/alerts/acknowledge', {
+        method: 'POST',
+        ...jsonBody({ id }),
+      })
+    },
+
+    getHoldings(group: 'account' | 'category'): Promise<HoldingsResponse> {
+      return authedJson(`/api/mobile/holdings?group=${group}`)
+    },
+
+    createHolding(body: Record<string, unknown>): Promise<unknown> {
+      return authedJson('/api/mobile/holdings', { method: 'POST', ...jsonBody(body) })
+    },
+
+    updateHolding(
+      id: number,
+      body: Record<string, unknown>,
+      expectedUpdatedAt?: string | null,
+    ): Promise<unknown> {
+      return authedJson(`/api/mobile/holdings/${id}`, {
+        method: 'PATCH',
+        ...jsonBody(body, expectedUpdatedAt),
+      })
+    },
+
+    deleteHolding(id: number): Promise<unknown> {
+      return authedJson(`/api/mobile/holdings/${id}`, { method: 'DELETE' })
+    },
+
+    getAccounts(): Promise<{ readonly accounts: readonly AccountItem[] }> {
+      return authedJson('/api/mobile/accounts')
+    },
+
+    createAccount(body: Record<string, unknown>): Promise<unknown> {
+      return authedJson('/api/mobile/accounts', { method: 'POST', ...jsonBody(body) })
+    },
+
+    updateAccount(id: number, body: Record<string, unknown>): Promise<unknown> {
+      return authedJson(`/api/mobile/accounts/${id}`, { method: 'PATCH', ...jsonBody(body) })
+    },
+
+    deleteAccount(id: number): Promise<unknown> {
+      return authedJson(`/api/mobile/accounts/${id}`, { method: 'DELETE' })
+    },
+
+    getResearch(params?: {
+      status?: string
+      q?: string
+      sort?: string
+    }): Promise<ResearchListData> {
+      const qs = new URLSearchParams()
+      if (params?.status) {
+        qs.set('status', params.status)
+      }
+      if (params?.q) {
+        qs.set('q', params.q)
+      }
+      if (params?.sort) {
+        qs.set('sort', params.sort)
+      }
+      const suffix = qs.toString() ? `?${qs.toString()}` : ''
+      return authedJson(`/api/mobile/research${suffix}`)
+    },
+
+    getResearchDetail(id: number | string): Promise<ResearchDetailData> {
+      return authedJson(`/api/mobile/research/${id}`)
+    },
+
+    createResearch(body: Record<string, unknown>): Promise<unknown> {
+      return authedJson('/api/mobile/research', { method: 'POST', ...jsonBody(body) })
+    },
+
+    updateResearch(
+      id: number | string,
+      body: Record<string, unknown>,
+      expectedUpdatedAt?: string | null,
+    ): Promise<unknown> {
+      return authedJson(`/api/mobile/research/${id}`, {
+        method: 'PATCH',
+        ...jsonBody(body, expectedUpdatedAt),
+      })
+    },
+
+    deleteResearch(id: number | string): Promise<unknown> {
+      return authedJson(`/api/mobile/research/${id}`, { method: 'DELETE' })
+    },
+
+    confirmBuyZone(id: number | string): Promise<unknown> {
+      return authedJson(`/api/mobile/research/${id}/confirm-zone`, { method: 'POST' })
+    },
+
+    addResearchUpdate(
+      id: number | string,
+      body: { note: string; date?: string; priceAtUpdate?: number | null },
+    ): Promise<unknown> {
+      return authedJson(`/api/mobile/research/${id}/updates`, {
+        method: 'POST',
+        ...jsonBody(body),
+      })
+    },
+
+    createAlert(body: Record<string, unknown>): Promise<unknown> {
+      return authedJson('/api/mobile/alerts', { method: 'POST', ...jsonBody(body) })
+    },
+
+    updateAlert(id: number, body: Record<string, unknown>): Promise<unknown> {
+      return authedJson(`/api/mobile/alerts/${id}`, { method: 'PATCH', ...jsonBody(body) })
+    },
+
+    deleteAlert(id: number): Promise<unknown> {
+      return authedJson(`/api/mobile/alerts/${id}`, { method: 'DELETE' })
+    },
+
+    async uploadResearchArtifact(
+      researchId: string,
+      file: { readonly uri: string; readonly name: string; readonly mimeType: string },
+      type: string,
+      notes?: string,
+    ): Promise<unknown> {
+      const form = new FormData()
+      form.append('type', type)
+      if (notes && notes.trim() !== '') {
+        form.append('notes', notes.trim())
+      }
+      // React Native FormData accepts `{ uri, name, type }` objects for native file uploads.
+      form.append('file', {
+        uri: file.uri,
+        name: file.name,
+        type: file.mimeType,
+      } as unknown as Blob)
+      const response = await authedFetch(
+        `/api/mobile/research/${encodeURIComponent(researchId)}/artifacts`,
+        { method: 'POST', body: form },
+        EXPORT_TIMEOUT_MS,
+      )
+      const body = await response.json().catch(() => null)
+      if (!response.ok) {
+        throw parseErrorPayload(body, response.status)
+      }
+      return body
+    },
+
+    async downloadArtifactBytes(
+      artifactId: number,
+      fallbackName: string,
+    ): Promise<{
+      readonly bytes: Uint8Array
+      readonly filename: string
+      readonly mimeType: string
+    }> {
+      const response = await authedFetch(
+        `/api/mobile/artifacts/${artifactId}/file`,
+        { method: 'GET' },
+        EXPORT_TIMEOUT_MS,
+      )
+      if (!response.ok) {
+        const errBody = await response.json().catch(() => null)
+        throw parseErrorPayload(errBody, response.status)
+      }
+      const disposition = response.headers.get('Content-Disposition') ?? ''
+      const match = /filename="([^"]+)"/.exec(disposition)
+      const filename = match?.[1] ?? fallbackName
+      const mimeType = response.headers.get('Content-Type') ?? 'application/octet-stream'
+      return { bytes: new Uint8Array(await response.arrayBuffer()), filename, mimeType }
+    },
+
+    deleteArtifact(id: number): Promise<unknown> {
+      return authedJson(`/api/mobile/artifacts/${id}`, { method: 'DELETE' })
+    },
+
+    getCalendar(month?: string, type?: string): Promise<CalendarData> {
+      const qs = new URLSearchParams()
+      if (month) {
+        qs.set('month', month)
+      }
+      if (type) {
+        qs.set('type', type)
+      }
+      const suffix = qs.toString() ? `?${qs.toString()}` : ''
+      return authedJson(`/api/mobile/calendar${suffix}`)
+    },
+
+    getEvent(id: number): Promise<EventDetailView> {
+      return authedJson(`/api/mobile/events/${id}`)
+    },
+
+    createEvent(body: Record<string, unknown>): Promise<unknown> {
+      return authedJson('/api/mobile/events', { method: 'POST', ...jsonBody(body) })
+    },
+
+    updateEvent(id: number, body: Record<string, unknown>): Promise<unknown> {
+      return authedJson(`/api/mobile/events/${id}`, { method: 'PATCH', ...jsonBody(body) })
+    },
+
+    deleteEvent(id: number): Promise<unknown> {
+      return authedJson(`/api/mobile/events/${id}`, { method: 'DELETE' })
+    },
+
+    getSettings(): Promise<SettingsData> {
+      return authedJson('/api/mobile/settings')
+    },
+
+    updateSettings(body: Record<string, unknown>): Promise<unknown> {
+      return authedJson('/api/mobile/settings', { method: 'PATCH', ...jsonBody(body) })
+    },
+
+    deleteApiKey(id: number): Promise<unknown> {
+      return authedJson(`/api/mobile/api-keys/${id}`, { method: 'DELETE' })
+    },
+
+    async downloadExportBytes(): Promise<{
+      readonly bytes: Uint8Array
+      readonly filename: string
+    }> {
+      const response = await authedFetch(
+        '/api/mobile/export',
+        { method: 'POST' },
+        EXPORT_TIMEOUT_MS,
+      )
+      if (!response.ok) {
+        const errBody = await response.json().catch(() => null)
+        throw parseErrorPayload(errBody, response.status)
+      }
+      const disposition = response.headers.get('Content-Disposition') ?? ''
+      const match = /filename="([^"]+)"/.exec(disposition)
+      const filename = match?.[1] ?? `portofoliu-${new Date().toISOString().slice(0, 10)}.zip`
+      return { bytes: new Uint8Array(await response.arrayBuffer()), filename }
+    },
+
+    deleteMembership(
+      confirmEmail: string,
+      currentPassword: string,
+      appleReauth?: { readonly identityToken: string; readonly rawNonce: string } | null,
+    ): Promise<{ readonly ok: boolean }> {
+      return authedJson(
+        '/api/mobile/delete-membership',
+        {
+          method: 'POST',
+          ...jsonBody({
+            confirmEmail,
+            currentPassword,
+            ...(appleReauth
+              ? {
+                  appleIdentityToken: appleReauth.identityToken,
+                  appleRawNonce: appleReauth.rawNonce,
+                }
+              : {}),
+          }),
+        },
+        EXPORT_TIMEOUT_MS,
+      )
+    },
+  }
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>

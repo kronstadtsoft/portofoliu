@@ -1,0 +1,568 @@
+import * as Haptics from 'expo-haptics'
+import type { ComponentRef, ReactNode, RefObject } from 'react'
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  type StyleProp,
+  StyleSheet,
+  Text,
+  TextInput,
+  type TextInputProps,
+  type TextStyle,
+  View,
+  type ViewStyle,
+} from 'react-native'
+import { fonts, MAX_FONT_SCALE, radius, space, TOUCH, useColors, useLayout } from './theme'
+
+export function Wordmark({ size = 22 }: { readonly size?: number }) {
+  const c = useColors()
+  return (
+    <Text
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
+      accessibilityRole="header"
+      style={{
+        fontFamily: fonts.displaySemi,
+        fontSize: size,
+        color: c.ink,
+        letterSpacing: -0.6,
+      }}
+    >
+      Portofoliu<Text style={{ color: c.accent }}>.</Text>
+    </Text>
+  )
+}
+
+export function Kicker({
+  children,
+  style,
+}: {
+  readonly children: ReactNode
+  readonly style?: StyleProp<TextStyle>
+}) {
+  const c = useColors()
+  return (
+    <Text
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
+      style={[
+        {
+          fontSize: 11,
+          fontWeight: '600',
+          letterSpacing: 1.6,
+          textTransform: 'uppercase',
+          color: c.inkFaint,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </Text>
+  )
+}
+
+export function DisplayHeading({
+  title,
+  kicker,
+  aside,
+}: {
+  readonly title: string
+  readonly kicker?: string
+  readonly aside?: ReactNode
+}) {
+  const c = useColors()
+  return (
+    <View style={styles.headingRow}>
+      <View style={{ flex: 1, minWidth: 160 }}>
+        {kicker ? <Kicker style={{ marginBottom: 4 }}>{kicker}</Kicker> : null}
+        <Text
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+          accessibilityRole="header"
+          style={{
+            fontFamily: fonts.display,
+            fontSize: 28,
+            lineHeight: 34,
+            letterSpacing: -0.8,
+            color: c.ink,
+          }}
+        >
+          {title}
+        </Text>
+      </View>
+      {aside ? <View style={styles.headingAside}>{aside}</View> : null}
+    </View>
+  )
+}
+
+export function Card({
+  children,
+  style,
+}: {
+  readonly children: ReactNode
+  readonly style?: StyleProp<ViewStyle>
+}) {
+  const c = useColors()
+  return (
+    <View
+      style={[
+        {
+          backgroundColor: c.surface,
+          borderColor: c.hairline,
+          borderWidth: StyleSheet.hairlineWidth * 2,
+          borderRadius: radius.md,
+          padding: space.lg,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  )
+}
+
+export function MonoText({
+  children,
+  style,
+  numberOfLines,
+}: {
+  readonly children: ReactNode
+  readonly style?: StyleProp<TextStyle>
+  readonly numberOfLines?: number
+}) {
+  const c = useColors()
+  return (
+    <Text
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
+      numberOfLines={numberOfLines}
+      style={[
+        {
+          fontFamily: fonts.mono,
+          fontVariant: ['tabular-nums'],
+          color: c.ink,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </Text>
+  )
+}
+
+export type ButtonVariant = 'primary' | 'quiet' | 'danger'
+
+export function Button({
+  label,
+  onPress,
+  variant = 'primary',
+  disabled = false,
+  busy = false,
+  compact = false,
+  accessibilityLabel,
+  style,
+}: {
+  readonly label: string
+  readonly onPress: () => void
+  readonly variant?: ButtonVariant
+  readonly disabled?: boolean
+  readonly busy?: boolean
+  readonly compact?: boolean
+  readonly accessibilityLabel?: string
+  readonly style?: StyleProp<ViewStyle>
+}) {
+  const c = useColors()
+  const bg = variant === 'primary' ? c.accent : variant === 'danger' ? c.down : c.surface
+  const fg = variant === 'primary' ? c.onAccent : variant === 'danger' ? '#ffffff' : c.ink
+  const border = variant === 'quiet' ? c.hairline : 'transparent'
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: disabled || busy, busy }}
+      disabled={disabled || busy}
+      onPress={() => {
+        void Haptics.selectionAsync()
+        onPress()
+      }}
+      style={({ pressed }) => [
+        {
+          minHeight: TOUCH,
+          paddingHorizontal: compact ? space.md : space.lg,
+          paddingVertical: space.sm,
+          borderRadius: radius.sm,
+          backgroundColor: bg,
+          borderWidth: variant === 'quiet' ? 1 : 0,
+          borderColor: border,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: space.sm,
+          opacity: disabled || busy ? 0.55 : pressed ? 0.85 : 1,
+        },
+        style,
+      ]}
+    >
+      {busy ? <ActivityIndicator size="small" color={fg} /> : null}
+      <Text
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+        numberOfLines={1}
+        style={{
+          color: fg,
+          fontSize: compact ? 13 : 15,
+          fontWeight: '600',
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  )
+}
+
+export function Chip({
+  label,
+  selected,
+  onPress,
+}: {
+  readonly label: string
+  readonly selected: boolean
+  readonly onPress: () => void
+}) {
+  const c = useColors()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+      onPress={() => {
+        void Haptics.selectionAsync()
+        onPress()
+      }}
+      style={{
+        minHeight: 36,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: radius.full,
+        backgroundColor: selected ? c.accentWash : c.surface,
+        borderWidth: 1,
+        borderColor: selected ? c.accent : c.hairline,
+        justifyContent: 'center',
+      }}
+    >
+      <Text
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+        style={{
+          fontSize: 13,
+          fontWeight: selected ? '600' : '500',
+          color: selected ? c.accent : c.inkSoft,
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  )
+}
+
+export function CurrencyChip({ code }: { readonly code: string }) {
+  const c = useColors()
+  return (
+    <View
+      style={{
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 4,
+        backgroundColor: c.paper,
+        borderWidth: 1,
+        borderColor: c.hairline,
+      }}
+    >
+      <MonoText style={{ fontSize: 11, color: c.inkSoft }}>{code}</MonoText>
+    </View>
+  )
+}
+
+export function StatusBadge({
+  label,
+  tone = 'neutral',
+}: {
+  readonly label: string
+  readonly tone?: 'neutral' | 'accent' | 'up' | 'down' | 'flag'
+}) {
+  const c = useColors()
+  const bg =
+    tone === 'up'
+      ? c.upWash
+      : tone === 'down'
+        ? c.downWash
+        : tone === 'flag'
+          ? c.flagWash
+          : tone === 'accent'
+            ? c.accentWash
+            : c.paper
+  const fg =
+    tone === 'up'
+      ? c.up
+      : tone === 'down'
+        ? c.down
+        : tone === 'flag'
+          ? c.flagInk
+          : tone === 'accent'
+            ? c.accent
+            : c.inkSoft
+  return (
+    <View
+      style={{
+        alignSelf: 'flex-start',
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: radius.full,
+        backgroundColor: bg,
+      }}
+    >
+      <Text
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+        style={{ fontSize: 12, fontWeight: '600', color: fg }}
+      >
+        {label}
+      </Text>
+    </View>
+  )
+}
+
+export function Notice({
+  children,
+  title,
+  tone = 'info',
+}: {
+  readonly children: ReactNode
+  readonly title?: string
+  readonly tone?: 'info' | 'warn' | 'alert'
+}) {
+  const c = useColors()
+  const bg = tone === 'alert' ? c.downWash : tone === 'warn' ? c.flagWash : c.accentWash
+  const border = tone === 'alert' ? c.down : tone === 'warn' ? c.flag : c.accent
+  const titleColor = tone === 'alert' ? c.down : tone === 'warn' ? c.flagInk : c.accent
+  return (
+    <View
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      style={{
+        backgroundColor: bg,
+        borderLeftWidth: 3,
+        borderLeftColor: border,
+        borderRadius: radius.sm,
+        padding: space.md,
+        gap: 4,
+      }}
+    >
+      {title ? (
+        <Text
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+          style={{ fontSize: 14, fontWeight: '600', color: titleColor }}
+        >
+          {title}
+        </Text>
+      ) : null}
+      <Text
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+        style={{ fontSize: 13, lineHeight: 19, color: c.ink }}
+      >
+        {children}
+      </Text>
+    </View>
+  )
+}
+
+export type TextInputHandle = ComponentRef<typeof TextInput>
+
+export function Field({
+  label,
+  hint,
+  error,
+  inputRef,
+  ...inputProps
+}: TextInputProps & {
+  readonly label: string
+  readonly hint?: string
+  readonly error?: string | null
+  readonly inputRef?: RefObject<TextInputHandle | null>
+}) {
+  const c = useColors()
+  return (
+    <View style={{ gap: 6 }}>
+      <Text
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+        style={{ fontSize: 13, fontWeight: '600', color: c.ink }}
+      >
+        {label}
+      </Text>
+      <TextInput
+        ref={inputRef}
+        accessibilityLabel={label}
+        placeholderTextColor={c.inkFaint}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+        {...inputProps}
+        style={[
+          {
+            minHeight: TOUCH,
+            backgroundColor: c.surface,
+            color: c.ink,
+            borderWidth: 1,
+            borderColor: error ? c.down : c.hairline,
+            borderRadius: radius.sm,
+            paddingHorizontal: space.md,
+            paddingVertical: space.sm,
+            fontSize: 15,
+          },
+          inputProps.multiline ? { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 } : null,
+          inputProps.style,
+        ]}
+      />
+      {hint && !error ? (
+        <Text
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+          style={{ fontSize: 12, lineHeight: 17, color: c.inkFaint }}
+        >
+          {hint}
+        </Text>
+      ) : null}
+      {error ? (
+        <Text
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+          accessibilityRole="alert"
+          style={{ fontSize: 12, lineHeight: 17, color: c.down }}
+        >
+          {error}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
+export function Disclaimer({ text }: { readonly text: string }) {
+  const c = useColors()
+  return (
+    <Text
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
+      style={{
+        fontSize: 12,
+        lineHeight: 18,
+        color: c.inkFaint,
+        textAlign: 'center',
+        paddingVertical: space.lg,
+      }}
+    >
+      {text}
+    </Text>
+  )
+}
+
+export function LoadingState({ label }: { readonly label: string }) {
+  const c = useColors()
+  return (
+    <View style={styles.centered}>
+      <ActivityIndicator color={c.accent} />
+      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 14, color: c.inkSoft }}>
+        {label}
+      </Text>
+    </View>
+  )
+}
+
+export function ErrorState({
+  message,
+  retryLabel,
+  onRetry,
+}: {
+  readonly message: string
+  readonly retryLabel: string
+  readonly onRetry: () => void
+}) {
+  return (
+    <View style={{ padding: space.lg, gap: space.md }}>
+      <Notice tone="alert">{message}</Notice>
+      <Button label={retryLabel} onPress={onRetry} variant="quiet" />
+    </View>
+  )
+}
+
+export function ScreenScroll({
+  children,
+  refreshing,
+  onRefresh,
+  keyboardAware = false,
+  keyboardOffset = 96,
+}: {
+  readonly children: ReactNode
+  readonly refreshing?: boolean
+  readonly onRefresh?: () => void
+  readonly keyboardAware?: boolean
+  readonly keyboardOffset?: number
+}) {
+  const c = useColors()
+  const { contentWidth } = useLayout()
+  const scroll = (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.paper }}
+      contentContainerStyle={{
+        padding: space.lg,
+        paddingBottom: keyboardAware ? space.xxl * 3 : space.xxl * 2,
+        width: '100%',
+        maxWidth: contentWidth,
+        alignSelf: 'center',
+        gap: space.lg,
+      }}
+      keyboardDismissMode="interactive"
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        onRefresh ? (
+          <RefreshControl
+            refreshing={refreshing ?? false}
+            onRefresh={onRefresh}
+            tintColor={c.accent}
+            colors={[c.accent]}
+          />
+        ) : undefined
+      }
+    >
+      {children}
+    </ScrollView>
+  )
+
+  if (!keyboardAware) {
+    return scroll
+  }
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: c.paper }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? keyboardOffset : 0}
+    >
+      {scroll}
+    </KeyboardAvoidingView>
+  )
+}
+
+const styles = StyleSheet.create({
+  headingRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: space.md,
+  },
+  headingAside: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
+  },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.md,
+    padding: space.xl,
+  },
+})

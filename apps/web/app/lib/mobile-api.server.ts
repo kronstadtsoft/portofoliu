@@ -1,0 +1,995 @@
+import {
+  ACCOUNT_SUSPENDED_CODE,
+  addressLimitKey,
+  CURRENT_UPDATED_AT,
+  clientBucketOf,
+  dailyMovement,
+  EXPECTED_UPDATED_AT_HEADER,
+  MCP_URL,
+  MS_PER_DAY,
+  oldestOf,
+  withinRateLimit,
+} from '@portfolio/shared'
+import { watchBlockedBecause } from './alerts'
+import { confirmBuyZone, readAlertBoard, readAlertInbox } from './alerts.server'
+import { apiKeySection, apiKeyUsageQuery } from './api-keys'
+import { parseMonth, parseType, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
+import { asUser, type CmsUser, cmsFetch, cmsOrigin, firstError } from './cms.server'
+import { login } from './cms-auth.server'
+import {
+  asRelationId,
+  eventSubjects,
+  getSettings,
+  latestPrices,
+  listAccounts,
+  listSnapshotsSince,
+  listTags,
+} from './cms-docs.server'
+import { asNumber, asRecord, asText, docsOf, query } from './cms-json'
+import { CMS_COOKIE } from './cookies.server'
+import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
+import { historyOf, historyRangeOf, rangeStart } from './history'
+import { groupModeOf, shapeHoldings } from './holdings-data'
+import { lastConfirmedAt } from './last-confirmed'
+import { todayIso } from './ledger-fields'
+import { log } from './log.server'
+import {
+  authFailureResponse,
+  bearerTokenOf,
+  cmsReaderForToken,
+  MobileApiError,
+  type MobileCmsReader,
+  mobileJson,
+  openMobileAuthCode,
+  verifyMobileUser,
+} from './mobile-auth.server'
+import { failureText, readFailure, WRITE_FALLBACK } from './payload-errors'
+import { computePortfolio, refreshPrices } from './portfolio.server'
+import { artifactName, shapeResearchDetail } from './research-detail'
+import { quoteSymbolsOf, shapeResearchList } from './research-list'
+import { readResearchList } from './research-list.server'
+import { attachArtifact, OVERSIZE, oversizeRequest } from './research-write.server'
+import { readSettings, readSettingsTags } from './settings-fields'
+import {
+  completeSocialLogin,
+  revokeAppleTokens,
+  socialProvidersOf,
+  verifyAppleNativeSignIn,
+} from './social-auth.server'
+
+const UNKNOWN_CLIENT = 'unknown'
+
+const OK = 200
+
+const CREATED = 201
+
+const BAD_REQUEST = 400
+
+const UNAUTHORIZED = 401
+
+const FORBIDDEN = 403
+
+const NOT_FOUND = 404
+
+const METHOD_NOT_ALLOWED = 405
+
+const CONFLICT = 409
+
+const TOO_LARGE = 413
+
+const TOO_MANY_REQUESTS = 429
+
+const BAD_GATEWAY = 502
+
+const EPOCH = '1970-01-01T00:00:00.000Z'
+
+const GRID_LIMIT = 200
+
+const API_KEYS_QUERY = '/api/api-keys?depth=0&limit=50&sort=-createdAt'
+
+const TEMPLATES_QUERY = '/api/checklist-templates?depth=0&limit=50&sort=name'
+
+const NUMERIC_ID = /^\d+$/
+
+interface AuthedContext {
+  readonly env: Env
+  readonly request: Request
+  readonly token: string
+  readonly user: CmsUser
+  readonly cms: MobileCmsReader
+  readonly url: URL
+}
+
+async function readJsonBody(request: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed: unknown = await request.json()
+    return asRecord(parsed)
+  } catch {
+    return null
+  }
+}
+
+function checkIpLimit(
+  env: Env,
+  request: Request,
+  binding: 'LOGIN_LIMITER',
+  action: string,
+): Promise<boolean> {
+  return withinRateLimit({
+    binding,
+    key: `${action}:${clientBucketOf(request.headers) ?? UNKNOWN_CLIENT}`,
+    limiter: env[binding],
+    log,
+  })
+}
+
+async function checkAddressBusy(env: Env, email: string): Promise<boolean> {
+  const secret = env.SIGNUP_SECRET
+  if (secret === undefined || secret === '') {
+    return false
+  }
+  const within = await withinRateLimit({
+    binding: 'LOGIN_ACCOUNT_LIMITER',
+    key: await addressLimitKey(secret, 'login', email),
+    limiter: env.LOGIN_ACCOUNT_LIMITER,
+    log,
+  })
+  return !within
+}
+
+// ---- Unauthenticated auth routes -------------------------------------------------------------
+
+async function handleLogin(env: Env, request: Request): Promise<Response> {
+  if (request.method !== 'POST') {
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  if (!(await checkIpLimit(env, request, 'LOGIN_LIMITER', 'login'))) {
+    return mobileJson(
+      { error: 'Too many sign-in attempts from this connection. Wait a minute and try again.' },
+      TOO_MANY_REQUESTS,
+    )
+  }
+  const body = await readJsonBody(request)
+  const email = typeof body?.['email'] === 'string' ? body['email'].trim() : ''
+  const password = typeof body?.['password'] === 'string' ? body['password'] : ''
+  if (email === '' || password === '') {
+    return mobileJson({ error: 'Enter your email address and password.' }, BAD_REQUEST)
+  }
+  if (await checkAddressBusy(env, email)) {
+    return mobileJson(
+      {
+        code: 'challenge-required',
+        error:
+          'This address has been tried several times in the last minute. Complete sign-in in the browser to continue.',
+      },
+      TOO_MANY_REQUESTS,
+    )
+  }
+  const result = await login(env, email, password)
+  if (!result.ok) {
+    if (result.kind === 'suspended') {
+      return mobileJson({ code: ACCOUNT_SUSPENDED_CODE, error: result.message }, FORBIDDEN)
+    }
+    return mobileJson(
+      { error: result.message },
+      result.kind === 'unavailable' ? BAD_GATEWAY : UNAUTHORIZED,
+    )
+  }
+  return mobileJson({ token: result.token, exp: result.exp, user: result.user }, OK)
+}
+
+async function handleExchange(env: Env, request: Request): Promise<Response> {
+  if (request.method !== 'POST') {
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  if (!(await checkIpLimit(env, request, 'LOGIN_LIMITER', 'mobile-exchange'))) {
+    return mobileJson(
+      { error: 'Too many attempts from this connection. Wait a minute and try again.' },
+      TOO_MANY_REQUESTS,
+    )
+  }
+  const body = await readJsonBody(request)
+  const code = typeof body?.['code'] === 'string' ? body['code'] : ''
+  const verifier = typeof body?.['codeVerifier'] === 'string' ? body['codeVerifier'] : ''
+  const opened = await openMobileAuthCode(env.SIGNUP_SECRET ?? '', code, verifier, new Date())
+  if (opened === null) {
+    return mobileJson({ error: 'That sign-in code is invalid or expired.' }, UNAUTHORIZED)
+  }
+  const state = await verifyMobileUser(env, opened.token)
+  if (state.kind !== 'user') {
+    return authFailureResponse(state)
+  }
+  if (state.user.id !== opened.userId) {
+    return mobileJson({ error: 'That sign-in code is invalid or expired.' }, UNAUTHORIZED)
+  }
+  return mobileJson({ token: opened.token, exp: opened.exp, user: state.user }, OK)
+}
+
+function handleAuthProviders(env: Env, request: Request): Response {
+  if (request.method !== 'GET') {
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  return mobileJson(socialProvidersOf(env), OK)
+}
+
+async function handleAppleNativeLogin(env: Env, request: Request): Promise<Response> {
+  if (request.method !== 'POST') {
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  if (!(await checkIpLimit(env, request, 'LOGIN_LIMITER', 'mobile-apple'))) {
+    return mobileJson(
+      { error: 'Too many sign-in attempts from this connection. Wait a minute and try again.' },
+      TOO_MANY_REQUESTS,
+    )
+  }
+  if (!socialProvidersOf(env).appleNative) {
+    return mobileJson({ error: 'Sign in with Apple is not enabled on this server.' }, BAD_REQUEST)
+  }
+  const body = await readJsonBody(request)
+  const identityToken =
+    typeof body?.['identityToken'] === 'string' ? body['identityToken'].trim() : ''
+  const rawNonce = typeof body?.['rawNonce'] === 'string' ? body['rawNonce'].trim() : ''
+  const authorizationCode =
+    typeof body?.['authorizationCode'] === 'string' && body['authorizationCode'].trim() !== ''
+      ? body['authorizationCode'].trim()
+      : null
+  const fullName =
+    typeof body?.['fullName'] === 'string' && body['fullName'].trim() !== ''
+      ? body['fullName'].trim()
+      : null
+
+  if (identityToken === '' || rawNonce === '') {
+    return mobileJson({ error: 'Missing Apple sign-in credentials.' }, BAD_REQUEST)
+  }
+  const verified = await verifyAppleNativeSignIn(env, {
+    identityToken,
+    rawNonce,
+    authorizationCode,
+  })
+  if (verified === null) {
+    return mobileJson(
+      { error: 'Could not verify your Apple sign-in token. Try again.' },
+      UNAUTHORIZED,
+    )
+  }
+  const outcome = await completeSocialLogin(env, {
+    provider: 'apple',
+    subject: verified.verified.sub,
+    email: verified.verified.email,
+    emailVerified: verified.verified.emailVerified,
+    name: fullName ?? verified.verified.name,
+    revocationToken: verified.sealedRevocationToken,
+  })
+  if (!outcome.ok) {
+    if (outcome.kind === 'suspended') {
+      return mobileJson({ code: ACCOUNT_SUSPENDED_CODE, error: outcome.message }, FORBIDDEN)
+    }
+    if (outcome.kind === 'full') {
+      return mobileJson({ code: 'registration-full', error: outcome.message }, CONFLICT)
+    }
+    return mobileJson(
+      { error: outcome.message },
+      outcome.kind === 'unavailable' ? BAD_GATEWAY : BAD_REQUEST,
+    )
+  }
+  return mobileJson({ token: outcome.token, exp: outcome.exp, user: outcome.user }, OK)
+}
+
+// ---- Authenticated session routes ------------------------------------------------------------
+
+async function handleRefresh(ctx: AuthedContext): Promise<Response> {
+  if (ctx.request.method !== 'POST') {
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  const response = await ctx.cms.fetch('/api/users/refresh-token', { method: 'POST' })
+  if (!response.ok) {
+    return mobileJson({ error: 'Your session ended. Sign in again.' }, UNAUTHORIZED)
+  }
+  const body = asRecord(await response.json().catch(() => null))
+  const refreshedToken = body?.['refreshedToken']
+  const exp = body?.['exp']
+  const user = asUser(body?.['user']) ?? ctx.user
+  if (typeof refreshedToken !== 'string' || typeof exp !== 'number') {
+    return mobileJson({ error: 'Your session could not be renewed.' }, BAD_GATEWAY)
+  }
+  return mobileJson({ token: refreshedToken, exp, user }, OK)
+}
+
+async function handleLogout(ctx: AuthedContext): Promise<Response> {
+  if (ctx.request.method !== 'POST') {
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  await cmsFetch(ctx.env, '/api/users/logout', {
+    method: 'POST',
+    headers: { Cookie: `${CMS_COOKIE}=${ctx.token}` },
+  }).catch(() => undefined)
+  return mobileJson({ ok: true }, OK)
+}
+
+// ---- Ledger reads and mutations --------------------------------------------------------------
+
+async function forwardWrite(
+  ctx: AuthedContext,
+  path: string,
+  method: 'POST' | 'PATCH' | 'DELETE',
+  body?: Record<string, unknown>,
+): Promise<Response> {
+  const headers = new Headers()
+  if (body !== undefined) {
+    headers.set('Content-Type', 'application/json')
+  }
+  const expectedUpdatedAt = ctx.request.headers.get(EXPECTED_UPDATED_AT_HEADER)
+  if (expectedUpdatedAt !== null && expectedUpdatedAt !== '') {
+    headers.set(EXPECTED_UPDATED_AT_HEADER, expectedUpdatedAt)
+  }
+  const response = await ctx.cms.fetch(path, {
+    method,
+    headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+  if (response.status === CONFLICT) {
+    const err = await firstError(response.clone())
+    const currentUpdatedAt = asText(err.data?.[CURRENT_UPDATED_AT])
+    return mobileJson(
+      {
+        code: 'stale-write',
+        currentUpdatedAt,
+        error: 'This record changed elsewhere after you opened it. Reload and try again.',
+      },
+      CONFLICT,
+    )
+  }
+  if (!response.ok) {
+    const failure = await readFailure(response, WRITE_FALLBACK)
+    return mobileJson(
+      { error: failureText(failure, WRITE_FALLBACK), fields: failure.fields },
+      response.status >= 400 && response.status < 600 ? response.status : BAD_REQUEST,
+    )
+  }
+  const data = await response.json().catch(() => ({ ok: true }))
+  return mobileJson(data, method === 'POST' ? CREATED : OK)
+}
+
+async function handleDashboard(ctx: AuthedContext): Promise<Response> {
+  const range = historyRangeOf(ctx.url.searchParams.get('range'))
+  const now = new Date()
+  const [portfolio, inbox, stored] = await Promise.all([
+    computePortfolio(ctx.cms),
+    readAlertInbox(ctx.cms, now),
+    listSnapshotsSince(
+      ctx.cms,
+      rangeStart(range, new Date(now.getTime() - MS_PER_DAY)) ?? EPOCH,
+    ).catch(() => null),
+  ])
+  const { breakdown, previousClose, timeZone } = portfolio
+  const since = rangeStart(range, new Date(startOfDayIn(now, timeZone)))
+  const history = stored === null ? null : historyOf(stored, breakdown.baseCurrency, since)
+  const manualAsOf = new Map(portfolio.holdings.map((row) => [row.id, row.manualValueAsOf]))
+  const lastConfirmed = breakdown.holdings.map((holding) => lastConfirmedAt(holding, manualAsOf))
+  const day = dailyMovement(breakdown.netWorth, previousClose)
+  const accountNames = new Map(portfolio.accounts.map((account) => [account.id, account.name]))
+
+  return mobileJson({
+    user: ctx.user,
+    range,
+    timeZone,
+    baseCurrency: breakdown.baseCurrency,
+    asOf: breakdown.asOf,
+    asOfLabel: formatStamp(breakdown.asOf, timeZone) ?? breakdown.asOf,
+    staleSince: formatSince(oldestOf(lastConfirmed), timeZone),
+    netWorth: breakdown.netWorth,
+    grossAssets: breakdown.grossAssets,
+    totalLiabilities: breakdown.totalLiabilities,
+    valuedCount: breakdown.valuedCount,
+    unvaluedCount: breakdown.unvaluedCount,
+    staleCount: breakdown.staleCount,
+    dayChangePct: day.movement?.changePct ?? null,
+    dayChangeNote:
+      day.movement === null
+        ? day.note
+        : day.movement.changePct === null
+          ? 'the earlier day was stored at zero'
+          : `vs. ${formatStamp(day.movement.since, timeZone) ?? day.movement.since}`,
+    byKind: breakdown.byKind,
+    history:
+      history === null
+        ? null
+        : {
+            ...history,
+            fromLabel: formatDay(history.points[0]?.date ?? null) ?? '',
+          },
+    inbox,
+    holdings: breakdown.holdings.map((holding) => ({
+      ...holding,
+      accountName:
+        holding.accountId === null ? 'Held directly' : (accountNames.get(holding.accountId) ?? '—'),
+      staleSince: formatSince(lastConfirmedAt(holding, manualAsOf), timeZone),
+    })),
+    accounts: portfolio.accounts,
+  })
+}
+
+async function handleHoldingsGet(ctx: AuthedContext): Promise<Response> {
+  const mode = groupModeOf(ctx.url.searchParams.get('group'))
+  const portfolio = await computePortfolio(ctx.cms)
+  const shaped = shapeHoldings(portfolio, mode)
+  return mobileJson({
+    shaped,
+    holdings: portfolio.holdings,
+    accounts: portfolio.accounts,
+    baseCurrency: portfolio.breakdown.baseCurrency,
+    timeZone: portfolio.timeZone,
+  })
+}
+
+async function handleResearchList(ctx: AuthedContext): Promise<Response> {
+  const [{ notes, tags }, settings] = await Promise.all([
+    readResearchList(ctx.cms),
+    getSettings(ctx.cms),
+  ])
+  const prices = await latestPrices(ctx.cms, quoteSymbolsOf(notes))
+  const shaped = shapeResearchList({
+    notes,
+    tags,
+    prices,
+    params: ctx.url.searchParams,
+    staleAfterMinutes: settings.priceStaleAfterMinutes,
+    upsideBasis: settings.ledgerUpsideBasis,
+    now: new Date(),
+  })
+  return mobileJson({ ...shaped, timeZone: settings.timeZone })
+}
+
+async function handleResearchDetail(ctx: AuthedContext, id: string): Promise<Response> {
+  const doc = asRecord(await ctx.cms.readMaybe(`/api/research/${id}?depth=1`))
+  if (doc === null) {
+    return mobileJson({ error: 'Research note not found.' }, NOT_FOUND)
+  }
+  const quoteSymbol = asText(doc['quoteSymbol'])
+  const [prices, settings, templatesBody, tags] = await Promise.all([
+    latestPrices(ctx.cms, quoteSymbol === null ? [] : [quoteSymbol]),
+    getSettings(ctx.cms),
+    ctx.cms.read(TEMPLATES_QUERY),
+    listTags(ctx.cms),
+  ])
+  const detail = shapeResearchDetail(
+    id,
+    doc,
+    quoteSymbol === null ? undefined : prices.get(quoteSymbol),
+    settings.ledgerUpsideBasis,
+  )
+  const alerts = await readAlertBoard(
+    ctx.cms,
+    { field: 'research', id },
+    new Date(),
+    {
+      hasSymbol: quoteSymbol !== null,
+      quoteCurrency: detail.quote?.currency ?? null,
+      quotePrice: detail.quote === null ? null : detail.quote.price,
+      hasZone: detail.buyZone !== null,
+      zoneCurrency: detail.buyZone?.currency ?? null,
+    },
+    watchBlockedBecause(quoteSymbol !== null),
+  )
+  return mobileJson({
+    ...detail,
+    updatedAt: asText(doc['updatedAt']),
+    checklistTemplateId: asRelationId(doc['checklistTemplate']),
+    rawMethod: asText(asRecord(doc['intrinsicValue'])?.['method']),
+    alerts,
+    templates: docsOf(templatesBody).map((tpl) => ({
+      id: asNumber(tpl['id']) ?? 0,
+      name: asText(tpl['name']) ?? '',
+      items: tpl['items'] ?? [],
+    })),
+    allTags: readSettingsTags(tags),
+    timeZone: settings.timeZone,
+    today: todayIso(settings.timeZone),
+  })
+}
+
+async function handleResearchUpdateLog(ctx: AuthedContext, id: string): Promise<Response> {
+  const body = await readJsonBody(ctx.request)
+  const note = typeof body?.['note'] === 'string' ? body['note'].trim() : ''
+  const date = typeof body?.['date'] === 'string' ? body['date'].trim() : ''
+  const priceAtUpdate =
+    typeof body?.['priceAtUpdate'] === 'number' && Number.isFinite(body['priceAtUpdate'])
+      ? body['priceAtUpdate']
+      : null
+  if (note === '') {
+    return mobileJson({ error: 'Write a short update note.' }, BAD_REQUEST)
+  }
+  const existing = asRecord(await ctx.cms.readMaybe(`/api/research/${id}?depth=0`))
+  if (existing === null) {
+    return mobileJson({ error: 'Research note not found.' }, NOT_FOUND)
+  }
+  const previous = Array.isArray(existing['updates']) ? existing['updates'] : []
+  const isoDate = date === '' ? new Date().toISOString() : `${date.slice(0, 10)}T00:00:00.000Z`
+  const next = [...previous, { date: isoDate, note, priceAtUpdate }]
+  return forwardWrite(ctx, `/api/research/${id}`, 'PATCH', { updates: next })
+}
+
+async function handleResearchArtifactUpload(ctx: AuthedContext, id: string): Promise<Response> {
+  if (oversizeRequest(ctx.request)) {
+    return mobileJson({ error: OVERSIZE }, TOO_LARGE)
+  }
+  let form: FormData
+  try {
+    form = await ctx.request.formData()
+  } catch {
+    return mobileJson({ error: 'Invalid multipart upload.' }, BAD_REQUEST)
+  }
+  const refusal = await attachArtifact(ctx.cms, id, form)
+  if (refusal !== null) {
+    return mobileJson({ error: refusal.message }, refusal.status)
+  }
+  return mobileJson({ ok: true }, CREATED)
+}
+
+function artifactFilePath(doc: Record<string, unknown>, origin: string): string | null {
+  const url = asText(doc['url'])
+  if (url !== null) {
+    if (url.startsWith('/')) {
+      return url
+    }
+    try {
+      const parsed = new URL(url)
+      return parsed.origin === origin ? `${parsed.pathname}${parsed.search}` : null
+    } catch {
+      return null
+    }
+  }
+  const filename = asText(doc['filename'])
+  return filename === null ? null : `/api/artifacts/file/${encodeURIComponent(filename)}`
+}
+
+async function handleArtifactFileDownload(ctx: AuthedContext, id: string): Promise<Response> {
+  const doc = asRecord(await ctx.cms.readMaybe(`/api/artifacts/${id}?depth=0`))
+  if (doc === null) {
+    return mobileJson({ error: 'Document not found.' }, NOT_FOUND)
+  }
+  const path = artifactFilePath(doc, cmsOrigin(ctx.env))
+  if (path === null) {
+    return mobileJson({ error: 'Document not found.' }, NOT_FOUND)
+  }
+  const fileResponse = await ctx.cms.fetch(path)
+  if (fileResponse.status === FORBIDDEN) {
+    return mobileJson({ error: 'Forbidden.' }, FORBIDDEN)
+  }
+  if (!fileResponse.ok || fileResponse.body === null) {
+    return mobileJson({ error: 'Document not found.' }, NOT_FOUND)
+  }
+  const filename = artifactName(doc, id)
+  const ascii = filename.replaceAll(/[^\x20-\x7E]/g, '_').replaceAll(/["\\]/g, '_')
+  const mime =
+    asText(doc['mimeType']) ??
+    fileResponse.headers.get('Content-Type') ??
+    'application/octet-stream'
+  const headers = new Headers()
+  headers.set('Content-Type', mime)
+  const length = fileResponse.headers.get('Content-Length')
+  if (length !== null) {
+    headers.set('Content-Length', length)
+  }
+  headers.set(
+    'Content-Disposition',
+    `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+  )
+  headers.set('Cache-Control', 'private, no-store')
+  headers.set('X-Content-Type-Options', 'nosniff')
+  return new Response(fileResponse.body, { status: OK, headers })
+}
+
+async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
+  const settings = await getSettings(ctx.cms)
+  const now = new Date(startOfDayIn(new Date(), settings.timeZone))
+  const ref = parseMonth(ctx.url.searchParams.get('month'), now)
+  const type = parseType(ctx.url.searchParams.get('type'))
+  const start = new Date(Date.UTC(ref.year, ref.month, 1)).toISOString()
+  const end = new Date(Date.UTC(ref.year, ref.month + 1, 1)).toISOString()
+  const typed = type === null ? {} : { 'where[type][equals]': type }
+
+  const [gridBody, upcomingBody, countBody, subjects] = await Promise.all([
+    ctx.cms.read(
+      `/api/events?${query({
+        depth: '1',
+        sort: 'date',
+        limit: String(GRID_LIMIT),
+        'where[date][greater_than_equal]': start,
+        'where[date][less_than]': end,
+        ...typed,
+      })}`,
+    ),
+    ctx.cms.read(
+      `/api/events?${query({
+        depth: '1',
+        sort: 'date',
+        limit: String(UPCOMING_LIMIT * 3),
+        'where[date][greater_than_equal]': now.toISOString(),
+        ...typed,
+      })}`,
+    ),
+    ctx.cms.read(`/api/events?${query({ depth: '0', limit: '1' })}`),
+    eventSubjects(ctx.cms),
+  ])
+
+  const shaped = shapeCalendar({
+    ref,
+    type,
+    now,
+    gridBody,
+    upcomingBody,
+    totalCount: asNumber(asRecord(countBody)?.['totalDocs']) ?? 0,
+  })
+  return mobileJson({
+    ...shaped,
+    monthEvents: docsOf(gridBody),
+    subjects,
+    timeZone: settings.timeZone,
+  })
+}
+
+async function handleEventGet(ctx: AuthedContext, id: string): Promise<Response> {
+  const doc = asRecord(await ctx.cms.readMaybe(`/api/events/${id}?depth=0`))
+  if (doc === null) {
+    return mobileJson({ error: 'Event not found.' }, NOT_FOUND)
+  }
+  const rawDate = asText(doc['date'])
+  return mobileJson({
+    id: asNumber(doc['id']) ?? Number(id),
+    title: asText(doc['title']) ?? '',
+    date: rawDate ? rawDate.slice(0, 10) : '',
+    type: asText(doc['type']) ?? 'custom',
+    done: doc['done'] === true,
+    notes: asText(doc['notes']),
+    holdingId: asRelationId(doc['holding']),
+    researchId: asRelationId(doc['research']),
+  })
+}
+
+async function handleSettingsGet(ctx: AuthedContext): Promise<Response> {
+  const now = new Date()
+  const [mine, tagDocs, keyPage, usagePage] = await Promise.all([
+    ctx.cms.read('/api/user-settings/mine'),
+    listTags(ctx.cms),
+    ctx.cms.read(API_KEYS_QUERY),
+    ctx.cms.read(apiKeyUsageQuery(now)),
+  ])
+  const settings = readSettings(mine)
+  return mobileJson({
+    user: ctx.user,
+    settings,
+    tags: readSettingsTags(tagDocs),
+    apiKeys: apiKeySection(keyPage, usagePage, ctx.user.plan, now),
+    mcpUrl: MCP_URL,
+  })
+}
+
+async function handleSettingsPatch(ctx: AuthedContext): Promise<Response> {
+  const body = await readJsonBody(ctx.request)
+  if (body === null) {
+    return mobileJson({ error: 'Invalid settings payload.' }, BAD_REQUEST)
+  }
+  const current = readSettings(await ctx.cms.read('/api/user-settings/mine'))
+  if (current.id === null) {
+    return mobileJson({ error: 'Valuation settings are not provisioned yet.' }, BAD_REQUEST)
+  }
+  return forwardWrite(ctx, `/api/user-settings/${current.id}`, 'PATCH', body)
+}
+
+async function handleExport(ctx: AuthedContext): Promise<Response> {
+  if (ctx.request.method !== 'POST') {
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  const allowed = await withinRateLimit({
+    binding: 'EXPORT_LIMITER',
+    key: `export:${ctx.user.id}`,
+    limiter: ctx.env.EXPORT_LIMITER,
+    log,
+  })
+  if (!allowed) {
+    return mobileJson(
+      { error: 'One export at a time. Wait a minute and try again.' },
+      TOO_MANY_REQUESTS,
+    )
+  }
+  const [archive, settings] = await Promise.all([
+    ctx.cms.fetch('/api/users/export'),
+    getSettings(ctx.cms),
+  ])
+  if (!archive.ok || archive.body === null) {
+    return mobileJson({ error: 'The export archive could not be built.' }, BAD_GATEWAY)
+  }
+  const day = todayIso(settings.timeZone)
+  return new Response(archive.body, {
+    headers: {
+      'Cache-Control': 'private, no-store, max-age=0',
+      'Content-Disposition': `attachment; filename="portofoliu-${day}.zip"`,
+      'Content-Type': 'application/zip',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  })
+}
+
+async function handleDeleteMembership(ctx: AuthedContext): Promise<Response> {
+  if (ctx.request.method !== 'POST') {
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  const body = await readJsonBody(ctx.request)
+  const confirmEmail = typeof body?.['confirmEmail'] === 'string' ? body['confirmEmail'].trim() : ''
+  const currentPassword =
+    typeof body?.['currentPassword'] === 'string' ? body['currentPassword'] : ''
+  if (confirmEmail.toLowerCase() !== ctx.user.email.trim().toLowerCase()) {
+    return mobileJson(
+      {
+        error: 'Type the email address you sign in with to confirm.',
+        fields: { confirmEmail: 'That does not match your sign-in email.' },
+      },
+      BAD_REQUEST,
+    )
+  }
+  const requirePassword = ctx.user.hasPassword !== false
+  let socialReauth: { readonly provider: 'apple'; readonly subject: string } | undefined
+  if (requirePassword) {
+    if (currentPassword === '') {
+      return mobileJson(
+        {
+          error: 'Type your current password to confirm.',
+          fields: { currentPassword: 'Type the password you use now.' },
+        },
+        BAD_REQUEST,
+      )
+    }
+  } else {
+    const appleToken =
+      typeof body?.['appleIdentityToken'] === 'string' ? body['appleIdentityToken'].trim() : ''
+    const appleNonce =
+      typeof body?.['appleRawNonce'] === 'string' ? body['appleRawNonce'].trim() : ''
+    if (appleToken !== '' && appleNonce !== '') {
+      const verified = await verifyAppleNativeSignIn(ctx.env, {
+        identityToken: appleToken,
+        rawNonce: appleNonce,
+      })
+      if (verified !== null) {
+        socialReauth = { provider: 'apple', subject: verified.verified.sub }
+      }
+    }
+  }
+  const response = await ctx.cms.fetch('/api/users/delete-membership', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(
+      requirePassword
+        ? { currentPassword }
+        : { currentPassword: '', ...(socialReauth === undefined ? {} : { socialReauth }) },
+    ),
+  })
+  if (!response.ok) {
+    const cloned = asRecord(
+      await response
+        .clone()
+        .json()
+        .catch(() => null),
+    )
+    const code = typeof cloned?.['code'] === 'string' ? cloned['code'] : null
+    const failure = await readFailure(
+      response,
+      requirePassword
+        ? 'Your membership was not deleted. Check your password and try again.'
+        : 'Sign in again with Apple or Google to confirm deleting your membership.',
+    )
+    return mobileJson(
+      {
+        ...(code === null ? {} : { code }),
+        error: failureText(failure, 'Your membership was not deleted.'),
+        fields: failure.fields,
+      },
+      response.status === 400 ? BAD_REQUEST : response.status,
+    )
+  }
+  const deletedBody = asRecord(await response.json().catch(() => null))
+  const rawTokens = deletedBody?.['appleRevocationTokens']
+  if (Array.isArray(rawTokens)) {
+    const tokens = rawTokens.filter((entry): entry is string => typeof entry === 'string')
+    await revokeAppleTokens(ctx.env, tokens)
+  }
+  return mobileJson({ ok: true }, OK)
+}
+
+async function handleCollection(
+  ctx: AuthedContext,
+  slug: 'accounts' | 'holdings' | 'research' | 'events' | 'alerts' | 'api-keys',
+  id: string | undefined,
+): Promise<Response> {
+  if (id !== undefined && !NUMERIC_ID.test(id)) {
+    return mobileJson({ error: 'Invalid record id.' }, BAD_REQUEST)
+  }
+  const method = ctx.request.method
+  if (id === undefined) {
+    if (method === 'POST' && slug !== 'api-keys') {
+      const body = await readJsonBody(ctx.request)
+      if (body === null) {
+        return mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
+      }
+      return forwardWrite(ctx, `/api/${slug}`, 'POST', body)
+    }
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  if (method === 'PATCH' && slug !== 'api-keys') {
+    const body = await readJsonBody(ctx.request)
+    if (body === null) {
+      return mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
+    }
+    return forwardWrite(ctx, `/api/${slug}/${id}`, 'PATCH', body)
+  }
+  if (method === 'DELETE') {
+    return forwardWrite(ctx, `/api/${slug}/${id}`, 'DELETE')
+  }
+  return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+}
+
+async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): Promise<Response> {
+  const [head = '', second, third] = segments
+  const method = ctx.request.method
+
+  if (head === 'auth') {
+    if (second === 'me' && method === 'GET') {
+      return mobileJson({ user: ctx.user }, OK)
+    }
+    if (second === 'refresh') {
+      return handleRefresh(ctx)
+    }
+    if (second === 'logout') {
+      return handleLogout(ctx)
+    }
+    return mobileJson({ error: 'Not found.' }, NOT_FOUND)
+  }
+
+  if (head === 'dashboard' && second === undefined && method === 'GET') {
+    return handleDashboard(ctx)
+  }
+  if (head === 'refresh-prices' && second === undefined && method === 'POST') {
+    const result = await refreshPrices(ctx.env, ctx.user.id)
+    return mobileJson(result, result.state === 'failed' ? BAD_REQUEST : OK)
+  }
+  if (head === 'alerts' && second === 'acknowledge' && method === 'POST') {
+    const body = await readJsonBody(ctx.request)
+    const id = body?.['id']
+    const idStr = typeof id === 'number' || typeof id === 'string' ? String(id) : ''
+    if (!NUMERIC_ID.test(idStr)) {
+      return mobileJson({ error: 'Invalid alert event id.' }, BAD_REQUEST)
+    }
+    return forwardWrite(ctx, `/api/alert-events/${idStr}`, 'PATCH', {
+      acknowledgedAt: new Date().toISOString(),
+    })
+  }
+  if (head === 'holdings') {
+    if (second === undefined && method === 'GET') {
+      return handleHoldingsGet(ctx)
+    }
+    return handleCollection(ctx, 'holdings', second)
+  }
+  if (head === 'accounts') {
+    if (second === undefined && method === 'GET') {
+      return mobileJson({ accounts: await listAccounts(ctx.cms) }, OK)
+    }
+    return handleCollection(ctx, 'accounts', second)
+  }
+  if (head === 'research') {
+    if (second === undefined && method === 'GET') {
+      return handleResearchList(ctx)
+    }
+    if (second !== undefined && NUMERIC_ID.test(second)) {
+      if (third === undefined && method === 'GET') {
+        return handleResearchDetail(ctx, second)
+      }
+      if (third === 'confirm-zone' && method === 'POST') {
+        const refused = await confirmBuyZone(ctx.cms, second)
+        return refused === null
+          ? mobileJson({ ok: true }, OK)
+          : mobileJson({ error: refused }, BAD_REQUEST)
+      }
+      if (third === 'updates' && method === 'POST') {
+        return handleResearchUpdateLog(ctx, second)
+      }
+      if (third === 'artifacts' && method === 'POST') {
+        return handleResearchArtifactUpload(ctx, second)
+      }
+    }
+    return handleCollection(ctx, 'research', second)
+  }
+  if (head === 'artifacts' && second !== undefined && NUMERIC_ID.test(second)) {
+    if (third === 'file' && method === 'GET') {
+      return handleArtifactFileDownload(ctx, second)
+    }
+    if (third === undefined && method === 'DELETE') {
+      return forwardWrite(ctx, `/api/artifacts/${second}`, 'DELETE')
+    }
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  if (head === 'alerts') {
+    return handleCollection(ctx, 'alerts', second)
+  }
+  if (head === 'calendar' && second === undefined && method === 'GET') {
+    return handleCalendarGet(ctx)
+  }
+  if (head === 'events') {
+    if (second !== undefined && NUMERIC_ID.test(second) && method === 'GET') {
+      return handleEventGet(ctx, second)
+    }
+    return handleCollection(ctx, 'events', second)
+  }
+  if (head === 'settings' && second === undefined) {
+    if (method === 'GET') {
+      return handleSettingsGet(ctx)
+    }
+    if (method === 'PATCH') {
+      return handleSettingsPatch(ctx)
+    }
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  if (head === 'api-keys') {
+    return handleCollection(ctx, 'api-keys', second)
+  }
+  if (head === 'export' && second === undefined) {
+    return handleExport(ctx)
+  }
+  if (head === 'delete-membership' && second === undefined) {
+    return handleDeleteMembership(ctx)
+  }
+  return mobileJson({ error: 'Not found.' }, NOT_FOUND)
+}
+
+export async function handleMobileApi(
+  env: Env,
+  request: Request,
+  splat: string,
+): Promise<Response> {
+  const segments = splat.split('/').filter(Boolean)
+  if (segments[0] === 'auth' && segments.length === 2) {
+    if (segments[1] === 'login') {
+      return handleLogin(env, request)
+    }
+    if (segments[1] === 'exchange') {
+      return handleExchange(env, request)
+    }
+    if (segments[1] === 'providers') {
+      return handleAuthProviders(env, request)
+    }
+    if (segments[1] === 'apple') {
+      return handleAppleNativeLogin(env, request)
+    }
+  }
+
+  const token = bearerTokenOf(request)
+  if (token === null) {
+    return mobileJson({ error: 'Sign in to continue.' }, UNAUTHORIZED)
+  }
+  const state = await verifyMobileUser(env, token)
+  if (state.kind !== 'user') {
+    return authFailureResponse(state)
+  }
+
+  try {
+    return await dispatchAuthed(
+      {
+        env,
+        request,
+        token,
+        user: state.user,
+        cms: cmsReaderForToken(env, token),
+        url: new URL(request.url),
+      },
+      segments,
+    )
+  } catch (error) {
+    if (error instanceof MobileApiError) {
+      return mobileJson(
+        error.code === null ? { error: error.message } : { code: error.code, error: error.message },
+        error.status,
+      )
+    }
+    log('error', 'mobile api error', { path: splat, detail: String(error) })
+    return mobileJson({ error: 'Something went wrong on our side. Try again.' }, BAD_GATEWAY)
+  }
+}

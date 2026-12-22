@@ -132,6 +132,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     tags: readSettingsTags(tagDocs),
     apiKeys: apiKeySection(keyPage, usagePage, user?.plan, now),
     email: user?.email ?? '',
+    hasPassword: user?.hasPassword !== false,
+    providers: user?.providers ?? [],
     notice: noticeFor(params, settings.baseCurrency),
     exportRefusal: exportRefusalFor(params),
   }
@@ -225,7 +227,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     if (user === null) {
       throw redirect('/login')
     }
-    const changed = await changePassword(cms, form, user.email)
+    const changed = await changePassword(cms, form, user.email, user.hasPassword !== false)
     if (changed.ok) {
       throw await signedBackIn(env, user.email, form, changed.saved)
     }
@@ -236,7 +238,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   if (intent === 'delete-account') {
-    const removed = await deleteAccount(cms, await currentUser(env, request), form)
+    const removed = await deleteAccount(cms, await currentUser(env, request), form, env)
     if (removed.ok) {
       throw redirect('/farewell', { headers: { 'Set-Cookie': clearedSessionCookie() } })
     }
@@ -315,13 +317,39 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
 
       <SettingsSection
         title="Security"
-        lede="Changing the password signs out every other device. This one stays signed in."
+        lede={
+          loaderData.hasPassword
+            ? 'Changing the password signs out every other device. This one stays signed in.'
+            : 'You signed in with Apple or Google. You can also set a password below to sign in with email.'
+        }
       >
+        {loaderData.providers.length > 0 ? (
+          <div className="mb-5 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+            <span className="font-mono uppercase tracking-wider text-ink-faint">Connected:</span>
+            {loaderData.providers.map((provider) => (
+              <span
+                key={provider}
+                className="rounded-full border border-hairline bg-paper px-2.5 py-0.5 font-medium text-ink"
+              >
+                {provider === 'apple' ? 'Apple' : 'Google'}
+              </span>
+            ))}
+          </div>
+        ) : null}
         <Form key={loaderData.notice ?? 'password'} method="post" className="space-y-5">
           <input type="hidden" name="intent" value="password" />
           <FailureNotice failure={password} />
-          <PasswordFields email={loaderData.email} errors={password.fields} />
-          <SubmitRow label="Change password" busyLabel="Changing…" cancelTo="/" intent="password" />
+          <PasswordFields
+            email={loaderData.email}
+            errors={password.fields}
+            hasPassword={loaderData.hasPassword}
+          />
+          <SubmitRow
+            label={loaderData.hasPassword ? 'Change password' : 'Set password'}
+            busyLabel={loaderData.hasPassword ? 'Changing…' : 'Setting…'}
+            cancelTo="/"
+            intent="password"
+          />
         </Form>
       </SettingsSection>
 
@@ -355,7 +383,12 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
         <Form method="post" className="space-y-5">
           <input type="hidden" name="intent" value="delete-account" />
           <FailureNotice failure={account} />
-          <DeleteAccountFields email={loaderData.email} errors={account.fields} />
+          <DeleteAccountFields
+            email={loaderData.email}
+            errors={account.fields}
+            hasPassword={loaderData.hasPassword}
+            reauthProviders={loaderData.providers}
+          />
         </Form>
       </SettingsSection>
     </div>

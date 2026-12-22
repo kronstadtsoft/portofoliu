@@ -6,6 +6,8 @@ import {
   DEFAULT_API_PLAN,
   SESSION_SECONDS,
   SIGNUP_LINK_HOURS,
+  SOCIAL_PROVIDER_LABELS,
+  SOCIAL_PROVIDERS,
   SUSPENDED_ACCOUNT_MONTHS,
   USER_ROLE_LABELS,
   USER_ROLES,
@@ -31,6 +33,7 @@ import {
 } from '../auth/credentialGuards'
 import { deleteMembership, farewell, ownerOrConfirmedSelf } from '../auth/deleteMembership'
 import { exportAccount } from '../auth/exportAccount'
+import { oauthLogin } from '../auth/oauthLogin'
 import {
   endAccessOnReset,
   endResetLink,
@@ -200,6 +203,7 @@ export const Users: CollectionConfig = {
     exportAccount,
     changePassword,
     deleteMembership,
+    oauthLogin,
   ],
   hooks: {
     afterChange: [provisionWhenUsable, endSessionsOnSuspension, announceNewAccount, noticeOfChange],
@@ -319,6 +323,65 @@ export const Users: CollectionConfig = {
         create: ownerField,
         update: ownerField,
       },
+    },
+    {
+      name: 'hasPassword',
+      type: 'checkbox',
+      defaultValue: true,
+      access: {
+        read: selfField,
+        create: ownerField,
+        update: ownerField,
+      },
+      admin: {
+        readOnly: true,
+        description:
+          'False when a member created their account via Apple or Google and has not chosen a password yet.',
+      },
+    },
+    {
+      name: 'identities',
+      type: 'array',
+      access: {
+        read: sessionOnlyField(selfField),
+        create: () => false,
+        update: () => false,
+      },
+      admin: {
+        readOnly: true,
+        description: 'Apple and Google identities linked to this membership.',
+      },
+      fields: [
+        {
+          name: 'provider',
+          type: 'select',
+          required: true,
+          options: toOptions(SOCIAL_PROVIDERS, SOCIAL_PROVIDER_LABELS),
+        },
+        {
+          name: 'subject',
+          type: 'text',
+          required: true,
+          access: {
+            read: ownerField,
+            create: () => false,
+            update: () => false,
+          },
+        },
+        {
+          name: 'email',
+          type: 'text',
+        },
+        {
+          name: 'revocationToken',
+          type: 'text',
+          access: {
+            read: () => false,
+            create: () => false,
+            update: () => false,
+          },
+        },
+      ],
     },
     {
       name: 'enableAPIKey',

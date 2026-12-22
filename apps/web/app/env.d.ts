@@ -14,6 +14,13 @@ declare global {
     readonly TURNSTILE_SITE_KEY?: string
     readonly TURNSTILE_SECRET?: string
     readonly TURNSTILE_HOSTNAMES?: string
+    readonly GOOGLE_CLIENT_ID?: string
+    readonly GOOGLE_CLIENT_SECRET?: string
+    readonly APPLE_SERVICES_ID?: string
+    readonly APPLE_IOS_BUNDLE_ID?: string
+    readonly APPLE_TEAM_ID?: string
+    readonly APPLE_KEY_ID?: string
+    readonly APPLE_PRIVATE_KEY?: string
   }
 }
 

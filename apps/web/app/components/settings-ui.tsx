@@ -338,7 +338,17 @@ export function ApiKeyList({ section, timeZone }: { section: ApiKeySection; time
   )
 }
 
-export function DeleteAccountFields({ email, errors }: { email: string; errors: FieldErrors }) {
+export function DeleteAccountFields({
+  email,
+  errors,
+  hasPassword = true,
+  reauthProviders = [],
+}: {
+  email: string
+  errors: FieldErrors
+  hasPassword?: boolean
+  reauthProviders?: readonly ('apple' | 'google')[]
+}) {
   const busy = useBusy('delete-account')
   return (
     <>
@@ -351,12 +361,34 @@ export function DeleteAccountFields({ email, errors }: { email: string; errors: 
         hint={`Type ${email} to confirm.`}
         error={errors['confirmEmail']}
       />
-      <PasswordField
-        label="Current password"
-        name="currentPassword"
-        autoComplete="current-password"
-        error={errors['currentPassword']}
-      />
+      {hasPassword ? (
+        <PasswordField
+          label="Current password"
+          name="currentPassword"
+          autoComplete="current-password"
+          error={errors['currentPassword']}
+        />
+      ) : (
+        <div className="space-y-2 text-xs leading-relaxed text-ink-soft">
+          <p>
+            You sign in with Apple or Google, so no password is needed — confirm with a fresh
+            sign-in within the last five minutes.
+          </p>
+          {reauthProviders.length > 0 ? (
+            <div className="flex flex-wrap gap-3 pt-1">
+              {reauthProviders.map((provider) => (
+                <a
+                  key={provider}
+                  href={`/auth/${provider}?next=${encodeURIComponent('/settings')}`}
+                  className="font-medium text-accent underline underline-offset-4"
+                >
+                  Re-verify with {provider === 'apple' ? 'Apple' : 'Google'}
+                </a>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      )}
       <div className="border-t border-hairline pt-5">
         <Button variant="quiet" disabled={busy} className="text-down hover:border-down">
           {busy ? 'Deleting…' : 'Delete this membership'}
@@ -366,16 +398,26 @@ export function DeleteAccountFields({ email, errors }: { email: string; errors: 
   )
 }
 
-export function PasswordFields({ email, errors }: { email: string; errors: FieldErrors }) {
+export function PasswordFields({
+  email,
+  errors,
+  hasPassword = true,
+}: {
+  email: string
+  errors: FieldErrors
+  hasPassword?: boolean
+}) {
   return (
     <>
       <HiddenUsername value={email} />
-      <PasswordField
-        label="Current password"
-        name="currentPassword"
-        autoComplete="current-password"
-        error={errors['currentPassword']}
-      />
+      {hasPassword ? (
+        <PasswordField
+          label="Current password"
+          name="currentPassword"
+          autoComplete="current-password"
+          error={errors['currentPassword']}
+        />
+      ) : null}
       <PasswordField
         label="New password"
         name="newPassword"

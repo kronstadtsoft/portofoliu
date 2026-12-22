@@ -5,6 +5,8 @@ const RESET_COOKIE = '__Host-reset-token'
 const RESET_COOKIE_MAX_AGE = 60 * 60
 const SIGNUP_COOKIE = '__Host-signup-token'
 const SIGNUP_COOKIE_MAX_AGE = SIGNUP_LINK_HOURS * 60 * 60
+const SOCIAL_CSRF_COOKIE = '__Host-social-csrf'
+const SOCIAL_CSRF_MAX_AGE = 10 * 60
 const MIN_SESSION_SECONDS = 60
 
 export const CMS_COOKIE = 'payload-token'
@@ -88,4 +90,16 @@ export function signupTokenCookie(token: string): string {
 
 export function clearedSignupTokenCookie(): string {
   return `${SIGNUP_COOKIE}=; ${attributes(0)}`
+}
+
+export function socialCsrfFromCookie(request: Request): string | null {
+  return linkToken(request, SOCIAL_CSRF_COOKIE)
+}
+
+export function socialCsrfCookie(token: string, sameSite: 'Lax' | 'None' = 'Lax'): string {
+  return `${SOCIAL_CSRF_COOKIE}=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=${sameSite}; Path=/; Max-Age=${SOCIAL_CSRF_MAX_AGE}`
+}
+
+export function clearedSocialCsrfCookie(sameSite: 'Lax' | 'None' = 'Lax'): string {
+  return `${SOCIAL_CSRF_COOKIE}=; HttpOnly; Secure; SameSite=${sameSite}; Path=/; Max-Age=0`
 }

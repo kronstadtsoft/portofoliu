@@ -141,7 +141,12 @@ const endResetLink: CollectionBeforeChangeHook<User> = ({ data, operation, origi
       changesAddress(data, originalDoc) ||
       becomesSuspended(data, originalDoc))
   ) {
-    return { ...data, resetPasswordToken: null, resetPasswordExpiration: null }
+    return {
+      ...data,
+      resetPasswordToken: null,
+      resetPasswordExpiration: null,
+      ...(changesPassword(data) && originalDoc?.hasPassword === false ? { hasPassword: true } : {}),
+    }
   }
   return data
 }

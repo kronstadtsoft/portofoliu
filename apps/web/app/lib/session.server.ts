@@ -26,6 +26,8 @@ function devFakeUser(env: Env): CmsUser | null {
     status: 'active',
     verified: true,
     plan: DEFAULT_API_PLAN,
+    hasPassword: true,
+    providers: [],
   }
 }
 

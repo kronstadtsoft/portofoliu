@@ -248,6 +248,20 @@ export const USER_STATUS_LABELS: Record<UserStatus, string> = {
   suspended: 'Suspended',
 }
 
+export const SOCIAL_PROVIDERS = ['apple', 'google'] as const
+
+export type SocialProvider = (typeof SOCIAL_PROVIDERS)[number]
+
+export const SOCIAL_PROVIDER_LABELS: Record<SocialProvider, string> = {
+  apple: 'Apple',
+  google: 'Google',
+}
+
+export const isSocialProvider = (value: unknown): value is SocialProvider =>
+  typeof value === 'string' && SOCIAL_PROVIDERS.includes(value as SocialProvider)
+
+export const REAUTH_REQUIRED_CODE = 'reauth-required'
+
 export const ACCOUNT_SUSPENDED_CODE = 'account-suspended'
 
 export interface AccountSuspendedData {
