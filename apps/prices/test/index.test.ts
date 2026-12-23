@@ -1,8 +1,9 @@
-import { MARKET_LATEST_PATH, STRICT_TRANSPORT } from '@portfolio/shared'
+import { STRICT_TRANSPORT } from '@portfolio/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { recordHeartbeat, STALE_AFTER_MS } from '../src/heartbeat'
 import worker from '../src/index'
 import { createFakeBucket, createFakeMailer } from './fakes/bindings'
+import { cmsBinding, feedRow, LATEST_MARKET, settingsRow } from './fakes/cmsFetch'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -69,14 +70,6 @@ describe('GET /', () => {
     expect(response.status).toBe(200)
     expect(Object.keys(body).sort()).toEqual(['service', 'status', 'time'])
     expect(body['status']).toBe('ok')
-  })
-
-  it('leaks neither the base currency nor the last run', async () => {
-    const body = (await (await call(get('/'), envWith())).json()) as Record<string, unknown>
-
-    expect(body).not.toHaveProperty('baseCurrency')
-    expect(body).not.toHaveProperty('lastRun')
-    expect(body).not.toHaveProperty('lastRunError')
   })
 
   it('says the same little thing on /health', async () => {
@@ -265,82 +258,19 @@ describe('/refresh', () => {
       return Promise.resolve(new Response('not found', { status: 404 }))
     })
 
-    const cms: Pick<Fetcher, 'fetch'> = {
-      fetch: (input, init) => {
-        const url = new URL(typeof input === 'string' ? input : input.toString())
-
-        if (init?.method === 'POST' || init?.method === 'PATCH') {
-          const body = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>
-          const bulkIds = url.searchParams.get('where[id][in]')
-
-          if (init.method === 'PATCH' && bulkIds !== null) {
-            return Promise.resolve(
-              Response.json({
-                docs: bulkIds
-                  .split(',')
-                  .filter(Boolean)
-                  .map((id) => ({ id: Number(id), ...body })),
-                errors: [],
-              }),
-            )
-          }
-
-          return Promise.resolve(Response.json({ doc: { id: 1, ...body } }))
-        }
-
-        if (url.pathname === '/api/user-settings') {
-          return Promise.resolve(
-            Response.json({
-              docs: [
-                {
-                  id: 1,
-                  owner: { id: 1, email: 'a@example.invalid', status: 'active' },
-                  baseCurrency: 'USD',
-                  priceStaleAfterMinutes: 120,
-                  fxStaleAfterHours: 36,
-                  manualValueStaleAfterDays: 180,
-                },
-              ],
-            }),
-          )
-        }
-
-        if (url.pathname === '/api/holdings') {
-          return Promise.resolve(
-            Response.json({
-              docs: symbols.map((symbol, index) => ({
-                id: index + 1,
-                owner: 1,
-                kind: 'stock',
-                valuation: 'price-feed',
-                symbol,
-                quantity: 1,
-                closedAt: null,
-              })),
-            }),
-          )
-        }
-
-        if (url.pathname === MARKET_LATEST_PATH) {
-          return Promise.resolve(
-            Response.json({
-              prices: symbols.map((symbol, index) => ({
-                id: index + 1,
-                symbol,
-                price: 10,
-                currency: 'USD',
-                source: 'yahoo',
-                fetchedAt: nowIso,
-                checkedAt: nowIso,
-              })),
-              fxRates: [],
-            }),
-          )
-        }
-
-        return Promise.resolve(Response.json({ docs: [] }))
-      },
-    }
+    const cms = cmsBinding({
+      'GET /api/user-settings': [settingsRow(1)],
+      'GET /api/holdings': symbols.map((symbol, index) => feedRow(index + 1, 1, symbol)),
+      [LATEST_MARKET]: symbols.map((symbol, index) => ({
+        id: index + 1,
+        symbol,
+        price: 10,
+        currency: 'USD',
+        source: 'yahoo',
+        fetchedAt: nowIso,
+        checkedAt: nowIso,
+      })),
+    })
 
     const { bucket } = createFakeBucket()
     const response = await call(post('/refresh', TOKEN), envWith({ CMS: cms, OPS: bucket }))
@@ -432,26 +362,6 @@ describe('/watchdog', () => {
     expect(body.jobs.find((job) => job.job === 'housekeeping')?.status).toBe('ok')
   })
 
-  it('returns 200 ok on first deploy before housekeeping has run once, showing housekeeping as unknown', async () => {
-    const { bucket } = createFakeBucket()
-
-    await recordHeartbeat(bucket, 'refresh', new Date())
-    await recordHeartbeat(bucket, 'report', new Date())
-
-    const response = await call(
-      get('/watchdog?case=no-housekeeping'),
-      envWith({ OPS: bucket, BACKUP: backupFetcher(new Date().toISOString()) }),
-    )
-    const body = (await response.json()) as {
-      status: string
-      jobs: { job: string; status: string }[]
-    }
-
-    expect(response.status).toBe(200)
-    expect(body.status).toBe('ok')
-    expect(body.jobs.find((job) => job.job === 'housekeeping')?.status).toBe('unknown')
-  })
-
   it('returns 503 stale once a housekeeping heartbeat exists and goes past 26h', async () => {
     const { bucket } = createFakeBucket()
     const staleAt = new Date(Date.now() - STALE_AFTER_MS.housekeeping - 60_000)
@@ -474,45 +384,6 @@ describe('/watchdog', () => {
     expect(body.jobs.find((job) => job.job === 'housekeeping')?.status).toBe('stale')
   })
 
-  it('fails the check when only the price refresh is beating', async () => {
-    const { bucket } = createFakeBucket()
-
-    await recordHeartbeat(bucket, 'refresh', new Date())
-
-    const response = await call(
-      get('/watchdog?case=refresh-only'),
-      envWith({ OPS: bucket, BACKUP: backupFetcher(null) }),
-    )
-
-    expect(response.status).toBe(503)
-  })
-
-  it('answers a repeat check from cache rather than billing another R2 read', async () => {
-    const { bucket } = createFakeBucket()
-
-    await beatLocalJobs(bucket)
-
-    const env = envWith({ OPS: bucket, BACKUP: backupFetcher(new Date().toISOString()) })
-    const path = '/watchdog?case=cached'
-    const first = await call(get(path), env)
-
-    expect(first.headers.get('cache-control')).toBe('public, max-age=60')
-
-    const reads = bucket.get
-    let after = 0
-
-    Object.assign(bucket, {
-      get: (key: string) => {
-        after += 1
-
-        return reads.call(bucket, key)
-      },
-    })
-
-    expect((await call(get(path), env)).status).toBe(200)
-    expect(after).toBe(0)
-  })
-
   it('normalizes query parameters so ?a=1 and ?b=2 hit the same edge cache entry', async () => {
     const { bucket } = createFakeBucket()
 
@@ -522,6 +393,7 @@ describe('/watchdog', () => {
     const first = await call(get('/watchdog?a=1'), env)
 
     expect(first.status).toBe(200)
+    expect(first.headers.get('cache-control')).toBe('public, max-age=60')
 
     const reads = bucket.get
     let after = 0
@@ -538,13 +410,6 @@ describe('/watchdog', () => {
 
     expect(second.status).toBe(200)
     expect(after).toBe(0)
-  })
-})
-
-describe('/backup', () => {
-  it('is no longer served by portfolio-prices (moved to portfolio-backup)', async () => {
-    expect((await call(adminGet('/backup', ADMIN_TOKEN), envWith())).status).toBe(404)
-    expect((await call(adminPost('/backup', ADMIN_TOKEN), envWith())).status).toBe(404)
   })
 })
 

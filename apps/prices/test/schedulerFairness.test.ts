@@ -1,4 +1,3 @@
-import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { planSymbols } from '../src/lookup'
 import { runRefresh } from '../src/run'
@@ -10,7 +9,8 @@ import {
   settleScheduleAttempts,
   updateScheduleAttempts,
 } from '../src/scheduleState'
-import { createFakeBucket, createFakeMailer } from './fakes/bindings'
+import { createFakeBucket } from './fakes/bindings'
+import { refreshEnv, settingsRow } from './fakes/cmsFetch'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -168,54 +168,10 @@ describe('end-to-end watched symbol rotation across fleet ticks', () => {
       quoteSymbol: `W${String(index).padStart(3, '0')}`,
     }))
     const bucket = createFakeBucket()
-    let nextId = 1
-    const cms: Pick<Fetcher, 'fetch'> = {
-      fetch: (input, init) => {
-        const url = new URL(typeof input === 'string' ? input : input.toString())
-
-        if (init?.method === 'POST' || init?.method === 'PATCH') {
-          return Promise.resolve(
-            Response.json({ doc: { id: nextId++, ...JSON.parse(String(init.body)) } }),
-          )
-        }
-
-        if (url.pathname === '/api/user-settings') {
-          return Promise.resolve(
-            Response.json({
-              docs: [
-                {
-                  id: 1,
-                  owner: { id: 1, email: 'u1@example.invalid', status: 'active' },
-                  baseCurrency: 'USD',
-                  priceStaleAfterMinutes: 120,
-                  fxStaleAfterHours: 36,
-                  manualValueStaleAfterDays: 180,
-                },
-              ],
-            }),
-          )
-        }
-
-        if (url.pathname === '/api/research') {
-          return Promise.resolve(Response.json({ docs: watched }))
-        }
-
-        if (url.pathname === MARKET_LATEST_PATH) {
-          return Promise.resolve(Response.json({ prices: [], fxRates: [] }))
-        }
-
-        return Promise.resolve(Response.json({ docs: [] }))
-      },
-    }
-
-    const env = {
-      CMS: cms as Fetcher,
-      OPS: bucket.bucket,
-      EMAIL: createFakeMailer().binding,
-      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
-      AGENT_API_KEY: 'agent-key',
-      REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
-    } as unknown as Env
+    const env = refreshEnv(
+      { 'GET /api/user-settings': [settingsRow(1)], 'GET /api/research': watched },
+      { OPS: bucket.bucket },
+    )
 
     const run1 = await runRefresh(env, 'cron', 15_000)
     expect(run1.symbols).toHaveLength(50)

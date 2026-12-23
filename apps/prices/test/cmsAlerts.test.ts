@@ -112,7 +112,7 @@ describe('listPreviousCloses', () => {
 })
 
 describe('deleteAcknowledgedEvents', () => {
-  it('deletes through one owner-pinned where clause', async () => {
+  it('deletes only what this owner has read, from before the retention window', async () => {
     const { api, calls } = capture()
 
     await api.deleteAcknowledgedEvents(OWNER, CUTOFF)
@@ -120,21 +120,7 @@ describe('deleteAcknowledgedEvents', () => {
     expect(calls[0]?.method).toBe('DELETE')
     expect(calls[0]?.path).toBe('/api/alert-events')
     expect(calls[0]?.search.get('where[owner][equals]')).toBe('7')
-  })
-
-  it('never reaches an unacknowledged event, which is the member’s unread list', async () => {
-    const { api, calls } = capture()
-
-    await api.deleteAcknowledgedEvents(OWNER, CUTOFF)
-
     expect(calls[0]?.search.get('where[acknowledgedAt][exists]')).toBe('true')
-  })
-
-  it('never reaches an event fired inside the retention window', async () => {
-    const { api, calls } = capture()
-
-    await api.deleteAcknowledgedEvents(OWNER, CUTOFF)
-
     expect(calls[0]?.search.get('where[firedAt][less_than]')).toBe(CUTOFF)
   })
 

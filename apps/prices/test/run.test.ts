@@ -1,73 +1,31 @@
-import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { retryKey } from '../src/alertRetry'
 import { runRefresh } from '../src/run'
-import { createFakeBucket, createFakeMailer, type FakeBucket } from './fakes/bindings'
+import { createFakeBucket, type FakeBucket } from './fakes/bindings'
+import {
+  askedOwners,
+  cmsBinding,
+  LATEST_MARKET,
+  type Row,
+  refreshEnv,
+  settingsRow,
+} from './fakes/cmsFetch'
 import { YAHOO_CHART_FIXTURES } from './fixtures/yahoo'
 
-const settingsRow = (owner: number) => ({
-  id: owner,
-  owner: { id: owner, email: `tenant${owner}@example.invalid`, status: 'active' },
-  baseCurrency: 'EUR',
-  priceStaleAfterMinutes: 120,
-  fxStaleAfterHours: 36,
-  manualValueStaleAfterDays: 180,
-})
+const tenants = (...owners: readonly number[]) =>
+  owners.map((owner) => settingsRow(owner, { baseCurrency: 'EUR' }))
 
-const SETTINGS = { docs: [settingsRow(1)] }
-
-const TWO_TENANTS = { docs: [settingsRow(1), settingsRow(2)] }
-
-interface Stub {
-  readonly settings: unknown
-  readonly research?: () => Response
-  readonly holdings?: () => Response
-}
-
-const envWith = (stub: Stub): Env => {
-  const cms: Pick<Fetcher, 'fetch'> = {
-    fetch: (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(typeof input === 'string' ? input : input.toString())
-
-      if (url.pathname === '/api/snapshots' && init?.method === 'POST') {
-        return Promise.resolve(
-          Response.json({ doc: { id: 1, date: '', baseCurrency: 'EUR', totalValue: 0 } }),
-        )
-      }
-
-      if (url.pathname === '/api/user-settings') {
-        return Promise.resolve(Response.json(stub.settings))
-      }
-
-      if (url.pathname === '/api/research') {
-        return Promise.resolve(stub.research?.() ?? Response.json({ docs: [] }))
-      }
-
-      if (url.pathname === '/api/holdings') {
-        return Promise.resolve(stub.holdings?.() ?? Response.json({ docs: [] }))
-      }
-
-      if (url.pathname === '/api/snapshots') {
-        return Promise.resolve(Response.json({ doc: null, docs: [] }))
-      }
-
-      return Promise.resolve(Response.json({ docs: [] }))
-    },
-  }
-
-  return {
-    CMS: cms as Fetcher,
-    OPS: createFakeBucket().bucket,
-    AGENT_API_KEY: 'agent-key',
-    REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
-  } as unknown as Env
-}
+const unavailable = () =>
+  new Response('{"errors":[{"message":"D1 is unavailable"}]}', { status: 503 })
 
 const refused = () => new Response('{"errors":[{"message":"unknown field"}]}', { status: 400 })
 
 describe('runRefresh', () => {
   it('finishes the run and records the reason when the watched-research read fails', async () => {
-    const summary = await runRefresh(envWith({ settings: SETTINGS, research: refused }), 'manual')
+    const summary = await runRefresh(
+      refreshEnv({ 'GET /api/user-settings': tenants(1), 'GET /api/research': refused }),
+      'manual',
+    )
 
     expect(summary.symbols).toEqual([])
     expect(
@@ -77,7 +35,10 @@ describe('runRefresh', () => {
   })
 
   it('serves every tenant, not only the first', async () => {
-    const summary = await runRefresh(envWith({ settings: TWO_TENANTS }), 'manual')
+    const summary = await runRefresh(
+      refreshEnv({ 'GET /api/user-settings': tenants(1, 2) }),
+      'manual',
+    )
 
     expect(summary.tenants).toBe(2)
     expect(summary.perTenant.map((tenant) => tenant.owner)).toEqual([1, 2])
@@ -86,7 +47,7 @@ describe('runRefresh', () => {
 
   it('skips every tenant’s snapshot when the shared holdings read fails', async () => {
     const summary = await runRefresh(
-      envWith({ settings: TWO_TENANTS, holdings: refused }),
+      refreshEnv({ 'GET /api/user-settings': tenants(1, 2), 'GET /api/holdings': refused }),
       'manual',
     )
 
@@ -104,7 +65,7 @@ describe('runRefresh', () => {
 })
 
 interface Ledger {
-  readonly holdings: (owner: number) => readonly unknown[]
+  readonly holdings: (owner: number) => readonly Row[]
   readonly fxRates?: readonly unknown[]
   readonly prices?: readonly unknown[]
   readonly bucket?: FakeBucket
@@ -128,89 +89,52 @@ interface Recorded {
   readonly settingsOwners: () => readonly (string | null)[]
 }
 
-const recordingEnv = (settings: unknown, ledger: Ledger): Recorded => {
-  let fxWrites = 0
+const recordingEnv = (settings: readonly Row[], ledger: Ledger): Recorded => {
   let holdingsReads = 0
   const settingsOwners: (string | null)[] = []
   const fxConfirms: (string | null)[] = []
   const writes: Written[] = []
 
-  const respond = (input: RequestInfo | URL, init?: RequestInit): Response => {
-    const url = new URL(typeof input === 'string' ? input : input.toString())
-
-    if (
-      ledger.failAlertEvents === true &&
-      url.pathname === '/api/alert-events' &&
-      init?.method === 'POST'
-    ) {
-      return new Response('{"errors":[{"message":"D1 is unavailable"}]}', { status: 503 })
-    }
-
-    if (ledger.failMarket === true && url.pathname === MARKET_LATEST_PATH) {
-      return new Response('{"errors":[{"message":"D1 is unavailable"}]}', { status: 503 })
-    }
-
-    if (init?.method === 'POST' || init?.method === 'PATCH') {
-      const body = JSON.parse(String(init.body)) as Record<string, unknown>
-
-      writes.push({ method: init.method, path: url.pathname, body })
-      fxWrites += url.pathname === '/api/fx-rates' ? 1 : 0
-
-      if (init.method === 'PATCH' && url.pathname === '/api/fx-rates') {
-        fxConfirms.push(url.searchParams.get('where[id][in]'))
-      }
-
-      const bulkIds = url.searchParams.get('where[id][in]')
-
-      if (init.method === 'PATCH' && bulkIds !== null) {
-        const docs = bulkIds
-          .split(',')
-          .filter((raw) => raw !== '')
-          .map((raw) => ({ id: Number(raw), ...body }))
-
-        return Response.json({ docs, errors: [] })
-      }
-
-      return Response.json({ doc: { id: 1, ...body } })
-    }
-
-    if (url.pathname === '/api/user-settings') {
+  const cms = cmsBinding({
+    'GET /api/user-settings': ({ url }) => {
       settingsOwners.push(url.searchParams.get('where[owner][equals]'))
 
-      return Response.json(settings)
-    }
-
-    if (url.pathname === '/api/holdings') {
+      return settings
+    },
+    'GET /api/holdings': (request) => {
       holdingsReads += 1
       ledger.duringRun?.()
 
-      const owners = (url.searchParams.get('where[owner][in]') ?? '').split(',').map(Number)
+      return askedOwners(request).flatMap(ledger.holdings)
+    },
+    [LATEST_MARKET]: () =>
+      ledger.failMarket === true
+        ? unavailable()
+        : Response.json({ prices: ledger.prices ?? [], fxRates: ledger.fxRates ?? [] }),
+    ...(ledger.failAlertEvents === true ? { 'POST /api/alert-events': unavailable } : {}),
+  })
 
-      return Response.json({ docs: owners.flatMap(ledger.holdings) })
-    }
+  const recording: Pick<Fetcher, 'fetch'> = {
+    fetch: (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      const { method = 'GET' } = init ?? {}
 
-    return Response.json(
-      url.pathname === MARKET_LATEST_PATH
-        ? { prices: ledger.prices ?? [], fxRates: ledger.fxRates ?? [] }
-        : { docs: [] },
-    )
-  }
+      if (method === 'POST' || method === 'PATCH') {
+        writes.push({ method, path: url.pathname, body: JSON.parse(String(init?.body)) })
+      }
 
-  const cms: Pick<Fetcher, 'fetch'> = {
-    fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(respond(input, init)),
+      if (method === 'PATCH' && url.pathname === '/api/fx-rates') {
+        fxConfirms.push(url.searchParams.get('where[id][in]'))
+      }
+
+      return cms.fetch(input, init)
+    },
   }
 
   return {
-    env: {
-      CMS: cms as Fetcher,
-      OPS: (ledger.bucket ?? createFakeBucket()).bucket,
-      EMAIL: createFakeMailer().binding,
-      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
-      AGENT_API_KEY: 'agent-key',
-      REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
-    } as unknown as Env,
+    env: refreshEnv({}, { CMS: recording, OPS: (ledger.bucket ?? createFakeBucket()).bucket }),
     writes,
-    fxWrites: () => fxWrites,
+    fxWrites: () => writes.filter(({ path }) => path === '/api/fx-rates').length,
     fxConfirms: () => fxConfirms,
     holdingsReads: () => holdingsReads,
     settingsOwners: () => settingsOwners,
@@ -259,8 +183,6 @@ const stubProviders = (): {
   return { fxCalls: () => fxCalls, quoteCalls: () => quoteCalls }
 }
 
-const tenantsOf = (...owners: readonly number[]) => ({ docs: owners.map(settingsRow) })
-
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -268,7 +190,7 @@ afterEach(() => {
 describe('runRefresh across tenants', () => {
   it('reads two tenants’ holdings in one query and values each tenant on their own rows', async () => {
     stubProviders()
-    const recorded = recordingEnv(tenantsOf(1, 2), { holdings: appleHolding })
+    const recorded = recordingEnv(tenants(1, 2), { holdings: appleHolding })
     const summary = await runRefresh(recorded.env, 'manual')
 
     expect(recorded.holdingsReads()).toBe(1)
@@ -279,7 +201,7 @@ describe('runRefresh across tenants', () => {
 
   it('asks the fx provider once for two tenants that share a base currency', async () => {
     const providers = stubProviders()
-    const recorded = recordingEnv(tenantsOf(1, 2), { holdings: appleHolding })
+    const recorded = recordingEnv(tenants(1, 2), { holdings: appleHolding })
     const summary = await runRefresh(recorded.env, 'manual')
 
     expect(providers.fxCalls()).toEqual([
@@ -308,7 +230,7 @@ describe('runRefresh across tenants', () => {
         checkedAt: new Date(Date.now() - hours * 60 * 60 * 1000).toISOString(),
       }
       const recorded = recordingEnv(
-        { docs: [settingsRow(1), { ...settingsRow(2), fxStaleAfterHours: 8 }] },
+        [...tenants(1), ...tenants(2).map((row) => ({ ...row, fxStaleAfterHours: 8 }))],
         { holdings: appleHolding, fxRates: [stored] },
       )
       const summary = await runRefresh(recorded.env, 'manual')
@@ -320,7 +242,7 @@ describe('runRefresh across tenants', () => {
 
   it('reads holdings once for six tenants', async () => {
     stubProviders()
-    const recorded = recordingEnv(tenantsOf(1, 2, 3, 4, 5, 6), { holdings: () => [] })
+    const recorded = recordingEnv(tenants(1, 2, 3, 4, 5, 6), { holdings: () => [] })
     const summary = await runRefresh(recorded.env, 'manual')
 
     expect(recorded.holdingsReads()).toBe(1)
@@ -342,7 +264,7 @@ describe('runRefresh across tenants', () => {
       [retryKey(1), { body: JSON.stringify([owed(1, 5)]), uploaded: new Date() }],
       [retryKey(99), { body: JSON.stringify([owed(99, 6)]), uploaded: new Date() }],
     ])
-    const recorded = recordingEnv(tenantsOf(1, 2), { holdings: () => [], bucket })
+    const recorded = recordingEnv(tenants(1, 2), { holdings: () => [], bucket })
     const summary = await runRefresh(recorded.env, 'manual')
 
     expect(recorded.writes.filter((write) => write.path.startsWith('/api/alert'))).toEqual([
@@ -378,7 +300,7 @@ describe('runRefresh across tenants', () => {
     const bucket = createFakeBucket([
       [retryKey(2), { body: JSON.stringify([firing]), uploaded: new Date() }],
     ])
-    const recorded = recordingEnv(tenantsOf(1, 2), {
+    const recorded = recordingEnv(tenants(1, 2), {
       holdings: () => [],
       bucket,
       failAlertEvents: true,
@@ -393,7 +315,7 @@ describe('runRefresh across tenants', () => {
 
   it('stores no price, rate or snapshot when the stored market cannot be read', async () => {
     const providers = stubProviders()
-    const recorded = recordingEnv(tenantsOf(1), { holdings: appleHolding, failMarket: true })
+    const recorded = recordingEnv(tenants(1), { holdings: appleHolding, failMarket: true })
 
     await expect(runRefresh(recorded.env, 'manual')).rejects.toThrow(/stored market lookup/)
     expect(providers.quoteCalls()).toEqual([])
@@ -401,7 +323,7 @@ describe('runRefresh across tenants', () => {
   })
 
   it('names the stage a run threw in', async () => {
-    const recorded = recordingEnv({ docs: [] }, { holdings: () => [] })
+    const recorded = recordingEnv([], { holdings: () => [] })
 
     await expect(runRefresh(recorded.env, 'manual')).rejects.toThrow(
       /^no active member has a readable user-settings row — check the owner status and that the agent can read users \(threw in gather; gather \d+ ms, quotes 0 ms, fx 0 ms, tenants 0 ms, fetch log 0 ms\)$/,
@@ -444,7 +366,7 @@ describe('runRefresh for one member', () => {
 
   it('reads only that member’s settings and writes only their snapshot', async () => {
     stubProviders()
-    const recorded = recordingEnv(tenantsOf(2), { holdings: appleHolding })
+    const recorded = recordingEnv(tenants(2), { holdings: appleHolding })
     const summary = await runRefresh(recorded.env, 'member', 20_000, 2)
 
     expect(recorded.settingsOwners()).toEqual(['2'])
@@ -456,7 +378,7 @@ describe('runRefresh for one member', () => {
 
   it('reuses a quote checked under two minutes ago instead of asking upstream', async () => {
     const providers = stubProviders()
-    const recorded = recordingEnv(tenantsOf(1), {
+    const recorded = recordingEnv(tenants(1), {
       holdings: appleHolding,
       prices: [storedApple(new Date(Date.now() - 60_000).toISOString())],
       fxRates: [usdRate],
@@ -470,7 +392,7 @@ describe('runRefresh for one member', () => {
 
   it('asks upstream again once the stored quote is two minutes old', async () => {
     const providers = stubProviders()
-    const recorded = recordingEnv(tenantsOf(1), {
+    const recorded = recordingEnv(tenants(1), {
       holdings: appleHolding,
       prices: [storedApple(new Date(Date.now() - 120_000).toISOString())],
       fxRates: [usdRate],
@@ -483,7 +405,7 @@ describe('runRefresh for one member', () => {
 
   it('reuses an answer from a minute ago that left the stored row untouched', async () => {
     const providers = stubProviders()
-    const recorded = recordingEnv(tenantsOf(1), {
+    const recorded = recordingEnv(tenants(1), {
       holdings: appleHolding,
       prices: [storedApple(new Date(Date.now() - 600_000).toISOString())],
       fxRates: [usdRate],
@@ -510,7 +432,7 @@ describe('runRefresh for one member', () => {
     const bucket = createFakeBucket([
       [retryKey(2), { body: JSON.stringify([firing]), uploaded: new Date() }],
     ])
-    const recorded = recordingEnv(tenantsOf(1), {
+    const recorded = recordingEnv(tenants(1), {
       holdings: () => [],
       bucket,
       duringRun: () => bucket.objects.delete(retryKey(2)),
@@ -523,7 +445,7 @@ describe('runRefresh for one member', () => {
 
   it('still asks upstream for a fresh quote on a fleet run', async () => {
     const providers = stubProviders()
-    const recorded = recordingEnv(tenantsOf(1), {
+    const recorded = recordingEnv(tenants(1), {
       holdings: appleHolding,
       prices: [storedApple(new Date().toISOString())],
       fxRates: [usdRate],

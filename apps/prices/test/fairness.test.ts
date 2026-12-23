@@ -1,10 +1,11 @@
-import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import type { ChainOutcome } from '@portfolio/shared/quotes'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { PriceDoc } from '../src/cmsTypes'
 import { planSymbols, settleQuotes } from '../src/lookup'
 import { BACKOFF_KEY, BACKOFF_THRESHOLD } from '../src/quoteBackoff'
 import { runRefresh } from '../src/run'
-import { createFakeBucket, createFakeMailer } from './fakes/bindings'
+import { createFakeBucket } from './fakes/bindings'
+import { feedRow, LATEST_MARKET, refreshEnv, settingsRow } from './fakes/cmsFetch'
 import { YAHOO_CHART_FIXTURES } from './fixtures/yahoo'
 
 const okOutcome = (symbol: string): ChainOutcome => ({
@@ -14,14 +15,7 @@ const okOutcome = (symbol: string): ChainOutcome => ({
   attempts: [{ source: 'yahoo', ok: true, message: '100 USD', kind: null, status: null }],
 })
 
-const settingsRow = (owner: number) => ({
-  id: owner,
-  owner: { id: owner, email: `tenant${owner}@example.invalid`, status: 'active' },
-  baseCurrency: 'EUR',
-  priceStaleAfterMinutes: 120,
-  fxStaleAfterHours: 36,
-  manualValueStaleAfterDays: 180,
-})
+const IN_EUR = { baseCurrency: 'EUR' }
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -175,85 +169,28 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
 
     const bucket = createFakeBucket()
     let priceReads = 0
-    const cms: Pick<Fetcher, 'fetch'> = {
-      fetch: (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(typeof input === 'string' ? input : input.toString())
-
-        if ((init?.method ?? 'GET') === 'GET' && url.pathname === MARKET_LATEST_PATH) {
+    const env = refreshEnv(
+      {
+        [LATEST_MARKET]: () => {
           priceReads += 1
-        }
 
-        if (init?.method === 'POST' && url.pathname === '/api/prices') {
-          const body = JSON.parse(String(init.body)) as { symbol: string }
-          writtenPrices.push(body.symbol)
+          return []
+        },
+        'POST /api/prices': ({ body }) => {
+          writtenPrices.push(String(body['symbol']))
 
-          return Promise.resolve(Response.json({ doc: { id: writtenPrices.length, ...body } }))
-        }
-
-        if (init?.method === 'POST' || init?.method === 'PATCH') {
-          return Promise.resolve(
-            Response.json({ doc: { id: 1, ...JSON.parse(String(init.body)) } }),
-          )
-        }
-
-        if (url.pathname === '/api/user-settings') {
-          return Promise.resolve(
-            Response.json({ docs: [settingsRow(1), settingsRow(2), settingsRow(3)] }),
-          )
-        }
-
-        if (url.pathname === '/api/holdings') {
-          return Promise.resolve(
-            Response.json({
-              docs: [
-                {
-                  id: 1,
-                  owner: 2,
-                  kind: 'stock',
-                  valuation: 'price-feed',
-                  symbol: 'AAPL',
-                  quantity: 10,
-                  closedAt: null,
-                },
-                {
-                  id: 2,
-                  owner: 2,
-                  kind: 'stock',
-                  valuation: 'price-feed',
-                  symbol: 'ASML.AS',
-                  quantity: 5,
-                  closedAt: null,
-                },
-                {
-                  id: 3,
-                  owner: 3,
-                  kind: 'stock',
-                  valuation: 'price-feed',
-                  symbol: 'TLV.RO',
-                  quantity: 100,
-                  closedAt: null,
-                },
-              ],
-            }),
-          )
-        }
-
-        if (url.pathname === '/api/research') {
-          return Promise.resolve(Response.json({ docs: bogusWatched }))
-        }
-
-        return Promise.resolve(Response.json({ docs: [] }))
+          return Response.json({ doc: { id: writtenPrices.length, ...body } })
+        },
+        'GET /api/user-settings': [1, 2, 3].map((owner) => settingsRow(owner, IN_EUR)),
+        'GET /api/holdings': [
+          feedRow(1, 2, 'AAPL', 10),
+          feedRow(2, 2, 'ASML.AS', 5),
+          feedRow(3, 3, 'TLV.RO', 100),
+        ],
+        'GET /api/research': bogusWatched,
       },
-    }
-
-    const env = {
-      CMS: cms as Fetcher,
-      OPS: bucket.bucket,
-      EMAIL: createFakeMailer().binding,
-      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
-      AGENT_API_KEY: 'agent-key',
-      REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
-    } as unknown as Env
+      { OPS: bucket.bucket },
+    )
 
     const started = Date.now()
     const summary = await runRefresh(env, 'manual', 10_000)
@@ -294,7 +231,7 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
 
   it('values all 101+ held symbols from stored prices and rotates deferred live refreshes across runs', async () => {
     const symbols = Array.from({ length: 101 }, (_, i) => `SYM${String(i).padStart(3, '0')}`)
-    const stored = new Map(
+    const stored = new Map<string, PriceDoc>(
       symbols.map((symbol, index) => [
         symbol,
         {
@@ -338,107 +275,39 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
       }),
     )
 
-    const cms: Pick<Fetcher, 'fetch'> = {
-      fetch(input, init) {
-        const url = new URL(
-          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
-        )
-        const method = init?.method ?? 'GET'
+    const tick = (): string => {
+      writeClock += 1000
 
-        if (method === 'POST' && url.pathname === '/api/prices') {
-          const body = JSON.parse(String(init?.body ?? '{}')) as {
-            symbol: string
-            price: number
-            currency: string
-            source: string
-            fetchedAt: string
-            checkedAt?: string
-          }
-          writeClock += 1000
-          const nowIso = new Date(writeClock).toISOString()
-          const doc = {
-            id: nextPriceId++,
-            symbol: body.symbol,
-            price: body.price,
-            currency: body.currency,
-            source: body.source,
-            fetchedAt: nowIso,
-            checkedAt: nowIso,
-          }
-          stored.set(body.symbol, doc)
-          return Promise.resolve(Response.json({ doc }, { status: 201 }))
-        }
-
-        if (method === 'PATCH' && url.pathname.startsWith('/api/prices/')) {
-          const id = Number(url.pathname.split('/').pop())
-          writeClock += 1000
-          const nowIso = new Date(writeClock).toISOString()
-          for (const [symbol, doc] of stored) {
-            if (doc.id === id) {
-              const updated = { ...doc, checkedAt: nowIso }
-              stored.set(symbol, updated)
-              return Promise.resolve(Response.json({ doc: updated }))
-            }
-          }
-          return Promise.resolve(Response.json({ doc: { id } }))
-        }
-
-        if (method === 'POST' && url.pathname === '/api/snapshots') {
-          const body = JSON.parse(String(init?.body ?? '{}')) as {
-            totalValue: number
-            unvaluedCount: number
-          }
-          savedSnapshots.push(body)
-          return Promise.resolve(
-            Response.json({ doc: { id: savedSnapshots.length, ...body } }, { status: 201 }),
-          )
-        }
-
-        if (url.pathname === MARKET_LATEST_PATH) {
-          const wanted = (url.searchParams.get('symbols') ?? '').split(',')
-          const prices = wanted.flatMap((symbol) => {
-            const doc = stored.get(symbol)
-            return doc ? [doc] : []
-          })
-          return Promise.resolve(Response.json({ prices, fxRates: [] }))
-        }
-
-        if (url.pathname === '/api/user-settings') {
-          return Promise.resolve(
-            Response.json({
-              docs: [{ ...settingsRow(7), baseCurrency: 'USD', priceConfirmMinutes: 0 }],
-            }),
-          )
-        }
-
-        if (url.pathname === '/api/holdings') {
-          return Promise.resolve(
-            Response.json({
-              docs: symbols.map((symbol, index) => ({
-                id: index + 1,
-                owner: 7,
-                kind: 'stock',
-                valuation: 'price-feed',
-                symbol,
-                quantity: 1,
-                closedAt: null,
-              })),
-            }),
-          )
-        }
-
-        return Promise.resolve(Response.json({ docs: [] }))
-      },
+      return new Date(writeClock).toISOString()
     }
 
-    const env = {
-      CMS: cms as Fetcher,
-      OPS: createFakeBucket().bucket,
-      EMAIL: createFakeMailer().binding,
-      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
-      AGENT_API_KEY: 'agent-key',
-      REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
-    } as unknown as Env
+    const env = refreshEnv({
+      'POST /api/prices': ({ body }) => {
+        const nowIso = tick()
+        const doc = {
+          ...(body as Omit<PriceDoc, 'id'>),
+          id: nextPriceId++,
+          fetchedAt: nowIso,
+          checkedAt: nowIso,
+        }
+        stored.set(doc.symbol, doc)
+
+        return Response.json({ doc }, { status: 201 })
+      },
+      'POST /api/snapshots': ({ body }) => {
+        savedSnapshots.push(body as { totalValue: number; unvaluedCount: number })
+
+        return Response.json({ doc: { id: savedSnapshots.length, ...body } }, { status: 201 })
+      },
+      [LATEST_MARKET]: ({ url }) =>
+        (url.searchParams.get('symbols') ?? '').split(',').flatMap((symbol) => {
+          const doc = stored.get(symbol)
+
+          return doc === undefined ? [] : [{ ...doc }]
+        }),
+      'GET /api/user-settings': [settingsRow(7, { priceConfirmMinutes: 0 })],
+      'GET /api/holdings': symbols.map((symbol, index) => feedRow(index + 1, 7, symbol)),
+    })
 
     const run1 = await runRefresh(env, 'manual', 10_000)
     expect(run1.heldSymbols).toHaveLength(100)
@@ -491,103 +360,39 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
       }),
     )
 
-    const cms: Pick<Fetcher, 'fetch'> = {
-      fetch: async (input, init) => {
-        const url = new URL(
-          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
-        )
-        const method = init?.method ?? 'GET'
+    const env = refreshEnv({
+      [LATEST_MARKET]: async ({ url }) => {
+        const symbols = url.searchParams.get('symbols') ?? ''
 
-        if (method === 'GET' && url.pathname === MARKET_LATEST_PATH) {
-          const symbols = url.searchParams.get('symbols') ?? ''
-          if (symbols.includes('WATCH')) {
-            await new Promise((resolve) => setTimeout(resolve, 40))
-          }
-          if (symbols.includes('WATCH0')) {
-            return Response.json({
-              fxRates: [],
-              prices: [
-                {
-                  id: 9000,
-                  symbol: 'WATCH0',
-                  price: 12,
-                  currency: 'USD',
-                  source: 'yahoo',
-                  fetchedAt: '2026-04-01T00:00:00.000Z',
-                  checkedAt: '2026-04-01T00:00:00.000Z',
-                },
-              ],
-            })
-          }
-          return Response.json({ prices: [], fxRates: [] })
+        if (symbols.includes('WATCH')) {
+          await new Promise((resolve) => setTimeout(resolve, 40))
         }
 
-        if (method === 'POST' && url.pathname === '/api/prices') {
-          const body = JSON.parse(String(init?.body ?? '{}')) as { symbol: string }
-          written.push(body.symbol)
-          return Response.json({ doc: { id: written.length, ...body } }, { status: 201 })
-        }
-
-        if (method === 'POST' || method === 'PATCH') {
-          return Response.json({ doc: { id: 1, ...JSON.parse(String(init?.body ?? '{}')) } })
-        }
-
-        if (url.pathname === '/api/user-settings') {
-          return Response.json({
-            docs: [settingsRow(1), { ...settingsRow(2), baseCurrency: 'USD' }],
-          })
-        }
-
-        if (url.pathname === '/api/holdings') {
-          return Response.json({
-            docs: [
+        return symbols.includes('WATCH0')
+          ? [
               {
-                id: 1,
-                owner: 2,
-                kind: 'stock',
-                valuation: 'price-feed',
-                symbol: 'AAPL',
-                quantity: 1,
-                closedAt: null,
+                id: 9000,
+                symbol: 'WATCH0',
+                price: 12,
+                currency: 'USD',
+                source: 'yahoo',
+                fetchedAt: '2026-04-01T00:00:00.000Z',
+                checkedAt: '2026-04-01T00:00:00.000Z',
               },
-              {
-                id: 2,
-                owner: 2,
-                kind: 'stock',
-                valuation: 'price-feed',
-                symbol: 'MSFT',
-                quantity: 1,
-                closedAt: null,
-              },
-              {
-                id: 3,
-                owner: 2,
-                kind: 'stock',
-                valuation: 'price-feed',
-                symbol: 'NVDA',
-                quantity: 1,
-                closedAt: null,
-              },
-            ],
-          })
-        }
-
-        if (url.pathname === '/api/research') {
-          return Response.json({ docs: watched })
-        }
-
-        return Response.json({ docs: [] })
+            ]
+          : []
       },
-    }
+      'POST /api/prices': ({ body }) => {
+        written.push(String(body['symbol']))
 
-    const env = {
-      CMS: cms as Fetcher,
-      OPS: createFakeBucket().bucket,
-      EMAIL: createFakeMailer().binding,
-      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
-      AGENT_API_KEY: 'agent-key',
-      REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
-    } as unknown as Env
+        return Response.json({ doc: { id: written.length, ...body } }, { status: 201 })
+      },
+      'GET /api/user-settings': [settingsRow(1, IN_EUR), settingsRow(2)],
+      'GET /api/holdings': ['AAPL', 'MSFT', 'NVDA'].map((symbol, index) =>
+        feedRow(index + 1, 2, symbol),
+      ),
+      'GET /api/research': watched,
+    })
 
     const summary = await runRefresh(env, 'manual', 250)
 
