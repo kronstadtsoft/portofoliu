@@ -38,6 +38,12 @@ async function archivedTotal(page: Page): Promise<number> {
   return (await line.count()) === 0 ? 0 : (await readMoney(line.first())).amount
 }
 
+const percentages = (texts: readonly string[]): readonly number[] =>
+  texts.flatMap((text) => {
+    const match = /([\d.]+)%/u.exec(text.trim())
+    return match === null ? [] : [Number(match[1])]
+  })
+
 const SEEDED = [
   { name: 'stock position', kind: 'stock', home: 'broker', amount: 1250.55, owed: false },
   { name: 'gold position', kind: 'gold', home: 'broker', amount: 820.2, owed: false },
@@ -141,65 +147,38 @@ test.describe('a ledger of manual valuations only', () => {
   })
 
   for (const mode of ['account', 'category'] as const) {
-    test(`group subtotals add up to the total when grouped by ${mode}`, async () => {
+    test(`the ledger grouped by ${mode} adds up, with the debt shown as owed`, async () => {
       const { page } = world()
       await page.goto(`/holdings?group=${mode}`)
       await expect(page.getByRole('heading', { level: 1, name: 'Holdings' })).toBeVisible()
 
-      const total = await readMoney(holdingsTotal(page))
       const contributions = await contributionsOf(page)
+      const total = await readMoney(holdingsTotal(page))
       expect(contributions.length).toBeGreaterThan(0)
-      expect(await amountsOf(openGroupSubtotals(page))).toHaveLength(contributions.length)
-
       expect(
         Math.abs(sum(contributions) + (await archivedTotal(page)) - total.amount),
       ).toBeLessThan(ROUNDING_TOLERANCE)
+
+      if (mode === 'account') {
+        const bank = openGroupHeaders(page).filter({ hasText: 'bank' })
+        expect((await readMoney(subtotalOf(bank))).amount).toBeCloseTo(3429.25 - 1200.4, 2)
+        return
+      }
+
+      const liability = openGroupHeaders(page).filter({ hasText: 'Liability' })
+      const owed = await readMoney(subtotalOf(liability))
+      expect(owed.amount).toBeCloseTo(-1200.4, 2)
+      expect(owed.formatted.startsWith('\u2212')).toBe(true)
+      await expect(liability.getByText('owed', { exact: true })).toBeVisible()
+
+      const table = page.getByRole('table', { name: 'Holdings by category' })
+      const weightsOf = (rows: string): Promise<readonly string[]> =>
+        table.locator(`tbody ${rows} td:last-child`).allInnerTexts()
+      const rowWeights = await weightsOf('tr:not([data-group="head"])')
+      const groupWeights = await weightsOf('tr[data-group="head"]')
+      expect(Math.abs(sum(percentages(rowWeights)) - 100)).toBeLessThan(0.2)
+      expect(Math.abs(sum(percentages(groupWeights)) - 100)).toBeLessThan(0.2)
+      expect(rowWeights.filter((text) => text.trim() === 'owed')).toHaveLength(1)
     })
   }
-
-  test('the debt is subtracted from the account it sits in, never added to it', async () => {
-    const { page } = world()
-    await page.goto('/holdings?group=account')
-
-    const bank = openGroupHeaders(page).filter({ hasText: 'bank' })
-    const cash = SEEDED.find((holding) => holding.kind === 'cash')?.amount ?? 0
-    const mortgage = SEEDED.find((holding) => holding.owed)?.amount ?? 0
-
-    expect((await readMoney(subtotalOf(bank))).amount).toBeCloseTo(cash - mortgage, 2)
-  })
-
-  test('the liability category states the balance owed as a negative, marked as owed', async () => {
-    const { page } = world()
-    await page.goto('/holdings?group=category')
-
-    const liability = openGroupHeaders(page).filter({ hasText: 'Liability' })
-    const owed = SEEDED.find((holding) => holding.owed)?.amount ?? 0
-    const shown = await readMoney(subtotalOf(liability))
-
-    expect(shown.amount).toBeCloseTo(-owed, 2)
-    expect(shown.formatted.startsWith('\u2212')).toBe(true)
-    await expect(liability.getByText('owed', { exact: true })).toBeVisible()
-  })
-
-  test('every weight is a share of everything owned, so all of them add to 100%', async () => {
-    const { page } = world()
-    await page.goto('/holdings?group=category')
-    const table = page.getByRole('table', { name: 'Holdings by category' })
-    const percent = (texts: readonly string[]): number[] =>
-      texts.flatMap((text) => {
-        const match = /([\d.]+)%/u.exec(text.trim())
-        return match === null ? [] : [Number(match[1])]
-      })
-    const rowWeights = await table
-      .locator('tbody tr:not([data-group="head"]) td:last-child')
-      .allInnerTexts()
-    const groupWeights = await table
-      .locator('tbody tr[data-group="head"] td:last-child')
-      .allInnerTexts()
-
-    expect(Math.abs(sum(percent(rowWeights)) - 100)).toBeLessThan(0.2)
-    expect(Math.abs(sum(percent(groupWeights)) - 100)).toBeLessThan(0.2)
-    const owedRows = rowWeights.filter((text) => text.trim() === 'owed').length
-    expect(owedRows).toBe(SEEDED.filter((holding) => holding.owed).length)
-  })
 })

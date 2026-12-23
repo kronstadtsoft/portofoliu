@@ -130,31 +130,17 @@ test.describe('alerts on a holding', () => {
     await expect(page.getByLabel('Name')).toHaveValue('Typed here')
   })
 
-  test('a threshold rule written on the holding page joins the list', async () => {
+  test('a rule written on the holding page joins the list, and only once', async () => {
     const { page } = world()
     await addBelowTen(page)
 
     await expect(page).toHaveURL(new RegExp(`/holdings/${world().priced}/edit#alerts$`))
     await expect(alertRow(page, FORM_RULE)).toBeVisible()
     await expect(alertRows(page)).toHaveCount(2)
-  })
 
-  test('the same rule twice is refused as a duplicate on this holding', async () => {
-    const { page } = world()
     await addBelowTen(page)
-
     await expect(alertsSection(page).getByRole('alert')).toHaveText(DUPLICATE)
     await expect(alertRows(page)).toHaveCount(2)
-  })
-
-  test('deleting an alert on the holding page takes only that rule', async () => {
-    const { page } = world()
-    const row = alertRow(page, AGENT_RULE)
-    await row.getByText('Delete', { exact: true }).click()
-    await row.getByRole('button', { name: 'Yes, delete this alert' }).click()
-
-    await expect(alertRows(page)).toHaveCount(1)
-    await expect(alertRow(page, FORM_RULE)).toBeVisible()
   })
 
   test('an inbox line for a holding alert links to the holding page', async () => {

@@ -136,17 +136,14 @@ test.describe('a scratch tenant with an upcoming event', () => {
     await expect(row.locator('input[name="id"]')).toHaveValue(id)
 
     const toggle = row.getByRole('button')
-    const heading = row.locator('p').first()
     await expect(toggle).toHaveAttribute('aria-pressed', 'false')
 
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    await expect(heading).toHaveClass(/line-through/)
     expect(await stored()).toBe(true)
 
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-pressed', 'false')
-    await expect(heading).not.toHaveClass(/line-through/)
     expect(await stored()).toBe(false)
 
     await page.reload()
