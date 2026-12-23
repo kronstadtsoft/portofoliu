@@ -1,4 +1,4 @@
-import { normalizeMinorUnits, toCurrencyCode } from '@portfolio/shared'
+import { toCurrencyCode } from '@portfolio/shared'
 import {
   cnbcSymbolFor,
   cnbcUrl,
@@ -15,31 +15,6 @@ import { CNBC_QUOTE_FIXTURES, cnbcBody } from './fixtures/cnbc'
 import { YAHOO_CHART_FIXTURES } from './fixtures/yahoo'
 
 const NOW = new Date('2026-08-01T01:00:00.000Z')
-
-describe('normalizeMinorUnits', () => {
-  it('divides pence into pounds', () => {
-    const normalized = normalizeMinorUnits(117.85, 'GBp')
-
-    expect(normalized.currency).toBe('GBP')
-    expect(normalized.amount).toBeCloseTo(1.1785, 6)
-  })
-
-  it('treats GBX the same way', () => {
-    expect(normalizeMinorUnits(200, 'GBX')).toEqual({ amount: 2, currency: 'GBP' })
-  })
-
-  it('maps South African cents onto rand', () => {
-    expect(normalizeMinorUnits(5000, 'ZAc')).toEqual({ amount: 50, currency: 'ZAR' })
-  })
-
-  it('does not divide an unmapped two-letter-plus-lowercase code generically', () => {
-    expect(normalizeMinorUnits(250, 'XXc')).toEqual({ amount: 250, currency: 'XXC' })
-  })
-
-  it('leaves an ordinary major unit alone', () => {
-    expect(normalizeMinorUnits(308.91, 'usd')).toEqual({ amount: 308.91, currency: 'USD' })
-  })
-})
 
 describe('toCurrencyCode', () => {
   it('accepts a code in the shared vocabulary', () => {

@@ -1,3 +1,4 @@
+import { MEMBER_ALERT_QUOTA } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import { fakeCms, page } from './fakes/cms'
 import { grantedServer, KEY, recordingTools } from './fakes/server'
@@ -30,6 +31,7 @@ const TOOL_PHRASES: Readonly<Record<string, readonly string[]>> = {
     'Past events remain',
     'alertId null',
     '`confirm` must be true',
+    `${MEMBER_ALERT_QUOTA}-alert member quota`,
   ],
   portfolio_summary: [
     '`grossAssets` is everything owned',

@@ -179,7 +179,7 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
         'POST /api/prices': ({ body }) => {
           writtenPrices.push(String(body['symbol']))
 
-          return Response.json({ doc: { id: writtenPrices.length, ...body } })
+          return undefined
         },
         'GET /api/user-settings': [1, 2, 3].map((owner) => settingsRow(owner, IN_EUR)),
         'GET /api/holdings': [
@@ -297,7 +297,7 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
       'POST /api/snapshots': ({ body }) => {
         savedSnapshots.push(body as { totalValue: number; unvaluedCount: number })
 
-        return Response.json({ doc: { id: savedSnapshots.length, ...body } }, { status: 201 })
+        return undefined
       },
       [LATEST_MARKET]: ({ url }) =>
         (url.searchParams.get('symbols') ?? '').split(',').flatMap((symbol) => {
@@ -385,7 +385,7 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
       'POST /api/prices': ({ body }) => {
         written.push(String(body['symbol']))
 
-        return Response.json({ doc: { id: written.length, ...body } }, { status: 201 })
+        return undefined
       },
       'GET /api/user-settings': [settingsRow(1, IN_EUR), settingsRow(2)],
       'GET /api/holdings': ['AAPL', 'MSFT', 'NVDA'].map((symbol, index) =>

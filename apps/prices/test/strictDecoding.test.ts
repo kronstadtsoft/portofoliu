@@ -327,7 +327,7 @@ describe('/refresh HTTP status on degraded observations', () => {
       'POST /api/prices': ({ body }) => {
         writtenPrices.push(body)
 
-        return Response.json({ doc: { id: 1, ...body } })
+        return undefined
       },
       'GET /api/user-settings': [settingsRow(1)],
       'GET /api/holdings': [feedRow(1, 1, 'AAPL', 10), feedRow(2, 1, 'MSFT', 5)],

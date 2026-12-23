@@ -4,13 +4,17 @@ import { createFakeBucket, createFakeMailer } from './bindings'
 type Row = Readonly<Record<string, unknown>>
 
 interface CmsRequest {
+  readonly method: string
   readonly url: URL
   readonly body: Row
 }
 
-type Answer = Response | readonly Row[]
+type Answer = Response | readonly Row[] | undefined
 
-/** Rows, or a function that is asked on each request. `GET` market rows are the stored prices. */
+/**
+ * Rows, or a function asked on each request. One that returns nothing only watches, and the
+ * default answer follows. `GET` market rows are the stored prices.
+ */
 type Route = readonly Row[] | ((request: CmsRequest) => Answer | Promise<Answer>)
 
 /** Keyed by method and path, for example `POST /api/prices`. */
@@ -23,8 +27,9 @@ const FIRST_NEW_ID = 1000
 /**
  * The CMS as the worker reaches it, through its service binding. A route that is not named
  * answers as an empty CMS does: no rows on a read or a delete, the stored document on a write.
+ * Every request is added to `log`.
  */
-const cmsBinding = (routes: Routes = {}): Fetcher => {
+const cmsBinding = (routes: Routes = {}, log: CmsRequest[] = []): Fetcher => {
   let nextId = FIRST_NEW_ID
 
   const stored = ({ url, body }: CmsRequest): Response => {
@@ -47,21 +52,25 @@ const cmsBinding = (routes: Routes = {}): Fetcher => {
   const respond = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : input)
     const method = init?.method ?? 'GET'
-    const request = { url, body: JSON.parse(String(init?.body ?? '{}')) as Row }
+    const request = { method, url, body: JSON.parse(String(init?.body ?? '{}')) as Row }
     const key = `${method} ${url.pathname}`
     const route = routes[key]
 
-    if (route === undefined && (method === 'POST' || method === 'PATCH')) {
-      return stored(request)
-    }
+    log.push(request)
 
-    const answer = typeof route === 'function' ? await route(request) : (route ?? [])
+    const answer = typeof route === 'function' ? await route(request) : route
 
     if (answer instanceof Response) {
       return answer
     }
 
-    return Response.json(key === LATEST_MARKET ? { prices: answer, fxRates: [] } : { docs: answer })
+    if (answer === undefined && (method === 'POST' || method === 'PATCH')) {
+      return stored(request)
+    }
+
+    const rows = answer ?? []
+
+    return Response.json(key === LATEST_MARKET ? { prices: rows, fxRates: [] } : { docs: rows })
   }
 
   return { fetch: respond } as unknown as Fetcher
@@ -103,5 +112,5 @@ const feedRow = (id: number, owner: number, symbol: string, quantity = 1): Row =
 const askedOwners = ({ url }: CmsRequest): readonly number[] =>
   (url.searchParams.get('where[owner][in]') ?? '').split(',').map(Number)
 
-export type { CmsRequest, Routes, Row }
+export type { CmsRequest, Row }
 export { askedOwners, cmsBinding, feedRow, LATEST_MARKET, refreshEnv, settingsRow }

@@ -1,10 +1,9 @@
-import type { McpServer } from '@modelcontextprotocol/server'
 import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { type Answer, type Call, fakeCms, page, type Reply } from './fakes/cms'
 import { called, grantedServer, jsonOf, KEY, toolsAnswering } from './fakes/server'
 
-const READ_TOOLS = [
+const TOOLS = [
   'portfolio_summary',
   'net_worth_history',
   'list_accounts',
@@ -13,9 +12,6 @@ const READ_TOOLS = [
   'list_price_log',
   'list_research',
   'list_alerts',
-]
-
-const WRITE_TOOLS = [
   'upsert_holding',
   'upsert_account',
   'record_research_note',
@@ -111,17 +107,12 @@ const portfolioAnswer: Answer = (call: Call): Reply => {
   return page([])
 }
 
-const registered = (server: McpServer, name: string): boolean =>
-  server.toolInputSchemaJson(name) !== undefined
+describe('a request with no grant', () => {
+  it('is offered no tool at all', () => {
+    const server = grantedServer(fakeCms(() => page([])).fetcher, null)
 
-describe('scope gating', () => {
-  const cms = fakeCms(() => page([])).fetcher
-
-  it('registers nothing at all when the request carries no grant', () => {
-    const server = grantedServer(cms, null)
-
-    for (const name of [...READ_TOOLS, ...WRITE_TOOLS]) {
-      expect(registered(server, name), name).toBe(false)
+    for (const name of TOOLS) {
+      expect(server.toolInputSchemaJson(name), name).toBeUndefined()
     }
   })
 })

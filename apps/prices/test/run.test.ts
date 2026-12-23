@@ -4,7 +4,9 @@ import { runRefresh } from '../src/run'
 import { createFakeBucket, type FakeBucket } from './fakes/bindings'
 import {
   askedOwners,
+  type CmsRequest,
   cmsBinding,
+  feedRow,
   LATEST_MARKET,
   type Row,
   refreshEnv,
@@ -82,7 +84,7 @@ interface Written {
 
 interface Recorded {
   readonly env: Env
-  readonly writes: readonly Written[]
+  readonly writes: () => readonly Written[]
   readonly fxWrites: () => number
   readonly fxConfirms: () => readonly (string | null)[]
   readonly holdingsReads: () => number
@@ -90,68 +92,46 @@ interface Recorded {
 }
 
 const recordingEnv = (settings: readonly Row[], ledger: Ledger): Recorded => {
-  let holdingsReads = 0
-  const settingsOwners: (string | null)[] = []
-  const fxConfirms: (string | null)[] = []
-  const writes: Written[] = []
+  const log: CmsRequest[] = []
+  const sent = (method: string, path: string): readonly CmsRequest[] =>
+    log.filter((request) => request.method === method && request.url.pathname === path)
+  const writes = () =>
+    log
+      .filter(({ method }) => method === 'POST' || method === 'PATCH')
+      .map(({ method, url, body }) => ({ method, path: url.pathname, body }))
 
-  const cms = cmsBinding({
-    'GET /api/user-settings': ({ url }) => {
-      settingsOwners.push(url.searchParams.get('where[owner][equals]'))
+  const cms = cmsBinding(
+    {
+      'GET /api/user-settings': settings,
+      'GET /api/holdings': (request) => {
+        ledger.duringRun?.()
 
-      return settings
+        return askedOwners(request).flatMap(ledger.holdings)
+      },
+      [LATEST_MARKET]: () =>
+        ledger.failMarket === true
+          ? unavailable()
+          : Response.json({ prices: ledger.prices ?? [], fxRates: ledger.fxRates ?? [] }),
+      ...(ledger.failAlertEvents === true ? { 'POST /api/alert-events': unavailable } : {}),
     },
-    'GET /api/holdings': (request) => {
-      holdingsReads += 1
-      ledger.duringRun?.()
-
-      return askedOwners(request).flatMap(ledger.holdings)
-    },
-    [LATEST_MARKET]: () =>
-      ledger.failMarket === true
-        ? unavailable()
-        : Response.json({ prices: ledger.prices ?? [], fxRates: ledger.fxRates ?? [] }),
-    ...(ledger.failAlertEvents === true ? { 'POST /api/alert-events': unavailable } : {}),
-  })
-
-  const recording: Pick<Fetcher, 'fetch'> = {
-    fetch: (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(input instanceof Request ? input.url : input)
-      const { method = 'GET' } = init ?? {}
-
-      if (method === 'POST' || method === 'PATCH') {
-        writes.push({ method, path: url.pathname, body: JSON.parse(String(init?.body)) })
-      }
-
-      if (method === 'PATCH' && url.pathname === '/api/fx-rates') {
-        fxConfirms.push(url.searchParams.get('where[id][in]'))
-      }
-
-      return cms.fetch(input, init)
-    },
-  }
+    log,
+  )
 
   return {
-    env: refreshEnv({}, { CMS: recording, OPS: (ledger.bucket ?? createFakeBucket()).bucket }),
+    env: refreshEnv({}, { CMS: cms, OPS: (ledger.bucket ?? createFakeBucket()).bucket }),
     writes,
-    fxWrites: () => writes.filter(({ path }) => path === '/api/fx-rates').length,
-    fxConfirms: () => fxConfirms,
-    holdingsReads: () => holdingsReads,
-    settingsOwners: () => settingsOwners,
+    fxWrites: () => writes().filter(({ path }) => path === '/api/fx-rates').length,
+    fxConfirms: () =>
+      sent('PATCH', '/api/fx-rates').map(({ url }) => url.searchParams.get('where[id][in]')),
+    holdingsReads: () => sent('GET', '/api/holdings').length,
+    settingsOwners: () =>
+      sent('GET', '/api/user-settings').map(({ url }) =>
+        url.searchParams.get('where[owner][equals]'),
+      ),
   }
 }
 
-const appleHolding = (owner: number) => [
-  {
-    id: owner,
-    owner,
-    kind: 'stock',
-    valuation: 'price-feed',
-    symbol: 'AAPL',
-    quantity: owner * 100,
-    closedAt: null,
-  },
-]
+const appleHolding = (owner: number) => [feedRow(owner, owner, 'AAPL', owner * 100)]
 
 const stubProviders = (): {
   readonly fxCalls: () => readonly string[]
@@ -230,7 +210,7 @@ describe('runRefresh across tenants', () => {
         checkedAt: new Date(Date.now() - hours * 60 * 60 * 1000).toISOString(),
       }
       const recorded = recordingEnv(
-        [...tenants(1), ...tenants(2).map((row) => ({ ...row, fxStaleAfterHours: 8 }))],
+        [...tenants(1), settingsRow(2, { baseCurrency: 'EUR', fxStaleAfterHours: 8 })],
         { holdings: appleHolding, fxRates: [stored] },
       )
       const summary = await runRefresh(recorded.env, 'manual')
@@ -267,7 +247,7 @@ describe('runRefresh across tenants', () => {
     const recorded = recordingEnv(tenants(1, 2), { holdings: () => [], bucket })
     const summary = await runRefresh(recorded.env, 'manual')
 
-    expect(recorded.writes.filter((write) => write.path.startsWith('/api/alert'))).toEqual([
+    expect(recorded.writes().filter((write) => write.path.startsWith('/api/alert'))).toEqual([
       {
         method: 'POST',
         path: '/api/alert-events',
@@ -319,7 +299,7 @@ describe('runRefresh across tenants', () => {
 
     await expect(runRefresh(recorded.env, 'manual')).rejects.toThrow(/stored market lookup/)
     expect(providers.quoteCalls()).toEqual([])
-    expect(recorded.writes).toEqual([])
+    expect(recorded.writes()).toEqual([])
   })
 
   it('names the stage a run threw in', async () => {
@@ -372,7 +352,10 @@ describe('runRefresh for one member', () => {
     expect(recorded.settingsOwners()).toEqual(['2'])
     expect(summary.perTenant.map((tenant) => tenant.owner)).toEqual([2])
     expect(
-      recorded.writes.filter((write) => write.path === '/api/snapshots').map((w) => w.body),
+      recorded
+        .writes()
+        .filter((write) => write.path === '/api/snapshots')
+        .map((w) => w.body),
     ).toEqual([expect.objectContaining({ owner: 2 })])
   })
 
@@ -386,7 +369,7 @@ describe('runRefresh for one member', () => {
     const summary = await runRefresh(recorded.env, 'member', 20_000, 1)
 
     expect(providers.quoteCalls()).toEqual([])
-    expect(recorded.writes.filter((write) => write.path === '/api/prices')).toEqual([])
+    expect(recorded.writes().filter((write) => write.path === '/api/prices')).toEqual([])
     expect(summary.perTenant[0]?.totalValue).toBeCloseTo(16_000, 6)
   })
 

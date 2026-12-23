@@ -63,6 +63,39 @@ const yahooQuoteResponse = (
     },
   })
 
+/** AAPL crosses 100, and neither the event nor its retry can be stored. */
+const crossingWithNoWayToSave = (bucket: R2Bucket): Env => {
+  const basePut = bucket.put.bind(bucket)
+  const retryFailingBucket: R2Bucket = {
+    ...bucket,
+    put: (key: string, value: string, options?: R2PutOptions) =>
+      key.startsWith('state/alert-retries/')
+        ? Promise.reject(new Error('R2 retry write failed'))
+        : basePut(key, value, options),
+  } as unknown as R2Bucket
+
+  vi.stubGlobal('fetch', (input: unknown) => {
+    if (String(input).includes('/v8/finance/chart/AAPL')) {
+      return Promise.resolve(
+        yahooQuoteResponse(105, Math.floor(Date.parse('2026-08-05T10:15:00.000Z') / 1000)),
+      )
+    }
+
+    return Promise.resolve(new Response('not found', { status: 404 }))
+  })
+
+  return refreshEnv(
+    {
+      'POST /api/alert-events': () => new Response('D1 down', { status: 503 }),
+      'GET /api/user-settings': [settingsRow(2)],
+      'GET /api/holdings': [feedRow(2, 2, 'AAPL', 10)],
+      'GET /api/alerts': [crossingRow(20, 2, 'crosses-above')],
+      [LATEST_MARKET]: [storedAt90(10, 'AAPL')],
+    },
+    { OPS: retryFailingBucket },
+  )
+}
+
 describe('cross-tenant alert observation cursor', () => {
   it('fires Member B crosses-above alert on fleet cron after Member A refresh moved AAPL 90 -> 105, and does not double-fire', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -85,15 +118,7 @@ describe('cross-tenant alert observation cursor', () => {
       return Promise.resolve(new Response('not found', { status: 404 }))
     })
 
-    let storedPrice: PriceDoc = {
-      id: 10,
-      symbol: 'AAPL',
-      price: 90,
-      currency: 'USD',
-      source: 'yahoo',
-      fetchedAt: new Date(t0).toISOString(),
-      checkedAt: new Date(t0).toISOString(),
-    }
+    let storedPrice: PriceDoc = storedAt90(10, 'AAPL')
     const alertEvents: Array<Record<string, unknown>> = []
     const bucket = createFakeBucket()
     const mailer = createFakeMailer()
@@ -113,7 +138,7 @@ describe('cross-tenant alert observation cursor', () => {
         'POST /api/alert-events': ({ body }) => {
           alertEvents.push(body)
 
-          return Response.json({ doc: { id: alertEvents.length, ...body } }, { status: 201 })
+          return undefined
         },
         'GET /api/user-settings': ({ url }) => {
           const onlyOwner = url.searchParams.get('where[owner][equals]')
@@ -539,35 +564,7 @@ describe('cross-tenant alert observation cursor', () => {
         },
       ],
     ])
-    const basePut = bucket.put.bind(bucket)
-    const retryFailingBucket: R2Bucket = {
-      ...bucket,
-      put: (key: string, value: string, options?: R2PutOptions) =>
-        key.startsWith('state/alert-retries/')
-          ? Promise.reject(new Error('R2 retry write failed'))
-          : basePut(key, value, options),
-    } as unknown as R2Bucket
-
-    vi.stubGlobal('fetch', (input: unknown) => {
-      if (String(input).includes('/v8/finance/chart/AAPL')) {
-        return Promise.resolve(
-          yahooQuoteResponse(105, Math.floor(Date.parse('2026-08-05T10:15:00.000Z') / 1000)),
-        )
-      }
-
-      return Promise.resolve(new Response('not found', { status: 404 }))
-    })
-
-    const env = refreshEnv(
-      {
-        'POST /api/alert-events': () => new Response('D1 down', { status: 503 }),
-        'GET /api/user-settings': [settingsRow(2)],
-        'GET /api/holdings': [feedRow(2, 2, 'AAPL', 10)],
-        'GET /api/alerts': [crossingRow(20, 2, 'crosses-above')],
-        [LATEST_MARKET]: [storedAt90(10, 'AAPL')],
-      },
-      { OPS: retryFailingBucket },
-    )
+    const env = crossingWithNoWayToSave(bucket)
 
     const summary = await runRefresh(env, 'cron')
 
@@ -754,35 +751,7 @@ describe('cross-tenant alert observation cursor', () => {
 
   it('persists the pre-crossing baseline cursor on a first crossing when both event write and retry write fail', async () => {
     const { bucket, objects } = createFakeBucket()
-    const basePut = bucket.put.bind(bucket)
-    const retryFailingBucket: R2Bucket = {
-      ...bucket,
-      put: (key: string, value: string, options?: R2PutOptions) =>
-        key.startsWith('state/alert-retries/')
-          ? Promise.reject(new Error('R2 retry write failed'))
-          : basePut(key, value, options),
-    } as unknown as R2Bucket
-
-    vi.stubGlobal('fetch', (input: unknown) => {
-      if (String(input).includes('/v8/finance/chart/AAPL')) {
-        return Promise.resolve(
-          yahooQuoteResponse(105, Math.floor(Date.parse('2026-08-05T10:15:00.000Z') / 1000)),
-        )
-      }
-
-      return Promise.resolve(new Response('not found', { status: 404 }))
-    })
-
-    const env = refreshEnv(
-      {
-        'POST /api/alert-events': () => new Response('D1 down', { status: 503 }),
-        'GET /api/user-settings': [settingsRow(2)],
-        'GET /api/holdings': [feedRow(2, 2, 'AAPL', 10)],
-        'GET /api/alerts': [crossingRow(20, 2, 'crosses-above')],
-        [LATEST_MARKET]: [storedAt90(10, 'AAPL')],
-      },
-      { OPS: retryFailingBucket },
-    )
+    const env = crossingWithNoWayToSave(bucket)
 
     await runRefresh(env, 'cron')
 
@@ -1000,7 +969,7 @@ describe('cross-tenant alert observation cursor', () => {
 
           alertEvents.push(body)
 
-          return Response.json({ doc: { id: nextId++, ...body } }, { status: 201 })
+          return undefined
         },
         'GET /api/user-settings': [settingsRow(2)],
         'GET /api/holdings': [feedRow(2, 2, 'AAPL', 10), feedRow(3, 2, 'MSFT', 10)],
