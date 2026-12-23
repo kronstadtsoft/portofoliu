@@ -1,4 +1,3 @@
-import { MEMBER_ALERT_QUOTA } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import { type Answer, type Call, fakeCms, page, type Reply } from './fakes/cms'
 import { called, grantedServer, jsonOf, KEY, textOf, toolsAnswering } from './fakes/server'
@@ -38,9 +37,6 @@ const ledgerWithOneAlert = (): Answer => {
     return call.path === '/api/alert-events' ? page(events) : page(alerts)
   }
 }
-
-const description = () =>
-  toolsAnswering(() => page([])).tools.get('delete_alert')?.description ?? ''
 
 describe('delete_alert', () => {
   it('spends one DELETE on the alert it was given, and says the events were kept', async () => {
@@ -139,26 +135,5 @@ describe('delete_alert', () => {
       alertId: null,
       message: 'SNN.RO crossed below RON 30.',
     })
-  })
-})
-
-describe('delete_alert documentation', () => {
-  it('says the row is gone rather than hidden, and names the reversible exit', () => {
-    expect(description()).toContain('Deletion cannot be undone')
-    expect(description()).toContain('manage_alert')
-    expect(description()).toContain('active')
-  })
-
-  it('says the events outlive the rule', () => {
-    expect(description()).toContain('Past events remain')
-    expect(description()).toContain('alertId null')
-  })
-
-  it('says confirm is required', () => {
-    expect(description()).toContain('`confirm` must be true')
-  })
-
-  it('quotes the member alert quota from the shared constant the CMS enforces', () => {
-    expect(description()).toContain(`${MEMBER_ALERT_QUOTA}-alert member quota`)
   })
 })

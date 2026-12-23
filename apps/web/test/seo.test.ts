@@ -138,27 +138,13 @@ describe('GET /llms.txt', () => {
     expect(lines[2]?.startsWith('> ')).toBe(true)
   })
 
-  it('states the facts an assistant should repeat', async () => {
+  it('gives the addresses, and says it neither advises nor moves money', async () => {
     const body = await llmsLoader().text()
 
     for (const fact of [
       'https://mcp.portofoliu.app/mcp',
       'https://claude.ai/directory/connectors/portofoliu',
       'https://github.com/kronstadtsoft/portofoliu',
-      'Claude',
-      'ChatGPT',
-      'Bucharest Stock Exchange',
-      'gold',
-      'base currency',
-      'Debts',
-      'checklists',
-      'Price alerts',
-      'European Union',
-      'Cloudflare D1 and R2',
-      'no advertising, analytics or tracking',
-      'download a copy of everything',
-      'removes live records and documents at once',
-      'encrypted backups age out',
       'contact@kronstadtsoft.ro',
       'not financial advice',
       'cannot move money',

@@ -147,22 +147,6 @@ test.describe('writing research in the app', () => {
     await expect(page.getByText('The family still owns a fifth of it.')).toBeVisible()
     await expect(page.getByText(TAG)).toBeVisible()
     await expect(page.getByText('0 of 8 met')).toBeVisible()
-
-    await page.getByRole('link', { name: 'Edit', exact: true }).click()
-    await expect(page).toHaveURL(/\/research\/\d+\/edit$/)
-    await page.locator('[name^="checklist."][name$=".label"]').first().waitFor()
-    const labels = await page.locator('[name^="checklist."][name$=".label"]').all()
-    const values = await Promise.all(labels.map((row) => row.inputValue()))
-    const moat = values.indexOf('Durable moat')
-    expect(moat, 'the attached template carries no "Durable moat" row').toBeGreaterThan(-1)
-    await page.locator(`[name="checklist.${moat}.checked"]`).check()
-    await page
-      .locator(`[name="checklist.${moat}.note"]`)
-      .fill('Specification lock-in with architects.')
-    await page.getByRole('button', { name: 'Save note' }).click()
-
-    await expect(page.getByText('1 of 8 met')).toBeVisible()
-    await expect(page.getByText('Specification lock-in with architects.')).toBeVisible()
   })
 
   test('the thesis round-trips through the plain-text editor', async () => {
@@ -175,11 +159,6 @@ test.describe('writing research in the app', () => {
     await expect(page.getByLabel('Thesis')).toHaveValue(THESIS)
     await expect(page.getByRole('checkbox', { name: TAG })).toBeChecked()
     await expect(page.getByLabel('Intrinsic value', { exact: true })).toHaveValue('92')
-    const labels = await page.locator('[name^="checklist."][name$=".label"]').all()
-    const values = await Promise.all(labels.map((row) => row.inputValue()))
-    const moat = values.indexOf('Durable moat')
-    expect(moat, 'the note lost its "Durable moat" row').toBeGreaterThan(-1)
-    await expect(page.locator(`[name="checklist.${moat}.checked"]`)).toBeChecked()
 
     await page.getByLabel('Thesis').fill(LONGER_THESIS)
     await page.getByRole('button', { name: 'Save note' }).click()

@@ -1,10 +1,9 @@
-import type { McpServer } from '@modelcontextprotocol/server'
 import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { type Answer, type Call, fakeCms, page, type Reply } from './fakes/cms'
 import { called, grantedServer, jsonOf, KEY, toolsAnswering } from './fakes/server'
 
-const READ_TOOLS = [
+const TOOLS = [
   'portfolio_summary',
   'net_worth_history',
   'list_accounts',
@@ -13,9 +12,6 @@ const READ_TOOLS = [
   'list_price_log',
   'list_research',
   'list_alerts',
-]
-
-const WRITE_TOOLS = [
   'upsert_holding',
   'upsert_account',
   'record_research_note',
@@ -111,37 +107,12 @@ const portfolioAnswer: Answer = (call: Call): Reply => {
   return page([])
 }
 
-const registered = (server: McpServer, name: string): boolean =>
-  server.toolInputSchemaJson(name) !== undefined
+describe('a request with no grant', () => {
+  it('is offered no tool at all', () => {
+    const server = grantedServer(fakeCms(() => page([])).fetcher, null)
 
-describe('scope gating', () => {
-  const cms = fakeCms(() => page([])).fetcher
-
-  it('shows a read connection the read tools and none of the write tools', () => {
-    const server = grantedServer(cms, { key: KEY, keyId: 1, scope: 'read' })
-
-    for (const name of READ_TOOLS) {
-      expect(registered(server, name), name).toBe(true)
-    }
-
-    for (const name of WRITE_TOOLS) {
-      expect(registered(server, name), name).toBe(false)
-    }
-  })
-
-  it('shows a read-write connection both sets', () => {
-    const server = grantedServer(cms, { key: KEY, keyId: 1, scope: 'read-write' })
-
-    for (const name of [...READ_TOOLS, ...WRITE_TOOLS]) {
-      expect(registered(server, name), name).toBe(true)
-    }
-  })
-
-  it('registers nothing at all when the request carries no grant', () => {
-    const server = grantedServer(cms, null)
-
-    for (const name of [...READ_TOOLS, ...WRITE_TOOLS]) {
-      expect(registered(server, name), name).toBe(false)
+    for (const name of TOOLS) {
+      expect(server.toolInputSchemaJson(name), name).toBeUndefined()
     }
   })
 })
@@ -155,22 +126,6 @@ describe('the keyed surface', () => {
     expect(cms.calls[0]?.authorization).toBe(`Bearer ${KEY}`)
     expect(cms.calls[0]?.surface).toBe('member')
     expect(cms.calls[0]?.frontDoor).toBeNull()
-  })
-})
-
-describe('portfolio_summary', () => {
-  it('totals every position in the base currency and says what could not be valued', async () => {
-    const { tools } = toolsAnswering(portfolioAnswer)
-    const summary = jsonOf(await called(tools, 'portfolio_summary')) as Record<string, unknown>
-
-    expect(summary['baseCurrency']).toBe('EUR')
-    expect(summary['netWorth']).toBe(9000)
-    expect(summary['valuedCount']).toBe(2)
-    expect(summary['unvaluedCount']).toBe(0)
-    expect(summary['byKind']).toEqual([
-      { kind: 'stock', value: 8000, sharePct: 88.89 },
-      { kind: 'cash', value: 1000, sharePct: 11.11 },
-    ])
   })
 })
 

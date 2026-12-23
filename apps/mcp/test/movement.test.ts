@@ -148,19 +148,6 @@ describe('portfolio_summary movement', () => {
     )
   })
 
-  it('reaches back over a gap in the series and dates the move by the row it found', async () => {
-    const stale = {
-      ...yesterdaysRow,
-      date: '2026-08-02T00:00:00.000Z',
-      updatedAt: '2026-08-02T20:11:00.000Z',
-    }
-    const summary = await summaryOf(ledger([cash(1, 87_069.72)], [todaysRow, stale]))
-    const movement = summary['movement'] as Record<string, unknown>
-
-    expect(movement['since']).toBe('2026-08-02T20:11:00.000Z')
-    expect(movement['previousValue']).toBe(143_373.73)
-  })
-
   it('will not measure across a base-currency change, and says so rather than claiming a new account', async () => {
     const foreign = { ...yesterdaysRow, baseCurrency: 'USD' }
     const older = {

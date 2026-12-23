@@ -1,4 +1,4 @@
-import { effectiveValuation, type NetWorthPrice } from '@portfolio/shared'
+import type { NetWorthPrice } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import { type BuyZone, buyZoneGap, readBuyZone } from '../app/lib/buy-zone'
 import { shapeResearchList } from '../app/lib/research-list'
@@ -101,58 +101,6 @@ describe('buyZoneGap', () => {
   })
 })
 
-describe('effectiveValuation', () => {
-  it('prefers the point value per share, the way the CMS hook does', () => {
-    expect(
-      effectiveValuation({
-        intrinsicValue: { valuePerShare: 150, currency: 'EUR' },
-        scenarios: [{ name: 'Base', valuePerShare: 200, probabilityPct: 100 }],
-      }),
-    ).toEqual({ value: 150, basis: 'point' })
-  })
-
-  it('falls back to the probability-weighted scenario value', () => {
-    expect(
-      effectiveValuation({
-        scenarios: [
-          { name: 'Bear', valuePerShare: 100, probabilityPct: 50 },
-          { name: 'Bull', valuePerShare: 200, probabilityPct: 50 },
-        ],
-      }),
-    ).toEqual({ value: 150, basis: 'ev' })
-  })
-
-  it('normalises by the probabilities written, not by 100', () => {
-    expect(
-      effectiveValuation({
-        scenarios: [
-          { name: 'Bear', valuePerShare: 100, probabilityPct: 25 },
-          { name: 'Bull', valuePerShare: 200, probabilityPct: 25 },
-        ],
-      }),
-    ).toEqual({ value: 150, basis: 'ev' })
-  })
-
-  it('leaves unvalued scenarios out of the weighting', () => {
-    expect(
-      effectiveValuation({
-        scenarios: [
-          { name: 'Base', valuePerShare: 120, probabilityPct: 60 },
-          { name: 'Unwritten', valuePerShare: null, probabilityPct: 40 },
-        ],
-      }),
-    ).toEqual({ value: 120, basis: 'ev' })
-  })
-
-  it('finds no valuation to stamp when there is neither a value nor a weight', () => {
-    expect(effectiveValuation({})).toBeNull()
-    expect(effectiveValuation({ intrinsicValue: { currency: 'EUR' }, scenarios: [] })).toBeNull()
-    expect(
-      effectiveValuation({ scenarios: [{ name: 'Base', valuePerShare: 100, probabilityPct: 0 }] }),
-    ).toBeNull()
-  })
-})
-
 const NOW = new Date('2026-08-04T12:00:00.000Z')
 
 const QUOTE: readonly [string, NetWorthPrice][] = [['ASML.AS', priced(1200)]]
@@ -182,13 +130,13 @@ describe('the buy zone column', () => {
     const entries = ledger([note({ buyZone: { low: 1000, high: 1100, currency: 'EUR' } })], '')
 
     expect(entries[0]?.zone?.inside).toBe(false)
-    expect(entries[0]?.zone?.pct).toBeCloseTo(((1100 - 1200) / 1100) * 100)
+    expect(entries[0]?.zone?.pct).toBeCloseTo(-9.09, 2)
   })
 
   it('reads a quote under the zone as a positive, the way the margin column does', () => {
     const entries = ledger([note({ buyZone: { low: 1500, high: 1600, currency: 'EUR' } })], '')
 
-    expect(entries[0]?.zone?.pct).toBeCloseTo(((1500 - 1200) / 1500) * 100)
+    expect(entries[0]?.zone?.pct).toBeCloseTo(20)
     expect(Math.sign(entries[0]?.zone?.pct ?? 0)).toBe(Math.sign(entries[0]?.margin ?? 0))
   })
 

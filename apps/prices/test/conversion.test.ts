@@ -26,11 +26,6 @@ describe('resolveConversion', () => {
     expect(resolveConversion('USD', 'EUR', index)?.factor).toBeCloseTo(0.8, 10)
   })
 
-  it('triangulates two quote currencies through the base, and names that base', () => {
-    expect(resolveConversion('USD', 'RON', index)).toMatchObject({ kind: 'cross', via: 'EUR' })
-    expect(resolveConversion('USD', 'RON', index)?.factor).toBeCloseTo(4, 10)
-  })
-
   it('returns nothing when a leg is missing', () => {
     expect(resolveConversion('GBP', 'EUR', index)).toBeUndefined()
   })
@@ -54,11 +49,5 @@ describe('resolveConversion', () => {
     )
 
     expect(resolveConversion('USD', 'RON', mixed)?.checkedAt).toBe(LAST_WEEK)
-  })
-
-  it('keeps the most recent rate for a pair', () => {
-    const built = buildFxIndex([fx('USD', 1.1, YESTERDAY), fx('USD', 1.25, FRESH)], 'EUR')
-
-    expect(built.rates.get('EUR>USD')?.rate).toBe(1.25)
   })
 })

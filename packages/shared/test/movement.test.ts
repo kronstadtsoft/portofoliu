@@ -1,5 +1,5 @@
-import { dailyMovement, previousDayClose } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
+import { dailyMovement, previousDayClose } from '../src/index'
 
 const row = (date: string, totalValue: number, observedAt: string | null = null) => ({
   date,

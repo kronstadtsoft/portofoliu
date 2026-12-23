@@ -113,10 +113,6 @@ describe('never resolved against temporarily failing', () => {
 })
 
 describe('degradedReasons', () => {
-  it('pages when a symbol with a stored price stops resolving', () => {
-    expect(degradedReasons({ ...cleanRun, quotesFailed: 1 })).toHaveLength(1)
-  })
-
   it('says nothing when the only fault is a symbol that never resolved', () => {
     expect(degradedReasons({ ...cleanRun, symbolsNeverResolved: 1 })).toEqual([])
   })

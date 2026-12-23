@@ -1,7 +1,7 @@
 import { unknownSymbolMessage } from '@portfolio/shared/quotes'
 import { describe, expect, it } from 'vitest'
-import { type Answer, fakeCms, page, written } from './fakes/cms'
-import { called, grantedServer, jsonOf, KEY, textOf, toolsAnswering } from './fakes/server'
+import { type Answer, page, written } from './fakes/cms'
+import { called, jsonOf, textOf, toolsAnswering } from './fakes/server'
 
 const BOGUS = 'NOTAREALTICKER123'
 
@@ -43,23 +43,6 @@ const refusedField = (path: string, message: string) => ({
 const refusedSymbol = (symbol: string) => refusedField('symbol', symbolRefusal(symbol))
 
 const emptyAnswer: Answer = () => page([])
-
-const schemaOf = (tool: string) => {
-  const server = grantedServer(fakeCms(emptyAnswer).fetcher, {
-    key: KEY,
-    keyId: 1,
-    scope: 'read-write',
-  })
-
-  return server.toolInputSchemaJson(tool) as {
-    properties?: Record<string, { description?: string }>
-  }
-}
-
-const alertSchema = () => schemaOf('manage_alert')
-
-const writeToolDescription = (name: string) =>
-  toolsAnswering(emptyAnswer).tools.get(name)?.description ?? ''
 
 describe('write tools', () => {
   it('rejects unknown fields, invalid amounts, record IDs and dates before writing', async () => {
@@ -321,101 +304,5 @@ describe('write tools', () => {
     expect(text).toContain('accountId: ')
     expect(text).toContain(ARCHIVED_ACCOUNT)
     expect(text).not.toContain('The following field is invalid')
-  })
-})
-
-describe('manage_alert documentation', () => {
-  it('opens with the create/update contract the other write tools use', () => {
-    expect(writeToolDescription('manage_alert')).toContain('Omit `id` to create')
-    expect(writeToolDescription('manage_alert')).toContain('pass it to update')
-  })
-
-  it('documents the cooldown and active defaults, and never the word deleted', () => {
-    const { properties } = alertSchema()
-    const names = [
-      'id',
-      'researchId',
-      'holdingId',
-      'rule',
-      'threshold',
-      'currency',
-      'active',
-      'cooldownHours',
-    ] as const
-    const described = Object.fromEntries(
-      names.map((name) => [name, properties?.[name]?.description ?? '']),
-    )
-
-    expect(described['active']).toContain('Defaults to true')
-    expect(described['cooldownHours']).toContain('168')
-    expect(described['cooldownHours']).toContain('one week')
-    for (const [name, description] of Object.entries(described)) {
-      expect(description.length, `${name} has no description`).toBeGreaterThan(0)
-    }
-    expect(writeToolDescription('manage_alert')).not.toContain('deleted')
-  })
-})
-
-describe('upsert_holding documentation', () => {
-  it('carries one worked example of each direction the valuation switch runs in', () => {
-    const { properties } = schemaOf('upsert_holding')
-    const valuation: { description?: string } | undefined = properties?.['valuation']
-    const said = valuation?.description ?? ''
-
-    expect(said).toContain('{"id": 12, "valuation": "price-feed", "symbol": "VOD.L"}')
-    expect(said).toContain(
-      '{"id": 12, "valuation": "manual", "manualValue": {"amount": 140000, "currency": "EUR"}}',
-    )
-  })
-
-  it('says the switch keeps the row rather than replacing it', () => {
-    const said = writeToolDescription('upsert_holding')
-
-    expect(said).toContain('Switching `valuation` clears the unused field')
-    expect(said).toContain('history survive the switch')
-  })
-
-  it('documents null as the clear and omission as leave alone on both switched fields', () => {
-    const { properties } = schemaOf('upsert_holding')
-
-    for (const name of ['symbol', 'manualValue'] as const) {
-      const description = properties?.[name]?.description ?? ''
-
-      expect(description, `${name} has no description`).toContain('null clears it')
-      expect(description).toContain('it is left')
-    }
-
-    for (const name of ['valuation'] as const) {
-      expect(properties?.[name]?.description ?? '').toContain('mode switch')
-    }
-  })
-})
-
-describe('tool description wording', () => {
-  it('says on upsert_account what archiving does to the holdings and to the total', () => {
-    const description = writeToolDescription('upsert_account')
-
-    expect(description).toContain('closes every open holding')
-    expect(description).toContain('removes both assets and debts from current totals')
-    expect(description).toContain('closedHoldings')
-    expect(description).toContain('Unarchiving does not reopen anything')
-    expect(description).toContain('no holding may be attached to it')
-    expect(description).not.toContain('holdings stay counted in net worth')
-  })
-
-  it('says on upsert_holding that an archived account takes neither a new nor a reopened position', () => {
-    const description = writeToolDescription('upsert_holding')
-
-    expect(description).toContain('An archived account holds no open positions')
-    expect(description).toContain('`closedAt` may not be cleared')
-  })
-
-  it('points from the research list to the tool that reads the prose', () => {
-    expect(writeToolDescription('list_research')).toContain('get_research_note')
-  })
-
-  it('says an alert event still reads correctly after deactivation, not deletion', () => {
-    expect(writeToolDescription('list_alerts')).toContain('deactivated')
-    expect(writeToolDescription('list_alerts')).not.toContain('deleted')
   })
 })

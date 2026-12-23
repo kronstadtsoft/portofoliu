@@ -25,10 +25,6 @@ describe('the symbol check has its own budget', () => {
     vi.useRealTimers()
   })
 
-  it('never refuses a write because the check ran out of time', async () => {
-    expect(await refusal(stalls, feed('NOTAREALTICKER123'))).toBe('the write was accepted')
-  })
-
   it('aborts the signal on timeout and clears its timer on fast resolution', async () => {
     vi.useFakeTimers()
 

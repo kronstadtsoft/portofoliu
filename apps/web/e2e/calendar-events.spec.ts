@@ -118,12 +118,13 @@ test.describe('calendar events in the app', () => {
     await page.getByRole('button', { name: 'Save event' }).click()
 
     await expect(page.getByText(`Updated ${TITLE} (confirmed).`)).toBeVisible()
-    await expect(page.getByTitle(`Earnings — ${TITLE} (confirmed)`)).toHaveClass(/line-through/)
+    await expect(page.getByTitle(`Earnings — ${TITLE} (confirmed)`)).toBeVisible()
   })
 
   test('the event goes for good behind a second confirmation', async () => {
     const page = here()
     await page.getByTitle(`Earnings — ${TITLE} (confirmed)`).click()
+    await expect(page.getByRole('checkbox', { name: 'Done' })).toBeChecked()
     await page.getByText('Delete this event').click()
     await page.getByRole('button', { name: 'Yes, delete it' }).click()
 

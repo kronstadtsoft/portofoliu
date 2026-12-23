@@ -50,12 +50,15 @@ const withLimiters = (onRegister?: RateLimit, onAuthorize?: RateLimit, onToken?:
 describe('the per-address limiter in front of the unauthenticated endpoints', () => {
   it('refuses a registration over the limit with 429 and a Retry-After the client can obey', async () => {
     const spent = fakeLimiter(false)
-    const { env } = withLimiters(spent.limiter)
+    const { env, kv } = withLimiters(spent.limiter)
     const response = await register(env)
 
     expect(response.status).toBe(429)
     expect(response.headers.get('Retry-After')).toBe('60')
+    expect(response.headers.get('content-type')).toContain('application/json')
+    expect(await response.json()).toMatchObject({ error: 'temporarily_unavailable' })
     expect(spent.keys).toEqual([`register:${CLIENT_IP}`])
+    expect(kv.puts).toEqual([])
   })
 
   it('keeps preflight free and exposes registration retry timing to browser clients', async () => {
@@ -69,23 +72,6 @@ describe('the per-address limiter in front of the unauthenticated endpoints', ()
     expect(refused.status).toBe(429)
     expect(refused.headers.get('Access-Control-Allow-Origin')).toBe(origin)
     expect(refused.headers.get('Access-Control-Expose-Headers')).toContain('Retry-After')
-  })
-
-  it('answers a refused registration in the JSON shape a DCR client parses', async () => {
-    const { env } = withLimiters(fakeLimiter(false).limiter)
-    const response = await register(env)
-    const body = (await response.json()) as Record<string, unknown>
-
-    expect(response.headers.get('content-type')).toContain('application/json')
-    expect(body['error']).toBe('temporarily_unavailable')
-  })
-
-  it('writes nothing to KV when a registration is refused', async () => {
-    const { env, kv } = withLimiters(fakeLimiter(false).limiter)
-
-    await register(env)
-
-    expect(kv.puts).toEqual([])
   })
 
   it('refuses an authorize over the limit with 429 in prose, since a browser reads it', async () => {

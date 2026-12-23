@@ -1,5 +1,5 @@
-import { isApiPlan, secondsUntilNextUtcDay, usageDayOf } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
+import { isApiPlan, secondsUntilNextUtcDay, usageDayOf } from '../src/index'
 
 const SECONDS_PER_DAY = 86_400
 

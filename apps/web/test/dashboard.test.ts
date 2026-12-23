@@ -97,7 +97,7 @@ describe('Dashboard surfacing', () => {
       message: 'The refresh ran, but could not price SNN.RO.',
     })
     expect(partialHtml).toContain('SNN.RO')
-    expect(partialHtml).toContain('border-flag/70')
+    expect(partialHtml).not.toContain('role="alert"')
 
     const failedHtml = renderDashboard(loaderData, {
       state: 'failed',

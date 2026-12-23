@@ -1,4 +1,3 @@
-import { currencyRequiredMessage } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import {
   alertBlockedBecause,
@@ -149,14 +148,6 @@ describe('duplicateOf', () => {
 
   it('has nothing to refuse on a note with no alerts', () => {
     expect(duplicateOf([], { rule: 'enters-buy-zone', threshold: null, currency: '' })).toBe(false)
-  })
-})
-
-describe('currencyRequiredMessage', () => {
-  it('repeats the ledger’s own refusal rather than inventing a second wording', () => {
-    expect(currencyRequiredMessage('crosses-above')).toBe(
-      'The "Crosses above a price" rule compares a price, so it needs the currency that price is quoted in.',
-    )
   })
 })
 

@@ -116,39 +116,19 @@ describe('deleting an account', () => {
 })
 
 describe('the post-delete sweep', () => {
-  it('names a collection the cascade did not empty', async () => {
+  it('names the collection and the ids the cascade left behind, and does not refuse', async () => {
     const { fake, run } = deleteUser(BOB, [userRow(BOB, 'member'), ...tenantRows(BOB)], {
-      undeletable: ['tags'],
-    })
-
-    await run()
-
-    expect(fake.logs).toHaveLength(1)
-    expect(fake.logs[0]).toMatchObject({
-      survivors: [{ collection: 'tags', rows: 1 }],
-      userId: BOB,
-    })
-  })
-
-  it('names the surviving ids, ON DELETE SET NULL leaving no other way to find them', async () => {
-    const { fake, run } = deleteUser(BOB, [userRow(BOB, 'member'), ...tenantRows(BOB)], {
-      undeletable: ['tags'],
-    })
-
-    await run()
-
-    const orphans = tenantRows(BOB).filter((row) => row.collection === 'tags')
-    expect(fake.logs[0]).toMatchObject({
-      survivors: [{ collection: 'tags', ids: orphans.map((row) => row.id), rows: 1 }],
-    })
-  })
-
-  it('reports rather than refusing, a half-deleted account being the worse outcome', async () => {
-    const { run } = deleteUser(BOB, [userRow(BOB, 'member'), ...tenantRows(BOB)], {
       undeletable: ['tags'],
     })
 
     await expect(run()).resolves.toBeUndefined()
+
+    const orphans = tenantRows(BOB).filter((row) => row.collection === 'tags')
+    expect(fake.logs).toHaveLength(1)
+    expect(fake.logs[0]).toMatchObject({
+      survivors: [{ collection: 'tags', ids: orphans.map((row) => row.id), rows: 1 }],
+      userId: BOB,
+    })
   })
 
   it('sweeps the shared list of tenant collections, not the erasure order', async () => {

@@ -277,52 +277,7 @@ describe('the MCP route', () => {
   })
 })
 
-const call = (name: string, args: Record<string, unknown>): Promise<Response> =>
-  mcpHandler.fetch(
-    new Request(`${MCP_ORIGIN}/mcp`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-        'MCP-Protocol-Version': '2026-07-28',
-        'Mcp-Method': 'tools/call',
-        'Mcp-Name': name,
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 2,
-        method: 'tools/call',
-        params: {
-          name,
-          arguments: args,
-          _meta: {
-            'io.modelcontextprotocol/protocolVersion': '2026-07-28',
-            'io.modelcontextprotocol/clientCapabilities': {},
-          },
-        },
-      }),
-    }),
-    envFor(),
-    executionContext({ key: KEY, keyId: 1, scope: 'read' }),
-  )
-
-describe('a tool answer on the wire', () => {
-  it.each([
-    ['portfolio_summary', {}],
-    ['list_holdings', {}],
-    ['list_calendar', {}],
-  ])(
-    'carries %s as typed content that matches its output schema, and as text',
-    async (name, args) => {
-      const body = await (await call(name, args)).json<{
-        result: { isError?: boolean; structuredContent?: unknown; content: { text: string }[] }
-      }>()
-
-      expect(body.result.isError ?? false, JSON.stringify(body.result.content)).toBe(false)
-      expect(body.result.structuredContent).toEqual(JSON.parse(body.result.content[0]?.text ?? ''))
-    },
-  )
-
+describe('server/discover', () => {
   it('names itself with a title, a version, a website and an icon', async () => {
     const response = await mcpHandler.fetch(
       new Request(`${MCP_ORIGIN}/mcp`, {

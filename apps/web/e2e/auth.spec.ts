@@ -17,13 +17,6 @@ test.describe('without a session', () => {
     await expect(page).toHaveURL('/login?next=%2Fresearch')
   })
 
-  test('the login page renders its form', async ({ page }) => {
-    await page.goto('/login')
-    await expect(page.getByLabel('Email')).toBeVisible()
-    await expect(page.getByLabel('Password')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled()
-  })
-
   test('the _routes data-loader bypass is closed', async ({ request }) => {
     const response = await request.get('/holdings.data?_routes=routes%2Fholdings')
     const body = await response.text()

@@ -1,4 +1,4 @@
-import { MARKET_LATEST_PATH, type NetWorthPrice } from '@portfolio/shared'
+import type { NetWorthPrice } from '@portfolio/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   type AlertCursor,
@@ -13,19 +13,34 @@ import type { PriceDoc } from '../src/cmsTypes'
 import { runRefresh } from '../src/run'
 import { createFakeBucket, createFakeMailer } from './fakes/bindings'
 import { alertDoc, fakeCms, holdingDoc, researchDoc } from './fakes/cms'
+import { askedOwners, feedRow, LATEST_MARKET, refreshEnv, settingsRow } from './fakes/cmsFetch'
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
-const settingsRow = (owner: number) => ({
-  id: owner,
-  owner: { id: owner, email: `member${owner}@example.invalid`, status: 'active' },
-  baseCurrency: 'USD',
-  priceStaleAfterMinutes: 120,
-  fxStaleAfterHours: 36,
-  manualValueStaleAfterDays: 180,
+const crossingRow = (id: number, holding: number, rule: 'crosses-above' | 'crosses-below') => ({
+  id,
+  owner: 2,
+  holding,
+  research: null,
+  rule,
+  threshold: 100,
+  currency: 'USD',
+  lastFiredAt: null,
+  cooldownHours: 0,
+  active: true,
+})
+
+const storedAt90 = (id: number, symbol: string) => ({
+  id,
+  symbol,
+  price: 90,
+  currency: 'USD' as const,
+  source: 'yahoo' as const,
+  fetchedAt: '2026-08-05T10:00:00.000Z',
+  checkedAt: '2026-08-05T10:00:00.000Z',
 })
 
 const yahooQuoteResponse = (
@@ -47,6 +62,39 @@ const yahooQuoteResponse = (
       ],
     },
   })
+
+/** AAPL crosses 100, and neither the event nor its retry can be stored. */
+const crossingWithNoWayToSave = (bucket: R2Bucket): Env => {
+  const basePut = bucket.put.bind(bucket)
+  const retryFailingBucket: R2Bucket = {
+    ...bucket,
+    put: (key: string, value: string, options?: R2PutOptions) =>
+      key.startsWith('state/alert-retries/')
+        ? Promise.reject(new Error('R2 retry write failed'))
+        : basePut(key, value, options),
+  } as unknown as R2Bucket
+
+  vi.stubGlobal('fetch', (input: unknown) => {
+    if (String(input).includes('/v8/finance/chart/AAPL')) {
+      return Promise.resolve(
+        yahooQuoteResponse(105, Math.floor(Date.parse('2026-08-05T10:15:00.000Z') / 1000)),
+      )
+    }
+
+    return Promise.resolve(new Response('not found', { status: 404 }))
+  })
+
+  return refreshEnv(
+    {
+      'POST /api/alert-events': () => new Response('D1 down', { status: 503 }),
+      'GET /api/user-settings': [settingsRow(2)],
+      'GET /api/holdings': [feedRow(2, 2, 'AAPL', 10)],
+      'GET /api/alerts': [crossingRow(20, 2, 'crosses-above')],
+      [LATEST_MARKET]: [storedAt90(10, 'AAPL')],
+    },
+    { OPS: retryFailingBucket },
+  )
+}
 
 describe('cross-tenant alert observation cursor', () => {
   it('fires Member B crosses-above alert on fleet cron after Member A refresh moved AAPL 90 -> 105, and does not double-fire', async () => {
@@ -70,114 +118,41 @@ describe('cross-tenant alert observation cursor', () => {
       return Promise.resolve(new Response('not found', { status: 404 }))
     })
 
-    let storedPrice: PriceDoc = {
-      id: 10,
-      symbol: 'AAPL',
-      price: 90,
-      currency: 'USD',
-      source: 'yahoo',
-      fetchedAt: new Date(t0).toISOString(),
-      checkedAt: new Date(t0).toISOString(),
-    }
+    let storedPrice: PriceDoc = storedAt90(10, 'AAPL')
     const alertEvents: Array<Record<string, unknown>> = []
     const bucket = createFakeBucket()
     const mailer = createFakeMailer()
-    let nextId = 100
 
-    const cms: Pick<Fetcher, 'fetch'> = {
-      fetch: (input, init) => {
-        const url = new URL(typeof input === 'string' ? input : input.toString())
-        const method = init?.method ?? 'GET'
+    const env = refreshEnv(
+      {
+        'POST /api/prices': ({ body }) => {
+          storedPrice = { ...(body as Omit<PriceDoc, 'id'>), id: storedPrice.id + 1 }
 
-        if (method === 'POST' && url.pathname === '/api/prices') {
-          const body = JSON.parse(String(init?.body)) as Omit<PriceDoc, 'id'>
-          storedPrice = { id: nextId++, ...body }
+          return Response.json({ doc: storedPrice }, { status: 201 })
+        },
+        'PATCH /api/prices': ({ body }) => {
+          storedPrice = { ...storedPrice, checkedAt: String(body['checkedAt']) }
 
-          return Promise.resolve(Response.json({ doc: storedPrice }, { status: 201 }))
-        }
-
-        if (method === 'PATCH' && url.pathname === '/api/prices') {
-          const body = JSON.parse(String(init?.body)) as { checkedAt: string }
-          storedPrice = { ...storedPrice, checkedAt: body.checkedAt }
-
-          return Promise.resolve(Response.json({ docs: [storedPrice], errors: [] }))
-        }
-
-        if (method === 'POST' && url.pathname === '/api/alert-events') {
-          const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+          return Response.json({ docs: [storedPrice], errors: [] })
+        },
+        'POST /api/alert-events': ({ body }) => {
           alertEvents.push(body)
 
-          return Promise.resolve(Response.json({ doc: { id: nextId++, ...body } }, { status: 201 }))
-        }
-
-        if (method === 'POST' || method === 'PATCH') {
-          return Promise.resolve(
-            Response.json({ doc: { id: nextId++, ...JSON.parse(String(init?.body ?? '{}')) } }),
-          )
-        }
-
-        if (url.pathname === '/api/user-settings') {
+          return undefined
+        },
+        'GET /api/user-settings': ({ url }) => {
           const onlyOwner = url.searchParams.get('where[owner][equals]')
-          const docs =
-            onlyOwner === null ? [settingsRow(1), settingsRow(2)] : [settingsRow(Number(onlyOwner))]
 
-          return Promise.resolve(Response.json({ docs }))
-        }
-
-        if (url.pathname === '/api/holdings') {
-          const owners = (url.searchParams.get('where[owner][in]') ?? '').split(',').map(Number)
-          const docs = owners.map((owner) => ({
-            id: owner,
-            owner,
-            kind: 'stock',
-            valuation: 'price-feed',
-            lifecycle: 'active',
-            symbol: 'AAPL',
-            quantity: 10,
-            closedAt: null,
-          }))
-
-          return Promise.resolve(Response.json({ docs }))
-        }
-
-        if (url.pathname === '/api/alerts') {
-          const owners = (url.searchParams.get('where[owner][in]') ?? '').split(',').map(Number)
-          const docs = owners.includes(2)
-            ? [
-                {
-                  id: 20,
-                  owner: 2,
-                  holding: 2,
-                  research: null,
-                  rule: 'crosses-above',
-                  threshold: 100,
-                  currency: 'USD',
-                  lastFiredAt: null,
-                  cooldownHours: 0,
-                  active: true,
-                },
-              ]
-            : []
-
-          return Promise.resolve(Response.json({ docs }))
-        }
-
-        if (url.pathname === MARKET_LATEST_PATH) {
-          return Promise.resolve(Response.json({ prices: [storedPrice], fxRates: [] }))
-        }
-
-        return Promise.resolve(Response.json({ docs: [] }))
+          return (onlyOwner === null ? [1, 2] : [Number(onlyOwner)]).map((id) => settingsRow(id))
+        },
+        'GET /api/holdings': (request) =>
+          askedOwners(request).map((owner) => feedRow(owner, owner, 'AAPL', 10)),
+        'GET /api/alerts': (request) =>
+          askedOwners(request).includes(2) ? [crossingRow(20, 2, 'crosses-above')] : [],
+        [LATEST_MARKET]: () => [{ ...storedPrice }],
       },
-    }
-
-    const env = {
-      CMS: cms as Fetcher,
-      OPS: bucket.bucket,
-      EMAIL: mailer.binding,
-      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
-      AGENT_API_KEY: 'agent-key',
-      REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
-    } as unknown as Env
+      { OPS: bucket.bucket, EMAIL: mailer.binding },
+    )
 
     // Tick 0: fleet cron observes AAPL at 90 USD -> records Member B's cursor at 90 USD.
     vi.setSystemTime(t0)
@@ -589,115 +564,7 @@ describe('cross-tenant alert observation cursor', () => {
         },
       ],
     ])
-    const basePut = bucket.put.bind(bucket)
-    const retryFailingBucket: R2Bucket = {
-      ...bucket,
-      put: (key: string, value: string, options?: R2PutOptions) =>
-        key.startsWith('state/alert-retries/')
-          ? Promise.reject(new Error('R2 retry write failed'))
-          : basePut(key, value, options),
-    } as unknown as R2Bucket
-
-    vi.stubGlobal('fetch', (input: unknown) => {
-      if (String(input).includes('/v8/finance/chart/AAPL')) {
-        return Promise.resolve(
-          yahooQuoteResponse(105, Math.floor(Date.parse('2026-08-05T10:15:00.000Z') / 1000)),
-        )
-      }
-
-      return Promise.resolve(new Response('not found', { status: 404 }))
-    })
-
-    const cms: Pick<Fetcher, 'fetch'> = {
-      fetch: (input, init) => {
-        const url = new URL(typeof input === 'string' ? input : input.toString())
-        const method = init?.method ?? 'GET'
-
-        if (method === 'POST' && url.pathname === '/api/alert-events') {
-          return Promise.resolve(new Response('D1 down', { status: 503 }))
-        }
-
-        if (method === 'POST' || method === 'PATCH') {
-          return Promise.resolve(
-            Response.json({ doc: { id: 99, ...JSON.parse(String(init?.body ?? '{}')) } }),
-          )
-        }
-
-        if (url.pathname === '/api/user-settings') {
-          return Promise.resolve(Response.json({ docs: [settingsRow(2)] }))
-        }
-
-        if (url.pathname === '/api/holdings') {
-          return Promise.resolve(
-            Response.json({
-              docs: [
-                {
-                  id: 2,
-                  owner: 2,
-                  kind: 'stock',
-                  valuation: 'price-feed',
-                  lifecycle: 'active',
-                  symbol: 'AAPL',
-                  quantity: 10,
-                  closedAt: null,
-                },
-              ],
-            }),
-          )
-        }
-
-        if (url.pathname === '/api/alerts') {
-          return Promise.resolve(
-            Response.json({
-              docs: [
-                {
-                  id: 20,
-                  owner: 2,
-                  holding: 2,
-                  research: null,
-                  rule: 'crosses-above',
-                  threshold: 100,
-                  currency: 'USD',
-                  lastFiredAt: null,
-                  cooldownHours: 0,
-                  active: true,
-                },
-              ],
-            }),
-          )
-        }
-
-        if (url.pathname === MARKET_LATEST_PATH) {
-          return Promise.resolve(
-            Response.json({
-              prices: [
-                {
-                  id: 10,
-                  symbol: 'AAPL',
-                  price: 90,
-                  currency: 'USD',
-                  source: 'yahoo',
-                  fetchedAt: '2026-08-05T10:00:00.000Z',
-                  checkedAt: '2026-08-05T10:00:00.000Z',
-                },
-              ],
-              fxRates: [],
-            }),
-          )
-        }
-
-        return Promise.resolve(Response.json({ docs: [] }))
-      },
-    }
-
-    const env = {
-      CMS: cms as Fetcher,
-      OPS: retryFailingBucket,
-      EMAIL: createFakeMailer().binding,
-      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
-      AGENT_API_KEY: 'agent-key',
-      REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
-    } as unknown as Env
+    const env = crossingWithNoWayToSave(bucket)
 
     const summary = await runRefresh(env, 'cron')
 
@@ -884,115 +751,7 @@ describe('cross-tenant alert observation cursor', () => {
 
   it('persists the pre-crossing baseline cursor on a first crossing when both event write and retry write fail', async () => {
     const { bucket, objects } = createFakeBucket()
-    const basePut = bucket.put.bind(bucket)
-    const retryFailingBucket: R2Bucket = {
-      ...bucket,
-      put: (key: string, value: string, options?: R2PutOptions) =>
-        key.startsWith('state/alert-retries/')
-          ? Promise.reject(new Error('R2 retry write failed'))
-          : basePut(key, value, options),
-    } as unknown as R2Bucket
-
-    vi.stubGlobal('fetch', (input: unknown) => {
-      if (String(input).includes('/v8/finance/chart/AAPL')) {
-        return Promise.resolve(
-          yahooQuoteResponse(105, Math.floor(Date.parse('2026-08-05T10:15:00.000Z') / 1000)),
-        )
-      }
-
-      return Promise.resolve(new Response('not found', { status: 404 }))
-    })
-
-    const cms: Pick<Fetcher, 'fetch'> = {
-      fetch: (input, init) => {
-        const url = new URL(typeof input === 'string' ? input : input.toString())
-        const method = init?.method ?? 'GET'
-
-        if (method === 'POST' && url.pathname === '/api/alert-events') {
-          return Promise.resolve(new Response('D1 down', { status: 503 }))
-        }
-
-        if (method === 'POST' || method === 'PATCH') {
-          return Promise.resolve(
-            Response.json({ doc: { id: 99, ...JSON.parse(String(init?.body ?? '{}')) } }),
-          )
-        }
-
-        if (url.pathname === '/api/user-settings') {
-          return Promise.resolve(Response.json({ docs: [settingsRow(2)] }))
-        }
-
-        if (url.pathname === '/api/holdings') {
-          return Promise.resolve(
-            Response.json({
-              docs: [
-                {
-                  id: 2,
-                  owner: 2,
-                  kind: 'stock',
-                  valuation: 'price-feed',
-                  lifecycle: 'active',
-                  symbol: 'AAPL',
-                  quantity: 10,
-                  closedAt: null,
-                },
-              ],
-            }),
-          )
-        }
-
-        if (url.pathname === '/api/alerts') {
-          return Promise.resolve(
-            Response.json({
-              docs: [
-                {
-                  id: 20,
-                  owner: 2,
-                  holding: 2,
-                  research: null,
-                  rule: 'crosses-above',
-                  threshold: 100,
-                  currency: 'USD',
-                  lastFiredAt: null,
-                  cooldownHours: 0,
-                  active: true,
-                },
-              ],
-            }),
-          )
-        }
-
-        if (url.pathname === MARKET_LATEST_PATH) {
-          return Promise.resolve(
-            Response.json({
-              prices: [
-                {
-                  id: 10,
-                  symbol: 'AAPL',
-                  price: 90,
-                  currency: 'USD',
-                  source: 'yahoo',
-                  fetchedAt: '2026-08-05T10:00:00.000Z',
-                  checkedAt: '2026-08-05T10:00:00.000Z',
-                },
-              ],
-              fxRates: [],
-            }),
-          )
-        }
-
-        return Promise.resolve(Response.json({ docs: [] }))
-      },
-    }
-
-    const env = {
-      CMS: cms as Fetcher,
-      OPS: retryFailingBucket,
-      EMAIL: createFakeMailer().binding,
-      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
-      AGENT_API_KEY: 'agent-key',
-      REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
-    } as unknown as Env
+    const env = crossingWithNoWayToSave(bucket)
 
     await runRefresh(env, 'cron')
 
@@ -1181,34 +940,14 @@ describe('cross-tenant alert observation cursor', () => {
     })
 
     const alertEvents: Array<Record<string, unknown>> = []
-    let storedAapl: PriceDoc = {
-      id: 10,
-      symbol: 'AAPL',
-      price: 90,
-      currency: 'USD',
-      source: 'yahoo',
-      fetchedAt: '2026-08-05T10:00:00.000Z',
-      checkedAt: '2026-08-05T10:00:00.000Z',
-    }
-    let storedMsft: PriceDoc = {
-      id: 11,
-      symbol: 'MSFT',
-      price: 90,
-      currency: 'USD',
-      source: 'yahoo',
-      fetchedAt: '2026-08-05T10:00:00.000Z',
-      checkedAt: '2026-08-05T10:00:00.000Z',
-    }
+    let storedAapl: PriceDoc = storedAt90(10, 'AAPL')
+    let storedMsft: PriceDoc = storedAt90(11, 'MSFT')
     let nextId = 200
 
-    const cms: Pick<Fetcher, 'fetch'> = {
-      fetch: (input, init) => {
-        const url = new URL(typeof input === 'string' ? input : input.toString())
-        const method = init?.method ?? 'GET'
-
-        if (method === 'POST' && url.pathname === '/api/prices') {
-          const body = JSON.parse(String(init?.body)) as Omit<PriceDoc, 'id'>
-          const row = { id: nextId++, ...body }
+    const env = refreshEnv(
+      {
+        'POST /api/prices': ({ body }) => {
+          const row = { ...(body as Omit<PriceDoc, 'id'>), id: nextId++ }
 
           if (row.symbol === 'AAPL') {
             storedAapl = row
@@ -1216,120 +955,32 @@ describe('cross-tenant alert observation cursor', () => {
             storedMsft = row
           }
 
-          return Promise.resolve(Response.json({ doc: row }, { status: 201 }))
-        }
+          return Response.json({ doc: row }, { status: 201 })
+        },
+        'PATCH /api/prices': ({ body }) => {
+          storedAapl = { ...storedAapl, checkedAt: String(body['checkedAt']) }
 
-        if (method === 'PATCH' && url.pathname === '/api/prices') {
-          const body = JSON.parse(String(init?.body)) as { checkedAt: string }
-          storedAapl = { ...storedAapl, checkedAt: body.checkedAt }
-
-          return Promise.resolve(Response.json({ docs: [storedAapl], errors: [] }))
-        }
-
-        if (method === 'POST' && url.pathname === '/api/alert-events') {
+          return Response.json({ docs: [storedAapl], errors: [] })
+        },
+        'POST /api/alert-events': ({ body }) => {
           if (state.failAlertEvent) {
-            return Promise.resolve(new Response('D1 down', { status: 503 }))
+            return new Response('D1 down', { status: 503 })
           }
 
-          const body = JSON.parse(String(init?.body)) as Record<string, unknown>
           alertEvents.push(body)
 
-          return Promise.resolve(Response.json({ doc: { id: nextId++, ...body } }, { status: 201 }))
-        }
-
-        if (method === 'POST' || method === 'PATCH') {
-          return Promise.resolve(
-            Response.json({ doc: { id: nextId++, ...JSON.parse(String(init?.body ?? '{}')) } }),
-          )
-        }
-
-        if (url.pathname === '/api/user-settings') {
-          return Promise.resolve(Response.json({ docs: [settingsRow(2)] }))
-        }
-
-        if (url.pathname === '/api/holdings') {
-          return Promise.resolve(
-            Response.json({
-              docs: [
-                {
-                  id: 2,
-                  owner: 2,
-                  kind: 'stock',
-                  valuation: 'price-feed',
-                  lifecycle: 'active',
-                  symbol: 'AAPL',
-                  quantity: 10,
-                  closedAt: null,
-                },
-                {
-                  id: 3,
-                  owner: 2,
-                  kind: 'stock',
-                  valuation: 'price-feed',
-                  lifecycle: 'active',
-                  symbol: 'MSFT',
-                  quantity: 10,
-                  closedAt: null,
-                },
-              ],
-            }),
-          )
-        }
-
-        if (url.pathname === '/api/alerts') {
-          return Promise.resolve(
-            Response.json({
-              docs: [
-                {
-                  id: 20,
-                  owner: 2,
-                  holding: 2,
-                  research: null,
-                  rule: 'crosses-above',
-                  threshold: 100,
-                  currency: 'USD',
-                  lastFiredAt: null,
-                  cooldownHours: 0,
-                  active: true,
-                },
-                {
-                  id: 21,
-                  owner: 2,
-                  holding: 3,
-                  research: null,
-                  rule: 'crosses-below',
-                  threshold: 100,
-                  currency: 'USD',
-                  lastFiredAt: null,
-                  cooldownHours: 0,
-                  active: true,
-                },
-              ],
-            }),
-          )
-        }
-
-        if (url.pathname === MARKET_LATEST_PATH) {
-          return Promise.resolve(
-            Response.json({
-              prices: [storedAapl, storedMsft],
-              fxRates: [],
-            }),
-          )
-        }
-
-        return Promise.resolve(Response.json({ docs: [] }))
+          return undefined
+        },
+        'GET /api/user-settings': [settingsRow(2)],
+        'GET /api/holdings': [feedRow(2, 2, 'AAPL', 10), feedRow(3, 2, 'MSFT', 10)],
+        'GET /api/alerts': [
+          crossingRow(20, 2, 'crosses-above'),
+          crossingRow(21, 3, 'crosses-below'),
+        ],
+        [LATEST_MARKET]: () => [{ ...storedAapl }, { ...storedMsft }],
       },
-    }
-
-    const env = {
-      CMS: cms as Fetcher,
-      OPS: conditionalBucket,
-      EMAIL: createFakeMailer().binding,
-      MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
-      AGENT_API_KEY: 'agent-key',
-      REFRESH_TOKEN: 'test-refresh-token-not-a-real-secret',
-    } as unknown as Env
+      { OPS: conditionalBucket },
+    )
 
     // Tick 1: AAPL 90 -> 105 fires alert 20, but CMS alert write + R2 retry write both fail.
     // MSFT 90 -> 105 does NOT fire alert 21, and its cursor MUST still advance to 105.

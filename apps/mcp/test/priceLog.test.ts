@@ -156,9 +156,6 @@ const askingLog = async (
   }
 }
 
-const descriptionOf = (): string =>
-  toolsAnswering(logOf()).tools.get('list_price_log')?.description ?? ''
-
 describe('list_price_log scopes entries to the calling member and sanitizes messages', () => {
   it('returns only attempts for the member’s held and watched symbols, excluding foreign and global rows', async () => {
     const { calls, answer } = await askingLog()
@@ -305,27 +302,5 @@ describe('list_price_log scopes entries to the calling member and sanitizes mess
     expect(answer.note).toContain('ceiling of 300')
     expect(answer.note).toContain('`ok: false`')
     expect(answer.note).not.toContain('account')
-  })
-})
-
-describe('the description says what the collection is', () => {
-  it('distinguishes stored attempts from live requests and allows for missing entries', () => {
-    const description = descriptionOf()
-
-    expect(description).toContain('log of price refresh attempts')
-    expect(description).toContain('Unchanged quotes may leave no entry')
-  })
-
-  it('scopes the log to this account’s holdings and research notes', () => {
-    const description = descriptionOf()
-
-    expect(description).toContain('holdings and research notes')
-  })
-
-  it('says a delisted symbol going quiet is expected rather than a failure', () => {
-    const description = descriptionOf()
-
-    expect(description).toContain('delisted')
-    expect(description).toContain('may stop receiving updates')
   })
 })

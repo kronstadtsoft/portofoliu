@@ -49,16 +49,10 @@ const refusalOf = async (run: () => Promise<unknown>): Promise<string> => {
 }
 
 describe('rejectDuplicateNamePerOwner', () => {
-  it('does not tell a member whether another account has a tag by that name', async () => {
-    const { run } = attempt({ claims: ALICE, name: 'Berkshire', self: 10 })
-
-    expect(await refusalOf(run)).toBe('')
-  })
-
-  it('looks only at rows the requester owns, whatever owner the body claims', async () => {
+  it('looks only at rows the requester owns, so a name another account uses is not refused', async () => {
     const { calls, run } = attempt({ claims: ALICE, name: 'Berkshire', self: 10 })
 
-    await run().catch(() => undefined)
+    expect(await refusalOf(run)).toBe('')
 
     const [call] = calls
 

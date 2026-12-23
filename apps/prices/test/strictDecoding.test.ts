@@ -1,11 +1,10 @@
-import { MARKET_LATEST_PATH } from '@portfolio/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readMarket } from '../src/cmsQuery'
 import { toFxRate, toHolding, toPrice } from '../src/cmsTypes'
 import worker from '../src/index'
 import { storePrices } from '../src/stages'
-import { createFakeBucket } from './fakes/bindings'
 import { fakeCms } from './fakes/cms'
+import { feedRow, LATEST_MARKET, refreshEnv, settingsRow } from './fakes/cmsFetch'
 import { quoted } from './fixtures/stage'
 
 const TOKEN = 'test-refresh-token-not-a-real-secret'
@@ -165,77 +164,12 @@ describe('/refresh HTTP status on degraded observations', () => {
       passThroughOnException: () => undefined,
     }) as unknown as ExecutionContext
 
-  const makeEnv = (storedPrice: Record<string, unknown>): Env => {
-    const cms: Pick<Fetcher, 'fetch'> = {
-      fetch: (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(typeof input === 'string' ? input : input.toString())
-
-        if (init?.method === 'POST' || init?.method === 'PATCH') {
-          const body = JSON.parse(String(init.body)) as Record<string, unknown>
-          const bulkIds = url.searchParams.get('where[id][in]')
-
-          if (init.method === 'PATCH' && bulkIds !== null) {
-            const docs = bulkIds
-              .split(',')
-              .filter((raw) => raw !== '')
-              .map((raw) => ({ id: Number(raw), ...body }))
-
-            return Promise.resolve(Response.json({ docs, errors: [] }))
-          }
-
-          return Promise.resolve(Response.json({ doc: { id: 1, ...body } }))
-        }
-
-        if (url.pathname === '/api/user-settings') {
-          return Promise.resolve(
-            Response.json({
-              docs: [
-                {
-                  id: 1,
-                  owner: { id: 1, email: 'a@example.invalid', status: 'active' },
-                  baseCurrency: 'USD',
-                  priceStaleAfterMinutes: 120,
-                  fxStaleAfterHours: 36,
-                  manualValueStaleAfterDays: 180,
-                },
-              ],
-            }),
-          )
-        }
-
-        if (url.pathname === '/api/holdings') {
-          return Promise.resolve(
-            Response.json({
-              docs: [
-                {
-                  id: 1,
-                  owner: 1,
-                  kind: 'stock',
-                  valuation: 'price-feed',
-                  symbol: 'AAPL',
-                  quantity: 10,
-                  closedAt: null,
-                },
-              ],
-            }),
-          )
-        }
-
-        if (url.pathname === MARKET_LATEST_PATH) {
-          return Promise.resolve(Response.json({ prices: [storedPrice], fxRates: [] }))
-        }
-
-        return Promise.resolve(Response.json({ docs: [] }))
-      },
-    }
-
-    return {
-      CMS: cms as Fetcher,
-      OPS: createFakeBucket().bucket,
-      AGENT_API_KEY: 'agent-key',
-      REFRESH_TOKEN: TOKEN,
-    } as unknown as Env
-  }
+  const makeEnv = (storedPrice: Record<string, unknown>): Env =>
+    refreshEnv({
+      'GET /api/user-settings': [settingsRow(1)],
+      'GET /api/holdings': [feedRow(1, 1, 'AAPL', 10)],
+      [LATEST_MARKET]: [storedPrice],
+    })
 
   const postRefresh = () =>
     new Request(`${ORIGIN}/refresh`, {
@@ -389,83 +323,16 @@ describe('/refresh HTTP status on degraded observations', () => {
       return Promise.resolve(new Response('not found', { status: 404 }))
     })
 
-    const cms: Pick<Fetcher, 'fetch'> = {
-      fetch: (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(typeof input === 'string' ? input : input.toString())
+    const env = refreshEnv({
+      'POST /api/prices': ({ body }) => {
+        writtenPrices.push(body)
 
-        if (init?.method === 'POST' || init?.method === 'PATCH') {
-          const body = JSON.parse(String(init.body)) as Record<string, unknown>
-
-          if (url.pathname === '/api/prices') {
-            writtenPrices.push(body)
-          }
-
-          return Promise.resolve(Response.json({ doc: { id: 1, ...body } }))
-        }
-
-        if (url.pathname === '/api/user-settings') {
-          return Promise.resolve(
-            Response.json({
-              docs: [
-                {
-                  id: 1,
-                  owner: { id: 1, email: 'a@example.invalid', status: 'active' },
-                  baseCurrency: 'USD',
-                  priceStaleAfterMinutes: 120,
-                  fxStaleAfterHours: 36,
-                  manualValueStaleAfterDays: 180,
-                },
-              ],
-            }),
-          )
-        }
-
-        if (url.pathname === '/api/holdings') {
-          return Promise.resolve(
-            Response.json({
-              docs: [
-                {
-                  id: 1,
-                  owner: 1,
-                  kind: 'stock',
-                  valuation: 'price-feed',
-                  symbol: 'AAPL',
-                  quantity: 10,
-                  closedAt: null,
-                },
-                {
-                  id: 2,
-                  owner: 1,
-                  kind: 'stock',
-                  valuation: 'price-feed',
-                  symbol: 'MSFT',
-                  quantity: 5,
-                  closedAt: null,
-                },
-              ],
-            }),
-          )
-        }
-
-        if (url.pathname === MARKET_LATEST_PATH) {
-          return Promise.resolve(
-            Response.json({
-              prices: [VALID_PRICE, { ...VALID_PRICE, id: 2, symbol: 'MSFT', price: 0 }],
-              fxRates: [],
-            }),
-          )
-        }
-
-        return Promise.resolve(Response.json({ docs: [] }))
+        return undefined
       },
-    }
-
-    const env = {
-      CMS: cms as Fetcher,
-      OPS: createFakeBucket().bucket,
-      AGENT_API_KEY: 'agent-key',
-      REFRESH_TOKEN: TOKEN,
-    } as unknown as Env
+      'GET /api/user-settings': [settingsRow(1)],
+      'GET /api/holdings': [feedRow(1, 1, 'AAPL', 10), feedRow(2, 1, 'MSFT', 5)],
+      [LATEST_MARKET]: [VALID_PRICE, { ...VALID_PRICE, id: 2, symbol: 'MSFT', price: 0 }],
+    })
 
     const response = await worker.fetch(postRefresh(), env, ctx())
     const summary = (await response.json()) as {

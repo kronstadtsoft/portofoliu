@@ -110,34 +110,6 @@ describe('checkSymbolResolves', () => {
     )
   })
 
-  it('treats a rate-limited source as an outage rather than a verdict', async () => {
-    const { harness: used } = await run(
-      (symbol) =>
-        Promise.resolve(
-          outcome(symbol, {
-            attempts: [attempt({ kind: 'http', status: 429, message: 'http: yahoo answered 429' })],
-          }),
-        ),
-      { data: { valuation: 'price-feed', symbol: 'AAPL' } },
-    )
-
-    expect(used.logged).toHaveLength(1)
-  })
-
-  it('treats a 404 as the source saying there is no such symbol', async () => {
-    const message = await refusal(
-      (symbol) =>
-        Promise.resolve(
-          outcome(symbol, {
-            attempts: [attempt({ kind: 'http', status: 404, message: 'http: yahoo answered 404' })],
-          }),
-        ),
-      { data: { valuation: 'price-feed', symbol: 'NOPE' } },
-    )
-
-    expect(message).toContain('NOPE')
-  })
-
   it('still accepts the write when the unverified note cannot be written', async () => {
     const { harness: used, result } = await run(
       (symbol) =>

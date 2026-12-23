@@ -1,6 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { readMoney, sum } from './support/parse'
+import { numbersIn, readMoney, sum } from './support/parse'
 import {
   createDoc,
   createTenant,
@@ -33,10 +33,22 @@ async function contributionsOf(page: Page): Promise<readonly number[]> {
   return await amountsOf(openGroupSubtotals(page))
 }
 
+async function expectGroupsAddUp(page: Page): Promise<void> {
+  const total = await readMoney(holdingsTotal(page))
+  const contributions = await contributionsOf(page)
+  expect(contributions.length).toBeGreaterThan(0)
+  expect(Math.abs(sum(contributions) + (await archivedTotal(page)) - total.amount)).toBeLessThan(
+    ROUNDING_TOLERANCE,
+  )
+}
+
 async function archivedTotal(page: Page): Promise<number> {
   const line = page.locator('p', { hasText: /net in archived accounts$/ })
   return (await line.count()) === 0 ? 0 : (await readMoney(line.first())).amount
 }
+
+const percentages = (texts: readonly string[]): readonly number[] =>
+  numbersIn(texts.join('\n'), /([\d.]+)%/gu)
 
 const SEEDED = [
   { name: 'stock position', kind: 'stock', home: 'broker', amount: 1250.55, owed: false },
@@ -44,6 +56,10 @@ const SEEDED = [
   { name: 'cash position', kind: 'cash', home: 'bank', amount: 3429.25, owed: false },
   { name: 'mortgage', kind: 'liability', home: 'bank', amount: 1200.4, owed: true },
 ] as const
+
+const CASH = SEEDED[2].amount
+
+const MORTGAGE = SEEDED[3].amount
 
 const SEEDED_TOTAL = sum(SEEDED.map((holding) => (holding.owed ? -holding.amount : holding.amount)))
 
@@ -140,66 +156,33 @@ test.describe('a ledger of manual valuations only', () => {
     expect(holdings.currency).toBe(dashboard.currency)
   })
 
-  for (const mode of ['account', 'category'] as const) {
-    test(`group subtotals add up to the total when grouped by ${mode}`, async () => {
-      const { page } = world()
-      await page.goto(`/holdings?group=${mode}`)
-      await expect(page.getByRole('heading', { level: 1, name: 'Holdings' })).toBeVisible()
-
-      const total = await readMoney(holdingsTotal(page))
-      const contributions = await contributionsOf(page)
-      expect(contributions.length).toBeGreaterThan(0)
-      expect(await amountsOf(openGroupSubtotals(page))).toHaveLength(contributions.length)
-
-      expect(
-        Math.abs(sum(contributions) + (await archivedTotal(page)) - total.amount),
-      ).toBeLessThan(ROUNDING_TOLERANCE)
-    })
-  }
-
-  test('the debt is subtracted from the account it sits in, never added to it', async () => {
+  test('by account, the groups add up and the debt is taken off its account', async () => {
     const { page } = world()
     await page.goto('/holdings?group=account')
+    await expectGroupsAddUp(page)
 
     const bank = openGroupHeaders(page).filter({ hasText: 'bank' })
-    const cash = SEEDED.find((holding) => holding.kind === 'cash')?.amount ?? 0
-    const mortgage = SEEDED.find((holding) => holding.owed)?.amount ?? 0
-
-    expect((await readMoney(subtotalOf(bank))).amount).toBeCloseTo(cash - mortgage, 2)
+    expect((await readMoney(subtotalOf(bank))).amount).toBeCloseTo(CASH - MORTGAGE, 2)
   })
 
-  test('the liability category states the balance owed as a negative, marked as owed', async () => {
+  test('by category, the groups add up, the debt reads as owed and the weights make 100%', async () => {
     const { page } = world()
     await page.goto('/holdings?group=category')
+    await expectGroupsAddUp(page)
 
     const liability = openGroupHeaders(page).filter({ hasText: 'Liability' })
-    const owed = SEEDED.find((holding) => holding.owed)?.amount ?? 0
-    const shown = await readMoney(subtotalOf(liability))
-
-    expect(shown.amount).toBeCloseTo(-owed, 2)
-    expect(shown.formatted.startsWith('\u2212')).toBe(true)
+    const owed = await readMoney(subtotalOf(liability))
+    expect(owed.amount).toBeCloseTo(-MORTGAGE, 2)
+    expect(owed.formatted.startsWith('\u2212')).toBe(true)
     await expect(liability.getByText('owed', { exact: true })).toBeVisible()
-  })
 
-  test('every weight is a share of everything owned, so all of them add to 100%', async () => {
-    const { page } = world()
-    await page.goto('/holdings?group=category')
     const table = page.getByRole('table', { name: 'Holdings by category' })
-    const percent = (texts: readonly string[]): number[] =>
-      texts.flatMap((text) => {
-        const match = /([\d.]+)%/u.exec(text.trim())
-        return match === null ? [] : [Number(match[1])]
-      })
-    const rowWeights = await table
-      .locator('tbody tr:not([data-group="head"]) td:last-child')
-      .allInnerTexts()
-    const groupWeights = await table
-      .locator('tbody tr[data-group="head"] td:last-child')
-      .allInnerTexts()
-
-    expect(Math.abs(sum(percent(rowWeights)) - 100)).toBeLessThan(0.2)
-    expect(Math.abs(sum(percent(groupWeights)) - 100)).toBeLessThan(0.2)
-    const owedRows = rowWeights.filter((text) => text.trim() === 'owed').length
-    expect(owedRows).toBe(SEEDED.filter((holding) => holding.owed).length)
+    const weightsOf = (rows: string): Promise<readonly string[]> =>
+      table.locator(`tbody ${rows} td:last-child`).allInnerTexts()
+    const rowWeights = await weightsOf('tr:not([data-group="head"])')
+    const groupWeights = await weightsOf('tr[data-group="head"]')
+    expect(Math.abs(sum(percentages(rowWeights)) - 100)).toBeLessThan(0.2)
+    expect(Math.abs(sum(percentages(groupWeights)) - 100)).toBeLessThan(0.2)
+    expect(rowWeights.filter((text) => text.trim() === 'owed')).toHaveLength(1)
   })
 })

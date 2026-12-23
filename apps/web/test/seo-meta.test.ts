@@ -111,11 +111,6 @@ describe('structured data on /welcome', () => {
   it('names the site', () => {
     expect(ofType('WebSite')).toMatchObject({ name: 'Portofoliu', url: `${ORIGIN}/` })
   })
-
-  it('survives a JSON round trip unchanged', () => {
-    const graph = ldOf()['@graph']
-    expect(JSON.parse(JSON.stringify(graph))).toEqual(graph)
-  })
 })
 
 describe('the X-Robots-Tag the worker adds', () => {

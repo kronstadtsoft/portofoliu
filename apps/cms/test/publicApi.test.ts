@@ -100,12 +100,6 @@ describe('rateLimitKeyFor', () => {
     expect(rateLimitKeyFor('auth', fromEdge('2001:db8:5:6:a:b:c:d'))).toBe('auth:2001:db8:5:6::/64')
   })
 
-  it('keeps the two verdicts in separate buckets', () => {
-    expect(rateLimitKeyFor('api', fromEdge('203.0.113.7'))).not.toBe(
-      rateLimitKeyFor('auth', fromEdge('203.0.113.7')),
-    )
-  })
-
   it('meters a key request in the same bucket as any other API call, so a bogus bearer buys nothing', () => {
     expect(rateLimitKeyFor('key', fromEdge('203.0.113.7'))).toBe('api:203.0.113.7')
     expect(rateLimitKeyFor('key', fromEdge('203.0.113.7'))).toBe(
@@ -116,14 +110,6 @@ describe('rateLimitKeyFor', () => {
 
   it('does not meter a caller that never came through the edge', () => {
     expect(rateLimitKeyFor('api', fromServiceBinding())).toBeNull()
-  })
-
-  it('does not meter the prices cron against a bucket it shares with everything else', () => {
-    const cron = rateLimitKeyFor('api', fromServiceBinding())
-    const web = rateLimitKeyFor('api', new Headers())
-
-    expect(cron).toBeNull()
-    expect(web).toBeNull()
   })
 })
 

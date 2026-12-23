@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import {
+  createDoc,
   createTenant,
   destroyTenant,
   ownerContext,
@@ -36,6 +37,23 @@ test.describe('the CMS is out of the member experience', () => {
     const owner = await ownerContext(playwright)
     const tenant = await createTenant(playwright, owner, 'admin', String(Date.now()))
     built = { owner, tenant, page: await tenantPage(browser, tenant) }
+    const account = await createDoc(tenant.api, 'accounts', {
+      name: `${tenant.marker} bank`,
+      type: 'bank',
+      currency: 'EUR',
+    })
+    await createDoc(tenant.api, 'holdings', {
+      name: `${tenant.marker} cash`,
+      kind: 'cash',
+      account,
+      valuation: 'manual',
+      quantity: 1,
+      manualValue: { amount: 100, currency: 'EUR' },
+    })
+    await createDoc(tenant.api, 'research', {
+      company: `${tenant.marker} note`,
+      status: 'watchlist',
+    })
   })
 
   test.afterAll(async () => {

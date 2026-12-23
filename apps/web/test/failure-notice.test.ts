@@ -65,17 +65,21 @@ describe('every form shows the whole refusal', () => {
     expect(files.length).toBeGreaterThan(100)
   })
 
-  it.each(files.filter((file) => !READS_MESSAGE.has(file)))(
-    '%s never shows a failure by its general message alone',
-    (file) => {
-      expect(SOURCES[file]).not.toMatch(/failure\??\.message/u)
-    },
-  )
+  it('never shows a failure by its general message alone', () => {
+    const alone = files.filter(
+      (file) => !READS_MESSAGE.has(file) && /failure\??\.message/u.test(SOURCES[file] ?? ''),
+    )
 
-  it.each(files.filter((file) => file.includes('/routes/')))(
-    '%s renders no FormNotice from a failure',
-    (file) => {
-      expect(SOURCES[file]).not.toMatch(/<FormNotice message=\{[^}]*\.message\}/u)
-    },
-  )
+    expect(alone).toEqual([])
+  })
+
+  it('renders no FormNotice from a failure on any page', () => {
+    const notices = files.filter(
+      (file) =>
+        file.includes('/routes/') &&
+        /<FormNotice message=\{[^}]*\.message\}/u.test(SOURCES[file] ?? ''),
+    )
+
+    expect(notices).toEqual([])
+  })
 })
