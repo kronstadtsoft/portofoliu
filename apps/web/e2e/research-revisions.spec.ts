@@ -14,7 +14,8 @@ const SCRATCH_COMPANY = 'Revision Works'
 
 const DAY_MS = 86_400_000
 
-const SEEDED_DAYS = 45
+// The page compares today's price with the one 30 days before, and loads 40 days back.
+const EARLIER_DAYS = 35
 
 const FIRST_VALUE = 100
 
@@ -73,14 +74,16 @@ test.describe('the valuation revision timeline', () => {
     try {
       const run = String(Date.now())
       const symbol = `E2E-REV-${run}`
-      const start = Date.now() - SEEDED_DAYS * DAY_MS
-      for (let day = 0; day < SEEDED_DAYS; day += 1) {
+      for (const [daysAgo, price] of [
+        [EARLIER_DAYS, 50],
+        [1, 84],
+      ] as const) {
         await market.seedPrice({
           symbol,
-          price: 40 + day,
+          price,
           currency: 'EUR',
           source: 'yahoo',
-          fetchedAt: new Date(start + day * DAY_MS).toISOString(),
+          fetchedAt: new Date(Date.now() - daysAgo * DAY_MS).toISOString(),
         })
       }
       tenant = await createTenant(playwright, owner, 'revisions', run)

@@ -152,10 +152,7 @@ test.describe('scenarios and the upside basis', () => {
     await expect(scenarios.getByText('The probabilities sum to')).toHaveCount(0)
   })
 
-  // Two pieces of on-screen copy still promise this, and the CMS refuses it: the save answers
-  // 400. The copy or the CMS has to give way before this spec can run.
-  // biome-ignore lint/suspicious/noSkippedTests: the on-screen copy and the CMS disagree
-  test.fixme('probabilities that miss 100 are flagged without withholding the number', async () => {
+  test('probabilities that miss 100 are flagged without withholding the number', async () => {
     const page = here()
     await page.goto('/research')
     await page.getByRole('link', { name: SCRATCH_COMPANY }).click()
@@ -163,6 +160,7 @@ test.describe('scenarios and the upside basis', () => {
 
     await editorRows(page).nth(2).getByLabel('Probability %').fill('40')
     await page.getByRole('button', { name: 'Save note' }).click()
+    await expect(page.getByText(`Saved ${SCRATCH_COMPANY}.`)).toBeVisible()
 
     const scenarios = scenarioSection(page)
     await expect(scenarios.getByText('The probabilities sum to 115.0%, not 100%.')).toBeVisible()
@@ -174,6 +172,7 @@ test.describe('scenarios and the upside basis', () => {
     await page.getByRole('link', { name: 'Edit scenarios' }).click()
     await editorRows(page).nth(2).getByLabel('Probability %').fill('25')
     await page.getByRole('button', { name: 'Save note' }).click()
+    await expect(page.getByText(`Saved ${SCRATCH_COMPANY}.`)).toBeVisible()
     await expect(scenarioSection(page).getByText('The probabilities sum to')).toHaveCount(0)
   })
 

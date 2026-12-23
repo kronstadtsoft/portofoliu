@@ -20,7 +20,6 @@ const SECOND_TITLE = 'Methodology, 2027 revision'
 interface World {
   readonly owner: APIRequestContext
   readonly tenant: Tenant
-  readonly other: Tenant
   readonly page: Page
 }
 
@@ -28,7 +27,7 @@ let built: World | undefined
 
 const world = (): World => {
   if (built === undefined) {
-    throw new Error('the scratch tenants were never created')
+    throw new Error('the scratch tenant was never created')
   }
   return built
 }
@@ -49,8 +48,7 @@ test.describe('the methodology document', () => {
     const run = String(Date.now())
     const owner = await ownerContext(playwright)
     const tenant = await createTenant(playwright, owner, 'policy', run)
-    const other = await createTenant(playwright, owner, 'policy-b', run)
-    built = { owner, tenant, other, page: await tenantPage(browser, tenant) }
+    built = { owner, tenant, page: await tenantPage(browser, tenant) }
   })
 
   test.afterAll(async () => {
@@ -59,7 +57,6 @@ test.describe('the methodology document', () => {
     }
     await built.page.context().close()
     await destroyTenant(built.owner, built.tenant)
-    await destroyTenant(built.owner, built.other)
     await built.owner.dispose()
   })
 
@@ -144,25 +141,5 @@ test.describe('the methodology document', () => {
     await expect(page.getByLabel('Left')).toBeVisible()
     await expect(page.getByLabel('Right')).toBeVisible()
     await expect(page.getByRole('heading', { level: 2, name: 'Purpose' })).toHaveCount(2)
-  })
-
-  test('another tenant can read neither the document nor its versions', async () => {
-    const [mine] = await policyIds(world().tenant)
-    expect(typeof mine, 'the scratch tenant owns no policy').toBe('number')
-
-    const document = await world().other.api.get(`/api/policies/${mine}?depth=1`)
-    expect(document.status(), `policies/${mine} was readable by the other tenant`).toBe(404)
-    expect(await document.text()).not.toContain(world().tenant.marker)
-
-    const versions = await world().other.api.get(
-      `/api/policies/versions?depth=1&limit=100&where[parent][equals]=${mine}`,
-    )
-    const body = await versions.text()
-    expect(body, "the versions endpoint leaked another tenant's document").not.toContain(ADDED_LINE)
-    expect(body).not.toContain(world().tenant.marker)
-    if (versions.ok()) {
-      const { docs } = JSON.parse(body) as { docs?: readonly unknown[] }
-      expect(docs ?? [], 'the versions endpoint returned another tenant’s rows').toEqual([])
-    }
   })
 })

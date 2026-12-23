@@ -1,5 +1,5 @@
 import { expect, test } from './support/fixtures'
-import { landingHeadline, studioCredit } from './support/views'
+import { landingHeadline, studioCredit, untilLive } from './support/views'
 
 const NO_SESSION = { cookies: [], origins: [] }
 
@@ -72,6 +72,7 @@ test.describe('the front door, cookieless', () => {
     await expect(showcase.getByRole('tabpanel')).toHaveAttribute('tabindex', '0')
     await expect(showcase.locator('img')).toBeVisible()
 
+    await untilLive(holdingsTab)
     await holdingsTab.click()
     await expect(holdingsTab).toHaveAttribute('aria-selected', 'true')
     await expect(showcase.getByRole('img', { name: /Holdings screen/ })).toBeVisible()

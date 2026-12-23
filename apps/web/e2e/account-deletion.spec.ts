@@ -62,6 +62,14 @@ const world = (): World => {
   return built
 }
 
+const mcpWorker = (): APIRequestContext => {
+  const { mcp } = world()
+  if (mcp === null) {
+    throw new Error('MCP_DEV_URL is set, but no MCP client was created')
+  }
+  return mcp
+}
+
 const erased = (): Erasure => {
   if (erasure === undefined) {
     throw new Error('the account was never deleted')
@@ -314,10 +322,8 @@ test.describe('deleting the account from settings', () => {
       !mcpConfigured(),
       'MCP_DEV_URL is not in apps/web/.dev.vars, so there is no deployed MCP worker to connect.',
     )
-    const { mcp, page } = world()
-    if (mcp === null) {
-      return
-    }
+    const { page } = world()
+    const mcp = mcpWorker()
     connection = await connectClient(page, mcp, CLIENT_NAME)
 
     expect(
@@ -383,6 +389,11 @@ test.describe('deleting the account from settings', () => {
     const { page } = world()
     await page.goto('/settings')
     await expect(page).toHaveURL('/login?next=%2Fsettings')
+
+    await page.getByLabel('Email').fill(world().tenant.email)
+    await page.getByLabel('Password').fill(TENANT_PASSWORD)
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await expect(page.getByText('Wrong email or password.')).toBeVisible()
   })
 
   test('not one row of the account survives, in any collection, with its owner or without', async () => {
@@ -422,9 +433,10 @@ test.describe('deleting the account from settings', () => {
       !mcpConfigured(),
       'MCP_DEV_URL is not in apps/web/.dev.vars, so no connection was made to revoke.',
     )
-    const { mcp } = world()
-    if (mcp === null || connection === undefined) {
-      return
+    test.setTimeout(REVOCATION_TIMEOUT + 30_000)
+    const mcp = mcpWorker()
+    if (connection === undefined) {
+      throw new Error('no connection was made before the erasure')
     }
     const token = connection.accessToken
 
