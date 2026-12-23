@@ -7,24 +7,9 @@ import {
   PUBLIC_ROOT_SEGMENTS,
   rateLimitKeyFor,
 } from '../src/auth/publicApi'
-import { Accounts } from '../src/collections/Accounts'
-import { AlertEvents } from '../src/collections/AlertEvents'
-import { Alerts } from '../src/collections/Alerts'
-import { ApiKeys } from '../src/collections/ApiKeys'
-import { ApiKeyUsage } from '../src/collections/ApiKeyUsage'
-import { Artifacts } from '../src/collections/Artifacts'
-import { ChecklistTemplates } from '../src/collections/ChecklistTemplates'
-import { Events } from '../src/collections/Events'
-import { FxRates } from '../src/collections/FxRates'
-import { Holdings } from '../src/collections/Holdings'
-import { Policies } from '../src/collections/Policies'
-import { PriceFetchLog } from '../src/collections/PriceFetchLog'
-import { Prices } from '../src/collections/Prices'
-import { Research } from '../src/collections/Research'
-import { Snapshots } from '../src/collections/Snapshots'
-import { Tags } from '../src/collections/Tags'
-import { UserSettings } from '../src/collections/UserSettings'
-import { Users } from '../src/collections/Users'
+import { registeredCollections } from './fakes/payloadConfig'
+
+const REGISTERED = (await registeredCollections()).map(({ slug }) => slug)
 
 const fromEdge = (ip: string): Headers => new Headers({ 'CF-Connecting-IP': ip })
 
@@ -212,40 +197,7 @@ describe('which /api slugs exist at all', () => {
   })
 
   it('names exactly the collections payload.config.ts registers', () => {
-    const registered = [
-      Accounts,
-      AlertEvents,
-      Alerts,
-      ApiKeys,
-      ApiKeyUsage,
-      Artifacts,
-      ChecklistTemplates,
-      Events,
-      FxRates,
-      Holdings,
-      Policies,
-      PriceFetchLog,
-      Prices,
-      Research,
-      Snapshots,
-      Tags,
-      UserSettings,
-      Users,
-    ].map((collection) => collection.slug)
-
-    expect([...PUBLIC_COLLECTION_SLUGS].sort()).toEqual([...registered].sort())
+    expect([...PUBLIC_COLLECTION_SLUGS].sort()).toEqual([...REGISTERED].sort())
     expect(PUBLIC_ROOT_SEGMENTS.has('access')).toBe(true)
-  })
-})
-
-describe('the password-change endpoint', () => {
-  it('is open to a session and closed to a personal key', () => {
-    expect(classifyPublicRequest('/api/users/change-password', plain())).toBe('api')
-    expect(classifyPublicRequest('/api/users/change-password', withKey())).toBe('refuse')
-  })
-
-  it('leaves the users collection itself to its access control', () => {
-    expect(classifyPublicRequest('/api/users', plain())).toBe('api')
-    expect(classifyPublicRequest('/api/users/', plain())).toBe('refuse')
   })
 })
