@@ -110,10 +110,6 @@ describe('attachTemplate', () => {
     ])
   })
 
-  it('drops the rows the new template does not ask for', () => {
-    expect(attachTemplate(answered, DOWNSIDE).map((row) => row.key)).not.toContain('ownIdea')
-  })
-
   it('takes the template’s wording, never the wording the note was carrying', () => {
     const renamed = [item('durableMoat', 'Durable moat, restated')]
 

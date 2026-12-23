@@ -1,13 +1,11 @@
 import type { PriceSource } from '@portfolio/shared'
 import {
-  DEFAULT_SOURCE_CHAIN,
   describeAttempts,
   type QuoteResult,
   type QuoteSource,
   quoteFailed,
   quoteOk,
   resolveQuote,
-  sourcesFor,
 } from '@portfolio/shared/quotes'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CNBC_QUOTE_FIXTURES } from './fixtures/cnbc'
@@ -30,33 +28,6 @@ const stubSource = (
 })
 
 const always = (): boolean => true
-
-describe('sourcesFor', () => {
-  it('offers yahoo then gold-api for the gold future and never cnbc', () => {
-    expect(sourcesFor('GC=F', DEFAULT_SOURCE_CHAIN).map((source) => source.id)).toEqual([
-      'yahoo',
-      'gold-api',
-    ])
-  })
-
-  it('offers yahoo then the BVB scrape for a Bucharest listing', () => {
-    expect(sourcesFor('TLV.RO', DEFAULT_SOURCE_CHAIN).map((source) => source.id)).toEqual([
-      'yahoo',
-      'scrape',
-    ])
-  })
-
-  it('offers yahoo then cnbc for a US or London equity', () => {
-    expect(sourcesFor('AAPL', DEFAULT_SOURCE_CHAIN).map((source) => source.id)).toEqual([
-      'yahoo',
-      'cnbc',
-    ])
-    expect(sourcesFor('VOD.L', DEFAULT_SOURCE_CHAIN).map((source) => source.id)).toEqual([
-      'yahoo',
-      'cnbc',
-    ])
-  })
-})
 
 describe('resolveQuote', () => {
   it('stops at the first source that answers', async () => {

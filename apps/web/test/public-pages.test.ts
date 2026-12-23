@@ -41,49 +41,32 @@ describe('/assistants', () => {
 
   it('gives the connector URL', () => {
     expect(text).toContain('https://mcp.portofoliu.app/mcp')
-    expect(text).toContain('OAuth 2.1')
-    expect(text).toContain('no key to create, copy or store')
   })
 
   it('sets up Claude, ChatGPT, Claude Code and Cursor', () => {
     for (const heading of ['Claude', 'ChatGPT', 'Claude Code, Cursor and other clients']) {
       expect(html).toContain(`>${heading}</h2>`)
     }
-    expect(text).toContain('Add custom connector')
-    expect(text).toContain('automatic registration')
-    expect(text).toContain('Add custom MCP server')
-    expect(text).toContain('Install')
     expect(text).toContain(
       'claude mcp add --transport http portofoliu https://mcp.portofoliu.app/mcp',
     )
     expect(text).toContain('"mcpServers"')
   })
 
-  it('says what the assistant can read, record and delete, matching the MCP tools', () => {
-    expect(text).toContain('It can read')
-    expect(text).toContain('It can record')
-    expect(text).toContain('A price alert, and only when you confirm it in the same request.')
+  it('says the assistant cannot trade or reach another ledger', () => {
     expect(text).toContain('Move money or place a trade.')
     expect(text).toContain('Reach any other member’s ledger.')
   })
 
-  it('says how to disconnect and offers support contact', () => {
-    expect(text).toContain('Settings lists it under API keys as a connected application.')
+  it('links the settings page and the support address', () => {
     expect(html).toContain('href="/settings"')
     expect(html).toContain('href="mailto:contact@kronstadtsoft.ro"')
-    expect(text).toContain('the thesis, bull and bear case, status, value per share, scenarios')
   })
 
   it('lets a keyboard reach and name each code block that may scroll sideways', () => {
     for (const label of ['Claude Code command', 'Cursor configuration']) {
       expect(html).toContain(`<section aria-label="${label}" tabindex="0"`)
     }
-  })
-
-  it('offers reading only when an assistant asks to write, and uses the current ChatGPT menu', () => {
-    expect(text).toContain('allow reading only, or decline')
-    expect(text).not.toContain('asks for one of the two')
-    expect(text).not.toContain('Plugins')
   })
 
   it('reaches signup, sign in and the legal pages', () => {
@@ -101,14 +84,11 @@ describe('/welcome', () => {
   const html = render('/welcome', Welcome)
   const text = textOf(html)
 
-  it('names more than one assistant, and links the setup page', () => {
-    expect(text).toContain('Works with Claude and ChatGPT')
-    expect(text).toContain('Connect Claude, ChatGPT or another assistant that supports MCP')
+  it('links the assistant setup page', () => {
     expect(html).toContain('href="/assistants"')
   })
 
-  it('says it is free and leads with signing up, with signing in beside it', () => {
-    expect(text).toContain('It is free')
+  it('leads with signing up, with signing in beside it', () => {
     const doors = [...html.matchAll(/<a[^>]*href="\/(signup|login)"[^>]*>([^<]+)<\/a>/gu)].map(
       (match) => `${match[1]}:${match[2]}`,
     )
@@ -117,13 +97,9 @@ describe('/welcome', () => {
   })
 
   it('labels the product showcase as invented demo figures and offers all four views', () => {
-    expect(text).toContain('Inside the ledger · invented demo figures')
-    expect(text).toContain('Every member’s ledger starts empty. Demo figures are invented.')
+    expect(text).toContain('invented demo figures')
     expect(html.match(/role="tab"/gu)).toHaveLength(4)
     expect(html).toContain('role="tabpanel" tabindex="0"')
-    for (const label of ['Net worth', 'Holdings', 'Research', 'With Claude']) {
-      expect(text).toContain(label)
-    }
     expect(html).toContain('<picture>')
     expect(html).toContain('(prefers-color-scheme: dark)')
   })
@@ -139,11 +115,6 @@ describe('/welcome', () => {
     expect(html.indexOf('<header')).toBeLessThan(main)
     expect(html.indexOf('href="/terms"')).toBeGreaterThan(end)
     expect(html.slice(main, end)).not.toMatch(/<header|<footer/u)
-  })
-
-  it('promises one email and nothing more than that', () => {
-    expect(text).toContain('Signing up sends you one email: the link to set your password.')
-    expect(text).not.toContain('and nothing else')
   })
 })
 

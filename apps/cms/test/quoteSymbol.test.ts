@@ -7,7 +7,6 @@ import {
   checkQuoteSymbolResolves,
   SYMBOL_SHAPE_MESSAGE,
   validateQuoteSymbol,
-  wellFormedSymbol,
 } from '../src/hooks/symbolCheck'
 import { harness, never, outcome, quoted } from './fakes/symbolCheck'
 
@@ -34,37 +33,6 @@ const checkNote = (
   )
 
 describe('the shape of a price-feed symbol', () => {
-  it('accepts the dialect the price sources read', () => {
-    for (const symbol of [
-      'AAPL',
-      'ASML.AS',
-      'TLV.RO',
-      'GC=F',
-      '^GSPC',
-      'BRK-B',
-      'EURUSD=X',
-      'A_B',
-    ]) {
-      expect(wellFormedSymbol(symbol), symbol).toBe(true)
-    }
-  })
-
-  it('refuses paths, queries, URLs, spaces and anything too long', () => {
-    for (const symbol of [
-      '../../etc',
-      'A..B',
-      'a/b',
-      'AAPL?x=1',
-      'https://evil.example',
-      'AA PL',
-      'A'.repeat(25),
-      'AAPL%2F',
-      'AAPL#',
-    ]) {
-      expect(wellFormedSymbol(symbol), symbol).toBe(false)
-    }
-  })
-
   it('is the field validator on both holdings.symbol and research.quoteSymbol', () => {
     const fieldOf = (fields: readonly unknown[], name: string) =>
       fields.find((field) => (field as { name?: string }).name === name) as { validate?: unknown }

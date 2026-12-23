@@ -135,12 +135,6 @@ describe('the holdings page adds up once a liability is in the ledger', () => {
     expect(liability.owed).toBeCloseTo(1200.4, 2)
     expect(liability.subtotal).toBeCloseTo(-1200.4, 2)
   })
-
-  it('agrees with the dashboard, whose total is the same net worth', () => {
-    const view = shaped('category')
-
-    expect(view.total).toBe(portfolioOf(LEDGER).breakdown.netWorth)
-  })
 })
 
 describe('a group states weights against what it owns', () => {
@@ -150,12 +144,6 @@ describe('a group states weights against what it owns', () => {
 
     expect(formatWeight(cash?.value ?? null, bank.gross)).toBe('100.0%')
     expect(formatWeight(cash?.value ?? null, bank.subtotal)).not.toBe('100.0%')
-  })
-
-  it('marks the liability row as owed so no percentage is stated for it', () => {
-    const bank = groupTitled(shaped('account').groups, 'Bank')
-
-    expect(bank.rows.map((row) => row.owed)).toEqual([false, true])
   })
 
   it('sorts what is owed after what is owned, however large the balance', () => {

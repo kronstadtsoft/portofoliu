@@ -155,7 +155,7 @@ describe('shapeResearchList', () => {
     )
 
     expect(entries[0]?.marginBasis).toBe('ev')
-    expect(entries[0]?.margin).toBeCloseTo(((1550 - 1200) / 1550) * 100)
+    expect(entries[0]?.margin).toBeCloseTo(22.58, 2)
   })
 
   it('measures a note that carries scenarios and no point estimate', () => {
@@ -172,7 +172,7 @@ describe('shapeResearchList', () => {
     )
 
     expect(entries[0]?.marginBasis).toBe('ev')
-    expect(entries[0]?.margin).toBeCloseTo(((1550 - 1200) / 1550) * 100)
+    expect(entries[0]?.margin).toBeCloseTo(22.58, 2)
   })
 
   it('falls back to the point estimate for a note with no scenarios', () => {

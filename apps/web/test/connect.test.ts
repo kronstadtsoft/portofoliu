@@ -134,8 +134,9 @@ const declineIn = (answered: Answered): string =>
   new URL(continueTo(answered)).searchParams.get('declined') ?? ''
 
 describe('the /connect loader', () => {
-  it('reads the client, the destination and the scope out of the signed request', async () => {
-    const asked = await load(envOf(SECRET), await askFor('read-write'))
+  it('reads the client, the destination and the scope, and approves nothing by opening', async () => {
+    const cms = connectCms()
+    const asked = await load(envOf(SECRET, cms), await askFor('read-write'))
 
     expect(asked.asking).toEqual({
       clientName: 'Claude',
@@ -145,6 +146,7 @@ describe('the /connect loader', () => {
       replacesConnection: false,
     })
     expect(asked.email).toBe(EMAIL)
+    expect(cms.approvals).toEqual([])
   })
 
   it('asks the CMS about this client, and says when approving replaces its connection', async () => {
@@ -433,16 +435,6 @@ describe('declining on /connect', () => {
       outcome: 'declined',
       continueTo: null,
     })
-  })
-})
-
-describe('arriving on /connect straight from sign-up', () => {
-  it('still names the client and its destination, and approves nothing by arriving', async () => {
-    const cms = connectCms()
-    const asked = await load(envOf(SECRET, cms), await askFor('read-write'))
-
-    expect(asked.asking).toMatchObject({ clientName: 'Claude', redirectHost: REDIRECT_HOST })
-    expect(cms.approvals).toEqual([])
   })
 })
 

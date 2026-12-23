@@ -218,7 +218,7 @@ describe('POST /api/users/change-password', () => {
   })
 
   it('sets the password, removes keys and connections when asked, and mails the member', async () => {
-    const { deleted, mailed, run, updates } = staged({
+    const { deleted, mailed, rowWrites, run, updates } = staged({
       currentPassword: CURRENT,
       newPassword: STRONG,
       disconnect: true,
@@ -242,17 +242,6 @@ describe('POST /api/users/change-password', () => {
     expect(deleted).toEqual([
       expect.objectContaining({ collection: 'api-keys', where: { owner: { equals: member.id } } }),
     ])
-    expect(mailed).toEqual(['Your Portofoliu password was changed'])
-  })
-
-  it('turns off the Payload API key on the row along with the keys and connections', async () => {
-    const { rowWrites, run } = staged({
-      currentPassword: CURRENT,
-      newPassword: STRONG,
-      disconnect: true,
-    })
-
-    expect((await run()).status).toBe(200)
     expect(rowWrites).toEqual([
       {
         collection: 'users',
@@ -260,10 +249,11 @@ describe('POST /api/users/change-password', () => {
         id: member.id,
       },
     ])
+    expect(mailed).toEqual(['Your Portofoliu password was changed'])
   })
 
-  it('keeps keys and connections when the member unticks the box', async () => {
-    const { deleted, run } = staged({
+  it('keeps the keys, the connections and the Payload API key when the box is unticked', async () => {
+    const { deleted, rowWrites, run } = staged({
       currentPassword: CURRENT,
       newPassword: STRONG,
       disconnect: false,
@@ -271,16 +261,6 @@ describe('POST /api/users/change-password', () => {
 
     expect((await run()).status).toBe(200)
     expect(deleted).toEqual([])
-  })
-
-  it('keeps the Payload API key on the row too when the box is unticked', async () => {
-    const { rowWrites, run } = staged({
-      currentPassword: CURRENT,
-      newPassword: STRONG,
-      disconnect: false,
-    })
-
-    expect((await run()).status).toBe(200)
     expect(rowWrites).toEqual([])
   })
 

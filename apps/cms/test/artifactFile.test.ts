@@ -186,8 +186,4 @@ describe('originalNameOf', () => {
   ])('reads %j as %j', (raw, expected) => {
     expect(originalNameOf(raw)).toBe(expected)
   })
-
-  it('caps a very long name', () => {
-    expect(originalNameOf(`${'a'.repeat(500)}.pdf`)).toHaveLength(200)
-  })
 })

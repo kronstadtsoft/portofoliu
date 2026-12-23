@@ -57,8 +57,8 @@ describe('the transaction a grant is spent on', () => {
     expect(creates[0]?.data['grantClient']).toBe(CLIENT)
   })
 
-  it('refuses a replay whose transaction already minted a key, and mints nothing', async () => {
-    const { creates, run } = attempt({
+  it('refuses a replay whose transaction already minted a key, and leaves that key alone', async () => {
+    const { creates, deletes, run, surviving } = attempt({
       body: await asClaude(),
       rows: [connectionKey({ client: CLIENT, id: EARLIER, txn: TXN })],
     })
@@ -68,16 +68,6 @@ describe('the transaction a grant is spent on', () => {
     expect(response.status).toBe(CONFLICT)
     expect(await errorOf(response)).toBe(SPENT_GRANT)
     expect(creates).toHaveLength(0)
-  })
-
-  it('leaves the key the first approval minted alone when it refuses the replay', async () => {
-    const { deletes, run, surviving } = attempt({
-      body: await asClaude(),
-      rows: [connectionKey({ client: CLIENT, id: EARLIER, txn: TXN })],
-    })
-
-    await run()
-
     expect(deletes).toHaveLength(0)
     expect(keyIds(surviving)).toHaveLength(1)
   })

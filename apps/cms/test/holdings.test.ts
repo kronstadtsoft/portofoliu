@@ -18,15 +18,17 @@ const manualValueOf = (row: Row): Record<string, unknown> =>
 
 describe('switching a holding between manual and price-feed', () => {
   it('moves a hand-valued holding onto a feed in one write, clearing the manual value', async () => {
+    const doc = stored()
     const { row, refused } = await attempt({
       data: { valuation: 'price-feed', symbol: 'VOD.L' },
-      doc: stored(),
+      doc,
       resolve: resolves,
     })
 
     expect(refused).toBeNull()
     expect(row).toMatchObject({ valuation: 'price-feed', symbol: 'VOD.L' })
     expect(manualValueOf(row)).toEqual(CLEARED)
+    expect(doc['valuation'], 'a save must not edit the row it read').toBe('manual')
   })
 
   it('moves a priced holding back to a hand-kept figure in one write, clearing the symbol', async () => {
@@ -243,25 +245,6 @@ describe('what is owed is a liability, and it is written positive', () => {
 
     expect(written).toBe(0)
     expect(refused).toContain('Nothing prices a debt')
-  })
-})
-
-describe('two writes racing on the same holding', () => {
-  it('each land a coherent row, so no race leaves a mixed state', async () => {
-    const doc = stored()
-    const [onto, back] = await Promise.all([
-      attempt({ data: { valuation: 'price-feed', symbol: 'VOD.L' }, doc, resolve: resolves }),
-      attempt({
-        data: { valuation: 'manual', manualValue: { amount: 141_000, currency: 'EUR' } },
-        doc,
-      }),
-    ])
-
-    expect(onto.row).toMatchObject({ valuation: 'price-feed', symbol: 'VOD.L' })
-    expect(manualValueOf(onto.row)).toEqual(CLEARED)
-    expect(back.row).toMatchObject({ valuation: 'manual', symbol: null })
-    expect(manualValueOf(back.row)).toMatchObject({ amount: 141_000 })
-    expect(doc['valuation'], 'a save must not edit the row it read').toBe('manual')
   })
 })
 

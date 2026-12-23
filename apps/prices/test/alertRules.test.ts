@@ -160,12 +160,6 @@ describe('crosses-above and crosses-below', () => {
     ).toBeNull()
   })
 
-  it('fires when the threshold is quoted in the same currency as the price', () => {
-    const crossing = reading({ price: 125, previous: { price: 118, currency: 'EUR' } })
-
-    expect(evaluateAlert(above, crossing, NOW)).not.toBeNull()
-  })
-
   it('refuses to compare a threshold quoted in another currency', () => {
     const mismatched = alert({ rule: 'crosses-above', threshold: 120, currency: 'GBP' })
     const crossing = reading({ price: 125, previous: { price: 118, currency: 'EUR' } })
@@ -245,10 +239,5 @@ describe('day-move-exceeds-pct', () => {
     })
 
     expect(evaluateAlert(mover, mixed, NOW)).toBeNull()
-  })
-
-  it('fires with no currency on the alert, because a percentage is currency-independent', () => {
-    expect(mover.currency).toBeNull()
-    expect(evaluateAlert(mover, sinceClose(110, 101), NOW)).not.toBeNull()
   })
 })

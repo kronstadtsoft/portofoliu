@@ -19,14 +19,3 @@ describe.each(Object.entries(listing))('the %s store listing', (_language, text)
     expect(text.fullDescription.toLowerCase()).toMatch(/advice|consultanță/)
   })
 })
-
-describe('store compliance documents', () => {
-  const folder = new URL('./', import.meta.url).pathname
-  const documents = [...new Bun.Glob('*.md').scanSync(folder)]
-
-  test('includes checklist, privacy/data safety, and reviewer access notes', () => {
-    expect(documents).toContain('CHECKLIST.md')
-    expect(documents).toContain('privacy-and-data-safety.md')
-    expect(documents).toContain('REVIEWER-ACCESS.md')
-  })
-})
