@@ -14,7 +14,11 @@ describe('resolveConversion', () => {
   })
 
   it('uses a rate as it stands when converting away from the base', () => {
-    expect(resolveConversion('EUR', 'USD', index)).toMatchObject({ kind: 'direct', via: null })
+    expect(resolveConversion('EUR', 'USD', index)).toMatchObject({
+      kind: 'direct',
+      factor: 1.25,
+      via: null,
+    })
   })
 
   it('inverts a base-to-quote rate when converting back into the base', () => {

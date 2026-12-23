@@ -89,13 +89,10 @@ describe('the holdings ledger', () => {
   })
 
   it('weighs every holding and every group against everything owned', () => {
-    const weight = (value: number): string => `${((value / OWNED) * 100).toFixed(1)}%`
-    expect(totalRow(html, 'Broker').at(-1)).toBe(weight(BROKER.gross))
-    expect(totalRow(html, 'Bank').at(-1)).toBe(weight(BANK.gross))
+    expect(totalRow(html, 'Broker').at(-1)).toBe('99.9%')
+    expect(totalRow(html, 'Bank').at(-1)).toBe('0.1%')
     expect(totalRow(html, 'Loan').at(-1)).toBe('owed')
-    expect(textOf(html)).toContain(
-      `Savings EUR — EUR 1 100,000.00 EUR 100,000 EUR ${weight(100_000)}`,
-    )
+    expect(textOf(html)).toContain('Savings EUR — EUR 1 100,000.00 EUR 100,000 EUR 0.1%')
   })
 
   it('states a group of debts as what is owed', () => {

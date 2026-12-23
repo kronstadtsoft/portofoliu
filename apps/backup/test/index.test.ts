@@ -73,13 +73,31 @@ describe('portfolio-backup HTTP surface', () => {
     ).toBe(401)
   })
 
-  it('lists dumps on GET /backup with X-Admin-Token and rejects DELETE', async () => {
-    const { bucket } = createFakeBucket()
+  it('lists dumps, newest first, on GET /backup with X-Admin-Token and rejects DELETE', async () => {
+    const dump = (day: string, body: string): [string, { body: string; uploaded: Date }] => [
+      `d1/portfolio-db/${day}.sql`,
+      { body, uploaded: new Date(`${day}T03:00:00.000Z`) },
+    ]
+    const { bucket } = createFakeBucket([dump('2026-12-01', 'old'), dump('2026-12-02', 'newer')])
     const listed = await call(req('GET', '/backup', ADMIN_TOKEN), envWith({ BACKUPS: bucket }))
     const refused = await call(req('DELETE', '/backup', ADMIN_TOKEN), envWith({ BACKUPS: bucket }))
 
     expect(listed.status).toBe(200)
-    expect(await listed.json()).toEqual({ service: 'portfolio-backup', backups: [] })
+    expect(await listed.json()).toEqual({
+      service: 'portfolio-backup',
+      backups: [
+        {
+          key: 'd1/portfolio-db/2026-12-02.sql',
+          bytes: 5,
+          uploaded: '2026-12-02T03:00:00.000Z',
+        },
+        {
+          key: 'd1/portfolio-db/2026-12-01.sql',
+          bytes: 3,
+          uploaded: '2026-12-01T03:00:00.000Z',
+        },
+      ],
+    })
     expect(refused.status).toBe(405)
     expect(refused.headers.get('allow')).toBe('GET, POST')
   })

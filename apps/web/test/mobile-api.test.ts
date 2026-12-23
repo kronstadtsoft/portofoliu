@@ -3,13 +3,20 @@ import {
   APP_SURFACE_HEADER,
   CURRENT_UPDATED_AT,
   EXPECTED_UPDATED_AT_HEADER,
+  FRONT_DOOR_HEADER,
+  MARKET_LATEST_PATH,
   MEMBER_SURFACE,
+  sha256Hex,
 } from '@portfolio/shared'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleMobileApi } from '../app/lib/mobile-api.server'
 import { pkceChallengeOf, sealMobileAuthCode } from '../app/lib/mobile-auth.server'
+import { clearJwksCache } from '../app/lib/social-auth.server'
+import { oidcSigner } from './oidc'
 
 const SIGNUP_SECRET = 'test-signup-secret-32-bytes-minimum'
+const EXP = 1_900_000_000
+const NOW = new Date('2026-12-15T12:00:00.000Z')
 const ACTIVE_USER = {
   id: 7,
   email: 'member@example.invalid',
@@ -19,238 +26,543 @@ const ACTIVE_USER = {
   _verified: true,
   plan: 'free',
 }
+const MARKET = { prices: [], fxRates: [] }
 
-const cms = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
+interface CmsCall {
+  readonly method: string
+  readonly path: string
+  readonly search: Record<string, string>
+  readonly headers: Headers
+  readonly body: unknown
+}
+
+// What the CMS answers, by "METHOD /path". Anything a test did not name is a 404, so a route that
+// asks for the wrong thing cannot pass.
+let answers: Record<string, () => Response>
+let calls: CmsCall[]
 const loginLimit = vi.fn()
 const addressLimit = vi.fn()
 const exportLimit = vi.fn()
+const refreshLimit = vi.fn()
 
-function makeEnv(): Env {
-  return {
+const page = (docs: readonly unknown[]) => () =>
+  Response.json({ docs, totalDocs: docs.length, hasNextPage: false })
+
+const cms = (url: string, init?: RequestInit): Promise<Response> => {
+  const { origin, pathname, searchParams } = new URL(url)
+  const method = init?.method ?? 'GET'
+  const { body } = init ?? {}
+  calls.push({
+    method,
+    path: pathname,
+    search: Object.fromEntries(searchParams),
+    headers: new Headers(init?.headers),
+    body: typeof body === 'string' ? JSON.parse(body) : body,
+  })
+  const answer = origin === 'https://cms.portofoliu.app' && answers[`${method} ${pathname}`]
+  return Promise.resolve(answer ? answer() : new Response('no such answer', { status: 404 }))
+}
+
+const env = (overrides: Record<string, unknown> = {}): Env =>
+  ({
     SIGNUP_SECRET,
     CMS: { fetch: cms },
     LOGIN_LIMITER: { limit: loginLimit },
     LOGIN_ACCOUNT_LIMITER: { limit: addressLimit },
     EXPORT_LIMITER: { limit: exportLimit },
-  } as unknown as Env
-}
+    REFRESH_LIMITER: { limit: refreshLimit },
+    ...overrides,
+  }) as unknown as Env
 
-function call(splat: string, init?: RequestInit): Promise<Response> {
-  return handleMobileApi(
-    makeEnv(),
+const send = (splat: string, init: RequestInit = {}, configured = env()): Promise<Response> =>
+  handleMobileApi(
+    configured,
     new Request(`https://portofoliu.app/api/mobile/${splat}`, init),
-    splat,
+    splat.split('?')[0] ?? '',
   )
-}
+
+const post = (splat: string, body: unknown, configured = env()): Promise<Response> =>
+  send(splat, { method: 'POST', body: JSON.stringify(body) }, configured)
+
+const asMember = (
+  method: string,
+  splat: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+  configured = env(),
+): Promise<Response> =>
+  send(
+    splat,
+    {
+      method,
+      headers: { Authorization: 'Bearer tok', ...headers },
+      ...(body === undefined
+        ? {}
+        : { body: body instanceof FormData ? body : JSON.stringify(body) }),
+    },
+    configured,
+  )
+
+/** Everything sent to the CMS after the session was read, in order. */
+const sent = () =>
+  calls
+    .filter(({ path }) => path !== '/api/users/me')
+    .map(({ method, path, body }) => ({ method, path, body }))
 
 beforeEach(() => {
-  vi.clearAllMocks()
-  loginLimit.mockResolvedValue({ success: true })
-  addressLimit.mockResolvedValue({ success: true })
-  exportLimit.mockResolvedValue({ success: true })
-  cms.mockImplementation((url) => {
-    const pathname = new URL(url).pathname
-    if (pathname === '/api/users/me') {
-      return Promise.resolve(Response.json({ user: ACTIVE_USER }))
-    }
-    if (pathname === '/api/user-settings/mine') {
-      return Promise.resolve(Response.json({ id: 1, baseCurrency: 'EUR', timeZone: 'UTC' }))
-    }
-    return Promise.resolve(Response.json({ docs: [] }))
-  })
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  vi.resetAllMocks()
+  for (const limit of [loginLimit, addressLimit, exportLimit, refreshLimit]) {
+    limit.mockResolvedValue({ success: true })
+  }
+  calls = []
+  answers = {
+    'GET /api/users/me': () => Response.json({ user: ACTIVE_USER }),
+    'GET /api/user-settings/mine': () =>
+      Response.json({ id: 31, baseCurrency: 'EUR', timeZone: 'UTC' }),
+  }
 })
 
-describe('mobile auth endpoints', () => {
-  it('signs in through the CMS front door and returns a revocable session token', async () => {
-    cms.mockResolvedValueOnce(
-      Response.json({ token: 'session-jwt', exp: 1_900_000_000, user: ACTIVE_USER }),
-    )
-    const response = await call('auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'member@example.invalid', password: 'correct-horse-battery' }),
-    })
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('signing in on the phone', () => {
+  const credentials = { email: 'member@example.invalid', password: 'correct-horse-battery' }
+
+  it('sends the credentials to the CMS sign-in through the front door', async () => {
+    answers['POST /api/users/login'] = () =>
+      Response.json({ token: 'session-jwt', exp: EXP, user: ACTIVE_USER })
+
+    const response = await post('auth/login', { ...credentials, email: ' member@example.invalid ' })
+
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({
       token: 'session-jwt',
-      exp: 1_900_000_000,
+      exp: EXP,
       user: { id: 7, email: 'member@example.invalid' },
     })
-    const [, sentInit] = cms.mock.calls[0] ?? []
-    expect(new Headers(sentInit?.headers).get(APP_SURFACE_HEADER)).toBe(MEMBER_SURFACE)
+    expect(sent()).toEqual([{ method: 'POST', path: '/api/users/login', body: credentials }])
+    expect(calls[0]?.headers.get(APP_SURFACE_HEADER)).toBe(MEMBER_SURFACE)
+    expect(calls[0]?.headers.get(FRONT_DOOR_HEADER)).toBe(SIGNUP_SECRET)
   })
 
-  it('returns challenge-required when the per-address login limiter triggers', async () => {
-    addressLimit.mockResolvedValueOnce({ success: false })
-    const response = await call('auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'member@example.invalid', password: 'wrong' }),
-    })
+  it('answers 401 when the CMS refuses the credentials', async () => {
+    answers['POST /api/users/login'] = () => new Response('{}', { status: 401 })
+
+    expect((await post('auth/login', credentials)).status).toBe(401)
+  })
+
+  it('asks for the browser when the address has been tried too often', async () => {
+    addressLimit.mockResolvedValue({ success: false })
+
+    const response = await post('auth/login', credentials)
+
     expect(response.status).toBe(429)
     expect(await response.json()).toMatchObject({ code: 'challenge-required' })
-    expect(cms).not.toHaveBeenCalled()
+    expect(calls).toEqual([])
   })
 
   it('exchanges a PKCE-verified code for a session token', async () => {
     const verifier = 'verifier-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-    const challenge = await pkceChallengeOf(verifier)
     const code = await sealMobileAuthCode(
       SIGNUP_SECRET,
-      { token: 'pkce-jwt', exp: 1_900_000_000, challenge, userId: 7 },
+      { token: 'pkce-jwt', exp: EXP, challenge: await pkceChallengeOf(verifier), userId: 7 },
       new Date(),
     )
-    const response = await call('auth/exchange', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, codeVerifier: verifier }),
-    })
+
+    const response = await post('auth/exchange', { code, codeVerifier: verifier })
+
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ token: 'pkce-jwt', user: { id: 7 } })
+    expect(calls[0]?.headers.get('Cookie')).toBe('payload-token=pkce-jwt')
   })
 
-  it('never authenticates from Cookie headers alone', async () => {
-    const response = await call('auth/me', {
-      headers: { Cookie: '__Host-payload-token=browser-cookie' },
+  it('names the providers this server is set up for', async () => {
+    const google = env({ GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' })
+
+    expect(await (await send('auth/providers', {}, google)).json()).toEqual({
+      google: true,
+      appleWeb: false,
+      appleNative: false,
     })
-    expect(response.status).toBe(401)
-    expect(cms).not.toHaveBeenCalled()
   })
 
-  it('blocks suspended memberships with account-suspended code', async () => {
-    cms.mockResolvedValueOnce(Response.json({ user: { ...ACTIVE_USER, status: 'suspended' } }))
-    const response = await call('auth/me', { headers: { Authorization: 'Bearer tok' } })
-    expect(response.status).toBe(403)
-    expect(await response.json()).toMatchObject({ code: ACCOUNT_SUSPENDED_CODE })
+  describe('with Apple', () => {
+    const BUNDLE = 'app.portofoliu.test'
+    const apple = env({ APPLE_IOS_BUNDLE_ID: BUNDLE })
+
+    const identityToken = async (rawNonce: string): Promise<string> => {
+      const signer = await oidcSigner()
+      clearJwksCache()
+      vi.stubGlobal('fetch', () => Promise.resolve(Response.json(signer.jwks)))
+      const seconds = Math.floor(NOW.getTime() / 1000)
+      return signer.sign({
+        iss: 'https://appleid.apple.com',
+        aud: BUNDLE,
+        sub: 'apple-subject',
+        email: 'member@example.invalid',
+        email_verified: 'true',
+        nonce: await sha256Hex(rawNonce),
+        iat: seconds,
+        exp: seconds + 600,
+      })
+    }
+
+    it('signs in the member a verified identity token names', async () => {
+      answers['POST /api/users/oauth-login'] = () =>
+        Response.json({ token: 'apple-jwt', exp: EXP, user: ACTIVE_USER })
+
+      const response = await post(
+        'auth/apple',
+        { identityToken: await identityToken('raw'), rawNonce: 'raw', fullName: 'Alex' },
+        apple,
+      )
+
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({ token: 'apple-jwt', exp: EXP })
+      expect(sent()).toMatchObject([
+        {
+          method: 'POST',
+          path: '/api/users/oauth-login',
+          body: { provider: 'apple', subject: 'apple-subject', email: 'member@example.invalid' },
+        },
+      ])
+    })
+
+    it('asks the CMS nothing for a token made for another sign-in', async () => {
+      const response = await post(
+        'auth/apple',
+        { identityToken: await identityToken('raw'), rawNonce: 'other' },
+        apple,
+      )
+
+      expect(response.status).toBe(401)
+      expect(calls).toEqual([])
+    })
   })
 })
 
-describe('mobile ledger and account endpoints', () => {
-  it('enforces member surface and forwards optimistic-concurrency headers on writes', async () => {
-    cms.mockResolvedValueOnce(Response.json({ user: ACTIVE_USER })).mockResolvedValueOnce(
+describe('the phone session', () => {
+  it('never comes from a cookie', async () => {
+    const response = await send('auth/me', {
+      headers: { Cookie: '__Host-payload-token=browser-cookie' },
+    })
+
+    expect(response.status).toBe(401)
+    expect(calls).toEqual([])
+  })
+
+  it('is refused to a suspended member', async () => {
+    answers['GET /api/users/me'] = () =>
+      Response.json({ user: { ...ACTIVE_USER, status: 'suspended' } })
+
+    const response = await asMember('GET', 'auth/me')
+
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ code: ACCOUNT_SUSPENDED_CODE })
+  })
+
+  it('is renewed with the token the CMS gives back', async () => {
+    answers['POST /api/users/refresh-token'] = () =>
+      Response.json({ refreshedToken: 'newer-jwt', exp: EXP, user: ACTIVE_USER })
+
+    const response = await asMember('POST', 'auth/refresh')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ token: 'newer-jwt', exp: EXP, user: { id: 7 } })
+    expect(calls.at(-1)?.headers.get('Cookie')).toBe('payload-token=tok')
+  })
+
+  it('ends when the CMS will not renew it', async () => {
+    answers['POST /api/users/refresh-token'] = () => new Response('{}', { status: 403 })
+
+    expect((await asMember('POST', 'auth/refresh')).status).toBe(401)
+  })
+
+  it('is revoked in the CMS on sign-out', async () => {
+    answers['POST /api/users/logout'] = () => Response.json({})
+
+    const response = await asMember('POST', 'auth/logout')
+
+    expect(response.status).toBe(200)
+    expect(sent()).toMatchObject([{ method: 'POST', path: '/api/users/logout' }])
+    expect(calls.at(-1)?.headers.get('Cookie')).toBe('payload-token=tok')
+  })
+})
+
+describe('writes from the phone', () => {
+  it.each(['holdings', 'accounts', 'research', 'events', 'alerts'])(
+    'reach the same record of %s',
+    async (slug) => {
+      answers[`POST /api/${slug}`] = () => Response.json({ doc: { id: 12 } }, { status: 201 })
+      answers[`PATCH /api/${slug}/12`] = () => Response.json({ doc: { id: 12 } })
+      answers[`DELETE /api/${slug}/12`] = () => Response.json({ doc: { id: 12 } })
+
+      expect((await asMember('POST', slug, { name: 'New' })).status).toBe(201)
+      expect((await asMember('PATCH', `${slug}/12`, { name: 'Newer' })).status).toBe(200)
+      expect((await asMember('DELETE', `${slug}/12`)).status).toBe(200)
+
+      expect(sent()).toEqual([
+        { method: 'POST', path: `/api/${slug}`, body: { name: 'New' } },
+        { method: 'PATCH', path: `/api/${slug}/12`, body: { name: 'Newer' } },
+        { method: 'DELETE', path: `/api/${slug}/12`, body: undefined },
+      ])
+    },
+  )
+
+  it('can delete an API key, and neither create nor change one', async () => {
+    answers['DELETE /api/api-keys/12'] = () => Response.json({ doc: { id: 12 } })
+
+    expect((await asMember('POST', 'api-keys', {})).status).toBe(405)
+    expect((await asMember('PATCH', 'api-keys/12', {})).status).toBe(405)
+    expect((await asMember('DELETE', 'api-keys/12')).status).toBe(200)
+    expect(sent()).toEqual([{ method: 'DELETE', path: '/api/api-keys/12', body: undefined }])
+  })
+
+  it('carry the version they edited, and say which one is newer', async () => {
+    answers['PATCH /api/holdings/12'] = () =>
       Response.json(
         {
           errors: [
-            {
-              message: 'Stale write',
-              data: { [CURRENT_UPDATED_AT]: '2026-12-20T10:00:00.000Z' },
-            },
+            { message: 'Stale write', data: { [CURRENT_UPDATED_AT]: '2026-12-20T10:00:00.000Z' } },
           ],
         },
         { status: 409 },
-      ),
+      )
+
+    const response = await asMember(
+      'PATCH',
+      'holdings/12',
+      { name: 'VWCE' },
+      { [EXPECTED_UPDATED_AT_HEADER]: '2026-12-19T10:00:00.000Z' },
     )
 
-    const response = await call('holdings/12', {
-      method: 'PATCH',
-      headers: {
-        Authorization: 'Bearer tok',
-        'Content-Type': 'application/json',
-        [EXPECTED_UPDATED_AT_HEADER]: '2026-12-19T10:00:00.000Z',
-      },
-      body: JSON.stringify({ name: 'VWCE' }),
-    })
     expect(response.status).toBe(409)
     expect(await response.json()).toMatchObject({
       code: 'stale-write',
       currentUpdatedAt: '2026-12-20T10:00:00.000Z',
     })
-    const [, patchInit] = cms.mock.calls[1] ?? []
-    const headers = new Headers(patchInit?.headers)
-    expect(headers.get(APP_SURFACE_HEADER)).toBe(MEMBER_SURFACE)
-    expect(headers.get(EXPECTED_UPDATED_AT_HEADER)).toBe('2026-12-19T10:00:00.000Z')
+    const { headers } = calls.at(-1) ?? {}
+    expect(headers?.get(APP_SURFACE_HEADER)).toBe(MEMBER_SURFACE)
+    expect(headers?.get(EXPECTED_UPDATED_AT_HEADER)).toBe('2026-12-19T10:00:00.000Z')
   })
 
-  it('requires matching email and current password before forwarding membership deletion', async () => {
-    const mismatch = await call('delete-membership', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmEmail: 'wrong@example.invalid', currentPassword: 'secret' }),
-    })
-    expect(mismatch.status).toBe(400)
-    expect(cms).toHaveBeenCalledTimes(1)
+  it('acknowledge an alert by stamping its event', async () => {
+    answers['PATCH /api/alert-events/5'] = () => Response.json({ doc: { id: 5 } })
 
-    cms
-      .mockResolvedValueOnce(Response.json({ user: ACTIVE_USER }))
-      .mockResolvedValueOnce(Response.json({ ok: true }))
-    const confirmed = await call('delete-membership', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmEmail: 'member@example.invalid', currentPassword: 'secret' }),
-    })
-    expect(confirmed.status).toBe(200)
-    expect(cms).toHaveBeenLastCalledWith(
-      'https://cms.portofoliu.app/api/users/delete-membership',
-      expect.objectContaining({ method: 'POST' }),
-    )
+    expect((await asMember('POST', 'alerts/acknowledge', { id: 5 })).status).toBe(200)
+    expect((await asMember('POST', 'alerts/acknowledge', { id: '../5' })).status).toBe(400)
+    expect(sent()).toEqual([
+      {
+        method: 'PATCH',
+        path: '/api/alert-events/5',
+        body: { acknowledgedAt: NOW.toISOString() },
+      },
+    ])
   })
 
-  it('rate-limits and streams the ZIP export with no-store headers', async () => {
-    cms
-      .mockResolvedValueOnce(Response.json({ user: ACTIVE_USER }))
-      .mockResolvedValueOnce(new Response('PK-zip-bytes'))
-      .mockResolvedValueOnce(Response.json({ id: 1, baseCurrency: 'EUR', timeZone: 'UTC' }))
+  it("change the member's own settings row", async () => {
+    answers['PATCH /api/user-settings/31'] = () => Response.json({ doc: { id: 31 } })
 
-    const response = await call('export', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer tok' },
+    expect((await asMember('PATCH', 'settings', { baseCurrency: 'RON' })).status).toBe(200)
+    expect(sent().at(-1)).toEqual({
+      method: 'PATCH',
+      path: '/api/user-settings/31',
+      body: { baseCurrency: 'RON' },
     })
+  })
+})
+
+describe('a research note on the phone', () => {
+  const EARLIER = [
+    { id: 'a', date: '2026-10-01T00:00:00.000Z', note: 'Opened', priceAtUpdate: 600 },
+    { id: 'b', date: '2026-11-01T00:00:00.000Z', note: 'Added', priceAtUpdate: null },
+  ]
+
+  it('keeps every earlier update when one is logged', async () => {
+    answers['GET /api/research/3'] = () => Response.json({ id: 3, updates: EARLIER })
+    answers['PATCH /api/research/3'] = () => Response.json({ doc: { id: 3 } })
+
+    const response = await asMember('POST', 'research/3/updates', {
+      note: ' Results ',
+      date: '2026-12-01',
+      priceAtUpdate: 710.5,
+    })
+
     expect(response.status).toBe(200)
-    expect(exportLimit).toHaveBeenCalledWith({ key: 'export:7' })
-    expect(response.headers.get('Content-Type')).toBe('application/zip')
-    expect(response.headers.get('Cache-Control')).toBe('private, no-store, max-age=0')
-    expect(await response.text()).toBe('PK-zip-bytes')
+    expect(sent().at(-1)).toEqual({
+      method: 'PATCH',
+      path: '/api/research/3',
+      body: {
+        updates: [
+          ...EARLIER,
+          { date: '2026-12-01T00:00:00.000Z', note: 'Results', priceAtUpdate: 710.5 },
+        ],
+      },
+    })
   })
 
-  it('uploads, downloads, and deletes research artifacts through the user CMS reader', async () => {
-    cms
-      .mockResolvedValueOnce(Response.json({ user: ACTIVE_USER }))
-      .mockResolvedValueOnce(Response.json({ doc: { id: 9 } }, { status: 201 }))
+  it('writes nothing for an empty update, or for a note it cannot read', async () => {
+    expect((await asMember('POST', 'research/3/updates', { note: ' ' })).status).toBe(400)
+    expect((await asMember('POST', 'research/3/updates', { note: 'Hi' })).status).toBe(404)
+    expect(sent().map(({ method }) => method)).toEqual(['GET'])
+  })
 
+  it('confirms the buy zone against the valuation the note carries now', async () => {
+    const zone = { low: 500, high: 600, currency: 'EUR', rationaleNote: 'Margin of safety' }
+    answers['GET /api/research/3'] = () =>
+      Response.json({
+        id: 3,
+        buyZone: { ...zone, derivedFromValue: { value: 700, basis: 'point' } },
+        intrinsicValue: { valuePerShare: 800, currency: 'EUR', method: 'dcf' },
+      })
+    answers['PATCH /api/research/3'] = () => Response.json({ doc: { id: 3 } })
+
+    expect((await asMember('POST', 'research/3/confirm-zone')).status).toBe(200)
+    expect(sent().at(-1)).toMatchObject({
+      method: 'PATCH',
+      path: '/api/research/3',
+      body: { buyZone: { ...zone, derivedFromValue: { value: 800, basis: 'point' } } },
+    })
+  })
+
+  it('takes a document for this note', async () => {
+    answers['POST /api/artifacts'] = () => Response.json({ doc: { id: 9 } }, { status: 201 })
     const form = new FormData()
     form.append('type', 'annual-report')
     form.append('file', new File(['%PDF-1.4 sample'], 'asml-2026.pdf', { type: 'application/pdf' }))
-    const uploaded = await call('research/1/artifacts', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer tok' },
-      body: form,
-    })
-    expect(uploaded.status).toBe(201)
 
-    cms
-      .mockResolvedValueOnce(Response.json({ user: ACTIVE_USER }))
-      .mockResolvedValueOnce(
-        Response.json({
-          id: 9,
-          filename: 'rand-9.pdf',
-          originalFilename: 'asml-2026.pdf',
-          mimeType: 'application/pdf',
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response('%PDF-1.4 sample', { headers: { 'Content-Type': 'application/pdf' } }),
-      )
+    expect((await asMember('POST', 'research/3/artifacts', form)).status).toBe(201)
 
-    const downloaded = await call('artifacts/9/file', {
-      headers: { Authorization: 'Bearer tok' },
+    expect(sent()).toMatchObject([{ method: 'POST', path: '/api/artifacts' }])
+    const upload = sent()[0]?.body as FormData
+    expect(JSON.parse(String(upload.get('_payload')))).toEqual({
+      type: 'annual-report',
+      research: 3,
     })
-    expect(downloaded.status).toBe(200)
-    expect(downloaded.headers.get('Content-Type')).toBe('application/pdf')
-    expect(downloaded.headers.get('Content-Disposition')).toContain('asml-2026.pdf')
-    expect(await downloaded.text()).toBe('%PDF-1.4 sample')
-
-    cms
-      .mockResolvedValueOnce(Response.json({ user: ACTIVE_USER }))
-      .mockResolvedValueOnce(Response.json({ doc: { id: 9 } }))
-    const deleted = await call('artifacts/9', {
-      method: 'DELETE',
-      headers: { Authorization: 'Bearer tok' },
-    })
-    expect(deleted.status).toBe(200)
+    expect(await (upload.get('file') as File).text()).toBe('%PDF-1.4 sample')
   })
 
-  it('reads an individual calendar event with its holding/research relation ids', async () => {
-    cms.mockResolvedValueOnce(Response.json({ user: ACTIVE_USER })).mockResolvedValueOnce(
+  it('gives back the document the CMS stores, under the name it was uploaded with', async () => {
+    answers['GET /api/artifacts/9'] = () =>
+      Response.json({
+        id: 9,
+        filename: 'rand-9.pdf',
+        originalFilename: 'asml-2026.pdf',
+        mimeType: 'application/pdf',
+      })
+    answers['GET /api/artifacts/file/rand-9.pdf'] = () => new Response('%PDF-1.4 sample')
+
+    const response = await asMember('GET', 'artifacts/9/file')
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toBe('application/pdf')
+    expect(response.headers.get('Content-Disposition')).toContain('filename="asml-2026.pdf"')
+    expect(await response.text()).toBe('%PDF-1.4 sample')
+  })
+
+  it('deletes the document that was asked for', async () => {
+    answers['DELETE /api/artifacts/9'] = () => Response.json({ doc: { id: 9 } })
+
+    expect((await asMember('DELETE', 'artifacts/9')).status).toBe(200)
+    expect(sent()).toEqual([{ method: 'DELETE', path: '/api/artifacts/9', body: undefined }])
+  })
+})
+
+describe('what the phone reads', () => {
+  const holding = {
+    id: 4,
+    name: 'Cash',
+    kind: 'cash',
+    valuation: 'manual',
+    quantity: 1,
+    account: 2,
+    manualValue: { amount: 100, currency: 'EUR', asOf: NOW.toISOString() },
+    closedAt: null,
+  }
+  const note = { id: 3, company: 'ASML', status: 'watchlist', tags: [], updates: [] }
+
+  beforeEach(() => {
+    Object.assign(answers, {
+      'GET /api/holdings': page([holding]),
+      'GET /api/accounts': page([{ id: 2, name: 'Broker' }]),
+      'GET /api/research': page([note]),
+      'GET /api/tags': page([{ id: 8, name: 'Chips' }]),
+      'GET /api/snapshots': page([]),
+      'GET /api/alerts': page([]),
+      'GET /api/alert-events': page([]),
+      'GET /api/checklist-templates': page([{ id: 6, name: 'Moat', items: [] }]),
+      'GET /api/api-keys': page([{ id: 5, keyPrefix: 'pf_test', label: 'Desk' }]),
+      'GET /api/api-key-usage': page([{ apiKey: 5, operations: 12 }]),
+      [`GET ${MARKET_LATEST_PATH}`]: () => Response.json(MARKET),
+    })
+  })
+
+  it('shows the net worth and each holding under its account', async () => {
+    const response = await asMember('GET', 'dashboard')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      user: { id: 7 },
+      baseCurrency: 'EUR',
+      netWorth: 100,
+      valuedCount: 1,
+      holdings: [{ name: 'Cash', accountName: 'Broker' }],
+    })
+  })
+
+  it('lists holdings, accounts and research notes', async () => {
+    expect(await (await asMember('GET', 'holdings')).json()).toMatchObject({
+      baseCurrency: 'EUR',
+      holdings: [{ id: 4, name: 'Cash' }],
+    })
+    expect(await (await asMember('GET', 'accounts')).json()).toMatchObject({
+      accounts: [{ id: 2, name: 'Broker' }],
+    })
+    const research = await asMember('GET', 'research')
+    expect(research.status).toBe(200)
+    expect(JSON.stringify(await research.json())).toContain('ASML')
+  })
+
+  it('opens one research note with its templates and tags', async () => {
+    answers['GET /api/research/3'] = () =>
+      Response.json({ ...note, updatedAt: NOW.toISOString(), checklistTemplate: 6 })
+
+    const response = await asMember('GET', 'research/3')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      updatedAt: NOW.toISOString(),
+      checklistTemplateId: 6,
+      templates: [{ id: 6, name: 'Moat' }],
+      allTags: [{ id: 8, name: 'Chips' }],
+      today: '2026-12-15',
+    })
+    expect((await asMember('GET', 'research/99')).status).toBe(404)
+  })
+
+  it('asks for the events of the month and type that were chosen', async () => {
+    answers['GET /api/events'] = page([
+      { id: 14, title: 'Results', date: '2026-10-21T00:00:00.000Z', type: 'earnings' },
+    ])
+
+    const response = await asMember('GET', 'calendar?month=2026-10&type=earnings')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ monthEvents: [{ id: 14 }], timeZone: 'UTC' })
+    expect(calls.map(({ search }) => search)).toContainEqual(
+      expect.objectContaining({
+        'where[date][greater_than_equal]': '2026-10-01T00:00:00.000Z',
+        'where[date][less_than]': '2026-11-01T00:00:00.000Z',
+        'where[type][equals]': 'earnings',
+      }),
+    )
+  })
+
+  it('opens one event with the holding and note it belongs to', async () => {
+    answers['GET /api/events/14'] = () =>
       Response.json({
         id: 14,
         title: 'Q4 Earnings',
@@ -260,12 +572,10 @@ describe('mobile ledger and account endpoints', () => {
         notes: 'Check backlog',
         holding: 5,
         research: null,
-      }),
-    )
+      })
 
-    const response = await call('events/14', {
-      headers: { Authorization: 'Bearer tok' },
-    })
+    const response = await asMember('GET', 'events/14')
+
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
       id: 14,
@@ -277,5 +587,90 @@ describe('mobile ledger and account endpoints', () => {
       holdingId: 5,
       researchId: null,
     })
+  })
+
+  it('shows the settings, tags and API keys together', async () => {
+    const response = await asMember('GET', 'settings')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      user: { id: 7 },
+      settings: { id: 31, baseCurrency: 'EUR' },
+      tags: [{ id: 8, name: 'Chips' }],
+      apiKeys: { keys: [{ id: 5, label: 'Desk', operationsToday: 12 }], operationsToday: 12 },
+    })
+  })
+
+  it("refreshes only this member's prices, and says when it must wait", async () => {
+    const prices = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
+    prices.mockResolvedValue(new Response('{}'))
+    vi.stubGlobal('fetch', prices)
+    const configured = env({ PRICES_DEV_URL: 'http://prices.test', REFRESH_TOKEN: 'test-token' })
+    const refresh = () => asMember('POST', 'refresh-prices', undefined, {}, configured)
+
+    expect(await (await refresh()).json()).toMatchObject({ state: 'ok' })
+    expect(prices.mock.calls.map(([url, init]) => [url, init?.body])).toEqual([
+      ['http://prices.test/refresh', JSON.stringify({ owner: 7 })],
+    ])
+
+    refreshLimit.mockResolvedValue({ success: false })
+    expect((await refresh()).status).toBe(400)
+    expect(refreshLimit).toHaveBeenLastCalledWith({ key: 'refresh-manual:7' })
+    expect(prices).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the export from the phone', () => {
+  it('is the archive the CMS builds, and is never cached', async () => {
+    answers['GET /api/users/export'] = () => new Response('PK-zip-bytes')
+
+    const response = await asMember('POST', 'export')
+
+    expect(response.status).toBe(200)
+    expect(exportLimit).toHaveBeenCalledWith({ key: 'export:7' })
+    expect(response.headers.get('Content-Type')).toBe('application/zip')
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store, max-age=0')
+    expect(await response.text()).toBe('PK-zip-bytes')
+  })
+
+  it('is not built again within the minute', async () => {
+    exportLimit.mockResolvedValue({ success: false })
+
+    expect((await asMember('POST', 'export')).status).toBe(429)
+    expect(sent()).toEqual([])
+  })
+})
+
+describe('deleting the membership from the phone', () => {
+  const confirmed = { confirmEmail: 'member@example.invalid', currentPassword: 'secret' }
+
+  it.each([
+    ['another address', { ...confirmed, confirmEmail: 'wrong@example.invalid' }, 'confirmEmail'],
+    ['no password', { ...confirmed, currentPassword: '' }, 'currentPassword'],
+  ])('asks the CMS nothing with %s', async (_name, body, field) => {
+    const response = await asMember('POST', 'delete-membership', body)
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ fields: { [field]: expect.any(String) } })
+    expect(sent()).toEqual([])
+  })
+
+  it('sends the password on for the CMS to check', async () => {
+    answers['POST /api/users/delete-membership'] = () => Response.json({ ok: true })
+
+    expect((await asMember('POST', 'delete-membership', confirmed)).status).toBe(200)
+    expect(sent()).toEqual([
+      {
+        method: 'POST',
+        path: '/api/users/delete-membership',
+        body: { currentPassword: 'secret' },
+      },
+    ])
+  })
+
+  it('says so when the CMS refuses', async () => {
+    answers['POST /api/users/delete-membership'] = () => new Response('{}', { status: 403 })
+
+    expect((await asMember('POST', 'delete-membership', confirmed)).status).toBe(403)
   })
 })

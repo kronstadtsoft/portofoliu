@@ -218,6 +218,7 @@ export {
   failing,
   feed,
   harness,
+  messageOf,
   never,
   outcome,
   quoted,

@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { PASSWORD_HASH_ITERATIONS, passwordMatches, spendOneHash } from '../src/auth/passwordCheck'
 import payloadConfigSource from '../src/payload.config.ts?raw'
 import { HELD_PASSWORD, STORED_PASSWORD } from './fakes/password'
+import { derived } from './fakes/pbkdf2'
+
+vi.mock('node:crypto', async (original) =>
+  (await import('./fakes/pbkdf2')).countingPbkdf2(original),
+)
 
 const CLOUDFLARE_WORKERS_PBKDF2_LIMIT = 100_000
 
@@ -45,7 +50,10 @@ describe('Cloudflare Workers PBKDF2 compatibility', () => {
     }
   })
 
-  it('runs spendOneHash cleanly within the Workers iteration ceiling', async () => {
-    await expect(spendOneHash(HELD_PASSWORD)).resolves.toBeUndefined()
+  it('spends exactly one hash, at the Workers iteration ceiling, on an unknown address', async () => {
+    derived.mockClear()
+    await spendOneHash(HELD_PASSWORD)
+
+    expect(derived.mock.calls).toEqual([[CLOUDFLARE_WORKERS_PBKDF2_LIMIT]])
   })
 })

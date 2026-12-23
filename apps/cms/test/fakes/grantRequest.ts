@@ -141,6 +141,7 @@ const keyPrefixClash = (): unknown =>
 interface Attempt {
   readonly body?: Record<string, unknown>
   readonly frontDoor?: string
+  readonly headers?: Record<string, string>
   readonly rows?: readonly OwnedRow[]
   readonly refuses?: unknown
   readonly refusesOnce?: unknown
@@ -155,7 +156,14 @@ interface Sent {
 }
 
 const staged = (
-  { body = {}, frontDoor = FRONT_DOOR, rows = [], refuses, refusesOnce }: Attempt,
+  {
+    body = {},
+    frontDoor = FRONT_DOOR,
+    rows = [],
+    refuses,
+    refusesOnce,
+    headers: extra = {},
+  }: Attempt,
   signedIn: boolean,
 ): {
   readonly fake: ReturnType<typeof createFakePayload>
@@ -168,6 +176,9 @@ const staged = (
   const headers = new Headers({ 'Content-Type': 'application/json' })
   if (frontDoor !== '') {
     headers.set(MCP_FRONT_DOOR_HEADER, frontDoor)
+  }
+  for (const [name, value] of Object.entries(extra)) {
+    headers.set(name, value)
   }
   const payload = { ...fake.req.payload, secret: PAYLOAD_SECRET } as Record<string, unknown>
   payload['db'] = {

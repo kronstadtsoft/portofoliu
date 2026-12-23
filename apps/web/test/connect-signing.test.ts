@@ -90,6 +90,7 @@ describe('the private key that signs a consent grant', () => {
 
   it('is never echoed into the address it hands back', async () => {
     const response = await approve(envOf(WEB.signingKey))
+    expect(response).toMatchObject({ outcome: 'approved', continueTo: expect.any(String) })
     const location = response.outcome === 'approved' ? response.continueTo : ''
 
     expect(location).not.toContain(WEB.signingKey)

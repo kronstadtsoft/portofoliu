@@ -1,10 +1,8 @@
 import { APP_SURFACE_HEADER, MEMBER_SURFACE } from '@portfolio/shared'
-import type { Access, CollectionConfig, PayloadRequest } from 'payload'
+import type { Access, PayloadRequest, SanitizedCollectionConfig } from 'payload'
 import { describe, expect, it } from 'vitest'
-import { Holdings } from '../src/collections/Holdings'
-import { Policies } from '../src/collections/Policies'
-import { Research } from '../src/collections/Research'
 import type { User } from '../src/payload-types'
+import { registeredCollections } from './fakes/payloadConfig'
 
 const BOB = 2
 
@@ -20,9 +18,9 @@ const owner = { id: OPERATOR, role: 'owner', status: 'active' } as Actor
 
 const machine = { id: 3, role: 'agent', status: 'active' } as Actor
 
-const VERSIONED: readonly CollectionConfig[] = [Holdings, Research, Policies]
+const VERSIONED = (await registeredCollections()).filter(({ versions }) => versions)
 
-const guardOf = (collection: CollectionConfig): Access => {
+const guardOf = (collection: SanitizedCollectionConfig): Access => {
   const guard = collection.access?.readVersions
   if (guard === undefined) {
     throw new Error(`${collection.slug} enables versions but defines no readVersions access`)
@@ -30,10 +28,10 @@ const guardOf = (collection: CollectionConfig): Access => {
   return guard
 }
 
-const ask = (collection: CollectionConfig, user: Actor | null) =>
+const ask = (collection: SanitizedCollectionConfig, user: Actor | null) =>
   guardOf(collection)({ req: { headers: new Headers(), user } as unknown as PayloadRequest })
 
-const askFromApp = (collection: CollectionConfig, user: Actor | null) =>
+const askFromApp = (collection: SanitizedCollectionConfig, user: Actor | null) =>
   guardOf(collection)({
     req: {
       headers: new Headers({ [APP_SURFACE_HEADER]: MEMBER_SURFACE }),
@@ -42,11 +40,10 @@ const askFromApp = (collection: CollectionConfig, user: Actor | null) =>
   })
 
 describe('readVersions on every versioned tenant collection', () => {
-  it('covers each collection that turns versions on', () => {
-    for (const collection of VERSIONED) {
-      expect(collection.versions, `${collection.slug} is not versioned`).toBeTruthy()
-      expect(typeof guardOf(collection), collection.slug).toBe('function')
-    }
+  it('finds the collections that turn versions on', () => {
+    expect(VERSIONED.map(({ slug }) => slug)).toEqual(
+      expect.arrayContaining(['holdings', 'policies', 'research']),
+    )
   })
 
   it('pins an active member to the version-scoped owner path', async () => {

@@ -2,7 +2,6 @@ import type { AuthRequest } from '@cloudflare/workers-oauth-provider'
 import { WEB_ORIGIN } from '@portfolio/shared'
 import { sealConsentGrant } from '@portfolio/shared/consent-signing'
 import { describe, expect, it } from 'vitest'
-import { transactionKey } from '../src/authorize'
 import { REDIRECT_BACK } from './fakes/bindings'
 import { fakeCms } from './fakes/cms'
 import {
@@ -167,15 +166,19 @@ describe('GET /callback', () => {
   })
 
   it('deletes the transaction before it spends anything on the CMS', async () => {
-    const { env, kv } = staged(['read'])
+    const openWhenMinting: boolean[] = []
+    const { env, kv } = consentEnv({
+      asked: { scope: ['read'] },
+      cms: fakeCms(() => {
+        openWhenMinting.push([...kv.store.keys()].some((key) => key.startsWith('mcp-txn:')))
+        return { body: { doc: { id: KEY_ID }, key: MINTED_KEY } }
+      }),
+    })
 
     await authorize(env)
+    await callback(env, await approve(txnOf(kv)))
 
-    const txn = txnOf(kv)
-
-    await callback(env, await approve(txn))
-
-    expect(kv.deleted).toContain(transactionKey(txn))
+    expect(openWhenMinting).toEqual([false])
   })
 
   it('refuses a grant signed by another private key and touches neither KV nor the CMS', async () => {

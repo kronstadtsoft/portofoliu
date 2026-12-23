@@ -29,6 +29,24 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+// A provider wraps the caller's signal in its own timeout, so the test aborts the caller's and
+// looks at what the request was given. `fetch` failing is an answer to a provider, so nothing
+// checked inside the stub could fail a test.
+const abortReaches = async (source: QuoteSource, symbol: string): Promise<boolean> => {
+  const controller = new AbortController()
+  const seen: (AbortSignal | null | undefined)[] = []
+  vi.stubGlobal('fetch', (_url: unknown, init?: RequestInit) => {
+    seen.push(init?.signal)
+    return Promise.reject(new Error('no answer'))
+  })
+
+  await source.fetchQuote(symbol, controller.signal)
+  const before = seen.map((signal) => signal?.aborted)
+  controller.abort()
+
+  return before[0] === false && seen[0]?.aborted === true
+}
+
 describe('http helpers', () => {
   it('recognises TimeoutError on both DOMException and Error instances', () => {
     expect(isTimeout(new DOMException('timed out', 'TimeoutError'))).toBe(true)
@@ -60,7 +78,9 @@ describe('http helpers', () => {
 
     expect(result).toEqual({ ok: true, body: 'ok' })
     expect(seenHeaders).toMatchObject({ 'accept-language': 'ro-RO,ro;q=0.9' })
-    expect(seenSignal).toBeDefined()
+    expect(seenSignal?.aborted).toBe(false)
+    controller.abort()
+    expect(seenSignal?.aborted).toBe(true)
   })
 
   it('aborts promptly when the external signal aborts', async () => {
@@ -211,21 +231,8 @@ describe('cnbc provider', () => {
     expect(caseInsensitive.ok && caseInsensitive.quote.price).toBeCloseTo(1.2205, 6)
   })
 
-  it('forwards AbortSignal in cnbcSource.fetchQuote', async () => {
-    const controller = new AbortController()
-    controller.abort(new Error('stop'))
-    const fetchSpy = vi.fn((_url: unknown, init?: RequestInit) => {
-      expect(init?.signal?.aborted).toBe(true)
-      return Promise.reject(init?.signal?.reason)
-    })
-    vi.stubGlobal('fetch', fetchSpy)
-
-    const result = await cnbcSource.fetchQuote('AAPL', controller.signal)
-
-    expect(result.ok).toBe(false)
-    if (!result.ok) {
-      expect(result.failure.kind).toBe('network')
-    }
+  it('gives up its request when the caller aborts', async () => {
+    expect(await abortReaches(cnbcSource, 'AAPL')).toBe(true)
   })
 })
 
@@ -279,8 +286,11 @@ describe('bvb provider', () => {
     }
   })
 
-  it('sends Romanian Accept-Language header and forwards AbortSignal', async () => {
-    const controller = new AbortController()
+  it('gives up its request when the caller aborts', async () => {
+    expect(await abortReaches(bvbSource, 'TLV.RO')).toBe(true)
+  })
+
+  it('sends Romanian Accept-Language header', async () => {
     let seenHeaders: HeadersInit | undefined
 
     vi.stubGlobal('fetch', (_url: unknown, init?: RequestInit) => {
@@ -290,7 +300,7 @@ describe('bvb provider', () => {
       )
     })
 
-    const result = await bvbSource.fetchQuote('R2808AE.RO', controller.signal)
+    const result = await bvbSource.fetchQuote('R2808AE.RO')
 
     expect(result.ok && result.quote.currency).toBe('EUR')
     expect(seenHeaders).toMatchObject({ 'accept-language': 'ro-RO,ro;q=0.9' })
@@ -317,20 +327,8 @@ describe('gold-api provider', () => {
     }
   })
 
-  it('forwards AbortSignal in goldApiSource.fetchQuote', async () => {
-    const controller = new AbortController()
-    controller.abort(new Error('aborted'))
-
-    vi.stubGlobal('fetch', (_url: unknown, init?: RequestInit) => {
-      expect(init?.signal?.aborted).toBe(true)
-      return Promise.reject(init?.signal?.reason)
-    })
-
-    const result = await goldApiSource.fetchQuote('XAU', controller.signal)
-    expect(result.ok).toBe(false)
-    if (!result.ok) {
-      expect(result.failure.kind).toBe('network')
-    }
+  it('gives up its request when the caller aborts', async () => {
+    expect(await abortReaches(goldApiSource, 'XAU')).toBe(true)
   })
 })
 
