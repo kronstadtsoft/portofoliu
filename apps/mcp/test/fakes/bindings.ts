@@ -9,7 +9,6 @@ interface PutCall {
 interface FakeKv {
   readonly kv: KVNamespace
   readonly store: Map<string, string>
-  readonly deleted: string[]
   readonly puts: PutCall[]
 }
 
@@ -47,7 +46,6 @@ const listing = (store: Map<string, string>, asked: Listing | undefined) => {
 
 const fakeKv = (): FakeKv => {
   const store = new Map<string, string>()
-  const deleted: string[] = []
   const puts: PutCall[] = []
 
   const kv = {
@@ -64,14 +62,13 @@ const fakeKv = (): FakeKv => {
       return Promise.resolve()
     },
     delete: (key: string) => {
-      deleted.push(key)
       store.delete(key)
 
       return Promise.resolve()
     },
   }
 
-  return { kv: kv as unknown as KVNamespace, store, deleted, puts }
+  return { kv: kv as unknown as KVNamespace, store, puts }
 }
 
 interface FakeLimiter {

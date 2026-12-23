@@ -29,16 +29,31 @@ describe('degradedReasons', () => {
     expect(degradedReasons(cleanRun)).toEqual([])
   })
 
-  it('reuses the run summary rather than recomputing what went wrong', () => {
-    expect(degradedReasons(degradedRun)[0]).toContain('1 of 2 held symbols')
-    expect(degradedReasons({ ...cleanRun, deferredHeldCount: 2 })[0]).toContain(
-      '2 held symbols were deferred',
+  it('counts the failed symbols against everything held', () => {
+    expect(degradedReasons(degradedRun)[0]).toBe(
+      '1 of 2 held symbols could not be priced by any source',
     )
-    expect(degradedReasons({ ...cleanRun, partial: true })).toHaveLength(1)
-    expect(degradedReasons({ ...cleanRun, snapshotsKept: 1 })).toHaveLength(1)
-    expect(degradedReasons({ ...cleanRun, snapshotsSkipped: 1 })).toHaveLength(1)
-    expect(degradedReasons({ ...cleanRun, snapshotsFailed: 1 })).toHaveLength(1)
-    expect(degradedReasons({ ...cleanRun, errors: ['fx write for EUR/USD: 500'] })).toHaveLength(1)
+  })
+
+  it.each([
+    ['deferredHeldCount', 1, '1 held symbol was deferred by scheduling caps'],
+    ['deferredHeldCount', 2, '2 held symbols were deferred by scheduling caps'],
+    ['quotesRejected', 2, '2 price observations were rejected'],
+    ['partial', true, 'the run deadline passed before every stage finished'],
+    [
+      'snapshotsKept',
+      1,
+      '1 of 3 tenants kept an earlier snapshot, because this run lost valuations the stored row had',
+    ],
+    [
+      'snapshotsSkipped',
+      1,
+      '1 of 3 tenants got no snapshot, because this run could not read their holdings at all',
+    ],
+    ['snapshotsFailed', 1, '1 snapshot upserts failed'],
+    ['errors', ['fx write for EUR/USD: 500'], '1 non-fatal errors were collected'],
+  ] as const)('explains %s of %j on its own', (field, value, reason) => {
+    expect(degradedReasons({ ...cleanRun, tenants: 3, [field]: value })).toEqual([reason])
   })
 
   it('counts an ordinary quiet day as clean', () => {

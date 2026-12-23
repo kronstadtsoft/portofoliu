@@ -390,14 +390,14 @@ describe('passwordless social member security (set password & delete membership)
       _verified: true,
       hasPassword: false,
       hash: 'h',
-      createdAt: new Date(now - 3600_000).toISOString(),
+      createdAt: new Date(now - 3_600_000).toISOString(),
       collection: 'users',
       _sid: 'sid-old',
       sessions: [
         {
           id: 'sid-old',
           createdAt: new Date(now - 10 * 60_000).toISOString(),
-          expiresAt: new Date(now + 3600_000).toISOString(),
+          expiresAt: new Date(now + 3_600_000).toISOString(),
         },
       ],
     }
@@ -419,7 +419,7 @@ describe('passwordless social member security (set password & delete membership)
         {
           id: 'sid-fresh',
           createdAt: new Date(now - 30_000).toISOString(),
-          expiresAt: new Date(now + 3600_000).toISOString(),
+          expiresAt: new Date(now + 3_600_000).toISOString(),
         },
       ],
     }
@@ -433,7 +433,7 @@ describe('passwordless social member security (set password & delete membership)
     expect(h.users[0]?.hasPassword).toBe(true)
   })
 
-  it('rejects cross-user Apple reauth and returns appleRevocationTokens only to front-door deletion', async () => {
+  const appleMember = () => {
     const now = Date.now()
     const socialUser = {
       id: 12,
@@ -444,14 +444,14 @@ describe('passwordless social member security (set password & delete membership)
       _verified: true,
       hasPassword: false,
       hash: 'h',
-      createdAt: new Date(now - 3600_000).toISOString(),
+      createdAt: new Date(now - 3_600_000).toISOString(),
       collection: 'users',
       _sid: 'sid-stale',
       sessions: [
         {
           id: 'sid-stale',
           createdAt: new Date(now - 20 * 60_000).toISOString(),
-          expiresAt: new Date(now + 3600_000).toISOString(),
+          expiresAt: new Date(now + 3_600_000).toISOString(),
         },
       ],
     }
@@ -477,26 +477,57 @@ describe('passwordless social member security (set password & delete membership)
       ],
     )
 
-    // Stranger's Apple subject must be rejected even with front door!
-    const strangerRes = (await deleteMembership.handler(
-      h.makeReq(
-        { socialReauth: { provider: 'apple', subject: 'apple-sub-stranger' } },
-        { user: socialUser },
-      ),
-    )) as Response
-    expect(strangerRes.status).toBe(400)
-    expect(((await strangerRes.json()) as { code?: string }).code).toBe(REAUTH_REQUIRED_CODE)
-    expect(h.users).toHaveLength(1)
+    const remove = async (
+      subject: string | null,
+      options: Parameters<typeof h.makeReq>[1] = {},
+    ): Promise<Response> =>
+      (await deleteMembership.handler(
+        h.makeReq(subject === null ? {} : { socialReauth: { provider: 'apple', subject } }, {
+          user: socialUser,
+          ...options,
+        }),
+      )) as Response
 
-    // Matching Apple subject deletes user and returns encrypted revocation token to apps/web
-    const okRes = (await deleteMembership.handler(
-      h.makeReq(
-        { socialReauth: { provider: 'apple', subject: 'apple-sub-12' } },
-        { user: socialUser },
-      ),
-    )) as Response
-    expect(okRes.status).toBe(200)
-    expect(await okRes.json()).toEqual({ ok: true, appleRevocationTokens: ['sealed-rt-12'] })
+    return { h, remove, socialUser }
+  }
+
+  it("refuses to delete on another member's Apple identity, even through the front door", async () => {
+    const { h, remove } = appleMember()
+    const response = await remove('apple-sub-stranger')
+
+    expect(response.status).toBe(400)
+    expect(((await response.json()) as { code?: string }).code).toBe(REAUTH_REQUIRED_CODE)
+    expect(h.users).toHaveLength(1)
+  })
+
+  it('hands the sealed Apple revocation tokens to the web app when it deletes', async () => {
+    const { h, remove } = appleMember()
+    const response = await remove('apple-sub-12')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ok: true, appleRevocationTokens: ['sealed-rt-12'] })
+    expect(h.users).toHaveLength(0)
+  })
+
+  it('takes the word of no other caller about an Apple identity', async () => {
+    const { h, remove } = appleMember()
+    const response = await remove('apple-sub-12', { frontDoor: false })
+
+    expect(response.status).toBe(400)
+    expect(h.users).toHaveLength(1)
+  })
+
+  it('names no revocation token to a caller outside the front door', async () => {
+    const { h, remove, socialUser } = appleMember()
+    const [session] = socialUser.sessions
+    const justSignedIn = {
+      ...socialUser,
+      sessions: [{ ...session, createdAt: new Date(Date.now() - 30_000).toISOString() }],
+    }
+    const response = await remove(null, { frontDoor: false, user: justSignedIn })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ok: true })
     expect(h.users).toHaveLength(0)
   })
 })

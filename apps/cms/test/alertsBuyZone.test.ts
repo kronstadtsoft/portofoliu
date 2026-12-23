@@ -1,42 +1,17 @@
-import type { CollectionBeforeValidateHook } from 'payload'
 import { describe, expect, it } from 'vitest'
 import { Alerts } from '../src/collections/Alerts'
+import { beforeValidate } from './fakes/chain'
 import { createFakePayload, type FakePayload, type OwnedRow } from './fakes/payload'
+import { messageOf } from './fakes/symbolCheck'
 
 const member = { id: 2, role: 'member', status: 'active' } as const
 
-const validators = Alerts.hooks?.beforeValidate as readonly CollectionBeforeValidateHook[]
-
-const validate = async (
+const refusal = (
   payload: FakePayload,
   data: Record<string, unknown>,
   originalDoc?: Record<string, unknown>,
-) => {
-  for (const hook of validators) {
-    await hook({
-      data,
-      operation: originalDoc === undefined ? 'create' : 'update',
-      originalDoc,
-      req: payload.req,
-    } as unknown as Parameters<CollectionBeforeValidateHook>[0])
-  }
-}
-
-const refusal = async (
-  payload: FakePayload,
-  data: Record<string, unknown>,
-  originalDoc?: Record<string, unknown>,
-): Promise<string> => {
-  try {
-    await validate(payload, data, originalDoc)
-  } catch (error) {
-    const errors = (error as { data?: { errors?: readonly { message?: string }[] } }).data?.errors
-
-    return errors?.[0]?.message ?? String(error)
-  }
-
-  return ''
-}
+): Promise<string> =>
+  beforeValidate(Alerts, payload.req, { data, originalDoc }).then(() => '', messageOf)
 
 const note = (id: number, over: Record<string, unknown> = {}): OwnedRow => ({
   id,

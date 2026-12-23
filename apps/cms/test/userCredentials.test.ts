@@ -16,8 +16,14 @@ import {
   requireFrontDoorForRecovery,
   UNVERIFIED_RESET_MESSAGE,
 } from '../src/auth/credentialGuards'
+import { PASSWORD_HASH_ITERATIONS } from '../src/auth/passwordCheck'
 import { CHANGING_PASSWORD, RESETTING_PASSWORD } from '../src/auth/passwordContext'
 import { Users } from '../src/collections/Users'
+import { derived } from './fakes/pbkdf2'
+
+vi.mock('node:crypto', async (original) =>
+  (await import('./fakes/pbkdf2')).countingPbkdf2(original),
+)
 
 const FRONT_DOOR = 'the-front-door-secret-for-these-tests'
 
@@ -28,6 +34,7 @@ const member = { id: 2, email: 'bob@e2e.invalid', role: 'member', status: 'activ
 const ownerUser = { id: 1, email: 'owner@e2e.invalid', role: 'owner', status: 'active' }
 
 beforeEach(() => {
+  derived.mockClear()
   vi.stubEnv('SIGNUP_SECRET', FRONT_DOOR)
 })
 
@@ -249,10 +256,9 @@ describe('signing in on the public CMS origin', () => {
   })
 
   it('spends one password hash before it answers, as a real wrong password does', async () => {
-    const started = performance.now()
     await publicLogin({ email: 'bob@e2e.invalid', password: 'pw' }, member).run.catch(() => null)
 
-    expect(performance.now() - started).toBeGreaterThan(5)
+    expect(derived.mock.calls).toEqual([[PASSWORD_HASH_ITERATIONS]])
   })
 
   it('looks the address up the way Payload does, trimmed and lower-cased', async () => {
@@ -267,11 +273,11 @@ describe('signing in on the public CMS origin', () => {
   it('spends the same hash on an unknown address through apps/web, and answers it the same', async () => {
     const frontDoor = new Headers({ [FRONT_DOOR_HEADER]: FRONT_DOOR })
     for (const email of ['nobody@e2e.invalid', '']) {
-      const started = performance.now()
+      derived.mockClear()
       const { run } = publicLogin({ email, password: 'pw' }, null, frontDoor)
 
       await expect(run).rejects.toBeInstanceOf(AuthenticationError)
-      expect(performance.now() - started).toBeGreaterThan(5)
+      expect(derived.mock.calls).toEqual([[PASSWORD_HASH_ITERATIONS]])
     }
   })
 

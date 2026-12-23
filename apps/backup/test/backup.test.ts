@@ -58,6 +58,7 @@ const respondNormally = (call: Call): Response =>
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('backupDatabase', () => {
@@ -158,11 +159,13 @@ describe('backupDatabase', () => {
   })
 
   it('keeps a dump the signed URL declared no length for, and says so', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { bucketOf } = stubFetch(respondNormally)
     const { bucket, deleted } = bucketOf()
 
     await expect(backupDatabase(envFor(bucket))).resolves.toBeDefined()
     expect(deleted).toHaveLength(0)
+    expect(warned.mock.calls.flat().join('\n')).toContain('declared no length')
   })
 
   it('names the missing secret rather than failing obscurely', async () => {

@@ -39,8 +39,17 @@ describe('checkSymbolResolves', () => {
             ],
           }),
         ),
-      { data: { valuation: 'price-feed', symbol: '../../etc' } },
+      { data: { valuation: 'price-feed', symbol: 'NOBODYS' } },
     )
+
+    expect(message).toContain('NOBODYS')
+    expect(message).toContain('No price source recognises')
+  })
+
+  it('refuses a malformed symbol before any source is asked', async () => {
+    const message = await refusal(never, {
+      data: { valuation: 'price-feed', symbol: '../../etc' },
+    })
 
     expect(message).toBe(SYMBOL_SHAPE_MESSAGE)
   })

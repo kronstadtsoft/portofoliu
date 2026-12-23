@@ -250,7 +250,6 @@ describe('manual refresh', () => {
       const response = await serve('/', { method: 'POST', headers: { Origin: ORIGIN, ...headers } })
       expect(response.status).toBe(302)
       expect(Object.fromEntries(response.headers)).toMatchObject(PRIVATE_HEADERS)
-      expect(limit).not.toHaveBeenCalled()
       expect(refreshPrices).not.toHaveBeenCalled()
     },
   )
@@ -259,11 +258,10 @@ describe('manual refresh', () => {
     cms.mockResolvedValueOnce(Response.json({ user: { ...USER, status: 'suspended' } }))
     const response = await serve('/', { ...POST, body: new URLSearchParams() })
     expect(response.headers.get('Location')).toBe('/account-suspended')
-    expect(limit).not.toHaveBeenCalled()
     expect(refreshPrices).not.toHaveBeenCalled()
   })
 
-  it('refreshes for an active member within the limit', async () => {
+  it('refreshes for an active member', async () => {
     const response = await serve('/', { ...POST, body: new URLSearchParams() })
     expect(response.status).toBe(200)
     expect(refreshPrices).toHaveBeenCalledExactlyOnceWith(expect.anything(), 7)

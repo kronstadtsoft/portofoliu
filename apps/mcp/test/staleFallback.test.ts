@@ -107,7 +107,8 @@ describe('a rate stored against another base still values a position', () => {
     )
     const held = rows.find((row) => row.id === cash.id)
 
-    expect(held?.value).not.toBeNull()
+    // 5,000 RON at 4.34 RON to the dollar, and 0.867 EUR to the dollar.
+    expect(held?.value).toBeCloseTo(998.85, 2)
     expect(held?.fxBasis?.kind).toBe('cross')
     expect(held?.issues ?? []).not.toContain('missing-fx')
   })

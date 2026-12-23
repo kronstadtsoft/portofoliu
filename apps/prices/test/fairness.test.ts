@@ -91,7 +91,7 @@ describe('planSymbols fairness and hygiene', () => {
 })
 
 describe('settleQuotes bounded concurrency and incremental batches', () => {
-  it('runs with bounded concurrency, flushes each batch incrementally, and stops on deadline', async () => {
+  it('fills the concurrency limit without passing it, flushes each batch, and stops on deadline', async () => {
     const controller = new AbortController()
     let inFlight = 0
     let peakInFlight = 0
@@ -110,11 +110,12 @@ describe('settleQuotes bounded concurrency and incremental batches', () => {
       {
         concurrency: 8,
         batchSize: 15,
+        staggerMs: 0,
         deadline: controller.signal,
         resolve: async (symbol) => {
           inFlight += 1
           peakInFlight = Math.max(peakInFlight, inFlight)
-          await Promise.resolve()
+          await new Promise((resolve) => setTimeout(resolve, 1))
           inFlight -= 1
 
           return okOutcome(symbol)
@@ -122,7 +123,7 @@ describe('settleQuotes bounded concurrency and incremental batches', () => {
       },
     )
 
-    expect(peakInFlight).toBeLessThanOrEqual(8)
+    expect(peakInFlight).toBe(8)
     expect(flushedBatches).toEqual([15, 15])
   })
 })
@@ -326,8 +327,9 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
     expect(savedSnapshots[1]).toMatchObject({ totalValue: 1010, unvaluedCount: 0 })
   })
 
-  it('resolves and persists all held symbols before partially populated watchlist lookups run', async () => {
+  it('looks up and stores every held symbol before any watched one', async () => {
     const written: string[] = []
+    const asked: string[] = []
     const watched = Array.from({ length: 640 }, (_, index) => ({
       id: 1000 + index,
       owner: 1,
@@ -339,7 +341,9 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
       vi.fn((input: string | URL | Request) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-        if (new URL(url).hostname === 'query1.finance.yahoo.com') {
+        const { hostname, pathname } = new URL(url)
+        if (hostname === 'query1.finance.yahoo.com') {
+          asked.push(pathname.split('/').at(-1) ?? '')
           return Promise.resolve(
             Response.json({
               chart: {
@@ -396,7 +400,8 @@ describe('multi-tenant starvation regression (650+ symbols)', () => {
 
     const summary = await runRefresh(env, 'manual', 250)
 
-    expect(written).toEqual(expect.arrayContaining(['AAPL', 'MSFT', 'NVDA']))
+    expect(asked.slice(0, 3)).toEqual(['AAPL', 'MSFT', 'NVDA'])
+    expect(written.slice(0, 3).sort()).toEqual(['AAPL', 'MSFT', 'NVDA'])
     expect(summary.unvaluedCount).toBe(0)
   })
 })

@@ -1,8 +1,11 @@
-import type { Access, CollectionBeforeValidateHook, FieldAccess } from 'payload'
+import type { Access, FieldAccess } from 'payload'
 import { describe, expect, it } from 'vitest'
 import { AlertEvents } from '../src/collections/AlertEvents'
 import { Alerts } from '../src/collections/Alerts'
 import type { User } from '../src/payload-types'
+import { beforeValidate } from './fakes/chain'
+import { createFakePayload } from './fakes/payload'
+import { messageOf } from './fakes/symbolCheck'
 
 type Actor = Pick<User, 'id' | 'role' | 'status'> | null
 
@@ -25,30 +28,14 @@ const fieldOf = (collection: typeof Alerts, name: string) =>
     | { access?: { create?: FieldAccess; update?: FieldAccess } }
     | undefined
 
-const validators = Alerts.hooks?.beforeValidate as readonly CollectionBeforeValidateHook[]
-
-const validate = (data: Record<string, unknown>, originalDoc?: Record<string, unknown>) => {
-  for (const hook of validators.slice(2)) {
-    hook({
-      data,
-      operation: 'create',
-      originalDoc,
-      req: {},
-    } as unknown as Parameters<CollectionBeforeValidateHook>[0])
-  }
-}
-
-const refusal = (data: Record<string, unknown>, originalDoc?: Record<string, unknown>): string => {
-  try {
-    validate(data, originalDoc)
-  } catch (error) {
-    const errors = (error as { data?: { errors?: readonly { message?: string }[] } }).data?.errors
-
-    return errors?.[0]?.message ?? String(error)
-  }
-
-  return ''
-}
+const refusal = (
+  data: Record<string, unknown>,
+  originalDoc?: Record<string, unknown>,
+): Promise<string> =>
+  beforeValidate(Alerts, createFakePayload([], member).req, { data, originalDoc }).then(
+    () => '',
+    messageOf,
+  )
 
 describe('alerts access', () => {
   it('lets an active member own the whole row but not another tenant’s', () => {
@@ -120,79 +107,79 @@ describe('alert-events access', () => {
 })
 
 describe('alert validation', () => {
-  it('insists on exactly one subject', () => {
-    expect(() => validate({ rule: 'enters-buy-zone' })).toThrow()
-    expect(() => validate({ rule: 'enters-buy-zone', research: 1, holding: 2 })).toThrow()
-    expect(() => validate({ rule: 'enters-buy-zone', research: 1 })).not.toThrow()
+  it('insists on exactly one subject', async () => {
+    expect(await refusal({ rule: 'enters-buy-zone' })).toContain('watches something')
+    expect(await refusal({ rule: 'enters-buy-zone', research: 1, holding: 2 })).toContain(
+      'watches one thing',
+    )
+    expect(await refusal({ rule: 'enters-buy-zone', research: 1 })).toBe('')
   })
 
-  it('reads the subject through the row already stored on an update', () => {
-    expect(() => validate({ rule: 'enters-buy-zone' }, { research: 1 })).not.toThrow()
+  it('reads the subject through the row already stored on an update', async () => {
+    expect(await refusal({ rule: 'enters-buy-zone' }, { research: 1 })).toBe('')
   })
 
-  it('requires a threshold for the rules that compare against one', () => {
-    expect(refusal({ rule: 'crosses-above', research: 1 })).toContain('needs a number')
-    expect(refusal({ rule: 'day-move-exceeds-pct', research: 1 })).toContain('needs a number')
-    expect(() =>
-      validate({ rule: 'crosses-below', research: 1, threshold: 10, currency: 'EUR' }),
-    ).not.toThrow()
+  it('requires a threshold for the rules that compare against one', async () => {
+    expect(await refusal({ rule: 'crosses-above', research: 1 })).toContain('needs a number')
+    expect(await refusal({ rule: 'day-move-exceeds-pct', research: 1 })).toContain('needs a number')
+    expect(
+      await refusal({ rule: 'crosses-below', research: 1, threshold: 10, currency: 'EUR' }),
+    ).toBe('')
   })
 
-  it('refuses a threshold on the rule that reads the zone instead', () => {
-    expect(refusal({ rule: 'enters-buy-zone', research: 1, threshold: 10 })).toContain(
+  it('refuses a threshold on the rule that reads the zone instead', async () => {
+    expect(await refusal({ rule: 'enters-buy-zone', research: 1, threshold: 10 })).toContain(
       'takes no threshold',
     )
   })
 
-  it('requires a currency on a crossing rule, so no price is compared across currencies', () => {
-    expect(refusal({ rule: 'crosses-above', research: 1, threshold: 10 })).toContain(
+  it('requires a currency on a crossing rule, so no price is compared across currencies', async () => {
+    expect(await refusal({ rule: 'crosses-above', research: 1, threshold: 10 })).toContain(
       'needs the currency',
     )
-    expect(refusal({ rule: 'crosses-below', research: 1, threshold: 10 })).toContain(
+    expect(await refusal({ rule: 'crosses-below', research: 1, threshold: 10 })).toContain(
       'needs the currency',
     )
-    expect(() =>
-      validate({ rule: 'crosses-above', research: 1, threshold: 10, currency: 'GBP' }),
-    ).not.toThrow()
+    expect(
+      await refusal({ rule: 'crosses-above', research: 1, threshold: 10, currency: 'GBP' }),
+    ).toBe('')
   })
 
-  it('reads the currency through the row already stored on an update', () => {
-    expect(() =>
-      validate({ rule: 'crosses-above', threshold: 10 }, { research: 1, currency: 'EUR' }),
-    ).not.toThrow()
+  it('reads the currency through the row already stored on an update', async () => {
+    expect(
+      await refusal({ rule: 'crosses-above', threshold: 10 }, { research: 1, currency: 'EUR' }),
+    ).toBe('')
   })
 
-  it('refuses a currency on the rule that reads the zone instead', () => {
-    expect(refusal({ rule: 'enters-buy-zone', research: 1, currency: 'EUR' })).toContain(
+  it('refuses a currency on the rule that reads the zone instead', async () => {
+    expect(await refusal({ rule: 'enters-buy-zone', research: 1, currency: 'EUR' })).toContain(
       'takes no currency',
     )
   })
 
-  it('refuses a currency on the percentage rule, which no currency applies to', () => {
+  it('refuses a currency on the percentage rule, which no currency applies to', async () => {
     expect(
-      refusal({ rule: 'day-move-exceeds-pct', research: 1, threshold: 5, currency: 'EUR' }),
+      await refusal({ rule: 'day-move-exceeds-pct', research: 1, threshold: 5, currency: 'EUR' }),
     ).toContain('no currency applies')
-    expect(() =>
-      validate({ rule: 'day-move-exceeds-pct', research: 1, threshold: 5 }),
-    ).not.toThrow()
+    expect(await refusal({ rule: 'day-move-exceeds-pct', research: 1, threshold: 5 })).toBe('')
   })
 
-  it('refuses a percentage move of zero, which every quote meets', () => {
-    expect(refusal({ rule: 'day-move-exceeds-pct', research: 1, threshold: 0 })).toContain(
+  it('refuses a percentage move of zero, which every quote meets', async () => {
+    expect(await refusal({ rule: 'day-move-exceeds-pct', research: 1, threshold: 0 })).toContain(
       'greater than zero',
     )
   })
 
-  it('refuses a negative percentage move, the rule reading the size of the move', () => {
-    expect(refusal({ rule: 'day-move-exceeds-pct', research: 1, threshold: -5 })).toContain(
+  it('refuses a negative percentage move, the rule reading the size of the move', async () => {
+    expect(await refusal({ rule: 'day-move-exceeds-pct', research: 1, threshold: -5 })).toContain(
       'greater than zero',
     )
   })
 
-  it('refuses a zero threshold arriving as an update on top of a stored rule', () => {
-    expect(() =>
-      validate({ threshold: 0 }, { rule: 'day-move-exceeds-pct', research: 1, threshold: 5 }),
-    ).toThrow()
+  it('refuses a zero threshold arriving as an update on top of a stored rule', async () => {
+    expect(
+      await refusal({ threshold: 0 }, { rule: 'day-move-exceeds-pct', research: 1, threshold: 5 }),
+    ).toContain('greater than zero')
   })
 
   it.each([
@@ -200,25 +187,27 @@ describe('alert validation', () => {
     ['crosses-above', 0],
     ['crosses-below', -5],
     ['crosses-below', 0],
-  ])('refuses %s at %d, a price no quote ever crosses', (rule, threshold) => {
-    expect(refusal({ rule, holding: 1, threshold, currency: 'EUR' })).toContain('greater than zero')
+  ])('refuses %s at %d, a price no quote ever crosses', async (rule, threshold) => {
+    expect(await refusal({ rule, holding: 1, threshold, currency: 'EUR' })).toContain(
+      'greater than zero',
+    )
   })
 
-  it('refuses a zero price arriving as an update on top of a stored crossing rule', () => {
+  it('refuses a zero price arriving as an update on top of a stored crossing rule', async () => {
     expect(
-      refusal(
+      await refusal(
         { threshold: 0 },
         { rule: 'crosses-below', holding: 1, threshold: 9, currency: 'EUR' },
       ),
     ).toContain('greater than zero')
   })
 
-  it('accepts the smallest price the threshold input offers', () => {
-    expect(refusal({ rule: 'crosses-above', research: 1, threshold: 0.01, currency: 'EUR' })).toBe(
-      '',
-    )
-    expect(refusal({ rule: 'crosses-below', holding: 1, threshold: 0.01, currency: 'EUR' })).toBe(
-      '',
-    )
+  it('accepts the smallest price the threshold input offers', async () => {
+    expect(
+      await refusal({ rule: 'crosses-above', research: 1, threshold: 0.01, currency: 'EUR' }),
+    ).toBe('')
+    expect(
+      await refusal({ rule: 'crosses-below', holding: 1, threshold: 0.01, currency: 'EUR' }),
+    ).toBe('')
   })
 })

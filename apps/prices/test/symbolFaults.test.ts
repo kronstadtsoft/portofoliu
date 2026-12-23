@@ -63,7 +63,7 @@ const HELD = [
 ]
 
 describe('one bad symbol against the account snapshot', () => {
-  it('writes the day even when the run is more degraded than the row already stored', async () => {
+  it('writes the day from what could be valued, and counts the holding that could not', async () => {
     const cms = fakeCms({
       snapshot: storedSnapshot({ valuedCount: 1, unvaluedCount: 0, totalValue: 1200 }),
     })
@@ -74,25 +74,13 @@ describe('one bad symbol against the account snapshot', () => {
       sharedWith([storedPrice('AAPL', 100)], ['NOTAREALTICKER123'], ['NOTAREALTICKER123']),
     )
 
-    expect(outcome.summary.snapshotAction).toBe('updated')
+    expect(outcome.summary).toMatchObject({
+      snapshotAction: 'updated',
+      totalValue: 1000,
+      unvaluedCount: 1,
+    })
     expect(cms.patched).toHaveLength(1)
-    expect(cms.patched.at(0)?.input.unvaluedCount).toBe(1)
-  })
-
-  it('values the hole from the stored price rather than dropping the whole account', async () => {
-    const cms = fakeCms({
-      snapshot: storedSnapshot({ valuedCount: 1, unvaluedCount: 0, totalValue: 1200 }),
-    })
-    const outcome = await runTenant(
-      {} as Env,
-      cms.client,
-      workWith(HELD),
-      sharedWith([storedPrice('AAPL', 100)], ['NOTAREALTICKER123'], ['NOTAREALTICKER123']),
-    )
-
-    expect(cms.patched.at(0)?.input.totalValue).toBe(1000)
-    expect(outcome.summary.totalValue).toBe(1000)
-    expect(outcome.summary.unvaluedCount).toBe(1)
+    expect(cms.patched.at(0)?.input).toMatchObject({ totalValue: 1000, unvaluedCount: 1 })
   })
 })
 

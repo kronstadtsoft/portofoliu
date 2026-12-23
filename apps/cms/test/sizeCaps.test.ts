@@ -1,7 +1,5 @@
-import type { Field } from 'payload'
+import type { Field, FlattenedField } from 'payload'
 import { describe, expect, it } from 'vitest'
-import { Holdings } from '../src/collections/Holdings'
-import { Policies } from '../src/collections/Policies'
 import { Research } from '../src/collections/Research'
 import { Snapshots } from '../src/collections/Snapshots'
 import {
@@ -16,6 +14,9 @@ import {
   serializedBytes,
 } from '../src/fields/sizeCaps'
 import { MAX_VERSIONS_PER_DOC } from '../src/fields/versions'
+import { registeredCollections } from './fakes/payloadConfig'
+
+const COLLECTIONS = await registeredCollections()
 
 const named = (fields: readonly Field[], name: string): Record<string, unknown> =>
   fields.find((field) => (field as { name?: string }).name === name) as Record<string, unknown>
@@ -56,16 +57,32 @@ describe('the rich-text cap', () => {
     expect(await maxRichTextBytes()(wide, options)).toMatch(/at most 64 KB/)
   })
 
-  it('is on every rich-text field', () => {
-    for (const [collection, name] of [
-      [Research, 'thesis'],
-      [Research, 'bullCase'],
-      [Research, 'bearCase'],
-      [Policies, 'body'],
-    ] as const) {
-      const field = named(collection.fields, name)
-      expect(field['type'], name).toBe('richText')
-      expect(typeof field['validate'], name).toBe('function')
+  it('is on every rich-text field of every registered collection', async () => {
+    const richText = (fields: readonly FlattenedField[]): FlattenedField[] =>
+      fields.flatMap((field) => {
+        if (field.type === 'richText') {
+          return [field]
+        }
+        return 'flattenedFields' in field ? richText(field.flattenedFields) : []
+      })
+    const found = COLLECTIONS.flatMap(({ flattenedFields, slug }) =>
+      richText(flattenedFields).map((field) => ({ field, path: `${slug}.${field.name}` })),
+    )
+    const huge = paragraph('x'.repeat(MAX_RICH_TEXT_BYTES))
+
+    expect(found.map(({ path }) => path)).toEqual(
+      expect.arrayContaining([
+        'research.thesis',
+        'research.bullCase',
+        'research.bearCase',
+        'policies.body',
+      ]),
+    )
+    for (const { field, path } of found) {
+      const { validate } = field as unknown as {
+        validate: (value: unknown, given: unknown) => unknown
+      }
+      expect(await validate(huge, options), path).toMatch(/at most 64 KB/)
     }
   })
 })
@@ -137,8 +154,11 @@ describe('rows and versions a single document may hold', () => {
   })
 
   it('keeps at most twenty versions of each versioned document', () => {
-    for (const collection of [Holdings, Policies, Research]) {
-      expect(collection.versions, collection.slug).toEqual({ maxPerDoc: MAX_VERSIONS_PER_DOC })
+    const versioned = COLLECTIONS.filter(({ versions }) => versions)
+
+    expect(versioned.length).toBeGreaterThanOrEqual(3)
+    for (const { slug, versions } of versioned) {
+      expect(versions, slug).toMatchObject({ maxPerDoc: MAX_VERSIONS_PER_DOC })
     }
     expect(MAX_VERSIONS_PER_DOC).toBe(20)
   })

@@ -156,9 +156,15 @@ jobs:
   # This job must never be given credentials for the deployed CMS. The suite creates and
   # deletes tenants, so it builds its own database here and throws it away.
   e2e:
-    name: e2e (playwright)
+    name: e2e (playwright ${{ matrix.shard }}/${{ strategy.job-total }})
+    # Two runners, each with its own database and servers, share the spec files. One stack cannot
+    # take two workers: the `next dev` CMS is the bottleneck.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     concurrency:
-      group: e2e-${{ github.ref }}
+      group: e2e-${{ github.ref }}-${{ matrix.shard }}
       # Superseded PR runs get cancelled; pushes to main always run to completion so every
       # commit on the default branch ends up with a verdict.
       cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -166,7 +172,6 @@ jobs:
     # requests and pushes to main with no credentials, staying hosted like every job here so no
     # self-hosted label is left in a workflow a fork can copy.
     runs-on: ubuntu-latest # hosted: public repository; no self-hosted label in any workflow
-    needs: ci
     timeout-minutes: 20
 
     env:
@@ -268,12 +273,12 @@ jobs:
 
       - name: End-to-end tests
         working-directory: apps/web
-        run: ./node_modules/.bin/playwright test
+        run: ./node_modules/.bin/playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             apps/web/playwright-report
             cms-dev.log

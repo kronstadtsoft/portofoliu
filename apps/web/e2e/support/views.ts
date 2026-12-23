@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 export function landingHeadline(page: Page): Locator {
   return page.getByRole('heading', { level: 1, name: 'A ledger of one’s own.' })
@@ -78,4 +78,16 @@ export async function openSection(page: Page, summary: string): Promise<void> {
  * names. This is the copy under the field. */
 export function fieldError(page: Page, message: string): Locator {
   return page.locator('[id$="-error"]', { hasText: message })
+}
+
+/**
+ * Waits until React listens on the element. The server sends the page first, and a press on a
+ * control that only the script answers is lost before that.
+ */
+export async function untilLive(control: Locator): Promise<void> {
+  await expect
+    .poll(() =>
+      control.evaluate((node) => Object.keys(node).some((key) => key.startsWith('__reactProps$'))),
+    )
+    .toBe(true)
 }
