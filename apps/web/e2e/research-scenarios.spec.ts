@@ -160,6 +160,7 @@ test.describe('scenarios and the upside basis', () => {
 
     await editorRows(page).nth(2).getByLabel('Probability %').fill('40')
     await page.getByRole('button', { name: 'Save note' }).click()
+    await expect(page.getByText(`Saved ${SCRATCH_COMPANY}.`)).toBeVisible()
 
     const scenarios = scenarioSection(page)
     await expect(scenarios.getByText('The probabilities sum to 115.0%, not 100%.')).toBeVisible()
@@ -171,6 +172,7 @@ test.describe('scenarios and the upside basis', () => {
     await page.getByRole('link', { name: 'Edit scenarios' }).click()
     await editorRows(page).nth(2).getByLabel('Probability %').fill('25')
     await page.getByRole('button', { name: 'Save note' }).click()
+    await expect(page.getByText(`Saved ${SCRATCH_COMPANY}.`)).toBeVisible()
     await expect(scenarioSection(page).getByText('The probabilities sum to')).toHaveCount(0)
   })
 
