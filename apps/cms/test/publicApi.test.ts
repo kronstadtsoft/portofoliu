@@ -201,3 +201,15 @@ describe('which /api slugs exist at all', () => {
     expect(PUBLIC_ROOT_SEGMENTS.has('access')).toBe(true)
   })
 })
+
+describe('the password-change endpoint', () => {
+  it('is open to a session and closed to a personal key', () => {
+    expect(classifyPublicRequest('/api/users/change-password', plain())).toBe('api')
+    expect(classifyPublicRequest('/api/users/change-password', withKey())).toBe('refuse')
+  })
+
+  it('leaves the users collection itself to its access control', () => {
+    expect(classifyPublicRequest('/api/users', plain())).toBe('api')
+    expect(classifyPublicRequest('/api/users/', plain())).toBe('refuse')
+  })
+})
