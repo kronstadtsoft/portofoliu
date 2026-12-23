@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@11.18.0",
+  "packageManager": "pnpm@11.29.1",
   "engines": {
     "node": ">=22"
   },
@@ -20,7 +20,7 @@
     "check:fix": "biome check --write ."
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.6",
+    "@biomejs/biome": "2.6.11",
     "@portfolio/shared": "workspace:*",
     "typescript": "catalog:",
     "wrangler": "catalog:"

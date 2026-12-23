@@ -16,7 +16,7 @@
     "@cloudflare/workers-oauth-provider": "^0.10.3",
     "@modelcontextprotocol/server": "^2.0.0",
     "@portfolio/shared": "workspace:*",
-    "agents": "^0.20.1",
+    "agents": "^0.37.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

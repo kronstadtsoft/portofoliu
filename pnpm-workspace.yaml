@@ -4,15 +4,15 @@ packages:
 
 # Single source of truth for versions shared by more than one workspace package.
 catalog:
-  '@cloudflare/vitest-pool-workers': ^0.22.0
+  '@cloudflare/vitest-pool-workers': ^0.23.0
   '@types/node': ^22.20.1
   '@types/react': ^19.2.18
   '@types/react-dom': ^19.2.4
   react: ^19.2.9
   react-dom: ^19.2.9
-  typescript: 7.0.2
+  typescript: 7.1.2
   vitest: ^4.1.12
-  wrangler: 4.148.0
+  wrangler: 4.176.0
 
 catalogs:
   # apps/cms only: Next 16 / Payload 3 are not yet validated on TS 7 (TS2882 on their
@@ -43,7 +43,7 @@ catalogs:
 overrides:
   'dompurify@<3.5.0': '^3.5.0'
   'nanoid@<3.3.17': '^3.3.17'
-  'esbuild@<0.25.0': '^0.25.0'
+  'esbuild@<0.25.0': '^0.28.0'
   'sharp@<0.35.5': '^0.35.5'
   'undici@>=7.0.0 <7.30.1': '^7.30.1'
   'ws@>=8.0.0 <8.23.0': '^8.23.0'
