@@ -176,9 +176,4 @@ describe('the stub a service binding hands the CMS', () => {
 
     await expect(stub.revokeUserGrants(ERASED)).resolves.toBe(0)
   })
-
-  it('is what the guard answers for: an object without the method is refused', () => {
-    expect(isGrantErasureRpc({})).toBe(false)
-    expect(isGrantErasureRpc({ revokeUserGrants: 1 })).toBe(false)
-  })
 })

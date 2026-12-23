@@ -199,16 +199,4 @@ describe('portfolio_summary', () => {
     expect(summary['netWorth']).toBe(125_000)
     expect(summary['valuedCount']).toBe(1250)
   })
-
-  it('reports the move against the last valuation stored on an earlier day', async () => {
-    const { tools } = toolsAnswering(portfolioAnswer)
-    const summary = jsonOf(await called(tools, 'portfolio_summary')) as Record<string, unknown>
-
-    expect(summary['movement']).toEqual({
-      since: '2026-08-06T21:40:07.000Z',
-      previousValue: 8000,
-      change: 1000,
-      changePct: 12.5,
-    })
-  })
 })

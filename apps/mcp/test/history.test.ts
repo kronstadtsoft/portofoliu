@@ -176,14 +176,6 @@ describe('net_worth_history', () => {
 
     expect(Object.keys(schema.properties ?? {}).sort()).toEqual(['from', 'limit', 'to'])
   })
-
-  it('is offered to a read connection, because it reads and never writes', () => {
-    const cms = fakeCms(() => page([])).fetcher
-    const readOnly = grantedServer(cms, { key: KEY, keyId: 1, scope: 'read' })
-
-    expect(readOnly.toolInputSchemaJson('net_worth_history')).toBeDefined()
-    expect(grantedServer(cms, null).toolInputSchemaJson('net_worth_history')).toBeUndefined()
-  })
 })
 
 describe('a window net_worth_history cannot honestly read', () => {

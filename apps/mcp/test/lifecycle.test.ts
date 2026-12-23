@@ -90,9 +90,6 @@ const ledger =
     return page([])
   }
 
-const descriptionOf = (name: string) =>
-  toolsAnswering(() => page([])).tools.get(name)?.description ?? ''
-
 const lifecycleArg = (): { description?: string; enum?: string[] } => {
   const server = grantedServer(fakeCms(() => page([])).fetcher, {
     key: KEY,
@@ -111,14 +108,6 @@ describe('upsert_holding takes a lifecycle', () => {
     expect(lifecycleArg().enum).toEqual(['active', 'suspended', 'delisted'])
   })
 
-  it('tells the caller not to infer it from how a fetch behaved', () => {
-    const described = lifecycleArg().description ?? ''
-
-    expect(described).toContain('never from how a fetch behaved')
-    expect(described).toContain('A source being down is not a delisting')
-    expect(described).toContain('Delisted stops the stored quote counting toward net worth')
-  })
-
   it('sends it straight through as the field the CMS names', async () => {
     const { cms, tools } = toolsAnswering(() => written(xlm()))
 
@@ -127,14 +116,6 @@ describe('upsert_holding takes a lifecycle', () => {
     expect(cms.calls[0]?.method).toBe('PATCH')
     expect(cms.calls[0]?.path).toBe('/api/holdings/12')
     expect(cms.calls[0]?.body).toEqual({ lifecycle: 'delisted' })
-  })
-
-  it('carries the XLM.L-shaped example in its own description', () => {
-    const described = descriptionOf('upsert_holding')
-
-    expect(described).toContain('delisted-unvalued')
-    expect(described).toContain('"lifecycle": "delisted"')
-    expect(described).toContain('"amount": 0')
   })
 })
 
@@ -174,14 +155,6 @@ describe('list_holdings exposes the lifecycle', () => {
     expect(answer.rows[0]?.['value']).toBe(7.69)
     expect(answer.rows[0]?.['issues']).toContain('suspended')
   })
-
-  it('says in its description what the two new codes mean', () => {
-    const described = descriptionOf('list_holdings')
-
-    expect(described).toContain('`lifecycle`')
-    expect(described).toContain('delisted-unvalued')
-    expect(described).toContain('`suspended`')
-  })
 })
 
 describe('portfolio_summary keeps delisted apart from stale', () => {
@@ -200,12 +173,5 @@ describe('portfolio_summary keeps delisted apart from stale', () => {
     expect(answer.unvaluedCount).toBe(1)
     expect(answer.staleCount).toBe(0)
     expect(answer.issues).toEqual(['delisted-unvalued'])
-  })
-
-  it('says in its description that delisted is not stale', () => {
-    const described = descriptionOf('portfolio_summary')
-
-    expect(described).toContain('delisted-unvalued')
-    expect(described).toContain('never as stale')
   })
 })

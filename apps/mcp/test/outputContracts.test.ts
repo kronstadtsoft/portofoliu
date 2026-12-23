@@ -177,8 +177,12 @@ const TOOL_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   delete_alert: { id: 1, confirm: true },
 }
 
-const wireCall = async (name: string, args: Record<string, unknown>) => {
-  const env = { CMS: fakeCms(populatedCms).fetcher } as unknown as Env
+const wireCall = async (
+  name: string,
+  args: Record<string, unknown>,
+  answer: Answer = populatedCms,
+) => {
+  const env = { CMS: fakeCms(answer).fetcher } as unknown as Env
   const response = await mcpHandler.fetch(
     new Request(`${MCP_ORIGIN}/mcp`, {
       method: 'POST',
@@ -240,4 +244,10 @@ describe('every registered MCP tool conforms to its declared outputSchema', () =
       )
     },
   )
+  it('answers portfolio_summary for a member with no settings and no holdings', async () => {
+    const { result } = await wireCall('portfolio_summary', {}, () => page([]))
+
+    expect(result.isError ?? false, JSON.stringify(result.content)).toBe(false)
+    expect(result.structuredContent).toMatchObject({ netWorth: 0, openHoldings: 0 })
+  })
 })

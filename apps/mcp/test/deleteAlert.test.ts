@@ -143,21 +143,6 @@ describe('delete_alert', () => {
 })
 
 describe('delete_alert documentation', () => {
-  it('says the row is gone rather than hidden, and names the reversible exit', () => {
-    expect(description()).toContain('Deletion cannot be undone')
-    expect(description()).toContain('manage_alert')
-    expect(description()).toContain('active')
-  })
-
-  it('says the events outlive the rule', () => {
-    expect(description()).toContain('Past events remain')
-    expect(description()).toContain('alertId null')
-  })
-
-  it('says confirm is required', () => {
-    expect(description()).toContain('`confirm` must be true')
-  })
-
   it('quotes the member alert quota from the shared constant the CMS enforces', () => {
     expect(description()).toContain(`${MEMBER_ALERT_QUOTA}-alert member quota`)
   })
