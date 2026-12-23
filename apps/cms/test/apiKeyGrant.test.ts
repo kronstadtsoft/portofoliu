@@ -74,6 +74,7 @@ describe('the front door on POST /api/api-keys/grant', () => {
     const { creates, run } = attempt({
       body: { grant: await sealedFor(BOB), label: 'Claude' },
       frontDoor: '',
+      webFrontDoor: OTHER_SECRET,
     })
     const response = await run()
 

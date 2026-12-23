@@ -25,10 +25,15 @@ const fieldOf = (collection: typeof Alerts, name: string) =>
     | { access?: { create?: FieldAccess; update?: FieldAccess } }
     | undefined
 
-const validators = Alerts.hooks?.beforeValidate as readonly CollectionBeforeValidateHook[]
+// The hooks that read the row alone. The quota and the eligibility check ask the database.
+const ROW_RULES = ['requireOneSubject', 'requireThreshold', 'requireCurrency']
+
+const validators = (Alerts.hooks?.beforeValidate ?? []).filter(({ name }) =>
+  ROW_RULES.includes(name),
+)
 
 const validate = (data: Record<string, unknown>, originalDoc?: Record<string, unknown>) => {
-  for (const hook of validators.slice(2)) {
+  for (const hook of validators) {
     hook({
       data,
       operation: 'create',

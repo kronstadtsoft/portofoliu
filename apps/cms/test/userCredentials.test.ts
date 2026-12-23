@@ -19,6 +19,20 @@ import {
 import { CHANGING_PASSWORD, RESETTING_PASSWORD } from '../src/auth/passwordContext'
 import { Users } from '../src/collections/Users'
 
+// The iteration count of each password hash the code under test derives.
+const derived = vi.hoisted(() => vi.fn())
+
+vi.mock('node:crypto', async (original) => {
+  const real = await original<typeof import('node:crypto')>()
+  return {
+    ...real,
+    pbkdf2: (...args: Parameters<typeof real.pbkdf2>) => {
+      derived(args[2])
+      real.pbkdf2(...args)
+    },
+  }
+})
+
 const FRONT_DOOR = 'the-front-door-secret-for-these-tests'
 
 const STRONG = 'a-long-enough-new-password'
@@ -28,6 +42,7 @@ const member = { id: 2, email: 'bob@e2e.invalid', role: 'member', status: 'activ
 const ownerUser = { id: 1, email: 'owner@e2e.invalid', role: 'owner', status: 'active' }
 
 beforeEach(() => {
+  derived.mockClear()
   vi.stubEnv('SIGNUP_SECRET', FRONT_DOOR)
 })
 
@@ -249,10 +264,9 @@ describe('signing in on the public CMS origin', () => {
   })
 
   it('spends one password hash before it answers, as a real wrong password does', async () => {
-    const started = performance.now()
     await publicLogin({ email: 'bob@e2e.invalid', password: 'pw' }, member).run.catch(() => null)
 
-    expect(performance.now() - started).toBeGreaterThan(5)
+    expect(derived.mock.calls).toEqual([[100_000]])
   })
 
   it('looks the address up the way Payload does, trimmed and lower-cased', async () => {
@@ -267,11 +281,11 @@ describe('signing in on the public CMS origin', () => {
   it('spends the same hash on an unknown address through apps/web, and answers it the same', async () => {
     const frontDoor = new Headers({ [FRONT_DOOR_HEADER]: FRONT_DOOR })
     for (const email of ['nobody@e2e.invalid', '']) {
-      const started = performance.now()
+      derived.mockClear()
       const { run } = publicLogin({ email, password: 'pw' }, null, frontDoor)
 
       await expect(run).rejects.toBeInstanceOf(AuthenticationError)
-      expect(performance.now() - started).toBeGreaterThan(5)
+      expect(derived.mock.calls).toEqual([[100_000]])
     }
   })
 

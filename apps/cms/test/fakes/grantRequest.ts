@@ -1,4 +1,9 @@
-import { MCP_FRONT_DOOR_HEADER, MCP_KEY_LABEL_PREFIX, sealSessionApproval } from '@portfolio/shared'
+import {
+  FRONT_DOOR_HEADER,
+  MCP_FRONT_DOOR_HEADER,
+  MCP_KEY_LABEL_PREFIX,
+  sealSessionApproval,
+} from '@portfolio/shared'
 import { newGrantKeypair, sealConsentGrant } from '@portfolio/shared/consent-signing'
 import { type PayloadRequest, ValidationError } from 'payload'
 import { grant } from '../../src/auth/mcpGrant'
@@ -141,6 +146,7 @@ const keyPrefixClash = (): unknown =>
 interface Attempt {
   readonly body?: Record<string, unknown>
   readonly frontDoor?: string
+  readonly webFrontDoor?: string
   readonly rows?: readonly OwnedRow[]
   readonly refuses?: unknown
   readonly refusesOnce?: unknown
@@ -155,7 +161,7 @@ interface Sent {
 }
 
 const staged = (
-  { body = {}, frontDoor = FRONT_DOOR, rows = [], refuses, refusesOnce }: Attempt,
+  { body = {}, frontDoor = FRONT_DOOR, rows = [], refuses, refusesOnce, webFrontDoor }: Attempt,
   signedIn: boolean,
 ): {
   readonly fake: ReturnType<typeof createFakePayload>
@@ -168,6 +174,9 @@ const staged = (
   const headers = new Headers({ 'Content-Type': 'application/json' })
   if (frontDoor !== '') {
     headers.set(MCP_FRONT_DOOR_HEADER, frontDoor)
+  }
+  if (webFrontDoor !== undefined) {
+    headers.set(FRONT_DOOR_HEADER, webFrontDoor)
   }
   const payload = { ...fake.req.payload, secret: PAYLOAD_SECRET } as Record<string, unknown>
   payload['db'] = {

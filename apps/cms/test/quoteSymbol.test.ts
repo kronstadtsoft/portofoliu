@@ -1,15 +1,16 @@
-import type { PayloadRequest } from 'payload'
+import type { CollectionBeforeValidateHook, PayloadRequest } from 'payload'
 import { describe, expect, it } from 'vitest'
 import { Holdings } from '../src/collections/Holdings'
 import { Research } from '../src/collections/Research'
-import { capQuoteSymbols } from '../src/hooks/quota'
+import { MEMBER_RESEARCH_QUOTE_SYMBOLS } from '../src/hooks/quota'
 import {
   checkQuoteSymbolResolves,
   SYMBOL_SHAPE_MESSAGE,
   validateQuoteSymbol,
   wellFormedSymbol,
 } from '../src/hooks/symbolCheck'
-import { harness, never, outcome, quoted } from './fakes/symbolCheck'
+import { createFakePayload, type OwnedRow } from './fakes/payload'
+import { harness, messageOf, never, outcome, quoted } from './fakes/symbolCheck'
 
 const TEST_BUDGET_MS = 20
 
@@ -85,9 +86,11 @@ describe('the shape of a price-feed symbol', () => {
 
 describe('research.quoteSymbol against the price sources', () => {
   it('refuses a symbol no source recognises, as holdings do', async () => {
-    await expect(
-      checkNote((symbol) => Promise.resolve(outcome(symbol)), { quoteSymbol: 'NOTREAL123' }),
-    ).rejects.toThrow()
+    expect(
+      await checkNote((symbol) => Promise.resolve(outcome(symbol)), {
+        quoteSymbol: 'NOTREAL123',
+      }).catch(messageOf),
+    ).toContain('No price source recognises')
   })
 
   it('accepts a symbol a source quotes', async () => {
@@ -97,7 +100,9 @@ describe('research.quoteSymbol against the price sources', () => {
   })
 
   it('refuses a malformed symbol before any source is asked', async () => {
-    await expect(checkNote(never, { quoteSymbol: 'x/../y' })).rejects.toThrow()
+    expect(await checkNote(never, { quoteSymbol: 'x/../y' }).catch(messageOf)).toBe(
+      SYMBOL_SHAPE_MESSAGE,
+    )
   })
 
   it('does not reach a source when an edit leaves the symbol alone or clears it', async () => {
@@ -110,20 +115,47 @@ describe('research.quoteSymbol against the price sources', () => {
   })
 
   it('checks the symbol again when an edit changes it', async () => {
-    await expect(
-      checkNote(
+    expect(
+      await checkNote(
         (symbol) => Promise.resolve(outcome(symbol)),
         { quoteSymbol: 'ASMLL.AS' },
         { quoteSymbol: 'ASML.AS' },
-      ),
-    ).rejects.toThrow()
+      ).catch(messageOf),
+    ).toContain('No price source recognises')
+  })
+})
+
+describe('saving a research note', () => {
+  const MEMBER = { id: 2, role: 'member', status: 'active' } as const
+
+  const save = async (quoteSymbol: string, rows: readonly OwnedRow[] = []) => {
+    const { req } = createFakePayload(rows, MEMBER)
+    let data: Record<string, unknown> = { quoteSymbol }
+    for (const hook of Research.hooks?.beforeValidate ?? []) {
+      data = (await hook({
+        collection: Research,
+        context: req.context,
+        data,
+        operation: 'update',
+        originalDoc: { id: 1, owner: MEMBER.id },
+        req: { ...req, headers: new Headers() },
+      } as unknown as Parameters<CollectionBeforeValidateHook>[0])) as Record<string, unknown>
+    }
+    return data
+  }
+
+  it('puts the symbol through the check', async () => {
+    expect(await save('x/../y').catch(messageOf)).toBe(SYMBOL_SHAPE_MESSAGE)
   })
 
-  it('runs after the quote-symbol cap, which trims and normalises the value first', () => {
-    const hooks = Research.hooks?.beforeValidate ?? []
-    const capAt = hooks.indexOf(capQuoteSymbols)
+  it('refuses over the quote-symbol cap before it looks at the symbol', async () => {
+    const watched = Array.from({ length: MEMBER_RESEARCH_QUOTE_SYMBOLS }, (_, index) => ({
+      collection: 'research',
+      id: 100 + index,
+      owner: MEMBER.id,
+      quoteSymbol: `S${index}`,
+    }))
 
-    expect(capAt).toBeGreaterThan(-1)
-    expect(hooks.length).toBeGreaterThan(capAt + 1)
+    expect(await save('x/../y', watched).catch(messageOf)).toContain('You are already pricing')
   })
 })
