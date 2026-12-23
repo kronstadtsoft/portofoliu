@@ -264,13 +264,37 @@ describe('refreshAfterSave', () => {
     expect(await sent[0]?.request.json()).toEqual({ owner: 42 })
   })
 
-  it('falls back to currentUser when given a Request and swallows CMS outages cleanly', async () => {
-    const cmsFetch = vi.fn().mockResolvedValue(new Response('down', { status: 503 }))
-    const testEnv = { ...env, CMS: { fetch: cmsFetch } } as unknown as Env
-    const request = new Request('https://portofoliu.app/holdings/new', {
-      headers: { Cookie: '__Host-payload-token=session' },
+  describe('given only the request', () => {
+    const save = async (answer: Response) => {
+      const sent = answering(200)
+      const cmsFetch = vi.fn<(url: string) => Promise<Response>>().mockResolvedValue(answer)
+      await refreshAfterSave(
+        { ...env, CMS: { fetch: cmsFetch } } as unknown as Env,
+        new Request('https://portofoliu.app/holdings/new', {
+          headers: { Cookie: '__Host-payload-token=session' },
+        }),
+      )
+      return { asked: cmsFetch.mock.calls.map(([url]) => new URL(url).pathname), sent }
+    }
+
+    it('refreshes for the member the CMS says is signed in', async () => {
+      const { asked, sent } = await save(
+        Response.json({
+          user: { id: 42, email: 'member@example.invalid', role: 'member', status: 'active' },
+        }),
+      )
+
+      expect(asked).toEqual(['/api/users/me'])
+      expect(sent).toHaveLength(1)
+      expect(await sent[0]?.request.json()).toEqual({ owner: 42 })
     })
-    await expect(refreshAfterSave(testEnv, request)).resolves.toBeUndefined()
+
+    it('refreshes nothing, and fails nothing, when the CMS is down', async () => {
+      const { asked, sent } = await save(new Response('down', { status: 503 }))
+
+      expect(asked).toEqual(['/api/users/me'])
+      expect(sent).toHaveLength(0)
+    })
   })
 })
 

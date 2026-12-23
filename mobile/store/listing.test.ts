@@ -1,8 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import listing from './listing.json' with { type: 'json' }
 
+const DISCLAIMERS: Record<keyof typeof listing, string> = {
+  en: 'Nothing here is financial advice. Portofoliu is a personal record and does not execute trades, hold custody of funds, or provide brokerage or lending services.',
+  ro: 'Nimic din aplicație nu reprezintă consultanță financiară. Portofoliu este un registru personal și nu execută tranzacții, nu păstrează fonduri și nu oferă servicii de brokeraj sau creditare.',
+}
+
 // Google Play limits: title <= 30, shortDescription <= 80, fullDescription <= 4000.
-describe.each(Object.entries(listing))('the %s store listing', (_language, text) => {
+describe.each(Object.entries(listing))('the %s store listing', (language, text) => {
   test('fits Google Play and App Store character limits', () => {
     expect(text.title.length).toBeLessThanOrEqual(30)
     expect(text.shortDescription.length).toBeLessThanOrEqual(80)
@@ -16,7 +21,7 @@ describe.each(Object.entries(listing))('the %s store listing', (_language, text)
   })
 
   test('explicitly disclaims financial advice and brokerage', () => {
-    expect(text.fullDescription.toLowerCase()).toMatch(/advice|consultanță/)
+    expect(text.fullDescription).toContain(DISCLAIMERS[language as keyof typeof listing])
   })
 })
 
