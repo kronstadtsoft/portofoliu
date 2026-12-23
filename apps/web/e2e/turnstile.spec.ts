@@ -1,3 +1,4 @@
+import type { BrowserContext } from '@playwright/test'
 import { turnstileSiteKey } from './support/dev-vars'
 import { expect, test } from './support/fixtures'
 
@@ -36,17 +37,24 @@ const FAIL_CLOSED_STATUSES = [403, 503]
 
 const TOKEN_FIELD = 'cf-turnstile-response'
 
+const cookieNames = async (context: BrowserContext): Promise<readonly string[]> =>
+  (await context.cookies()).map((cookie) => `${cookie.domain} ${cookie.name}`)
+
 const configured = (): boolean => turnstileSiteKey() !== ''
 
 test.describe('the human check', () => {
   test.use({ storageState: NO_SESSION })
 
   for (const screen of SCREENS) {
-    test(`${screen.path} renders the widget for action "${screen.action}"`, async ({ page }) => {
+    test(`${screen.path} solves the "${screen.action}" check with Cloudflare alone and no cookie`, async ({
+      page,
+      context,
+    }) => {
       await page.goto(screen.path)
 
       if (!configured()) {
         await expect(page.getByText('This form is closed until its human check')).toBeVisible()
+        expect(await cookieNames(context)).toEqual([])
         return
       }
 
@@ -69,22 +77,12 @@ test.describe('the human check', () => {
         hosts.filter((host) => host !== new URL(page.url()).host),
         'a party other than Cloudflare appeared on an auth screen',
       ).toEqual(['challenges.cloudflare.com'])
-    })
 
-    test(`${screen.path} solves its challenge without setting a cookie`, async ({
-      page,
-      context,
-    }) => {
-      await page.goto(screen.path)
-      if (configured()) {
-        await expect(page.locator(`input[name="${TOKEN_FIELD}"]`)).not.toHaveValue('', {
-          timeout: 20_000,
-        })
-      }
-
-      const cookies = await context.cookies()
+      await expect(page.locator(`input[name="${TOKEN_FIELD}"]`)).not.toHaveValue('', {
+        timeout: 20_000,
+      })
       expect(
-        cookies.map((cookie) => `${cookie.domain} ${cookie.name}`),
+        await cookieNames(context),
         'the human check put a cookie in the browser; the privacy notice says there are two',
       ).toEqual([])
     })

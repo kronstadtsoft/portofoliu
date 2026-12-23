@@ -44,6 +44,8 @@ test.describe('connecting an assistant', () => {
   test('an empty ledger offers the assistant as its first step', async () => {
     const page = here()
     await page.goto('/')
+    await expect(page.getByText('Start your ledger')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Connect an assistant' })).toHaveCount(1)
     await page.getByRole('link', { name: 'Connect an assistant' }).click()
     await expect(page).toHaveURL('/assistant')
     await expect(
@@ -54,13 +56,6 @@ test.describe('connecting an assistant', () => {
       page.getByRole('listitem').filter({ hasText: 'Add custom connector' }),
     ).toHaveCount(1)
     await expect(page.getByText('An AI assistant is connected to your membership.')).toHaveCount(0)
-  })
-
-  test('a member who has just set a password is pointed at the assistant once', async () => {
-    const page = here()
-    await page.goto('/')
-    await expect(page.getByRole('link', { name: 'Connect an assistant' })).toHaveCount(1)
-    await expect(page.getByText('Start your ledger')).toBeVisible()
   })
 
   test('settings links to the assistant page', async () => {

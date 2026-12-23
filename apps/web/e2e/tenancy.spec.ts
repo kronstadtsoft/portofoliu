@@ -30,6 +30,7 @@ const FURNISHED_COLLECTIONS: ReadonlySet<string> = new Set([
   'research',
   'artifacts',
   'events',
+  'policies',
   'checklist-templates',
 ])
 
@@ -38,6 +39,7 @@ interface Estate {
   readonly tag: number
   readonly research: number
   readonly template: number
+  readonly policy: number
   readonly holding: number
   readonly artifact: number
   readonly filename: string
@@ -91,8 +93,9 @@ async function furnish(tenant: Tenant): Promise<Estate> {
     date: '2026-09-01T00:00:00.000Z',
     type: 'custom',
   })
+  const policy = await createDoc(tenant.api, 'policies', { title: `${tenant.marker} policy` })
   const [artifact, filename] = await uploadArtifact(tenant, research)
-  return { account, tag, research, template, holding, artifact, filename }
+  return { account, tag, research, template, policy, holding, artifact, filename }
 }
 
 interface World {
@@ -157,7 +160,19 @@ test.describe('two tenants', () => {
     }
   })
 
-  test('the versions endpoint never returns the other tenant', async () => {
+  test('a settings request returns the one row the member owns', async () => {
+    const { alice } = world()
+    const response = await alice.api.get('/api/user-settings?depth=2&limit=200')
+    expect(response.ok(), `user-settings answered ${response.status()}`).toBe(true)
+    const { docs } = (await response.json()) as {
+      docs: readonly { owner: number | { id: number } }[]
+    }
+    expect(docs.map(({ owner }) => (typeof owner === 'number' ? owner : owner.id))).toEqual([
+      alice.id,
+    ])
+  })
+
+  test("the versions endpoint returns the member's versions and none of the other tenant's", async () => {
     for (const collection of VERSIONED_COLLECTIONS) {
       const path = `/api/${collection}/versions?depth=2&limit=200`
       const response = await world().alice.api.get(path)
@@ -169,6 +184,9 @@ test.describe('two tenants', () => {
       expect(body, `${collection}/versions leaked bob's address to alice`).not.toContain(
         world().bob.email,
       )
+      expect(body, `${collection}/versions did not return alice's own rows`).toContain(
+        world().alice.marker,
+      )
     }
   })
 
@@ -178,6 +196,7 @@ test.describe('two tenants', () => {
       ['tags', world().aliceEstate.tag],
       ['research', world().aliceEstate.research],
       ['checklist-templates', world().aliceEstate.template],
+      ['policies', world().aliceEstate.policy],
       ['holdings', world().aliceEstate.holding],
       ['artifacts', world().aliceEstate.artifact],
     ] as const) {
@@ -187,8 +206,22 @@ test.describe('two tenants', () => {
     }
   })
 
+  test("asking for the versions of another tenant's document returns none", async () => {
+    const { policy } = world().aliceEstate
+    const response = await world().bob.api.get(
+      `/api/policies/versions?depth=1&limit=100&where[parent][equals]=${policy}`,
+    )
+    expect(response.ok(), `policies/versions answered ${response.status()}`).toBe(true)
+    expect(((await response.json()) as { docs: readonly unknown[] }).docs).toEqual([])
+  })
+
   test("updating or deleting another tenant's document changes nothing", async () => {
-    const { account } = world().aliceEstate
+    const { account, template } = world().aliceEstate
+    const renamed = await world().bob.api.patch(`/api/checklist-templates/${template}`, {
+      data: { name: 'taken over by bob' },
+    })
+    expect([403, 404], `bob's PATCH answered ${renamed.status()}`).toContain(renamed.status())
+
     const patched = await world().bob.api.patch(`/api/accounts/${account}`, {
       data: { name: 'taken over by bob' },
     })
