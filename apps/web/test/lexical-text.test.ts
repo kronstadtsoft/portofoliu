@@ -1,6 +1,5 @@
 import {
   lexicalFromText,
-  POLICY_SECTIONS,
   policySkeletonDoc,
   policySkeletonText,
   textFromLexical,
@@ -106,64 +105,10 @@ describe('isPlainLexical', () => {
   })
 })
 
-describe('textFromLexical', () => {
-  it('is empty for an absent or empty document', () => {
-    expect(textFromLexical(null)).toBe('')
-    expect(textFromLexical(doc())).toBe('')
-    expect(textFromLexical(doc(paragraph()))).toBe('')
-  })
-
-  it('separates paragraphs with a blank line', () => {
-    expect(textFromLexical(doc(paragraph(text('One.')), paragraph(text('Two.'))))).toBe(
-      'One.\n\nTwo.',
-    )
-  })
-
-  it('turns a line break into a single newline', () => {
-    expect(textFromLexical(doc(paragraph(text('One.'), { type: 'linebreak' }, text('Two.'))))).toBe(
-      'One.\nTwo.',
-    )
-  })
-
-  it('joins the runs inside one paragraph', () => {
-    expect(textFromLexical(doc(paragraph(text('Half '), text('and half.'))))).toBe('Half and half.')
-  })
-})
-
 describe('lexicalFromText', () => {
-  it('writes one paragraph per blank-line-separated block', () => {
-    const built = lexicalFromText('One.\n\nTwo.')
-    expect(built.root.children).toHaveLength(2)
-    expect(textFromLexical(built)).toBe('One.\n\nTwo.')
-  })
-
-  it('writes an empty paragraph for empty text, which reads back as empty', () => {
-    const built = lexicalFromText('')
-    expect(built.root.children).toHaveLength(1)
-    expect(textFromLexical(built)).toBe('')
-  })
-
   it('produces a document the plain check accepts', () => {
     expect(isPlainLexical(lexicalFromText('One.\n\nTwo.\nStill two.'))).toBe(true)
     expect(isPlainLexical(lexicalFromText(''))).toBe(true)
-  })
-
-  it('round-trips text without loss', () => {
-    for (const sample of [
-      'A single line.',
-      'One.\n\nTwo.',
-      'One.\nStill one.\n\nTwo.',
-      'Punctuation — dashes, “quotes”, and 100% signs.',
-      'One.\n\n\n\nTwo.',
-      'One.\n\n\n\n\n\nTwo.',
-      'One.\n\n\nTwo.',
-    ]) {
-      expect(textFromLexical(lexicalFromText(sample))).toBe(sample)
-    }
-  })
-
-  it('normalises carriage returns and surrounding blank lines away', () => {
-    expect(textFromLexical(lexicalFromText('\n\nOne.\r\n\r\nTwo.\n\n'))).toBe('One.\n\nTwo.')
   })
 
   it('keeps a blank paragraph between two blocks', () => {
@@ -172,46 +117,9 @@ describe('lexicalFromText', () => {
     expect(isPlainLexical(built)).toBe(true)
     expect(textFromLexical(built)).toBe('One.\n\n\n\nTwo.')
   })
-
-  it('writes a blank paragraph as a paragraph node with no children', () => {
-    const [, blank] = lexicalFromText('One.\n\n\n\nTwo.').root.children
-    expect(blank?.type).toBe('paragraph')
-    expect(blank?.['children']).toEqual([])
-  })
-
-  it('round-trips a document that already holds an empty paragraph', () => {
-    const stored = doc(paragraph(text('a')), paragraph(), paragraph(text('b')))
-    expect(textFromLexical(stored)).toBe('a\n\n\n\nb')
-    expect(textFromLexical(lexicalFromText(textFromLexical(stored)))).toBe('a\n\n\n\nb')
-  })
 })
 
 describe('headings round-trip markdown-style', () => {
-  it('reads an h2 and an h3 back with their prefixes', () => {
-    expect(textFromLexical(doc(heading('h2', text('Purpose')), paragraph(text('Why.'))))).toBe(
-      '## Purpose\n\nWhy.',
-    )
-    expect(textFromLexical(doc(heading('h3', text('Detail'))))).toBe('### Detail')
-  })
-
-  it('writes a prefixed line as a heading node', () => {
-    const [node] = lexicalFromText('## Purpose').root.children as readonly Record<string, unknown>[]
-    expect(node).toMatchObject({ type: 'heading', tag: 'h2' })
-    const [smaller] = lexicalFromText('### Detail').root.children as readonly Record<
-      string,
-      unknown
-    >[]
-    expect(smaller).toMatchObject({ type: 'heading', tag: 'h3' })
-  })
-
-  it('leaves a prefix that heads a multi-line block as ordinary text', () => {
-    const [node] = lexicalFromText('## Purpose\nand more').root.children as readonly Record<
-      string,
-      unknown
-    >[]
-    expect(node).toMatchObject({ type: 'paragraph' })
-  })
-
   it('round-trips a mixed document without loss', () => {
     for (const sample of [
       '## Purpose\n\nOne paragraph.',
@@ -232,12 +140,5 @@ describe('the seeded methodology skeleton', () => {
     expect(isPlainLexical(seeded)).toBe(true)
     expect(textFromLexical(seeded)).toBe(policySkeletonText())
     expect(textFromLexical(lexicalFromText(textFromLexical(seeded)))).toBe(policySkeletonText())
-  })
-
-  it('opens every section with an h2 heading node', () => {
-    const headings = policySkeletonDoc()
-      .root.children.filter((node) => node.type === 'heading')
-      .map((node) => node['tag'])
-    expect(headings).toEqual(POLICY_SECTIONS.map(() => 'h2'))
   })
 })

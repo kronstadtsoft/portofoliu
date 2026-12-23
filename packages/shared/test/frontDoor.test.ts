@@ -1,5 +1,5 @@
-import { FRONT_DOOR_HEADER, MCP_FRONT_DOOR_HEADER, secretAccepted } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
+import { FRONT_DOOR_HEADER, MCP_FRONT_DOOR_HEADER, secretAccepted } from '../src/index'
 
 const SECRET = 'a-front-door-secret-value'
 

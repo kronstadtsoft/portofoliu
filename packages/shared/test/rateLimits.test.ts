@@ -69,35 +69,27 @@ describe('a limiter that is there and answering', () => {
 })
 
 describe('a limiter that is missing from the worker', () => {
-  it('serves the request rather than taking down the form it guards', async () => {
-    const { allowed } = await ask(undefined)
+  it('serves the request, and logs the binding in the words the runbook searches for', async () => {
+    const { allowed, lines } = await ask(undefined)
 
     expect(allowed).toBe(true)
-  })
-
-  it('leaves one error line naming the binding and the block that binds it', async () => {
-    const { lines } = await ask(undefined)
-
     expect(lines).toHaveLength(1)
     expect(lines[0]?.level).toBe('error')
     expect(lines[0]?.msg).toContain(BINDING)
     expect(lines[0]?.msg).toContain('"ratelimits"')
+    expect(lines[0]?.msg).toContain(RUNBOOK_PHRASE)
     expect(lines[0]?.extra).toBeUndefined()
   })
 })
 
 describe('a limiter that is bound but did not answer', () => {
-  it('serves the request, a broken limiter being no reason to refuse traffic', async () => {
-    const { allowed } = await ask(broken)
+  it('serves the request, and logs the cause without the words for a missing binding', async () => {
+    const { allowed, lines } = await ask(broken)
 
     expect(allowed).toBe(true)
-  })
-
-  it('carries the cause, which is the whole difference from a limiter that is absent', async () => {
-    const { lines } = await ask(broken)
-
     expect(lines).toHaveLength(1)
     expect(lines[0]?.level).toBe('error')
+    expect(lines[0]?.msg).not.toContain(RUNBOOK_PHRASE)
     expect(lines[0]?.extra).toEqual({ err: THREW })
   })
 
@@ -105,20 +97,6 @@ describe('a limiter that is bound but did not answer', () => {
     const { lines } = await ask({ limit: () => Promise.reject('a bare string') })
 
     expect(lines[0]?.extra).toEqual({ err: 'a bare string' })
-  })
-})
-
-describe('the phrase the runbook sends an operator looking for', () => {
-  it('appears on the absent line, which is the one a deploy caused', async () => {
-    const { lines } = await ask(undefined)
-
-    expect(lines[0]?.msg).toContain(RUNBOOK_PHRASE)
-  })
-
-  it('stays off the line a working binding wrote, so the query does not cry wolf', async () => {
-    const { lines } = await ask(broken)
-
-    expect(lines[0]?.msg).not.toContain(RUNBOOK_PHRASE)
   })
 })
 
