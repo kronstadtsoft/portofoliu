@@ -34,7 +34,16 @@ interface RealPayload {
 /** Payload on its real config and D1 adapter, over an empty database at the latest migration. */
 const realPayload = async (): Promise<RealPayload> => {
   const { binding, sqlite } = sqliteD1()
-  const payload = await getPayload({ config: await payloadConfig({ D1: binding }) })
+  const config = await payloadConfig({ D1: binding })
+  // Outside production Payload otherwise reports to its telemetry service and starts a process
+  // that rewrites payload-types.ts, and that process outlives the tests.
+  const payload = await getPayload({
+    config: {
+      ...config,
+      telemetry: false,
+      typescript: { ...config.typescript, autoGenerate: false },
+    },
+  })
   payload.logger.level = 'error'
   const { migrations } = await import(MIGRATIONS)
   await payload.db.migrate({ migrations })

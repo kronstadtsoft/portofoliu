@@ -1,5 +1,6 @@
 import {
   API_KEY_MARKER,
+  FRONT_DOOR_HEADER,
   MAX_API_KEY_LABEL,
   MCP_KEY_LABEL_PREFIX,
   sealConsentRequest,
@@ -74,7 +75,7 @@ describe('the front door on POST /api/api-keys/grant', () => {
     const { creates, run } = attempt({
       body: { grant: await sealedFor(BOB), label: 'Claude' },
       frontDoor: '',
-      webFrontDoor: OTHER_SECRET,
+      headers: { [FRONT_DOOR_HEADER]: OTHER_SECRET },
     })
     const response = await run()
 

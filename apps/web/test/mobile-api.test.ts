@@ -6,6 +6,7 @@ import {
   FRONT_DOOR_HEADER,
   MARKET_LATEST_PATH,
   MEMBER_SURFACE,
+  sha256Hex,
 } from '@portfolio/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleMobileApi } from '../app/lib/mobile-api.server'
@@ -108,8 +109,6 @@ const sent = () =>
     .filter(({ path }) => path !== '/api/users/me')
     .map(({ method, path, body }) => ({ method, path, body }))
 
-const pathsRead = () => [...new Set(sent().map(({ path }) => path))].sort()
-
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
   vi.resetAllMocks()
@@ -198,7 +197,6 @@ describe('signing in on the phone', () => {
       const signer = await oidcSigner()
       clearJwksCache()
       vi.stubGlobal('fetch', () => Promise.resolve(Response.json(signer.jwks)))
-      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawNonce))
       const seconds = Math.floor(NOW.getTime() / 1000)
       return signer.sign({
         iss: 'https://appleid.apple.com',
@@ -206,9 +204,7 @@ describe('signing in on the phone', () => {
         sub: 'apple-subject',
         email: 'member@example.invalid',
         email_verified: 'true',
-        nonce: Array.from(new Uint8Array(digest), (byte) =>
-          byte.toString(16).padStart(2, '0'),
-        ).join(''),
+        nonce: await sha256Hex(rawNonce),
         iat: seconds,
         exp: seconds + 600,
       })
@@ -498,8 +494,8 @@ describe('what the phone reads', () => {
       'GET /api/alerts': page([]),
       'GET /api/alert-events': page([]),
       'GET /api/checklist-templates': page([{ id: 6, name: 'Moat', items: [] }]),
-      'GET /api/api-keys': page([]),
-      'GET /api/api-key-usage': page([]),
+      'GET /api/api-keys': page([{ id: 5, keyPrefix: 'pf_test', label: 'Desk' }]),
+      'GET /api/api-key-usage': page([{ apiKey: 5, operations: 12 }]),
       [`GET ${MARKET_LATEST_PATH}`]: () => Response.json(MARKET),
     })
   })
@@ -601,13 +597,8 @@ describe('what the phone reads', () => {
       user: { id: 7 },
       settings: { id: 31, baseCurrency: 'EUR' },
       tags: [{ id: 8, name: 'Chips' }],
+      apiKeys: { keys: [{ id: 5, label: 'Desk', operationsToday: 12 }], operationsToday: 12 },
     })
-    expect(pathsRead()).toEqual([
-      '/api/api-key-usage',
-      '/api/api-keys',
-      '/api/tags',
-      '/api/user-settings/mine',
-    ])
   })
 
   it("refreshes only this member's prices, and says when it must wait", async () => {

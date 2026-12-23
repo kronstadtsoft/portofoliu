@@ -16,22 +16,14 @@ import {
   requireFrontDoorForRecovery,
   UNVERIFIED_RESET_MESSAGE,
 } from '../src/auth/credentialGuards'
+import { PASSWORD_HASH_ITERATIONS } from '../src/auth/passwordCheck'
 import { CHANGING_PASSWORD, RESETTING_PASSWORD } from '../src/auth/passwordContext'
 import { Users } from '../src/collections/Users'
+import { derived } from './fakes/pbkdf2'
 
-// The iteration count of each password hash the code under test derives.
-const derived = vi.hoisted(() => vi.fn())
-
-vi.mock('node:crypto', async (original) => {
-  const real = await original<typeof import('node:crypto')>()
-  return {
-    ...real,
-    pbkdf2: (...args: Parameters<typeof real.pbkdf2>) => {
-      derived(args[2])
-      real.pbkdf2(...args)
-    },
-  }
-})
+vi.mock('node:crypto', async (original) =>
+  (await import('./fakes/pbkdf2')).countingPbkdf2(original),
+)
 
 const FRONT_DOOR = 'the-front-door-secret-for-these-tests'
 
@@ -266,7 +258,7 @@ describe('signing in on the public CMS origin', () => {
   it('spends one password hash before it answers, as a real wrong password does', async () => {
     await publicLogin({ email: 'bob@e2e.invalid', password: 'pw' }, member).run.catch(() => null)
 
-    expect(derived.mock.calls).toEqual([[100_000]])
+    expect(derived.mock.calls).toEqual([[PASSWORD_HASH_ITERATIONS]])
   })
 
   it('looks the address up the way Payload does, trimmed and lower-cased', async () => {
@@ -285,7 +277,7 @@ describe('signing in on the public CMS origin', () => {
       const { run } = publicLogin({ email, password: 'pw' }, null, frontDoor)
 
       await expect(run).rejects.toBeInstanceOf(AuthenticationError)
-      expect(derived.mock.calls).toEqual([[100_000]])
+      expect(derived.mock.calls).toEqual([[PASSWORD_HASH_ITERATIONS]])
     }
   })
 

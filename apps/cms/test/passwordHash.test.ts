@@ -2,19 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { PASSWORD_HASH_ITERATIONS, passwordMatches, spendOneHash } from '../src/auth/passwordCheck'
 import payloadConfigSource from '../src/payload.config.ts?raw'
 import { HELD_PASSWORD, STORED_PASSWORD } from './fakes/password'
+import { derived } from './fakes/pbkdf2'
 
-const derived = vi.hoisted(() => vi.fn())
-
-vi.mock('node:crypto', async (original) => {
-  const real = await original<typeof import('node:crypto')>()
-  return {
-    ...real,
-    pbkdf2: (...args: Parameters<typeof real.pbkdf2>) => {
-      derived(args[2])
-      real.pbkdf2(...args)
-    },
-  }
-})
+vi.mock('node:crypto', async (original) =>
+  (await import('./fakes/pbkdf2')).countingPbkdf2(original),
+)
 
 const CLOUDFLARE_WORKERS_PBKDF2_LIMIT = 100_000
 

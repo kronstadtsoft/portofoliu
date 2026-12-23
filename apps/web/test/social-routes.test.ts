@@ -331,21 +331,18 @@ describe('finishing a social sign-in on the web', () => {
     expect(locationOf(response)).toBe('/research')
   })
 
-  it.each<[string, () => Parameters<typeof finish>[0] | Promise<Parameters<typeof finish>[0]>]>([
-    ['the browser holds no sign-in cookie', () => ({ cookie: null })],
-    ['the cookie is from another sign-in', () => ({ cookie: '__Host-social-csrf=csrf-token-2' })],
-    ['the state names no cookie', () => ({ state: { ...WEB_STATE, csrf: null } })],
-    ['the state was not sealed here', () => ({ stateParam: 'not-a-sealed-state' })],
-    [
-      'the state belongs to the other provider',
-      () => ({ state: { ...WEB_STATE, provider: 'apple' } }),
-    ],
-    ['the state is over ten minutes old', () => ({ sealedAt: new Date(Date.now() - 601_000) })],
-    ['the provider sent no code', () => ({ code: null })],
-    ['the state carries no proof key', () => ({ state: { ...WEB_STATE, verifier: null } })],
+  it.each<[string, Parameters<typeof finish>[0]]>([
+    ['the browser holds no sign-in cookie', { cookie: null }],
+    ['the cookie is from another sign-in', { cookie: '__Host-social-csrf=csrf-token-2' }],
+    ['the state names no cookie', { state: { ...WEB_STATE, csrf: null } }],
+    ['the state was not sealed here', { stateParam: 'not-a-sealed-state' }],
+    ['the state belongs to the other provider', { state: { ...WEB_STATE, provider: 'apple' } }],
+    ['the state is over ten minutes old', { sealedAt: new Date(Date.now() - 601_000) }],
+    ['the provider sent no code', { code: null }],
+    ['the state carries no proof key', { state: { ...WEB_STATE, verifier: null } }],
   ])('asks the provider for nothing when %s', async (_case, options) => {
     providerAnswers(await signer.sign(claims()))
-    const response = await finish(await options())
+    const response = await finish(options)
 
     expect(locationOf(response)).toBe('/login?social=failed')
     expect(provider).not.toHaveBeenCalled()

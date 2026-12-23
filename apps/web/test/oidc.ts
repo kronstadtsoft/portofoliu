@@ -1,4 +1,4 @@
-import { base64url } from '@portfolio/shared'
+import { base64Of, base64url } from '@portfolio/shared'
 
 export const KID = 'test-kid-1'
 
@@ -54,7 +54,7 @@ export async function appleKey(): Promise<{ pem: string; publicKey: CryptoKey }>
   const pkcs8 = new Uint8Array(
     (await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer,
   )
-  const body = btoa(String.fromCharCode(...pkcs8))
+  const body = base64Of(pkcs8)
   return {
     pem: `-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----`,
     publicKey: pair.publicKey,

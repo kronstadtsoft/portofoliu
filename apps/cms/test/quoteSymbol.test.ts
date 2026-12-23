@@ -1,4 +1,4 @@
-import type { CollectionBeforeValidateHook, PayloadRequest } from 'payload'
+import type { PayloadRequest } from 'payload'
 import { describe, expect, it } from 'vitest'
 import { Holdings } from '../src/collections/Holdings'
 import { Research } from '../src/collections/Research'
@@ -9,6 +9,7 @@ import {
   validateQuoteSymbol,
   wellFormedSymbol,
 } from '../src/hooks/symbolCheck'
+import { beforeValidate } from './fakes/chain'
 import { createFakePayload, type OwnedRow } from './fakes/payload'
 import { harness, messageOf, never, outcome, quoted } from './fakes/symbolCheck'
 
@@ -128,21 +129,11 @@ describe('research.quoteSymbol against the price sources', () => {
 describe('saving a research note', () => {
   const MEMBER = { id: 2, role: 'member', status: 'active' } as const
 
-  const save = async (quoteSymbol: string, rows: readonly OwnedRow[] = []) => {
-    const { req } = createFakePayload(rows, MEMBER)
-    let data: Record<string, unknown> = { quoteSymbol }
-    for (const hook of Research.hooks?.beforeValidate ?? []) {
-      data = (await hook({
-        collection: Research,
-        context: req.context,
-        data,
-        operation: 'update',
-        originalDoc: { id: 1, owner: MEMBER.id },
-        req: { ...req, headers: new Headers() },
-      } as unknown as Parameters<CollectionBeforeValidateHook>[0])) as Record<string, unknown>
-    }
-    return data
-  }
+  const save = (quoteSymbol: string, rows: readonly OwnedRow[] = []) =>
+    beforeValidate(Research, createFakePayload(rows, MEMBER).req, {
+      data: { quoteSymbol },
+      originalDoc: { id: 1, owner: MEMBER.id },
+    })
 
   it('puts the symbol through the check', async () => {
     expect(await save('x/../y').catch(messageOf)).toBe(SYMBOL_SHAPE_MESSAGE)

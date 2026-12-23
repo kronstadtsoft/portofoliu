@@ -93,13 +93,8 @@ describe('WebCrypto OIDC RS256 ID token verification', () => {
     stranger = await oidcSigner()
   })
 
-  const publishing = (...answers: readonly OidcSigner['jwks'][]) => {
-    const fetchImpl = vi.fn<typeof fetch>()
-    for (const answer of answers.slice(0, -1)) {
-      fetchImpl.mockResolvedValueOnce(Response.json(answer))
-    }
-    return fetchImpl.mockImplementation(() => Promise.resolve(Response.json(answers.at(-1))))
-  }
+  const publishing = (jwks: OidcSigner['jwks']) =>
+    vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(Response.json(jwks)))
 
   const verify = (token: string, fetchImpl: typeof fetch = publishing(provider.jwks)) =>
     verifyOidcIdToken({
@@ -157,7 +152,7 @@ describe('WebCrypto OIDC RS256 ID token verification', () => {
 
   it('fetches the key set again when the provider has moved to a new key', async () => {
     const rotated = await oidcSigner('test-kid-2')
-    const fetchImpl = publishing(provider.jwks, rotated.jwks)
+    const fetchImpl = publishing(rotated.jwks).mockResolvedValueOnce(Response.json(provider.jwks))
 
     expect(await verify(await provider.sign(CLAIMS), fetchImpl)).toEqual(IDENTITY)
     expect(await verify(await rotated.sign(CLAIMS), fetchImpl)).toEqual(IDENTITY)

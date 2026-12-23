@@ -1,9 +1,9 @@
 import { MAX_CHECKLIST_TEMPLATE_ITEMS, STARTER_CHECKLIST_TEMPLATES } from '@portfolio/shared'
-import type { CollectionBeforeValidateHook } from 'payload'
 import { describe, expect, it } from 'vitest'
 import { provisionAccount } from '../src/auth/provision'
 import { ChecklistTemplates } from '../src/collections/ChecklistTemplates'
 import { MEMBER_DOCUMENT_QUOTAS } from '../src/hooks/quota'
+import { beforeValidate } from './fakes/chain'
 import { createFakePayload, type OwnedRow } from './fakes/payload'
 
 const BOB = 2
@@ -88,21 +88,13 @@ describe('ChecklistTemplates', () => {
 
   it('refuses a template over the quota, and takes the one that reaches it', async () => {
     const quota = MEMBER_DOCUMENT_QUOTAS['checklist-templates']
-    const create = async (held: number) => {
+    const create = (held: number) => {
       const rows = Array.from({ length: held }, (_, index) => template(index + 1, `T${index}`))
       const { req } = createFakePayload(rows, { id: BOB, role: 'member', status: 'active' })
-      for (const hook of ChecklistTemplates.hooks?.beforeValidate ?? []) {
-        await hook({
-          collection: ChecklistTemplates,
-          context: req.context,
-          data: { name: 'One more' },
-          operation: 'create',
-          req: { ...req, headers: new Headers() },
-        } as unknown as Parameters<CollectionBeforeValidateHook>[0])
-      }
+      return beforeValidate(ChecklistTemplates, req, { data: { name: 'One more' } })
     }
 
-    await expect(create(quota - 1)).resolves.toBeUndefined()
+    await expect(create(quota - 1)).resolves.toMatchObject({ name: 'One more' })
     await expect(create(quota)).rejects.toThrow(`limit of ${quota} checklist templates`)
   })
 })
