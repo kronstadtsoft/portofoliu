@@ -1,5 +1,5 @@
-import { base64url } from '@portfolio/shared'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { bytesFromBase64 } from '@portfolio/shared'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { rejectCrossOrigin } from '../app/lib/guard.server'
 import {
   clearJwksCache,
@@ -12,59 +12,9 @@ import {
   socialProvidersOf,
   verifyOidcIdToken,
 } from '../app/lib/social-auth.server'
+import { appleKey, KID, type OidcSigner, oidcSigner, withClaims } from './oidc'
 
 const SECRET = 'test-social-auth-secret-32-bytes!'
-
-async function makeSignedRs256Token(
-  claims: Record<string, unknown>,
-  kid = 'test-kid-1',
-): Promise<{ token: string; jwks: { keys: JsonWebKey[] } }> {
-  const pair = (await crypto.subtle.generateKey(
-    {
-      name: 'RSASSA-PKCS1-v1_5',
-      modulusLength: 2048,
-      publicExponent: new Uint8Array([1, 0, 1]),
-      hash: 'SHA-256',
-    },
-    true,
-    ['sign', 'verify'],
-  )) as CryptoKeyPair
-  const publicJwk = (await crypto.subtle.exportKey('jwk', pair.publicKey)) as JsonWebKey & {
-    kid?: string
-    alg?: string
-    use?: string
-  }
-  publicJwk.kid = kid
-  publicJwk.alg = 'RS256'
-  publicJwk.use = 'sig'
-
-  const header = base64url(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', kid })))
-  const payload = base64url(new TextEncoder().encode(JSON.stringify(claims)))
-  const sig = new Uint8Array(
-    await crypto.subtle.sign(
-      'RSASSA-PKCS1-v1_5',
-      pair.privateKey,
-      new TextEncoder().encode(`${header}.${payload}`),
-    ),
-  )
-  return {
-    token: `${header}.${payload}.${base64url(sig)}`,
-    jwks: { keys: [publicJwk] },
-  }
-}
-
-async function makeEcP256Pem(): Promise<{ pem: string; publicKey: CryptoKey }> {
-  const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
-    'sign',
-    'verify',
-  ])) as CryptoKeyPair
-  const pkcs8 = new Uint8Array(
-    (await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer,
-  )
-  const b64 = btoa(String.fromCharCode(...pkcs8))
-  const pem = `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----`
-  return { pem, publicKey: pair.publicKey }
-}
 
 beforeEach(() => {
   clearJwksCache()
@@ -114,124 +64,183 @@ describe('social OAuth state & Apple revocation token sealing', () => {
 })
 
 describe('WebCrypto OIDC RS256 ID token verification', () => {
-  it('verifies Google tokens with raw nonce and Apple tokens with SHA-256 nonce', async () => {
-    const nowSec = Math.floor(Date.now() / 1000)
-    const { token: googleToken, jwks: googleJwks } = await makeSignedRs256Token({
-      iss: 'https://accounts.google.com',
-      aud: 'google-web-client-id',
-      sub: 'google-sub-42',
-      email: 'alex@kronstadtsoft.ro',
-      email_verified: true,
-      name: 'Alex',
-      nonce: 'raw-google-nonce',
-      iat: nowSec - 10,
-      exp: nowSec + 300,
-    })
+  const NOW = 1_900_000_000
+  const ISSUER = 'https://accounts.google.com'
+  const JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs'
+  const CLAIMS = {
+    iss: ISSUER,
+    aud: 'google-web-client-id',
+    sub: 'google-sub-42',
+    email: 'member@example.invalid',
+    email_verified: true,
+    name: 'Alex',
+    nonce: 'raw-google-nonce',
+    iat: NOW - 10,
+    exp: NOW + 300,
+  }
+  const IDENTITY = {
+    sub: 'google-sub-42',
+    email: 'member@example.invalid',
+    emailVerified: true,
+    name: 'Alex',
+  }
 
-    const mockFetch = vi.fn().mockResolvedValue(Response.json(googleJwks))
-    const verifiedGoogle = await verifyOidcIdToken({
-      token: googleToken,
-      jwksUrl: 'https://www.googleapis.com/oauth2/v3/certs',
-      allowedIssuers: new Set(['https://accounts.google.com']),
+  let provider: OidcSigner
+  let stranger: OidcSigner
+
+  beforeAll(async () => {
+    provider = await oidcSigner()
+    stranger = await oidcSigner()
+  })
+
+  const publishing = (...answers: readonly OidcSigner['jwks'][]) => {
+    const fetchImpl = vi.fn<typeof fetch>()
+    for (const answer of answers.slice(0, -1)) {
+      fetchImpl.mockResolvedValueOnce(Response.json(answer))
+    }
+    return fetchImpl.mockImplementation(() => Promise.resolve(Response.json(answers.at(-1))))
+  }
+
+  const verify = (token: string, fetchImpl: typeof fetch = publishing(provider.jwks)) =>
+    verifyOidcIdToken({
+      token,
+      jwksUrl: JWKS_URL,
+      allowedIssuers: new Set([ISSUER]),
       audience: 'google-web-client-id',
       expectedNonce: 'raw-google-nonce',
-      nowSeconds: nowSec,
-      fetchImpl: mockFetch,
-    })
-    expect(verifiedGoogle).toEqual({
-      sub: 'google-sub-42',
-      email: 'alex@kronstadtsoft.ro',
-      emailVerified: true,
-      name: 'Alex',
+      nowSeconds: NOW,
+      fetchImpl,
     })
 
-    // Wrong nonce and wrong audience must be rejected
-    expect(
-      await verifyOidcIdToken({
-        token: googleToken,
-        jwksUrl: 'https://www.googleapis.com/oauth2/v3/certs',
-        allowedIssuers: new Set(['https://accounts.google.com']),
-        audience: 'google-web-client-id',
-        expectedNonce: 'wrong-nonce',
-        nowSeconds: nowSec,
-        fetchImpl: mockFetch,
-      }),
-    ).toBeNull()
-    expect(
-      await verifyOidcIdToken({
-        token: googleToken,
-        jwksUrl: 'https://www.googleapis.com/oauth2/v3/certs',
-        allowedIssuers: new Set(['https://accounts.google.com']),
-        audience: 'different-audience',
-        expectedNonce: 'raw-google-nonce',
-        nowSeconds: nowSec,
-        fetchImpl: mockFetch,
-      }),
-    ).toBeNull()
+  it('accepts a token the provider signed for this client and this sign-in', async () => {
+    expect(await verify(await provider.sign(CLAIMS))).toEqual(IDENTITY)
+  })
 
-    // Apple native ID token carries SHA-256 hex of rawNonce and string email_verified: "true"
-    clearJwksCache()
+  it('accepts a token that names this client among several', async () => {
+    const token = await provider.sign({ ...CLAIMS, aud: ['another', 'google-web-client-id'] })
+
+    expect(await verify(token)).toEqual(IDENTITY)
+  })
+
+  // Every token but the first two carries a valid signature, so only the named check refuses it.
+  it.each<[string, () => Promise<string>]>([
+    ['another key signed under the same key id', () => stranger.sign(CLAIMS)],
+    [
+      'changed after it was signed',
+      async () => withClaims(await provider.sign(CLAIMS), { ...CLAIMS, sub: 'someone-else' }),
+    ],
+    ['names no algorithm', () => provider.sign(CLAIMS, { alg: 'none', kid: KID })],
+    ['names another algorithm', () => provider.sign(CLAIMS, { alg: 'HS256', kid: KID })],
+    [
+      'names a key the provider does not publish',
+      () => provider.sign(CLAIMS, { alg: 'RS256', kid: 'unknown-kid' }),
+    ],
+    ['another issuer made', () => provider.sign({ ...CLAIMS, iss: 'https://issuer.invalid' })],
+    ['names no issuer', () => provider.sign({ ...CLAIMS, iss: undefined })],
+    ['was made for another client', () => provider.sign({ ...CLAIMS, aud: 'another-client' })],
+    ['was made for other clients', () => provider.sign({ ...CLAIMS, aud: ['one', 'two'] })],
+    ['expired more than a minute ago', () => provider.sign({ ...CLAIMS, exp: NOW - 61 })],
+    ['never expires', () => provider.sign({ ...CLAIMS, exp: undefined })],
+    ['was issued in the future', () => provider.sign({ ...CLAIMS, iat: NOW + 61 })],
+    ['names no subject', () => provider.sign({ ...CLAIMS, sub: ' ' })],
+    ['answers another sign-in', () => provider.sign({ ...CLAIMS, nonce: 'wrong-nonce' })],
+    ['answers no particular sign-in', () => provider.sign({ ...CLAIMS, nonce: undefined })],
+  ])('refuses a token that %s', async (_case, make) => {
+    expect(await verify(await make())).toBeNull()
+  })
+
+  it('allows a minute of clock difference on both dates', async () => {
+    const token = await provider.sign({ ...CLAIMS, exp: NOW - 60, iat: NOW + 60 })
+
+    expect(await verify(token)).toEqual(IDENTITY)
+  })
+
+  it('fetches the key set again when the provider has moved to a new key', async () => {
+    const rotated = await oidcSigner('test-kid-2')
+    const fetchImpl = publishing(provider.jwks, rotated.jwks)
+
+    expect(await verify(await provider.sign(CLAIMS), fetchImpl)).toEqual(IDENTITY)
+    expect(await verify(await rotated.sign(CLAIMS), fetchImpl)).toEqual(IDENTITY)
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses every token while the key set cannot be read', async () => {
+    const down = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 503 }))
+
+    expect(await verify(await provider.sign(CLAIMS), down)).toBeNull()
+  })
+
+  it('compares an Apple app token with the SHA-256 of the nonce the app kept', async () => {
     const rawNonce = 'apple-raw-nonce-999'
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawNonce))
-    const hashedNonce = Array.from(new Uint8Array(digest), (b) =>
-      b.toString(16).padStart(2, '0'),
-    ).join('')
+    // printf 'apple-raw-nonce-999' | shasum -a 256
+    const hashedNonce = '264c429f0524f29d15076cf64acb5061457e5129b13dac39a937584b2f8fcc0b'
+    const claims = {
+      iss: 'https://appleid.apple.com',
+      aud: 'ro.kronstadtsoft.portofoliu',
+      sub: '001234.abcdef',
+      email: 'hide@privaterelay.appleid.com',
+      email_verified: 'true',
+      iat: NOW - 10,
+      exp: NOW + 300,
+    }
+    const verifyApple = (token: string) =>
+      verifyOidcIdToken({
+        token,
+        jwksUrl: 'https://appleid.apple.com/auth/keys',
+        allowedIssuers: new Set(['https://appleid.apple.com']),
+        audience: 'ro.kronstadtsoft.portofoliu',
+        expectedNonce: rawNonce,
+        hashNonce: true,
+        nowSeconds: NOW,
+        fetchImpl: publishing(provider.jwks),
+      })
 
-    const { token: appleToken, jwks: appleJwks } = await makeSignedRs256Token(
-      {
-        iss: 'https://appleid.apple.com',
-        aud: 'ro.kronstadtsoft.portofoliu',
-        sub: '001234.abcdef',
-        email: 'hide@privaterelay.appleid.com',
-        email_verified: 'true',
-        nonce: hashedNonce,
-        iat: nowSec - 10,
-        exp: nowSec + 300,
-      },
-      'apple-kid-1',
-    )
-    const verifiedApple = await verifyOidcIdToken({
-      token: appleToken,
-      jwksUrl: 'https://appleid.apple.com/auth/keys',
-      allowedIssuers: new Set(['https://appleid.apple.com']),
-      audience: 'ro.kronstadtsoft.portofoliu',
-      expectedNonce: rawNonce,
-      hashNonce: true,
-      nowSeconds: nowSec,
-      fetchImpl: vi.fn().mockResolvedValue(Response.json(appleJwks)),
-    })
-    expect(verifiedApple).toEqual({
+    expect(await verifyApple(await provider.sign({ ...claims, nonce: hashedNonce }))).toEqual({
       sub: '001234.abcdef',
       email: 'hide@privaterelay.appleid.com',
       emailVerified: true,
       name: null,
     })
+    expect(await verifyApple(await provider.sign({ ...claims, nonce: rawNonce }))).toBeNull()
   })
 })
 
 describe('Apple ES256 client_secret signing & /auth/revoke', () => {
-  it('signs a valid ES256 JWT and posts refresh-token revocation to Apple', async () => {
-    const { pem, publicKey } = await makeEcP256Pem()
-    const clientSecret = await signAppleClientSecret({
-      teamId: 'TEAM123456',
-      keyId: 'KEY1234567',
-      privateKeyPem: pem,
-      clientId: 'ro.kronstadtsoft.portofoliu',
-    })
-    const [h, p, s] = clientSecret.split('.')
-    expect(h && p && s).toBeTruthy()
-    const sigBytes = Uint8Array.from(
-      atob((s as string).replaceAll('-', '+').replaceAll('_', '/')),
-      (c) => c.charCodeAt(0),
+  it('signs the client secret Apple asks for: ES256, five minutes, for this app', async () => {
+    const { pem, publicKey } = await appleKey()
+    const clientSecret = await signAppleClientSecret(
+      {
+        teamId: 'TEAM123456',
+        keyId: 'KEY1234567',
+        privateKeyPem: pem,
+        clientId: 'ro.kronstadtsoft.portofoliu',
+      },
+      1_900_000_000,
     )
-    const ok = await crypto.subtle.verify(
-      { name: 'ECDSA', hash: 'SHA-256' },
-      publicKey,
-      sigBytes,
-      new TextEncoder().encode(`${h}.${p}`),
-    )
-    expect(ok).toBe(true)
+    const [header = '', claims = '', signature = ''] = clientSecret.split('.')
+    const decoded = (value: string): unknown =>
+      JSON.parse(new TextDecoder().decode(bytesFromBase64(value)))
 
+    expect(decoded(header)).toEqual({ alg: 'ES256', kid: 'KEY1234567', typ: 'JWT' })
+    expect(decoded(claims)).toEqual({
+      iss: 'TEAM123456',
+      iat: 1_900_000_000,
+      exp: 1_900_000_300,
+      aud: 'https://appleid.apple.com',
+      sub: 'ro.kronstadtsoft.portofoliu',
+    })
+    expect(
+      await crypto.subtle.verify(
+        { name: 'ECDSA', hash: 'SHA-256' },
+        publicKey,
+        bytesFromBase64(signature) as BufferSource,
+        new TextEncoder().encode(`${header}.${claims}`),
+      ),
+    ).toBe(true)
+  })
+
+  it('posts the refresh token to Apple for revocation', async () => {
+    const { pem } = await appleKey()
     const sealed = await sealAppleRevocationToken(SECRET, {
       refreshToken: 'apple-rt-to-revoke',
       clientId: 'ro.kronstadtsoft.portofoliu',
