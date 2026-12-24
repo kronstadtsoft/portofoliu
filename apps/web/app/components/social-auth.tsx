@@ -1,5 +1,6 @@
 import type { SocialProvider } from '@portfolio/shared'
 import type { ReactNode } from 'react'
+import { AccentLink } from './ui'
 
 function AppleGlyph() {
   return (
@@ -49,6 +50,35 @@ export function socialErrorReason(params: URLSearchParams): SocialErrorReason | 
     : null
 }
 
+const AGAIN_NOTES = {
+  ...SOCIAL_ERROR_NOTES,
+  'other-member':
+    'That account is not linked to this membership. Nothing was changed. Choose the account you ' +
+    'joined with.',
+  confirmed: 'You signed in again. Finish within five minutes.',
+} as const
+
+/** What a member who was asked to sign in again is told when they come back to the page. */
+export function socialNoteOf(params: URLSearchParams): string | null {
+  const value = params.get('social')
+  return value !== null && Object.hasOwn(AGAIN_NOTES, value)
+    ? AGAIN_NOTES[value as keyof typeof AGAIN_NOTES]
+    : null
+}
+
+/** The page to come back to, without the note an earlier attempt left on it. */
+export function withoutSocialNote({
+  pathname,
+  search,
+}: {
+  readonly pathname: string
+  readonly search: string
+}): string {
+  const params = new URLSearchParams(search)
+  params.delete('social')
+  return params.size === 0 ? pathname : `${pathname}?${params}`
+}
+
 /** Stands in for the password field of a member who has none. */
 export function SignInAgain({
   providers,
@@ -61,12 +91,19 @@ export function SignInAgain({
 }) {
   return (
     <div className="max-w-lg space-y-2 text-xs leading-relaxed text-ink-soft">
-      <p>{children}</p>
+      {providers.length === 0 ? (
+        <p>
+          You have no password here, and this site cannot sign you in with Apple or Google in a
+          browser. <AccentLink to="/forgot-password">Set a password by email</AccentLink> first.
+        </p>
+      ) : (
+        <p>{children}</p>
+      )}
       <div className="flex flex-wrap gap-3">
         {providers.map((provider) => (
           <a
             key={provider}
-            href={`/auth/${provider}?next=${encodeURIComponent(next)}`}
+            href={`/auth/${provider}?again=1&next=${encodeURIComponent(next)}`}
             className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline underline-offset-4"
           >
             Sign in again with {provider === 'apple' ? 'Apple' : 'Google'}

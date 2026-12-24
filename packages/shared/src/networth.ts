@@ -351,4 +351,8 @@ export type {
   StalenessThresholds,
   ValuationIssue,
 }
-export { computeNetWorth }
+
+/** What leaves an open holding out of a total for a reason that is not the member's doing. */
+const READ_GAPS: ReadonlySet<ValuationIssue> = new Set(['missing-price', 'missing-fx'])
+
+export { computeNetWorth, READ_GAPS }

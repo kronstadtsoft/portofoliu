@@ -262,6 +262,9 @@ export const isSocialProvider = (value: unknown): value is SocialProvider =>
 
 export const REAUTH_REQUIRED_CODE = 'reauth-required'
 
+/** A member signing in again chose a provider account that is not linked to their membership. */
+export const OTHER_MEMBER_CODE = 'other-member'
+
 export const ACCOUNT_SUSPENDED_CODE = 'account-suspended'
 
 export interface AccountSuspendedData {

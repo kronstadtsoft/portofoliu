@@ -1,16 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { type Coverage, dailyMovement, PRICE_GAP, previousDayClose } from '../src/index'
+import { coverageOf, type DayTotal, dailyMovement, PRICE_GAP, previousDayClose } from '../src/index'
 
-const COMPLETE = { valuedCount: 3, unvaluedCount: 0 }
+const holding = (holdingId: number, value: number | null, issues: string[] = []) => ({
+  holdingId,
+  value,
+  issues,
+})
+
+type Held = readonly ReturnType<typeof holding>[]
+
+const COMPLETE = [holding(1, 60), holding(2, 40)]
+
+const GAP = [holding(1, 60), holding(2, null, ['missing-price'])]
 
 const row = (
   date: string,
   totalValue: number,
   observedAt: string | null = null,
-  coverage: Coverage = COMPLETE,
-) => ({ date, totalValue, observedAt, ...coverage })
+  holdings: Held | null = COMPLETE,
+) => ({ date, totalValue, observedAt, coverage: coverageOf({ holdings }) })
 
-const today = (netWorth: number, coverage: Coverage = COMPLETE) => ({ netWorth, ...coverage })
+const today = (netWorth: number, holdings: Held | null = COMPLETE) =>
+  ({ netWorth, holdings }) as unknown as DayTotal
 
 const NOON = new Date('2026-08-07T12:00:00.000Z')
 
@@ -108,23 +119,22 @@ describe('dailyMovement', () => {
   })
 
   it('compares nothing when either day left out a holding for want of a price', () => {
-    const gap = { valuedCount: 2, unvaluedCount: 1 }
     const whole = row('2026-08-06T00:00:00.000Z', 100, '2026-08-06T21:40:07.000Z')
-    const partial = row('2026-08-06T00:00:00.000Z', 60, '2026-08-06T21:40:07.000Z', gap)
+    const partial = row('2026-08-06T00:00:00.000Z', 60, '2026-08-06T21:40:07.000Z', GAP)
 
-    expect(dailyMovement(today(60, gap), whole)).toEqual({ movement: null, note: PRICE_GAP })
+    expect(dailyMovement(today(60, GAP), whole)).toEqual({ movement: null, note: PRICE_GAP })
     expect(dailyMovement(today(100), partial)).toEqual({ movement: null, note: PRICE_GAP })
   })
 
   it('still measures a day on which a holding was closed or added without a value', () => {
     const before = row('2026-08-06T00:00:00.000Z', 100, '2026-08-06T21:40:07.000Z')
 
-    for (const coverage of [
-      { valuedCount: 2, unvaluedCount: 0 },
-      { valuedCount: 3, unvaluedCount: 1 },
-      { valuedCount: null, unvaluedCount: null },
+    for (const holdings of [
+      [holding(1, 90)],
+      [holding(1, 90), holding(3, null, ['missing-manual-value'])],
+      [holding(1, 90), holding(3, null, ['missing-price'])],
     ]) {
-      expect(dailyMovement(today(90, coverage), before).movement?.changePct).toBe(-10)
+      expect(dailyMovement(today(90, holdings), before).movement?.changePct).toBe(-10)
     }
   })
 })

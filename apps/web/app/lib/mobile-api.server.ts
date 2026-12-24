@@ -259,6 +259,7 @@ async function handleAppleNativeLogin(env: Env, request: Request): Promise<Respo
     emailVerified: verified.verified.emailVerified,
     name: fullName ?? verified.verified.name,
     revocationToken: verified.sealedRevocationToken,
+    member: null,
   })
   if (!outcome.ok) {
     if (outcome.kind === 'suspended') {

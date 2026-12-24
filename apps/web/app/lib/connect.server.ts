@@ -58,16 +58,21 @@ export interface ApprovalNeeds {
   readonly replacesConnection: boolean
 }
 
-const UNKNOWN_NEEDS: ApprovalNeeds = { passwordRequired: true, replacesConnection: false }
-
 /** What approving from this sign-in involves, for the screen; the CMS decides either way. */
-export async function approvalNeeds(cms: CmsReader, clientId: string): Promise<ApprovalNeeds> {
+export async function approvalNeeds(
+  cms: CmsReader,
+  clientId: string,
+  hasPassword = true,
+): Promise<ApprovalNeeds> {
+  // A password field asked for in vain costs nothing. Without a password the screen would hide the
+  // approval instead, so there it stays, and the CMS answers when it is pressed.
+  const unknown = { passwordRequired: hasPassword, replacesConnection: false }
   try {
     const response = await cms.fetch(
       `${APPROVAL_PATH}?${new URLSearchParams({ client: clientId })}`,
     )
     if (!response.ok) {
-      return UNKNOWN_NEEDS
+      return unknown
     }
     const body = (await response.json()) as Record<string, unknown>
     return {
@@ -75,7 +80,7 @@ export async function approvalNeeds(cms: CmsReader, clientId: string): Promise<A
       replacesConnection: body['replacesConnection'] === true,
     }
   } catch {
-    return UNKNOWN_NEEDS
+    return unknown
   }
 }
 

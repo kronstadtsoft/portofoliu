@@ -34,6 +34,7 @@ describe('social OAuth state & Apple revocation token sealing', () => {
         mobileChallenge: null,
         mobileState: null,
         csrf: 'csrf-xyz',
+        member: null,
       },
       now,
     )

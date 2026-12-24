@@ -12,6 +12,7 @@ import {
   type TagFailure,
   TagList,
 } from '../components/settings-ui'
+import { socialNoteOf } from '../components/social-auth'
 import { AccentLink, Button, FormNotice, Notice, PageHeading, SavedNotice } from '../components/ui'
 import { API_KEYS_LEDE, apiKeySection, apiKeyUsageQuery, type MintedKey } from '../lib/api-keys'
 import {
@@ -50,6 +51,7 @@ import {
   saveLedgerSettings,
   saveTag,
 } from '../lib/settings-write.server'
+import { webProvidersOf } from '../lib/social-auth.server'
 import type { Route } from './+types/settings'
 
 const BAD_REQUEST = 400
@@ -134,6 +136,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     email: user?.email ?? '',
     hasPassword: user?.hasPassword !== false,
     providers: user?.providers ?? [],
+    signInProviders: webProvidersOf(env, user?.providers ?? []),
+    socialNote: socialNoteOf(params),
     notice: noticeFor(params, settings.baseCurrency),
     exportRefusal: exportRefusalFor(params),
   }
@@ -278,6 +282,9 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
     <div className="max-w-xl space-y-7">
       <PageHeading kicker="Your membership" title="Settings" />
 
+      {loaderData.socialNote === null ? null : (
+        <SavedNotice to="/settings">{loaderData.socialNote}</SavedNotice>
+      )}
       {loaderData.notice === null ? null : (
         <SavedNotice to="/settings">{loaderData.notice}</SavedNotice>
       )}
@@ -344,7 +351,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
             email={loaderData.email}
             errors={password.fields}
             hasPassword={loaderData.hasPassword}
-            reauthProviders={loaderData.providers}
+            reauthProviders={loaderData.signInProviders}
           />
           <SubmitRow
             label={loaderData.hasPassword ? 'Change password' : 'Set password'}
@@ -372,7 +379,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
           <ApiKeyFields
             errors={apiKey.fields}
             hasPassword={loaderData.hasPassword}
-            reauthProviders={loaderData.providers}
+            reauthProviders={loaderData.signInProviders}
           />
         </Form>
         <ApiKeyList section={loaderData.apiKeys} timeZone={loaderData.timeZone} />
@@ -393,7 +400,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
             email={loaderData.email}
             errors={account.fields}
             hasPassword={loaderData.hasPassword}
-            reauthProviders={loaderData.providers}
+            reauthProviders={loaderData.signInProviders}
           />
         </Form>
       </SettingsSection>

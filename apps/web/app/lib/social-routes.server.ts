@@ -5,7 +5,8 @@ import {
   withinRateLimit,
 } from '@portfolio/shared'
 import { redirect } from 'react-router'
-import { safeNext } from './cms.server'
+import type { SocialErrorReason } from '../components/social-auth'
+import { currentUser, safeNext } from './cms.server'
 import {
   clearedSocialCsrfCookie,
   sessionCookie,
@@ -37,6 +38,14 @@ function withinSocialLimit(env: Env, request: Request, action: string): Promise<
   })
 }
 
+type SocialReason = SocialErrorReason | 'other-member' | 'confirmed'
+
+function withSocialReason(next: string, reason: SocialReason): string {
+  const url = new URL(next, 'https://next.invalid')
+  url.searchParams.set('social', reason)
+  return `${url.pathname}${url.search}`
+}
+
 function parseAppleName(rawUser: string | null): string | null {
   if (!rawUser) {
     return null
@@ -62,6 +71,10 @@ export async function startSocialOAuth(
   const url = new URL(request.url)
   const mode = url.searchParams.get('mode') === 'mobile' ? 'mobile' : 'web'
   const next = safeNext(url.searchParams.get('next'))
+  const again =
+    mode === 'web' && url.searchParams.get('again') === '1' ? await currentUser(env, request) : null
+  const refused = (reason: SocialReason) =>
+    redirect(again === null ? `/login?social=${reason}` : withSocialReason(next, reason))
 
   if (!(await withinSocialLimit(env, request, `social-${provider}`))) {
     return mode === 'mobile'
@@ -71,7 +84,7 @@ export async function startSocialOAuth(
             state: url.searchParams.get('state') ?? '',
           }),
         )
-      : redirect('/login?social=rate-limited')
+      : refused('rate-limited')
   }
 
   const providers = socialProvidersOf(env)
@@ -84,7 +97,7 @@ export async function startSocialOAuth(
             state: url.searchParams.get('state') ?? '',
           }),
         )
-      : redirect('/login?social=unavailable')
+      : refused('unavailable')
   }
 
   let mobileChallenge: string | null = null
@@ -111,6 +124,7 @@ export async function startSocialOAuth(
     mobileChallenge,
     mobileState,
     csrf,
+    member: again === null ? null : again.id,
   })
 
   const redirectUri = `${url.origin}/auth/${provider}/callback`
@@ -163,7 +177,7 @@ export async function finishSocialOAuth(
     ? await openSocialState(env.SIGNUP_SECRET ?? '', params.stateParam, provider)
     : null
 
-  const failRedirect = (reason: string, mobileError: string): Response => {
+  const failRedirect = (reason: SocialReason, mobileError: string): Response => {
     const headers = clearHeaders()
     if (state?.mode === 'mobile' && state.mobileState) {
       return redirect(mobileCallbackUrl({ error: mobileError, state: state.mobileState }), {
@@ -171,7 +185,11 @@ export async function finishSocialOAuth(
         headers,
       })
     }
-    return redirect(`/login?social=${encodeURIComponent(reason)}`, { status: 303, headers })
+    const back =
+      state !== null && state.member !== null
+        ? withSocialReason(safeNext(state.next), reason)
+        : `/login?social=${reason}`
+    return redirect(back, { status: 303, headers })
   }
 
   if (params.errorParam) {
@@ -235,8 +253,12 @@ export async function finishSocialOAuth(
     emailVerified,
     name,
     revocationToken,
+    member: state.member,
   })
   if (!outcome.ok) {
+    if (outcome.kind === 'other-member') {
+      return failRedirect('other-member', 'sign_in_failed')
+    }
     if (outcome.kind === 'suspended') {
       return state.mode === 'mobile' && state.mobileState
         ? redirect(mobileCallbackUrl({ error: 'account_suspended', state: state.mobileState }), {
@@ -270,5 +292,9 @@ export async function finishSocialOAuth(
   }
 
   headers.append('Set-Cookie', sessionCookie(outcome.token, outcome.exp))
-  return redirect(safeNext(state.next), { status: 303, headers })
+  const next = safeNext(state.next)
+  return redirect(state.member === null ? next : withSocialReason(next, 'confirmed'), {
+    status: 303,
+    headers,
+  })
 }

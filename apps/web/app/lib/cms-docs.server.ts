@@ -1,6 +1,8 @@
 import {
+  type Coverage,
   CURRENCY_CODES,
   type CurrencyCode,
+  coverageOf,
   DEFAULT_USER_SETTINGS,
   HOLDING_KINDS,
   type HoldingKind,
@@ -75,7 +77,7 @@ export interface SnapshotPoint {
   readonly date: string
   readonly totalValue: number
   readonly baseCurrency: CurrencyCode
-  readonly valuedCount: number | null
+  readonly coverage: Coverage | null
   readonly unvaluedCount: number | null
   readonly observedAt: string | null
 }
@@ -243,7 +245,7 @@ function toSnapshot(record: Record<string, unknown>): readonly SnapshotPoint[] {
       date,
       totalValue,
       baseCurrency: asCurrency(record['baseCurrency']) ?? 'EUR',
-      valuedCount: asNumber(record['valuedCount']),
+      coverage: coverageOf(record['breakdown']),
       unvaluedCount: asNumber(record['unvaluedCount']),
       observedAt: asText(record['updatedAt']),
     },

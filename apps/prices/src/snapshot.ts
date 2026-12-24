@@ -1,4 +1,4 @@
-import { describeError, type NetWorthBreakdown, type ValuationIssue } from '@portfolio/shared'
+import { describeError, type NetWorthBreakdown, READ_GAPS } from '@portfolio/shared'
 import type { CmsClient } from './cms'
 import type { FetchLogInput, SnapshotInput } from './cmsInputs'
 import type { SnapshotDoc } from './cmsTypes'
@@ -28,8 +28,6 @@ const snapshotInputFor = (
 
 const moreDegradedThan = (breakdown: NetWorthBreakdown, stored: SnapshotDoc): boolean =>
   stored.unvaluedCount !== null && breakdown.unvaluedCount > stored.unvaluedCount
-
-const READ_GAPS: ReadonlySet<ValuationIssue> = new Set(['missing-price', 'missing-fx'])
 
 const unvaluedByReadGap = (breakdown: NetWorthBreakdown): number =>
   breakdown.holdings.filter(

@@ -34,7 +34,8 @@ export function rangeStart(range: HistoryRange, now: Date): string | null {
   return new Date(today - (RANGE_DAYS[range] - 1) * DAY_MS).toISOString()
 }
 
-export interface StoredTotal extends Coverage {
+export interface StoredTotal {
+  readonly coverage: Coverage | null
   readonly date: string
   readonly totalValue: number
   readonly baseCurrency: string
@@ -59,28 +60,19 @@ export interface History {
 /** Past this a holding without a price is how the ledger stands, not a passing failure. */
 const GAP_DAYS = 7
 
-/** The totals a line may join up: a short run of days that lost a price would read as a loss. */
-function withoutPriceGaps(totals: readonly StoredTotal[]): readonly StoredTotal[] {
-  const kept: StoredTotal[] = []
-  let gap: StoredTotal[] = []
-  for (const total of totals) {
-    const reference = kept.at(-1)
-    const [opened] = gap
-    if (reference !== undefined && hasPriceGap(total, reference)) {
-      gap.push(total)
-      if (opened !== undefined && dayOf(total.date) - dayOf(opened.date) >= GAP_DAYS) {
-        kept.push(...gap)
-        gap = []
-      }
-    } else {
-      kept.push(total)
-      gap = []
-    }
-  }
-  return kept
-}
-
 const dayOf = (date: string): number => Math.floor(Date.parse(date) / DAY_MS)
+
+/** The totals a line may join up: a day that lost a price its neighbours had would read as a loss. */
+function withoutPriceGaps(totals: readonly StoredTotal[]): readonly StoredTotal[] {
+  return totals.filter((total, index) => {
+    const near = totals.slice(Math.max(index - GAP_DAYS, 0), index + GAP_DAYS + 1)
+    return !near.some(
+      (other) =>
+        Math.abs(dayOf(other.date) - dayOf(total.date)) <= GAP_DAYS &&
+        hasPriceGap(total.coverage, other.coverage),
+    )
+  })
+}
 
 /**
  * The daily totals a trend may honestly draw. The span starts at the first day anything was

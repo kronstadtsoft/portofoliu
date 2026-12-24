@@ -3,7 +3,7 @@ import { useEffect, useId } from 'react'
 import { Form, redirect, useLocation } from 'react-router'
 import { PasswordField } from '../components/password-field'
 import { RouteErrorBoundary } from '../components/route-error'
-import { SignInAgain } from '../components/social-auth'
+import { SignInAgain, socialNoteOf, withoutSocialNote } from '../components/social-auth'
 import {
   Button,
   ButtonLink,
@@ -61,6 +61,7 @@ import {
 } from '../lib/connect.server'
 import { cloudflareContext } from '../lib/context'
 import { requireActiveUser } from '../lib/session.server'
+import { webProvidersOf } from '../lib/social-auth.server'
 import type { Route } from './+types/connect'
 
 const APPROVE_READ_WRITE = 'approve-read-write'
@@ -99,7 +100,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   return {
     email: user.email,
     hasPassword: user.hasPassword,
-    providers: user.providers,
+    providers: webProvidersOf(env, user.providers),
+    socialNote: socialNoteOf(new URL(request.url).searchParams),
     asking:
       ask === null
         ? null
@@ -107,7 +109,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
             clientName: ask.clientName,
             redirectHost: ask.redirectHost,
             scope: ask.scope,
-            ...(await approvalNeeds(cmsReader(env, request), ask.clientId)),
+            ...(await approvalNeeds(cmsReader(env, request), ask.clientId, user.hasPassword)),
           },
   }
 }
@@ -240,6 +242,7 @@ interface Approver {
   readonly email: string
   readonly hasPassword: boolean
   readonly providers: readonly SocialProvider[]
+  readonly socialNote: string | null
 }
 
 function Asked({
@@ -252,8 +255,8 @@ function Asked({
   refused: { field: string | null; message: string | null } | null
 }) {
   const { clientName, redirectHost, scope } = asking
-  const { email, hasPassword, providers } = approver
-  const { pathname, search } = useLocation()
+  const { email, hasPassword, providers, socialNote } = approver
+  const location = useLocation()
   const signInAgain = asking.passwordRequired && !hasPassword
   return (
     <>
@@ -284,11 +287,12 @@ function Asked({
           <p className="break-all font-mono text-xs text-ink-soft">{email}</p>
         </div>
       </Card>
+      {socialNote === null ? null : <Notice tone="warn">{socialNote}</Notice>}
       {asking.replacesConnection ? <Notice tone="warn">{CONNECT_REPLACES}</Notice> : null}
       {refused?.message && !signInAgain ? <Notice tone="alert">{refused.message}</Notice> : null}
       <Form method="post" className="space-y-3">
         {signInAgain ? (
-          <SignInAgain providers={providers} next={`${pathname}${search}`}>
+          <SignInAgain providers={providers} next={withoutSocialNote(location)}>
             {SIGN_IN_AGAIN_NOTE}
           </SignInAgain>
         ) : null}

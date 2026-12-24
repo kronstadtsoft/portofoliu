@@ -1,4 +1,5 @@
 import { roundTo } from './conversion'
+import { type HoldingValuation, READ_GAPS } from './networth'
 
 const CHANGE_PRECISION = 2
 
@@ -15,29 +16,44 @@ const BASE_CURRENCY_CHANGED =
 const PRICE_GAP =
   'a price or exchange rate was missing on one of the two days, so the totals cover different holdings and cannot be compared'
 
-/** How many open holdings a stored total covers. Rows written before the counts have neither. */
+/** Which open holdings a total covers, and which it leaves out for want of a price or a rate. */
 interface Coverage {
-  readonly valuedCount: number | null
-  readonly unvaluedCount: number | null
+  readonly valued: ReadonlySet<number>
+  readonly unpriced: ReadonlySet<number>
 }
 
-interface DayTotal extends Coverage {
+interface DayTotal {
   readonly netWorth: number
+  readonly holdings: readonly HoldingValuation[]
 }
 
-/**
- * Whether `day` leaves out holdings that `other` values, because a price or a rate was missing.
- * Closing a holding lowers the valued count alone, so it is not a gap.
- */
-const hasPriceGap = (day: Coverage, other: Coverage): boolean =>
-  day.valuedCount !== null &&
-  other.valuedCount !== null &&
-  day.unvaluedCount !== null &&
-  other.unvaluedCount !== null &&
-  day.valuedCount < other.valuedCount &&
-  day.unvaluedCount > other.unvaluedCount
+/** Reads a breakdown, live or stored. Null when the stored one has no holdings to read. */
+const coverageOf = (breakdown: unknown): Coverage | null => {
+  const holdings = (breakdown as { holdings?: unknown } | null | undefined)?.holdings
+  if (!Array.isArray(holdings)) {
+    return null
+  }
+  const valued = new Set<number>()
+  const unpriced = new Set<number>()
+  for (const holding of holdings as readonly Partial<HoldingValuation>[]) {
+    if (typeof holding.holdingId !== 'number') {
+      continue
+    }
+    if (typeof holding.value === 'number') {
+      valued.add(holding.holdingId)
+    } else if (holding.issues?.some((issue) => READ_GAPS.has(issue)) === true) {
+      unpriced.add(holding.holdingId)
+    }
+  }
+  return { valued, unpriced }
+}
 
-interface SnapshotBaseline extends Coverage {
+/** Whether `day` leaves out, for want of a price or a rate, a holding that `other` values. */
+const hasPriceGap = (day: Coverage | null, other: Coverage | null): boolean =>
+  day !== null && other !== null && [...day.unpriced].some((id) => other.valued.has(id))
+
+interface SnapshotBaseline {
+  readonly coverage: Coverage | null
   readonly date: string
   readonly totalValue: number
   readonly observedAt: string | null
@@ -90,7 +106,9 @@ const dailyMovement = (today: DayTotal, previous: SnapshotBaseline | null): Dail
     return { movement: null, note: UNDATED_BASELINE }
   }
 
-  if (hasPriceGap(today, previous) || hasPriceGap(previous, today)) {
+  const covered = coverageOf(today)
+
+  if (hasPriceGap(covered, previous.coverage) || hasPriceGap(previous.coverage, covered)) {
     return { movement: null, note: PRICE_GAP }
   }
 
@@ -114,6 +132,7 @@ const dailyMovement = (today: DayTotal, previous: SnapshotBaseline | null): Dail
 export type { Coverage, DailyMovement, DailyMovementResult, DayTotal, SnapshotBaseline }
 export {
   BASE_CURRENCY_CHANGED,
+  coverageOf,
   dailyMovement,
   hasPriceGap,
   NO_EARLIER_DAY,

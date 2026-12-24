@@ -43,6 +43,7 @@ interface LoaderData {
   readonly email: string
   readonly hasPassword: boolean
   readonly providers: readonly SocialProvider[]
+  readonly socialNote: string | null
 }
 
 const ASKING: Asking = {
@@ -56,9 +57,10 @@ const ASKING: Asking = {
 interface Approver {
   readonly hasPassword: boolean
   readonly providers: readonly SocialProvider[]
+  readonly socialNote: string | null
 }
 
-const WITH_PASSWORD: Approver = { hasPassword: true, providers: [] }
+const WITH_PASSWORD: Approver = { hasPassword: true, providers: [], socialNote: null }
 
 const screenFor = (
   asking: Asking | null,
@@ -202,13 +204,24 @@ describe('the answers the consent screen offers', () => {
   it('sends a member without a password to sign in again, and back to this request', () => {
     const html = screenFor({ ...ASKING, passwordRequired: true }, undefined, {
       hasPassword: false,
+      socialNote: null,
       providers: ['apple'],
     })
 
     expect(html).not.toContain(PASSWORD_LABEL)
     expect(html).toContain(SIGN_IN_AGAIN_NOTE)
-    expect(html).toContain('href="/auth/apple?next=%2Fconnect%3Fask%3Dsigned-request"')
+    expect(html).toContain('href="/auth/apple?again=1&amp;next=%2Fconnect%3Fask%3Dsigned-request"')
     expect(buttonsOn(html)).toEqual([['decline', DECLINE_LABEL]])
+  })
+
+  it('offers a password by email when no browser sign-in is left', () => {
+    const html = screenFor({ ...ASKING, passwordRequired: true }, undefined, {
+      hasPassword: false,
+      socialNote: null,
+      providers: [],
+    })
+
+    expect(html).toContain('href="/forgot-password"')
   })
 
   it('shows a wrong password against the field', () => {
