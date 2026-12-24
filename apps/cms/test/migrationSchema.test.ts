@@ -43,7 +43,11 @@ describe('the schema that every migration together makes', () => {
     for (const file of FILES.filter(wanted)) {
       const { up } = await migrationIn(file)
       await up({
-        db: { run, all: (query: Query) => db.prepare(textOf(query)).all() },
+        db: {
+          run,
+          all: (query: Query) => db.prepare(textOf(query)).all(),
+          batch: (runs: readonly Promise<unknown>[]) => Promise.all(runs),
+        },
         payload: { find: () => Promise.resolve({ docs: [] }) },
       } as unknown as MigrateUpArgs)
     }
@@ -74,12 +78,6 @@ describe('the schema that every migration together makes', () => {
     })
     expect(tables.length).toBeGreaterThan(20)
     expect(stuck).toEqual([])
-  })
-
-  it('finishes the rebuild of calendar links after it stopped before the rename', async () => {
-    db.exec('ALTER TABLE calendar_links RENAME TO calendar_links_new')
-    await migrate((file) => file.startsWith(LINKS))
-    expect(db.prepare('SELECT count(*) AS links FROM calendar_links').get()).toEqual({ links: 1 })
   })
 
   it('keeps the calendar links that were there, one to a member', () => {

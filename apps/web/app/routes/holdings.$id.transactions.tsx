@@ -1,8 +1,10 @@
 import { LIABILITY_KIND, type Performance, performanceOf } from '@portfolio/shared'
-import { redirect } from 'react-router'
+import { data, Form, redirect } from 'react-router'
+import { FailureNotice } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { TransactionsTable } from '../components/transactions-table'
 import {
+  Button,
   ButtonLink,
   EmptyState,
   Money,
@@ -12,12 +14,15 @@ import {
   Stat,
   toneFor,
 } from '../components/ui'
-import { cmsReader } from '../lib/cms-read.server'
+import { asRecord, asRelationId } from '../lib/cms-json'
+import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatDay, formatSignedPct, rounded } from '../lib/formats'
-import { savedOf, todayIso } from '../lib/ledger-fields'
-import { computePortfolio } from '../lib/portfolio.server'
-import { notFound, requireRowId } from '../lib/row.server'
+import { EDITED_FROM, savedOf, todayIso } from '../lib/ledger-fields'
+import { saveEdited } from '../lib/ledger-write.server'
+import { NO_FAILURE } from '../lib/payload-errors'
+import { computePortfolio, refreshAfterSave } from '../lib/portfolio.server'
+import { notFound, requireRow, requireRowId } from '../lib/row.server'
 import { ENTRIES_SHOWN, GAP_LINES, savedLine } from '../lib/transactions'
 import { heldOf, listTransactions } from '../lib/transactions.server'
 import type { Route } from './+types/holdings.$id.transactions'
@@ -49,6 +54,9 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     name: holding.name,
     shown: searchParams.has('all') ? entries : entries.slice(0, ENTRIES_SHOWN),
     count: entries.length,
+    baseCurrency: portfolio.breakdown.baseCurrency,
+    value: holding.manualValue,
+    updatedAt: holding.updatedAt ?? '',
     read: performanceOf(entries, heldOf(holding, portfolio, entries), todayIso(portfolio.timeZone)),
     notice: savedLine(
       saved,
@@ -56,6 +64,29 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       holding.closedAt !== null,
     ),
   }
+}
+
+/** Dates the hand-written value today, for a member who says that it already counts the trade. */
+export async function action({ request, params, context }: Route.ActionArgs) {
+  const { env, ctx } = context.get(cloudflareContext)
+  const cms = cmsReader(env, request)
+  const id = requireRowId(params.id)
+  const form = await request.formData()
+  return await keepingDraft(
+    async () => {
+      const path = `/api/holdings/${id}`
+      const doc = requireRow(await cms.readMaybe(`${path}?depth=0`))
+      const value = asRecord(doc['manualValue'])
+      const manualValue = { ...value, asOf: new Date().toISOString() }
+      const saved = await saveEdited(cms, path, { manualValue }, form)
+      if (!saved.ok) {
+        return data({ failure: saved.failure }, { status: 400 })
+      }
+      ctx.waitUntil(refreshAfterSave(env, asRelationId(doc['owner']) ?? saved.owner ?? request))
+      throw redirect(`/holdings/${id}/transactions`)
+    },
+    (failure) => data({ failure }, { status: 400 }),
+  )
 }
 
 export const ErrorBoundary = RouteErrorBoundary
@@ -115,8 +146,8 @@ function PerformancePanel({ performance }: { performance: Performance }) {
   )
 }
 
-export default function HoldingTransactions({ loaderData }: Route.ComponentProps) {
-  const { id, name, shown, count, read, notice } = loaderData
+export default function HoldingTransactions({ loaderData, actionData }: Route.ComponentProps) {
+  const { id, name, shown, count, value, updatedAt, baseCurrency, read, notice } = loaderData
   const add = `/transactions/new?holding=${id}`
   return (
     <div className="max-w-3xl space-y-8">
@@ -132,6 +163,7 @@ export default function HoldingTransactions({ loaderData }: Route.ComponentProps
           </>
         }
       />
+      <FailureNotice failure={actionData?.failure ?? NO_FAILURE} />
       {notice === null ? null : (
         <SavedNotice to={`/holdings/${id}/transactions`}>{notice}</SavedNotice>
       )}
@@ -145,7 +177,18 @@ export default function HoldingTransactions({ loaderData }: Route.ComponentProps
           {read.ok ? (
             <PerformancePanel performance={read.performance} />
           ) : (
-            <Notice title="Return">{GAP_LINES[read.gap]}</Notice>
+            <Notice title="Return">
+              <p>{GAP_LINES[read.gap]}</p>
+              {read.gap === 'outdated' && value !== null ? (
+                <Form method="post" className="mt-4">
+                  <input type="hidden" name={EDITED_FROM} value={updatedAt} />
+                  <Button type="submit" variant="quiet">
+                    It is worth{' '}
+                    <Money amount={value.amount} currency={value.currency ?? baseCurrency} /> now
+                  </Button>
+                </Form>
+              ) : null}
+            </Notice>
           )}
           <TransactionsTable entries={shown} />
           {shown.length === count ? null : (

@@ -49,6 +49,8 @@ test('a member records trades and income and sees the return', async ({ browser,
     await page.getByRole('button', { name: 'Record transaction' }).click()
     await expect(page.getByText('took it off the holding')).toBeVisible()
     await expect(page.getByText('was written before the last trade')).toBeVisible()
+    await page.getByRole('button', { name: 'It is worth' }).click()
+    await expect(page.getByText('was written before the last trade')).toBeHidden()
     await page.getByRole('link', { name: 'Edit holding' }).click()
     await expect(page.getByLabel('Cost basis', { exact: true })).toHaveValue('500')
     await page.getByLabel('Current value', { exact: true }).fill('600')

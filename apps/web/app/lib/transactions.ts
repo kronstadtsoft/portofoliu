@@ -48,7 +48,7 @@ export const GAP_LINES: Record<ReturnGap, string> = {
   quantity:
     'No return is shown because the purchases and sales recorded here do not add up to the quantity of the holding.',
   outdated:
-    'No return is shown because the value of this holding was written before the last trade. Edit the holding and enter what it is worth now.',
+    'No return is shown because the value of this holding was written before the last trade. Edit the holding and enter what it is worth now, or confirm the value it has.',
   value:
     'No return is shown because the holding has no current value in the currency of its transactions.',
 }

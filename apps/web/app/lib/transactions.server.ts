@@ -3,6 +3,7 @@ import {
   type CurrencyCode,
   type Held,
   isIncome,
+  isTrade,
   pendingSplitOf,
   resolveConversion,
   TRANSACTION_TYPES,
@@ -13,7 +14,12 @@ import { type CmsReader, readAllPages } from './cms-read.server'
 import { dateInputValue, type FormRead } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
 import type { Portfolio } from './portfolio.server'
-import { ENTRIES_SHOWN, type TransactionDoc, toTransaction } from './transactions'
+import {
+  ENTRIES_SHOWN,
+  type TransactionDoc,
+  toTransaction,
+  transactionTypeOf,
+} from './transactions'
 
 const LATEST_FIRST = { depth: '0', sort: '-date,-id' }
 
@@ -46,19 +52,39 @@ export async function latestTransactions(
 }
 
 const SAVED_BEFORE =
-  'This form was already saved once, with other figures. Correct that transaction from the list, ' +
+  'This form was already saved once, with other details. Correct that transaction from the list, ' +
   'or open a new form to record another one.'
 
-const SAME_FIELDS = ['type', 'quantity', 'amount', 'currency'] as const
+const NOT_ON_HOLDING =
+  'The transaction is in the list, but its holding has not changed yet. Wait a moment and save ' +
+  'again. If this message stays, delete the transaction from the list and record it again.'
+
+const SAME_FIELDS = ['type', 'quantity', 'amount', 'currency', 'notes'] as const
 
 const sameEntry = (doc: Record<string, unknown>, body: Record<string, unknown>): boolean =>
   asRelationId(doc['holding']) === body['holding'] &&
   dateInputValue(asText(doc['date'])) === dateInputValue(asText(body['date'])) &&
+  (!isTrade(transactionTypeOf(asText(body['type']))) ||
+    doc['changesHolding'] === body['changesHolding']) &&
   SAME_FIELDS.every((field) => (doc[field] ?? null) === (body[field] ?? null))
 
 interface Recorded {
   readonly holding: number | null
   readonly id: number | null
+}
+
+/**
+ * Whether the trade reached its holding: the CMS stores the entry first and changes the holding
+ * right after, so a holding last saved before the entry never took it.
+ */
+const onHolding = async (cms: CmsReader, entry: Record<string, unknown>): Promise<boolean> => {
+  if (entry['changesHolding'] !== true) {
+    return true
+  }
+  const holding = asRecord(
+    await cms.read(`/api/holdings/${asRelationId(entry['holding'])}?${query({ depth: '0' })}`),
+  )
+  return (asText(holding?.['updatedAt']) ?? '') >= (asText(entry['createdAt']) ?? '')
 }
 
 /**
@@ -86,9 +112,12 @@ export async function recordOnce(
   if (earlier === undefined) {
     return { ok: false, failure: saved.failure }
   }
-  return sameEntry(earlier, body)
+  if (!sameEntry(earlier, body)) {
+    return { ok: false, failure: { message: SAVED_BEFORE, fields: {} } }
+  }
+  return (await onHolding(cms, earlier))
     ? { ok: true, value: { holding, id: asNumber(earlier['id']) } }
-    : { ok: false, failure: { message: SAVED_BEFORE, fields: {} } }
+    : { ok: false, failure: { message: NOT_ON_HOLDING, fields: {} } }
 }
 
 type Rates = Pick<Portfolio, 'fxRates'>
@@ -105,6 +134,12 @@ export function factorsTo(
   }
 }
 
+const MIDNIGHT = 'T00:00:00.000Z'
+
+/** The last instant a hand-written value covers. One dated by day alone covers that whole day. */
+const coveredUntil = (asOf: string | null): string =>
+  (asOf ?? '').replace(MIDNIGHT, 'T23:59:59.999Z')
+
 /** The holding as its return needs it. A closed holding holds nothing, whatever it still records. */
 export function heldOf(
   holding: HoldingDoc,
@@ -120,7 +155,9 @@ export function heldOf(
       holding.valuation === 'manual' &&
       entries.some(
         ({ changesHolding, recordedAt }) =>
-          changesHolding && recordedAt !== null && recordedAt > (holding.manualValueAsOf ?? ''),
+          changesHolding &&
+          recordedAt !== null &&
+          recordedAt > coveredUntil(holding.manualValueAsOf),
       ),
     valueIn: (currency) => {
       if (valued?.nativeCurrency === currency) {
