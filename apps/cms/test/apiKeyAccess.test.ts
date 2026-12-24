@@ -153,7 +153,7 @@ const capping = (req: PayloadRequest, rows: readonly OwnedRow[]) => {
 }
 
 describe('a request carrying a read-only personal key', () => {
-  it('reads its own rows on every one of the fourteen tenant collections', async () => {
+  it('reads its own rows on every one of the fifteen tenant collections', async () => {
     for (const answer of await answersFor(withKey(admin, 'read'))) {
       expect(answer.read, answer.slug).toEqual(OWN_ADMIN)
     }

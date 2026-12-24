@@ -64,7 +64,7 @@ const asks = (rule: Access | undefined, user: Actor, context: Record<string, unk
 const CONFIRMED = { deletingMembership: true }
 
 describe('the erasure order', () => {
-  it('names every one of the fourteen tenant collections', () => {
+  it('names every one of the fifteen tenant collections', () => {
     expect(new Set(ERASURE_ORDER)).toEqual(new Set(TENANT_COLLECTION_SLUGS))
     expect(ERASURE_ORDER).toHaveLength(TENANT_COLLECTION_SLUGS.length)
   })
@@ -83,7 +83,7 @@ describe('the erasure order', () => {
 })
 
 describe('deleting an account', () => {
-  it('empties every one of the fourteen tenant collections', async () => {
+  it('empties every one of the fifteen tenant collections', async () => {
     const { fake, run } = deleteUser(BOB, [userRow(BOB, 'member'), ...tenantRows(BOB)])
 
     await run()
@@ -273,7 +273,7 @@ describe('who may delete a user', () => {
   })
 })
 
-describe('the stores beyond the fourteen tables', () => {
+describe('the stores beyond the fifteen tables', () => {
   const BOB_CREATED = '2026-09-01T08:00:00.000Z'
 
   const bob: OwnedRow = { ...userRow(BOB, 'member'), createdAt: BOB_CREATED }

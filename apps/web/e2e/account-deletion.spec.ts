@@ -248,6 +248,15 @@ async function furnishEveryCollection(
       }),
     ],
     tags: [tag],
+    transactions: [
+      await createDoc(tenant.api, 'transactions', {
+        holding,
+        type: 'dividend',
+        date: '2026-08-01T00:00:00.000Z',
+        amount: 10,
+        currency: 'EUR',
+      }),
+    ],
     'user-settings': await provisionedIds(tenant, 'user-settings'),
   }
 }
@@ -309,7 +318,7 @@ test.describe('deleting the account from settings', () => {
     ])
   })
 
-  test('the scratch tenant owns a row in every one of the fourteen collections', async () => {
+  test('the scratch tenant owns a row in every one of the fifteen collections', async () => {
     const { estate, owner, tenant } = world()
     const owned = await ownedRows(owner, tenant.id)
     for (const collection of TENANT_COLLECTION_SLUGS) {

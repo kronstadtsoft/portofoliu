@@ -54,7 +54,7 @@ limiter or one that throws fails **open** and is logged at error level naming th
 
 ## Tenancy
 
-Every membership holds its own ledger and sees nobody else's. The fourteen collections in
+Every membership holds its own ledger and sees nobody else's. The fifteen collections in
 `TENANT_COLLECTION_SLUGS` (`packages/shared/src/types.ts`) carry an `owner` relationship to
 `users`, and every read, update and delete on them is scoped to it. Derive from that list;
 never keep a second copy.
@@ -540,7 +540,7 @@ per row:
   the filenames first and removes them in batches.
 - **Versions** hold full copies of documents and their parent key is `SET NULL`, so they go
   first, selected by `version.owner`.
-- **Migration cost.** Changing fourteen foreign keys on D1 means a table rebuild each.
+- **Migration cost.** Changing fifteen foreign keys on D1 means a table rebuild each.
 
 The chain, in order:
 
@@ -554,7 +554,7 @@ The chain, in order:
    because a restore would roll a ledger inside D1 back with the data. The creation time is in
    the key because D1 reuses a deleted highest id.
 4. `eraseTenantRows` deletes children before parents in `ERASURE_ORDER`;
-   `test/erasure.test.ts` checks it names all fourteen collections. A step that throws is
+   `test/erasure.test.ts` checks it names all fifteen collections. A step that throws is
    logged and the chain goes on.
 5. `revokeOauthGrants` calls `GrantErasure.revokeUserGrants` on `portfolio-mcp` over the `MCP`
    binding. The grants live in the MCP worker's KV, and a named entrypoint gives this worker no
