@@ -85,6 +85,7 @@ export interface Config {
     'api-keys': ApiKey;
     'api-key-usage': ApiKeyUsage;
     'calendar-links': CalendarLink;
+    transactions: Transaction;
     users: User;
     'payload-kv': PayloadKv;
     'payload-preferences': PayloadPreference;
@@ -114,6 +115,7 @@ export interface Config {
     'api-keys': ApiKeysSelect<false> | ApiKeysSelect<true>;
     'api-key-usage': ApiKeyUsageSelect<false> | ApiKeyUsageSelect<true>;
     'calendar-links': CalendarLinksSelect<false> | CalendarLinksSelect<true>;
+    transactions: TransactionsSelect<false> | TransactionsSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -1000,6 +1002,41 @@ export interface CalendarLink {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "transactions".
+ */
+export interface Transaction {
+  id: number;
+  requestId?: string | null;
+  /**
+   * The account this row belongs to. Set on create, never changed after.
+   */
+  owner: number | User;
+  holding: number | Holding;
+  type: 'buy' | 'sell' | 'dividend' | 'interest' | 'fee';
+  /**
+   * The day it happened, saved as midnight UTC.
+   */
+  date: string;
+  /**
+   * The units bought or sold. Empty for anything that is not a trade.
+   */
+  quantity?: number | null;
+  /**
+   * The total, never negative: what a purchase cost with its fees, what a sale brought after them, what was received as income, or what was paid as a fee.
+   */
+  amount: number;
+  currency:
+    'EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK';
+  /**
+   * Whether recording this trade changed the quantity and cost of the holding. Off when the holding already included it. Correcting or deleting an entry never changes the holding.
+   */
+  changesHolding?: boolean | null;
+  notes?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -1420,6 +1457,24 @@ export interface ApiKeyUsageSelect<T extends boolean = true> {
 export interface CalendarLinksSelect<T extends boolean = true> {
   owner?: T;
   tokenHash?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "transactions_select".
+ */
+export interface TransactionsSelect<T extends boolean = true> {
+  requestId?: T;
+  owner?: T;
+  holding?: T;
+  type?: T;
+  date?: T;
+  quantity?: T;
+  amount?: T;
+  currency?: T;
+  changesHolding?: T;
+  notes?: T;
   updatedAt?: T;
   createdAt?: T;
 }

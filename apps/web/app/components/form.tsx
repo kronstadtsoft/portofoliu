@@ -6,6 +6,15 @@ import { type FieldErrors, type FormFailure, failureLines } from '../lib/payload
 import { CURRENCY_OPTIONS, type SelectGroup, type SelectOption } from '../lib/select-options'
 import { Button, KICKER, useBusy } from './ui'
 
+/** False until the page's script runs. A form then shows every field, needed or not. */
+export function useHydrated(): boolean {
+  const [hydrated, setHydrated] = useState(false)
+  useEffect(() => {
+    setHydrated(true)
+  }, [])
+  return hydrated
+}
+
 const CONTROL_BASE =
   'rounded-md border bg-surface px-3 py-2 text-sm transition-colors placeholder:text-ink-faint'
 
@@ -436,6 +445,7 @@ export function MoneyField({
           onRaw={setRaw}
         />
         <select
+          key={currency}
           name={`${name}.currency`}
           aria-label={`${label} currency`}
           defaultValue={currency}

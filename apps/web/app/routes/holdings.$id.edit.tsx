@@ -1,6 +1,7 @@
 import {
   closeDateProblem,
   holdingAlertsPath,
+  LIABILITY_KIND,
   plainDecimal,
   toHoldingLifecycle,
 } from '@portfolio/shared'
@@ -9,10 +10,10 @@ import { AlertsSection } from '../components/alert-ui'
 import { ConfirmDelete, DateField, EditedFrom, FailureNotice, SubmitRow } from '../components/form'
 import { HoldingFields } from '../components/holding-form'
 import { RouteErrorBoundary } from '../components/route-error'
-import { Button, PageHeading } from '../components/ui'
+import { Button, ButtonLink, PageHeading } from '../components/ui'
 import { applyAlertIntent, isAlertIntent, readHoldingAlerts } from '../lib/alerts.server'
-import { accountOptions, asRelationId, getSettings, listAccounts } from '../lib/cms-docs.server'
-import { asNumber, asRecord, asText } from '../lib/cms-json'
+import { accountOptions, getSettings, listAccounts } from '../lib/cms-docs.server'
+import { asNumber, asRecord, asRelationId, asText } from '../lib/cms-json'
 import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { deleteDisclosure } from '../lib/ledger-delete'
@@ -230,7 +231,17 @@ export default function EditHolding({ loaderData, actionData }: Route.ComponentP
   return (
     <div className="space-y-8">
       <div className="max-w-xl space-y-6">
-        <PageHeading kicker="Holding" title={loaderData.name} />
+        <PageHeading
+          kicker="Holding"
+          title={loaderData.name}
+          aside={
+            loaderData.draft['kind'] === LIABILITY_KIND ? undefined : (
+              <ButtonLink to={`/holdings/${loaderData.id}/transactions`} variant="quiet">
+                Transactions
+              </ButtonLink>
+            )
+          }
+        />
 
         <Form method="post" className="space-y-5" key={loaderData.id}>
           <FailureNotice failure={failure} />

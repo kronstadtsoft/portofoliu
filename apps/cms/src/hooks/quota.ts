@@ -36,6 +36,7 @@ const MEMBER_DOCUMENT_QUOTAS: Record<QuotaCollection, number> = {
   policies: 20,
   research: 200,
   tags: 100,
+  transactions: 2000,
 }
 
 const MEMBER_RESEARCH_QUOTE_SYMBOLS = 100
@@ -61,6 +62,7 @@ const NOUNS: Record<QuotaCollection, string> = {
   policies: 'policy documents',
   research: 'research notes',
   tags: 'tags',
+  transactions: 'transactions',
 }
 
 const megabytes = (bytes: number): string => `${Math.round(bytes / MEGABYTE)} MB`

@@ -1,0 +1,284 @@
+import {
+  type CurrencyCode,
+  isIncome,
+  isRequestId,
+  isTrade,
+  LIABILITY_KIND,
+  plainDecimal,
+  type ReturnGap,
+  TRANSACTION_TYPE_LABELS,
+  TRANSACTION_TYPES,
+  type Transaction,
+  type TransactionType,
+} from '@portfolio/shared'
+import type { HoldingDoc } from './cms-docs.server'
+import { asNumber, asRelationId, asText } from './cms-json'
+import {
+  currencyOf,
+  type Draft,
+  dateInputValue,
+  dayToIso,
+  editedFromOf,
+  FieldProblem,
+  type FormRead,
+  idOf,
+  numberOf,
+  orNull,
+  readForm,
+  type Saved,
+  textOf,
+} from './ledger-fields'
+import type { FormFailure } from './payload-errors'
+import { optionsFrom, type SelectOption } from './select-options'
+
+/** A list opens on this many entries; its link shows the rest. */
+export const ENTRIES_SHOWN = 50
+
+export const TYPE_OPTIONS = optionsFrom(TRANSACTION_TYPES, TRANSACTION_TYPE_LABELS)
+
+export function transactionTypeOf(raw: string | null | undefined): TransactionType {
+  return TRANSACTION_TYPES.find((type) => type === raw) ?? 'buy'
+}
+
+export const GAP_LINES: Record<ReturnGap, string> = {
+  'no-trades':
+    'Record what you bought to see the return: every purchase and sale, from the first one.',
+  currencies: 'No return is shown because the transactions are in more than one currency.',
+  split: 'No return is shown until you answer the stock split on the Holdings page.',
+  quantity:
+    'No return is shown because the purchases and sales recorded here do not add up to the quantity of the holding.',
+  outdated:
+    'No return is shown because the value of this holding was written before the last trade. Edit the holding and enter what it is worth now, or confirm the value it has.',
+  value:
+    'No return is shown because the holding has no current value in the currency of its transactions.',
+}
+
+/** What the paid amount means for each type, as the form words it. */
+export const AMOUNT_HINTS: Record<TransactionType, string> = {
+  buy: 'The total you paid, with fees.',
+  sell: 'The total you received, after fees.',
+  dividend: 'What reached you, after any tax withheld.',
+  interest: 'What reached you, after any tax withheld.',
+  fee: 'A fee that is not part of a purchase or a sale.',
+}
+
+/** The form names the pair of money fields after `paid`; the CMS keeps them side by side. */
+const FORM_FIELDS: Readonly<Record<string, string>> = {
+  amount: 'paid.amount',
+  currency: 'paid.currency',
+  changesHolding: 'included',
+}
+
+export function onForm({ message, fields }: FormFailure): FormFailure {
+  return {
+    message,
+    fields: Object.fromEntries(
+      Object.entries(fields).map(([path, text]) => [FORM_FIELDS[path] ?? path, text]),
+    ),
+  }
+}
+
+/** The fields a new entry and a correction share. */
+function entryBody(form: FormData): Record<string, unknown> {
+  const type = transactionTypeOf(textOf(form, 'type'))
+  const date = dayToIso(textOf(form, 'date'))
+  if (date === null) {
+    throw new FieldProblem('date', 'Pick the day it happened.')
+  }
+  const quantity = isTrade(type) ? numberOf(form, 'quantity') : null
+  if (isTrade(type) && quantity === null) {
+    throw new FieldProblem('quantity', 'Enter how many units were bought or sold.')
+  }
+  const amount = numberOf(form, 'paid.amount')
+  if (amount === null) {
+    throw new FieldProblem('paid.amount', 'Enter the amount.')
+  }
+  return {
+    type,
+    date,
+    quantity,
+    amount,
+    currency: currencyOf(form, 'paid.currency'),
+    notes: orNull(textOf(form, 'notes')),
+  }
+}
+
+export function correctionIn(form: FormData): FormRead<Record<string, unknown>> {
+  return readForm(() => entryBody(form))
+}
+
+export function newEntryIn(form: FormData): FormRead<Record<string, unknown>> {
+  return readForm(() => {
+    const holding = idOf(form, 'holding')
+    const requestId = textOf(form, 'requestId')
+    if (holding === null) {
+      throw new FieldProblem('holding', 'Pick the holding it belongs to.')
+    }
+    return {
+      ...entryBody(form),
+      holding,
+      changesHolding: form.get('included') !== 'true',
+      ...(isRequestId(requestId) ? { requestId } : {}),
+    }
+  })
+}
+
+export function transactionDraft(doc: Record<string, unknown>): Draft {
+  const quantity = asNumber(doc['quantity'])
+  return {
+    type: transactionTypeOf(asText(doc['type'])),
+    date: dateInputValue(asText(doc['date'])),
+    quantity: quantity === null ? '' : plainDecimal(quantity),
+    'paid.amount': plainDecimal(asNumber(doc['amount']) ?? 0),
+    'paid.currency': asText(doc['currency']) ?? '',
+    notes: asText(doc['notes']) ?? '',
+    ...editedFromOf(doc),
+  }
+}
+
+export interface TransactionDoc extends Transaction {
+  readonly holdingId: number
+  readonly changesHolding: boolean
+  readonly notes: string | null
+  /** The instant it was recorded, which can be long after the day it happened. */
+  readonly recordedAt: string | null
+}
+
+export function toTransaction(record: Record<string, unknown>): TransactionDoc | null {
+  const id = asNumber(record['id'])
+  const holdingId = asRelationId(record['holding'])
+  const amount = asNumber(record['amount'])
+  const currency = asText(record['currency'])
+  const type = TRANSACTION_TYPES.find((known) => known === record['type'])
+  if (
+    id === null ||
+    holdingId === null ||
+    amount === null ||
+    currency === null ||
+    type === undefined
+  ) {
+    return null
+  }
+  return {
+    id,
+    holdingId,
+    type,
+    day: dateInputValue(asText(record['date'])),
+    quantity: asNumber(record['quantity']),
+    amount,
+    currency: currency as CurrencyCode,
+    changesHolding: record['changesHolding'] === true,
+    notes: asText(record['notes']),
+    recordedAt: asText(record['createdAt']),
+  }
+}
+
+export interface HoldingChoice extends SelectOption {
+  readonly currency: CurrencyCode | null
+  readonly byHand: boolean
+}
+
+/** Every holding a transaction can belong to: open ones first, and no debts. */
+export function holdingChoices(
+  holdings: readonly HoldingDoc[],
+  priceCurrency: (holding: HoldingDoc) => CurrencyCode | null,
+): readonly HoldingChoice[] {
+  return holdings
+    .filter((holding) => holding.kind !== LIABILITY_KIND)
+    .sort((left, right) => Number(left.closedAt !== null) - Number(right.closedAt !== null))
+    .map((holding) => ({
+      value: String(holding.id),
+      label: holding.closedAt === null ? holding.name : `${holding.name} (closed)`,
+      currency:
+        holding.costBasis?.currency ?? holding.manualValue?.currency ?? priceCurrency(holding),
+      byHand: holding.valuation === 'manual',
+    }))
+}
+
+export interface IncomeRow {
+  readonly key: string
+  readonly label: string
+  readonly amount: number
+}
+
+export interface IncomeView {
+  /** Received in the twelve months up to today, in the base currency at today's rates. */
+  readonly lastYear: number
+  readonly byYear: readonly IncomeRow[]
+  readonly byHolding: readonly IncomeRow[]
+  /** Entries left out because no rate for their currency is stored. */
+  readonly unconverted: number
+}
+
+const yearBefore = (today: string): string =>
+  `${Number(today.slice(0, 4)) - 1}${today.slice('YYYY'.length)}`
+
+const sumBy = <Key>(
+  entries: readonly { readonly key: Key; readonly amount: number }[],
+): ReadonlyMap<Key, number> => {
+  const sums = new Map<Key, number>()
+  for (const { key, amount } of entries) {
+    sums.set(key, (sums.get(key) ?? 0) + amount)
+  }
+  return sums
+}
+
+export function incomeOf(
+  transactions: readonly TransactionDoc[],
+  names: ReadonlyMap<number, string>,
+  factorOf: (currency: CurrencyCode) => number | null,
+  today: string,
+): IncomeView | null {
+  const received = transactions.filter(({ type }) => isIncome(type))
+  if (received.length === 0) {
+    return null
+  }
+  const converted = received.flatMap((entry) => {
+    const factor = factorOf(entry.currency)
+    return factor === null ? [] : [{ ...entry, amount: entry.amount * factor }]
+  })
+  const after = yearBefore(today)
+  const recent = converted.filter(({ day }) => day > after)
+  const byYear = sumBy(converted.map(({ day, amount }) => ({ key: day.slice(0, 4), amount })))
+  const byHolding = sumBy(recent.map(({ holdingId, amount }) => ({ key: holdingId, amount })))
+  return {
+    lastYear: recent.reduce((sum, { amount }) => sum + amount, 0),
+    byYear: [...byYear]
+      .sort(([left], [right]) => right.localeCompare(left))
+      .map(([year, amount]) => ({ key: year, label: year, amount })),
+    byHolding: [...byHolding]
+      .sort(([, left], [, right]) => right - left)
+      .map(([id, amount]) => ({
+        key: String(id),
+        label: names.get(id) ?? `Holding ${id}`,
+        amount,
+      })),
+    unconverted: received.length - converted.length,
+  }
+}
+
+/** What the page says after a save, given the entry that was saved and its holding. */
+export function savedLine(
+  saved: Saved | null,
+  entry: TransactionDoc | undefined,
+  closed: boolean,
+): string | null {
+  if (saved?.kind === 'deleted') {
+    return 'Deleted the transaction. The holding itself was not changed.'
+  }
+  if (saved?.kind === 'updated') {
+    return 'Saved the transaction. The holding itself was not changed.'
+  }
+  if (saved?.kind !== 'added' || entry === undefined) {
+    return null
+  }
+  if (!(entry.changesHolding && isTrade(entry.type))) {
+    return 'Recorded the transaction.'
+  }
+  if (closed) {
+    return 'Recorded the sale. Nothing is left, so the holding is closed.'
+  }
+  return entry.type === 'buy'
+    ? 'Recorded the purchase and added it to the holding.'
+    : 'Recorded the sale and took it off the holding.'
+}

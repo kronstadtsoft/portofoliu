@@ -18,7 +18,14 @@ const deleting = async (
 ): Promise<Call[]> => {
   const req = {
     context: {},
+    user: { id: 2, collection: 'users', role: 'member', status: 'active' },
     payload: {
+      db: {
+        deleteMany: (args: Call) => {
+          calls.push({ collection: args.collection, where: args.where, overrideAccess: false })
+          return Promise.resolve()
+        },
+      },
       delete: (args: Call) => {
         calls.push({
           collection: args.collection,
@@ -35,12 +42,17 @@ const deleting = async (
 }
 
 describe('removeDependents', () => {
-  it('takes a holding’s alerts and the calendar entries that are its alone', async () => {
+  it('takes a holding’s alerts, its transactions and the calendar entries that are its alone', async () => {
     expect(await deleting(removeDependents('holding'), 4)).toEqual([
       { collection: 'alerts', where: { holding: { equals: 4 } }, overrideAccess: false },
       {
         collection: 'events',
         where: { and: [{ holding: { equals: 4 } }, { research: { exists: false } }] },
+        overrideAccess: false,
+      },
+      {
+        collection: 'transactions',
+        where: { and: [{ holding: { equals: 4 } }, { owner: { equals: 2 } }] },
         overrideAccess: false,
       },
     ])

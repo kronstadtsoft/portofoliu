@@ -54,7 +54,7 @@ limiter or one that throws fails **open** and is logged at error level naming th
 
 ## Tenancy
 
-Every membership holds its own ledger and sees nobody else's. The fourteen collections in
+Every membership holds its own ledger and sees nobody else's. The fifteen collections in
 `TENANT_COLLECTION_SLUGS` (`packages/shared/src/types.ts`) carry an `owner` relationship to
 `users`, and every read, update and delete on them is scoped to it. Derive from that list;
 never keep a second copy.
@@ -107,8 +107,8 @@ In `src/access/tenant.ts` and `src/fields/owner.ts`:
    Payload runs collection `beforeValidate` hooks *before* the field traversal that enforces
    `access.update` on the field. A hook that assumes that guard already ran is a tenancy bug.
 3. **`filterOptions: ownedByRequester`** on every relationship between tenant rows
-   (`holdings.account`, `research.tags`, `artifacts.research`, `events.holding`,
-   `events.research`, and `owner` itself). Payload re-checks submitted ids through it, so a
+   (`holdings.account`, `research.tags`, `artifacts.research`, `transactions.holding`,
+   `events.holding`, `events.research`, and `owner` itself). Payload re-checks submitted ids through it, so a
    member cannot attach a stranger's tag or file a document under a stranger's note.
 
 **`readVersions` needs its own guard.** Payload serves `/api/<collection>/versions` against
@@ -128,7 +128,7 @@ A new tenant table must not declare `owner_id NOT NULL`. Every owner foreign key
 `ON DELETE SET NULL`, and SQLite raises `NOT NULL constraint failed` instead of deleting when
 `SET NULL` would violate the column, so deleting any user who owns a row would fail. Payload
 generates `NOT NULL` from `required: true`, so correct the generated migration by hand before
-it runs anywhere but locally. `SET NULL` stays as a backstop rather than `CASCADE`: the
+it runs anywhere but locally (`test/migrationSchema.test.ts` refuses one that does not). `SET NULL` stays as a backstop rather than `CASCADE`: the
 erasure chain removes the rows, and a collection it forgot orphans one row instead of failing
 the delete half-done.
 
@@ -342,7 +342,7 @@ tool, so neither caller can drive around it.
 
 A caller that sends `X-Expected-Updated-At` with the `updatedAt` it edited gets 409 when the
 row has moved on, with the stored stamp in `data.currentUpdatedAt`. Accounts, holdings,
-research, events, policies and checklist templates check it; a caller without the header is
+transactions, research, events, policies and checklist templates check it; a caller without the header is
 not checked. `refuseStaleWrite` compares early, and the patched Payload update
 (`patches/payload@3.96.0.patch`) makes the write conditional on the stamp, so of two saves
 from the same version exactly one lands. `test/staleWriteRace.test.ts` fails if an upgrade
@@ -374,6 +374,17 @@ an alert left with no subject can never fire, never be edited and still counts t
 quota. If any dependent cannot be removed, the delete stops with 409. `DELETE_DEPENDENTS` in
 `packages/shared` is the one table both the CMS and the web app's confirmation use.
 
+### Transactions and the holding
+
+`transactions` records trades, income and fees beside a holding
+([ADR-010](../../docs/adr/010-transactions-beside-the-holding.md)). `src/hooks/trade.ts` works out
+the new quantity and average cost before the entry is stored, and changes the holding after it. D1
+has no transaction across the two writes, so when the holding refuses the change the entry is
+deleted again. The holding is claimed on the stamp that was read, so of two trades recorded at once
+one is refused instead of overwriting the other. If the worker stops between the two writes the
+entry stands and the holding does not; the holding's page then shows no return, because the
+quantities do not add up.
+
 ### Alerts and their events
 
 `alerts` is a standing rule; `alert-events` is what it did. Hooks refuse an incoherent rule:
@@ -386,7 +397,7 @@ after 90 days and never prunes unacknowledged ones.
 
 ### Requests the MCP server may retry
 
-`accounts`, `holdings`, `research`, `alerts` and `events` carry an optional `requestId`, set once and
+`accounts`, `holdings`, `transactions`, `research`, `alerts` and `events` carry an optional `requestId`, set once and
 unique per owner. A retried create finds the row its first attempt made. The losing request of
 a race answers 500 (D1 reports the index violation as an unhandled error); the MCP server reads
 by `requestId` after any failed create that carried one.
@@ -529,7 +540,7 @@ per row:
   the filenames first and removes them in batches.
 - **Versions** hold full copies of documents and their parent key is `SET NULL`, so they go
   first, selected by `version.owner`.
-- **Migration cost.** Changing fourteen foreign keys on D1 means a table rebuild each.
+- **Migration cost.** Changing fifteen foreign keys on D1 means a table rebuild each.
 
 The chain, in order:
 
@@ -543,7 +554,7 @@ The chain, in order:
    because a restore would roll a ledger inside D1 back with the data. The creation time is in
    the key because D1 reuses a deleted highest id.
 4. `eraseTenantRows` deletes children before parents in `ERASURE_ORDER`;
-   `test/erasure.test.ts` checks it names all fourteen collections. A step that throws is
+   `test/erasure.test.ts` checks it names all fifteen collections. A step that throws is
    logged and the chain goes on.
 5. `revokeOauthGrants` calls `GrantErasure.revokeUserGrants` on `portfolio-mcp` over the `MCP`
    binding. The grants live in the MCP worker's KV, and a named entrypoint gives this worker no

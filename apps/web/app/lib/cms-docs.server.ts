@@ -22,7 +22,7 @@ import {
   VALUATION_SOURCES,
   type ValuationSource,
 } from '@portfolio/shared'
-import { asFlag, asNumber, asRecord, asText, docsOf, query } from './cms-json'
+import { asFlag, asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
 import { type SubjectGroups, subjectGroups } from './event-fields'
 import { log } from './log.server'
@@ -99,10 +99,6 @@ function asValuation(value: unknown): ValuationSource {
   return VALUATION_SOURCES.includes(value as ValuationSource)
     ? (value as ValuationSource)
     : 'manual'
-}
-
-export function asRelationId(value: unknown): number | null {
-  return asNumber(value) ?? asNumber(asRecord(value)?.['id'])
 }
 
 function asMoney(value: unknown): MoneyDoc | null {

@@ -76,6 +76,7 @@ const portfolioOf = (seeds: readonly Seed[]): Portfolio => ({
   splits: new Map(),
   targets: null,
   previousClose: null,
+  fxRates: [],
   breakdown: computeNetWorth({
     baseCurrency: 'EUR',
     holdings: seeds.map(toNetWorth),
@@ -202,6 +203,7 @@ const quotedRow = (checkedAt: string) => {
     splits: new Map(),
     targets: null,
     previousClose: null,
+    fxRates: [],
     breakdown: computeNetWorth({
       baseCurrency: 'EUR',
       holdings: [
@@ -268,6 +270,7 @@ describe('the stale flag on the holdings page', () => {
       splits: new Map(),
       targets: null,
       previousClose: null,
+      fxRates: [],
       breakdown: computeNetWorth({
         baseCurrency: 'EUR',
         holdings: [
@@ -335,6 +338,7 @@ describe('the stale flag on the holdings page', () => {
       splits: new Map(),
       targets: null,
       previousClose: null,
+      fxRates: [],
       breakdown: computeNetWorth({
         baseCurrency: 'EUR',
         holdings: [
@@ -401,6 +405,7 @@ const gainView = (bought: readonly Bought[], splits: Portfolio['splits'] = new M
       splits,
       targets: null,
       previousClose: null,
+      fxRates: [],
       breakdown: computeNetWorth({
         baseCurrency: 'EUR',
         holdings: holdings.map((holding) => ({
@@ -555,6 +560,7 @@ describe('gain on cost', () => {
       splits: new Map(),
       targets: null,
       previousClose: null,
+      fxRates: [],
       breakdown: computeNetWorth({
         baseCurrency: 'EUR',
         holdings: [

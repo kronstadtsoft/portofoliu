@@ -65,6 +65,7 @@ const ERASURE_ORDER = [
   'alerts',
   'artifacts',
   'events',
+  'transactions',
   'snapshots',
   'holdings',
   'research',

@@ -161,6 +161,41 @@ const snapshotsCsv = (snapshots: readonly Row[]): string =>
       }),
   )
 
+const transactionsCsv = (transactions: readonly Row[], holdings: readonly Row[]): string => {
+  const names = new Map(holdings.map((holding) => [holding['id'], holding['name']]))
+  return toCsv(
+    [
+      'id',
+      'date',
+      'type',
+      'holding id',
+      'holding',
+      'quantity',
+      'amount',
+      'currency',
+      'changed the holding',
+      'notes',
+    ],
+    [...transactions]
+      .sort((a, b) => (textOf(a['date']) ?? '').localeCompare(textOf(b['date']) ?? ''))
+      .map((entry) => {
+        const holding = rowId(entry['holding'])
+        return [
+          asFiniteNumber(entry['id']),
+          dayOf(entry['date']),
+          textOf(entry['type']),
+          holding,
+          textOf(names.get(holding)),
+          asFiniteNumber(entry['quantity']),
+          asFiniteNumber(entry['amount']),
+          textOf(entry['currency']),
+          entry['changesHolding'] === true,
+          textOf(entry['notes']),
+        ]
+      }),
+  )
+}
+
 export type { Cell, Row }
 export {
   accountsCsv,
@@ -172,4 +207,5 @@ export {
   snapshotsCsv,
   textOf,
   toCsv,
+  transactionsCsv,
 }

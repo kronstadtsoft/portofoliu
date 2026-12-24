@@ -1,5 +1,12 @@
 import { DELETE_DEPENDENTS, type DeleteSubject } from '@portfolio/shared'
-import { APIError, type CollectionBeforeDeleteHook } from 'payload'
+import {
+  APIError,
+  type CollectionBeforeDeleteHook,
+  Forbidden,
+  type PayloadRequest,
+  type Where,
+} from 'payload'
+import { tenantAccess } from '../access/tenant'
 import { CONFLICT } from '../auth/mintKey'
 
 // Payload's delete by query reports a row it could not delete in `errors` and returns normally.
@@ -13,6 +20,23 @@ const allDeleted = ({ errors }: { readonly errors: readonly unknown[] }): void =
       true,
     )
   }
+}
+
+/**
+ * Payload's delete spends two D1 queries on each row, and a holding can have thousands of
+ * transactions. They have no hooks to run, so one statement takes them all, held to
+ * the rows the caller could delete one by one.
+ */
+const deleteTransactions = async (req: PayloadRequest, where: Where): Promise<void> => {
+  const reach = await tenantAccess.delete?.({ req })
+  if (reach === undefined || reach === false) {
+    throw new Forbidden(req.t)
+  }
+  await req.payload.db.deleteMany({
+    collection: 'transactions',
+    req,
+    where: reach === true ? where : { and: [where, reach] },
+  })
 }
 
 /**
@@ -31,6 +55,10 @@ const removeDependents =
   async ({ id, req }) => {
     // One after another, stored files last: a refusal then stops before anything after it goes.
     for (const { collection, where } of DELETE_DEPENDENTS[subject]) {
+      if (collection === 'transactions') {
+        await deleteTransactions(req, where(id))
+        continue
+      }
       allDeleted(
         await req.payload.delete({
           collection,

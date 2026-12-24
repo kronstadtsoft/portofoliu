@@ -53,6 +53,7 @@ const PUBLIC_COLLECTION_SLUGS: ReadonlySet<string> = new Set([
   'research',
   'snapshots',
   'tags',
+  'transactions',
   'user-settings',
   USERS_SLUG,
 ])

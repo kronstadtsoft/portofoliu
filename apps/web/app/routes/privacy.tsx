@@ -71,14 +71,14 @@ export default function Privacy() {
         <LegalProse>
           <LegalTerm>Your ledger.</LegalTerm> Everything you enter is held so it can be shown back
           to you: accounts and the institutions behind them, holdings and their quantities, cost
-          bases, hand-entered valuations, research notes and theses, the written methodology you
-          keep, the checklist templates you write, tags, calendar entries, free-text notes, any
-          documents you upload, and the price alerts and buy zones you set — together with the
-          record of which alerts fired and when. Holdings, research notes and the methodology keep
-          their earlier versions as history. Your settings are held too: the base currency you value
-          in, the time zone you read dates in, the thresholds at which a figure is called stale, and
-          the other preferences you set. Once a day the system computes and stores your net-worth
-          figure, so the chart has a past.
+          bases, hand-entered valuations, the purchases, sales, income and fees you record, research
+          notes and theses, the written methodology you keep, the checklist templates you write,
+          tags, calendar entries, free-text notes, any documents you upload, and the price alerts
+          and buy zones you set — together with the record of which alerts fired and when. Holdings,
+          research notes and the methodology keep their earlier versions as history. Your settings
+          are held too: the base currency you value in, the time zone you read dates in, the
+          thresholds at which a figure is called stale, and the other preferences you set. Once a
+          day the system computes and stores your net-worth figure, so the chart has a past.
         </LegalProse>
         <LegalProse>
           <LegalTerm>Nothing else you would call tracking.</LegalTerm> There is no analytics script,

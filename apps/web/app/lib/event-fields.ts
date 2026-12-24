@@ -1,5 +1,5 @@
 import { EVENT_TYPE_LABELS, EVENT_TYPES, type EventType } from '@portfolio/shared'
-import { asNumber, asRecord, asText } from './cms-json'
+import { asRelationId, asText } from './cms-json'
 import { type Draft, dateInputValue, dayToIso, editedFromOf, orNull, textOf } from './ledger-fields'
 import type { FieldErrors } from './payload-errors'
 import type { SelectGroup, SelectOption } from './select-options'
@@ -45,16 +45,12 @@ export function parseSubject(raw: string): Subject {
   return kind === 'research' ? { holding: null, research: id } : NO_SUBJECT
 }
 
-function relationId(value: unknown): number | null {
-  return asNumber(value) ?? asNumber(asRecord(value)?.['id'])
-}
-
 export function subjectValue(doc: Record<string, unknown>): string {
-  const holding = relationId(doc['holding'])
+  const holding = asRelationId(doc['holding'])
   if (holding !== null) {
     return `holding:${holding}`
   }
-  const research = relationId(doc['research'])
+  const research = asRelationId(doc['research'])
   return research === null ? '' : `research:${research}`
 }
 

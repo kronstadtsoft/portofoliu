@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { markdownOf, researchMarkdown, researchPath, slugOf } from '../src/auth/exportResearch'
-import { csvCell, holdingsCsv, slimSnapshots, snapshotsCsv, toCsv } from '../src/auth/exportTables'
+import {
+  csvCell,
+  holdingsCsv,
+  slimSnapshots,
+  snapshotsCsv,
+  toCsv,
+  transactionsCsv,
+} from '../src/auth/exportTables'
 
 const BOM = String.fromCodePoint(0xfe_ff)
 
@@ -180,5 +187,31 @@ describe('research notes as Markdown', () => {
     expect(markdown).toContain('### 2026-12-01 (price 19)\n\nResults out.')
     expect(markdown).not.toContain('## Bull case')
     expect(markdown).not.toContain('## Checklist')
+  })
+})
+
+describe('transactionsCsv', () => {
+  it('lists entries by day with the name of their holding', () => {
+    const [header, first, second] = linesOf(
+      transactionsCsv(
+        [
+          { id: 2, date: '2026-05-01T00:00:00.000Z', type: 'dividend', holding: 7, amount: 12.5 },
+          {
+            id: 1,
+            date: '2026-01-02T00:00:00.000Z',
+            type: 'buy',
+            holding: { id: 7 },
+            quantity: 3,
+            amount: 300,
+            currency: 'EUR',
+            changesHolding: true,
+          },
+        ],
+        [{ id: 7, name: 'World ETF' }],
+      ),
+    )
+    expect(header).toContain('date,type,holding id,holding')
+    expect(first).toBe('1,2026-01-02,buy,7,World ETF,3,300,EUR,true,')
+    expect(second).toBe('2,2026-05-01,dividend,7,World ETF,,12.5,,false,')
   })
 })
