@@ -141,7 +141,17 @@ test.describe('finding a holding, opening its note and hiding amounts', () => {
 
     for (const path of ['/', '/holdings', '/holdings?group=category']) {
       const response = await page.goto(path)
-      const painted = ((await response?.text()) ?? '').replace(/<script[\s\S]*?<\/script>/gu, '')
+      // The page as the server sent it, without the data that its scripts carry.
+      const painted = await page.evaluate(
+        (html) => {
+          const { body } = new DOMParser().parseFromString(html, 'text/html')
+          for (const script of body.querySelectorAll('script')) {
+            script.remove()
+          }
+          return body.innerHTML
+        },
+        (await response?.text()) ?? '',
+      )
       expect(painted).toContain('•••••')
       const figures = ['100,615', '98,765', '1,850', '>37<']
       expect(figures.filter((figure) => painted.includes(figure))).toEqual([])
