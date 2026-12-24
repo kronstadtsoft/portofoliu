@@ -53,6 +53,15 @@ export const en = {
       network: 'Could not reach Portofoliu. Check your connection.',
       timeout: 'The server took too long to respond. Try again.',
       'stale-write': 'This record changed elsewhere after you opened it. Reload and try again.',
+      'day-ahead': 'That day has not come yet. Record it once it has happened.',
+      'trade-too-many':
+        'That is more units than the holding has. Correct the quantity, or choose “Already counts this”.',
+      'trade-currency':
+        'The cost of this holding is in another currency. Enter the amount in that currency, or choose “Already counts this”.',
+      'trade-closed':
+        'This holding is closed, so a trade cannot change it. Reopen it first, or choose “Already counts this”.',
+      'trade-split':
+        'The symbol of this holding has split. Answer the split on the website first, then record the trade.',
     },
     example: 'e.g. {value}',
     savedCopy: 'Your ledger could not be reached. These are the last saved figures.',
@@ -308,6 +317,7 @@ export const en = {
     includedNote: 'Its quantity and cost stay as they are.',
     byHandNote: 'It is valued by hand, so its value stays as it is. Update that too.',
     editNote: 'A correction or a deletion does not change the holding.',
+    deleteTitle: 'Delete this transaction?',
     deleteConfirm: 'The holding itself does not change.',
   },
   alerts: {
@@ -495,6 +505,15 @@ export const ro: Messages = {
       timeout: 'Serverul a răspuns prea greu. Încearcă din nou.',
       'stale-write':
         'Înregistrarea a fost modificată în altă parte după ce ai deschis-o. Reîncarc-o și încearcă din nou.',
+      'day-ahead': 'Ziua aceea nu a venit încă. Înregistreaz-o după ce are loc.',
+      'trade-too-many':
+        'Sunt mai multe unități decât ai în deținere. Corectează cantitatea sau alege „O include deja”.',
+      'trade-currency':
+        'Costul acestei dețineri este în altă monedă. Scrie suma în moneda aceea sau alege „O include deja”.',
+      'trade-closed':
+        'Deținerea este închisă, deci o tranzacție nu o poate modifica. Redeschide-o sau alege „O include deja”.',
+      'trade-split':
+        'Acțiunea acestei dețineri s-a divizat. Răspunde întâi pe site la divizare, apoi înregistrează tranzacția.',
     },
     example: 'ex. {value}',
     savedCopy: 'Registrul nu a putut fi contactat. Acestea sunt ultimele cifre salvate.',
@@ -750,6 +769,7 @@ export const ro: Messages = {
     includedNote: 'Cantitatea și costul rămân cum sunt.',
     byHandNote: 'Este evaluată manual, deci valoarea ei rămâne aceeași. Actualizeaz-o și pe ea.',
     editNote: 'O corectare sau o ștergere nu schimbă deținerea.',
+    deleteTitle: 'Ștergi tranzacția?',
     deleteConfirm: 'Deținerea nu se schimbă.',
   },
   alerts: {

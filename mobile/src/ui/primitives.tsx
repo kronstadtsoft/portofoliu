@@ -458,6 +458,10 @@ function useKeepInSight(
     },
     onSelectionChange: ({ nativeEvent }) => {
       atEnd.current = nativeEvent.selection.end >= length
+      // iOS leaves the last line half under the keyboard until the text grows by a line.
+      if (atEnd.current) {
+        show(0)
+      }
     },
     onContentSizeChange: ({ nativeEvent }) => {
       const next = nativeEvent.contentSize.height

@@ -714,6 +714,30 @@ describe('what the phone reads', () => {
     expect((await asMember('GET', 'holdings/99/transactions')).status).toBe(404)
   })
 
+  it('names why a trade was refused, so that the phone can say it in Romanian', async () => {
+    const message = 'That is more units than the holding has.'
+    answers['POST /api/transactions'] = () =>
+      Response.json(
+        {
+          errors: [
+            {
+              name: 'ValidationError',
+              message: 'The following field is invalid: quantity',
+              data: { errors: [{ code: 'trade-too-many', path: 'quantity', message }] },
+            },
+          ],
+        },
+        { status: 400 },
+      )
+    const response = await asMember('POST', 'transactions', { type: 'sell', quantity: 9 })
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({
+      code: 'trade-too-many',
+      error: message,
+      fields: { quantity: message },
+    })
+  })
+
   it('has no transactions to show for a debt', async () => {
     answers['GET /api/holdings'] = page([{ ...holding, kind: 'liability' }])
     answers['GET /api/transactions'] = page([])

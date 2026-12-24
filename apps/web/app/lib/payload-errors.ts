@@ -18,6 +18,8 @@ export function isRefusal(response: Response): boolean {
 export type FieldErrors = Readonly<Partial<Record<string, string>>>
 
 export interface FormFailure {
+  /** The first refusal by name, for a reader that has its own words for it. */
+  readonly code?: string
   readonly message: string | null
   readonly fields: FieldErrors
 }
@@ -49,7 +51,8 @@ export function payloadErrors(body: unknown, fallback: string): FormFailure {
   const fields = collectFields(first['data'])
   const message = asText(first['message'])
   if (Object.keys(fields).length > 0) {
-    return { message: null, fields }
+    const code = asText(asRecord(asArray(asRecord(first['data'])?.['errors'])[0])?.['code'])
+    return { ...(code === null ? {} : { code }), message: null, fields }
   }
   const generic =
     message === null || GENERIC_MESSAGE.test(message) || message === PAYLOAD_NOT_ALLOWED

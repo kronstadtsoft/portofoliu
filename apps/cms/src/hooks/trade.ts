@@ -74,13 +74,15 @@ const refuse = (req: PayloadRequest, errors: readonly FieldRefusal[]): never => 
 }
 
 /** The day at midnight UTC, or why it cannot be saved. Tomorrow in UTC has begun somewhere. */
-const settledDay = (value: unknown): { readonly at: string } | { readonly problem: string } => {
+const settledDay = (
+  value: unknown,
+): { readonly at: string } | { readonly problem: Omit<FieldRefusal, 'path'> } => {
   const day = calendarDay(value)
   if (day === null) {
-    return { problem: NOT_A_DAY }
+    return { problem: { message: NOT_A_DAY } }
   }
   return day > Date.now() + MS_PER_DAY
-    ? { problem: DAY_AHEAD }
+    ? { problem: { code: 'day-ahead', message: DAY_AHEAD } }
     : { at: new Date(day).toISOString() }
 }
 
@@ -108,7 +110,7 @@ const settleTransaction: CollectionBeforeValidateHook<Transaction> = ({
   const amount = amountProblem(asFiniteNumber(row.amount), trade)
   const day = settledDay(row.date)
   const problems: FieldRefusal[] = [
-    ...('problem' in day ? [{ path: 'date', message: day.problem }] : []),
+    ...('problem' in day ? [{ path: 'date', ...day.problem }] : []),
     ...(trade && !(quantity !== undefined && quantity > 0)
       ? [{ path: 'quantity', message: NO_QUANTITY }]
       : []),
@@ -137,8 +139,8 @@ const positionOf = (row: Record<string, unknown>): Position => {
 
 const problemOf = (problem: TradeProblem, { cost }: Position): FieldRefusal =>
   problem === 'too-many'
-    ? { path: 'quantity', message: TOO_MANY }
-    : { path: 'currency', message: otherCurrency(cost?.currency) }
+    ? { code: 'trade-too-many', path: 'quantity', message: TOO_MANY }
+    : { code: 'trade-currency', path: 'currency', message: otherCurrency(cost?.currency) }
 
 /** Whether the quantity still counts the units from before a split the member has not answered. */
 const splitPending = async (
@@ -219,10 +221,10 @@ const planTrade: CollectionBeforeValidateHook<Transaction> = async ({ data, oper
     return data
   }
   if (row['closedAt'] !== null && row['closedAt'] !== undefined) {
-    return refuse(req, [{ path: 'changesHolding', message: CLOSED }])
+    return refuse(req, [{ code: 'trade-closed', path: 'changesHolding', message: CLOSED }])
   }
   if (await splitPending(req, row)) {
-    return refuse(req, [{ path: 'changesHolding', message: SPLIT_PENDING }])
+    return refuse(req, [{ code: 'trade-split', path: 'changesHolding', message: SPLIT_PENDING }])
   }
   const paidIn: CurrencyCode | undefined = toCurrencyCode(String(currency ?? ''))
   if (paidIn === undefined) {

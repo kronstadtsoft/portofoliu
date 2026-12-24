@@ -43,7 +43,7 @@ import {
   openMobileAuthCode,
   verifyMobileUser,
 } from './mobile-auth.server'
-import { failureText, readFailure, WRITE_FALLBACK } from './payload-errors'
+import { type FormFailure, failureText, readFailure, WRITE_FALLBACK } from './payload-errors'
 import { computePortfolio, refreshPrices } from './portfolio.server'
 import { artifactName, shapeResearchDetail } from './research-detail'
 import { quoteSymbolsOf, shapeResearchList } from './research-list'
@@ -310,6 +310,12 @@ async function handleLogout(ctx: AuthedContext): Promise<Response> {
 
 // ---- Ledger reads and mutations --------------------------------------------------------------
 
+const refusalBody = (failure: FormFailure) => ({
+  code: failure.code,
+  error: failureText(failure, WRITE_FALLBACK),
+  fields: failure.fields,
+})
+
 async function forwardWrite(
   ctx: AuthedContext,
   path: string,
@@ -342,9 +348,8 @@ async function forwardWrite(
     )
   }
   if (!response.ok) {
-    const failure = await readFailure(response, WRITE_FALLBACK)
     return mobileJson(
-      { error: failureText(failure, WRITE_FALLBACK), fields: failure.fields },
+      refusalBody(await readFailure(response, WRITE_FALLBACK)),
       response.status >= 400 && response.status < 600 ? response.status : BAD_REQUEST,
     )
   }
@@ -564,10 +569,7 @@ async function recordTransaction(
   const saved = await recordOnce(ctx.cms, body)
   return saved.ok
     ? mobileJson({ doc: saved.value }, CREATED)
-    : mobileJson(
-        { error: failureText(saved.failure, WRITE_FALLBACK), fields: saved.failure.fields },
-        BAD_REQUEST,
-      )
+    : mobileJson(refusalBody(saved.failure), BAD_REQUEST)
 }
 
 async function handleResearchUpdateLog(ctx: AuthedContext, id: string): Promise<Response> {

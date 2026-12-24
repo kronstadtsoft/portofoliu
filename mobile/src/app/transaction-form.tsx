@@ -79,7 +79,7 @@ export default function TransactionFormScreen() {
             variant="danger"
             disabled={busy}
             onPress={() =>
-              confirm(t.common.delete, t.transactions.deleteConfirm, async () => {
+              confirm(t.transactions.deleteTitle, t.transactions.deleteConfirm, async () => {
                 await api.deleteTransaction(editId)
                 leave()
               })
