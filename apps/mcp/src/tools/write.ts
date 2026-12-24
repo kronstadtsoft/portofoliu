@@ -14,9 +14,11 @@ import { toAccount, toHolding } from '../docs'
 import { asNumber } from '../json'
 import { toAlert } from '../notes'
 import { answering, WRITING } from '../shape'
+import { registerCalendarWriteTool } from './calendar'
 import { writeTool } from './metadata'
 import { writeOutput } from './outputs'
 import { registerResearchWriteTool } from './research'
+import { registerResearchLogTools } from './researchLog'
 import {
   currency,
   isoDate,
@@ -331,7 +333,9 @@ const registerWriteTools = (server: McpServer, cms: KeyedCms): void => {
   registerHoldingTool(server, cms)
   registerAccountTool(server, cms)
   registerResearchWriteTool(server, cms)
+  registerResearchLogTools(server, cms)
   registerAlertTool(server, cms)
+  registerCalendarWriteTool(server, cms)
 }
 
 export { registerWriteTools }

@@ -57,6 +57,13 @@ const researchNoteOutput = z.looseObject({
   }),
 })
 
+const methodologyOutput = z.looseObject({
+  methodology: z
+    .looseObject({ id: z.number().int(), memberText: z.string().nullable() })
+    .nullable(),
+  note: z.string().optional(),
+})
+
 const writeOutput = z.looseObject({
   saved: z.literal(true),
   operation: z.enum(['created', 'already-created', 'updated']),
@@ -77,6 +84,7 @@ export {
   fxOutput,
   historyOutput,
   holdingsOutput,
+  methodologyOutput,
   researchNoteOutput,
   rowPage,
   summaryOutput,

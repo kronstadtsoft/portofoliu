@@ -239,4 +239,4 @@ const write = async <T>(cms: KeyedCms, options: WriteOptions<T>): Promise<unknow
 }
 
 export type { Extra, Fields, Reader }
-export { requestIdArg, write }
+export { requestIdArg, updated, write }

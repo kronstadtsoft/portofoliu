@@ -1,17 +1,14 @@
 import {
   ACCOUNT_TYPE_LABELS,
   type AccountType,
+  type GainInBase,
+  gainOnCost,
   HOLDING_KIND_LABELS,
   type HoldingKind,
   type HoldingValuation,
   isLiabilityKind,
 } from '@portfolio/shared'
-import type {
-  GainView,
-  HoldingGroupView,
-  HoldingRowView,
-  StaleDetail,
-} from '../components/holdings-ledger'
+import type { HoldingGroupView, HoldingRowView, StaleDetail } from '../components/holdings-ledger'
 import type { AccountDoc, HoldingDoc } from './cms-docs.server'
 import { formatDay, formatSince, formatStamp, ISSUE_LABELS } from './formats'
 import { lastConfirmedAt } from './last-confirmed'
@@ -86,43 +83,6 @@ function flagsFor(
   return flags
 }
 
-/** What a gain on cost adds to the page total, in the base currency at today's rates. */
-interface GainInBase {
-  readonly gain: number
-  readonly cost: number
-}
-
-/**
- * The gain on cost, stated in the currency the cost was paid in. It needs no historic rate: the
- * value is compared in the cost currency when the holding is priced or valued in it, and in the
- * base currency when the cost was paid in that. Any other pairing would need the rate of the day
- * of purchase, which is not stored, so no gain is claimed.
- */
-function gainOf(
-  cost: { amount: number; currency: string },
-  valuation: HoldingValuation | undefined,
-  baseCurrency: string,
-): { view: GainView; base: GainInBase } | null {
-  if (valuation === undefined || valuation.value === null || cost.amount <= 0) {
-    return null
-  }
-  const { nativeCurrency, nativeValue, value, fxRate } = valuation
-  const inNative = cost.currency === nativeCurrency && nativeValue !== null && nativeValue >= 0
-  if (!(inNative || cost.currency === baseCurrency)) {
-    return null
-  }
-  const now = inNative ? nativeValue : value
-  const toBase = inNative ? (fxRate ?? (nativeValue > 0 ? value / nativeValue : null)) : 1
-  if (toBase === null) {
-    return null
-  }
-  const gain = now - cost.amount
-  return {
-    view: { amount: gain, currency: cost.currency, pct: (gain / cost.amount) * 100 },
-    base: { gain: gain * toBase, cost: cost.amount * toBase },
-  }
-}
-
 function toRow(
   holding: HoldingDoc,
   valuation: HoldingValuation | undefined,
@@ -140,7 +100,7 @@ function toRow(
     cost === null || cost.currency === null
       ? null
       : { amount: cost.amount, currency: cost.currency }
-  const gain = known === null || owed ? null : gainOf(known, valuation, baseCurrency)
+  const gain = known === null || owed ? null : gainOnCost(known, valuation, baseCurrency)
   const row: HoldingRowView = {
     id: holding.id,
     name: holding.name,

@@ -95,7 +95,7 @@ export const TESTED_NOTE =
 
 export const ASSISTANT_SECTION_LEDE =
   'Connect Claude, ChatGPT or another MCP assistant to your membership. It records holdings, ' +
-  'debts, accounts, research note estimates and price alerts when you ask.'
+  'debts, accounts, research notes, calendar events and price alerts when you ask.'
 
 export const ASSISTANT_SECTION_CONNECTED =
   'An AI assistant is connected. The key is listed under API keys below.'

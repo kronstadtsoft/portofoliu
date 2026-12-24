@@ -37,6 +37,9 @@ const populatedCms: Answer = (call: Call): Reply => {
     if (call.path.startsWith('/api/research')) {
       return written({ id: 9, company: 'ASML', quoteSymbol: 'ASML.AS', status: 'owned' })
     }
+    if (call.path.startsWith('/api/events')) {
+      return written({ id: 51, date: '2026-09-01', title: 'Review ASML', type: 'checkpoint' })
+    }
     if (call.path.startsWith('/api/alerts')) {
       return written({ id: 1, research: 9, rule: 'crosses-below', threshold: 30, currency: 'EUR' })
     }
@@ -135,6 +138,8 @@ const populatedCms: Answer = (call: Call): Reply => {
         company: 'ASML',
         quoteSymbol: 'ASML.AS',
         status: 'owned',
+        updatedAt: NOW,
+        checklistItems: [{ id: 'a', key: 'moat', label: 'Moat', checked: false }],
         thesis: lexicalFromText('Durable moat.'),
         bullCase: null,
         bearCase: null,
@@ -144,6 +149,12 @@ const populatedCms: Answer = (call: Call): Reply => {
 
   if (call.path === '/api/events') {
     return page([{ id: 50, date: '2026-08-10T00:00:00.000Z', title: 'Earnings', type: 'earnings' }])
+  }
+
+  if (call.path === '/api/policies') {
+    return page([
+      { id: 70, title: 'Rules', status: 'current', body: lexicalFromText('Buy slowly.') },
+    ])
   }
 
   if (call.path === '/api/alerts') {
@@ -168,11 +179,15 @@ const TOOL_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   list_price_log: {},
   list_research: {},
   get_research_note: { id: 9 },
+  get_methodology: {},
   list_calendar: {},
   list_alerts: {},
   upsert_holding: { name: 'Apple', valuation: 'price-feed', symbol: 'AAPL' },
   upsert_account: { name: 'Broker', currency: 'EUR' },
   record_research_note: { company: 'ASML', quoteSymbol: 'ASML.AS' },
+  log_research_update: { id: 9, note: 'Orders beat.' },
+  answer_checklist: { id: 9, items: [{ key: 'moat', checked: true }] },
+  upsert_calendar_event: { title: 'Review ASML', date: '2026-09-01', type: 'checkpoint' },
   manage_alert: { researchId: 9, rule: 'crosses-below', threshold: 30, currency: 'EUR' },
   delete_alert: { id: 1, confirm: true },
 }

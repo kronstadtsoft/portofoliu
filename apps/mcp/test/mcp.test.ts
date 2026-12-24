@@ -81,6 +81,7 @@ const reads = {
   list_price_log: ['limit', 'symbol', 'ok'],
   list_research: ['limit', 'cursor', 'status'],
   get_research_note: ['id'],
+  get_methodology: [],
   list_calendar: ['from', 'to', 'type', 'includeDone', 'limit', 'cursor'],
   list_alerts: ['limit', 'eventLimit'],
 }
@@ -130,6 +131,18 @@ const all: Record<string, string[]> = {
     'buyZone',
     'scenarios',
   ],
+  log_research_update: ['id', 'note', 'date', 'priceAtUpdate'],
+  answer_checklist: ['id', 'items'],
+  upsert_calendar_event: [
+    'id',
+    'title',
+    'date',
+    'type',
+    'holdingId',
+    'researchId',
+    'notes',
+    'done',
+  ],
   manage_alert: [
     'id',
     'requestId',
@@ -142,6 +155,13 @@ const all: Record<string, string[]> = {
     'cooldownHours',
   ],
   delete_alert: ['id', 'confirm'],
+}
+
+const REQUIRED: Record<string, string[]> = {
+  get_research_note: ['id'],
+  log_research_update: ['id', 'note'],
+  answer_checklist: ['id', 'items'],
+  delete_alert: ['id'],
 }
 
 describe('the MCP route', () => {
@@ -195,9 +215,7 @@ describe('the MCP route', () => {
       expect(Object.keys(schema.properties ?? {}).sort(alphabetical), tool.name).toEqual(
         [...(all[tool.name] ?? [])].sort(alphabetical),
       )
-      expect(schema.required ?? [], tool.name).toEqual(
-        tool.name === 'delete_alert' || tool.name === 'get_research_note' ? ['id'] : [],
-      )
+      expect(schema.required ?? [], tool.name).toEqual(REQUIRED[tool.name] ?? [])
       expect(tool.outputSchema?.type, tool.name).toBe('object')
       checkFields(schema, tool.name)
     }
@@ -226,11 +244,15 @@ describe('the MCP route', () => {
       list_price_log: { limit: 25 },
       list_research: { limit: 50 },
       get_research_note: {},
+      get_methodology: {},
       list_calendar: { limit: 25, includeDone: false },
       list_alerts: { limit: 50, eventLimit: 20 },
       upsert_holding: {},
       upsert_account: {},
       record_research_note: {},
+      log_research_update: {},
+      answer_checklist: {},
+      upsert_calendar_event: {},
       manage_alert: {},
       delete_alert: { confirm: false },
     })
