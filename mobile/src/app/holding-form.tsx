@@ -43,7 +43,11 @@ export default function HoldingFormScreen() {
         : { draft: holdingDraftOf(existing, baseCurrency, mark), updatedAt: existing.updatedAt },
     [existing, baseCurrency, mark],
   )
-  const { draft, opened, update } = useDraft(newHoldingDraft(baseCurrency), stored)
+  const { draft, opened, update, read } = useDraft(
+    newHoldingDraft(baseCurrency),
+    stored,
+    (sent, from) => holdingSave(sent, from, mark, new Date()),
+  )
   const { busy, error, problem, run, save, confirm } = useWrite(draft)
   const requestId = useRequestId()
 
@@ -57,7 +61,7 @@ export default function HoldingFormScreen() {
   }
 
   function handleSave() {
-    save(holdingSave(draft, opened?.draft ?? null, mark, new Date()), async (body) => {
+    save(read(), async (body) => {
       if (editId === null) {
         await api.createHolding({ ...body, requestId })
       } else if (Object.keys(body).length > 0) {

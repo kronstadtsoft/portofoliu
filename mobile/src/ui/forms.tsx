@@ -3,6 +3,7 @@ import * as Crypto from 'expo-crypto'
 import { router, Stack } from 'expo-router'
 import { type ReactNode, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { readDecimal } from '@/lib/decimalMark'
 import type { DraftProblems, SaveBody } from '@/lib/drafts'
@@ -27,6 +28,7 @@ export function useRequestId(): string {
 /** Runs one write at a time and keeps its failure where the form can show it. */
 export function useWrite(draft: object) {
   const { t } = useI18n()
+  const invalidate = useInvalidateLedger()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [refused, setRefused] = useState<{
@@ -42,6 +44,8 @@ export function useWrite(draft: object) {
       await write()
     } catch (err) {
       setError(errorText(err, t))
+      // The write may have reached the record all the same, or met a newer version of it.
+      void invalidate()
     } finally {
       setBusy(false)
     }

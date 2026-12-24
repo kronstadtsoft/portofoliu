@@ -44,7 +44,9 @@ export default function ResearchFormScreen() {
         : { draft: researchDraftOf(existing, mark), updatedAt: existing.updatedAt },
     [existing, mark],
   )
-  const { draft, opened, update } = useDraft(NEW_RESEARCH_DRAFT, stored)
+  const { draft, opened, update, read } = useDraft(NEW_RESEARCH_DRAFT, stored, (sent, from) =>
+    researchSave(sent, from, mark, new Date()),
+  )
   const { busy, error, problem, save, confirm } = useWrite(draft)
   const requestId = useRequestId()
   const formatted = useMemo(() => formattedProse(existing), [existing])
@@ -61,7 +63,7 @@ export default function ResearchFormScreen() {
   }
 
   function handleSave() {
-    save(researchSave(draft, opened?.draft ?? null, mark, new Date()), async (body) => {
+    save(read(), async (body) => {
       if (editId === '') {
         await api.createResearch({ ...body, requestId })
       } else if (Object.keys(body).length > 0) {

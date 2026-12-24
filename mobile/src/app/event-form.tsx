@@ -57,6 +57,16 @@ const bodyOf = (draft: EventDraft): Record<string, unknown> => ({
   notes: draft.notes.trim() || null,
 })
 
+function readEvent(draft: EventDraft, opened: EventDraft | null): SaveBody {
+  const problems: DraftProblems = {
+    ...(draft.title.trim() === '' ? { title: 'required' } : {}),
+    ...(isCalendarDay(draft.date.trim()) ? {} : { date: 'date' }),
+  }
+  return Object.keys(problems).length > 0
+    ? { ok: false, problems }
+    : { ok: true, body: changedFields(bodyOf(draft), opened && bodyOf(opened)) }
+}
+
 export default function EventFormScreen() {
   const { t, locale } = useI18n()
   const { api, session } = useSession()
@@ -76,11 +86,12 @@ export default function EventFormScreen() {
     queryFn: () => api.getEvent(editId as number),
   })
   const existing = editId === null ? null : (eventQuery.data ?? null)
-  const { draft, opened, update } = useDraft<EventDraft>(
+  const { draft, opened, update, read } = useDraft<EventDraft>(
     { title: '', date: today, type: 'checkpoint', subject: '', notes: '' },
     existing === null
       ? null
       : { draft: draftOf(existing, today), updatedAt: existing.updatedAt ?? null },
+    readEvent,
   )
   // The one on record comes first, since the row scrolls and would hide it. It stays put while the
   // member picks another.
@@ -99,15 +110,7 @@ export default function EventFormScreen() {
   }
 
   function handleSave() {
-    const problems: DraftProblems = {
-      ...(draft.title.trim() === '' ? { title: 'required' } : {}),
-      ...(isCalendarDay(draft.date.trim()) ? {} : { date: 'date' }),
-    }
-    const read: SaveBody =
-      Object.keys(problems).length > 0
-        ? { ok: false, problems }
-        : { ok: true, body: changedFields(bodyOf(draft), opened && bodyOf(opened.draft)) }
-    save(read, async (body) => {
+    save(read(), async (body) => {
       if (editId === null) {
         await api.createEvent({ ...body, requestId })
       } else if (Object.keys(body).length > 0) {

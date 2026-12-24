@@ -125,6 +125,9 @@ class Problems {
   }
 }
 
+/** Whether a sent draft, read against a stored version of its record, leaves nothing to save. */
+export const holdsSent = (read: SaveBody): boolean => read.ok && Object.keys(read.body).length === 0
+
 /** The fields of `now` that differ from what the editor opened with; all of them for a new record. */
 export function changedFields(
   now: Record<string, unknown>,

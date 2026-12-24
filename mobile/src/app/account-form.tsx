@@ -1,5 +1,5 @@
 import { ACCOUNT_TYPES, type AccountType, type CurrencyCode } from '@portfolio/shared'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
@@ -35,11 +35,15 @@ const bodyOf = (draft: AccountDraft): Record<string, unknown> => ({
   currency: draft.currency,
 })
 
+const readAccount = (draft: AccountDraft, opened: AccountDraft | null): SaveBody =>
+  draft.name.trim() === ''
+    ? { ok: false, problems: { name: 'required' } }
+    : { ok: true, body: changedFields(bodyOf(draft), opened && bodyOf(opened)) }
+
 export default function AccountFormScreen() {
   const { t, locale } = useI18n()
   const { api, session } = useSession()
   const invalidate = useInvalidateLedger()
-  const queryClient = useQueryClient()
   const params = useLocalSearchParams<{ id?: string }>()
   const editId = params.id ? Number(params.id) : null
 
@@ -50,9 +54,10 @@ export default function AccountFormScreen() {
   })
   const existing =
     editId === null ? null : (accountsQuery.data?.accounts.find((a) => a.id === editId) ?? null)
-  const { draft, opened, update } = useDraft(
+  const { draft, opened, update, read } = useDraft(
     BLANK,
     existing === null ? null : { draft: draftOf(existing), updatedAt: existing.updatedAt ?? null },
+    readAccount,
   )
   const { busy, error, problem, save, confirm } = useWrite(draft)
   const requestId = useRequestId()
@@ -60,16 +65,11 @@ export default function AccountFormScreen() {
   // The record is saved by now, so the editor closes without waiting for the screens behind it.
   function leave() {
     void invalidate()
-    void queryClient.invalidateQueries({ queryKey: ['accounts'] })
     router.back()
   }
 
   function handleSave() {
-    const read: SaveBody =
-      draft.name.trim() === ''
-        ? { ok: false, problems: { name: 'required' } }
-        : { ok: true, body: changedFields(bodyOf(draft), opened && bodyOf(opened.draft)) }
-    save(read, async (body) => {
+    save(read(), async (body) => {
       if (editId === null) {
         await api.createAccount({ ...body, requestId })
       } else if (Object.keys(body).length > 0) {

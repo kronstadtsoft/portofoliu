@@ -4,6 +4,7 @@ import {
   formattedProse,
   holdingDraftOf,
   holdingSave,
+  holdsSent,
   isCalendarDay,
   NEW_RESEARCH_DRAFT,
   newHoldingDraft,
@@ -280,4 +281,18 @@ describe('an amount of money', () => {
       body: { manualValue: { amount: 24.125 } },
     })
   })
+})
+
+test('a record is known to hold a draft whose answer was lost, however it was typed', () => {
+  const opened = holdingDraftOf(APARTMENT, 'EUR', '.')
+  const sent = { ...opened, name: ' Flat ', manualAmount: '130,000' }
+  const kept = (name: string) =>
+    holdingDraftOf(
+      { ...APARTMENT, name, manualValue: { amount: 130_000, currency: 'EUR' } },
+      'EUR',
+      '.',
+    )
+  expect(holdsSent(holdingSave(sent, kept('Flat'), '.', NOW))).toBe(true)
+  expect(holdsSent(holdingSave(sent, kept('Renamed elsewhere'), '.', NOW))).toBe(false)
+  expect(holdsSent(holdingSave(sent, opened, '.', NOW))).toBe(false)
 })
