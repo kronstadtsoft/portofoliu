@@ -2,7 +2,7 @@ import { RESEARCH_STATUS_LABELS, RESEARCH_STATUSES } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { DEFAULT_RESEARCH_SORT, useInvalidateLedger, useResearchListQuery } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
@@ -22,9 +22,10 @@ import {
   MonoText,
   Notice,
   ScreenScroll,
+  SearchField,
   StatusBadge,
 } from '@/ui/primitives'
-import { MAX_FONT_SCALE, radius, space, TOUCH, useColors } from '@/ui/theme'
+import { MAX_FONT_SCALE, space, useColors } from '@/ui/theme'
 
 export default function ResearchListScreen() {
   const c = useColors()
@@ -105,24 +106,10 @@ export default function ResearchListScreen() {
           }
         />
 
-        <TextInput
-          accessibilityLabel={t.research.searchPlaceholder}
+        <SearchField
           value={search}
           onChangeText={setSearch}
           placeholder={t.research.searchPlaceholder}
-          placeholderTextColor={c.inkFaint}
-          maxFontSizeMultiplier={MAX_FONT_SCALE}
-          clearButtonMode="while-editing"
-          style={{
-            minHeight: TOUCH,
-            backgroundColor: c.surface,
-            color: c.ink,
-            borderWidth: 1,
-            borderColor: c.hairline,
-            borderRadius: radius.sm,
-            paddingHorizontal: space.md,
-            fontSize: 15,
-          }}
         />
 
         <ScrollView

@@ -12,7 +12,7 @@ function InboxRow({ row }: { row: InboxLine }) {
         <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-ink-faint">
           {row.price === null ? null : (
             <>
-              <Money amount={row.price} currency={row.currency} />
+              <Money market={true} amount={row.price} currency={row.currency} />
               <span>·</span>
             </>
           )}

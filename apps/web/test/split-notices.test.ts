@@ -46,8 +46,8 @@ describe('splitNotices', () => {
         splitAt: SPLIT_AT,
         day: '10 Jun 2026',
         ratio: '10-for-1',
-        quantity: '5',
-        adjusted: '50',
+        quantity: 5,
+        adjusted: 50,
         applied: false,
         undoable: true,
       },
@@ -78,7 +78,7 @@ describe('splitNotices', () => {
       'UTC',
       versions,
     )
-    expect(notice).toMatchObject({ applied: true, undoable: true, quantity: '5', adjusted: '50' })
+    expect(notice).toMatchObject({ applied: true, undoable: true, quantity: 5, adjusted: 50 })
   })
 
   it('marks an applied split as not undoable when version history is missing, empty, or evicted', () => {

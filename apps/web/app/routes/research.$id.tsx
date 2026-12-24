@@ -1,8 +1,10 @@
 import { researchAlertsPath } from '@portfolio/shared'
+import { Fragment } from 'react'
 import { data, Link, redirect } from 'react-router'
 import { AlertsSection } from '../components/alert-ui'
 import { MarginBar } from '../components/bars'
 import { BuyZoneSection } from '../components/buy-zone-ui'
+import { Quantity } from '../components/holdings-ledger'
 import {
   AddUpdateForm,
   ArtifactList,
@@ -41,6 +43,7 @@ import type { ChecklistScore } from '../lib/checklist-items'
 import {
   asRelationId,
   getSettings,
+  holdingsOnSymbol,
   latestPrices,
   wasSymbolUnverified,
 } from '../lib/cms-docs.server'
@@ -102,7 +105,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     detail.quote === null
   const currency =
     detail.quote?.currency ?? detail.valuation.currency ?? detail.buyZone?.currency ?? ''
-  const [alerts, timeline, unverified] = await Promise.all([
+  const [alerts, timeline, unverified, held] = await Promise.all([
     readAlertBoard(
       cms,
       { field: 'research', id },
@@ -124,9 +127,11 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       settings,
     }),
     checkUnverified ? wasSymbolUnverified(cms, quoteSymbol, asText(doc['updatedAt'])) : false,
+    quoteSymbol === null ? [] : holdingsOnSymbol(cms, quoteSymbol),
   ])
   return {
     ...detail,
+    held,
     alerts,
     alertCurrency: currency,
     timeline,
@@ -292,6 +297,7 @@ function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['load
                   <p className="text-sm leading-relaxed text-ink-soft">
                     {valueLabel}{' '}
                     <Money
+                      market={true}
                       amount={upside.value}
                       currency={valuation.currency ?? ''}
                       className="text-ink"
@@ -344,6 +350,26 @@ function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['load
   )
 }
 
+function HeldLine({ held }: { held: Route.ComponentProps['loaderData']['held'] }) {
+  return held.length === 0 ? null : (
+    <p className="text-sm text-ink-soft">
+      You hold{' '}
+      {held.map((position, index) => (
+        <Fragment key={position.id}>
+          {index === 0 ? null : ', '}
+          <AccentLink to={`/holdings/${position.id}/edit`}>{position.name}</AccentLink>
+          {position.quantity === null ? null : (
+            <>
+              {' × '}
+              <Quantity quantity={position.quantity} unitMultiplier={position.unitMultiplier} />
+            </>
+          )}
+        </Fragment>
+      ))}
+    </p>
+  )
+}
+
 export default function ResearchDetail({ loaderData, actionData }: Route.ComponentProps) {
   const {
     id,
@@ -393,6 +419,7 @@ export default function ResearchDetail({ loaderData, actionData }: Route.Compone
           </Link>
           <TagChips tags={tags} />
         </div>
+        <HeldLine held={loaderData.held} />
         {description === null ? null : (
           <p className="max-w-prose font-display text-lg leading-[1.55] tracking-tightest text-ink-soft">
             {description}

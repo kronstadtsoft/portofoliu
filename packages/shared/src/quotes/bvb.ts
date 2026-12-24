@@ -1,5 +1,6 @@
 import { toCurrencyCode } from '../currencies'
 import { fetchText } from '../http'
+import { folded } from '../textSearch'
 import { wallClockToUtc } from '../time'
 import type { CurrencyCode } from '../types'
 import { QUOTE_TIMEOUT_MS, type QuoteResult, type QuoteSource, quoteFailed, quoteOk } from './types'
@@ -23,8 +24,6 @@ const ROW_SHAPE = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi
 
 const CELL_SHAPE = /<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi
 
-const DIACRITIC_SHAPE = /\p{Diacritic}/gu
-
 const BLANK_SHAPE = /(?:&nbsp;|\s)+/g
 
 const TIMESTAMP_SHAPE = /(\d{2})\.(\d{2})\.(\d{4})\s+(\d{2}):(\d{2}):(\d{2})/
@@ -45,9 +44,6 @@ const bvbUrl = (ticker: string): string => `${BVB_ENDPOINT}?s=${ticker}`
 
 const parseRomanianNumber = (raw: string): number =>
   Number(raw.replaceAll('.', '').replace(',', '.'))
-
-const foldLabel = (value: string): string =>
-  value.normalize('NFD').replace(DIACRITIC_SHAPE, '').toLowerCase()
 
 const stripTags = (html: string): string => {
   let out = ''
@@ -81,7 +77,7 @@ const labelledRows = (html: string): readonly LabelledRow[] => {
     const [label, value] = cells
 
     if (label !== undefined && value !== undefined) {
-      rows.push({ label: foldLabel(label), value })
+      rows.push({ label: folded(label), value })
     }
   }
 

@@ -154,6 +154,9 @@ export interface HoldingRowView {
   readonly staleSince: SinceStamp | null
   readonly flags: readonly string[]
   readonly closedOn: string | null
+  /** Absent from an answer cached before the server sent them. */
+  readonly about?: string
+  readonly noteId?: number | null
 }
 
 export interface HoldingGroupView {

@@ -15,6 +15,10 @@ function borderClass(invalid: boolean): string {
   return invalid ? 'border-down' : 'border-hairline'
 }
 
+/** The compact search box above a list. */
+export const SEARCH_INPUT =
+  'rounded-md border border-hairline bg-surface px-3 py-1.5 text-sm transition-colors placeholder:text-ink-faint'
+
 export function controlClass(invalid: boolean, extra = ''): string {
   return `${CONTROL_CLASS} ${borderClass(invalid)} ${extra}`
 }

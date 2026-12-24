@@ -27,7 +27,8 @@ It never asks for a broker password.
 - **Your ledger, nobody else's.** Every row belongs to one member, and the CMS enforces that on
   every read and write.
 - **No third-party analytics, ads or trackers.** The app sets three cookies, all its own and all
-  essential: the session, and two short-lived tokens that carry an emailed link to its form.
+  essential: the session, and two short-lived tokens that carry an emailed link to its form. Two more appear only when
+  you use what they serve: Apple or Google sign-in, and hiding amounts.
 - **EU data residency** for the database, uploads and backups.
 - **Your data leaves with you.** Download a full copy of your ledger, or delete your membership,
   at any time.

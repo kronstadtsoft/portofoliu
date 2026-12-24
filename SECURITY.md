@@ -62,7 +62,8 @@ maintained release branches; a self-hosted copy gets fixes by updating to `main`
 - **Rate limits** on every anonymous authentication endpoint, and Cloudflare Turnstile on
   signup, password recovery, and on sign-in after repeated attempts for one address.
 - **No third-party analytics**, trackers or advertising. The app sets three cookies, all its
-  own and all essential.
+  own and all essential, plus one during Apple or Google sign-in and one that remembers a choice to
+  hide amounts.
 - **EU data residency** for the database, uploads and backups. The one exception is the OAuth
   grant store (Workers KV), which Cloudflare cannot pin to a region. It holds no ledger data.
 

@@ -566,6 +566,17 @@ describe('what the phone reads', () => {
     expect(JSON.stringify(await research.json())).toContain('ASML')
   })
 
+  it('still lists holdings when the research notes cannot be read', async () => {
+    answers['GET /api/research'] = () => new Response(null, { status: 500 })
+
+    const response = await asMember('GET', 'holdings')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      shaped: { groups: [{ rows: [{ name: 'Cash', noteId: null }] }] },
+    })
+  })
+
   it('opens one research note with its templates and tags', async () => {
     answers['GET /api/research/3'] = () =>
       Response.json({ ...note, updatedAt: NOW.toISOString(), checklistTemplate: 6 })

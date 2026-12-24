@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { isLiabilityKind } from '@portfolio/shared'
+import { currencySplit, isLiabilityKind } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { useState } from 'react'
@@ -112,6 +112,8 @@ export default function NetWorthScreen() {
         .filter((s) => s.value > 0)
         .sort((a, b) => b.value - a.value)
     : []
+
+  const currencies = currencySplit(data?.holdings ?? [])
 
   const topHoldings = data
     ? [...data.holdings]
@@ -386,6 +388,30 @@ export default function NetWorthScreen() {
                 ) : null}
               </Card>
             ) : null}
+
+            {currencies.every((share) => share.currency === data.baseCurrency) ? null : (
+              <Card style={{ gap: space.md }}>
+                <Kicker>{t.dashboard.byCurrency}</Kicker>
+                <DonutLegend
+                  slices={currencies.map((share) => ({
+                    key: share.currency,
+                    label: share.currency,
+                    color: c.accent,
+                    value: share.value,
+                  }))}
+                  grossAssets={data.grossAssets}
+                  currency={data.baseCurrency}
+                  locale={locale}
+                  hideAmounts={hideAmounts}
+                />
+                <Text
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  style={{ fontSize: 12, lineHeight: 17, color: c.inkSoft }}
+                >
+                  {t.dashboard.currencyFootnote}
+                </Text>
+              </Card>
+            )}
 
             {/* Trend Card */}
             <Card style={{ gap: space.md }}>

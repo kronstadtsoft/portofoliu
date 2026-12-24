@@ -1,6 +1,7 @@
 import { CMS_ORIGIN, type UserRole } from '@portfolio/shared'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Form, Link, useLocation, useNavigation } from 'react-router'
+import { HideAmountsButton } from './amounts'
 import { FOOTER_LINK } from './ui'
 
 const NAV = [
@@ -235,6 +236,7 @@ export function Shell({
           <p className="truncate px-3 text-xs text-ink-faint" title={email}>
             {email}
           </p>
+          <HideAmountsButton className={`mx-1 block ${TOP_LINK}`} />
           <SignOut className="px-1" />
         </div>
       </aside>
@@ -243,6 +245,7 @@ export function Shell({
           <div className="flex items-center justify-between gap-3">
             <Wordmark />
             <div className="-mr-2 flex items-center gap-1">
+              <HideAmountsButton className={TOP_LINK} />
               <PhoneSettings />
               <SignOut className="" />
             </div>

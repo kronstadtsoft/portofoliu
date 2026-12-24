@@ -23,6 +23,7 @@ import {
   listAccounts,
   listSnapshotsSince,
   listTags,
+  noteIdsBySymbol,
 } from './cms-docs.server'
 import { asNumber, asRecord, asText, docsOf, query } from './cms-json'
 import { CMS_COOKIE } from './cookies.server'
@@ -408,8 +409,11 @@ async function handleDashboard(ctx: AuthedContext): Promise<Response> {
 
 async function handleHoldingsGet(ctx: AuthedContext): Promise<Response> {
   const mode = groupModeOf(ctx.url.searchParams.get('group'))
-  const portfolio = await computePortfolio(ctx.cms)
-  const shaped = shapeHoldings(portfolio, mode)
+  const [portfolio, notes] = await Promise.all([
+    computePortfolio(ctx.cms),
+    noteIdsBySymbol(ctx.cms),
+  ])
+  const shaped = shapeHoldings(portfolio, mode, notes)
   return mobileJson({
     shaped,
     holdings: portfolio.holdings,

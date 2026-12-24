@@ -1,4 +1,5 @@
 import { SESSION_SECONDS, SIGNUP_LINK_HOURS } from '@portfolio/shared'
+import { HIDE_AMOUNTS_COOKIE } from './hide-amounts'
 
 const SESSION_COOKIE = '__Host-payload-token'
 const RESET_COOKIE = '__Host-reset-token'
@@ -30,6 +31,10 @@ function cookieValue(request: Request, wanted: string): string | null {
 
 export function tokenFromCookie(request: Request): string | null {
   return cookieValue(request, SESSION_COOKIE)
+}
+
+export function hidesAmounts(request: Request): boolean {
+  return cookieValue(request, HIDE_AMOUNTS_COOKIE) === '1'
 }
 
 function linkToken(request: Request, name: string): string | null {

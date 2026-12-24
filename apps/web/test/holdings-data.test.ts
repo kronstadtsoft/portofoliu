@@ -572,3 +572,23 @@ describe('gain on cost', () => {
     expect(view.gain?.pct).toBeCloseTo(-100, 6)
   })
 })
+
+describe('a holding leads to the research note on its symbol', () => {
+  const portfolio = portfolioOf(LEDGER)
+  const withSymbol: Portfolio = {
+    ...portfolio,
+    holdings: portfolio.holdings.map((holding) =>
+      holding.id === 1 ? { ...holding, symbol: 'ASML.AS' } : holding,
+    ),
+  }
+
+  it('links the matching holding only, and says where it is held for the search', () => {
+    const rows = shapeHoldings(withSymbol, 'account', new Map([['ASML.AS', 9]])).groups.flatMap(
+      (group) => group.rows,
+    )
+    expect(rows.filter((row) => row.noteId !== null).map((row) => [row.id, row.noteId])).toEqual([
+      [1, 9],
+    ])
+    expect(rows.find((row) => row.id === 1)?.about).toContain('Broker')
+  })
+})

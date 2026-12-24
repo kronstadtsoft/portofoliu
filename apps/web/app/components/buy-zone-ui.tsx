@@ -20,7 +20,8 @@ function StampLine({ stamp, currency }: { stamp: ValuationStamp; currency: strin
   return (
     <p className="text-xs leading-relaxed text-ink-soft">
       Derived from {source} of{' '}
-      <Money amount={stamp.value} currency={currency} className="text-ink" /> per share.
+      <Money market={true} amount={stamp.value} currency={currency} className="text-ink" /> per
+      share.
     </p>
   )
 }

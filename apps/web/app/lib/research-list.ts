@@ -1,6 +1,7 @@
 import {
   ageInMinutes,
   type LedgerUpsideBasis,
+  matchesSearch,
   type NetWorthPrice,
   RESEARCH_STATUSES,
   type ResearchStatus,
@@ -197,18 +198,12 @@ export function shapeResearchList(input: ResearchListInput) {
   const status = input.params.get('status') ?? ''
   const tag = input.params.get('tag') ?? ''
   const rawQuery = input.params.get('q') ?? ''
-  const needle = rawQuery.trim().toLowerCase()
   const sort = parseSort(input.params.get('sort'))
 
   const filtered = entries
     .filter((entry) => status === '' || entry.status === status)
     .filter((entry) => tag === '' || entry.tags.some((item) => String(item.id) === tag))
-    .filter(
-      (entry) =>
-        needle === '' ||
-        entry.company.toLowerCase().includes(needle) ||
-        (entry.ticker ?? '').toLowerCase().includes(needle),
-    )
+    .filter((entry) => matchesSearch(rawQuery, `${entry.company} ${entry.ticker ?? ''}`))
     .sort((left, right) => compare(left, right, sort))
 
   return {

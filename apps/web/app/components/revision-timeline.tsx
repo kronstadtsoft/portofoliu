@@ -55,7 +55,7 @@ function RevisionRow({ line, currency }: { line: RevisionPoint; currency: string
         {formatDay(line.date) ?? line.date}
       </span>
       <span className="text-sm">
-        <Money amount={line.value} currency={currency} />
+        <Money market={true} amount={line.value} currency={currency} />
       </span>
       {line.basis === 'ev' ? (
         <span className="text-[11px] uppercase tracking-[0.14em] text-ink-faint">EV</span>

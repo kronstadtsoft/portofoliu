@@ -54,7 +54,7 @@ function ScenarioRowLine({
         {row.valuePerShare === null ? (
           <Dash />
         ) : (
-          <Money amount={row.valuePerShare} currency={currency} />
+          <Money market={true} amount={row.valuePerShare} currency={currency} />
         )}
       </span>
       <span className="tnum font-mono text-xs text-ink-faint">
@@ -138,7 +138,7 @@ export function ScenarioPanel({
             {summary.expectedValue === null ? (
               <Dash />
             ) : (
-              <Money amount={summary.expectedValue} currency={currency} />
+              <Money market={true} amount={summary.expectedValue} currency={currency} />
             )}
           </dd>
         </div>
