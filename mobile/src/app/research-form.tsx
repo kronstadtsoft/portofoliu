@@ -1,10 +1,11 @@
-import { RESEARCH_STATUS_LABELS, RESEARCH_STATUSES } from '@portfolio/shared'
+import { RESEARCH_STATUSES } from '@portfolio/shared'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo } from 'react'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
 import { useInvalidateLedger, useResearchDetailQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
+import { LABELS } from '@/i18n/labels'
 import { deviceDecimalMark } from '@/lib/decimalMark'
 import {
   formattedProse,
@@ -15,12 +16,19 @@ import {
   type ScenarioDraft,
 } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
-import { ChipWrap, CurrencyChips, DecimalField, EditorScreen, useWrite } from '@/ui/forms'
+import {
+  ChipWrap,
+  CurrencyChips,
+  DecimalField,
+  EditorScreen,
+  useRequestId,
+  useWrite,
+} from '@/ui/forms'
 import { Button, Card, Chip, Field, Kicker } from '@/ui/primitives'
 import { space } from '@/ui/theme'
 
 export default function ResearchFormScreen() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { api } = useSession()
   const invalidate = useInvalidateLedger()
   const params = useLocalSearchParams<{ id?: string }>()
@@ -37,7 +45,8 @@ export default function ResearchFormScreen() {
     [existing, mark],
   )
   const { draft, opened, update } = useDraft(NEW_RESEARCH_DRAFT, stored)
-  const { busy, error, problem, save, confirm } = useWrite()
+  const { busy, error, problem, save, confirm } = useWrite(draft)
+  const requestId = useRequestId()
   const formatted = useMemo(() => formattedProse(existing), [existing])
 
   function updateScenario(index: number, patch: Partial<ScenarioDraft>) {
@@ -46,10 +55,15 @@ export default function ResearchFormScreen() {
     })
   }
 
+  // The suggested three are stored under their English names, which the website shows too.
+  function scenarioName(row: ScenarioDraft): string {
+    return row.stored ? row.name : (t.research.suggestedScenarios[row.name] ?? row.name)
+  }
+
   function handleSave() {
     save(researchSave(draft, opened?.draft ?? null, mark, new Date()), async (body) => {
       if (editId === '') {
-        await api.createResearch(body)
+        await api.createResearch({ ...body, requestId })
       } else if (Object.keys(body).length > 0) {
         await api.updateResearch(editId, body, opened?.updatedAt)
       }
@@ -91,14 +105,14 @@ export default function ResearchFormScreen() {
         value={draft.company}
         onChangeText={(company) => update({ company })}
         error={problem('company')}
-        placeholder="ASML Holding"
+        placeholder={fill(t.common.example, { value: 'ASML Holding' })}
       />
       <Field
         label={t.research.ticker}
         value={draft.ticker}
         onChangeText={(ticker) => update({ ticker })}
         autoCapitalize="characters"
-        placeholder="ASML"
+        placeholder={fill(t.common.example, { value: 'ASML' })}
       />
       <Field
         label={t.research.quoteSymbol}
@@ -106,7 +120,7 @@ export default function ResearchFormScreen() {
         onChangeText={(quoteSymbol) => update({ quoteSymbol })}
         autoCapitalize="characters"
         autoCorrect={false}
-        placeholder="ASML.AS"
+        placeholder={fill(t.common.example, { value: 'ASML.AS' })}
       />
 
       <View style={{ gap: 8 }}>
@@ -115,7 +129,7 @@ export default function ResearchFormScreen() {
           {RESEARCH_STATUSES.map((status) => (
             <Chip
               key={status}
-              label={RESEARCH_STATUS_LABELS[status]}
+              label={LABELS[locale].researchStatus[status]}
               selected={draft.status === status}
               onPress={() => update({ status })}
             />
@@ -183,13 +197,13 @@ export default function ResearchFormScreen() {
         {draft.scenarios.map((row, index) => (
           <View key={row.key} style={{ gap: space.sm }}>
             <DecimalField
-              label={`${row.name}: ${t.research.scenarioValue} (${draft.currency})`}
+              label={`${scenarioName(row)}: ${t.research.scenarioValue} (${draft.currency})`}
               value={row.value}
               onChangeText={(value) => updateScenario(index, { value })}
               error={problem(`scenarios.${index}.value`)}
             />
             <DecimalField
-              label={`${row.name}: ${t.research.scenarioProbability}`}
+              label={`${scenarioName(row)}: ${t.research.scenarioProbability}`}
               value={row.prob}
               onChangeText={(prob) => updateScenario(index, { prob })}
               error={problem(`scenarios.${index}.prob`)}

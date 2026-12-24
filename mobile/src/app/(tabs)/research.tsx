@@ -1,4 +1,4 @@
-import { RESEARCH_STATUS_LABELS, RESEARCH_STATUSES } from '@portfolio/shared'
+import { RESEARCH_STATUSES } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { useState } from 'react'
@@ -6,7 +6,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { DEFAULT_RESEARCH_SORT, useInvalidateLedger, useResearchListQuery } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
-import { ApiError } from '@/lib/api'
+import { LABELS } from '@/i18n/labels'
+import { errorText } from '@/lib/errors'
 import { formatMoney, formatSignedPct } from '@/lib/format'
 import { closeKeyboard } from '@/lib/keyboard'
 import { useSession } from '@/lib/session'
@@ -21,6 +22,7 @@ import {
   LoadingState,
   MonoText,
   Notice,
+  SavedCopy,
   ScreenScroll,
   SearchField,
   StatusBadge,
@@ -65,7 +67,7 @@ export default function ResearchListScreen() {
     } catch (err) {
       setQuickNotice({
         tone: 'alert',
-        text: err instanceof ApiError ? err.message : t.common.offlineError,
+        text: errorText(err, t),
       })
     } finally {
       setQuickBusy(false)
@@ -84,7 +86,7 @@ export default function ResearchListScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
         <ErrorState
-          message={query.error instanceof Error ? query.error.message : t.common.offlineError}
+          message={errorText(query.error, t)}
           retryLabel={t.common.retry}
           onRetry={() => void query.refetch()}
         />
@@ -94,7 +96,8 @@ export default function ResearchListScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
-      <ScreenScroll refreshing={query.isRefetching} onRefresh={() => void query.refetch()}>
+      <ScreenScroll onRefresh={() => query.refetch()}>
+        <SavedCopy query={query} />
         <DisplayHeading
           title={t.research.title}
           aside={
@@ -121,7 +124,7 @@ export default function ResearchListScreen() {
           {RESEARCH_STATUSES.map((st) => (
             <Chip
               key={st}
-              label={RESEARCH_STATUS_LABELS[st]}
+              label={LABELS[locale].researchStatus[st]}
               selected={status === st}
               onPress={() => setStatus(st)}
             />
@@ -191,7 +194,7 @@ export default function ResearchListScreen() {
               <Card key={entry.id} style={{ gap: space.sm }}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`${entry.company}, open research note`}
+                  accessibilityLabel={`${entry.company}. ${t.holdings.openNote}`}
                   onPress={() => router.push(`/research/${entry.id}`)}
                   style={{ gap: space.sm }}
                 >
@@ -210,7 +213,7 @@ export default function ResearchListScreen() {
                           </MonoText>
                         ) : null}
                         <StatusBadge
-                          label={RESEARCH_STATUS_LABELS[entry.status]}
+                          label={LABELS[locale].researchStatus[entry.status]}
                           tone={entry.status === 'owned' ? 'accent' : 'neutral'}
                         />
                       </View>

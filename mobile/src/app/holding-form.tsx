@@ -1,20 +1,29 @@
-import { HOLDING_KIND_LABELS, HOLDING_KINDS, isLiabilityKind } from '@portfolio/shared'
+import { HOLDING_KINDS, isLiabilityKind } from '@portfolio/shared'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo } from 'react'
 import { Text, View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
 import { useHoldingsQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
+import { LABELS } from '@/i18n/labels'
 import { deviceDecimalMark } from '@/lib/decimalMark'
 import { holdingDraftOf, holdingSave, newHoldingDraft, valuationOf } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
-import { ChipRow, ChipWrap, CurrencyChips, DecimalField, EditorScreen, useWrite } from '@/ui/forms'
+import {
+  ChipRow,
+  ChipWrap,
+  CurrencyChips,
+  DecimalField,
+  EditorScreen,
+  useRequestId,
+  useWrite,
+} from '@/ui/forms'
 import { Button, Chip, Field, Kicker } from '@/ui/primitives'
 import { MAX_FONT_SCALE, useColors } from '@/ui/theme'
 
 export default function HoldingFormScreen() {
   const c = useColors()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { api } = useSession()
   const invalidate = useInvalidateLedger()
   const params = useLocalSearchParams<{ id?: string }>()
@@ -35,7 +44,8 @@ export default function HoldingFormScreen() {
     [existing, baseCurrency, mark],
   )
   const { draft, opened, update } = useDraft(newHoldingDraft(baseCurrency), stored)
-  const { busy, error, problem, run, save, confirm } = useWrite()
+  const { busy, error, problem, run, save, confirm } = useWrite(draft)
+  const requestId = useRequestId()
 
   const liability = isLiabilityKind(draft.kind)
   const valuation = valuationOf(draft)
@@ -49,7 +59,7 @@ export default function HoldingFormScreen() {
   function handleSave() {
     save(holdingSave(draft, opened?.draft ?? null, mark, new Date()), async (body) => {
       if (editId === null) {
-        await api.createHolding(body)
+        await api.createHolding({ ...body, requestId })
       } else if (Object.keys(body).length > 0) {
         await api.updateHolding(editId, body, opened?.updatedAt)
       }
@@ -71,13 +81,22 @@ export default function HoldingFormScreen() {
               label={existing.closedAt ? t.holdings.reopenHolding : t.holdings.closeHolding}
               variant="quiet"
               disabled={busy}
-              onPress={() =>
-                void run(async () => {
-                  const closedAt = existing.closedAt ? null : new Date().toISOString()
+              onPress={() => {
+                const setClosed = async (closedAt: string | null) => {
                   await api.updateHolding(editId, { closedAt }, existing.updatedAt)
                   leave()
-                })
-              }
+                }
+                if (existing.closedAt) {
+                  void run(() => setClosed(null))
+                } else {
+                  confirm(
+                    t.holdings.closeHolding,
+                    t.holdings.closeConfirm,
+                    () => setClosed(new Date().toISOString()),
+                    t.holdings.closeHolding,
+                  )
+                }
+              }}
             />
             <Button
               label={t.common.delete}
@@ -112,7 +131,7 @@ export default function HoldingFormScreen() {
           {HOLDING_KINDS.map((kind) => (
             <Chip
               key={kind}
-              label={HOLDING_KIND_LABELS[kind]}
+              label={LABELS[locale].holdingKind[kind]}
               selected={draft.kind === kind}
               onPress={() =>
                 update({
@@ -181,7 +200,7 @@ export default function HoldingFormScreen() {
             error={problem('symbol')}
             autoCapitalize="characters"
             autoCorrect={false}
-            placeholder="VWRA.L"
+            placeholder={fill(t.common.example, { value: 'VWRA.L' })}
           />
           <DecimalField
             label={t.holdings.quantity}
@@ -200,6 +219,7 @@ export default function HoldingFormScreen() {
         <>
           <DecimalField
             label={t.holdings.manualAmount}
+            total={true}
             value={draft.manualAmount}
             onChangeText={(manualAmount) => update({ manualAmount })}
             error={problem('manualAmount')}
@@ -218,6 +238,7 @@ export default function HoldingFormScreen() {
         <>
           <DecimalField
             label={t.holdings.costAmount}
+            total={true}
             value={draft.costAmount}
             onChangeText={(costAmount) => update({ costAmount })}
             error={problem('costAmount')}

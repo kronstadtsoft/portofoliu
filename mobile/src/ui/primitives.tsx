@@ -1,9 +1,7 @@
 import * as Haptics from 'expo-haptics'
-import type { ComponentRef, ReactNode, RefObject } from 'react'
+import { type ComponentRef, type ReactNode, type RefObject, useState } from 'react'
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -16,6 +14,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native'
+import { useI18n } from '@/i18n'
 import { fonts, MAX_FONT_SCALE, radius, space, TOUCH, useColors, useLayout } from './theme'
 
 export function Wordmark({ size = 22 }: { readonly size?: number }) {
@@ -315,6 +314,7 @@ export function StatusBadge({
     <View
       style={{
         alignSelf: 'flex-start',
+        flexShrink: 1,
         paddingHorizontal: 8,
         paddingVertical: 3,
         borderRadius: radius.full,
@@ -484,6 +484,16 @@ export function ErrorState({
   )
 }
 
+/** Says that the figures on screen are the last saved ones, when a refresh could not get newer. */
+export function SavedCopy({
+  query,
+}: {
+  readonly query: { readonly isError: boolean; readonly data: unknown }
+}) {
+  const { t } = useI18n()
+  return query.isError && query.data ? <Notice tone="warn">{t.common.savedCopy}</Notice> : null
+}
+
 /** The search box above a list. Its placeholder is also its name to a screen reader. */
 export function SearchField({
   value,
@@ -521,20 +531,19 @@ export function SearchField({
 
 export function ScreenScroll({
   children,
-  refreshing,
   onRefresh,
   keyboardAware = false,
-  keyboardOffset = 96,
 }: {
   readonly children: ReactNode
-  readonly refreshing?: boolean
-  readonly onRefresh?: () => void
+  readonly onRefresh?: () => Promise<unknown>
   readonly keyboardAware?: boolean
-  readonly keyboardOffset?: number
 }) {
   const c = useColors()
   const { contentWidth } = useLayout()
-  const scroll = (
+  // Only a pull shows the spinner. iOS freezes one that starts while its tab is hidden, which is
+  // when a save on another screen refetches.
+  const [pulled, setPulled] = useState(false)
+  return (
     <ScrollView
       style={{ flex: 1, backgroundColor: c.paper }}
       contentContainerStyle={{
@@ -545,13 +554,19 @@ export function ScreenScroll({
         alignSelf: 'center',
         gap: space.lg,
       }}
+      // iOS measures the keyboard against this view itself, in a sheet too, and brings the
+      // focused field into sight.
+      automaticallyAdjustKeyboardInsets={keyboardAware}
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
       refreshControl={
         onRefresh ? (
           <RefreshControl
-            refreshing={refreshing ?? false}
-            onRefresh={onRefresh}
+            refreshing={pulled}
+            onRefresh={() => {
+              setPulled(true)
+              void onRefresh().finally(() => setPulled(false))
+            }}
             tintColor={c.accent}
             colors={[c.accent]}
           />
@@ -560,19 +575,6 @@ export function ScreenScroll({
     >
       {children}
     </ScrollView>
-  )
-
-  if (!keyboardAware) {
-    return scroll
-  }
-  return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: c.paper }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? keyboardOffset : 0}
-    >
-      {scroll}
-    </KeyboardAvoidingView>
   )
 }
 

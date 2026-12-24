@@ -1,22 +1,38 @@
 import { CURRENCY_CODES, type CurrencyCode } from '@portfolio/shared'
+import * as Crypto from 'expo-crypto'
 import { router, Stack } from 'expo-router'
 import { type ReactNode, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { fill, useI18n } from '@/i18n'
-import { ApiError } from '@/lib/api'
 import { readDecimal } from '@/lib/decimalMark'
 import type { DraftProblems, SaveBody } from '@/lib/drafts'
+import { errorText } from '@/lib/errors'
 import { formatQuantity } from '@/lib/format'
 import { closeKeyboard } from '@/lib/keyboard'
 import { Button, Chip, Field, type FieldProps, Notice, ScreenScroll } from './primitives'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from './theme'
 
+/** The value at a field's path, such as `scenarios.0.value`. */
+const valueAt = (draft: unknown, path: string): unknown =>
+  path
+    .split('.')
+    .reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], draft)
+
+/** One id for the record an editor makes, so sending it again after a lost answer adds no copy. */
+export function useRequestId(): string {
+  const [id] = useState(() => Crypto.randomUUID())
+  return id
+}
+
 /** Runs one write at a time and keeps its failure where the form can show it. */
-export function useWrite() {
+export function useWrite(draft?: object) {
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [problems, setProblems] = useState<DraftProblems>({})
+  const [refused, setRefused] = useState<{
+    readonly problems: DraftProblems
+    readonly draft: object | undefined
+  }>({ problems: {}, draft })
 
   async function run(write: () => Promise<void>) {
     setBusy(true)
@@ -25,7 +41,7 @@ export function useWrite() {
     try {
       await write()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t.common.offlineError)
+      setError(errorText(err, t))
     } finally {
       setBusy(false)
     }
@@ -33,7 +49,7 @@ export function useWrite() {
 
   /** Writes what an editor read from its fields, or marks the fields that stop it. */
   function save(read: SaveBody, write: (body: Record<string, unknown>) => Promise<void>) {
-    setProblems(read.ok ? {} : read.problems)
+    setRefused({ problems: read.ok ? {} : read.problems, draft })
     if (read.ok) {
       void run(() => write(read.body))
     } else {
@@ -42,8 +58,10 @@ export function useWrite() {
   }
 
   function problem(field: string): string | null {
-    const found = problems[field]
-    return found === undefined ? null : t.common.problems[found]
+    const found = refused.problems[field]
+    // The mark goes once the field holds something else; the next save reads it again.
+    const changed = valueAt(draft, field) !== valueAt(refused.draft, field)
+    return found === undefined || changed ? null : t.common.problems[found]
   }
 
   function confirm(title: string, message: string, write: () => Promise<void>, label?: string) {
@@ -124,9 +142,18 @@ export function EditorScreen({
 }
 
 /** A number field that says how it read an entry that could mean two numbers. */
-export function DecimalField({ value, hint, ...field }: FieldProps & { readonly value: string }) {
+export function DecimalField({
+  value,
+  hint,
+  total = false,
+  ...field
+}: FieldProps & {
+  readonly value: string
+  /** A sum of money, read as `parseTotal` does. */
+  readonly total?: boolean
+}) {
   const { t, locale } = useI18n()
-  const entry = readDecimal(value)
+  const entry = readDecimal(value, total)
   const shown = (amount: number): string => formatQuantity(amount, locale, 20)
   const reading =
     entry.kind === 'number' && entry.ambiguous !== null

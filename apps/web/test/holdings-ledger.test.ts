@@ -21,7 +21,10 @@ const row = (id: number, name: string, value: number, owed = false): HoldingRowV
   gain: null,
   staleSince: null,
   flags: [],
+  issues: [],
+  kind: 'stock',
   closedOn: null,
+  closedAt: null,
   about: '',
   noteId: null,
 })
@@ -106,13 +109,32 @@ describe('the holdings ledger', () => {
       {
         ...row(10, 'US Stock', 1000),
         staleDetails: [
-          { kind: 'price', since: { stamp: 'Wed 12 Aug, 06:00', day: 'Wed 12 Aug' } },
-          { kind: 'fx', since: { stamp: 'Mon 10 Aug, 10:00', day: 'Mon 10 Aug' } },
+          {
+            kind: 'price',
+            since: {
+              at: '2026-08-12T03:00:00.000Z',
+              stamp: 'Wed 12 Aug, 06:00',
+              day: 'Wed 12 Aug',
+            },
+          },
+          {
+            kind: 'fx',
+            since: {
+              at: '2026-08-10T07:00:00.000Z',
+              stamp: 'Mon 10 Aug, 10:00',
+              day: 'Mon 10 Aug',
+            },
+          },
         ],
       },
       {
         ...row(11, 'Flat', 200_000),
-        staleDetails: [{ kind: 'manual', since: { stamp: '1 Dec 2025', day: '1 Dec 2025' } }],
+        staleDetails: [
+          {
+            kind: 'manual',
+            since: { at: '2025-12-01T00:00:00.000Z', stamp: '1 Dec 2025', day: '1 Dec 2025' },
+          },
+        ],
       },
     ])
     const Table = () =>

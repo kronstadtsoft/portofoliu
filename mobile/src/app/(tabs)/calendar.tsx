@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { EVENT_TYPE_LABELS, EVENT_TYPES, type EventType } from '@portfolio/shared'
+import { EVENT_TYPES } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { useState } from 'react'
@@ -7,6 +7,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useCalendarQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
+import { LABELS, labelOf } from '@/i18n/labels'
+import { errorText } from '@/lib/errors'
+import { formatIsoDay } from '@/lib/format'
 import { addEventToDeviceCalendar } from '@/lib/reminders'
 import { useSession } from '@/lib/session'
 import type { CalendarEventView } from '@/lib/types'
@@ -22,6 +25,7 @@ import {
   LoadingState,
   MonoText,
   Notice,
+  SavedCopy,
   ScreenScroll,
   StatusBadge,
 } from '@/ui/primitives'
@@ -63,7 +67,7 @@ export default function CalendarScreen() {
     const outcome = await addEventToDeviceCalendar({
       title: ev.title,
       dateIso,
-      typeLabel: EVENT_TYPE_LABELS[ev.type as EventType] ?? ev.type,
+      typeLabel: labelOf(LABELS[locale].eventType, ev.type),
       notes: ev.notes,
     })
     if (outcome === 'saved') {
@@ -95,7 +99,7 @@ export default function CalendarScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
         <ErrorState
-          message={query.error instanceof Error ? query.error.message : t.common.offlineError}
+          message={errorText(query.error, t)}
           retryLabel={t.common.retry}
           onRetry={() => void query.refetch()}
         />
@@ -109,7 +113,8 @@ export default function CalendarScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
-      <ScreenScroll refreshing={query.isRefetching} onRefresh={() => void query.refetch()}>
+      <ScreenScroll onRefresh={() => query.refetch()}>
+        <SavedCopy query={query} />
         <DisplayHeading
           title={t.calendar.title}
           aside={
@@ -129,14 +134,14 @@ export default function CalendarScreen() {
             <View style={styles.monthBar}>
               <Button
                 label="‹"
-                accessibilityLabel="Previous month"
+                accessibilityLabel={t.calendar.previousMonth}
                 variant="quiet"
                 compact={true}
                 onPress={() => setMonth(data.previousMonth)}
               />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${localizedMonthLabel(data.month, data.monthLabel, locale)}, tap for current month`}
+                accessibilityLabel={`${localizedMonthLabel(data.month, data.monthLabel, locale)}. ${t.calendar.backToThisMonth}`}
                 onPress={() => setMonth(data.thisMonth)}
                 style={{ minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: space.md }}
               >
@@ -149,7 +154,7 @@ export default function CalendarScreen() {
               </Pressable>
               <Button
                 label="›"
-                accessibilityLabel="Next month"
+                accessibilityLabel={t.calendar.nextMonth}
                 variant="quiet"
                 compact={true}
                 onPress={() => setMonth(data.nextMonth)}
@@ -162,7 +167,7 @@ export default function CalendarScreen() {
               {EVENT_TYPES.map((et) => (
                 <Chip
                   key={et}
-                  label={EVENT_TYPE_LABELS[et]}
+                  label={LABELS[locale].eventType[et]}
                   selected={type === et}
                   onPress={() => setType(et)}
                 />
@@ -225,7 +230,7 @@ export default function CalendarScreen() {
                     <Pressable
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: ev.done }}
-                      accessibilityLabel={`Done — ${ev.title}`}
+                      accessibilityLabel={`${t.common.done}: ${ev.title}`}
                       onPress={() => void toggleDone(ev)}
                       style={styles.checkHit}
                     >
@@ -262,8 +267,10 @@ export default function CalendarScreen() {
                         {ev.title}
                       </Text>
                       <View style={styles.metaRow}>
-                        <MonoText style={{ fontSize: 12, color: c.inkFaint }}>{ev.dayIso}</MonoText>
-                        <StatusBadge label={EVENT_TYPE_LABELS[ev.type as EventType] ?? ev.type} />
+                        <MonoText style={{ fontSize: 12, color: c.inkFaint }}>
+                          {formatIsoDay(ev.dayIso, locale)}
+                        </MonoText>
+                        <StatusBadge label={labelOf(LABELS[locale].eventType, ev.type)} />
                       </View>
                     </Pressable>
                     <Pressable
@@ -311,9 +318,9 @@ export default function CalendarScreen() {
                       </Text>
                       <View style={styles.metaRow}>
                         <MonoText style={{ fontSize: 12, color: c.inkFaint }}>
-                          {ev.date ?? ev.iso ?? ''}
+                          {ev.iso ? formatIsoDay(ev.iso, locale) : (ev.date ?? '')}
                         </MonoText>
-                        <StatusBadge label={EVENT_TYPE_LABELS[ev.type as EventType] ?? ev.type} />
+                        <StatusBadge label={labelOf(LABELS[locale].eventType, ev.type)} />
                         {ev.related ? (
                           <Text
                             maxFontSizeMultiplier={MAX_FONT_SCALE}

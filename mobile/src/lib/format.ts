@@ -50,11 +50,15 @@ export function formatSignedPct(value: number, digits = 1, locale: LocaleCode = 
   return `${prefix}${formatNumber(shown, digits, locale)}%`
 }
 
-export function formatWeight(value: number | null, grossAssets: number): string {
+export function formatWeight(
+  value: number | null,
+  grossAssets: number,
+  locale: LocaleCode = 'en',
+): string {
   if (value === null || grossAssets <= 0) {
     return '—'
   }
-  return `${((value / grossAssets) * 100).toFixed(1)}%`
+  return `${formatNumber((value / grossAssets) * 100, 1, locale)}%`
 }
 
 export function formatQuantity(
@@ -79,6 +83,41 @@ export function formatIsoDay(iso: string | null, locale: LocaleCode = 'en'): str
     year: 'numeric',
     timeZone: 'UTC',
   }).format(date)
+}
+
+/** The day an instant falls on in the member's zone. */
+function formatDayOf(iso: string, timeZone: string, locale: LocaleCode): string {
+  return instant(iso, timeZone, locale, { dateStyle: 'medium' })
+}
+
+/** When a reading dates from. A value the member dated carries a day, stored as its midnight UTC. */
+export function sinceDay(
+  since: { readonly at?: string; readonly day: string },
+  timeZone: string,
+  locale: LocaleCode,
+): string {
+  if (!since.at) {
+    return since.day
+  }
+  return since.at.endsWith('T00:00:00.000Z')
+    ? formatIsoDay(since.at, locale)
+    : formatDayOf(since.at, timeZone, locale)
+}
+
+export function formatStamp(iso: string, timeZone: string, locale: LocaleCode): string {
+  return instant(iso, timeZone, locale, { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+function instant(
+  iso: string,
+  timeZone: string,
+  locale: LocaleCode,
+  style: Intl.DateTimeFormatOptions,
+): string {
+  const at = new Date(iso)
+  return Number.isNaN(at.getTime())
+    ? iso
+    : new Intl.DateTimeFormat(intlLocale(locale), { ...style, timeZone }).format(at)
 }
 
 export const ISSUE_LABELS: Record<LocaleCode, Record<ValuationIssue, string>> = {

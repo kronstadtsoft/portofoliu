@@ -15,6 +15,7 @@ const BANK: AccountDoc = {
   type: 'bank',
   currency: 'EUR',
   archived: false,
+  updatedAt: null,
 }
 
 const BROKER: AccountDoc = {
@@ -24,6 +25,7 @@ const BROKER: AccountDoc = {
   type: 'broker',
   currency: 'EUR',
   archived: false,
+  updatedAt: null,
 }
 
 interface Seed {
@@ -351,7 +353,10 @@ describe('the stale flag on the holdings page', () => {
 
     expect(row?.staleSince).not.toBeNull()
     expect(row?.staleDetails).toEqual([
-      { kind: 'manual', since: { stamp: '1 Dec 2025', day: '1 Dec 2025' } },
+      {
+        kind: 'manual',
+        since: { at: '2025-12-01T00:00:00.000Z', stamp: '1 Dec 2025', day: '1 Dec 2025' },
+      },
     ])
     expect(row?.flags).toEqual([])
   })

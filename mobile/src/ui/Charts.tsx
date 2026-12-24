@@ -93,7 +93,7 @@ export function DonutLegend({
           <View
             key={slice.key}
             accessible={true}
-            accessibilityLabel={`${slice.label}: ${displayMoney}, ${formatWeight(slice.value, grossAssets)}`}
+            accessibilityLabel={`${slice.label}: ${displayMoney}, ${formatWeight(slice.value, grossAssets, locale)}`}
             style={styles.legendRow}
           >
             <View style={styles.legendLeft}>
@@ -111,7 +111,7 @@ export function DonutLegend({
               <MonoText
                 style={{ fontSize: 12, color: c.inkFaint, minWidth: 44, textAlign: 'right' }}
               >
-                {formatWeight(slice.value, grossAssets)}
+                {formatWeight(slice.value, grossAssets, locale)}
               </MonoText>
             </View>
           </View>

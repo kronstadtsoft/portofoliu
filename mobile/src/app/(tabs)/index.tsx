@@ -6,8 +6,17 @@ import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useDashboardQuery, useInvalidateLedger } from '@/hooks/useLedger'
-import { useI18n } from '@/i18n'
-import { formatMoney, formatSignedPct, formatWeight, ISSUE_LABELS } from '@/lib/format'
+import { fill, useI18n } from '@/i18n'
+import { errorText } from '@/lib/errors'
+import {
+  formatIsoDay,
+  formatMoney,
+  formatSignedPct,
+  formatStamp,
+  formatWeight,
+  ISSUE_LABELS,
+  sinceDay,
+} from '@/lib/format'
 import { maskMoney, toggleHideAmounts, useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import type { HistoryRange } from '@/lib/types'
@@ -24,6 +33,7 @@ import {
   LoadingState,
   MonoText,
   Notice,
+  SavedCopy,
   ScreenScroll,
   StatusBadge,
   Wordmark,
@@ -62,7 +72,7 @@ export default function NetWorthScreen() {
     } catch (err) {
       setRefreshMsg({
         tone: 'alert',
-        text: err instanceof Error ? err.message : t.common.offlineError,
+        text: errorText(err, t),
       })
     } finally {
       setRefreshingPrices(false)
@@ -90,7 +100,7 @@ export default function NetWorthScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
         <ErrorState
-          message={query.error instanceof Error ? query.error.message : t.common.offlineError}
+          message={errorText(query.error, t)}
           retryLabel={t.common.retry}
           onRetry={() => void query.refetch()}
         />
@@ -98,6 +108,18 @@ export default function NetWorthScreen() {
     )
   }
 
+  // An answer cached before the server gave its reasons still has the English note.
+  const dayNote = data
+    ? data.dayChangeGap
+      ? t.dashboard.noMove[data.dayChangeGap]
+      : data.dayChangeSince
+        ? data.dayChangePct === null
+          ? t.dashboard.noMove.zero
+          : fill(t.dashboard.comparedWith, {
+              day: formatStamp(data.dayChangeSince, data.timeZone, locale),
+            })
+        : data.dayChangeNote
+    : ''
   const empty = !data || data.holdings.length === 0
 
   const slices: DonutSlice[] = data
@@ -128,12 +150,12 @@ export default function NetWorthScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
       <ScreenScroll
-        refreshing={query.isRefetching}
         onRefresh={() => {
           setRefreshMsg(null)
-          void query.refetch()
+          return query.refetch()
         }}
       >
+        <SavedCopy query={query} />
         <View style={styles.topBar}>
           <Wordmark size={20} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -236,13 +258,16 @@ export default function NetWorthScreen() {
                   <StatusBadge tone="accent" label={t.dashboard.privacyActive} />
                 ) : null}
                 {data.staleSince ? (
-                  <StatusBadge tone="flag" label={`${t.common.stale} · ${data.staleSince.day}`} />
+                  <StatusBadge
+                    tone="flag"
+                    label={`${t.common.stale} · ${sinceDay(data.staleSince, data.timeZone, locale)}`}
+                  />
                 ) : (
                   <Text
                     maxFontSizeMultiplier={MAX_FONT_SCALE}
                     style={{ fontSize: 12, color: c.inkSoft }}
                   >
-                    {t.dashboard.valuedAt} {data.asOfLabel}
+                    {t.dashboard.valuedAt} {formatStamp(data.asOf, data.timeZone, locale)}
                   </Text>
                 )}
                 {data.unvaluedCount > 0 ? (
@@ -276,7 +301,7 @@ export default function NetWorthScreen() {
                   maxFontSizeMultiplier={MAX_FONT_SCALE}
                   style={{ fontSize: 11, lineHeight: 15, color: c.inkFaint, marginTop: 2 }}
                 >
-                  {data.dayChangeNote}
+                  {dayNote}
                 </Text>
               </Card>
 
@@ -433,14 +458,15 @@ export default function NetWorthScreen() {
                 <>
                   <TrendChart
                     points={data.history.points}
-                    accessibilityLabel={`Net worth trend ${t.dashboard.ranges[range]} from ${data.history.fromLabel}`}
+                    accessibilityLabel={`${t.dashboard.trend}, ${t.dashboard.ranges[range]}`}
                   />
                   <View style={styles.trendFoot}>
                     <Text
                       maxFontSizeMultiplier={MAX_FONT_SCALE}
                       style={{ fontSize: 12, color: c.inkSoft }}
                     >
-                      {t.dashboard.since} {data.history.fromLabel}
+                      {t.dashboard.since}{' '}
+                      {formatIsoDay(data.history.points[0]?.date ?? null, locale)}
                     </Text>
                     {data.history.changePct === null ? null : (
                       <MonoText
@@ -518,14 +544,14 @@ export default function NetWorthScreen() {
                         numberOfLines={1}
                         style={{ fontSize: 12, color: c.inkFaint }}
                       >
-                        {row.accountName}
+                        {row.accountId === null ? t.common.heldDirectly : row.accountName}
                       </Text>
                       {row.staleSince ? (
                         <Text
                           maxFontSizeMultiplier={MAX_FONT_SCALE}
                           style={{ fontSize: 11, color: c.flagInk }}
                         >
-                          {t.common.stale} · {row.staleSince.day}
+                          {t.common.stale} · {sinceDay(row.staleSince, data.timeZone, locale)}
                         </Text>
                       ) : null}
                       {reason ? (
@@ -561,7 +587,7 @@ export default function NetWorthScreen() {
                         </MonoText>
                       )}
                       <MonoText style={{ fontSize: 12, color: c.inkFaint }}>
-                        {owed ? t.common.owed : formatWeight(row.value, data.grossAssets)}
+                        {owed ? t.common.owed : formatWeight(row.value, data.grossAssets, locale)}
                       </MonoText>
                     </View>
                   </Pressable>

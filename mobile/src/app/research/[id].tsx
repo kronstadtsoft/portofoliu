@@ -1,10 +1,7 @@
 import {
-  ALERT_RULE_LABELS,
   type AlertRule,
-  ARTIFACT_TYPE_LABELS,
   ARTIFACT_TYPES,
   type ArtifactType,
-  RESEARCH_STATUS_LABELS,
   textFromLexical,
 } from '@portfolio/shared'
 import * as DocumentPicker from 'expo-document-picker'
@@ -15,9 +12,10 @@ import { useState } from 'react'
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useInvalidateLedger, useResearchDetailQuery } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
-import { ApiError } from '@/lib/api'
+import { LABELS, labelOf } from '@/i18n/labels'
 import { shareableFile } from '@/lib/cache'
 import { readDecimal } from '@/lib/decimalMark'
+import { errorText } from '@/lib/errors'
 import { formatIsoDay, formatMoney, formatNumber, formatSignedPct } from '@/lib/format'
 import { closeKeyboard } from '@/lib/keyboard'
 import { useSession } from '@/lib/session'
@@ -76,7 +74,7 @@ export default function ResearchDetailScreen() {
       <>
         <Stack.Screen options={{ title: t.research.title }} />
         <ErrorState
-          message={query.error instanceof Error ? query.error.message : t.common.offlineError}
+          message={errorText(query.error, t)}
           retryLabel={t.common.retry}
           onRetry={() => void query.refetch()}
         />
@@ -104,7 +102,7 @@ export default function ResearchDetailScreen() {
       await api.updateResearch(note.id, { checklistItems: next }, note.updatedAt)
       await invalidate()
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t.common.offlineError)
+      setActionError(errorText(err, t))
     }
   }
 
@@ -118,7 +116,7 @@ export default function ResearchDetailScreen() {
       await api.confirmBuyZone(note.id)
       await invalidate()
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t.common.offlineError)
+      setActionError(errorText(err, t))
     } finally {
       setBusy(false)
     }
@@ -140,7 +138,7 @@ export default function ResearchDetailScreen() {
       setUpdateText('')
       await invalidate()
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t.common.offlineError)
+      setActionError(errorText(err, t))
     } finally {
       setBusy(false)
     }
@@ -175,7 +173,7 @@ export default function ResearchDetailScreen() {
       setShowAddAlert(false)
       await invalidate()
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t.common.offlineError)
+      setActionError(errorText(err, t))
     } finally {
       setBusy(false)
     }
@@ -187,12 +185,12 @@ export default function ResearchDetailScreen() {
       await api.updateAlert(alertId, { active: paused })
       await invalidate()
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t.common.offlineError)
+      setActionError(errorText(err, t))
     }
   }
 
   function handleDeleteAlert(alertId: number) {
-    Alert.alert(t.common.delete, 'Remove this price alert?', [
+    Alert.alert(t.common.delete, t.research.alertDeleteTitle, [
       { text: t.common.cancel, style: 'cancel' },
       {
         text: t.common.delete,
@@ -203,7 +201,7 @@ export default function ResearchDetailScreen() {
               await api.deleteAlert(alertId)
               await invalidate()
             } catch (err) {
-              setActionError(err instanceof ApiError ? err.message : t.common.offlineError)
+              setActionError(errorText(err, t))
             }
           })()
         },
@@ -245,7 +243,7 @@ export default function ResearchDetailScreen() {
       setActionInfo(t.research.documentAttached)
       await invalidate()
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t.common.offlineError)
+      setActionError(errorText(err, t))
     } finally {
       setUploadingArtifact(false)
     }
@@ -269,7 +267,7 @@ export default function ResearchDetailScreen() {
         })
       }
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t.common.offlineError)
+      setActionError(errorText(err, t))
     } finally {
       setOpeningArtifactId(null)
     }
@@ -289,7 +287,7 @@ export default function ResearchDetailScreen() {
               setActionInfo(t.research.documentDeleted)
               await invalidate()
             } catch (err) {
-              setActionError(err instanceof ApiError ? err.message : t.common.offlineError)
+              setActionError(errorText(err, t))
             }
           })()
         },
@@ -302,14 +300,12 @@ export default function ResearchDetailScreen() {
   return (
     <>
       <Stack.Screen options={{ title: note.company }} />
-      <ScreenScroll
-        keyboardAware={true}
-        refreshing={query.isRefetching}
-        onRefresh={() => void query.refetch()}
-      >
+      <ScreenScroll keyboardAware={true} onRefresh={() => query.refetch()}>
         <DisplayHeading
           title={note.company}
-          kicker={[note.ticker, RESEARCH_STATUS_LABELS[note.status]].filter(Boolean).join(' · ')}
+          kicker={[note.ticker, LABELS[locale].researchStatus[note.status]]
+            .filter(Boolean)
+            .join(' · ')}
           aside={
             <Button
               label={t.common.edit}
@@ -634,7 +630,7 @@ export default function ResearchDetailScreen() {
                 ).map((rule) => (
                   <Chip
                     key={rule}
-                    label={ALERT_RULE_LABELS[rule]}
+                    label={LABELS[locale].alertRule[rule]}
                     selected={alertRule === rule}
                     onPress={() => setAlertRule(rule)}
                   />
@@ -644,8 +640,8 @@ export default function ResearchDetailScreen() {
                 <DecimalField
                   label={
                     alertRule === 'day-move-exceeds-pct'
-                      ? 'Percent (%)'
-                      : `Price (${valueCurrency})`
+                      ? t.research.percent
+                      : `${t.research.price} (${valueCurrency})`
                   }
                   value={alertThreshold}
                   onChangeText={setAlertThreshold}
@@ -694,7 +690,7 @@ export default function ResearchDetailScreen() {
                 />
                 <Button
                   label="×"
-                  accessibilityLabel="Delete alert"
+                  accessibilityLabel={t.research.alertDeleteTitle}
                   variant="quiet"
                   compact={true}
                   onPress={() => handleDeleteAlert(al.id)}
@@ -711,7 +707,7 @@ export default function ResearchDetailScreen() {
             {ARTIFACT_TYPES.map((kind) => (
               <Chip
                 key={kind}
-                label={ARTIFACT_TYPE_LABELS[kind]}
+                label={LABELS[locale].artifactType[kind]}
                 selected={artifactType === kind}
                 onPress={() => setArtifactType(kind)}
               />
@@ -739,7 +735,7 @@ export default function ResearchDetailScreen() {
                     {art.filename}
                   </Text>
                   <MonoText style={{ fontSize: 12, color: c.inkFaint }}>
-                    {art.typeLabel}
+                    {labelOf(LABELS[locale].artifactType, art.type)}
                     {art.filesize ? ` · ${Math.max(1, Math.round(art.filesize / 1024))} KB` : ''}
                   </MonoText>
                 </View>

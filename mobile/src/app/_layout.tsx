@@ -1,10 +1,10 @@
 import { Fraunces_500Medium, Fraunces_600SemiBold, useFonts } from '@expo-google-fonts/fraunces'
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { type ErrorBoundaryProps, Stack } from 'expo-router'
+import { DarkTheme, DefaultTheme, type ErrorBoundaryProps, Stack, ThemeProvider } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import * as SystemUI from 'expo-system-ui'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AppState, StatusBar as RNStatusBar, useColorScheme, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -77,6 +77,22 @@ function AppGate() {
     RNStatusBar.setBarStyle(isDark ? 'light-content' : 'dark-content', true)
   }, [c.paper, isDark])
 
+  // The header buttons iOS draws itself, such as Cancel, take their colours from here.
+  const navigationTheme = useMemo(() => {
+    const base = isDark ? DarkTheme : DefaultTheme
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: c.accent,
+        background: c.paper,
+        card: c.paper,
+        text: c.ink,
+        border: c.hairline,
+      },
+    }
+  }, [c, isDark])
+
   const ready = themeLoaded && fontsLoaded && status !== 'booting'
 
   useEffect(() => {
@@ -90,7 +106,7 @@ function AppGate() {
   }
 
   return (
-    <>
+    <ThemeProvider value={navigationTheme}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       {status === 'signed-out' ? (
         <SignInScreen />
@@ -118,7 +134,7 @@ function AppGate() {
       )}
       {status === 'signed-in' && remindersOn ? <ReminderSync /> : null}
       <PrivacyShield />
-    </>
+    </ThemeProvider>
   )
 }
 

@@ -1,8 +1,9 @@
-import { ACCOUNT_TYPE_LABELS, type AccountType } from '@portfolio/shared'
 import { useQuery } from '@tanstack/react-query'
 import { router, Stack } from 'expo-router'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useI18n } from '@/i18n'
+import { LABELS, labelOf } from '@/i18n/labels'
+import { errorText } from '@/lib/errors'
 import { useSession } from '@/lib/session'
 import {
   Button,
@@ -18,7 +19,7 @@ import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
 
 export default function AccountsScreen() {
   const c = useColors()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { api, session } = useSession()
 
   const query = useQuery({
@@ -34,12 +35,12 @@ export default function AccountsScreen() {
         <LoadingState label={t.common.loading} />
       ) : query.isError && !query.data ? (
         <ErrorState
-          message={query.error instanceof Error ? query.error.message : t.common.offlineError}
+          message={errorText(query.error, t)}
           retryLabel={t.common.retry}
           onRetry={() => void query.refetch()}
         />
       ) : (
-        <ScreenScroll refreshing={query.isRefetching} onRefresh={() => void query.refetch()}>
+        <ScreenScroll onRefresh={() => query.refetch()}>
           <DisplayHeading
             title={t.holdings.accountsTitle}
             aside={
@@ -84,9 +85,7 @@ export default function AccountsScreen() {
                     >
                       {[
                         acc.institution,
-                        acc.type
-                          ? (ACCOUNT_TYPE_LABELS[acc.type as AccountType] ?? acc.type)
-                          : null,
+                        acc.type ? labelOf(LABELS[locale].accountType, acc.type) : null,
                       ]
                         .filter(Boolean)
                         .join(' · ')}

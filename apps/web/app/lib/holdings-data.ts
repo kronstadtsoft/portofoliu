@@ -10,6 +10,7 @@ import {
   holdingCount,
   isLiabilityKind,
   pendingSplitOf,
+  type ValuationIssue,
 } from '@portfolio/shared'
 import type { HoldingGroupView, HoldingRowView, StaleDetail } from '../components/holdings-ledger'
 import type { AccountDoc, HoldingDoc } from './cms-docs.server'
@@ -56,7 +57,10 @@ function staleDetailsFor(
   if (valuation.issues.includes('stale-manual-value')) {
     const day = formatDay(holding.manualValueAsOf)
     if (day !== null) {
-      details.push({ kind: 'manual', since: { stamp: day, day } })
+      details.push({
+        kind: 'manual',
+        since: { at: holding.manualValueAsOf ?? '', stamp: day, day },
+      })
     }
   }
   return details
@@ -68,22 +72,16 @@ const STALE_ISSUE_KINDS = {
   'stale-manual-value': 'manual',
 } as const
 
-function flagsFor(
+/** The issues that no stale detail already explains. */
+function unexplainedIssues(
   valuation: HoldingValuation | undefined,
   staleDetails: readonly StaleDetail[],
-): string[] {
-  if (valuation === undefined) {
-    return []
-  }
+): ValuationIssue[] {
   const explained = new Set(staleDetails.map((detail) => detail.kind))
-  const flags = valuation.value === null ? ['Not valued'] : []
-  for (const issue of valuation.issues) {
+  return (valuation?.issues ?? []).filter((issue) => {
     const staleKind = STALE_ISSUE_KINDS[issue as keyof typeof STALE_ISSUE_KINDS]
-    if (staleKind === undefined || !explained.has(staleKind)) {
-      flags.push(ISSUE_LABELS[issue])
-    }
-  }
-  return flags
+    return staleKind === undefined || !explained.has(staleKind)
+  })
 }
 
 function toRow(
@@ -98,6 +96,7 @@ function toRow(
   const staleSince =
     valuation === undefined ? null : formatSince(lastConfirmedAt(valuation, manualAsOf), timeZone)
   const staleDetails = staleDetailsFor(holding, valuation, timeZone)
+  const issues = unexplainedIssues(valuation, staleDetails)
   const cost = holding.costBasis
   const known =
     cost === null || cost.currency === null
@@ -120,8 +119,14 @@ function toRow(
     gain: gain === null ? null : gain.view,
     staleSince,
     staleDetails,
-    flags: flagsFor(valuation, staleDetails),
+    flags: [
+      ...(valuation?.value === null ? ['Not valued'] : []),
+      ...issues.map((issue) => ISSUE_LABELS[issue]),
+    ],
+    issues,
+    kind: holding.kind,
     closedOn: formatDay(holding.closedAt),
+    closedAt: holding.closedAt,
     about: [
       account === null ? HELD_DIRECTLY_LABEL : `${account.name} ${account.institution ?? ''}`,
       HOLDING_KIND_LABELS[holding.kind],

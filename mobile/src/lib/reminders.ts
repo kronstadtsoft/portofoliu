@@ -1,10 +1,10 @@
-import { EVENT_TYPE_LABELS, type EventType } from '@portfolio/shared'
 import * as Calendar from 'expo-calendar'
 import { createEventInCalendarAsync as createEventInAndroidCalendar } from 'expo-calendar/legacy'
 import * as Notifications from 'expo-notifications'
 import { useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
 import * as v from 'valibot'
+import { LABELS, labelOf } from '@/i18n/labels'
 import type { LocaleCode } from './format'
 import { deleteSecureKey, readSecureJson, writeSecureJson } from './storage'
 import type { CalendarEventView } from './types'
@@ -267,7 +267,7 @@ async function replaceReminders(
     events.map((ev) => ({
       title: ev.title,
       dateIso: ev.iso ?? ev.date ?? '',
-      typeLabel: EVENT_TYPE_LABELS[ev.type as EventType] ?? ev.type,
+      typeLabel: labelOf(LABELS[locale].eventType, ev.type),
       done: ev.done,
     })),
     staleCount,

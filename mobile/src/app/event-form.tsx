@@ -1,13 +1,14 @@
-import { EVENT_TYPE_LABELS, EVENT_TYPES, type EventType } from '@portfolio/shared'
+import { EVENT_TYPES, type EventType } from '@portfolio/shared'
 import { useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
 import { useCalendarQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
-import { changedFields, type DraftProblems, type SaveBody } from '@/lib/drafts'
+import { LABELS } from '@/i18n/labels'
+import { changedFields, type DraftProblems, isCalendarDay, type SaveBody } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
-import { ChipRow, ChipWrap, EditorScreen, useWrite } from '@/ui/forms'
+import { ChipRow, ChipWrap, EditorScreen, useRequestId, useWrite } from '@/ui/forms'
 import { Button, Chip, Field, Kicker } from '@/ui/primitives'
 
 interface EventDraft {
@@ -56,11 +57,8 @@ const bodyOf = (draft: EventDraft): Record<string, unknown> => ({
   notes: draft.notes.trim() || null,
 })
 
-const isDay = (text: string): boolean =>
-  /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text))
-
 export default function EventFormScreen() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { api, session } = useSession()
   const invalidate = useInvalidateLedger()
   const params = useLocalSearchParams<{ id?: string; date?: string }>()
@@ -68,7 +66,7 @@ export default function EventFormScreen() {
   const today = params.date ?? new Date().toISOString().slice(0, 10)
 
   const calQuery = useCalendarQuery()
-  const subjects = [
+  const listed = [
     ...(calQuery.data?.subjects.holdings ?? []),
     ...(calQuery.data?.subjects.research ?? []),
   ]
@@ -80,9 +78,19 @@ export default function EventFormScreen() {
   const existing = editId === null ? null : (eventQuery.data ?? null)
   const { draft, opened, update } = useDraft<EventDraft>(
     { title: '', date: today, type: 'checkpoint', subject: '', notes: '' },
-    existing === null ? null : { draft: draftOf(existing, today), updatedAt: null },
+    existing === null
+      ? null
+      : { draft: draftOf(existing, today), updatedAt: existing.updatedAt ?? null },
   )
-  const { busy, error, problem, save, confirm } = useWrite()
+  // The one on record comes first, since the row scrolls and would hide it. It stays put while the
+  // member picks another.
+  const linked = opened?.draft.subject
+  const subjects = [
+    ...listed.filter((option) => option.value === linked),
+    ...listed.filter((option) => option.value !== linked),
+  ]
+  const { busy, error, problem, save, confirm } = useWrite(draft)
+  const requestId = useRequestId()
 
   // The record is saved by now, so the editor closes without waiting for the screens behind it.
   function leave() {
@@ -93,7 +101,7 @@ export default function EventFormScreen() {
   function handleSave() {
     const problems: DraftProblems = {
       ...(draft.title.trim() === '' ? { title: 'required' } : {}),
-      ...(isDay(draft.date.trim()) ? {} : { date: 'date' }),
+      ...(isCalendarDay(draft.date.trim()) ? {} : { date: 'date' }),
     }
     const read: SaveBody =
       Object.keys(problems).length > 0
@@ -101,9 +109,9 @@ export default function EventFormScreen() {
         : { ok: true, body: changedFields(bodyOf(draft), opened && bodyOf(opened.draft)) }
     save(read, async (body) => {
       if (editId === null) {
-        await api.createEvent(body)
+        await api.createEvent({ ...body, requestId })
       } else if (Object.keys(body).length > 0) {
-        await api.updateEvent(editId, body)
+        await api.updateEvent(editId, body, opened?.updatedAt)
       }
       leave()
     })
@@ -141,14 +149,14 @@ export default function EventFormScreen() {
         value={draft.title}
         onChangeText={(title) => update({ title })}
         error={problem('title')}
-        placeholder="Q4 earnings release"
+        placeholder={t.calendar.titleExample}
       />
       <Field
         label={t.calendar.date}
         value={draft.date}
         onChangeText={(date) => update({ date })}
         error={problem('date')}
-        placeholder="2026-12-20"
+        placeholder={fill(t.common.example, { value: '2026-12-20' })}
         autoCapitalize="none"
         autoCorrect={false}
       />
@@ -159,7 +167,7 @@ export default function EventFormScreen() {
           {EVENT_TYPES.map((type) => (
             <Chip
               key={type}
-              label={EVENT_TYPE_LABELS[type]}
+              label={LABELS[locale].eventType[type]}
               selected={draft.type === type}
               onPress={() => update({ type })}
             />
