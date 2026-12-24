@@ -233,6 +233,11 @@
       "linter": { "rules": { "correctness": { "noNodejsModules": "off" } } }
     },
     {
+      // Runs every migration file in the folder, which only a directory listing can name.
+      "includes": ["**/apps/cms/test/migrationSchema.test.ts"],
+      "linter": { "rules": { "correctness": { "noNodejsModules": "off" } } }
+    },
+    {
       // Ambient typing for Vite's `?raw` imports. `apps/mcp/test/provider.test.ts` reads
       // `wrangler.jsonc` to assert the deployed route still matches `MCP_ORIGIN`, and the
       // vitest-pool-workers suite runs in workerd where `node:fs` exists but the real

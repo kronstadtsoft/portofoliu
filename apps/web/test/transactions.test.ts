@@ -47,6 +47,7 @@ const entry = (
   quantity: null,
   changesHolding: true,
   notes: null,
+  recordedAt: null,
 })
 
 describe('what the form sends', () => {

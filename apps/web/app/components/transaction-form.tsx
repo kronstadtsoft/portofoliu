@@ -18,6 +18,8 @@ import {
   TextareaField,
 } from './form'
 
+const PICK_A_HOLDING = { value: '', label: 'Pick a holding' }
+
 const BY_HAND_NOTE =
   'This holding is valued by hand. Its value stays as it is, so update that on the holding too.'
 
@@ -43,7 +45,7 @@ export function TransactionFields({
   holdings?: readonly HoldingChoice[] | null
 }) {
   const [type, setType] = useState(transactionTypeOf(draft['type']))
-  const [picked, setPicked] = useState(draft['holding'] ?? holdings?.[0]?.value ?? '')
+  const [picked, setPicked] = useState(draft['holding'] ?? '')
   const hydrated = useHydrated()
   const holding = holdings?.find(({ value }) => value === picked)
   const trade = !hydrated || isTrade(type)
@@ -56,7 +58,7 @@ export function TransactionFields({
         <SelectField
           label="Holding"
           name="holding"
-          options={holdings}
+          options={[PICK_A_HOLDING, ...holdings]}
           value={picked}
           onPick={setPicked}
           error={errors['holding']}

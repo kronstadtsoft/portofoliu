@@ -1,6 +1,7 @@
 import {
   type CurrencyCode,
   isIncome,
+  isRequestId,
   isTrade,
   LIABILITY_KIND,
   plainDecimal,
@@ -43,6 +44,8 @@ export const GAP_LINES: Record<ReturnGap, string> = {
   split: 'No return is shown until you answer the stock split on the Holdings page.',
   quantity:
     'No return is shown because the purchases and sales recorded here do not add up to the quantity of the holding.',
+  outdated:
+    'No return is shown because the value of this holding was written before the last trade. Edit the holding and enter what it is worth now.',
   value:
     'No return is shown because the holding has no current value in the currency of its transactions.',
 }
@@ -104,10 +107,16 @@ export function correctionIn(form: FormData): FormRead<Record<string, unknown>> 
 export function newEntryIn(form: FormData): FormRead<Record<string, unknown>> {
   return readForm(() => {
     const holding = idOf(form, 'holding')
+    const requestId = textOf(form, 'requestId')
     if (holding === null) {
       throw new FieldProblem('holding', 'Pick the holding it belongs to.')
     }
-    return { ...entryBody(form), holding, changesHolding: form.get('included') !== 'true' }
+    return {
+      ...entryBody(form),
+      holding,
+      changesHolding: form.get('included') !== 'true',
+      ...(isRequestId(requestId) ? { requestId } : {}),
+    }
   })
 }
 
@@ -128,6 +137,8 @@ export interface TransactionDoc extends Transaction {
   readonly holdingId: number
   readonly changesHolding: boolean
   readonly notes: string | null
+  /** The instant it was recorded, which can be long after the day it happened. */
+  readonly recordedAt: string | null
 }
 
 export function toTransaction(record: Record<string, unknown>): TransactionDoc | null {
@@ -155,6 +166,7 @@ export function toTransaction(record: Record<string, unknown>): TransactionDoc |
     currency: currency as CurrencyCode,
     changesHolding: record['changesHolding'] === true,
     notes: asText(record['notes']),
+    recordedAt: asText(record['createdAt']),
   }
 }
 

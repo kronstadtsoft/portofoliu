@@ -48,6 +48,14 @@ test('a member records trades and income and sees the return', async ({ browser,
     await page.getByLabel('Quantity').fill('5')
     await page.getByRole('button', { name: 'Record transaction' }).click()
     await expect(page.getByText('took it off the holding')).toBeVisible()
+    await expect(page.getByText('was written before the last trade')).toBeVisible()
+    await page.getByRole('link', { name: 'Edit holding' }).click()
+    await expect(page.getByLabel('Cost basis', { exact: true })).toHaveValue('500')
+    await page.getByLabel('Current value', { exact: true }).fill('600')
+    await page.getByRole('button', { name: 'Save holding' }).click()
+    await expect(page.getByText('Updated World fund.')).toBeVisible()
+    await page.goto(`/holdings/${fund}/transactions`)
+    await expect(result).toContainText('+250.00')
     await expect(result).toContainText('+150.00')
 
     // Income has no units.
@@ -59,10 +67,6 @@ test('a member records trades and income and sees the return', async ({ browser,
     await page.getByRole('textbox', { name: 'Notes' }).fill('Paid out by the broker '.repeat(6))
     await page.getByRole('button', { name: 'Record transaction' }).click()
     await expect(result).toContainText('30.00')
-
-    // The holding itself has changed.
-    await page.getByRole('link', { name: 'Edit holding' }).click()
-    await expect(page.getByLabel('Cost basis', { exact: true })).toHaveValue('500')
 
     await page.goto('/transactions')
     await expect(page.getByRole('table', { name: 'Income by year' })).toContainText('30.00')

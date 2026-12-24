@@ -234,13 +234,13 @@ export const isExportRefusal = (value: string | null): value is ExportRefusal =>
   value !== null && Object.hasOwn(EXPORT_REFUSALS, value)
 
 export const DELETION_LEDE =
-  'Everything in your ledger goes at once: accounts, holdings, research notes, documents, ' +
-  'calendar entries, alerts, tags and your settings. The live record is deleted immediately, ' +
+  'Everything in your ledger goes at once: accounts, holdings, transactions, research notes, ' +
+  'documents, calendar entries, alerts, tags and your settings. The live record is deleted immediately, ' +
   'and the backup copies age out on their own, none kept beyond about twelve months.'
 
 export const FAREWELL_NOTE =
-  'Accounts, holdings, research notes, documents, calendar entries, alerts, tags and settings ' +
-  'were deleted, and the session on this browser has ended. Backup copies age out on their own, ' +
+  'Accounts, holdings, transactions, research notes, documents, calendar entries, alerts, tags ' +
+  'and settings were deleted, and the session on this browser has ended. Backup copies age out on their own, ' +
   'none kept beyond about twelve months, and nothing reads from them but a disaster recovery. ' +
   'Signing up again starts a new, empty ledger.'
 

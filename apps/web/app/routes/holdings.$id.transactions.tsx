@@ -44,7 +44,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     id,
     name: holding.name,
     entries,
-    read: performanceOf(entries, heldOf(holding, portfolio), todayIso(portfolio.timeZone)),
+    read: performanceOf(entries, heldOf(holding, portfolio, entries), todayIso(portfolio.timeZone)),
     notice: savedLine(
       saved,
       entries.find((entry) => entry.id === saved?.id),

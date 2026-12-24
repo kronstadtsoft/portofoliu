@@ -26,6 +26,24 @@ const LEDGER = [
   { ...HELD, id: 22, kind: 'liability' },
   { ...HELD, id: 23, owner: 3 },
   { ...HELD, id: 24, costBasis: { amount: null, currency: null } },
+  {
+    ...HELD,
+    id: 25,
+    valuation: 'price-feed',
+    symbol: 'SPLT',
+    lifecycle: 'active',
+    createdAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    ...HELD,
+    id: 26,
+    valuation: 'price-feed',
+    symbol: 'SPLT',
+    lifecycle: 'active',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    splitDecisions: { '2026-12-01T00:00:00.000Z': 'applied' },
+  },
+  { collection: 'prices', symbol: 'SPLT', splitAt: '2026-12-01T00:00:00.000Z', splitRatio: 2 },
 ] as unknown as readonly OwnedRow[]
 
 const BUY = {
@@ -84,6 +102,10 @@ describe('recording a trade', () => {
     expect(updates[0]?.data).toMatchObject({ quantity: 0, closedAt: '2026-12-10T00:00:00.000Z' })
   })
 
+  it('changes a holding whose split was answered', async () => {
+    expect((await recorded({ ...BUY, holding: 26 })).updates).toHaveLength(1)
+  })
+
   it('leaves a cost nobody recorded alone', async () => {
     const { updates } = await recorded({ ...BUY, holding: 24 })
     expect(updates[0]?.data).toEqual({ quantity: 5 })
@@ -113,6 +135,7 @@ describe('refusing a trade', () => {
     ['more units than are held', { type: 'sell', quantity: 5 }, 'more units'],
     ['a cost in another currency', { currency: 'USD' }, 'is in EUR'],
     ['a closed holding', { holding: 21 }, 'is closed'],
+    ['a holding with a split nobody answered', { holding: 25 }, 'has split'],
     ['a debt', { holding: 22, type: 'interest' }, 'A debt has no transactions'],
     ['the holding of someone else', { holding: 23 }, 'No holding with that id'],
     ['no units', { quantity: null }, 'how many units'],
@@ -145,6 +168,17 @@ describe('a holding that could not be changed', () => {
     const { said, deletes } = await failing(new APIError('stale', 409))
     expect(said).toContain('Record it again')
     expect(deletes).toEqual([expect.objectContaining({ collection: 'transactions' })])
+  })
+
+  it('keeps the entry when the holding took the change and only the answer was lost', async () => {
+    const fake = ledger()
+    const data = await beforeValidate(Transactions, fake.req, { data: BUY })
+    const payload = fake.req.payload as unknown as Record<string, unknown>
+    payload['update'] = () => Promise.reject(new Error('the answer was lost'))
+    payload['findByID'] = () =>
+      Promise.resolve({ ...HELD, quantity: 5, costBasis: { amount: 550, currency: 'EUR' } })
+    await expect(stored(fake.req, data)).resolves.toMatchObject({ id: 9 })
+    expect(fake.deletes).toEqual([])
   })
 
   it('passes on any other refusal, after taking the entry back', async () => {

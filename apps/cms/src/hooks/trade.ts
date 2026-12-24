@@ -6,7 +6,9 @@ import {
   isLiabilityKind,
   isTrade,
   type Position,
+  pendingSplitOf,
   positionAfter,
+  splitDecisionsOf,
   TRANSACTION_TYPES,
   type TradeProblem,
   toCurrencyCode,
@@ -47,6 +49,10 @@ const CLOSED =
 const TOO_MANY =
   'That is more units than the holding has. Correct the quantity, or record the sale as one the ' +
   'holding already includes.'
+
+const SPLIT_PENDING =
+  'The symbol of this holding has split. Answer the split on the Holdings page first, so that ' +
+  'the quantity counts new units. Then record the trade.'
 
 const CHANGED_MEANWHILE =
   'Not saved: the holding changed while the trade was being recorded. Record it again.'
@@ -132,6 +138,41 @@ const problemOf = (problem: TradeProblem, { cost }: Position): FieldRefusal =>
     ? { path: 'quantity', message: TOO_MANY }
     : { path: 'currency', message: otherCurrency(cost?.currency) }
 
+/** Whether the quantity still counts the units from before a split the member has not answered. */
+const splitPending = async (
+  req: PayloadRequest,
+  row: Record<string, unknown>,
+): Promise<boolean> => {
+  const symbol = typeof row['symbol'] === 'string' ? row['symbol'] : null
+  if (symbol === null || row['valuation'] !== 'price-feed') {
+    return false
+  }
+  const { docs } = await req.payload.find({
+    collection: 'prices',
+    depth: 0,
+    limit: 1,
+    overrideAccess: true,
+    req,
+    select: { splitAt: true, splitRatio: true },
+    sort: '-fetchedAt',
+    where: { symbol: { equals: symbol } },
+  })
+  const at = docs[0]?.splitAt
+  const ratio = docs[0]?.splitRatio
+  if (typeof at !== 'string' || typeof ratio !== 'number') {
+    return false
+  }
+  const candidate = {
+    symbol,
+    valuation: 'price-feed',
+    closedAt: null,
+    lifecycle: String(row['lifecycle']),
+    createdAt: typeof row['createdAt'] === 'string' ? row['createdAt'] : null,
+    splitDecisions: splitDecisionsOf(row['splitDecisions']),
+  }
+  return pendingSplitOf(candidate, new Map([[symbol, { at, ratio }]])) !== undefined
+}
+
 /** The holding's own fields after the trade. Selling the last unit closes it on that day. */
 const changeFrom = (after: Position, day: string): TradePlan['change'] => ({
   quantity: after.quantity,
@@ -156,7 +197,18 @@ const planTrade: CollectionBeforeValidateHook<Transaction> = async ({ data, oper
           req,
           'holdings',
           { and: [{ owner: { equals: owner } }, { id: { equals: holding } }] },
-          { closedAt: true, costBasis: true, kind: true, quantity: true, updatedAt: true },
+          {
+            closedAt: true,
+            costBasis: true,
+            createdAt: true,
+            kind: true,
+            lifecycle: true,
+            quantity: true,
+            splitDecisions: true,
+            symbol: true,
+            updatedAt: true,
+            valuation: true,
+          },
         )
   if (row === undefined || holding === null) {
     return refuse(req, [{ path: 'holding', message: NO_HOLDING }])
@@ -170,6 +222,9 @@ const planTrade: CollectionBeforeValidateHook<Transaction> = async ({ data, oper
   }
   if (row['closedAt'] !== null && row['closedAt'] !== undefined) {
     return refuse(req, [{ path: 'changesHolding', message: CLOSED }])
+  }
+  if (await splitPending(req, row)) {
+    return refuse(req, [{ path: 'changesHolding', message: SPLIT_PENDING }])
   }
   const paidIn: CurrencyCode | undefined = toCurrencyCode(String(currency ?? ''))
   if (paidIn === undefined) {
@@ -196,6 +251,27 @@ const planTrade: CollectionBeforeValidateHook<Transaction> = async ({ data, oper
 
 const isStale = (error: unknown): boolean => error instanceof APIError && error.status === CONFLICT
 
+/** Whether the holding took the change although its answer was an error, such as a lost one. */
+const tookChange = async (
+  req: PayloadRequest,
+  { holding, change }: TradePlan,
+): Promise<boolean> => {
+  const saved = await req.payload.findByID({
+    collection: 'holdings',
+    depth: 0,
+    disableErrors: true,
+    id: holding,
+    overrideAccess: true,
+    req,
+    select: { closedAt: true, costBasis: true, quantity: true, updatedAt: true },
+  })
+  return (
+    saved !== null &&
+    saved.quantity === change.quantity &&
+    (change.costBasis === undefined || saved.costBasis?.amount === change.costBasis?.amount)
+  )
+}
+
 /**
  * Changes the holding once the entry is stored, and takes the entry back when that fails: D1 has
  * no transaction across the two writes. The entry goes first because its request id makes a
@@ -218,6 +294,9 @@ const applyTrade: CollectionAfterChangeHook<Transaction> = async ({ doc, operati
       req,
     })
   } catch (error) {
+    if (!isStale(error) && (await tookChange(req, plan).catch(() => false))) {
+      return doc
+    }
     try {
       await req.payload.delete({
         collection: 'transactions',

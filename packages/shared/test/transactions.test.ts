@@ -23,6 +23,7 @@ const entry = (
 const worth = (quantity: number, value: number | null) => ({
   quantity,
   splitPending: false,
+  outdated: false,
   valueIn: () => value,
 })
 
@@ -78,18 +79,44 @@ describe('the money-weighted rate', () => {
     expect(rate).toBeCloseTo(0.1, 9)
   })
 
-  it('finds a loss, and no rate when nothing came back', () => {
+  it('finds a loss, all of it when nothing came back', () => {
     expect(
       moneyWeightedRate([
         { day: 0, amount: -1000 },
         { day: 365.25, amount: 400 },
       ]),
     ).toBeCloseTo(-0.6, 9)
-    expect(moneyWeightedRate([{ day: 0, amount: -1000 }])).toBeNull()
+    expect(moneyWeightedRate([{ day: 0, amount: -1000 }])).toBe(-1)
+  })
+})
+
+describe('a fee long after the last sale', () => {
+  it('leaves the rate the one the trades made', () => {
+    const year = 365.25
+    const rate = moneyWeightedRate([
+      { day: 0, amount: -1000 },
+      { day: 1.4 * year, amount: 1500 },
+      { day: 2.4 * year, amount: -5 },
+    ])
+    expect(rate).toBeGreaterThan(0.32)
+    expect(rate).toBeLessThan(0.34)
   })
 })
 
 describe('what a holding gained', () => {
+  it('takes a sale and a purchase of one day in the order they were recorded', () => {
+    const read = performanceOf(
+      [
+        entry('buy', '2026-01-10', 1000, 10),
+        entry('sell', '2026-06-01', 1500, 10),
+        entry('buy', '2026-06-01', 1500, 10),
+      ],
+      worth(10, 1500),
+      TODAY,
+    )
+    expect(read.ok && read.performance).toMatchObject({ realised: 500, unrealised: 0 })
+  })
+
   it('splits the gain into what was sold, what is held, income and fees', () => {
     const read = performanceOf(
       [
@@ -149,6 +176,7 @@ describe('what a holding gained', () => {
     expect(gapOf([entry('dividend', '2026-01-10', 5)])).toBe('no-trades')
     expect(gapOf([buy, entry('dividend', '2026-02-10', 5, null, 'USD')])).toBe('currencies')
     expect(gapOf([buy], { ...worth(10, 1100), splitPending: true })).toBe('split')
+    expect(gapOf([buy], { ...worth(10, 1100), outdated: true })).toBe('outdated')
     expect(gapOf([buy], worth(12, 1100))).toBe('quantity')
     expect(gapOf([buy, entry('sell', '2025-01-01', 5, 1)], worth(9, 1100))).toBe('quantity')
     expect(gapOf([buy], worth(10, null))).toBe('value')

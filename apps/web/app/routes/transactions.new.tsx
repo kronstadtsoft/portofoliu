@@ -6,10 +6,10 @@ import { ButtonLink, EmptyState, PageHeading } from '../components/ui'
 import { getSettings, listHoldings, readMarket } from '../lib/cms-docs.server'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { textOf, todayIso } from '../lib/ledger-fields'
-import { writeDoc } from '../lib/ledger-write.server'
+import { type Draft, todayIso } from '../lib/ledger-fields'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
 import { holdingChoices, newEntryIn, onForm } from '../lib/transactions'
+import { recordOnce } from '../lib/transactions.server'
 import type { Route } from './+types/transactions.new'
 
 export function meta() {
@@ -33,6 +33,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     picked: choices.find(({ value }) => value === asked)?.value ?? null,
     baseCurrency: settings.baseCurrency,
     today: todayIso(settings.timeZone),
+    requestId: crypto.randomUUID(),
   }
 }
 
@@ -43,12 +44,12 @@ export async function action({ request, context }: Route.ActionArgs) {
   return await keepingDraft(
     async () => {
       const read = newEntryIn(form)
-      const saved = read.ok ? await writeDoc(cms, '/api/transactions', 'POST', read.value) : read
+      const saved = read.ok ? await recordOnce(cms, read.value) : read
       if (!saved.ok) {
         return data({ failure: onForm(saved.failure), draft: draftOf(form) }, { status: 400 })
       }
-      const id = 'id' in saved ? saved.id : null
-      throw redirect(`/holdings/${textOf(form, 'holding')}/transactions?saved=added&id=${id}`)
+      const { holding, id } = saved.value
+      throw redirect(`/holdings/${holding}/transactions?saved=added&id=${id}`)
     },
     (failure) => data({ failure, draft: draftOf(form) }, { status: 400 }),
   )
@@ -57,10 +58,10 @@ export async function action({ request, context }: Route.ActionArgs) {
 export const ErrorBoundary = RouteErrorBoundary
 
 export default function NewTransaction({ loaderData, actionData }: Route.ComponentProps) {
-  const { choices, picked, baseCurrency, today } = loaderData
+  const { choices, picked, baseCurrency, today, requestId } = loaderData
   const failure = actionData?.failure ?? NO_FAILURE
-  const opening = picked === null ? { date: today } : { date: today, holding: picked }
-  const draft = actionData?.draft ?? opening
+  const opening: Draft = { date: today, holding: picked ?? '' }
+  const draft: Draft = actionData?.draft ?? opening
   return (
     <div className="max-w-xl space-y-6">
       <PageHeading kicker="New" title="Record a transaction" />
@@ -79,6 +80,7 @@ export default function NewTransaction({ loaderData, actionData }: Route.Compone
           </p>
           <Form method="post" className="space-y-5">
             <FailureNotice failure={failure} />
+            <input type="hidden" name="requestId" value={draft['requestId'] ?? requestId} />
             <TransactionFields
               draft={draft}
               errors={failure.fields}

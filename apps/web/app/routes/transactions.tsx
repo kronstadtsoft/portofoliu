@@ -1,8 +1,7 @@
-import { useState } from 'react'
 import { RouteErrorBoundary } from '../components/route-error'
 import { Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
 import { TransactionsTable } from '../components/transactions-table'
-import { Button, ButtonLink, Card, EmptyState, KICKER, Money, PageHeading } from '../components/ui'
+import { ButtonLink, Card, EmptyState, KICKER, Money, PageHeading } from '../components/ui'
 import { getSettings, listHoldings, readMarket } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -28,10 +27,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     listTransactions(cms),
   ])
   const { baseCurrency, timeZone } = settings
+  const all = new URL(request.url).searchParams.has('all')
   const names = new Map(holdings.map(({ id, name }) => [id, name]))
   return {
     baseCurrency,
-    entries,
+    shown: all ? entries : entries.slice(0, SHOWN),
+    count: entries.length,
     names,
     income: incomeOf(
       entries,
@@ -110,9 +111,7 @@ function Income({ income, currency }: { income: IncomeView; currency: string }) 
 }
 
 export default function Transactions({ loaderData }: Route.ComponentProps) {
-  const { baseCurrency, entries, names, income } = loaderData
-  const [all, setAll] = useState(false)
-  const shown = all ? entries : entries.slice(0, SHOWN)
+  const { baseCurrency, shown, count, names, income } = loaderData
   return (
     <div className="max-w-3xl space-y-8">
       <PageHeading
@@ -121,7 +120,7 @@ export default function Transactions({ loaderData }: Route.ComponentProps) {
         aside={<ButtonLink to="/transactions/new">Record transaction</ButtonLink>}
       />
       {income === null ? null : <Income income={income} currency={baseCurrency} />}
-      {entries.length === 0 ? (
+      {count === 0 ? (
         <EmptyState title="No transactions yet">
           Record what you bought, sold and received in dividends and interest. Each holding then
           shows its real return, and this page shows your income.
@@ -129,16 +128,10 @@ export default function Transactions({ loaderData }: Route.ComponentProps) {
       ) : (
         <section aria-label="All transactions" className="space-y-4">
           <TransactionsTable entries={shown} names={names} />
-          {shown.length === entries.length ? null : (
-            <Button
-              type="button"
-              variant="quiet"
-              onClick={() => {
-                setAll(true)
-              }}
-            >
-              Show all {entries.length}
-            </Button>
+          {shown.length === count ? null : (
+            <ButtonLink to="/transactions?all=1" variant="quiet">
+              Show all {count}
+            </ButtonLink>
           )}
         </section>
       )}

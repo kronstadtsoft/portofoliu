@@ -106,7 +106,7 @@ export const positionAfter = (
 }
 
 /** Why no return can be stated from the entries. */
-export type ReturnGap = 'no-trades' | 'currencies' | 'split' | 'quantity' | 'value'
+export type ReturnGap = 'no-trades' | 'currencies' | 'split' | 'quantity' | 'outdated' | 'value'
 
 export interface Performance {
   readonly currency: CurrencyCode
@@ -131,13 +131,9 @@ export type PerformanceRead =
 
 const dayNumber = (day: string): number => (calendarDay(day) ?? 0) / MS_PER_DAY
 
-/** In the order they happened. Units bought on a day can be sold on it, so buys come first. */
-const ORDER: Record<TransactionType, number> = { buy: 0, dividend: 1, interest: 1, fee: 1, sell: 2 }
-
-export const inOrder = (entries: readonly Transaction[]): readonly Transaction[] =>
-  [...entries].sort(
-    (a, b) => a.day.localeCompare(b.day) || ORDER[a.type] - ORDER[b.type] || a.id - b.id,
-  )
+/** In the order they happened, and within a day in the order they were recorded. */
+const inOrder = (entries: readonly Transaction[]): readonly Transaction[] =>
+  [...entries].sort((a, b) => a.day.localeCompare(b.day) || a.id - b.id)
 
 interface Flow {
   readonly day: number
@@ -148,34 +144,58 @@ const LOWEST_RATE = -0.9999
 
 const HIGHEST_RATE = 1000
 
-const HALVINGS = 100
+const RATE_STEP = 1.05
+
+const HALVINGS = 60
+
+/** The first pair of rates, going out from zero, that the value changes sign between. */
+const bracketOf = (valueAt: (rate: number) => number): readonly [number, number] | null => {
+  const sign = Math.sign(valueAt(0))
+  const step = sign > 0 ? RATE_STEP : 1 / RATE_STEP
+  let near = 0
+  while (near > LOWEST_RATE && near < HIGHEST_RATE) {
+    const far = (1 + near) * step - 1
+    if (Math.sign(valueAt(far)) !== sign) {
+      return [near, far]
+    }
+    near = far
+  }
+  return null
+}
 
 /**
  * The yearly rate at which the dated amounts add up to nothing, paid in below zero and received
- * above it. Null when no rate between losing nearly everything and a thousandfold gain does.
+ * above it: the one nearest to zero, since a late fee can make a second one far below it. Losing
+ * everything is -1. Null when no rate between that and a thousandfold gain does.
  */
 export const moneyWeightedRate = (flows: readonly Flow[]): number | null => {
+  if (!flows.some(({ amount }) => amount > 0)) {
+    return flows.some(({ amount }) => amount < 0) ? -1 : null
+  }
   const start = Math.min(...flows.map((flow) => flow.day))
   const valueAt = (rate: number): number =>
     flows.reduce(
       (sum, { day, amount }) => sum + amount / (1 + rate) ** ((day - start) / DAYS_PER_YEAR),
       0,
     )
-  let low = LOWEST_RATE
-  let high = HIGHEST_RATE
-  const sign = Math.sign(valueAt(low))
-  if (sign === 0 || sign === Math.sign(valueAt(high))) {
+  if (valueAt(0) === 0) {
+    return 0
+  }
+  const bracket = bracketOf(valueAt)
+  if (bracket === null) {
     return null
   }
+  let [near, far] = bracket
+  const sign = Math.sign(valueAt(near))
   for (let step = 0; step < HALVINGS; step += 1) {
-    const middle = (low + high) / 2
+    const middle = (near + far) / 2
     if (Math.sign(valueAt(middle)) === sign) {
-      low = middle
+      near = middle
     } else {
-      high = middle
+      far = middle
     }
   }
-  return (low + high) / 2
+  return (near + far) / 2
 }
 
 const signed = ({ type, amount }: Transaction): number =>
@@ -187,21 +207,50 @@ interface Walked {
   readonly realised: number
 }
 
+/**
+ * The trades in an order that never sells what is not held yet: a sale recorded before a purchase
+ * of the same day waits for it. Null when a sale has nothing to wait for.
+ */
+const playable = (entries: readonly Transaction[]): readonly Transaction[] | null => {
+  const played: Transaction[] = []
+  let waiting: Transaction[] = []
+  let held = 0
+  const play = (entry: Transaction): boolean => {
+    const units = entry.quantity ?? 0
+    if (entry.type === 'sell' && units > held + QUANTITY_SLACK) {
+      return false
+    }
+    held = Math.max(0, held + (entry.type === 'sell' ? -units : units))
+    played.push(entry)
+    return true
+  }
+  for (const entry of entries.filter(({ type }) => isTrade(type))) {
+    if (waiting.some(({ day }) => day !== entry.day)) {
+      return null
+    }
+    if (!play(entry)) {
+      waiting.push(entry)
+    }
+    waiting = waiting.filter((sale) => !play(sale))
+  }
+  return waiting.length === 0 ? played : null
+}
+
 /** The units and average cost the trades lead to, or null when they sell what was not bought. */
 const walk = (entries: readonly Transaction[]): Walked | null => {
+  const trades = playable(entries)
+  if (trades === null) {
+    return null
+  }
   let held = 0
   let cost = 0
   let realised = 0
-  for (const { type, quantity, amount } of entries) {
+  for (const { type, quantity, amount } of trades) {
     const units = quantity ?? 0
     if (type === 'buy') {
       held += units
       cost += amount
-    }
-    if (type === 'sell') {
-      if (units > held + QUANTITY_SLACK) {
-        return null
-      }
+    } else {
       const sold = averageCost(cost, units, held)
       realised += amount - sold
       cost -= sold
@@ -222,6 +271,8 @@ export interface Held {
   readonly quantity: number
   /** A stock split the member has not answered: the price is per new unit, the quantity old. */
   readonly splitPending: boolean
+  /** A value written by hand before the last trade, so it is the value of other units. */
+  readonly outdated: boolean
   /** The value of the holding in the currency of the entries, or null when it is not known. */
   readonly valueIn: (currency: CurrencyCode) => number | null
 }
@@ -232,7 +283,7 @@ export interface Held {
  */
 export const performanceOf = (
   transactions: readonly Transaction[],
-  { quantity, splitPending, valueIn }: Held,
+  { quantity, splitPending, outdated, valueIn }: Held,
   today: string,
 ): PerformanceRead => {
   const entries = inOrder(transactions)
@@ -252,6 +303,9 @@ export const performanceOf = (
     return { ok: false, gap: 'quantity' }
   }
   const nothingLeft = walked.held <= QUANTITY_SLACK
+  if (outdated && !nothingLeft) {
+    return { ok: false, gap: 'outdated' }
+  }
   const value = nothingLeft ? 0 : valueIn(currency)
   if (value === null) {
     return { ok: false, gap: 'value' }

@@ -18,7 +18,14 @@ const deleting = async (
 ): Promise<Call[]> => {
   const req = {
     context: {},
+    user: { id: 2, collection: 'users', role: 'member', status: 'active' },
     payload: {
+      db: {
+        deleteMany: (args: Call) => {
+          calls.push({ collection: args.collection, where: args.where, overrideAccess: false })
+          return Promise.resolve()
+        },
+      },
       delete: (args: Call) => {
         calls.push({
           collection: args.collection,
@@ -43,7 +50,11 @@ describe('removeDependents', () => {
         where: { and: [{ holding: { equals: 4 } }, { research: { exists: false } }] },
         overrideAccess: false,
       },
-      { collection: 'transactions', where: { holding: { equals: 4 } }, overrideAccess: false },
+      {
+        collection: 'transactions',
+        where: { and: [{ holding: { equals: 4 } }, { owner: { equals: 2 } }] },
+        overrideAccess: false,
+      },
     ])
   })
 
