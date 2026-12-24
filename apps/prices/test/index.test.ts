@@ -438,6 +438,9 @@ describe('/housekeeping', () => {
     const cms = {
       fetch: () => Promise.resolve(Response.json({ ok: true })),
     } as unknown as Fetcher
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(Response.json({ rates: { '2026-12-23': { USD: 1.1 } } })),
+    )
     const response = await call(
       adminPost('/housekeeping', ADMIN_TOKEN),
       envWith({

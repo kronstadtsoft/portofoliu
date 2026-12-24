@@ -8,6 +8,7 @@ import type {
   FiredAlertLine,
   HoldingKind,
   HoldingLifecycle,
+  IndexReturn,
   LedgerTransaction,
   LedgerUpsideBasis,
   NoMovement,
@@ -298,6 +299,8 @@ export interface HoldingTransactionsData {
   /** The day it is for the member, whatever zone the phone is in. */
   readonly today: string
   readonly read: PerformanceRead
+  /** The same money in each index; absent from a server older than the app. */
+  readonly indexes?: readonly IndexReturn[]
   /** The latest entries; `count` says how many there are in all. */
   readonly entries: readonly LedgerTransaction[]
   readonly count: number

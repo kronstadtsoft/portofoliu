@@ -21,6 +21,7 @@ import { ChecklistTemplates } from './collections/ChecklistTemplates'
 import { Events } from './collections/Events'
 import { FxRates } from './collections/FxRates'
 import { Holdings } from './collections/Holdings'
+import { MarketHistory } from './collections/MarketHistory'
 import { Policies } from './collections/Policies'
 import { PriceFetchLog } from './collections/PriceFetchLog'
 import { Prices } from './collections/Prices'
@@ -166,6 +167,7 @@ export default buildConfig({
     Snapshots,
     Prices,
     FxRates,
+    MarketHistory,
     PriceFetchLog,
     Tags,
     Research,

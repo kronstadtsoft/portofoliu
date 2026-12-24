@@ -1,7 +1,8 @@
-import { LIABILITY_KIND, type Performance } from '@portfolio/shared'
+import { type IndexReturn, LIABILITY_KIND, type Performance } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import { FailureNotice } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
+import { HEAD_ROW } from '../components/table'
 import { TransactionsTable } from '../components/transactions-table'
 import {
   Button,
@@ -40,7 +41,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   if (found === null) {
     throw notFound()
   }
-  const { holding, entries, baseCurrency, read } = found
+  const { holding, entries, baseCurrency, read, indexes } = found
   if (holding.kind === LIABILITY_KIND) {
     throw redirect(`/holdings/${id}/edit`)
   }
@@ -55,6 +56,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     value: holding.manualValue,
     updatedAt: holding.updatedAt ?? '',
     read,
+    indexes,
     notice: savedLine(
       saved,
       entries.find((entry) => entry.id === saved?.id),
@@ -143,8 +145,66 @@ function PerformancePanel({ performance }: { performance: Performance }) {
   )
 }
 
+/** What the same amounts, on the same days, would have made in an index. */
+function IndexPanel({
+  performance,
+  indexes,
+}: {
+  performance: Performance
+  indexes: readonly IndexReturn[]
+}) {
+  const { currency, total, rate, yearly } = performance
+  if (indexes.length === 0) {
+    return null
+  }
+  const rows = [{ series: 'own', name: 'This holding', total, rate }, ...indexes]
+  return (
+    <section aria-label="The same money in an index" className="space-y-3">
+      <h2 className="font-display text-xl font-medium tracking-tightest">
+        The same money in an index
+      </h2>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className={HEAD_ROW}>
+            <th scope="col" className="py-2 font-medium">
+              Index
+            </th>
+            <th scope="col" className="py-2 text-right font-medium">
+              {yearly ? 'Return per year' : 'Return'}
+            </th>
+            <th scope="col" className="py-2 text-right font-medium">
+              Gained in total
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.series} className="border-hairline border-b">
+              <th scope="row" className="py-2 text-left font-normal">
+                {row.series === 'own' ? <strong>{row.name}</strong> : row.name}
+              </th>
+              <td className="figure py-2 text-right">
+                {row.rate === null ? '—' : formatSignedPct(row.rate)}
+              </td>
+              <td className="figure py-2 text-right">
+                <Gained amount={row.total} currency={currency} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-ink-soft text-xs">
+        Each amount you paid or received goes in or out of the index on the same day, dividends
+        reinvested. FTSE All-World, MSCI World and BET are read from a fund that follows them, so
+        its costs are included. A comparison with the past, not advice.
+      </p>
+    </section>
+  )
+}
+
 export default function HoldingTransactions({ loaderData, actionData }: Route.ComponentProps) {
-  const { id, name, shown, count, value, updatedAt, baseCurrency, read, notice } = loaderData
+  const { id, name, shown, count, value, updatedAt, baseCurrency, read, indexes, notice } =
+    loaderData
   const add = `/transactions/new?holding=${id}`
   return (
     <div className="max-w-3xl space-y-8">
@@ -172,7 +232,10 @@ export default function HoldingTransactions({ loaderData, actionData }: Route.Co
       ) : (
         <>
           {read.ok ? (
-            <PerformancePanel performance={read.performance} />
+            <>
+              <PerformancePanel performance={read.performance} />
+              <IndexPanel performance={read.performance} indexes={indexes} />
+            </>
           ) : (
             <Notice title="Return">
               <p>{GAP_LINES[read.gap]}</p>

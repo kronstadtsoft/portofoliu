@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '../src/index'
 import { CRON_JOBS } from '../src/jobs'
 import wranglerSource from '../wrangler.jsonc?raw'
@@ -76,7 +76,17 @@ describe('the cron dispatch table', () => {
   })
 })
 
+const RATES = { rates: { '2026-12-23': { USD: 1.1 } } }
+
 describe('scheduled', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', () => Promise.resolve(Response.json(RATES)))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   it('asks the CMS for the daily chores on the 03:07 UTC cron and records the housekeeping heartbeat on success', async () => {
     const { env, mailer, objects } = alertingEnv()
     const asked: string[] = []
@@ -100,6 +110,8 @@ describe('scheduled', () => {
       '/api/market/thin',
       '/api/account-retention/purge',
       '/api/api-keys/prune',
+      '/api/market-history',
+      '/api/market-history',
     ])
     expect(objects.has('state/last-run/housekeeping.json')).toBe(true)
     expect(mailer.sent).toHaveLength(0)

@@ -49,6 +49,9 @@ const ledger =
     if (path === '/api/transactions') {
       return page([...entries])
     }
+    if (path === '/api/market-history') {
+      return page([{ series: 'world', days: { '2026-05-29': 100, '2026-12-23': 110 } }])
+    }
     if (path === '/api/holdings') {
       return page(holding === null ? [] : [holding])
     }
@@ -104,6 +107,8 @@ describe('holding_return', () => {
         ratePct: 24,
         rateBasis: 'total-since-first-transaction',
       },
+      // The dividend leaves the index on the day it was paid, which here is the first one.
+      sameMoneyInIndex: [{ name: 'MSCI World', total: 48, ratePct: 9.6 }],
     })
   })
 

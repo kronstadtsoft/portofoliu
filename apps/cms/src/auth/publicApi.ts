@@ -47,6 +47,7 @@ const PUBLIC_COLLECTION_SLUGS: ReadonlySet<string> = new Set([
   'events',
   'fx-rates',
   'holdings',
+  'market-history',
   'policies',
   'price-fetch-log',
   'prices',

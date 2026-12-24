@@ -122,6 +122,8 @@ export interface Performance {
   readonly rate: number | null
   readonly yearly: boolean
   readonly since: string
+  /** The day the figures reach: today, or the last entry when nothing is held. */
+  readonly until: string
 }
 
 export type PerformanceRead =
@@ -195,7 +197,19 @@ export const moneyWeightedRate = (flows: readonly Flow[]): number | null => {
   return (near + far) / 2
 }
 
-const signed = ({ type, amount }: Transaction): number =>
+/** The money-weighted rate of the entries when what is held on the last day is worth `value`. */
+export const yearlyRate = (
+  entries: readonly Transaction[],
+  until: string,
+  value: number,
+): number | null =>
+  moneyWeightedRate([
+    ...entries.map((entry) => ({ day: dayNumber(entry.day), amount: signed(entry) })),
+    { day: dayNumber(until), amount: value },
+  ])
+
+/** What an entry moved: paid in below zero, received above it. */
+export const signed = ({ type, amount }: Transaction): number =>
   type === 'buy' || type === 'fee' ? -amount : amount
 
 interface Walked {
@@ -299,12 +313,7 @@ export const performanceOf = (
   const last = entries.at(-1)?.day ?? since
   const until = nothingLeft || last > today ? last : today
   const yearly = dayNumber(until) - dayNumber(since) >= DAYS_PER_YEAR
-  const flows = [
-    ...entries.map((entry) => ({ day: dayNumber(entry.day), amount: signed(entry) })),
-    { day: dayNumber(until), amount: value },
-  ]
-  const plain = invested > 0 ? total / invested : null
-  const rate = yearly ? moneyWeightedRate(flows) : plain
+  const rate = yearly ? yearlyRate(entries, until, value) : invested > 0 ? total / invested : null
   return {
     ok: true,
     performance: {
@@ -318,6 +327,7 @@ export const performanceOf = (
       rate: rate === null ? null : rate * PERCENT,
       yearly,
       since,
+      until,
     },
   }
 }

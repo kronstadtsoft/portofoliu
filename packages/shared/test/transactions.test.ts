@@ -141,6 +141,7 @@ describe('what a holding gained', () => {
         rate: 37.5,
         yearly: false,
         since: '2026-01-10',
+        until: TODAY,
       },
     })
   })

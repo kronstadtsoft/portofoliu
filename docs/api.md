@@ -127,8 +127,8 @@ not split by surface: the web app never creates or promotes an account.
 | ----------------------------------- | ------- | ------- | ----------------- |
 | CRUD on accounts, holdings, transactions, tags, research, artifacts, events, policies | every row | **read only**, every row | **its own rows only** |
 | CRUD on snapshots                   | every row | every row (it writes them) | **read only**, its own rows only |
-| Read prices and fx-rates            | yes     | yes     | `fx-rates` shared; `prices` scoped to its own held and watched symbols (at most 40 symbols per query) |
-| Write prices and fx-rates           | yes     | yes     | **no** (403)      |
+| Read prices, fx-rates and market-history | yes | yes  | `fx-rates` and `market-history` shared; `prices` scoped to its own held and watched symbols (at most 40 symbols per query) |
+| Write prices, fx-rates and market-history | yes     | yes     | **no** (403)      |
 | Read price-fetch-log                | yes     | yes     | scoped to its own held and watched symbols (at most 40 symbols per query); `message` redacted to fixed failure categories |
 | Write price-fetch-log               | yes     | yes     | **no** (403)      |
 | Read and update `user-settings`     | every row | every row | **its own row only** |
@@ -1078,6 +1078,18 @@ curl -sS -X POST "$CMS/api/fx-rates" \
   -d '{"base":"EUR","quote":"GBP","rate":0.8412,"source":"manual",
        "fetchedAt":"2026-08-01T00:00:00.000Z","checkedAt":"2026-08-01T10:00:00.000Z"}'
 ```
+
+### market-history
+
+| Field    | Type | Notes                                                                            |
+| -------- | ---- | -------------------------------------------------------------------------------- |
+| `series` | text | **req**, unique. `all-world`, `world`, `sp500`, `bet`, or `EUR-` and a currency. |
+| `days`   | json | **req**. A value for each day that has one, by `YYYY-MM-DD`.                     |
+
+Ten years of daily closes with dividends reinvested, and of ECB rates against the euro. The
+nightly housekeeping job writes every series again, since a new dividend changes the closes before
+it. Any active member reads them; only the machine writes them. See
+[ADR-011](adr/011-the-same-money-in-an-index.md).
 
 ### price-fetch-log
 

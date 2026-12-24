@@ -1,9 +1,13 @@
 import {
   heldOf,
+  type IndexReturn,
+  indexReturns,
   isIncome,
   isTrade,
   type LedgerTransaction,
   ledgerTransactionOf,
+  marketHistoryPath,
+  type Performance,
   performanceOf,
   reachedHolding,
   TRANSACTION_TYPES,
@@ -32,6 +36,17 @@ export async function listTransactions(
   return entriesIn(docs)
 }
 
+/** The same money in each index. The page stands without it, so a failed read shows none. */
+async function readIndexReturns(
+  cms: CmsReader,
+  entries: readonly LedgerTransaction[],
+  performance: Performance,
+): Promise<readonly IndexReturn[]> {
+  const path = marketHistoryPath(performance.currency)
+  const rows = await cms.read(path).then(docsOf, () => [])
+  return indexReturns(rows, entries, performance)
+}
+
 /** A holding with its transactions and what they say it earned, or null when it is not there. */
 export async function readHoldingTransactions(cms: CmsReader, id: string) {
   const [portfolio, entries] = await Promise.all([
@@ -45,13 +60,15 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
   const { breakdown, timeZone } = portfolio
   const today = todayIso(timeZone)
   const quoted = breakdown.holdings.find(({ holdingId }) => holdingId === holding.id)
+  const read = performanceOf(entries, heldOf(holding, portfolio, entries), today)
   return {
     holding,
     entries,
     baseCurrency: breakdown.baseCurrency,
     currency: entryCurrencyOf(holding, quoted?.nativeCurrency ?? null) ?? breakdown.baseCurrency,
     today,
-    read: performanceOf(entries, heldOf(holding, portfolio, entries), today),
+    read,
+    indexes: read.ok ? await readIndexReturns(cms, entries, read.performance) : [],
   }
 }
 

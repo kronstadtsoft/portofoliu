@@ -78,6 +78,9 @@ const returnOutput = z.looseObject({
       since: z.string(),
     })
     .nullable(),
+  sameMoneyInIndex: z
+    .array(z.looseObject({ name: z.string(), total: z.number(), ratePct: nullableNumber }))
+    .optional(),
   note: z.string().optional(),
 })
 

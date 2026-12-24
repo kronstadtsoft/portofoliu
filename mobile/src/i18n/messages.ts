@@ -295,6 +295,9 @@ export const en = {
     income: 'Income',
     fees: 'Separate fees',
     notTax: 'Against the average cost. Not a tax figure.',
+    sameMoney: 'The same money in an index',
+    sameMoneyNote:
+      'Each amount goes in or out of the index on the same day, dividends reinvested. FTSE All-World, MSCI World and BET are read from a fund, with its costs. A comparison with the past, not advice.',
     gap: {
       'no-trades': 'Record what you bought to see the return, from the first purchase.',
       currencies: 'No return is shown because the transactions are in more than one currency.',
@@ -756,6 +759,9 @@ export const ro: Messages = {
     income: 'Venituri',
     fees: 'Comisioane separate',
     notTax: 'Față de costul mediu. Nu este o cifră fiscală.',
+    sameMoney: 'Aceiași bani într-un indice',
+    sameMoneyNote:
+      'Fiecare sumă intră sau iese din indice în aceeași zi, cu dividendele reinvestite. FTSE All-World, MSCI World și BET sunt citite dintr-un fond, cu costurile lui. O comparație cu trecutul, nu o recomandare.',
     gap: {
       'no-trades': 'Înregistrează ce ai cumpărat, de la prima achiziție, ca să vezi randamentul.',
       currencies: 'Randamentul nu apare, fiindcă tranzacțiile sunt în mai multe monede.',

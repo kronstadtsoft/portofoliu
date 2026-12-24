@@ -1,12 +1,17 @@
 import { CMS_ORIGIN, describeError, parseJson } from '@portfolio/shared'
 import { log } from './log'
+import { writeMarketHistory } from './marketHistory'
 import { requireSecret } from './secrets'
 
 const CHORE_TIMEOUT_MS = 30_000
 
 const ERROR_BODY_EXCERPT = 300
 
+const OK = 200
+
 const MULTI_STATUS = 207
+
+const HISTORY_CHORE = 'market history'
 
 interface Chore {
   readonly name: string
@@ -51,18 +56,31 @@ const runChore = async (cms: Fetcher, apiKey: string, chore: Chore): Promise<Cho
 const keepHouse = async (env: Env): Promise<readonly ChoreOutcome[]> => {
   const outcomes: ChoreOutcome[] = []
 
-  for (const chore of CHORES) {
+  const attempt = async (
+    name: string,
+    run: (apiKey: string) => Promise<ChoreOutcome>,
+  ): Promise<void> => {
     try {
-      const apiKey = requireSecret(env.AGENT_API_KEY, 'AGENT_API_KEY')
-
-      outcomes.push(await runChore(env.CMS, apiKey, chore))
+      outcomes.push(await run(requireSecret(env.AGENT_API_KEY, 'AGENT_API_KEY')))
     } catch (error) {
       const message = describeError(error)
 
-      log('error', `${chore.name} failed`, { error: message })
-      outcomes.push({ chore: chore.name, result: message, status: null })
+      log('error', `${name} failed`, { error: message })
+      outcomes.push({ chore: name, result: message, status: null })
     }
   }
+
+  for (const chore of CHORES) {
+    await attempt(chore.name, (apiKey) => runChore(env.CMS, apiKey, chore))
+  }
+
+  await attempt(HISTORY_CHORE, async (apiKey) => {
+    const result = await writeMarketHistory(env.CMS, apiKey, new Date())
+
+    log('info', `${HISTORY_CHORE} finished`, { result })
+
+    return { chore: HISTORY_CHORE, result, status: OK }
+  })
 
   return outcomes
 }

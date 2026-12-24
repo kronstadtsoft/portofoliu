@@ -72,6 +72,7 @@ export interface Config {
     snapshots: Snapshot;
     prices: Price;
     'fx-rates': FxRate;
+    'market-history': MarketHistory;
     'price-fetch-log': PriceFetchLog;
     tags: Tag;
     research: Research;
@@ -102,6 +103,7 @@ export interface Config {
     snapshots: SnapshotsSelect<false> | SnapshotsSelect<true>;
     prices: PricesSelect<false> | PricesSelect<true>;
     'fx-rates': FxRatesSelect<false> | FxRatesSelect<true>;
+    'market-history': MarketHistorySelect<false> | MarketHistorySelect<true>;
     'price-fetch-log': PriceFetchLogSelect<false> | PriceFetchLogSelect<true>;
     tags: TagsSelect<false> | TagsSelect<true>;
     research: ResearchSelect<false> | ResearchSelect<true>;
@@ -428,6 +430,31 @@ export interface FxRate {
    * The last refresh that confirmed this rate, which is what staleness is measured against.
    */
   checkedAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-history".
+ */
+export interface MarketHistory {
+  id: number;
+  /**
+   * An index the app compares with, or EUR- and a currency.
+   */
+  series: string;
+  /**
+   * A value for each day that has one, by YYYY-MM-DD.
+   */
+  days:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1181,6 +1208,16 @@ export interface FxRatesSelect<T extends boolean = true> {
   source?: T;
   fetchedAt?: T;
   checkedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-history_select".
+ */
+export interface MarketHistorySelect<T extends boolean = true> {
+  series?: T;
+  days?: T;
   updatedAt?: T;
   createdAt?: T;
 }
