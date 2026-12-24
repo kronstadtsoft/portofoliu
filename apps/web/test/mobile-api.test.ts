@@ -404,6 +404,46 @@ describe('a research note on the phone', () => {
     })
   })
 
+  // Stands in for the CMS: a save from any version but the current one is refused.
+  const contested = (changes: number) => {
+    let version = 0
+    let updates: readonly unknown[] = EARLIER
+    answers['GET /api/research/3'] = () => {
+      const read = Response.json({ id: 3, updates, updatedAt: `v${version}` })
+      if (version < changes) {
+        version += 1
+        updates = [...updates, { id: `other-${version}`, note: 'From elsewhere' }]
+      }
+      return read
+    }
+    answers['PATCH /api/research/3'] = () =>
+      calls.at(-1)?.headers.get(EXPECTED_UPDATED_AT_HEADER) === `v${version}`
+        ? Response.json({ doc: { id: 3 } })
+        : Response.json(
+            { errors: [{ message: 'Stale', data: { [CURRENT_UPDATED_AT]: `v${version}` } }] },
+            { status: 409 },
+          )
+  }
+
+  it('keeps an entry added elsewhere while this one was being saved', async () => {
+    contested(1)
+
+    expect((await asMember('POST', 'research/3/updates', { note: 'Mine' })).status).toBe(200)
+    expect(sent().at(-1)?.body).toMatchObject({
+      updates: [...EARLIER, { note: 'From elsewhere' }, { note: 'Mine' }],
+    })
+  })
+
+  it('says so when the note never stops changing', async () => {
+    contested(9)
+
+    const response = await asMember('POST', 'research/3/updates', { note: 'Mine' })
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({ code: 'stale-write' })
+    expect(sent().filter(({ method }) => method === 'PATCH')).toHaveLength(3)
+  })
+
   it('writes nothing for an empty update, or for a note it cannot read', async () => {
     expect((await asMember('POST', 'research/3/updates', { note: ' ' })).status).toBe(400)
     expect((await asMember('POST', 'research/3/updates', { note: 'Hi' })).status).toBe(404)

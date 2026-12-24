@@ -48,7 +48,7 @@ import { computePortfolio, refreshPrices } from './portfolio.server'
 import { artifactName, shapeResearchDetail } from './research-detail'
 import { quoteSymbolsOf, shapeResearchList } from './research-list'
 import { readResearchList } from './research-list.server'
-import { attachArtifact, OVERSIZE, oversizeRequest } from './research-write.server'
+import { attachArtifact, LOG_ATTEMPTS, OVERSIZE, oversizeRequest } from './research-write.server'
 import { readSettings, readSettingsTags } from './settings-fields'
 import {
   completeSocialLogin,
@@ -313,12 +313,12 @@ async function forwardWrite(
   path: string,
   method: 'POST' | 'PATCH' | 'DELETE',
   body?: Record<string, unknown>,
+  expectedUpdatedAt = ctx.request.headers.get(EXPECTED_UPDATED_AT_HEADER),
 ): Promise<Response> {
   const headers = new Headers()
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json')
   }
-  const expectedUpdatedAt = ctx.request.headers.get(EXPECTED_UPDATED_AT_HEADER)
   if (expectedUpdatedAt !== null && expectedUpdatedAt !== '') {
     headers.set(EXPECTED_UPDATED_AT_HEADER, expectedUpdatedAt)
   }
@@ -499,14 +499,25 @@ async function handleResearchUpdateLog(ctx: AuthedContext, id: string): Promise<
   if (note === '') {
     return mobileJson({ error: 'Write a short update note.' }, BAD_REQUEST)
   }
-  const existing = asRecord(await ctx.cms.readMaybe(`/api/research/${id}?depth=0`))
-  if (existing === null) {
-    return mobileJson({ error: 'Research note not found.' }, NOT_FOUND)
-  }
-  const previous = Array.isArray(existing['updates']) ? existing['updates'] : []
   const isoDate = date === '' ? new Date().toISOString() : `${date.slice(0, 10)}T00:00:00.000Z`
-  const next = [...previous, { date: isoDate, note, priceAtUpdate }]
-  return forwardWrite(ctx, `/api/research/${id}`, 'PATCH', { updates: next })
+  const append = async (attempts: number): Promise<Response> => {
+    const existing = asRecord(await ctx.cms.readMaybe(`/api/research/${id}?depth=0`))
+    if (existing === null) {
+      return mobileJson({ error: 'Research note not found.' }, NOT_FOUND)
+    }
+    const previous = Array.isArray(existing['updates']) ? existing['updates'] : []
+    const response = await forwardWrite(
+      ctx,
+      `/api/research/${id}`,
+      'PATCH',
+      { updates: [...previous, { date: isoDate, note, priceAtUpdate }] },
+      asText(existing['updatedAt']),
+    )
+    return response.status === CONFLICT && attempts > 1 ? append(attempts - 1) : response
+  }
+  // The save replaces the whole log, so it is refused over a note that changed since it was read.
+  // Adding an entry conflicts with nothing the member saw, so it is read and added again.
+  return append(LOG_ATTEMPTS)
 }
 
 async function handleResearchArtifactUpload(ctx: AuthedContext, id: string): Promise<Response> {

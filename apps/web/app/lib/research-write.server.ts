@@ -95,7 +95,7 @@ export async function resolveChecklist(
   return { template, items: checklistItemsFor(checklistRowsOf(form), copying) }
 }
 
-const LOG_ATTEMPTS = 3
+export const LOG_ATTEMPTS = 3
 
 const LOG_REFUSED = 'That update was not saved.'
 
