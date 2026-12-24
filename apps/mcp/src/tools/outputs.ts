@@ -72,6 +72,25 @@ const writeOutput = z.looseObject({
   warnings: z.array(z.string()).optional(),
 })
 
+const importOutput = z.looseObject({
+  saved: z.boolean(),
+  planKey: z.string().optional(),
+  counts: z.looseObject({
+    create: z.number().int(),
+    update: z.number().int(),
+    unchanged: z.number().int(),
+    problem: z.number().int(),
+  }),
+  rows: z.array(
+    z.looseObject({
+      row: z.number().int(),
+      action: z.enum(['create', 'update', 'unchanged', 'problem']),
+    }),
+  ),
+  notListed: z.array(row),
+  note: z.string(),
+})
+
 const deleteOutput = z.looseObject({
   deleted: z.literal(true),
   collection: z.string(),
@@ -84,6 +103,7 @@ export {
   fxOutput,
   historyOutput,
   holdingsOutput,
+  importOutput,
   methodologyOutput,
   researchNoteOutput,
   rowPage,

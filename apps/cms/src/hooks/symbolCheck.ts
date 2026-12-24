@@ -262,6 +262,10 @@ const withinSymbolChecks = (req: PayloadRequest): Promise<boolean> => {
   })
 }
 
+const PAID_SYMBOL_CHECKS = 'paidSymbolChecks'
+
+const checksArePaid = (req: PayloadRequest): boolean => req.context[PAID_SYMBOL_CHECKS] === true
+
 const checkSymbolOnce = async (
   req: PayloadRequest,
   symbol: string,
@@ -272,7 +276,7 @@ const checkSymbolOnce = async (
     return { verdict: 'resolved', outcome: cachedOutcome(symbol) }
   }
 
-  if (!(await withinSymbolChecks(req))) {
+  if (!(checksArePaid(req) || (await withinSymbolChecks(req)))) {
     return { verdict: 'rate-limited', outcome: cachedOutcome(symbol) }
   }
 
@@ -299,6 +303,34 @@ const checkSymbol = (
   seen.set(symbol, pending)
 
   return pending
+}
+
+const CHECKS_AT_ONCE = 8
+
+/**
+ * Checks the symbols of a whole import at once, for a caller that has limited how often it runs.
+ * The hooks of the rows saved with the same request then find the answers here. Past the time
+ * allowed, a symbol counts as unreachable, as it does when a source is down.
+ */
+const checkSymbolsTogether = async (
+  req: PayloadRequest,
+  symbols: readonly string[],
+  allowedMs: number,
+  resolve: SymbolResolver = defaultResolve,
+): Promise<ReadonlyMap<string, CheckVerdict>> => {
+  req.context[PAID_SYMBOL_CHECKS] = true
+  const until = Date.now() + allowedMs
+  const verdicts = new Map<string, CheckVerdict>()
+  const waiting = [...new Set(symbols)]
+  const work = async (): Promise<void> => {
+    for (let symbol = waiting.shift(); symbol !== undefined; symbol = waiting.shift()) {
+      const budget = Math.max(1, Math.min(SYMBOL_CHECK_BUDGET_MS, until - Date.now()))
+      const { verdict } = await checkSymbol(req, symbol, resolve, budget)
+      verdicts.set(symbol, verdict)
+    }
+  }
+  await Promise.all(Array.from({ length: CHECKS_AT_ONCE }, work))
+  return verdicts
 }
 
 const SYMBOL_SHAPE_MESSAGE =
@@ -457,6 +489,7 @@ export type { SymbolResolver }
 export {
   checkQuoteSymbolResolves,
   checkSymbolResolves,
+  checkSymbolsTogether,
   RECENT_PRICE_MAX_AGE_MS,
   recordUnverifiedQuoteSymbol,
   recordUnverifiedSymbol,

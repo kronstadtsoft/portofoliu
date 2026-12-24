@@ -519,6 +519,7 @@ the number that surprises people, so it is stated first and with the actual figu
 | `list_accounts`, `list_research`, `list_calendar`, `get_research_note`, `get_methodology` | 1 |
 | `log_research_update`, `answer_checklist` | **2** — the note as it stands, then the write over that version. **1** when nothing would change |
 | `upsert_holding`, `upsert_account`, `record_research_note`, `manage_alert`, `upsert_calendar_event` | **1** for the write. **+1** when a create carries a `requestId` (the read for an earlier attempt), and **+1** more if that create then fails. **+1** when `upsert_holding` carries `expectedQuantity` (the read it checks against). **+1** when the write names a symbol (the price-fetch-log read behind the unverified-symbol warning) |
+| `import_holdings` | 1 for the preview and 1 for the save, however many rows |
 | `delete_alert` | 1 |
 
 A member on `free` has 1,000 operations a day. An assistant that opens every conversation
@@ -949,6 +950,27 @@ curl -sS -X PATCH "$CMS/api/holdings/8" \
   -H 'Content-Type: application/json' \
   -d '{"closedAt":"2026-08-01T00:00:00.000Z"}'
 ```
+
+**Importing many at once.** `POST /api/holdings/import` compares up to 100 rows with the open
+holdings of one account. `accountId` names the account; null or no `accountId` means the holdings
+outside any account. A row has the shape
+`{ name?, symbol?, kind?, quantity?, costBasis?, manualValue? }`. A row with a `symbol` is priced
+by the feed and needs a `quantity`. A row without one needs a `manualValue`.
+
+```sh
+curl -sS -X POST "$CMS/api/holdings/import" -H "Authorization: Bearer $KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"accountId":3,"rows":[{"symbol":"VWCE.DE","kind":"etf","quantity":12}]}'
+```
+
+The first answer is a preview and saves nothing. Each entry in `lines` is `create`, `update` (with
+the values before and after), `unchanged` or `problem`. `notListed` names the open holdings of the
+account that no row mentions; an import never closes a holding. To save, send the same body with
+the `planKey` of the preview. If the rows or the ledger changed since, the answer is `409` and
+nothing is saved. `outcomes` then says for each saved row its `holdingId`, or the `failure` that
+stopped it. The rows are saved one by one, so some can fail while others are saved. Sending the
+import again is safe: rows that are already saved come back as `unchanged`. A member can preview
+or save six times a minute. Past that the answer is `429`.
 
 Version history is at `GET /api/holdings/versions?where[parent][equals]=<id>` (and the same
 for `research` and `policies`).

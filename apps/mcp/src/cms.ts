@@ -35,7 +35,7 @@ interface GrantedKey {
 
 interface KeyedCms {
   readonly read: (path: string) => Promise<unknown>
-  readonly create: (path: string, body: unknown) => Promise<unknown>
+  readonly create: (path: string, body: unknown, timeoutMs?: number) => Promise<unknown>
   readonly update: (path: string, body: unknown, editedFrom?: string) => Promise<unknown>
   readonly remove: (path: string) => Promise<unknown>
   readonly keyDead: () => boolean
@@ -109,10 +109,15 @@ const detailOf = (text: string): string => {
 const isRateLimited = (error: unknown): error is CmsError =>
   error instanceof CmsError && error.status === TOO_MANY_REQUESTS
 
-const send = async (cms: Fetcher, path: string, init: RequestInit): Promise<unknown> => {
+const send = async (
+  cms: Fetcher,
+  path: string,
+  init: RequestInit,
+  timeoutMs = CMS_TIMEOUT_MS,
+): Promise<unknown> => {
   const response = await cms.fetch(`${CMS_ORIGIN}${path}`, {
     ...init,
-    signal: AbortSignal.timeout(CMS_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   })
   const text = await response.text()
 
@@ -162,9 +167,10 @@ const keyedCms = (cms: Fetcher, key: string): KeyedCms => {
     path: string,
     init: RequestInit,
     extra: Record<string, string> = {},
+    timeoutMs?: number,
   ): Promise<unknown> => {
     try {
-      return await send(cms, path, { ...init, headers: { ...headers, ...extra } })
+      return await send(cms, path, { ...init, headers: { ...headers, ...extra } }, timeoutMs)
     } catch (error) {
       if (error instanceof CmsError && error.status === UNAUTHORIZED) {
         dead = true
@@ -176,7 +182,8 @@ const keyedCms = (cms: Fetcher, key: string): KeyedCms => {
 
   return {
     read: (path) => call(path, { method: 'GET' }),
-    create: (path, body) => call(path, { method: 'POST', body: JSON.stringify(body) }),
+    create: (path, body, timeoutMs) =>
+      call(path, { method: 'POST', body: JSON.stringify(body) }, {}, timeoutMs),
     update: (path, body, editedFrom) =>
       call(
         path,

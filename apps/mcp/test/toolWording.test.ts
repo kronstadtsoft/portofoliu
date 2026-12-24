@@ -23,6 +23,13 @@ const TOOL_PHRASES: Readonly<Record<string, readonly string[]>> = {
     '"lifecycle": "delisted"',
     '"amount": 0',
   ],
+  import_holdings: [
+    'Call it first without `planKey`',
+    'nothing is saved',
+    'only once they agree',
+    'Quantities are totals, never changes',
+    'left as they are',
+  ],
   manage_alert: ['Omit `id` to create', 'pass it to update'],
   delete_alert: [
     'Deletion cannot be undone',

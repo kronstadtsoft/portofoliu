@@ -40,4 +40,4 @@ const writable =
   (args) =>
     authedByKey(args.req.user) && !keyMayWrite(args.req.user) ? false : access(args)
 
-export { authedByKey, PERSONAL_KEY_STRATEGY, sessionOnly, sessionOnlyField, writable }
+export { authedByKey, keyMayWrite, PERSONAL_KEY_STRATEGY, sessionOnly, sessionOnlyField, writable }

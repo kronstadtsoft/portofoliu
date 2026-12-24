@@ -59,6 +59,11 @@
       "name": "SYMBOL_CHECK_LIMITER",
       "namespace_id": "2007",
       "simple": { "limit": 15, "period": 60 }
+    },
+    {
+      "name": "IMPORT_LIMITER",
+      "namespace_id": "2008",
+      "simple": { "limit": 6, "period": 60 }
     }
   ],
   "upload_source_maps": true,

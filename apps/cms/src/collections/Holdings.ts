@@ -12,6 +12,7 @@ import {
 } from '@portfolio/shared'
 import type { CollectionConfig } from 'payload'
 import { tenantAccess } from '../access/tenant'
+import { importHoldings } from '../auth/importHoldings'
 import { moneyField } from '../fields/money'
 import { toOptions } from '../fields/options'
 import { normaliseOwner, ownedByRequester, stampOwner, tenantOwnerField } from '../fields/owner'
@@ -45,6 +46,7 @@ const shownFor =
 
 export const Holdings: CollectionConfig = {
   slug: 'holdings',
+  endpoints: [importHoldings],
   access: tenantAccess,
   admin: {
     defaultColumns: ['name', 'account', 'kind', 'valuation', 'symbol', 'quantity', 'owner'],

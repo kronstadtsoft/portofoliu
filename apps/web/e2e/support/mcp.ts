@@ -27,6 +27,7 @@ export const READ_TOOLS = [
 
 export const WRITE_TOOLS = [
   'upsert_holding',
+  'import_holdings',
   'upsert_account',
   'record_research_note',
   'log_research_update',

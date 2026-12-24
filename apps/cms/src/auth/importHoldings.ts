@@ -1,0 +1,306 @@
+import { getCloudflareContext } from '@opennextjs/cloudflare'
+import {
+  asArray,
+  asFiniteNumber,
+  asRecord,
+  type ImportAnswer,
+  type ImportChanges,
+  type ImportHolding,
+  type ImportLine,
+  type ImportMoney,
+  type ImportOutcome,
+  type ImportPlan,
+  type ImportRow,
+  MAX_IMPORT_ROWS,
+  planImport,
+  readImportRow,
+  sha256Hex,
+  toCurrencyCode,
+  withinRateLimit,
+  workerLog,
+} from '@portfolio/shared'
+import { APIError, addDataAndFileToRequest, type Endpoint, type PayloadRequest } from 'payload'
+import { authedByKey, keyMayWrite } from '../access/apiKey'
+import { isTenantWriter } from '../access/tenant'
+import { findOwnRows, ownerIdOf } from '../fields/owner'
+import { checkSymbolsTogether, wellFormedSymbol } from '../hooks/symbolCheck'
+import type { User } from '../payload-types'
+import { CONFLICT, FORBIDDEN, NOT_ALLOWED, NOT_SIGNED_IN, refusal, UNAUTHORIZED } from './mintKey'
+
+const BAD_REQUEST = 400
+
+const NOT_FOUND = 404
+
+const TOO_MANY_REQUESTS = 429
+
+const SERVER_ERROR = 500
+
+const ROWS_REFUSAL = `Send between 1 and ${MAX_IMPORT_ROWS} rows.`
+
+const NO_ACCOUNT = 'No account with that id exists in this ledger.'
+
+const ARCHIVED = 'That account is archived, so it cannot hold open positions. Unarchive it first.'
+
+const TOO_MANY = 'Too many imports in a short time. Wait a minute and try again.'
+
+const CHANGED =
+  'Nothing was saved: the rows or the ledger changed after the preview. Preview the import again.'
+
+const NOT_SAVED = 'This row could not be saved.'
+
+const OUT_OF_TIME = 'Not saved: the import ran out of time. Import the rows again to finish.'
+
+/** Together well under the time the callers wait. */
+const SYMBOL_CHECKS_MS = 10_000
+
+const SAVES_MS = 15_000
+
+const log = workerLog('portfolio-cms')
+
+const importLimiter = (): RateLimit | undefined => {
+  try {
+    return getCloudflareContext().env.IMPORT_LIMITER
+  } catch {
+    return undefined
+  }
+}
+
+/** Whoever may write this ledger: the member in a session, or a read-write key. */
+const writerOf = (req: PayloadRequest): User | Response => {
+  const holder = req.user
+  if (holder === null || holder.collection !== 'users') {
+    return refusal(NOT_SIGNED_IN, UNAUTHORIZED)
+  }
+  return !isTenantWriter(holder) || (authedByKey(holder) && !keyMayWrite(holder))
+    ? refusal(NOT_ALLOWED, FORBIDDEN)
+    : holder
+}
+
+const accountRefusal = async (
+  req: PayloadRequest,
+  owner: number,
+  account: number | null,
+): Promise<Response | null> => {
+  if (account === null) {
+    return null
+  }
+  const [row] = await findOwnRows(
+    req,
+    'accounts',
+    { and: [{ owner: { equals: owner } }, { id: { equals: account } }] },
+    { archived: true },
+  )
+  if (row === undefined) {
+    return refusal(NO_ACCOUNT, NOT_FOUND)
+  }
+  return row['archived'] === true ? refusal(ARCHIVED, BAD_REQUEST) : null
+}
+
+const moneyOf = (value: unknown): ImportMoney | null => {
+  const record = asRecord(value)
+  const amount = asFiniteNumber(record?.['amount'])
+  const currency = toCurrencyCode(String(record?.['currency'] ?? ''))
+  return amount === undefined || currency === undefined ? null : { amount, currency }
+}
+
+const openHoldings = async (
+  req: PayloadRequest,
+  owner: number,
+): Promise<readonly ImportHolding[]> => {
+  const rows = await findOwnRows(
+    req,
+    'holdings',
+    { and: [{ owner: { equals: owner } }, { closedAt: { exists: false } }] },
+    {
+      account: true,
+      costBasis: true,
+      manualValue: true,
+      name: true,
+      quantity: true,
+      symbol: true,
+      valuation: true,
+    },
+  )
+  return rows.flatMap((row) => {
+    const id = asFiniteNumber(row['id'])
+    return id === undefined
+      ? []
+      : [
+          {
+            id,
+            name: String(row['name'] ?? ''),
+            symbol: row['valuation'] === 'price-feed' ? String(row['symbol'] ?? '') : null,
+            accountId: ownerIdOf(row['account']),
+            quantity: asFiniteNumber(row['quantity']) ?? 0,
+            costBasis: moneyOf(row['costBasis']),
+            manualValue: moneyOf(row['manualValue']),
+          },
+        ]
+  })
+}
+
+const symbolRefused = ({ row, name, symbol }: ImportLine): ImportLine => ({
+  row,
+  name,
+  symbol,
+  action: 'problem',
+  problem: 'symbol',
+})
+
+/** The plan with each new symbol looked up, so that a misspelt one shows before anything is saved. */
+const withSymbolsChecked = async (req: PayloadRequest, plan: ImportPlan): Promise<ImportPlan> => {
+  const added = plan.lines.flatMap((line) =>
+    line.action === 'create' && line.symbol !== null && wellFormedSymbol(line.symbol)
+      ? [line.symbol]
+      : [],
+  )
+  const verdicts = await checkSymbolsTogether(req, added, SYMBOL_CHECKS_MS)
+  const lines = plan.lines.map((line): ImportLine => {
+    if (line.action !== 'create' || line.symbol === null) {
+      return line
+    }
+    const verdict = verdicts.get(line.symbol) ?? 'unknown'
+    if (verdict === 'unknown') {
+      return symbolRefused(line)
+    }
+    return verdict === 'resolved' ? line : { ...line, unchecked: true }
+  })
+  return { ...plan, lines }
+}
+
+const createdFrom = (row: ImportRow, account: number | null, owner: number) => ({
+  owner,
+  account,
+  kind: row.kind,
+  name: row.name,
+  lifecycle: 'active' as const,
+  quantity: row.quantity ?? 1,
+  ...(row.costBasis === null ? {} : { costBasis: row.costBasis }),
+  ...(row.symbol === null
+    ? { valuation: 'manual' as const, manualValue: datedNow(row.manualValue) }
+    : { valuation: 'price-feed' as const, symbol: row.symbol }),
+})
+
+const datedNow = (money: ImportMoney | null) =>
+  money === null ? {} : { ...money, asOf: new Date().toISOString() }
+
+const changedTo = ({ quantity, costBasis, manualValue }: ImportChanges) => ({
+  ...(quantity === undefined ? {} : { quantity: quantity.to }),
+  ...(costBasis === undefined ? {} : { costBasis: costBasis.to }),
+  ...(manualValue === undefined ? {} : { manualValue: datedNow(manualValue.to) }),
+})
+
+const failureOf = (req: PayloadRequest, error: unknown): string => {
+  if (error instanceof APIError && error.status < SERVER_ERROR) {
+    const details = (asArray(asRecord(error.data)?.['errors']) ?? []).flatMap((entry) => {
+      const message = asRecord(entry)?.['message']
+      return typeof message === 'string' ? [message] : []
+    })
+    return details.length === 0 ? error.message : details.join(' ')
+  }
+  req.payload.logger.error({ msg: 'an imported row could not be saved', err: error })
+  return NOT_SAVED
+}
+
+const saveLine = async (
+  req: PayloadRequest,
+  line: Extract<ImportLine, { action: 'create' | 'update' }>,
+  account: number | null,
+  owner: number,
+): Promise<number> => {
+  const shared = { collection: 'holdings', depth: 0, overrideAccess: false, req } as const
+  const saved =
+    line.action === 'create'
+      ? await req.payload.create({ ...shared, data: createdFrom(line.holding, account, owner) })
+      : await req.payload.update({ ...shared, data: changedTo(line.changes), id: line.holdingId })
+  return saved.id
+}
+
+// One after another: the count of open holdings is checked on each save.
+const saveAll = async (
+  req: PayloadRequest,
+  plan: ImportPlan,
+  account: number | null,
+  owner: number,
+): Promise<readonly ImportOutcome[]> => {
+  const until = Date.now() + SAVES_MS
+  const outcomes: ImportOutcome[] = []
+  for (const line of plan.lines) {
+    if (line.action !== 'create' && line.action !== 'update') {
+      continue
+    }
+    const { row } = line
+    if (Date.now() > until) {
+      outcomes.push({ row, failure: OUT_OF_TIME })
+      continue
+    }
+    try {
+      outcomes.push({ row, holdingId: await saveLine(req, line, account, owner) })
+    } catch (error) {
+      outcomes.push({ row, failure: failureOf(req, error) })
+    }
+  }
+  return outcomes
+}
+
+const accountIn = (value: unknown): number | null | undefined => {
+  if (value === null || value === undefined) {
+    return null
+  }
+  return typeof value === 'number' && Number.isSafeInteger(value) ? value : undefined
+}
+
+/**
+ * Compares a list of positions with one account, and saves the difference when the caller sends
+ * back the key of the plan it was shown. The plan is made again on that call, so what is saved is
+ * what was previewed, and an import that is repeated finds nothing left to do.
+ */
+const importHoldings: Endpoint = {
+  path: '/import',
+  method: 'post',
+  handler: async (req) => {
+    const writer = writerOf(req)
+    if (writer instanceof Response) {
+      return writer
+    }
+    await addDataAndFileToRequest(req)
+    const asked = asRecord(req.data) ?? {}
+    const rows = asArray(asked['rows']) ?? []
+    const account = accountIn(asked['accountId'])
+    if (rows.length === 0 || rows.length > MAX_IMPORT_ROWS) {
+      return refusal(ROWS_REFUSAL, BAD_REQUEST)
+    }
+    if (account === undefined) {
+      return refusal(NO_ACCOUNT, NOT_FOUND)
+    }
+    const refused = await accountRefusal(req, writer.id, account)
+    if (refused !== null) {
+      return refused
+    }
+    const allowed = await withinRateLimit({
+      binding: 'IMPORT_LIMITER',
+      key: `import:${writer.id}`,
+      limiter: importLimiter(),
+      log,
+    })
+    if (!allowed) {
+      return refusal(TOO_MANY, TOO_MANY_REQUESTS)
+    }
+
+    const plan = planImport(rows.map(readImportRow), await openHoldings(req, writer.id), account)
+    const planKey = await sha256Hex(JSON.stringify([account, plan.lines]))
+    const sentKey = asked['planKey']
+    if (sentKey !== undefined && sentKey !== null && sentKey !== planKey) {
+      return refusal(CHANGED, CONFLICT)
+    }
+    const checked = await withSymbolsChecked(req, plan)
+    const answer: ImportAnswer = {
+      ...checked,
+      planKey,
+      outcomes: sentKey === planKey ? await saveAll(req, checked, account, writer.id) : null,
+    }
+    return Response.json(answer)
+  },
+}
+
+export { importHoldings }

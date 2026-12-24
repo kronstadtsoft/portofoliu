@@ -23,12 +23,14 @@ const asOf = isoDate
   .optional()
   .describe('Valuation date or timestamp with time zone in ISO 8601 format.')
 
+const moneyAmount = z
+  .number()
+  .min(0)
+  .max(MAX_AMOUNT)
+  .describe('Total amount in the selected currency, zero or greater.')
+
 const money = z.strictObject({
-  amount: z
-    .number()
-    .min(0)
-    .max(MAX_AMOUNT)
-    .describe('Total amount in the selected currency, zero or greater.'),
+  amount: moneyAmount,
   currency,
   asOf,
 })
@@ -43,5 +45,6 @@ export {
   MAX_PROSE_LENGTH,
   MAX_SYMBOL_LENGTH,
   money,
+  moneyAmount,
   recordId,
 }
