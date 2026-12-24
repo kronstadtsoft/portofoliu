@@ -1,6 +1,5 @@
-import { expectedScenarioValue } from '@portfolio/shared'
+import { expectedScenarioValue, plainDecimal } from '@portfolio/shared'
 import { asArray, asNumber, asRecord, asText } from './cms-json'
-import { plainDecimal } from './decimal'
 import type { Draft } from './ledger-fields'
 import { numberOf, orNull, textOf } from './ledger-fields'
 

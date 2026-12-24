@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useHoldingsQuery } from '@/hooks/useLedger'
-import { useI18n } from '@/i18n'
+import { fill, useI18n } from '@/i18n'
 import { formatMoney, formatQuantity, formatSignedPct, formatWeight } from '@/lib/format'
 import { maskMoney, toggleHideAmounts, useHideAmounts } from '@/lib/privacy'
 import type { HoldingGroupView } from '@/lib/types'
@@ -120,7 +120,7 @@ export default function HoldingsScreen() {
                 {row.symbol ? (
                   <MonoText style={{ fontSize: 12, color: c.inkFaint }}>{row.symbol}</MonoText>
                 ) : null}
-                {row.quantity === null ? null : (
+                {row.quantity === null || hideAmounts ? null : (
                   <MonoText style={{ fontSize: 12, color: c.inkFaint }}>
                     × {formatQuantity(row.quantity, locale)}
                   </MonoText>
@@ -303,6 +303,17 @@ export default function HoldingsScreen() {
                       ? ''
                       : ` (${formatSignedPct(shaped.gain.pct, 1, locale)})`}
                   </MonoText>
+                  {shaped.gain.covered < shaped.gain.of ? (
+                    <Text
+                      maxFontSizeMultiplier={MAX_FONT_SCALE}
+                      style={{ fontSize: 12, color: c.inkSoft }}
+                    >
+                      {fill(t.holdings.gainCovers, {
+                        covered: String(shaped.gain.covered),
+                        of: String(shaped.gain.of),
+                      })}
+                    </Text>
+                  ) : null}
                 </View>
               ) : null}
             </Card>

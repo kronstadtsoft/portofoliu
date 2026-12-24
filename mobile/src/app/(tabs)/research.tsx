@@ -4,7 +4,7 @@ import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useInvalidateLedger, useResearchListQuery } from '@/hooks/useLedger'
+import { DEFAULT_RESEARCH_SORT, useInvalidateLedger, useResearchListQuery } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { formatMoney, formatSignedPct } from '@/lib/format'
@@ -33,7 +33,7 @@ export default function ResearchListScreen() {
   const invalidate = useInvalidateLedger()
   const [status, setStatus] = useState('')
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState('-margin')
+  const [sort, setSort] = useState(DEFAULT_RESEARCH_SORT)
   const [quickTarget, setQuickTarget] = useState<{
     readonly id: number
     readonly company: string

@@ -93,10 +93,14 @@ export function useHoldingsQuery(group: 'account' | 'category') {
   })
 }
 
+/** The order the Research tab opens in, and so the one kept for a start without a connection. */
+export const DEFAULT_RESEARCH_SORT = '-margin'
+
 export function useResearchListQuery(filters: { status: string; q: string; sort: string }) {
   const { api, session } = useSession()
   const scope = useScope()
-  const isDefault = filters.status === '' && filters.q === '' && filters.sort === 'company'
+  const isDefault =
+    filters.status === '' && filters.q === '' && filters.sort === DEFAULT_RESEARCH_SORT
 
   const cached = useMemo(() => {
     if (!scope || !isDefault) {

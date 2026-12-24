@@ -2,20 +2,42 @@ import {
   ACCOUNT_TYPE_LABELS,
   ACCOUNT_TYPES,
   type AccountType,
-  CURRENCY_CODES,
   type CurrencyCode,
 } from '@portfolio/shared'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { router, Stack, useLocalSearchParams } from 'expo-router'
-import { useEffect, useState } from 'react'
-import { Alert, ScrollView, StyleSheet, View } from 'react-native'
+import { router, useLocalSearchParams } from 'expo-router'
+import { View } from 'react-native'
+import { useDraft } from '@/hooks/useDraft'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
-import { ApiError } from '@/lib/api'
-import { closeKeyboard } from '@/lib/keyboard'
+import { changedFields, type SaveBody } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
-import { Button, Chip, Field, Kicker, Notice, ScreenScroll } from '@/ui/primitives'
-import { space } from '@/ui/theme'
+import type { AccountItem } from '@/lib/types'
+import { ChipWrap, CurrencyChips, EditorScreen, useWrite } from '@/ui/forms'
+import { Button, Chip, Field, Kicker } from '@/ui/primitives'
+
+interface AccountDraft {
+  readonly name: string
+  readonly type: AccountType
+  readonly institution: string
+  readonly currency: CurrencyCode
+}
+
+const BLANK: AccountDraft = { name: '', type: 'broker', institution: '', currency: 'EUR' }
+
+const draftOf = (account: AccountItem): AccountDraft => ({
+  name: account.name,
+  type: ACCOUNT_TYPES.find((type) => type === account.type) ?? BLANK.type,
+  institution: account.institution ?? '',
+  currency: account.currency ?? BLANK.currency,
+})
+
+const bodyOf = (draft: AccountDraft): Record<string, unknown> => ({
+  name: draft.name.trim(),
+  type: draft.type,
+  institution: draft.institution.trim() || null,
+  currency: draft.currency,
+})
 
 export default function AccountFormScreen() {
   const { t } = useI18n()
@@ -32,212 +54,107 @@ export default function AccountFormScreen() {
   })
   const existing =
     editId === null ? null : (accountsQuery.data?.accounts.find((a) => a.id === editId) ?? null)
+  const { draft, opened, update } = useDraft(
+    BLANK,
+    existing === null ? null : { draft: draftOf(existing), updatedAt: null },
+  )
+  const { busy, error, problem, save, confirm } = useWrite()
 
-  const [name, setName] = useState('')
-  const [type, setType] = useState<AccountType>('broker')
-  const [institution, setInstitution] = useState('')
-  const [currency, setCurrency] = useState<CurrencyCode>('EUR')
-  const [seeded, setSeeded] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (seeded || !existing) {
-      return
-    }
-    setName(existing.name)
-    if (existing.type && ACCOUNT_TYPES.includes(existing.type as AccountType)) {
-      setType(existing.type as AccountType)
-    }
-    setInstitution(existing.institution ?? '')
-    if (existing.currency) {
-      setCurrency(existing.currency)
-    }
-    setSeeded(true)
-  }, [seeded, existing])
-
-  async function refreshAll() {
-    await Promise.all([invalidate(), queryClient.invalidateQueries({ queryKey: ['accounts'] })])
+  // The record is saved by now, so the editor closes without waiting for the screens behind it.
+  function leave() {
+    void invalidate()
+    void queryClient.invalidateQueries({ queryKey: ['accounts'] })
+    router.back()
   }
 
-  async function handleSave() {
-    setError(null)
-    if (!name.trim()) {
-      setError('Give the account a name.')
-      return
-    }
-    setSaving(true)
-    await closeKeyboard()
-    try {
-      const payload = {
-        name: name.trim(),
-        type,
-        institution: institution.trim() || null,
-        currency,
-      }
+  function handleSave() {
+    const read: SaveBody =
+      draft.name.trim() === ''
+        ? { ok: false, problems: { name: 'required' } }
+        : { ok: true, body: changedFields(bodyOf(draft), opened && bodyOf(opened.draft)) }
+    save(read, async (body) => {
       if (editId === null) {
-        await api.createAccount(payload)
-      } else {
-        await api.updateAccount(editId, payload)
+        await api.createAccount(body)
+      } else if (Object.keys(body).length > 0) {
+        await api.updateAccount(editId, body)
       }
-      await refreshAll()
-      router.back()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : t.common.offlineError)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  function confirmArchive() {
-    if (editId === null || !existing) {
-      return
-    }
-    Alert.alert(
-      existing.archived ? 'Unarchive account' : t.holdings.archiveAccount,
-      existing.archived
-        ? 'Reopen this account? Closed holdings stay closed.'
-        : t.holdings.archiveConfirm,
-      [
-        { text: t.common.cancel, style: 'cancel' },
-        {
-          text: t.common.confirm,
-          onPress: () => {
-            void (async () => {
-              setSaving(true)
-              await closeKeyboard()
-              try {
-                await api.updateAccount(editId, { archived: !existing.archived })
-                await refreshAll()
-                router.back()
-              } catch (err) {
-                setError(err instanceof ApiError ? err.message : t.common.offlineError)
-              } finally {
-                setSaving(false)
-              }
-            })()
-          },
-        },
-      ],
-    )
-  }
-
-  function confirmDelete() {
-    if (editId === null) {
-      return
-    }
-    Alert.alert(t.common.delete, t.holdings.deleteAccountConfirm, [
-      { text: t.common.cancel, style: 'cancel' },
-      {
-        text: t.common.delete,
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            setSaving(true)
-            await closeKeyboard()
-            try {
-              await api.deleteAccount(editId)
-              await refreshAll()
-              router.back()
-            } catch (err) {
-              setError(err instanceof ApiError ? err.message : t.common.offlineError)
-            } finally {
-              setSaving(false)
-            }
-          })()
-        },
-      },
-    ])
+      leave()
+    })
   }
 
   return (
-    <>
-      <Stack.Screen
-        options={{ title: editId === null ? t.holdings.newAccount : t.holdings.editAccount }}
-      />
-      <ScreenScroll keyboardAware={true}>
-        {error ? <Notice tone="alert">{error}</Notice> : null}
-
-        <Field
-          label={t.holdings.name}
-          value={name}
-          onChangeText={setName}
-          placeholder="Interactive Brokers"
-        />
-        <Field
-          label={t.holdings.institution}
-          value={institution}
-          onChangeText={setInstitution}
-          placeholder="Optional"
-        />
-
-        <View style={{ gap: 8 }}>
-          <Kicker>{t.holdings.accountType}</Kicker>
-          <View style={styles.chipWrap}>
-            {ACCOUNT_TYPES.map((opt) => (
-              <Chip
-                key={opt}
-                label={ACCOUNT_TYPE_LABELS[opt]}
-                selected={type === opt}
-                onPress={() => setType(opt)}
-              />
-            ))}
-          </View>
-        </View>
-
-        <View style={{ gap: 8 }}>
-          <Kicker>{t.holdings.currency}</Kicker>
-          <ScrollView
-            horizontal={true}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipRow}
-          >
-            {CURRENCY_CODES.map((code) => (
-              <Chip
-                key={code}
-                label={code}
-                selected={currency === code}
-                onPress={() => setCurrency(code)}
-              />
-            ))}
-          </ScrollView>
-        </View>
-
-        <Button
-          label={saving ? t.common.saving : t.common.save}
-          busy={saving}
-          onPress={() => void handleSave()}
-        />
-
-        {editId !== null && existing ? (
-          <View style={{ gap: space.sm, marginTop: space.sm }}>
+    <EditorScreen
+      title={editId === null ? t.holdings.newAccount : t.holdings.editAccount}
+      error={error}
+      busy={busy}
+      ready={editId === null || opened !== null}
+      onSave={handleSave}
+      actions={
+        editId !== null && existing ? (
+          <>
             <Button
-              label={existing.archived ? 'Unarchive account' : t.holdings.archiveAccount}
+              label={existing.archived ? t.holdings.unarchiveAccount : t.holdings.archiveAccount}
               variant="quiet"
-              disabled={saving}
-              onPress={confirmArchive}
+              disabled={busy}
+              onPress={() =>
+                confirm(
+                  existing.archived ? t.holdings.unarchiveAccount : t.holdings.archiveAccount,
+                  existing.archived ? t.holdings.unarchiveConfirm : t.holdings.archiveConfirm,
+                  async () => {
+                    await api.updateAccount(editId, { archived: !existing.archived })
+                    leave()
+                  },
+                  t.common.confirm,
+                )
+              }
             />
             <Button
               label={t.common.delete}
               variant="danger"
-              disabled={saving}
-              onPress={confirmDelete}
+              disabled={busy}
+              onPress={() =>
+                confirm(t.common.delete, t.holdings.deleteAccountConfirm, async () => {
+                  await api.deleteAccount(editId)
+                  leave()
+                })
+              }
             />
-          </View>
-        ) : null}
-      </ScreenScroll>
-    </>
+          </>
+        ) : null
+      }
+    >
+      <Field
+        label={t.holdings.name}
+        value={draft.name}
+        onChangeText={(name) => update({ name })}
+        error={problem('name')}
+        placeholder="Interactive Brokers"
+      />
+      <Field
+        label={t.holdings.institution}
+        value={draft.institution}
+        onChangeText={(institution) => update({ institution })}
+        placeholder={t.common.optional}
+      />
+
+      <View style={{ gap: 8 }}>
+        <Kicker>{t.holdings.accountType}</Kicker>
+        <ChipWrap>
+          {ACCOUNT_TYPES.map((type) => (
+            <Chip
+              key={type}
+              label={ACCOUNT_TYPE_LABELS[type]}
+              selected={draft.type === type}
+              onPress={() => update({ type })}
+            />
+          ))}
+        </ChipWrap>
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <Kicker>{t.holdings.currency}</Kicker>
+        <CurrencyChips value={draft.currency} onChange={(currency) => update({ currency })} />
+      </View>
+    </EditorScreen>
   )
 }
-
-const styles = StyleSheet.create({
-  chipWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chipRow: {
-    gap: 8,
-    paddingVertical: 2,
-  },
-})

@@ -1,7 +1,11 @@
-import { POLICY_STATUSES, type PolicyStatus, textFromLexical } from '@portfolio/shared'
+import {
+  isPlainLexical,
+  POLICY_STATUSES,
+  type PolicyStatus,
+  textFromLexical,
+} from '@portfolio/shared'
 import { asNumber, asRecord, asText } from './cms-json'
 import { formatStamp } from './formats'
-import { isPlainLexical } from './lexical-text'
 
 export interface PolicyDoc {
   readonly id: number

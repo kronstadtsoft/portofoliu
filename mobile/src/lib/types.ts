@@ -276,6 +276,8 @@ export interface ResearchDetailData {
     readonly price: number
     readonly currency: string
     readonly fetchedAt: string
+    readonly checkedAt: string
+    readonly stale: boolean
   } | null
   readonly comparable: boolean
   readonly scenarios: {

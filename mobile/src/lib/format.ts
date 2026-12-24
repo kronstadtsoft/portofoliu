@@ -57,18 +57,12 @@ export function formatWeight(value: number | null, grossAssets: number): string 
   return `${((value / grossAssets) * 100).toFixed(1)}%`
 }
 
-export function formatQuantity(value: number, locale: LocaleCode = 'en'): string {
-  return new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 6 }).format(value)
-}
-
-/** Parses user decimal input accepting either `.` or `,` as the decimal separator. */
-export function parseDecimalInput(raw: string): number | null {
-  const cleaned = raw.trim().replaceAll(/\s+/g, '').replace(',', '.')
-  if (cleaned === '') {
-    return null
-  }
-  const num = Number(cleaned)
-  return Number.isFinite(num) ? num : null
+export function formatQuantity(
+  value: number,
+  locale: LocaleCode = 'en',
+  maximumFractionDigits = 6,
+): string {
+  return new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits }).format(value)
 }
 
 export function formatIsoDay(iso: string | null, locale: LocaleCode = 'en'): string {

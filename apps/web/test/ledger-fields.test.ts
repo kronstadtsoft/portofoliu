@@ -1,5 +1,5 @@
+import { ECHOED_FIELD } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
-import { ECHOED_FIELD } from '../app/lib/decimal'
 import {
   defaultAccountFor,
   HELD_DIRECTLY,

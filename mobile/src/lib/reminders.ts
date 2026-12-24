@@ -88,7 +88,26 @@ export function useScheduledReminderCount(): number {
   return useSyncExternalStore(subscribe, () => scheduledCount)
 }
 
-export async function cancelAllPortofoliuReminders(): Promise<void> {
+let latestRequest = 0
+let queue: Promise<unknown> = Promise.resolve()
+
+/**
+ * Runs one change to the scheduled reminders at a time. Each replaces them all, so two at once
+ * would leave both sets; `isLatest` lets a long one stop when a newer request is waiting.
+ */
+function enqueue<T>(change: (isLatest: () => boolean) => Promise<T>): Promise<T> {
+  latestRequest += 1
+  const request = latestRequest
+  const result = queue.then(() => change(() => request === latestRequest))
+  queue = result.catch(() => undefined)
+  return result
+}
+
+export function cancelAllPortofoliuReminders(): Promise<void> {
+  return enqueue(clearReminders)
+}
+
+async function clearReminders(): Promise<void> {
   try {
     const existing = await Notifications.getAllScheduledNotificationsAsync()
     await Promise.all(
@@ -214,14 +233,27 @@ export function buildReminderPlan(
   return planned
 }
 
-export async function syncLocalReminders(
+export function syncLocalReminders(
   events: readonly CalendarEventView[],
   staleCount: number,
   locale: LocaleCode,
-  prefsOverride: ReminderPrefs = current,
+  prefs: ReminderPrefs = current,
 ): Promise<number> {
-  if (!prefsOverride.enabled) {
-    await cancelAllPortofoliuReminders()
+  return enqueue((isLatest) => replaceReminders(events, staleCount, locale, prefs, isLatest))
+}
+
+async function replaceReminders(
+  events: readonly CalendarEventView[],
+  staleCount: number,
+  locale: LocaleCode,
+  prefs: ReminderPrefs,
+  isLatest: () => boolean,
+): Promise<number> {
+  if (!isLatest()) {
+    return scheduledCount
+  }
+  if (!prefs.enabled) {
+    await clearReminders()
     return 0
   }
   const perms = await Notifications.getPermissionsAsync().catch(() => ({ granted: false }))
@@ -229,7 +261,7 @@ export async function syncLocalReminders(
     return 0
   }
   await ensureChannel()
-  await cancelAllPortofoliuReminders()
+  await clearReminders()
 
   const plan = buildReminderPlan(
     events.map((ev) => ({
@@ -239,13 +271,16 @@ export async function syncLocalReminders(
       done: ev.done,
     })),
     staleCount,
-    prefsOverride,
+    prefs,
     new Date(),
     locale,
   )
 
   let count = 0
   for (const item of plan) {
+    if (!isLatest()) {
+      break
+    }
     try {
       await Notifications.scheduleNotificationAsync({
         content: {

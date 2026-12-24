@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { formatMoney, formatSignedPct, formatWeight, parseDecimalInput } from './format'
+import { formatMoney, formatSignedPct, formatWeight } from './format'
 
 describe('editorial money and percentage formatting', () => {
   test('uses typographic minus U+2212 for negative and owed figures', () => {
@@ -18,12 +18,5 @@ describe('editorial money and percentage formatting', () => {
     expect(formatWeight(25_000, 100_000)).toBe('25.0%')
     expect(formatWeight(null, 100_000)).toBe('—')
     expect(formatWeight(100, 0)).toBe('—')
-  })
-
-  test('parses both dot and comma decimals', () => {
-    expect(parseDecimalInput('1250,50')).toBe(1250.5)
-    expect(parseDecimalInput(' 42.75 ')).toBe(42.75)
-    expect(parseDecimalInput('')).toBeNull()
-    expect(parseDecimalInput('abc')).toBeNull()
   })
 })

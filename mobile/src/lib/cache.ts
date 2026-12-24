@@ -107,6 +107,19 @@ function file(name: string): File {
   return new File(folder(), `${name}.json`)
 }
 
+/**
+ * A file handed to another app, such as an export or a document. It sits with the snapshots, so
+ * `clearCache()` takes it away on sign-out like everything else that came from the ledger.
+ */
+export function shareableFile(name: string, bytes: Uint8Array): File {
+  const shared = new Directory(folder(), 'shared')
+  shared.create({ idempotent: true, intermediates: true })
+  const written = new File(shared, name)
+  written.create({ overwrite: true })
+  written.write(bytes)
+  return written
+}
+
 const fileDisk: Disk = {
   async read(name) {
     const found = file(name)

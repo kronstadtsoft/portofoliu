@@ -6,7 +6,7 @@ import {
   NOT_A_NUMBER,
   parseDecimal,
   plainDecimal,
-} from '../app/lib/decimal'
+} from '../src/decimal'
 
 const NBSP = String.fromCodePoint(0x00_a0)
 const NARROW = String.fromCodePoint(0x20_2f)
@@ -165,5 +165,19 @@ describe('echoOf', () => {
     expect(echoOf(1234.56)).toBe('1,234.56')
     expect(echoOf(0.000_123_45)).toBe('0.00012345')
     expect(echoOf(-1234.5)).toBe('−1,234.5')
+  })
+})
+
+describe('parseDecimal on a keypad whose decimal mark is the comma', () => {
+  it.each([
+    ['1,234', 1.234, 1234],
+    ['24.000', 24_000, 24],
+  ])('reads %s as %d and names the other reading', (raw, value, other) => {
+    expect(parseDecimal(raw, ',')).toMatchObject({ kind: 'number', value, ambiguous: { other } })
+  })
+
+  it('reads an unambiguous number as it always does', () => {
+    expect(parseDecimal('1.234,56', ',')).toMatchObject({ value: 1234.56, ambiguous: null })
+    expect(parseDecimal('12.5', ',')).toMatchObject({ value: 12.5, ambiguous: null })
   })
 })

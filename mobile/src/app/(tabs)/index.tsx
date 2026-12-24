@@ -439,7 +439,7 @@ export default function NetWorthScreen() {
                   maxFontSizeMultiplier={MAX_FONT_SCALE}
                   style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
                 >
-                  {t.dashboard.noTrendYet}
+                  {data.history === null ? t.dashboard.trendFailed : t.dashboard.noTrendYet}
                 </Text>
               )}
             </Card>

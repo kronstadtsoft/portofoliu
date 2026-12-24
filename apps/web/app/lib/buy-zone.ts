@@ -2,10 +2,10 @@ import {
   LEDGER_UPSIDE_BASES,
   type LedgerUpsideBasis,
   type NetWorthPrice,
+  plainDecimal,
   type ValuationStamp,
 } from '@portfolio/shared'
 import { asFlag, asNumber, asRecord, asText } from './cms-json'
-import { plainDecimal } from './decimal'
 import { currencyOf, type Draft, numberOf, orNull, textOf } from './ledger-fields'
 
 export interface BuyZone {

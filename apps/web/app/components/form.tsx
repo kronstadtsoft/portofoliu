@@ -1,6 +1,6 @@
+import { ambiguityNote, ECHOED_FIELD, echoOf, parseDecimal } from '@portfolio/shared'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Form, Link } from 'react-router'
-import { ambiguityNote, ECHOED_FIELD, echoOf, parseDecimal } from '../lib/decimal'
 import { type Draft, EDITED_FROM } from '../lib/ledger-fields'
 import { type FieldErrors, type FormFailure, failureLines } from '../lib/payload-errors'
 import { CURRENCY_OPTIONS, type SelectGroup, type SelectOption } from '../lib/select-options'
