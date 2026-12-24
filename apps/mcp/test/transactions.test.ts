@@ -1,0 +1,185 @@
+import { MARKET_LATEST_PATH } from '@portfolio/shared'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { type Answer, page, written } from './fakes/cms'
+import { called, jsonOf, textOf, toolsAnswering } from './fakes/server'
+
+const NOW = '2026-12-24T09:00:00.000Z'
+
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+})
+
+afterAll(() => {
+  vi.useRealTimers()
+})
+
+const FUND = {
+  id: 4,
+  name: 'World fund',
+  kind: 'etf',
+  valuation: 'manual',
+  quantity: 5,
+  manualValue: { amount: 600, currency: 'EUR', asOf: '2026-12-20T10:00:00.000Z' },
+  closedAt: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-12-10T09:00:00.200Z',
+}
+
+const BOUGHT = {
+  id: 9,
+  holding: 4,
+  type: 'buy',
+  date: '2026-06-01T00:00:00.000Z',
+  quantity: 5,
+  amount: 500,
+  currency: 'EUR',
+  changesHolding: true,
+  createdAt: '2026-12-10T09:00:00.100Z',
+}
+
+const PAID = { ...BOUGHT, id: 10, type: 'dividend', quantity: null, amount: 20 }
+
+const ledger =
+  (holding: Record<string, unknown> | null, entries: readonly Record<string, unknown>[]): Answer =>
+  ({ method, path }) => {
+    if (method !== 'GET') {
+      return written(BOUGHT)
+    }
+    if (path === '/api/transactions') {
+      return page([...entries])
+    }
+    if (path === '/api/holdings') {
+      return page(holding === null ? [] : [holding])
+    }
+    if (path === '/api/holdings/4') {
+      return { body: holding }
+    }
+    return {
+      body: path === MARKET_LATEST_PATH ? { prices: [], fxRates: [] } : { baseCurrency: 'EUR' },
+    }
+  }
+
+const ask = async (
+  tool: string,
+  args: Record<string, unknown>,
+  holding: Record<string, unknown> | null = FUND,
+  entries: readonly Record<string, unknown>[] = [BOUGHT, PAID],
+) => {
+  const { cms, tools } = toolsAnswering(ledger(holding, entries))
+  const result = await called(tools, tool, args)
+  return { result, writes: cms.calls.filter(({ method }) => method !== 'GET'), calls: cms.calls }
+}
+
+describe('list_transactions', () => {
+  it('lists what was recorded, narrowed by the CMS', async () => {
+    const { result, calls } = await ask('list_transactions', { holdingId: 4, to: '2026-12-31' })
+    expect(jsonOf(result)).toMatchObject({
+      total: 2,
+      rows: [
+        { id: 9, holdingId: 4, type: 'buy', date: '2026-06-01', amount: 500 },
+        { id: 10, type: 'dividend' },
+      ],
+    })
+    expect(Object.fromEntries(calls[0]?.search ?? [])).toMatchObject({
+      'where[holding][equals]': '4',
+      'where[date][less_than_equal]': '2026-12-31T00:00:00.000Z',
+      sort: '-date,-id',
+    })
+  })
+})
+
+describe('holding_return', () => {
+  it('states what a holding earned, dividends included', async () => {
+    const { result } = await ask('holding_return', { holdingId: 4 })
+    expect(jsonOf(result)).toMatchObject({
+      name: 'World fund',
+      transactions: 2,
+      return: {
+        currency: 'EUR',
+        invested: 500,
+        unrealised: 100,
+        income: 20,
+        total: 120,
+        ratePct: 24,
+        rateBasis: 'total-since-first-transaction',
+      },
+    })
+  })
+
+  it.each([
+    ['trades that do not explain the quantity', { quantity: 7 }, 'do not add up'],
+    [
+      'a value older than the last trade',
+      { manualValue: { ...FUND.manualValue, asOf: '2026-12-01T00:00:00.000Z' } },
+      'before its last trade',
+    ],
+  ])('gives the reason and no figure for %s', async (_, change, reason) => {
+    const { result } = await ask('holding_return', { holdingId: 4 }, { ...FUND, ...change })
+    expect(jsonOf(result)).toMatchObject({ return: null, note: expect.stringContaining(reason) })
+  })
+
+  it('refuses a debt and a holding that is not there', async () => {
+    const debt = await ask('holding_return', { holdingId: 4 }, { ...FUND, kind: 'liability' })
+    expect(textOf(debt.result)).toContain('is a debt')
+    const none = await ask('holding_return', { holdingId: 4 }, null)
+    expect(textOf(none.result)).toContain('no holding 4')
+  })
+})
+
+describe('record_transaction', () => {
+  const buy = {
+    holdingId: 4,
+    type: 'buy',
+    date: '2026-06-01',
+    quantity: 5,
+    amount: 500,
+    currency: 'EUR',
+  }
+
+  it('records a trade that changes its holding', async () => {
+    const { result, writes } = await ask('record_transaction', { ...buy, changesHolding: true })
+    expect(jsonOf(result)).toMatchObject({ operation: 'created', doc: { id: 9, holdingId: 4 } })
+    expect(writes).toEqual([
+      expect.objectContaining({
+        method: 'POST',
+        path: '/api/transactions',
+        body: {
+          holding: 4,
+          type: 'buy',
+          date: '2026-06-01T00:00:00.000Z',
+          quantity: 5,
+          amount: 500,
+          currency: 'EUR',
+          changesHolding: true,
+        },
+      }),
+    ])
+  })
+
+  it('will not guess whether the holding already counts a trade', async () => {
+    const { result, writes } = await ask('record_transaction', buy)
+    expect(textOf(result)).toContain('Nothing was saved. changesHolding')
+    expect(writes).toEqual([])
+  })
+
+  it('refuses a correction that would move the transaction', async () => {
+    const { result, writes } = await ask('record_transaction', { id: 9, holdingId: 5 })
+    expect(textOf(result)).toContain('cannot move a transaction')
+    expect(writes).toEqual([])
+  })
+
+  it('finds an earlier attempt, and warns when the holding never took it', async () => {
+    const again = { ...buy, changesHolding: true, requestId: 'trade-0001' }
+    const { result, writes } = await ask('record_transaction', again)
+    expect(jsonOf(result)).toMatchObject({ operation: 'already-created' })
+    expect(jsonOf(result)).not.toHaveProperty('warnings')
+    expect(writes).toEqual([])
+
+    const before = { ...FUND, updatedAt: '2026-12-01T00:00:00.000Z' }
+    const missed = await ask('record_transaction', again, before)
+    expect(jsonOf(missed.result)).toMatchObject({
+      warnings: [expect.stringContaining('its holding has not changed since')],
+    })
+  })
+})

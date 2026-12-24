@@ -3,16 +3,16 @@ import {
   isIncome,
   isRequestId,
   isTrade,
+  type LedgerTransaction,
   LIABILITY_KIND,
   plainDecimal,
   type ReturnGap,
   TRANSACTION_TYPE_LABELS,
   TRANSACTION_TYPES,
-  type Transaction,
   type TransactionType,
 } from '@portfolio/shared'
 import type { HoldingDoc } from './cms-docs.server'
-import { asNumber, asRelationId, asText } from './cms-json'
+import { asNumber, asText } from './cms-json'
 import {
   currencyOf,
   type Draft,
@@ -136,43 +136,6 @@ export function transactionDraft(doc: Record<string, unknown>): Draft {
   }
 }
 
-export interface TransactionDoc extends Transaction {
-  readonly holdingId: number
-  readonly changesHolding: boolean
-  readonly notes: string | null
-  /** The instant it was recorded, which can be long after the day it happened. */
-  readonly recordedAt: string | null
-}
-
-export function toTransaction(record: Record<string, unknown>): TransactionDoc | null {
-  const id = asNumber(record['id'])
-  const holdingId = asRelationId(record['holding'])
-  const amount = asNumber(record['amount'])
-  const currency = asText(record['currency'])
-  const type = TRANSACTION_TYPES.find((known) => known === record['type'])
-  if (
-    id === null ||
-    holdingId === null ||
-    amount === null ||
-    currency === null ||
-    type === undefined
-  ) {
-    return null
-  }
-  return {
-    id,
-    holdingId,
-    type,
-    day: dateInputValue(asText(record['date'])),
-    quantity: asNumber(record['quantity']),
-    amount,
-    currency: currency as CurrencyCode,
-    changesHolding: record['changesHolding'] === true,
-    notes: asText(record['notes']),
-    recordedAt: asText(record['createdAt']),
-  }
-}
-
 export interface HoldingChoice extends SelectOption {
   readonly currency: CurrencyCode | null
   readonly byHand: boolean
@@ -224,7 +187,7 @@ const sumBy = <Key>(
 }
 
 export function incomeOf(
-  transactions: readonly TransactionDoc[],
+  transactions: readonly LedgerTransaction[],
   names: ReadonlyMap<number, string>,
   factorOf: (currency: CurrencyCode) => number | null,
   today: string,
@@ -260,7 +223,7 @@ export function incomeOf(
 /** What the page says after a save, given the entry that was saved and its holding. */
 export function savedLine(
   saved: Saved | null,
-  entry: TransactionDoc | undefined,
+  entry: LedgerTransaction | undefined,
   closed: boolean,
 ): string | null {
   if (saved?.kind === 'deleted') {

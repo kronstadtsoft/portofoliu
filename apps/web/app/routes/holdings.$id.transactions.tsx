@@ -1,4 +1,4 @@
-import { LIABILITY_KIND, type Performance, performanceOf } from '@portfolio/shared'
+import { heldOf, LIABILITY_KIND, type Performance, performanceOf } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import { FailureNotice } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
@@ -24,7 +24,7 @@ import { NO_FAILURE } from '../lib/payload-errors'
 import { computePortfolio, refreshAfterSave } from '../lib/portfolio.server'
 import { notFound, requireRow, requireRowId } from '../lib/row.server'
 import { ENTRIES_SHOWN, GAP_LINES, savedLine } from '../lib/transactions'
-import { heldOf, listTransactions } from '../lib/transactions.server'
+import { listTransactions } from '../lib/transactions.server'
 import type { Route } from './+types/holdings.$id.transactions'
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -57,7 +57,15 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     baseCurrency: portfolio.breakdown.baseCurrency,
     value: holding.manualValue,
     updatedAt: holding.updatedAt ?? '',
-    read: performanceOf(entries, heldOf(holding, portfolio, entries), todayIso(portfolio.timeZone)),
+    read: performanceOf(
+      entries,
+      heldOf(
+        holding,
+        { ...portfolio, ...portfolio.breakdown, valuations: portfolio.breakdown.holdings },
+        entries,
+      ),
+      todayIso(portfolio.timeZone),
+    ),
     notice: savedLine(
       saved,
       entries.find((entry) => entry.id === saved?.id),

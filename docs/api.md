@@ -512,13 +512,14 @@ the number that surprises people, so it is stated first and with the actual figu
 | --- | --- |
 | `portfolio_summary` | **4** — settings, the open holdings, one `GET /api/market/latest` for the newest price of every held or watched symbol and the newest rate of every stored pair, and thirty days of snapshots. The holdings read is one more request per 1,000 open positions |
 | `list_holdings` | **3** — settings, the page of holdings asked for, and the market read |
+| `holding_return` | **4** — settings, the holding, the market read and its transactions, with one more per 1,000 transactions |
 | `list_fx_rates` | **3** with `inPlayOnly` (the default) — settings, the open holdings and the market read, because which currencies are in play is not known until the held symbols' prices are. **2** with `inPlayOnly: false` — settings and one market read that names no symbol, which answers the newest rate of every stored pair |
 | `net_worth_history` | **3** — settings and a count of the window, then the stored snapshots matching the base currency. The count is what makes the excluded-days figure window-wide rather than page-local |
 | `list_alerts` | **2** — the rules and the recent events. **1** with `eventLimit: 0` |
 | `list_price_log` | **3+** — the holdings and the research, to learn the member's symbols, then one page of `price-fetch-log` per 25 of them, `-at`, narrowed by `symbol` and `ok` in the query rather than after the fact. The CMS scopes the read to the member's own held and watched symbols |
-| `list_accounts`, `list_research`, `list_calendar`, `get_research_note`, `get_methodology` | 1 |
+| `list_accounts`, `list_transactions`, `list_research`, `list_calendar`, `get_research_note`, `get_methodology` | 1 |
 | `log_research_update`, `answer_checklist` | **2** — the note as it stands, then the write over that version. **1** when nothing would change |
-| `upsert_holding`, `upsert_account`, `record_research_note`, `manage_alert`, `upsert_calendar_event` | **1** for the write. **+1** when a create carries a `requestId` (the read for an earlier attempt), and **+1** more if that create then fails. **+1** when `upsert_holding` carries `expectedQuantity` (the read it checks against). **+1** when the write names a symbol (the price-fetch-log read behind the unverified-symbol warning) |
+| `upsert_holding`, `record_transaction`, `upsert_account`, `record_research_note`, `manage_alert`, `upsert_calendar_event` | **1** for the write. **+1** when a create carries a `requestId` (the read for an earlier attempt), and **+1** more if that create then fails. **+1** when `upsert_holding` carries `expectedQuantity` (the read it checks against). **+1** when a repeated `record_transaction` changes its holding (the read that confirms the holding took it). **+1** when the write names a symbol (the price-fetch-log read behind the unverified-symbol warning) |
 | `import_holdings` | 1 for the preview and 1 for the save, however many rows |
 | `delete_alert` | 1 |
 

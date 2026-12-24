@@ -37,14 +37,14 @@ export const GRANT_REFUSED_LABEL = 'It cannot'
 const READS: GrantLine = {
   headline: 'Read your ledger',
   detail:
-    'Net worth and daily history, accounts, holdings and debts, exchange rates, research notes, ' +
+    'Net worth and daily history, accounts, holdings and debts, transactions, exchange rates, research notes, ' +
     'your current methodology, calendar, price alerts and the price fetch log. (The underlying API key belongs strictly to ' +
     'your own membership.)',
 }
 
 const WRITES: GrantLine = {
   headline:
-    'Create and update holdings, accounts, research notes, calendar events and price alerts',
+    'Create and update holdings, transactions, accounts, research notes, calendar events and price alerts',
   detail:
     'Only price alerts can be deleted, and only with explicit confirmation. Nothing else is ' +
     'ever deleted this way.',
