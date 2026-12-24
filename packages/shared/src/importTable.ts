@@ -361,7 +361,9 @@ const readImportTable = (text: string): ImportTable => {
   }
 }
 
-const KNOWN_CURRENCIES: ReadonlySet<string> = new Set(Intl.supportedValuesOf('currency'))
+// Asked for only when a list is read: the phone app loads this file too, and its engine does not
+// have this function.
+const isCurrency = (code: string): boolean => Intl.supportedValuesOf('currency').includes(code)
 
 /**
  * The currency a heading names, as in `Value in EUR`, `Price (p)` or `Valoare (lei)`. One that the
@@ -379,7 +381,7 @@ const currencyInHeading = (heading: string): string | null => {
     const isCode = /^[A-Z]{2}[A-Za-z]$/u.test(word)
     const isSign = /^le[iu]$|[€£$]$/iu.test(word)
     const known = isCode || isSign ? currencyNamed(word) : null
-    if (known !== null || isSign || (isCode && KNOWN_CURRENCIES.has(word))) {
+    if (known !== null || isSign || (isCode && isCurrency(word))) {
       return known ?? word
     }
   }
