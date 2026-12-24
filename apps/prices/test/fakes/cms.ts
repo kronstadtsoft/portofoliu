@@ -239,6 +239,8 @@ const fakeCms = (options: FakeOptions = {}): FakeCms => {
 
       return Promise.resolve()
     },
+    listHistoryIds: () => Promise.resolve(new Map()),
+    writeHistory: () => Promise.resolve(),
     listFetchFailuresSince: () => Promise.resolve([]),
   }
 

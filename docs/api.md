@@ -512,7 +512,7 @@ the number that surprises people, so it is stated first and with the actual figu
 | --- | --- |
 | `portfolio_summary` | **4** — settings, the open holdings, one `GET /api/market/latest` for the newest price of every held or watched symbol and the newest rate of every stored pair, and thirty days of snapshots. The holdings read is one more request per 1,000 open positions |
 | `list_holdings` | **3** — settings, the page of holdings asked for, and the market read |
-| `holding_return` | **4** — settings, the holding, the market read and its transactions, with one more per 1,000 transactions |
+| `holding_return` | **5** — settings, the holding, the market read, its transactions and, when it has a return, the index history, with one more per 1,000 transactions |
 | `list_fx_rates` | **3** with `inPlayOnly` (the default) — settings, the open holdings and the market read, because which currencies are in play is not known until the held symbols' prices are. **2** with `inPlayOnly: false` — settings and one market read that names no symbol, which answers the newest rate of every stored pair |
 | `net_worth_history` | **3** — settings and a count of the window, then the stored snapshots matching the base currency. The count is what makes the excluded-days figure window-wide rather than page-local |
 | `list_alerts` | **2** — the rules and the recent events. **1** with `eventLimit: 0` |

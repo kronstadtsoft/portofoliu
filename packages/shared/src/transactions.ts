@@ -197,17 +197,6 @@ export const moneyWeightedRate = (flows: readonly Flow[]): number | null => {
   return (near + far) / 2
 }
 
-/** The money-weighted rate of the entries when what is held on the last day is worth `value`. */
-export const yearlyRate = (
-  entries: readonly Transaction[],
-  until: string,
-  value: number,
-): number | null =>
-  moneyWeightedRate([
-    ...entries.map((entry) => ({ day: dayNumber(entry.day), amount: signed(entry) })),
-    { day: dayNumber(until), amount: value },
-  ])
-
 /** What an entry moved: paid in below zero, received above it. */
 export const signed = ({ type, amount }: Transaction): number =>
   type === 'buy' || type === 'fee' ? -amount : amount
@@ -261,6 +250,26 @@ const sumOf = (entries: readonly Transaction[], wanted: (type: TransactionType) 
 const closeTo = (left: number, right: number): boolean =>
   Math.abs(left - right) <= QUANTITY_SLACK * Math.max(1, Math.abs(right))
 
+/**
+ * The rate that the entries and a last value make, in percent: money-weighted per year when it is
+ * a yearly one, and otherwise everything gained on what was paid in.
+ */
+export const ratePctOf = (
+  entries: readonly Transaction[],
+  { invested, until, yearly }: Pick<Performance, 'invested' | 'until' | 'yearly'>,
+  value: number,
+): number | null => {
+  if (!yearly) {
+    const total = entries.reduce((sum, entry) => sum + signed(entry), value)
+    return invested > 0 ? (total / invested) * PERCENT : null
+  }
+  const rate = moneyWeightedRate([
+    ...entries.map((entry) => ({ day: dayNumber(entry.day), amount: signed(entry) })),
+    { day: dayNumber(until), amount: value },
+  ])
+  return rate === null ? null : rate * PERCENT
+}
+
 /** What is held now: nothing once the holding is closed, whatever quantity it still records. */
 export interface Held {
   readonly quantity: number
@@ -313,7 +322,6 @@ export const performanceOf = (
   const last = entries.at(-1)?.day ?? since
   const until = nothingLeft || last > today ? last : today
   const yearly = dayNumber(until) - dayNumber(since) >= DAYS_PER_YEAR
-  const rate = yearly ? yearlyRate(entries, until, value) : invested > 0 ? total / invested : null
   return {
     ok: true,
     performance: {
@@ -324,7 +332,7 @@ export const performanceOf = (
       realised: roundTo(walked.realised, CENTS),
       unrealised: roundTo(unrealised, CENTS),
       total: roundTo(total, CENTS),
-      rate: rate === null ? null : rate * PERCENT,
+      rate: ratePctOf(entries, { invested, until, yearly }, value),
       yearly,
       since,
       until,

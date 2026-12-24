@@ -97,14 +97,44 @@ describe('indexReturns', () => {
     expect(sp500).toMatchObject({ series: 'sp500', total: 50, rate: expect.closeTo(1) })
   })
 
-  it('stops with the last sale of a holding that is gone', () => {
-    const entries = [entry(1, {}), entry(2, { day: '2025-06-02', type: 'sell', amount: 1300 })]
+  it('stops with the last sale of a holding that is gone, whatever the index does later', () => {
+    const entries = [
+      entry(2, { day: '2026-03-02', type: 'sell', amount: 1300 }),
+      entry(1, { day: '2024-01-05' }),
+    ]
     const [world] = compare(entries, worth(0, 0), '2026-12-24', [
-      row('world', { '2025-01-02': 100, '2025-06-02': 90, '2026-12-24': 500 }),
+      row('world', { '2024-01-05': 100, '2026-03-02': 129, '2026-12-24': 500 }),
     ])
 
-    // The index had made 900 of the 1,300 taken out, so it still owes: no rate describes that.
-    expect(world).toMatchObject({ total: -100, rate: null })
+    expect(world?.total).toBe(290)
+    expect(world?.rate).toBeCloseTo((1.29 ** (365.25 / 787) - 1) * 100, 5)
+  })
+
+  it('leaves out an index that had less than was taken out along the way', () => {
+    // The fund made five times its money; the index made nothing, so it could not have paid that.
+    const entries = [
+      entry(1, { day: '2026-01-05' }),
+      entry(2, { day: '2026-03-02', type: 'sell', amount: 5000 }),
+      entry(3, { day: '2026-06-01', amount: 5000 }),
+    ]
+
+    expect(
+      compare(entries, worth(10, 5000), '2026-07-01', [
+        row('world', { '2026-01-05': 100, '2026-03-02': 100, '2026-06-01': 50, '2026-07-01': 50 }),
+      ]),
+    ).toEqual([])
+  })
+
+  it('pays a sale from a purchase of the same day', () => {
+    const entries = [
+      entry(1, { day: '2026-01-05', type: 'buy' }),
+      entry(2, { day: '2026-01-05', type: 'sell', quantity: 5, amount: 600 }),
+    ]
+    const days = { '2026-01-05': 100, '2026-07-01': 110 }
+
+    expect(compare(entries, worth(5, 700), '2026-07-01', [row('world', days)])).toMatchObject([
+      { total: 40 },
+    ])
   })
 
   it('leaves out an index with no close or no rate for one of the days', () => {

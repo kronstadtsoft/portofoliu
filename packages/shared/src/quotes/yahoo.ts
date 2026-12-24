@@ -2,6 +2,7 @@ import { normalizeMinorUnits, toCurrencyCode } from '../currencies'
 import { fetchText, parseJson } from '../http'
 import type { DaySeries } from '../indexReturn'
 import { asArray, asFiniteNumber, asNonEmptyString, asRecord } from '../json'
+import { utcDay } from '../time'
 import type { CurrencyCode } from '../types'
 import {
   QUOTE_TIMEOUT_MS,
@@ -81,9 +82,7 @@ const parseYahooCloses = (payload: unknown, currency: CurrencyCode): DaySeries |
       const at = seconds === undefined ? undefined : validEpochDate(seconds + offset)
       const close = asFiniteNumber(closes[index])
 
-      return at === undefined || close === undefined || close <= 0
-        ? []
-        : [[at.toISOString().slice(0, 10), close]]
+      return at === undefined || close === undefined || close <= 0 ? [] : [[utcDay(at), close]]
     }),
   )
 }

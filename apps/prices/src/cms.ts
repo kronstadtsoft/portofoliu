@@ -1,4 +1,12 @@
-import { CMS_ORIGIN, isTimeout, parseJson } from '@portfolio/shared'
+import {
+  asFiniteNumber,
+  asNonEmptyString,
+  asRecord,
+  CMS_ORIGIN,
+  type DaySeries,
+  isTimeout,
+  parseJson,
+} from '@portfolio/shared'
 import { type AlertsApi, alertsApi } from './cmsAlerts'
 import type { FetchLogInput, FxRateInput, PriceInput, SnapshotInput } from './cmsInputs'
 import {
@@ -11,6 +19,7 @@ import {
   type StoredMarket,
 } from './cmsQuery'
 import {
+  allDocs,
   type FetchLogDoc,
   type FxRateDoc,
   firstDoc,
@@ -62,6 +71,10 @@ interface CmsClient extends AlertsApi {
   readonly getSnapshotForDate: (owner: number, date: string) => Promise<SnapshotDoc | null>
   readonly createSnapshot: (input: SnapshotInput) => Promise<SnapshotDoc>
   readonly updateSnapshot: (id: number, input: SnapshotInput) => Promise<SnapshotDoc>
+  /** The id of every stored daily series, by its name. */
+  readonly listHistoryIds: () => Promise<ReadonlyMap<string, number>>
+  /** Writes a daily series whole, over the row `id` when there is one. */
+  readonly writeHistory: (id: number | undefined, series: string, days: DaySeries) => Promise<void>
   readonly logFetch: (entry: FetchLogInput) => Promise<void>
   readonly listFetchFailuresSince: (since: string) => Promise<readonly FetchLogDoc[]>
 }
@@ -222,6 +235,26 @@ const createCmsClient = (cms: Fetcher, apiKey: string, deadline?: AbortSignal): 
 
     updateSnapshot: (id, input) =>
       write('PATCH', `/api/snapshots/${id}`, input, toSnapshot, `the update to snapshot ${id}`),
+
+    listHistoryIds: async () =>
+      new Map(
+        allDocs(
+          await request('GET', '/api/market-history?depth=0&limit=100&select[series]=true'),
+        ).flatMap((doc) => {
+          const record = asRecord(doc)
+          const series = asNonEmptyString(record?.['series'])
+          const id = asFiniteNumber(record?.['id'])
+
+          return series === undefined || id === undefined ? [] : [[series, id] as const]
+        }),
+      ),
+
+    // `select` keeps the answer from sending the whole series back.
+    writeHistory: async (id, series, days) => {
+      const path = `/api/market-history${id === undefined ? '' : `/${id}`}?select[series]=true`
+
+      await request(id === undefined ? 'POST' : 'PATCH', path, { series, days })
+    },
 
     logFetch: async (entry) => {
       await request('POST', '/api/price-fetch-log', entry)

@@ -1,15 +1,14 @@
 import { calendarDay } from './closeDate'
 import { roundTo } from './conversion'
-import { asFiniteNumber, asNonEmptyString, asRecord } from './json'
-import { MS_PER_DAY } from './time'
-import { type Performance, signed, type Transaction, yearlyRate } from './transactions'
+import { asArray, asFiniteNumber, asNonEmptyString, asRecord } from './json'
+import { MS_PER_DAY, utcDay } from './time'
+import { type Performance, ratePctOf, signed, type Transaction } from './transactions'
 import type { CurrencyCode } from './types'
 
-const DAY_LENGTH = 10
-
-const PERCENT = 100
-
 const CENTS = 2
+
+/** Far below any amount of money, and above what adding in binary loses. */
+const UNITS_SLACK = 1e-9
 
 /** Longer than any holiday closes a market, and shorter than a gap that would move the answer. */
 const LONGEST_CLOSE_DAYS = 10
@@ -54,7 +53,7 @@ export const seriesFor = (currency: CurrencyCode): readonly string[] => [
 ]
 
 /** The query that reads those rows from the CMS. */
-export const marketHistoryPath = (currency: CurrencyCode): string => {
+const marketHistoryPath = (currency: CurrencyCode): string => {
   const series = seriesFor(currency)
   return `/api/market-history?${new URLSearchParams({
     depth: '0',
@@ -63,23 +62,15 @@ export const marketHistoryPath = (currency: CurrencyCode): string => {
   }).toString()}`
 }
 
-const daySeriesOf = (value: unknown): DaySeries =>
-  Object.fromEntries(
-    Object.entries(asRecord(value) ?? {}).flatMap(([day, raw]) => {
-      const amount = asFiniteNumber(raw)
-      return amount !== undefined && amount > 0 ? [[day, amount]] : []
-    }),
-  )
-
 /** The last value on or before a day, or null when the market had been closed too long. */
-export const valueOn = (series: DaySeries, day: string): number | null => {
+export const valueOn = (days: Readonly<Record<string, unknown>>, day: string): number | null => {
   const at = calendarDay(day)
   if (at === null) {
     return null
   }
   for (let back = 0; back <= LONGEST_CLOSE_DAYS; back += 1) {
-    const value = series[new Date(at - back * MS_PER_DAY).toISOString().slice(0, DAY_LENGTH)]
-    if (value !== undefined) {
+    const value = asFiniteNumber(days[utcDay(at - back * MS_PER_DAY)])
+    if (value !== undefined && value > 0) {
       return value
     }
   }
@@ -95,22 +86,29 @@ export interface IndexReturn {
   readonly rate: number | null
 }
 
+/** By day, and within one what was paid in first, so that a purchase and a sale of it add up. */
+const paidInFirst = (entries: readonly Transaction[]): readonly Transaction[] =>
+  [...entries].sort((a, b) => a.day.localeCompare(b.day) || signed(a) - signed(b))
+
 /**
  * What the money of a holding would have made in an index: each amount paid in buys it on that
- * day, and each amount received is taken out of it. Null when the series misses one of the days.
+ * day, and each amount received is taken out of it. Null when the series misses one of the days,
+ * or when the index had less than was taken out before the last one: from there on it would be a
+ * debt that grows when the index falls.
  */
 const inIndex = (
   entries: readonly Transaction[],
-  { yearly, until, invested }: Performance,
+  performance: Performance,
   priceOn: (day: string) => number | null,
-): { readonly total: number; readonly rate: number | null } | null => {
+): Pick<IndexReturn, 'total' | 'rate'> | null => {
+  const { until } = performance
   const last = priceOn(until)
   if (last === null) {
     return null
   }
   let units = 0
   let received = 0
-  for (const entry of entries) {
+  for (const entry of paidInFirst(entries)) {
     const price = priceOn(entry.day)
     if (price === null) {
       return null
@@ -118,26 +116,28 @@ const inIndex = (
     const moved = signed(entry)
     units -= moved / price
     received += moved
+    if (units < -UNITS_SLACK && entry.day < until) {
+      return null
+    }
   }
   const value = units * last
-  const total = value + received
-  const plain = invested > 0 ? total / invested : null
-  // Money taken out that the index never made leaves a debt to it, which no rate describes.
-  const rate = value < 0 ? null : yearly ? yearlyRate(entries, until, value) : plain
   return {
-    total: roundTo(total, CENTS),
-    rate: rate === null ? null : rate * PERCENT,
+    total: roundTo(value + received, CENTS),
+    rate: ratePctOf(entries, performance, value),
   }
 }
 
 /** The holding's own money in each index, from the rows of `market-history`. */
 export const indexReturns = (
-  rows: readonly Record<string, unknown>[],
+  rows: readonly unknown[],
   entries: readonly Transaction[],
   performance: Performance,
 ): readonly IndexReturn[] => {
   const stored = new Map(
-    rows.map((row) => [asNonEmptyString(row['series']), daySeriesOf(row['days'])]),
+    rows.map((raw) => {
+      const row = asRecord(raw)
+      return [asNonEmptyString(row?.['series']), asRecord(row?.['days']) ?? {}]
+    }),
   )
   const rateOn = (currency: CurrencyCode, day: string): number | null =>
     currency === PIVOT ? 1 : valueOn(stored.get(currencySeries(currency)) ?? {}, day)
@@ -151,4 +151,14 @@ export const indexReturns = (
     })
     return made === null ? [] : [{ series, name, ...made }]
   })
+}
+
+/** The same, read from the CMS. A return stands without it, so a failed read gives none. */
+export const readIndexReturns = async (
+  read: (path: string) => Promise<unknown>,
+  entries: readonly Transaction[],
+  performance: Performance,
+): Promise<readonly IndexReturn[]> => {
+  const answer = await read(marketHistoryPath(performance.currency)).catch(() => undefined)
+  return indexReturns(asArray(asRecord(answer)?.['docs']) ?? [], entries, performance)
 }

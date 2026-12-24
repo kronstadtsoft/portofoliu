@@ -22,7 +22,8 @@ investing. ADR-010 recorded dated purchases, sales and income, which make a fair
   with dividends. The page says that the costs of the fund are included.
 - Store ten years of daily closes, and of ECB rates from Frankfurter, in `market-history`: one row
   for each series, all of it written again every night by the housekeeping job in `apps/prices`.
-- Leave an index out when it has no close within ten days before one of the dates.
+- Leave an index out when it has no close within ten days before one of the dates, or when it had
+  less than was taken out of it before the last day.
 
 ## Why
 
@@ -44,5 +45,6 @@ against about 40,000. The cost is that a comparison reads whole series, about 50
 - A holding bought before the stored history has no comparison.
 - The S&P 500 row has no costs in it and the other three have.
 - A holding that did far better than the index, and was partly sold, can take out more than the
-  index made. The total is still right, and the page shows no rate for it.
+  index had. From there on the comparison would be a debt that gains when the index falls, so the
+  index is left out, and the page says when that happens.
 - The whole portfolio is not compared. It would need the trades of every holding.
