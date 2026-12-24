@@ -8,7 +8,6 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useCalendarQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
 import { LABELS, labelOf } from '@/i18n/labels'
-import { errorText } from '@/lib/errors'
 import { formatIsoDay } from '@/lib/format'
 import { addEventToDeviceCalendar } from '@/lib/reminders'
 import { useSession } from '@/lib/session'
@@ -98,11 +97,7 @@ export default function CalendarScreen() {
   if (query.isError && !data) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
-        <ErrorState
-          message={errorText(query.error, t)}
-          retryLabel={t.common.retry}
-          onRetry={() => void query.refetch()}
-        />
+        <ErrorState query={query} />
       </SafeAreaView>
     )
   }

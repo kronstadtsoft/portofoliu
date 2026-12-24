@@ -85,11 +85,7 @@ export default function ResearchListScreen() {
   if (query.isError && !data) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
-        <ErrorState
-          message={errorText(query.error, t)}
-          retryLabel={t.common.retry}
-          onRetry={() => void query.refetch()}
-        />
+        <ErrorState query={query} />
       </SafeAreaView>
     )
   }

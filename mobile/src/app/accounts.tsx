@@ -3,7 +3,6 @@ import { router, Stack } from 'expo-router'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useI18n } from '@/i18n'
 import { LABELS, labelOf } from '@/i18n/labels'
-import { errorText } from '@/lib/errors'
 import { useSession } from '@/lib/session'
 import {
   Button,
@@ -34,11 +33,7 @@ export default function AccountsScreen() {
       {query.isLoading && !query.data ? (
         <LoadingState label={t.common.loading} />
       ) : query.isError && !query.data ? (
-        <ErrorState
-          message={errorText(query.error, t)}
-          retryLabel={t.common.retry}
-          onRetry={() => void query.refetch()}
-        />
+        <ErrorState query={query} />
       ) : (
         <ScreenScroll onRefresh={() => query.refetch()}>
           <DisplayHeading

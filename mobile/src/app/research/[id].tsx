@@ -73,11 +73,7 @@ export default function ResearchDetailScreen() {
     return (
       <>
         <Stack.Screen options={{ title: t.research.title }} />
-        <ErrorState
-          message={errorText(query.error, t)}
-          retryLabel={t.common.retry}
-          onRetry={() => void query.refetch()}
-        />
+        <ErrorState query={query} />
       </>
     )
   }
@@ -88,6 +84,8 @@ export default function ResearchDetailScreen() {
   const valueLabel =
     note.upside.basis === 'ev' ? t.research.expectedValue : t.research.intrinsicValue
   const valueCurrency = note.valuation.currency ?? note.quote?.currency ?? 'EUR'
+
+  const fail = (err: unknown) => setActionError(errorText(err, t))
 
   async function toggleChecklist(key: string) {
     if (!note) {
@@ -102,7 +100,7 @@ export default function ResearchDetailScreen() {
       await api.updateResearch(note.id, { checklistItems: next }, note.updatedAt)
       await invalidate()
     } catch (err) {
-      setActionError(errorText(err, t))
+      fail(err)
     }
   }
 
@@ -116,7 +114,7 @@ export default function ResearchDetailScreen() {
       await api.confirmBuyZone(note.id)
       await invalidate()
     } catch (err) {
-      setActionError(errorText(err, t))
+      fail(err)
     } finally {
       setBusy(false)
     }
@@ -138,7 +136,7 @@ export default function ResearchDetailScreen() {
       setUpdateText('')
       await invalidate()
     } catch (err) {
-      setActionError(errorText(err, t))
+      fail(err)
     } finally {
       setBusy(false)
     }
@@ -173,7 +171,7 @@ export default function ResearchDetailScreen() {
       setShowAddAlert(false)
       await invalidate()
     } catch (err) {
-      setActionError(errorText(err, t))
+      fail(err)
     } finally {
       setBusy(false)
     }
@@ -185,7 +183,7 @@ export default function ResearchDetailScreen() {
       await api.updateAlert(alertId, { active: paused })
       await invalidate()
     } catch (err) {
-      setActionError(errorText(err, t))
+      fail(err)
     }
   }
 
@@ -201,7 +199,7 @@ export default function ResearchDetailScreen() {
               await api.deleteAlert(alertId)
               await invalidate()
             } catch (err) {
-              setActionError(errorText(err, t))
+              fail(err)
             }
           })()
         },
@@ -243,7 +241,7 @@ export default function ResearchDetailScreen() {
       setActionInfo(t.research.documentAttached)
       await invalidate()
     } catch (err) {
-      setActionError(errorText(err, t))
+      fail(err)
     } finally {
       setUploadingArtifact(false)
     }
@@ -267,7 +265,7 @@ export default function ResearchDetailScreen() {
         })
       }
     } catch (err) {
-      setActionError(errorText(err, t))
+      fail(err)
     } finally {
       setOpeningArtifactId(null)
     }
@@ -287,7 +285,7 @@ export default function ResearchDetailScreen() {
               setActionInfo(t.research.documentDeleted)
               await invalidate()
             } catch (err) {
-              setActionError(errorText(err, t))
+              fail(err)
             }
           })()
         },

@@ -8,17 +8,34 @@ function intlLocale(locale: LocaleCode): string {
   return locale === 'ro' ? 'ro-RO' : 'en-IE'
 }
 
+type FormatOptions = Intl.NumberFormatOptions | Intl.DateTimeFormatOptions
+
+/** Building a formatter costs far more than using one, and a list asks for the same few per row. */
+function kept<F>(build: (locale: string, options: FormatOptions) => F) {
+  const made = new Map<string, F>()
+  return (locale: LocaleCode, options: FormatOptions): F => {
+    const key = `${locale} ${JSON.stringify(options)}`
+    const formatter = made.get(key) ?? build(intlLocale(locale), options)
+    made.set(key, formatter)
+    return formatter
+  }
+}
+
+const numbers = kept(
+  (locale, options) => new Intl.NumberFormat(locale, options as Intl.NumberFormatOptions),
+)
+const dates = kept(
+  (locale, options) => new Intl.DateTimeFormat(locale, options as Intl.DateTimeFormatOptions),
+)
+
 export function rounded(value: number, digits: number): number {
   const shown = Number(value.toFixed(digits))
   return shown === 0 ? 0 : shown
 }
 
 export function formatNumber(value: number, digits: number, locale: LocaleCode = 'en'): string {
-  return rounded(value, digits)
-    .toLocaleString(intlLocale(locale), {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    })
+  return numbers(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })
+    .format(rounded(value, digits))
     .replace('-', MINUS)
 }
 
@@ -66,7 +83,7 @@ export function formatQuantity(
   locale: LocaleCode = 'en',
   maximumFractionDigits = 6,
 ): string {
-  return new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits }).format(value)
+  return numbers(locale, { maximumFractionDigits }).format(value)
 }
 
 export function formatIsoDay(iso: string | null, locale: LocaleCode = 'en'): string {
@@ -77,17 +94,12 @@ export function formatIsoDay(iso: string | null, locale: LocaleCode = 'en'): str
   if (Number.isNaN(date.getTime())) {
     return iso.slice(0, 10)
   }
-  return new Intl.DateTimeFormat(intlLocale(locale), {
+  return dates(locale, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',
   }).format(date)
-}
-
-/** The day an instant falls on in the member's zone. */
-function formatDayOf(iso: string, timeZone: string, locale: LocaleCode): string {
-  return instant(iso, timeZone, locale, { dateStyle: 'medium' })
 }
 
 /** When a reading dates from. A value the member dated carries a day, stored as its midnight UTC. */
@@ -99,9 +111,8 @@ export function sinceDay(
   if (!since.at) {
     return since.day
   }
-  return since.at.endsWith('T00:00:00.000Z')
-    ? formatIsoDay(since.at, locale)
-    : formatDayOf(since.at, timeZone, locale)
+  const zone = since.at.endsWith('T00:00:00.000Z') ? 'UTC' : timeZone
+  return instant(since.at, zone, locale, { dateStyle: 'medium' })
 }
 
 export function formatStamp(iso: string, timeZone: string, locale: LocaleCode): string {
@@ -115,9 +126,7 @@ function instant(
   style: Intl.DateTimeFormatOptions,
 ): string {
   const at = new Date(iso)
-  return Number.isNaN(at.getTime())
-    ? iso
-    : new Intl.DateTimeFormat(intlLocale(locale), { ...style, timeZone }).format(at)
+  return Number.isNaN(at.getTime()) ? iso : dates(locale, { ...style, timeZone }).format(at)
 }
 
 export const ISSUE_LABELS: Record<LocaleCode, Record<ValuationIssue, string>> = {

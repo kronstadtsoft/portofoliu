@@ -108,6 +108,8 @@ export default function SettingsScreen() {
     setSeeded(true)
   }, [seeded, data])
 
+  const fail = (err: unknown) => setFeedback({ tone: 'alert', text: errorText(err, t) })
+
   async function handleSaveValuation() {
     setFeedback(null)
     const pMin = Number.parseInt(priceStale, 10)
@@ -137,10 +139,7 @@ export default function SettingsScreen() {
       await invalidate()
       setFeedback({ tone: 'info', text: t.settings.saved })
     } catch (err) {
-      setFeedback({
-        tone: 'alert',
-        text: errorText(err, t),
-      })
+      fail(err)
     } finally {
       setSavingSettings(false)
     }
@@ -162,10 +161,7 @@ export default function SettingsScreen() {
         setFeedback({ tone: 'info', text: fill(t.settings.exportSaved, { name: filename }) })
       }
     } catch (err) {
-      setFeedback({
-        tone: 'alert',
-        text: errorText(err, t),
-      })
+      fail(err)
     } finally {
       setExporting(false)
     }
@@ -183,10 +179,7 @@ export default function SettingsScreen() {
               await api.deleteApiKey(id)
               await invalidate()
             } catch (err) {
-              setFeedback({
-                tone: 'alert',
-                text: errorText(err, t),
-              })
+              fail(err)
             }
           })()
         },
@@ -231,19 +224,13 @@ export default function SettingsScreen() {
                     await signOut(null)
                     return
                   } catch (retryErr) {
-                    setFeedback({
-                      tone: 'alert',
-                      text: errorText(retryErr, t),
-                    })
+                    fail(retryErr)
                     return
                   }
                 }
                 setFeedback({ tone: 'alert', text: t.settings.deleteReauthNeeded })
               } else {
-                setFeedback({
-                  tone: 'alert',
-                  text: errorText(err, t),
-                })
+                fail(err)
               }
             } finally {
               setDeleting(false)
@@ -265,11 +252,7 @@ export default function SettingsScreen() {
   if (query.isError && !data) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
-        <ErrorState
-          message={errorText(query.error, t)}
-          retryLabel={t.common.retry}
-          onRetry={() => void query.refetch()}
-        />
+        <ErrorState query={query} />
       </SafeAreaView>
     )
   }

@@ -237,7 +237,7 @@ export const en = {
   calendar: {
     title: 'Calendar',
     addEvent: 'Add event',
-    titleExample: 'e.g. Q4 earnings release',
+    titleExample: 'Q4 earnings release',
     previousMonth: 'Previous month',
     nextMonth: 'Next month',
     backToThisMonth: 'Go to the current month',
@@ -572,7 +572,7 @@ export const ro: Messages = {
   calendar: {
     title: 'Calendar',
     addEvent: 'Adaugă eveniment',
-    titleExample: 'ex. Rezultate T4',
+    titleExample: 'Rezultate T4',
     previousMonth: 'Luna anterioară',
     nextMonth: 'Luna următoare',
     backToThisMonth: 'Mergi la luna curentă',

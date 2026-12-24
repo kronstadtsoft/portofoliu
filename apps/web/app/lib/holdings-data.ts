@@ -153,6 +153,7 @@ function accountMeta(account: AccountDoc): string[] {
 
 const DIRECT_KEY = 'account:direct'
 
+/** The phone app reads what a group is from its key, so installed builds rely on this form. */
 function bucketOf(holding: HoldingParsed, mode: GroupMode): { key: string; title: string } {
   if (mode === 'category') {
     return { key: `kind:${holding.kind}`, title: HOLDING_KIND_LABELS[holding.kind] }

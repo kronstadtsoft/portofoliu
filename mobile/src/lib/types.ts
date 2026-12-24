@@ -93,7 +93,6 @@ export interface DashboardData {
   readonly timeZone: string
   readonly baseCurrency: CurrencyCode
   readonly asOf: string
-  readonly asOfLabel: string
   readonly staleSince: SinceStamp | null
   readonly netWorth: number
   readonly grossAssets: number
@@ -119,7 +118,6 @@ export interface DashboardData {
     readonly excluded: number
     readonly trimmed: number
     readonly changePct: number | null
-    readonly fromLabel: string
   } | null
   readonly inbox: {
     readonly rows: readonly AlertInboxRow[]
@@ -337,7 +335,6 @@ export interface ResearchDetailData {
   readonly artifacts: readonly {
     readonly id: number
     readonly type: string
-    readonly typeLabel: string
     readonly year: number | null
     readonly filename: string
     readonly filesize: number | null

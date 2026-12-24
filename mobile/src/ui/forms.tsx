@@ -25,13 +25,13 @@ export function useRequestId(): string {
 }
 
 /** Runs one write at a time and keeps its failure where the form can show it. */
-export function useWrite(draft?: object) {
+export function useWrite(draft: object) {
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [refused, setRefused] = useState<{
     readonly problems: DraftProblems
-    readonly draft: object | undefined
+    readonly draft: object
   }>({ problems: {}, draft })
 
   async function run(write: () => Promise<void>) {

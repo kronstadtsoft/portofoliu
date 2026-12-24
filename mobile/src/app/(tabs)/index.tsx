@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useDashboardQuery, useInvalidateLedger } from '@/hooks/useLedger'
-import { fill, useI18n } from '@/i18n'
+import { useI18n } from '@/i18n'
 import { errorText } from '@/lib/errors'
 import {
   formatIsoDay,
@@ -17,6 +17,7 @@ import {
   ISSUE_LABELS,
   sinceDay,
 } from '@/lib/format'
+import { dayNote } from '@/lib/holdingsView'
 import { maskMoney, toggleHideAmounts, useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import type { HistoryRange } from '@/lib/types'
@@ -99,27 +100,11 @@ export default function NetWorthScreen() {
   if (query.isError && !data) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
-        <ErrorState
-          message={errorText(query.error, t)}
-          retryLabel={t.common.retry}
-          onRetry={() => void query.refetch()}
-        />
+        <ErrorState query={query} />
       </SafeAreaView>
     )
   }
 
-  // An answer cached before the server gave its reasons still has the English note.
-  const dayNote = data
-    ? data.dayChangeGap
-      ? t.dashboard.noMove[data.dayChangeGap]
-      : data.dayChangeSince
-        ? data.dayChangePct === null
-          ? t.dashboard.noMove.zero
-          : fill(t.dashboard.comparedWith, {
-              day: formatStamp(data.dayChangeSince, data.timeZone, locale),
-            })
-        : data.dayChangeNote
-    : ''
   const empty = !data || data.holdings.length === 0
 
   const slices: DonutSlice[] = data
@@ -301,7 +286,7 @@ export default function NetWorthScreen() {
                   maxFontSizeMultiplier={MAX_FONT_SCALE}
                   style={{ fontSize: 11, lineHeight: 15, color: c.inkFaint, marginTop: 2 }}
                 >
-                  {dayNote}
+                  {dayNote(data, t, locale)}
                 </Text>
               </Card>
 

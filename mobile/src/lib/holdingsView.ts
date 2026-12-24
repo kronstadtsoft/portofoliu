@@ -1,8 +1,7 @@
-import type { ValuationIssue } from '@portfolio/shared'
 import { LABELS, labelOf } from '@/i18n/labels'
 import type { Messages } from '@/i18n/messages'
-import { formatIsoDay, ISSUE_LABELS, type LocaleCode } from './format'
-import type { AccountItem, HoldingGroupView, HoldingRowView } from './types'
+import { formatIsoDay, formatStamp, ISSUE_LABELS, type LocaleCode } from './format'
+import type { AccountItem, DashboardData, HoldingGroupView, HoldingRowView } from './types'
 
 /**
  * The groups under names in the member's language. The server words them in English, and an answer
@@ -48,9 +47,24 @@ export function rowFlags(row: HoldingRowView, t: Messages, locale: LocaleCode): 
   if (row.issues === undefined) {
     return row.flags
   }
-  const issues = row.issues.map((issue: ValuationIssue) => ISSUE_LABELS[locale][issue] ?? issue)
+  const issues = row.issues.map((issue) => labelOf(ISSUE_LABELS[locale], issue))
   return row.value === null && issues.length > 0 ? [t.common.unvalued, ...issues] : issues
 }
 
 export const closedDay = (row: HoldingRowView, locale: LocaleCode): string =>
   row.closedAt ? formatIsoDay(row.closedAt, locale) : (row.closedOn ?? '')
+
+/** The line under the day's move: what it compares with, or why there is none. */
+export function dayNote(data: DashboardData, t: Messages, locale: LocaleCode): string {
+  if (data.dayChangeGap) {
+    return t.dashboard.noMove[data.dayChangeGap]
+  }
+  if (!data.dayChangeSince) {
+    return data.dayChangeNote
+  }
+  if (data.dayChangePct === null) {
+    return t.dashboard.noMove.zero
+  }
+  const day = formatStamp(data.dayChangeSince, data.timeZone, locale)
+  return t.dashboard.comparedWith.replace('{day}', day)
+}

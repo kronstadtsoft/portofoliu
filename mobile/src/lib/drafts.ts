@@ -1,6 +1,7 @@
 import {
   CURRENCY_CODES,
   type CurrencyCode,
+  calendarDay,
   type DecimalMark,
   effectiveValuation,
   type HoldingKind,
@@ -60,10 +61,8 @@ interface FormRead {
 }
 
 /** A day that exists: 31 February is refused, not moved into March. */
-export function isCalendarDay(text: string): boolean {
-  const at = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00.000Z`) : null
-  return at !== null && !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === text
-}
+export const isCalendarDay = (text: string): boolean =>
+  /^\d{4}-\d{2}-\d{2}$/.test(text) && calendarDay(text) !== null
 
 const orNull = (text: string): string | null => text.trim() || null
 

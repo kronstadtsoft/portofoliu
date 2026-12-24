@@ -15,6 +15,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { useI18n } from '@/i18n'
+import { errorText } from '@/lib/errors'
 import { fonts, MAX_FONT_SCALE, radius, space, TOUCH, useColors, useLayout } from './theme'
 
 export function Wordmark({ size = 22 }: { readonly size?: number }) {
@@ -467,19 +468,17 @@ export function LoadingState({ label }: { readonly label: string }) {
   )
 }
 
+/** In place of a screen whose data did not come. */
 export function ErrorState({
-  message,
-  retryLabel,
-  onRetry,
+  query,
 }: {
-  readonly message: string
-  readonly retryLabel: string
-  readonly onRetry: () => void
+  readonly query: { readonly error: unknown; readonly refetch: () => Promise<unknown> }
 }) {
+  const { t } = useI18n()
   return (
     <View style={{ padding: space.lg, gap: space.md }}>
-      <Notice tone="alert">{message}</Notice>
-      <Button label={retryLabel} onPress={onRetry} variant="quiet" />
+      <Notice tone="alert">{errorText(query.error, t)}</Notice>
+      <Button label={t.common.retry} onPress={() => void query.refetch()} variant="quiet" />
     </View>
   )
 }

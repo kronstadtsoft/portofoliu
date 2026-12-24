@@ -149,7 +149,7 @@ export default function EventFormScreen() {
         value={draft.title}
         onChangeText={(title) => update({ title })}
         error={problem('title')}
-        placeholder={t.calendar.titleExample}
+        placeholder={fill(t.common.example, { value: t.calendar.titleExample })}
       />
       <Field
         label={t.calendar.date}

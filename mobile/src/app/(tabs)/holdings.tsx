@@ -7,7 +7,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useHoldingsQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
-import { errorText } from '@/lib/errors'
 import { formatMoney, formatQuantity, formatSignedPct, formatWeight, sinceDay } from '@/lib/format'
 import { closedDay, inLanguage, rowFlags } from '@/lib/holdingsView'
 import { maskMoney, toggleHideAmounts, useHideAmounts } from '@/lib/privacy'
@@ -59,11 +58,7 @@ export default function HoldingsScreen() {
   if (query.isError && !data) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
-        <ErrorState
-          message={errorText(query.error, t)}
-          retryLabel={t.common.retry}
-          onRetry={() => void query.refetch()}
-        />
+        <ErrorState query={query} />
       </SafeAreaView>
     )
   }
