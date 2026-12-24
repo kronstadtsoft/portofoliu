@@ -152,7 +152,7 @@ export function readList(form: FormData, text: string, fallback: CurrencyCode): 
     account: textOf(form, 'account'),
     columns,
     decimalMark: pickedMark(form) ?? guessDecimalMark(table, columns),
-    currency: currencyOf(form, 'currency') ?? guessCurrency(table.headers) ?? fallback,
+    currency: currencyOf(form, 'currency') ?? guessCurrency(table.headers, fallback) ?? fallback,
   }
   const rows = readRows(form, table, draft, checked)
   return {

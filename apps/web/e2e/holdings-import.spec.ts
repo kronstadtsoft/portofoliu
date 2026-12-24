@@ -133,6 +133,16 @@ test('a pasted list asks for a symbol the price sources know, column by column',
     await page.getByRole('button', { name: 'Check again' }).click()
     await expect(row(page, 'Casa')).toContainText('90,000.00')
     await expect(row(page, 'Casa')).toContainText('New · Other')
+
+    // Older Western spreadsheets do not write UTF-8, and their pound sign is another byte.
+    await page.getByRole('link', { name: 'Start over' }).click()
+    await page.getByLabel('CSV file').setInputFiles({
+      name: 'list.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('Name,Value (£)\nCottage,1500.50', 'latin1'),
+    })
+    await page.getByRole('button', { name: 'Check the list' }).click()
+    await expect(row(page, 'Cottage')).toContainText('1,500.50GBP')
     await page.context().close()
   } finally {
     if (tenant !== undefined) {

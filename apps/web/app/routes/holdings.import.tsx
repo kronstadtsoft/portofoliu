@@ -94,7 +94,8 @@ function decoded(bytes: Uint8Array): string {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
-    return new TextDecoder('windows-1250').decode(bytes)
+    // The byte that is `Ł` here is `£` in the Western files, and `Ł` never stands alone.
+    return new TextDecoder('windows-1250').decode(bytes).replace(/(?<!\p{L})Ł(?!\p{L})/gu, '£')
   }
 }
 

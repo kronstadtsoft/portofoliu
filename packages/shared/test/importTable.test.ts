@@ -171,6 +171,7 @@ describe('reading a list', () => {
     ['Fond de acțiuni', 'fund'],
     ['Exchange Traded Fund', 'etf'],
     ['Acțiuni', 'stock'],
+    ['American Depositary Receipt', 'stock'],
     ['BUY', undefined],
   ])('reads the kind %s', (kind, expected) => {
     expect(read(`Symbol,Type,Quantity\nX,${kind},1`).rows[0]?.['kind']).toBe(expected)
@@ -183,9 +184,59 @@ describe('reading a list', () => {
   })
 
   it('takes the currency from the headings only when they agree', () => {
-    expect(guessCurrency(['Product', 'Value in EUR', 'Cost EUR'])).toBe('EUR')
-    expect(guessCurrency(['Cost USD', 'Value in EUR'])).toBeNull()
-    expect(guessCurrency(['ETF', 'Price'])).toBeNull()
+    expect(guessCurrency(['Product', 'Value in EUR', 'Cost EUR'], 'RON')).toBe('EUR')
+    expect(guessCurrency(['Cost USD', 'Value in EUR'], 'RON')).toBeNull()
+    expect(guessCurrency(['ETF', 'Price'], 'RON')).toBeNull()
+  })
+
+  it('takes a bare dollar in the headings for the dollar of the member', () => {
+    expect(guessCurrency(['Symbol', 'Cost ($)'], 'EUR')).toBe('USD')
+    expect(guessCurrency(['Symbol', 'Cost ($)'], 'CAD')).toBe('CAD')
+  })
+
+  it.each([
+    ['Cost (p)', '250', { amount: 2.5, currency: 'GBP' }],
+    ['Cost (pence)', '250', { amount: 2.5, currency: 'GBP' }],
+    ['Cost (lei)', '250', { amount: 250, currency: 'RON' }],
+    ['Cost in lei', '250', { amount: 250, currency: 'RON' }],
+    ['Cost (usd)', '250', { amount: 250, currency: 'USD' }],
+    ['Cost (US$)', '250', { amount: 250, currency: 'USD' }],
+    ['Cost (TRY)', '250', { amount: 250, currency: 'TRY' }],
+    ['Cost TRY', '250', { amount: 250, currency: 'TRY' }],
+    ['Cost (C$)', '250', { amount: 250, currency: 'C$' }],
+    ['Cost (total)', '250', { amount: 250, currency: 'EUR' }],
+    ['Cost', '--', undefined],
+    ['Cost', 'N/A', undefined],
+    ['Cost', '12%', { amount: '12%' }],
+  ])('reads %s over %s', (heading, cost, costBasis) => {
+    expect(read(`Symbol,Quantity,${heading}\nX,1,${cost}`).rows[0]?.['costBasis']).toEqual(
+      costBasis,
+    )
+  })
+
+  it.each([
+    ['CAD', 'CAD'],
+    ['USD', 'USD'],
+    ['EUR', 'USD'],
+    ['MXN', 'MXN'],
+    ['', 'USD'],
+  ])('reads a bare dollar in a row listed in %j', (listed, currency) => {
+    const { rows } = read(`Symbol,Quantity,Cost,Currency\nX,1,$12,${listed}`)
+    expect(rows[0]).toMatchObject({ costBasis: { amount: 12, currency } })
+  })
+
+  it.each([
+    [['Position ID', 'Symbol', 'Purchase value'], { symbol: 1, totalCost: 2 }],
+    [['Name', 'Value %', 'Value EUR'], { name: 0, value: 2 }],
+    [['Symbol', 'Security Type', 'Quantity'], { symbol: 0, kind: 1, quantity: 2 }],
+    [['Symbol', 'Qty (Quantity)'], { symbol: 0, quantity: 1 }],
+  ])('takes no column that only speaks about a field: %j', (headers, columns) => {
+    expect(guessColumns(headers)).toEqual(columns)
+  })
+
+  it('does not take shares for cash from the type of their account', () => {
+    const { rows } = read('Symbol,Name,Quantity,Value,Type\nAAPL,Apple,1,,Cash\n,Savings,,5,Cash')
+    expect(rows.map((row) => row['kind'])).toEqual([undefined, 'cash'])
   })
 
   it('has nothing to say about an empty text', () => {

@@ -117,7 +117,20 @@ const HEADINGS: Readonly<Record<ImportField, readonly string[]>> = {
     'emitent',
     'holding',
   ],
-  kind: ['asset class', 'asset category', 'asset type', 'type', 'kind', 'tip', 'clasa de active'],
+  kind: [
+    'asset class',
+    'asset category',
+    'asset type',
+    'security type',
+    'instrument type',
+    'product type',
+    'investment type',
+    'type',
+    'kind',
+    'tip',
+    'tip instrument',
+    'clasa de active',
+  ],
   quantity: [
     'quantity',
     'shares',
@@ -196,24 +209,26 @@ const HEADINGS: Readonly<Record<ImportField, readonly string[]>> = {
 
 const plain = (text: string): string => folded(text).replace(/\s+/gu, ' ').trim()
 
-const SHORTEST_PREFIX = 4
-
 interface Heading {
   readonly words: string
   /** Matches a heading that says more, as in `Average price (EUR)` or `Symbol/ISIN`. */
-  readonly start: RegExp | null
+  readonly start: RegExp
 }
 
 const headingsOf = (field: ImportField): readonly Heading[] =>
   HEADINGS[field].map((words) => ({
     words,
-    start: words.length < SHORTEST_PREFIX ? null : new RegExp(`^${words}\\b`, 'u'),
+    start: new RegExp(`^${words}\\b`, 'u'),
   }))
 
 // The costs come first, so that a heading they share a word with is not taken for another field.
 const SEARCH_ORDER: readonly { field: ImportField; headings: readonly Heading[] }[] = [
   ...new Set<ImportField>(['symbol', 'unitCost', 'totalCost', ...IMPORT_FIELDS]),
 ].map((field) => ({ field, headings: headingsOf(field) }))
+
+// `Position ID`, `Security type` and `Value %` say something about the field, not the field itself.
+const ABOUT_THE_FIELD =
+  /%|\b(?:id|type|tip|date|data|currency|moneda|code|cod|number|percent|procent|change|gain)\b/u
 
 const PER_UNIT = /\bper\b|\/ ?(?:share|unit)|\bpe (?:unitate|actiune)\b/u
 
@@ -239,7 +254,9 @@ const guessColumns = (headers: readonly string[]): ImportColumns => {
   claim((name, { words }) => name === words)
   claim(
     (name, { start }, field) =>
-      start?.test(name) === true && !(field === 'totalCost' && PER_UNIT.test(name)),
+      start.test(name) &&
+      !ABOUT_THE_FIELD.test(name.replace(start, '')) &&
+      !(field === 'totalCost' && PER_UNIT.test(name)),
   )
   return found
 }
@@ -247,12 +264,17 @@ const guessColumns = (headers: readonly string[]): ImportColumns => {
 const SIGNS: Readonly<Record<string, string>> = {
   '€': 'EUR',
   '£': 'GBP',
-  $: 'USD',
   us$: 'USD',
   lei: 'RON',
   leu: 'RON',
   p: 'GBp',
+  pence: 'GBp',
 }
+
+// Written for the member's own dollar as often as for the American one, so it is kept as it is
+// until the rest of the row says which.
+const ANY_DOLLAR = '$'
+const DOLLARS: ReadonlySet<string> = new Set(['USD', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD'])
 
 // Words that say what is counted and change nothing about the figure.
 const UNITS: ReadonlySet<string> = new Set([
@@ -274,9 +296,15 @@ interface Cell {
 
 /** The currency a word names, a minor unit included, when the app knows it. */
 const currencyNamed = (word: string): string | null => {
+  if (word === ANY_DOLLAR) {
+    return word
+  }
   const isMinor = normalizeMinorUnits(1, word).amount !== 1
   return isMinor ? word : (toCurrencyCode(word) ?? SIGNS[word.toLowerCase()] ?? null)
 }
+
+// How lists write that there is no figure.
+const NO_FIGURE = /^(?:[-–—]+|n\/?a)$/iu
 
 /**
  * Takes a figure out of the currency, unit and quotes that lists write around it. Null when
@@ -284,8 +312,12 @@ const currencyNamed = (word: string): string | null => {
  * the figure would be another one.
  */
 const readCell = (text: string): Cell | null => {
+  if (NO_FIGURE.test(text)) {
+    return { figure: '', currency: null }
+  }
   let currency: string | null = null
-  let strange = /\d\p{L}+\d/u.test(text)
+  // A percentage is a share of something, never the amount or the quantity itself.
+  let strange = /\d\p{L}+\d|%/u.test(text)
   const bare = text.replace(/\p{L}*[€£$]|\p{L}+/gu, (word) => {
     const named = currencyNamed(word)
     currency ??= named
@@ -293,10 +325,10 @@ const readCell = (text: string): Cell | null => {
     return ''
   })
   const figure = bare
-    .replace(/['’%.]*$|['’]/gu, '')
+    .replace(/['’.]*$|['’]/gu, '')
     .trim()
     .replace(/^\((.*)\)$/u, '-$1')
-  return strange ? null : { figure: /^[-–—]$/u.test(figure) ? '' : figure, currency }
+  return strange ? null : { figure: NO_FIGURE.test(figure) ? '' : figure, currency }
 }
 
 /** The figure in a cell, or nothing when it cannot be read. */
@@ -329,17 +361,46 @@ const readImportTable = (text: string): ImportTable => {
   }
 }
 
-/** The currency a heading names, as in `Value in EUR` or `Price (GBX)`. */
+const KNOWN_CURRENCIES: ReadonlySet<string> = new Set(Intl.supportedValuesOf('currency'))
+
+/**
+ * The currency a heading names, as in `Value in EUR`, `Price (p)` or `Valoare (lei)`. One that the
+ * app does not have is returned as written, so that its figures are not taken for the default's.
+ */
 const currencyInHeading = (heading: string): string | null => {
-  const words = heading.match(/\b[A-Z]{2}[A-Za-z]\b|[€£$]/gu) ?? []
-  return words.map(currencyNamed).find((named) => named !== null) ?? null
+  const [, marked] = /[([]\s*([^)\]]+?)\s*[)\]]|$/u.exec(heading) ?? []
+  const unit = marked ?? /\b(?:in|în)\s+(\p{L}+)$/iu.exec(heading)?.[1]
+  const named = unit === undefined ? null : currencyNamed(unit)
+  if (named !== null) {
+    return named
+  }
+  for (const word of heading.match(/\p{L}*[€£$]|\p{L}+/gu) ?? []) {
+    const isCode = /^[A-Z]{2}[A-Za-z]$/u.test(word)
+    const isSign = /^le[iu]$|[€£$]$/iu.test(word)
+    const known = isCode || isSign ? currencyNamed(word) : null
+    if (known !== null || isSign || (isCode && KNOWN_CURRENCIES.has(word))) {
+      return known ?? word
+    }
+  }
+  return null
 }
 
-/** The currency the headings name, when they agree on one. */
-const guessCurrency = (headers: readonly string[]): CurrencyCode | null => {
+/** Which dollar a bare `$` is: the row's or the default one, and otherwise the American. */
+const dollarFor = (listed: string | null, byDefault: string): string => {
+  if (listed !== null && toCurrencyCode(listed) === undefined) {
+    return listed
+  }
+  return [listed, byDefault].find((code) => code !== null && DOLLARS.has(code)) ?? 'USD'
+}
+
+/** The currency the headings name, when they agree on one. A bare `$` is the member's dollar. */
+const guessCurrency = (headers: readonly string[], fallback: CurrencyCode): CurrencyCode | null => {
   const named = new Set(headers.flatMap((heading) => currencyInHeading(heading) ?? []))
   const [only] = named
-  return named.size === 1 ? (toCurrencyCode(only) ?? null) : null
+  if (named.size !== 1 || only === undefined) {
+    return null
+  }
+  return toCurrencyCode(only === ANY_DOLLAR ? dollarFor(null, fallback) : only) ?? null
 }
 
 const FIGURES = ['quantity', 'unitCost', 'totalCost', 'value'] as const
@@ -380,7 +441,7 @@ const KIND_WORDS: readonly (readonly [RegExp, HoldingKind])[] = [
   [/\betf|\betp|\betc\b|exchange.traded/u, 'etf'],
   [/fund|fond/u, 'fund'],
   [/bond|obligat|titlu|treasur/u, 'bond'],
-  [/stock|equit|share|actiun|^stk$|^cs$/u, 'stock'],
+  [/stock|equit|share|actiun|depositary|^[ag]dr$|^stk$|^cs$/u, 'stock'],
   [/crypto|cripto|coin/u, 'crypto'],
   [/cash|numerar|deposit|depozit/u, 'cash'],
   [/gold|\baur\b/u, 'gold'],
@@ -421,22 +482,29 @@ const importRowFrom = (
     if (typeof figure !== 'number') {
       return figure === undefined ? undefined : { amount: figure }
     }
-    const listed = cell('currency')
+    const written = cell('currency')
+    const listed = written === '' ? null : (currencyNamed(written) ?? written)
     // The nearest one counts: beside the figure, over its column, in the row, then the default.
     const named =
       readCell(cell(field))?.currency ??
       currencyInHeading(headers[columns[field] ?? -1] ?? '') ??
-      (listed === '' ? currency : (currencyNamed(listed) ?? listed))
-    const money = normalizeMinorUnits(figure * times, named)
+      listed ??
+      currency
+    const money = normalizeMinorUnits(
+      figure * times,
+      named === ANY_DOLLAR ? dollarFor(listed === ANY_DOLLAR ? null : listed, currency) : named,
+    )
     return { ...money, amount: Number(money.amount.toPrecision(SIGNIFICANT_DIGITS)) }
   }
   const quantity = figureIn('quantity')
   const perUnit = typeof quantity === 'number' ? moneyIn('unitCost', quantity) : undefined
   const symbol = typedSymbol ?? cell('symbol')
+  const kind = kindIn(cell('kind'))
   return {
     name: cell('name'),
     symbol,
-    kind: kindIn(cell('kind')),
+    // Some brokers write the account's type, `Cash` or `Margin`, beside each of its shares.
+    kind: symbol !== '' && kind === 'cash' ? undefined : kind,
     quantity,
     costBasis: moneyIn('totalCost') ?? perUnit,
     ...(symbol === '' ? { manualValue: moneyIn('value') } : {}),

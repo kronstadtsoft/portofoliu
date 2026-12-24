@@ -71,11 +71,11 @@ export function rounded(value: number, digits: number): number {
   return shown === 0 ? 0 : shown
 }
 
-/** For display only: a negative figure carries a typographic minus, not a hyphen. */
 export function counted(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`
 }
 
+/** For display only: a negative figure carries a typographic minus, not a hyphen. */
 export function formatNumber(value: number, digits: number): string {
   return rounded(value, digits)
     .toLocaleString(LOCALE, {
