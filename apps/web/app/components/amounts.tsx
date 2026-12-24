@@ -44,7 +44,7 @@ export function Masked({ className = '' }: { className?: string }) {
   return (
     <span className={className}>
       <span aria-hidden={true}>{MASK}</span>
-      <span className="sr-only">hidden</span>
+      <span className="sr-only">amount hidden</span>
     </span>
   )
 }

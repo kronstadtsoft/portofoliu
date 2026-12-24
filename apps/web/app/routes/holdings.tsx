@@ -1,6 +1,7 @@
 import { chunks, holdingCount, rowCount, searchHoldings, splitOf } from '@portfolio/shared'
 import { type ReactNode, useState } from 'react'
 import { data, Form, Link, redirect } from 'react-router'
+import { useAmounts } from '../components/amounts'
 import { SEARCH_INPUT } from '../components/form'
 import { Gain, HoldingTable, Quantity, QuietSection } from '../components/holdings-ledger'
 import { RouteErrorBoundary } from '../components/route-error'
@@ -315,6 +316,7 @@ function SplitAnswer({
 }
 
 function SplitNoticeCard({ split }: { split: SplitNotice }) {
+  const { hidden } = useAmounts()
   const quantity = <Quantity quantity={split.quantity} />
   const adjusted = <Quantity quantity={split.adjusted} />
   const tone = split.applied ? 'border-hairline' : 'border-flag/70'
@@ -336,15 +338,15 @@ function SplitNoticeCard({ split }: { split: SplitNotice }) {
       <div className="mt-3 flex flex-wrap gap-2">
         {split.applied ? (
           <SplitAnswer split={split} intent="split-undo">
-            Undo: back to {quantity}
+            {hidden ? 'Undo the split' : <>Undo: back to {quantity}</>}
           </SplitAnswer>
         ) : (
           <>
             <SplitAnswer split={split} intent="split-apply">
-              Make it {adjusted}
+              {hidden ? 'Apply the split' : <>Make it {adjusted}</>}
             </SplitAnswer>
             <SplitAnswer split={split} intent="split-keep">
-              Keep {quantity}
+              {hidden ? 'Keep as recorded' : <>Keep {quantity}</>}
             </SplitAnswer>
           </>
         )}
