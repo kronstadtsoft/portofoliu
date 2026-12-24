@@ -64,3 +64,9 @@ export function useI18n(): { readonly locale: LocaleCode; readonly t: Messages }
 export function fill(message: string, values: Readonly<Record<string, string>>): string {
   return message.replace(/\{(\w+)\}/gu, (place, name: string) => values[name] ?? place)
 }
+
+/** A count with its word, which agrees with the number in Romanian. */
+export const counted = (
+  message: { readonly one: string; readonly other: string },
+  count: number,
+): string => fill(count === 1 ? message.one : message.other, { n: String(count) })

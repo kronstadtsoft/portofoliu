@@ -236,7 +236,9 @@ export default function ResearchListScreen() {
                         maxFontSizeMultiplier={MAX_FONT_SCALE}
                         style={{ fontSize: 11, color: c.inkFaint }}
                       >
-                        {entry.marginBasis === 'ev' ? 'MoS · EV' : t.research.marginOfSafety}
+                        {entry.marginBasis === 'ev'
+                          ? t.research.marginOnExpected
+                          : t.research.marginOfSafety}
                       </Text>
                     </View>
                   </View>

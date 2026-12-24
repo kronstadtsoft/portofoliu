@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useDashboardQuery, useInvalidateLedger } from '@/hooks/useLedger'
-import { useI18n } from '@/i18n'
+import { counted, useI18n } from '@/i18n'
 import { errorText } from '@/lib/errors'
 import {
   formatIsoDay,
@@ -256,7 +256,10 @@ export default function NetWorthScreen() {
                   </Text>
                 )}
                 {data.unvaluedCount > 0 ? (
-                  <StatusBadge tone="flag" label={`${data.unvaluedCount} ${t.common.unvalued}`} />
+                  <StatusBadge
+                    tone="flag"
+                    label={counted(t.dashboard.unvaluedCount, data.unvaluedCount)}
+                  />
                 ) : null}
               </View>
             </View>
@@ -299,8 +302,9 @@ export default function NetWorthScreen() {
                   maxFontSizeMultiplier={MAX_FONT_SCALE}
                   style={{ fontSize: 11, color: c.inkFaint, marginTop: 2 }}
                 >
-                  {data.valuedCount} {t.dashboard.valued} · {data.unvaluedCount} {t.common.unvalued}{' '}
-                  · {data.staleCount} {t.dashboard.staleCount}
+                  {counted(t.dashboard.valuedCount, data.valuedCount)} ·{' '}
+                  {counted(t.dashboard.unvaluedCount, data.unvaluedCount)} · {data.staleCount}{' '}
+                  {t.dashboard.staleCount}
                 </Text>
               </Card>
 

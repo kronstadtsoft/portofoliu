@@ -442,7 +442,8 @@ export default function ResearchDetailScreen() {
               <Kicker>{t.research.scenarios}</Kicker>
               {note.scenarios.expectedValue === null ? null : (
                 <MonoText style={{ fontSize: 14, fontWeight: '600', color: c.accent }}>
-                  EV {formatMoney(note.scenarios.expectedValue, valueCurrency, { locale })}
+                  {t.research.expectedValue}{' '}
+                  {formatMoney(note.scenarios.expectedValue, valueCurrency, { locale })}
                 </MonoText>
               )}
             </View>
@@ -533,7 +534,7 @@ export default function ResearchDetailScreen() {
                 key={item.key}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: item.checked }}
-                accessibilityLabel={item.label}
+                accessibilityLabel={labelOf(LABELS[locale].checklistItem, item.label)}
                 onPress={() => void toggleChecklist(item.key)}
                 style={[styles.checkRow, { borderTopColor: c.hairline }]}
               >
@@ -555,7 +556,7 @@ export default function ResearchDetailScreen() {
                     maxFontSizeMultiplier={MAX_FONT_SCALE}
                     style={{ fontSize: 14, color: c.ink }}
                   >
-                    {item.label}
+                    {labelOf(LABELS[locale].checklistItem, item.label)}
                   </Text>
                   {item.note ? (
                     <Text
@@ -643,7 +644,7 @@ export default function ResearchDetailScreen() {
                   }
                   value={alertThreshold}
                   onChangeText={setAlertThreshold}
-                  placeholder="0.00"
+                  placeholder={formatNumber(0, 2, locale)}
                 />
               )}
               <Button

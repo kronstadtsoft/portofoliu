@@ -18,6 +18,8 @@ interface Labels {
   readonly accountType: Record<AccountType, string>
   readonly alertRule: Record<AlertRule, string>
   readonly artifactType: Record<ArtifactType, string>
+  /** The lines of the starter checklists, by their stored text. A member's own line is not here. */
+  readonly checklistItem: Readonly<Record<string, string>>
   readonly eventType: Record<EventType, string>
   readonly holdingKind: Record<HoldingKind, string>
   readonly researchStatus: Record<ResearchStatus, string>
@@ -27,6 +29,7 @@ const en: Labels = {
   accountType: ACCOUNT_TYPE_LABELS,
   alertRule: ALERT_RULE_LABELS,
   artifactType: ARTIFACT_TYPE_LABELS,
+  checklistItem: {},
   eventType: EVENT_TYPE_LABELS,
   holdingKind: HOLDING_KIND_LABELS,
   researchStatus: RESEARCH_STATUS_LABELS,
@@ -55,6 +58,21 @@ const ro: Labels = {
     transcript: 'Transcriere',
     presentation: 'Prezentare',
     other: 'Altele',
+  },
+  checklistItem: {
+    'Durable moat': 'Avantaj competitiv durabil',
+    'High ROIC': 'ROIC ridicat',
+    'Balance sheet strength': 'Bilanț solid',
+    'Honest, able management': 'Conducere onestă și capabilă',
+    'Predictable earnings': 'Profituri previzibile',
+    'Pricing power': 'Putere de a stabili prețuri',
+    'Reinvestment runway': 'Loc pentru reinvestire',
+    'Insider alignment': 'Conducerea are aceleași interese',
+    'Survivable balance sheet': 'Bilanț care rezistă la greu',
+    'Earnings predictability': 'Previzibilitatea profiturilor',
+    'What must go wrong to lose 50%?': 'Ce trebuie să meargă prost ca să pierzi 50%?',
+    'Is a forced seller present?': 'Există un vânzător forțat?',
+    'Exit or catalyst path': 'Cale de ieșire sau catalizator',
   },
   eventType: {
     earnings: 'Rezultate',

@@ -1,7 +1,19 @@
 import * as Haptics from 'expo-haptics'
-import { type ComponentRef, type ReactNode, type RefObject, useState } from 'react'
+import {
+  type ComponentRef,
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import {
   ActivityIndicator,
+  Keyboard,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -385,8 +397,59 @@ export type FieldProps = TextInputProps & {
   readonly inputRef?: RefObject<TextInputHandle | null>
 }
 
+type Reveal = (field: TextInputHandle, grownBy: number) => void
+
+/** How a long text box asks the screen it is on to scroll it above the keyboard. */
+const RevealContext = createContext<Reveal | null>(null)
+
+/**
+ * iOS brings only the line with the cursor above the keyboard, and does not follow the text as
+ * it grows, so the next lines of a box at the foot of a form would be typed out of sight.
+ */
+function useKeepInSight(
+  field: RefObject<TextInputHandle | null>,
+  multiline: boolean,
+): Pick<TextInputProps, 'onFocus' | 'onContentSizeChange'> {
+  const reveal = useContext(RevealContext)
+  const height = useRef<number | null>(null)
+
+  const show = useCallback(
+    (grownBy: number): void => {
+      if (field.current?.isFocused()) {
+        reveal?.(field.current, grownBy)
+      }
+    },
+    [field, reveal],
+  )
+
+  useEffect(() => {
+    if (!multiline) {
+      return
+    }
+    const shown = Keyboard.addListener('keyboardDidShow', () => show(0))
+    return () => shown.remove()
+  }, [multiline, show])
+
+  return multiline
+    ? {
+        onFocus: () => show(0),
+        onContentSizeChange: ({ nativeEvent }) => {
+          const next = nativeEvent.contentSize.height
+          const grownBy = height.current === null ? 0 : next - height.current
+          height.current = next
+          if (grownBy > 0) {
+            show(grownBy)
+          }
+        },
+      }
+    : {}
+}
+
 export function Field({ label, hint, error, inputRef, ...inputProps }: FieldProps) {
   const c = useColors()
+  const ownRef = useRef<TextInputHandle>(null)
+  const fieldRef = inputRef ?? ownRef
+  const keepInSight = useKeepInSight(fieldRef, inputProps.multiline === true)
   return (
     <View style={{ gap: 6 }}>
       <Text
@@ -396,7 +459,8 @@ export function Field({ label, hint, error, inputRef, ...inputProps }: FieldProp
         {label}
       </Text>
       <TextInput
-        ref={inputRef}
+        ref={fieldRef}
+        {...keepInSight}
         accessibilityLabel={label}
         placeholderTextColor={c.inkFaint}
         maxFontSizeMultiplier={MAX_FONT_SCALE}
@@ -542,8 +606,37 @@ export function ScreenScroll({
   // Only a pull shows the spinner. iOS freezes one that starts while its tab is hidden, which is
   // when a save on another screen refetches.
   const [pulled, setPulled] = useState(false)
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
+  const offset = useRef(0)
+  const height = useRef(0)
+
+  // Measured inside the scrolled content, because positions on the window are wrong in a sheet.
+  const reveal = useCallback<Reveal>((field, grownBy) => {
+    const content = scroll.current?.getInnerViewRef()
+    const keyboard = Keyboard.metrics()
+    if (Platform.OS !== 'ios' || !content || !keyboard) {
+      return
+    }
+    field.measureLayout(content, (_x, y, _width, fieldHeight) => {
+      const visible = height.current - keyboard.height
+      const below = y + fieldHeight + space.md - (offset.current + visible)
+      // A box taller than the space left moves only with its text: the cursor may be in the middle.
+      const by = fieldHeight + space.md > visible ? grownBy : below
+      if (by > 0) {
+        scroll.current?.scrollTo({ y: offset.current + by, animated: true })
+      }
+    })
+  }, [])
   return (
     <ScrollView
+      ref={scroll}
+      onLayout={({ nativeEvent }) => {
+        height.current = nativeEvent.layout.height
+      }}
+      onScroll={({ nativeEvent }) => {
+        offset.current = nativeEvent.contentOffset.y
+      }}
+      scrollEventThrottle={16}
       style={{ flex: 1, backgroundColor: c.paper }}
       contentContainerStyle={{
         padding: space.lg,
@@ -572,7 +665,7 @@ export function ScreenScroll({
         ) : undefined
       }
     >
-      {children}
+      <RevealContext value={keyboardAware ? reveal : null}>{children}</RevealContext>
     </ScrollView>
   )
 }
