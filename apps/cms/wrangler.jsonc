@@ -134,6 +134,13 @@
       "name": "SYMBOL_CHECK_LIMITER",
       "namespace_id": "2007",
       "simple": { "limit": 15, "period": 60 }
+    },
+    {
+      // Per member id: previews and saves of a holdings import. One import checks up to 100
+      // symbols without counting against the limiter above, so this one is low.
+      "name": "IMPORT_LIMITER",
+      "namespace_id": "2008",
+      "simple": { "limit": 6, "period": 60 }
     }
   ],
   "upload_source_maps": true,

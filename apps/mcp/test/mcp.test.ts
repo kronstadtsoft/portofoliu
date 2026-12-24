@@ -88,6 +88,7 @@ const reads = {
 
 const all: Record<string, string[]> = {
   ...reads,
+  import_holdings: ['accountId', 'rows', 'planKey'],
   upsert_holding: [
     'id',
     'requestId',
@@ -162,6 +163,7 @@ const REQUIRED: Record<string, string[]> = {
   get_research_note: ['id'],
   log_research_update: ['id', 'note', 'date'],
   answer_checklist: ['id', 'items'],
+  import_holdings: ['rows'],
   delete_alert: ['id'],
 }
 
@@ -207,7 +209,9 @@ describe('the MCP route', () => {
         readOnlyHint: readOnly,
         destructiveHint: !readOnly,
         idempotentHint: readOnly || tool.name === 'delete_alert',
-        openWorldHint: tool.name === 'upsert_holding' || tool.name === 'record_research_note',
+        openWorldHint: ['upsert_holding', 'import_holdings', 'record_research_note'].includes(
+          tool.name,
+        ),
       })
       expect(JSON.stringify(tool)).not.toMatch(
         /\b(payload|cms|d1|r2|worker|password|credential|secret|shell|passport|ssn)\b|[\u2013\u2014]/i,
@@ -249,6 +253,7 @@ describe('the MCP route', () => {
       list_calendar: { limit: 25, includeDone: false },
       list_alerts: { limit: 50, eventLimit: 20 },
       upsert_holding: {},
+      import_holdings: {},
       upsert_account: {},
       record_research_note: {},
       log_research_update: {},

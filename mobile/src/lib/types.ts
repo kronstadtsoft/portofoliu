@@ -1,4 +1,5 @@
 import type {
+  AlertRule,
   ApiKeyScope,
   ApiPlan,
   CurrencyCode,
@@ -252,13 +253,39 @@ export interface ResearchChecklistRow {
   readonly note: string | null
 }
 
-export interface ResearchAlertRow {
+/** Why an alert cannot fire yet. */
+export interface AlertObstacle {
+  readonly code: 'no-zone' | 'zone-currency' | 'currency' | 'already-below' | 'already-above'
+  /** The currency the alert or the zone is written in, and the one of the latest price. */
+  readonly written: string
+  readonly quote: string
+}
+
+export interface AlertRow {
   readonly id: number
-  readonly sentence: string
-  readonly cooldown: string
-  readonly lastFired: string | null
+  readonly rule: AlertRule
+  readonly threshold: number | null
+  readonly currency: string
+  readonly cooldownHours: number
+  readonly lastFiredAt: string | null
   readonly paused: boolean
-  readonly warning: string | null
+  readonly obstacle: AlertObstacle | null
+}
+
+export interface AlertBoard {
+  readonly rows: readonly AlertRow[]
+  readonly hasZone: boolean
+  /** Why no alert can watch this record, when none can. */
+  readonly unwatched: 'no-symbol' | 'no-feed' | 'closed' | null
+  /** The currency of the latest price, which a new price alert is written in. */
+  readonly currency: string
+  readonly price: number | null
+}
+
+export interface HoldingAlertsData {
+  readonly name: string
+  readonly alerts: AlertBoard
+  readonly timeZone: string
 }
 
 export interface ResearchDetailData {
@@ -340,13 +367,7 @@ export interface ResearchDetailData {
     readonly filesize: number | null
     readonly notes: string | null
   }[]
-  readonly alerts: {
-    readonly rows: readonly ResearchAlertRow[]
-    readonly watchingZone: boolean
-    readonly zoneAlertLive: boolean
-    readonly blocked: string | null
-    readonly zoneBlocked: string | null
-  }
+  readonly alerts: AlertBoard
   readonly today: string
   readonly timeZone: string
 }

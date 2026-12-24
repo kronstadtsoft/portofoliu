@@ -254,6 +254,7 @@ operation discovering that.
 | `list_calendar` | `read` | Dated markers from today onwards |
 | `list_alerts` | `read` | Rules, and recent alert events paged separately |
 | `upsert_holding` | `read-write` | Create or update; also switches valuation mode and sets `lifecycle` |
+| `import_holdings` | `read-write` | Up to 100 rows for one account. A first call previews; the `planKey` it returns saves the same rows |
 | `upsert_account` | `read-write` | Create or update; archiving closes the account's open holdings |
 | `record_research_note` | `read-write` | Create or update |
 | `log_research_update` | `read-write` | Appends one dated entry to a note's log |

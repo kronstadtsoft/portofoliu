@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useDashboardQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { counted, useI18n } from '@/i18n'
+import { alertScreen } from '@/lib/alerts'
 import { errorText } from '@/lib/errors'
 import {
   formatIsoDay,
@@ -346,7 +347,17 @@ export default function NetWorthScreen() {
                 <Kicker>{t.dashboard.alerts}</Kicker>
                 {data.inbox.rows.map((alert) => (
                   <View key={alert.id} style={[styles.alertRow, { borderTopColor: c.hairline }]}>
-                    <View style={{ flex: 1, gap: 2 }}>
+                    <Pressable
+                      accessibilityRole="link"
+                      disabled={alertScreen(alert.to) === null}
+                      onPress={() => {
+                        const screen = alertScreen(alert.to)
+                        if (screen !== null) {
+                          router.push(screen)
+                        }
+                      }}
+                      style={{ flex: 1, gap: 2 }}
+                    >
                       <Text
                         maxFontSizeMultiplier={MAX_FONT_SCALE}
                         style={{ fontSize: 14, color: c.ink }}
@@ -359,7 +370,7 @@ export default function NetWorthScreen() {
                       >
                         {alert.firedAgo}
                       </Text>
-                    </View>
+                    </Pressable>
                     <Button
                       label={t.dashboard.clearAlert}
                       variant="quiet"

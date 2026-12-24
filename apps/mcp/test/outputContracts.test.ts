@@ -22,6 +22,10 @@ const populatedCms: Answer = (call: Call): Reply => {
   }
 
   if (call.method === 'POST' || call.method === 'PATCH') {
+    if (call.path === '/api/holdings/import') {
+      const line = { row: 1, name: 'AAPL', symbol: 'AAPL', action: 'unchanged', holdingId: 1 }
+      return { body: { lines: [line], notListed: [], outcomes: null, planKey: 'a'.repeat(64) } }
+    }
     if (call.path.startsWith('/api/holdings')) {
       return written({
         id: 1,
@@ -183,6 +187,7 @@ const TOOL_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   list_calendar: {},
   list_alerts: {},
   upsert_holding: { name: 'Apple', valuation: 'price-feed', symbol: 'AAPL' },
+  import_holdings: { rows: [{ symbol: 'AAPL', quantity: 10 }] },
   upsert_account: { name: 'Broker', currency: 'EUR' },
   record_research_note: { company: 'ASML', quoteSymbol: 'ASML.AS' },
   log_research_update: { id: 9, note: 'Orders beat.', date: '2026-08-07' },

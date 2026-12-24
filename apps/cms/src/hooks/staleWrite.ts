@@ -30,6 +30,16 @@ const addressedRow = (req: PayloadRequest, slug: string, originalDoc: Stamped | 
   originalDoc?.id !== undefined &&
   String(req.routeParams['id']) === String(originalDoc.id)
 
+/** Lets the next update of a row through only while the row still carries this stamp. */
+const claimVersion = (
+  req: PayloadRequest,
+  collection: string,
+  id: unknown,
+  expected: string,
+): void => {
+  req.context[STALE_WRITE_CLAIM] = { collection, id, expected, refusal }
+}
+
 /**
  * Refuses an update made from a form opened before the row's last save. Only a caller that says
  * which version it edited is checked; the stored stamp comes back with the refusal so the
@@ -51,13 +61,8 @@ const refuseStaleWrite: CollectionBeforeValidateHook = ({
   if (stored !== null && stored !== expected) {
     throw refusal(stored)
   }
-  req.context[STALE_WRITE_CLAIM] = {
-    collection: collection.slug,
-    id: edited?.id,
-    expected,
-    refusal,
-  }
+  claimVersion(req, collection.slug, edited?.id, expected)
   return data
 }
 
-export { refuseStaleWrite, STALE_WRITE }
+export { claimVersion, refuseStaleWrite, STALE_WRITE }

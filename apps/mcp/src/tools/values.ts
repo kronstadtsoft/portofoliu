@@ -1,11 +1,9 @@
-import { CURRENCY_CODES } from '@portfolio/shared'
+import { CURRENCY_CODES, MAX_HOLDING_AMOUNT, MAX_HOLDING_NAME } from '@portfolio/shared'
 import { z } from 'zod'
 
-// Far above any real holding, and far enough below Number.MAX_VALUE that summing a ledger of
-// them stays finite: one overflowing amount used to turn the whole net worth into null.
-const MAX_AMOUNT = 1e13
+const MAX_AMOUNT = MAX_HOLDING_AMOUNT
 
-const MAX_NAME_LENGTH = 200
+const MAX_NAME_LENGTH = MAX_HOLDING_NAME
 
 const MAX_SYMBOL_LENGTH = 24
 
@@ -23,12 +21,14 @@ const asOf = isoDate
   .optional()
   .describe('Valuation date or timestamp with time zone in ISO 8601 format.')
 
+const moneyAmount = z
+  .number()
+  .min(0)
+  .max(MAX_AMOUNT)
+  .describe('Total amount in the selected currency, zero or greater.')
+
 const money = z.strictObject({
-  amount: z
-    .number()
-    .min(0)
-    .max(MAX_AMOUNT)
-    .describe('Total amount in the selected currency, zero or greater.'),
+  amount: moneyAmount,
   currency,
   asOf,
 })
@@ -43,5 +43,6 @@ export {
   MAX_PROSE_LENGTH,
   MAX_SYMBOL_LENGTH,
   money,
+  moneyAmount,
   recordId,
 }

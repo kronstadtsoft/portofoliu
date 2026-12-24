@@ -12,44 +12,59 @@ export interface WatchContext {
 export const NO_ZONE_TO_WATCH =
   'There is no buy zone on this note, so this alert has nothing to compare a price against.'
 
-function zoneBlockedBecause(watch: WatchContext): string | null {
-  if (!watch.hasZone) {
-    return NO_ZONE_TO_WATCH
-  }
-  const zone = watch.zoneCurrency
-  const quote = watch.quoteCurrency
-  if (zone === null || quote === null || zone === quote) {
-    return null
-  }
-  return `The zone is written in ${zone} and the latest price is in ${quote}, so this alert cannot fire.`
+/** Why an alert cannot fire yet, with the currency it is written in and the latest price's. */
+export interface AlertObstacle {
+  readonly code: 'no-zone' | 'zone-currency' | 'currency' | 'already-below' | 'already-above'
+  readonly written: string
+  readonly quote: string
 }
 
-export function alertBlockedBecause(alert: AlertDoc, watch: WatchContext): string | null {
-  if (alert.rule === 'enters-buy-zone') {
-    return zoneBlockedBecause(watch)
+export function alertObstacle(alert: AlertDoc, watch: WatchContext): AlertObstacle | null {
+  const zoned = alert.rule === 'enters-buy-zone'
+  const written = (zoned ? watch.zoneCurrency : alert.currency) ?? ''
+  const quote = watch.quoteCurrency ?? ''
+  if (zoned && !watch.hasZone) {
+    return { code: 'no-zone', written, quote }
   }
-  const written = alert.currency
-  const quote = watch.quoteCurrency
-  if (!isPriceAlertRule(alert.rule) || written === '' || quote === null || written === quote) {
-    return alreadyPastBecause(alert, watch)
+  const compared = zoned || isPriceAlertRule(alert.rule)
+  if (compared && written !== '' && quote !== '' && written !== quote) {
+    return { code: zoned ? 'zone-currency' : 'currency', written, quote }
   }
-  return `This alert is written in ${written} and the latest price is in ${quote}, so it cannot fire.`
+  const code = alreadyPast(alert, watch)
+  return code === null ? null : { code, written, quote }
 }
 
 // A crossing alert fires on the move across its level, so one written on the far side of the
 // price waits for the price to come back first.
-function alreadyPastBecause(alert: AlertDoc, watch: WatchContext): string | null {
+function alreadyPast(
+  alert: AlertDoc,
+  watch: WatchContext,
+): 'already-below' | 'already-above' | null {
   const price = watch.quotePrice
   if (alert.threshold === null || price === null || !alert.active) {
     return null
   }
   if (alert.rule === 'crosses-below' && price < alert.threshold) {
-    return 'The price is already below this level. The alert fires the next time the price rises above it and falls back below.'
+    return 'already-below'
   }
-  if (alert.rule === 'crosses-above' && price > alert.threshold) {
-    return 'The price is already above this level. The alert fires the next time the price falls below it and rises back above.'
-  }
-  return null
+  return alert.rule === 'crosses-above' && price > alert.threshold ? 'already-above' : null
+}
+
+const OBSTACLE_TEXT: Record<AlertObstacle['code'], (obstacle: AlertObstacle) => string> = {
+  'no-zone': () => NO_ZONE_TO_WATCH,
+  'zone-currency': ({ written, quote }) =>
+    `The zone is written in ${written} and the latest price is in ${quote}, so this alert cannot fire.`,
+  currency: ({ written, quote }) =>
+    `This alert is written in ${written} and the latest price is in ${quote}, so it cannot fire.`,
+  'already-below': () =>
+    'The price is already below this level. The alert fires the next time the price rises above it and falls back below.',
+  'already-above': () =>
+    'The price is already above this level. The alert fires the next time the price falls below it and rises back above.',
+}
+
+export function alertBlockedBecause(alert: AlertDoc, watch: WatchContext): string | null {
+  const obstacle = alertObstacle(alert, watch)
+  return obstacle === null ? null : OBSTACLE_TEXT[obstacle.code](obstacle)
 }
 
 export function zoneAlertLive(alerts: readonly AlertDoc[], watch: WatchContext): boolean {

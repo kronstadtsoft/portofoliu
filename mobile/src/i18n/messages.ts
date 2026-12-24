@@ -1,3 +1,11 @@
+/** A phrase with a count in it, which agrees with the number in Romanian. */
+export interface CountMessage {
+  readonly one: string
+  readonly other: string
+  /** For a count that Romanian joins to its noun with "de", as in "20 de ore". */
+  readonly many?: string
+}
+
 export const en = {
   appName: 'Portofoliu',
   tagline: 'The quiet ledger of everything you own and owe.',
@@ -60,6 +68,7 @@ export const en = {
   },
   auth: {
     signInTitle: 'Sign in',
+    missingCredentials: 'Enter your email address and password.',
     signInLede: 'Use the email address and password you chose for Portofoliu.',
     email: 'Email',
     emailPlaceholder: 'you@example.com',
@@ -202,14 +211,7 @@ export const en = {
     bearCase: 'Bear case',
     checklist: 'Checklist',
     indicators: 'Indicators',
-    alerts: 'Price alerts',
-    addAlert: 'Add alert',
-    alertDeleteTitle: 'Remove this price alert?',
-    percent: 'Percent (%)',
     suggestedScenarios: { Bear: 'Bear', Base: 'Base', Bull: 'Bull' } as Record<string, string>,
-    pause: 'Pause',
-    resume: 'Resume',
-    price: 'Price',
     sortMargin: 'Margin ↓',
     sortZone: 'Zone',
     updates: 'Updates log',
@@ -239,8 +241,49 @@ export const en = {
     scenarioValue: 'value',
     scenarioProbability: 'probability (%)',
     notRefreshed: 'Not refreshed',
-    badThreshold: 'Write a threshold above zero.',
     empty: 'No research notes match.',
+  },
+  alerts: {
+    title: 'Price alerts',
+    lede: 'An alert reads the latest price, and fires when the price crosses the line. You get it on Net worth and by email.',
+    add: 'Add alert',
+    remove: 'Remove this price alert?',
+    percent: 'Percent (%)',
+    price: 'Price',
+    latest: 'Latest price: {price}',
+    pause: 'Pause',
+    resume: 'Resume',
+    paused: 'Paused',
+    badThreshold: 'Write a threshold above zero.',
+    duplicate: 'That alert is already here.',
+    sentence: {
+      'crosses-below': 'Falls below {value}',
+      'crosses-above': 'Rises above {value}',
+      'day-move-exceeds-pct': 'Moves more than {value}% in a day',
+      'enters-buy-zone': 'Enters the buy zone',
+    },
+    every: {
+      hours: { one: 'At most once an hour', other: 'At most once every {n} hours' },
+      days: { one: 'At most once a day', other: 'At most once every {n} days' },
+      weeks: { one: 'At most once a week', other: 'At most once every {n} weeks' },
+    } as Record<'hours' | 'days' | 'weeks', CountMessage>,
+    fired: 'last fired {when}',
+    neverFired: 'has not fired yet',
+    unwatched: {
+      'no-symbol': 'This note has no quote symbol, so there is no price to watch.',
+      'no-feed': 'This holding has no live price, so there is no price to watch.',
+      closed: 'This holding is closed, so its alerts no longer run.',
+    },
+    obstacle: {
+      'no-zone': 'The note has no buy zone, so there is nothing to compare the price against.',
+      'zone-currency':
+        'The zone is in {written} and the latest price is in {quote}, so this cannot fire.',
+      currency: 'This alert is in {written} and the latest price is in {quote}, so it cannot fire.',
+      'already-below':
+        'The price is already below this. It fires the next time the price rises above it and falls back.',
+      'already-above':
+        'The price is already above this. It fires the next time the price falls below it and rises back.',
+    },
   },
   calendar: {
     title: 'Calendar',
@@ -402,6 +445,7 @@ export const ro: Messages = {
   },
   auth: {
     signInTitle: 'Autentificare',
+    missingCredentials: 'Introdu adresa de e-mail și parola.',
     signInLede: 'Introdu adresa de e-mail și parola alese pentru Portofoliu.',
     email: 'E-mail',
     emailPlaceholder: 'nume@exemplu.ro',
@@ -544,14 +588,7 @@ export const ro: Messages = {
     bearCase: 'Scenariu pesimist',
     checklist: 'Listă de verificare',
     indicators: 'Indicatori',
-    alerts: 'Alerte de preț',
-    addAlert: 'Adaugă alertă',
-    alertDeleteTitle: 'Ștergi această alertă de preț?',
-    percent: 'Procent (%)',
     suggestedScenarios: { Bear: 'Pesimist', Base: 'De bază', Bull: 'Optimist' },
-    pause: 'Pauză',
-    resume: 'Reia',
-    price: 'Preț',
     sortMargin: 'Marjă ↓',
     sortZone: 'Zonă',
     updates: 'Jurnal actualizări',
@@ -581,8 +618,62 @@ export const ro: Messages = {
     scenarioValue: 'valoare',
     scenarioProbability: 'probabilitate (%)',
     notRefreshed: 'Neactualizat',
-    badThreshold: 'Scrie un prag peste zero.',
     empty: 'Nu există note de cercetare care să corespundă.',
+  },
+  alerts: {
+    title: 'Alerte de preț',
+    lede: 'O alertă citește ultimul preț și se declanșează când prețul trece de prag. O primești la Avere netă și pe e-mail.',
+    add: 'Adaugă alertă',
+    remove: 'Ștergi această alertă de preț?',
+    percent: 'Procent (%)',
+    price: 'Preț',
+    latest: 'Ultimul preț: {price}',
+    pause: 'Pauză',
+    resume: 'Reia',
+    paused: 'În pauză',
+    badThreshold: 'Scrie un prag mai mare decât zero.',
+    duplicate: 'Această alertă există deja.',
+    sentence: {
+      'crosses-below': 'Scade sub {value}',
+      'crosses-above': 'Urcă peste {value}',
+      'day-move-exceeds-pct': 'Se mișcă cu peste {value}% într-o zi',
+      'enters-buy-zone': 'Intră în zona de cumpărare',
+    },
+    every: {
+      hours: {
+        one: 'Cel mult o dată pe oră',
+        other: 'Cel mult o dată la {n} ore',
+        many: 'Cel mult o dată la {n} de ore',
+      },
+      days: {
+        one: 'Cel mult o dată pe zi',
+        other: 'Cel mult o dată la {n} zile',
+        many: 'Cel mult o dată la {n} de zile',
+      },
+      weeks: {
+        one: 'Cel mult o dată pe săptămână',
+        other: 'Cel mult o dată la {n} săptămâni',
+        many: 'Cel mult o dată la {n} de săptămâni',
+      },
+    },
+    fired: 'declanșată ultima dată {when}',
+    neverFired: 'nu s-a declanșat încă',
+    unwatched: {
+      'no-symbol': 'Nota nu are simbol de preț, deci nu există un preț de urmărit.',
+      'no-feed': 'Deținerea nu are preț live, deci nu există un preț de urmărit.',
+      closed: 'Deținerea este închisă, deci alertele ei nu mai rulează.',
+    },
+    obstacle: {
+      'no-zone': 'Nota nu are zonă de cumpărare, deci prețul nu are cu ce fi comparat.',
+      'zone-currency':
+        'Zona este în {written}, iar ultimul preț este în {quote}, deci alerta nu se poate declanșa.',
+      currency:
+        'Alerta este în {written}, iar ultimul preț este în {quote}, deci nu se poate declanșa.',
+      'already-below':
+        'Prețul este deja sub prag. Alerta se declanșează după ce prețul urcă peste el și scade din nou.',
+      'already-above':
+        'Prețul este deja peste prag. Alerta se declanșează după ce prețul scade sub el și urcă din nou.',
+    },
   },
   calendar: {
     title: 'Calendar',

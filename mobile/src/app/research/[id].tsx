@@ -1,9 +1,4 @@
-import {
-  type AlertRule,
-  ARTIFACT_TYPES,
-  type ArtifactType,
-  textFromLexical,
-} from '@portfolio/shared'
+import { ARTIFACT_TYPES, type ArtifactType, textFromLexical } from '@portfolio/shared'
 import * as DocumentPicker from 'expo-document-picker'
 import * as Haptics from 'expo-haptics'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
@@ -14,13 +9,12 @@ import { useInvalidateLedger, useResearchDetailQuery } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
 import { LABELS, labelOf } from '@/i18n/labels'
 import { shareableFile } from '@/lib/cache'
-import { readDecimal } from '@/lib/decimalMark'
 import { errorText } from '@/lib/errors'
 import { formatIsoDay, formatMoney, formatNumber, formatSignedPct } from '@/lib/format'
 import { closeKeyboard } from '@/lib/keyboard'
 import { useSession } from '@/lib/session'
+import { AlertsCard } from '@/ui/AlertsCard'
 import { BuyZoneBar, MarginGauge } from '@/ui/Charts'
-import { DecimalField } from '@/ui/forms'
 import {
   Button,
   Card,
@@ -53,9 +47,6 @@ export default function ResearchDetailScreen() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionInfo, setActionInfo] = useState<string | null>(null)
   const [updateText, setUpdateText] = useState('')
-  const [showAddAlert, setShowAddAlert] = useState(false)
-  const [alertRule, setAlertRule] = useState<AlertRule>('crosses-below')
-  const [alertThreshold, setAlertThreshold] = useState('')
   const [artifactType, setArtifactType] = useState<ArtifactType>('annual-report')
   const [uploadingArtifact, setUploadingArtifact] = useState(false)
   const [openingArtifactId, setOpeningArtifactId] = useState<number | null>(null)
@@ -140,71 +131,6 @@ export default function ResearchDetailScreen() {
     } finally {
       setBusy(false)
     }
-  }
-
-  async function handleAddAlert() {
-    if (!note) {
-      return
-    }
-    setActionError(null)
-    const body: Record<string, unknown> = {
-      research: Number(note.id),
-      rule: alertRule,
-      active: true,
-    }
-    if (alertRule !== 'enters-buy-zone') {
-      const entry = readDecimal(alertThreshold)
-      if (entry.kind !== 'number' || entry.value <= 0) {
-        setActionError(t.research.badThreshold)
-        return
-      }
-      body['threshold'] = entry.value
-      if (alertRule === 'crosses-above' || alertRule === 'crosses-below') {
-        body['currency'] = note.quote?.currency ?? note.valuation.currency ?? 'EUR'
-      }
-    }
-    setBusy(true)
-    await closeKeyboard()
-    try {
-      await api.createAlert(body)
-      setAlertThreshold('')
-      setShowAddAlert(false)
-      await invalidate()
-    } catch (err) {
-      fail(err)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function handleToggleAlert(alertId: number, paused: boolean) {
-    setActionError(null)
-    try {
-      await api.updateAlert(alertId, { active: paused })
-      await invalidate()
-    } catch (err) {
-      fail(err)
-    }
-  }
-
-  function handleDeleteAlert(alertId: number) {
-    Alert.alert(t.common.delete, t.research.alertDeleteTitle, [
-      { text: t.common.cancel, style: 'cancel' },
-      {
-        text: t.common.delete,
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            try {
-              await api.deleteAlert(alertId)
-              await invalidate()
-            } catch (err) {
-              fail(err)
-            }
-          })()
-        },
-      },
-    ])
   }
 
   async function handleAttachDocument() {
@@ -369,7 +295,7 @@ export default function ResearchDetailScreen() {
               price={note.quote.price}
               value={note.upside.value}
               currency={valueCurrency}
-              priceLabel={t.research.price}
+              priceLabel={t.alerts.price}
               valueLabel={valueLabel}
               locale={locale}
             />
@@ -604,108 +530,11 @@ export default function ResearchDetailScreen() {
           </Card>
         ) : null}
 
-        {/* Alerts */}
-        <Card style={{ gap: space.md }}>
-          <View style={styles.splitRow}>
-            <Kicker>{t.research.alerts}</Kicker>
-            {note.alerts.blocked ? null : (
-              <Button
-                label={showAddAlert ? t.common.cancel : t.research.addAlert}
-                variant="quiet"
-                compact={true}
-                onPress={() => setShowAddAlert((prev) => !prev)}
-              />
-            )}
-          </View>
-
-          {note.alerts.blocked ? (
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 13, color: c.inkSoft }}>
-              {note.alerts.blocked}
-            </Text>
-          ) : null}
-
-          {showAddAlert ? (
-            <View style={{ gap: space.sm, paddingVertical: space.sm }}>
-              <View style={styles.chipWrap}>
-                {(
-                  [
-                    'crosses-below',
-                    'crosses-above',
-                    'day-move-exceeds-pct',
-                    'enters-buy-zone',
-                  ] as AlertRule[]
-                ).map((rule) => (
-                  <Chip
-                    key={rule}
-                    label={LABELS[locale].alertRule[rule]}
-                    selected={alertRule === rule}
-                    onPress={() => setAlertRule(rule)}
-                  />
-                ))}
-              </View>
-              {alertRule === 'enters-buy-zone' ? null : (
-                <DecimalField
-                  label={
-                    alertRule === 'day-move-exceeds-pct'
-                      ? t.research.percent
-                      : `${t.research.price} (${valueCurrency})`
-                  }
-                  value={alertThreshold}
-                  onChangeText={setAlertThreshold}
-                  placeholder={formatNumber(0, 2, locale)}
-                />
-              )}
-              <Button
-                label={t.research.addAlert}
-                busy={busy}
-                onPress={() => void handleAddAlert()}
-              />
-            </View>
-          ) : null}
-
-          {note.alerts.rows.map((al) => (
-            <View key={al.id} style={[styles.alertRow, { borderTopColor: c.hairline }]}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text
-                  maxFontSizeMultiplier={MAX_FONT_SCALE}
-                  style={{ fontSize: 14, color: al.paused ? c.inkFaint : c.ink }}
-                >
-                  {al.sentence}
-                </Text>
-                <Text
-                  maxFontSizeMultiplier={MAX_FONT_SCALE}
-                  style={{ fontSize: 12, color: c.inkFaint }}
-                >
-                  {al.cooldown}
-                  {al.lastFired ? ` · ${al.lastFired}` : ''}
-                </Text>
-                {al.warning ? (
-                  <Text
-                    maxFontSizeMultiplier={MAX_FONT_SCALE}
-                    style={{ fontSize: 12, color: c.flagInk }}
-                  >
-                    {al.warning}
-                  </Text>
-                ) : null}
-              </View>
-              <View style={{ flexDirection: 'row', gap: 6 }}>
-                <Button
-                  label={al.paused ? t.research.resume : t.research.pause}
-                  variant="quiet"
-                  compact={true}
-                  onPress={() => void handleToggleAlert(al.id, al.paused)}
-                />
-                <Button
-                  label="×"
-                  accessibilityLabel={t.research.alertDeleteTitle}
-                  variant="quiet"
-                  compact={true}
-                  onPress={() => handleDeleteAlert(al.id)}
-                />
-              </View>
-            </View>
-          ))}
-        </Card>
+        <AlertsCard
+          board={note.alerts}
+          subject={{ research: Number(note.id) }}
+          timeZone={note.timeZone}
+        />
 
         {/* Documents & filings */}
         <Card style={{ gap: space.md }}>

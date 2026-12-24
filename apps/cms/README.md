@@ -33,6 +33,7 @@ API guide.
 | `PLUS_KEY_LIMITER` | Rate limit, 300 / 60 s | Per personal API key, `plus` plan |
 | `PASSWORD_CHECK_LIMITER` | Rate limit, 5 / 60 s | Current-password checks, per membership |
 | `SYMBOL_CHECK_LIMITER` | Rate limit, 15 / 60 s | Live uncached symbol checks, per signed-in user (or anon) |
+| `IMPORT_LIMITER` | Rate limit, 6 / 60 s | Previews and saves of a holdings import, per membership. Its symbol checks do not count against `SYMBOL_CHECK_LIMITER` |
 | `MEMBER_CAP` | Var, `150` | Confirmed active members before registration closes |
 | `PAYLOAD_SECRET` | Secret | Payload's signing and encryption secret |
 | `SIGNUP_SECRET` | Secret, shared with `portfolio-web` | The front-door header; see [The front door](#the-front-door) |

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import * as v from 'valibot'
 import type { LocaleCode } from '@/lib/format'
 import { readSecureJson, writeSecureJson } from '@/lib/storage'
-import { en, type Messages, ro } from './messages'
+import { type CountMessage, en, type Messages, ro } from './messages'
 
 const KEY = 'portofoliu.lang'
 const LangChoiceSchema = v.picklist(['system', 'en', 'ro'])
@@ -66,7 +66,8 @@ export function fill(message: string, values: Readonly<Record<string, string>>):
 }
 
 /** A count with its word, which agrees with the number in Romanian. */
-export const counted = (
-  message: { readonly one: string; readonly other: string },
-  count: number,
-): string => fill(count === 1 ? message.one : message.other, { n: String(count) })
+export function counted(message: CountMessage, count: number): string {
+  const takesDe = count % 100 >= 20 || (count > 0 && count % 100 === 0)
+  const text = count === 1 ? message.one : takesDe ? (message.many ?? message.other) : message.other
+  return fill(text, { n: String(count) })
+}

@@ -23,6 +23,13 @@ interface Answer {
   readonly rows?: readonly { readonly title?: string; readonly gain?: unknown }[]
 }
 
+const IMPORTED_ROWS = 100
+
+interface Imported {
+  readonly planKey?: string
+  readonly counts: Readonly<Record<string, number>>
+}
+
 test.use({ trace: 'off' })
 
 test('an assistant keeps the calendar, the log and the checklist the member sees', async ({
@@ -143,6 +150,94 @@ test('an assistant keeps the calendar, the log and the checklist the member sees
     await page.goto(`/research/${id}`)
     await expect(page.getByText('Orders beat the plan.')).toBeVisible()
     await expect(page.getByText('Sole supplier.')).toBeVisible()
+    await page.context().close()
+  } finally {
+    await mcp.dispose()
+    for (const tenant of tenants) {
+      await destroyTenant(owner, tenant)
+    }
+    await owner.dispose()
+  }
+})
+
+test('an assistant imports a full statement after a preview, and can repeat it', async ({
+  browser,
+  playwright,
+}) => {
+  // biome-ignore lint/suspicious/noSkippedTests: no MCP_DEV_URL means no deployed worker
+  test.skip(!mcpConfigured(), 'MCP_DEV_URL is not in apps/web/.dev.vars.')
+  test.slow()
+  const owner = await ownerContext(playwright)
+  const mcp: APIRequestContext = await playwright.request.newContext({ baseURL: mcpOrigin() })
+  const tenants: Tenant[] = []
+  try {
+    const tenant = await createTenant(playwright, owner, 'import', String(Date.now()))
+    tenants.push(tenant)
+    const accountId = await createDoc(tenant.api, 'accounts', {
+      name: `${tenant.marker} broker`,
+      type: 'broker',
+      currency: 'EUR',
+    })
+    const byHand = { account: accountId, kind: 'cash', valuation: 'manual', quantity: 1 }
+    const cashId = await createDoc(tenant.api, 'holdings', {
+      ...byHand,
+      name: 'Cash',
+      manualValue: { amount: 10, currency: 'EUR' },
+    })
+    const kept = await createDoc(tenant.api, 'holdings', {
+      ...byHand,
+      name: 'Kept',
+      manualValue: { amount: 5, currency: 'EUR' },
+    })
+    const rows = [
+      { name: 'cash', manualValue: { amount: 250, currency: 'EUR' } },
+      { symbol: 'AAPL', quantity: 3 },
+      ...Array.from({ length: IMPORTED_ROWS - 2 }, (_, index) => ({
+        name: `Position ${index}`,
+        quantity: index,
+        manualValue: { amount: index * 10, currency: 'RON' },
+      })),
+    ]
+    const page = await tenantPage(browser, tenant)
+    const { accessToken } = await connectClient(page, mcp, 'Import client', 'read-write')
+    const send = (args: Record<string, unknown>) =>
+      rpc(mcp, accessToken, 'tools/call', {
+        name: 'import_holdings',
+        arguments: { accountId, rows, ...args },
+      })
+    const imported = async (args: Record<string, unknown> = {}): Promise<Imported> => {
+      const result = await send(args)
+      expect(toolFailed(result), toolText(result)).toBe(false)
+      return JSON.parse(toolText(result)) as Imported
+    }
+    const held = async (): Promise<number> => {
+      const found = await tenant.api.get('/api/holdings?depth=0&limit=1')
+      return ((await found.json()) as { totalDocs: number }).totalDocs
+    }
+
+    const preview = await imported()
+    expect(preview).toMatchObject({
+      saved: false,
+      counts: { create: IMPORTED_ROWS - 1, update: 1, unchanged: 0, problem: 0 },
+      notListed: [{ id: kept, name: 'Kept' }],
+    })
+    expect(await held()).toBe(2)
+
+    // The same save sent twice at once, as by a client that gave up waiting for the first.
+    const saves = await Promise.all([1, 2].map(() => send({ planKey: preview.planKey })))
+    expect(saves.some((save) => !toolFailed(save) && toolText(save).includes('are saved'))).toBe(
+      true,
+    )
+    expect(await held()).toBe(IMPORTED_ROWS + 1)
+    expect(await (await tenant.api.get(`/api/holdings/${cashId}?depth=0`)).json()).toMatchObject({
+      name: 'Cash',
+      manualValue: { amount: 250, currency: 'EUR' },
+    })
+
+    const stale = await send({ planKey: preview.planKey })
+    expect(toolFailed(stale)).toBe(true)
+    expect(toolText(stale)).toContain('Preview the import again')
+    expect((await imported()).counts).toMatchObject({ unchanged: IMPORTED_ROWS, create: 0 })
     await page.context().close()
   } finally {
     await mcp.dispose()

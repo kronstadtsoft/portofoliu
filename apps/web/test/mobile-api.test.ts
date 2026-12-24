@@ -626,6 +626,48 @@ describe('what the phone reads', () => {
     expect((await asMember('GET', 'research/99')).status).toBe(404)
   })
 
+  it('reads the alerts on a holding against its latest price', async () => {
+    const row = { rule: 'crosses-below', active: true, cooldownHours: 24, currency: 'EUR' }
+    answers['GET /api/holdings/4'] = () =>
+      Response.json({ ...holding, name: 'ASML', valuation: 'price-feed', symbol: 'ASML.AS' })
+    answers['GET /api/alerts'] = page([
+      { ...row, id: 1, threshold: 650 },
+      { ...row, id: 2, threshold: 750 },
+      { ...row, id: 3, threshold: 650, currency: 'USD' },
+    ])
+    const at = NOW.toISOString()
+    answers[`GET ${MARKET_LATEST_PATH}`] = () =>
+      Response.json({
+        prices: [{ symbol: 'ASML.AS', price: 700, currency: 'EUR', fetchedAt: at, checkedAt: at }],
+      })
+
+    const response = await asMember('GET', 'holdings/4/alerts')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      name: 'ASML',
+      alerts: {
+        unwatched: null,
+        hasZone: false,
+        currency: 'EUR',
+        price: 700,
+        rows: [
+          { id: 1, threshold: 650, cooldownHours: 24, paused: false, obstacle: null },
+          { id: 2, obstacle: { code: 'already-below' } },
+          { id: 3, obstacle: { code: 'currency', written: 'USD', quote: 'EUR' } },
+        ],
+      },
+    })
+  })
+
+  it('says why a holding cannot be watched, and hides one that is not the member’s', async () => {
+    answers['GET /api/holdings/4'] = () => Response.json(holding)
+
+    const manual = await asMember('GET', 'holdings/4/alerts')
+    expect(await manual.json()).toMatchObject({ alerts: { unwatched: 'no-feed', price: null } })
+    expect((await asMember('GET', 'holdings/99/alerts')).status).toBe(404)
+  })
+
   it('says when the price beside a note has not been refreshed lately', async () => {
     const checkedAt = new Date(NOW.getTime() - 5 * 24 * 60 * 60 * 1000).toISOString()
     answers['GET /api/research/3'] = () => Response.json({ ...note, quoteSymbol: 'ASML.AS' })
