@@ -365,10 +365,13 @@ interface Bought {
   readonly currency: 'EUR' | 'USD'
   readonly price: number
   readonly cost: { amount: number; currency: 'EUR' | 'USD' | 'RON' } | null
+  readonly answered?: boolean
 }
 
+const SPLIT_AT = '2026-06-10T13:30:00.000Z'
+
 /** Ten units each, priced by feed in EUR base, with one dollar worth 0.9 euro today. */
-const gainView = (bought: readonly Bought[]) => {
+const gainView = (bought: readonly Bought[], splits: Portfolio['splits'] = new Map()) => {
   const holdings = bought.map(
     (entry): HoldingDoc => ({
       ...QUOTED,
@@ -376,6 +379,8 @@ const gainView = (bought: readonly Bought[]) => {
       name: entry.symbol,
       symbol: entry.symbol,
       costBasis: entry.cost,
+      createdAt: '2026-01-05T09:00:00.000Z',
+      ...(entry.answered ? { splitDecisions: { [SPLIT_AT]: 'kept' as const } } : {}),
     }),
   )
   return shapeHoldings(
@@ -384,7 +389,7 @@ const gainView = (bought: readonly Bought[]) => {
       accounts: [BANK, BROKER],
       snapshots: [],
       timeZone: 'UTC',
-      splits: new Map(),
+      splits,
       previousClose: null,
       breakdown: computeNetWorth({
         baseCurrency: 'EUR',
@@ -444,6 +449,22 @@ describe('gain on cost', () => {
     expect(row?.gain).toEqual({ amount: 200, currency: 'USD', pct: 20 })
     expect(view.gain?.amount).toBeCloseTo(180, 6)
     expect(view.gain?.pct).toBeCloseTo(20, 6)
+  })
+
+  it('claims no gain while a split is unanswered, since the price is per new share', () => {
+    const cost = { amount: 1000, currency: 'USD' } as const
+    const view = gainView(
+      [
+        { id: 24, symbol: 'DDD', currency: 'USD', price: 12, cost },
+        { id: 25, symbol: 'EEE', currency: 'USD', price: 120, cost, answered: true },
+      ],
+      new Map(['DDD', 'EEE'].map((symbol) => [symbol, { at: SPLIT_AT, ratio: 10 }])),
+    )
+
+    expect(rowNamed(view, 'DDD')?.gain).toBeNull()
+    expect(rowNamed(view, 'EEE')?.gain).toEqual({ amount: 200, currency: 'USD', pct: 20 })
+    expect(view.gain).toMatchObject({ covered: 1, of: 2 })
+    expect(view.gain?.amount).toBeCloseTo(180, 6)
   })
 
   it('compares in the base currency when the cost was paid in it', () => {

@@ -1,4 +1,10 @@
-import { roundTo, type SplitDecision, type StockSplit } from '@portfolio/shared'
+import {
+  pendingSplitOf,
+  roundTo,
+  type SplitDecision,
+  type StockSplit,
+  splitOf,
+} from '@portfolio/shared'
 import type { HoldingDoc, HoldingVersionRow } from './cms-docs.server'
 import { formatDayOf, formatQuantity } from './formats'
 
@@ -99,24 +105,14 @@ export function splitNotices(
   versionsByHolding?: ReadonlyMap<number, readonly HoldingVersionRow[] | null>,
 ): readonly SplitNotice[] {
   return holdings.flatMap((holding) => {
-    if (
-      holding.symbol === null ||
-      holding.valuation !== 'price-feed' ||
-      holding.closedAt !== null ||
-      holding.lifecycle === 'delisted'
-    ) {
+    const split = splitOf(holding, splits)
+    if (holding.symbol === null || split === undefined) {
       return []
     }
-    const split = splits.get(holding.symbol)
-    if (split === undefined) {
+    const applied = holding.splitDecisions[split.at] === 'applied'
+    if (!applied && pendingSplitOf(holding, splits) === undefined) {
       return []
     }
-    const decision: SplitDecision | undefined = holding.splitDecisions[split.at]
-    const recordedBefore = holding.createdAt !== null && holding.createdAt < split.at
-    if (decision === 'kept' || (decision === undefined && !recordedBefore)) {
-      return []
-    }
-    const applied = decision === 'applied'
     const check = applied
       ? inspectAppliedSplit(holding.quantity, split.at, versionsByHolding?.get(holding.id))
       : null

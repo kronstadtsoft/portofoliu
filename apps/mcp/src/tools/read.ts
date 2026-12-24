@@ -4,6 +4,7 @@ import {
   HOLDING_KINDS,
   type HoldingValuation,
   isLiabilityKind,
+  pendingSplitOf,
   RESEARCH_STATUSES,
   roundTo,
   type StockSplit,
@@ -119,23 +120,9 @@ const pendingSplitFor = (
   holding: HoldingDoc,
   splits: ReadonlyMap<string, StockSplit>,
 ): PendingSplit | undefined => {
-  if (
-    holding.closedAt !== null ||
-    holding.valuation !== 'price-feed' ||
-    holding.lifecycle === 'delisted' ||
-    holding.symbol === null
-  ) {
-    return undefined
-  }
+  const split = pendingSplitOf(holding, splits)
 
-  const split = splits.get(holding.symbol)
-
-  if (
-    split === undefined ||
-    holding.splitDecisions[split.at] !== undefined ||
-    holding.createdAt === null ||
-    holding.createdAt >= split.at
-  ) {
+  if (split === undefined) {
     return undefined
   }
 
@@ -182,7 +169,6 @@ const valued = (
     priceSource: valuation?.priceSource,
     fxRate: typeof valuation?.fxRate === 'number' ? significant(valuation.fxRate) : undefined,
     fxBasis: valuation?.fxBasis?.kind === 'none' ? undefined : valuation?.fxBasis,
-    // Until the split is answered, the price is per new share and the quantity counts old ones.
     gain: pendingSplit === undefined ? gainFor(holding, valuation, baseCurrency) : undefined,
     issues: valuation?.issues,
     pendingSplit,

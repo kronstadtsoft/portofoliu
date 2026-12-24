@@ -7,6 +7,7 @@ import {
   type HoldingKind,
   type HoldingValuation,
   isLiabilityKind,
+  pendingSplitOf,
 } from '@portfolio/shared'
 import type { HoldingGroupView, HoldingRowView, StaleDetail } from '../components/holdings-ledger'
 import type { AccountDoc, HoldingDoc } from './cms-docs.server'
@@ -89,8 +90,7 @@ function toRow(
   manualAsOf: ReadonlyMap<number, string | null>,
   manual: boolean,
   owed: boolean,
-  baseCurrency: string,
-  timeZone: string,
+  { breakdown: { baseCurrency }, splits, timeZone }: Portfolio,
 ): { row: HoldingRowView; gainInBase: GainInBase | null } {
   const staleSince =
     valuation === undefined ? null : formatSince(lastConfirmedAt(valuation, manualAsOf), timeZone)
@@ -100,7 +100,10 @@ function toRow(
     cost === null || cost.currency === null
       ? null
       : { amount: cost.amount, currency: cost.currency }
-  const gain = owed ? null : gainOnCost(cost, valuation, baseCurrency)
+  const gain =
+    owed || pendingSplitOf(holding, splits) !== undefined
+      ? null
+      : gainOnCost(cost, valuation, baseCurrency)
   const row: HoldingRowView = {
     id: holding.id,
     name: holding.name,
@@ -244,15 +247,7 @@ export function shapeHoldings(portfolio: Portfolio, mode: GroupMode) {
       account: accountId === null ? null : (byId.get(accountId) ?? null),
       kind: holding.kind,
       closed: holding.closedAt !== null,
-      ...toRow(
-        holding,
-        valuation,
-        manualAsOf,
-        holding.valuation === 'manual',
-        owed,
-        breakdown.baseCurrency,
-        portfolio.timeZone,
-      ),
+      ...toRow(holding, valuation, manualAsOf, holding.valuation === 'manual', owed, portfolio),
     }
   })
 
