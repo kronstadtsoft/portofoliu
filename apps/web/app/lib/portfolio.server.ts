@@ -1,10 +1,12 @@
 import {
   computeNetWorth,
+  distanceFromTargets,
   type LatestMarket,
   type NetWorthBreakdown,
   type NetWorthHolding,
   PRICES_ORIGIN,
   previousDayClose,
+  type TargetRow,
   withinRateLimit,
 } from '@portfolio/shared'
 import { currentUser } from './cms.server'
@@ -42,6 +44,8 @@ export type RefreshKind = 'manual' | 'auto'
 
 export interface Portfolio {
   readonly breakdown: NetWorthBreakdown
+  /** How far each category is from the member's target, or null when there is nothing to compare. */
+  readonly targets: readonly TargetRow[] | null
   readonly holdings: readonly HoldingDoc[]
   readonly accounts: readonly AccountDoc[]
   readonly snapshots: readonly SnapshotPoint[]
@@ -105,6 +109,8 @@ export async function computePortfolio(cms: CmsReader): Promise<Portfolio> {
     accounts,
     snapshots,
     timeZone: settings.timeZone,
+    targets:
+      settings.targets === null ? null : distanceFromTargets(breakdown.byKind, settings.targets),
     splits: market.splits,
     previousClose: previousDayClose(snapshots, asOf),
   }

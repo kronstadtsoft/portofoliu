@@ -1,0 +1,98 @@
+import { data, Form, redirect } from 'react-router'
+import { DecimalField, FailureNotice, SubmitRow } from '../components/form'
+import { RouteErrorBoundary } from '../components/route-error'
+import { Button, PageHeading } from '../components/ui'
+import { CATEGORIES } from '../lib/categories'
+import { getSettings } from '../lib/cms-docs.server'
+import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
+import { cloudflareContext } from '../lib/context'
+import { textOf } from '../lib/ledger-fields'
+import { writeDoc } from '../lib/ledger-write.server'
+import { draftOf, type FormFailure, NO_FAILURE } from '../lib/payload-errors'
+import { MISSING_SETTINGS, readSettings } from '../lib/settings-fields'
+import { targetsDraft, targetsIn } from '../lib/targets'
+import type { Route } from './+types/targets'
+
+const BAD_REQUEST = 400
+
+const REMOVE = 'remove'
+
+export function meta() {
+  return [{ title: 'Targets — Portofoliu' }]
+}
+
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const { env } = context.get(cloudflareContext)
+  const { targets } = await getSettings(cmsReader(env, request))
+  return { draft: targetsDraft(targets), isSet: targets !== null }
+}
+
+async function saveTargets(cms: CmsReader, form: FormData): Promise<FormFailure | null> {
+  const read =
+    textOf(form, 'intent') === REMOVE ? { ok: true as const, value: null } : targetsIn(form)
+  if (!read.ok) {
+    return read.failure
+  }
+  const { id } = readSettings(await cms.read('/api/user-settings/mine'))
+  if (id === null) {
+    return { message: MISSING_SETTINGS, fields: {} }
+  }
+  const saved = await writeDoc(cms, `/api/user-settings/${id}`, 'PATCH', {
+    allocationTargets: read.value,
+  })
+  return saved.ok ? null : saved.failure
+}
+
+export async function action({ request, context }: Route.ActionArgs) {
+  const { env } = context.get(cloudflareContext)
+  const cms = cmsReader(env, request)
+  const form = await request.formData()
+  const failure = await keepingDraft(
+    () => saveTargets(cms, form),
+    (kept) => kept,
+  )
+  if (failure !== null) {
+    return data({ failure, draft: draftOf(form) }, { status: BAD_REQUEST })
+  }
+  throw redirect('/')
+}
+
+export const ErrorBoundary = RouteErrorBoundary
+
+export default function Targets({ loaderData, actionData }: Route.ComponentProps) {
+  const failure = actionData?.failure ?? NO_FAILURE
+  const draft = actionData?.draft ?? loaderData.draft
+  return (
+    <div className="max-w-xl space-y-6">
+      <PageHeading kicker="Allocation" title="Targets" />
+
+      <p className="text-sm leading-relaxed text-ink-soft">
+        Write the share of everything you own that you want in each category. Net worth then shows
+        how far each one is from it. Debts are left out.
+      </p>
+
+      <Form method="post" className="space-y-5">
+        <FailureNotice failure={failure} />
+        <div className="grid gap-5 sm:grid-cols-2">
+          {CATEGORIES.map(({ key, label }) => (
+            <DecimalField
+              key={key}
+              name={key}
+              label={`${label} (%)`}
+              defaultValue={draft[key]}
+              error={failure.fields[key]}
+            />
+          ))}
+        </div>
+        <SubmitRow label="Save targets" busyLabel="Saving…" cancelTo="/" />
+      </Form>
+
+      {loaderData.isSet ? (
+        <Form method="post" className="border-t border-hairline pt-5">
+          <input type="hidden" name="intent" value={REMOVE} />
+          <Button variant="quiet">Remove the targets</Button>
+        </Form>
+      ) : null}
+    </div>
+  )
+}

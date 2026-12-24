@@ -391,6 +391,7 @@ async function handleDashboard(ctx: AuthedContext): Promise<Response> {
     dayChangeSince: day.movement === null ? null : day.movement.since,
     dayChangeGap: day.reason,
     byKind: breakdown.byKind,
+    targets: portfolio.targets,
     history:
       history === null
         ? null

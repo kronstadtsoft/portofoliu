@@ -74,6 +74,7 @@ const portfolioOf = (seeds: readonly Seed[]): Portfolio => ({
   snapshots: [],
   timeZone: 'UTC',
   splits: new Map(),
+  targets: null,
   previousClose: null,
   breakdown: computeNetWorth({
     baseCurrency: 'EUR',
@@ -199,6 +200,7 @@ const quotedRow = (checkedAt: string) => {
     snapshots: [],
     timeZone: 'UTC',
     splits: new Map(),
+    targets: null,
     previousClose: null,
     breakdown: computeNetWorth({
       baseCurrency: 'EUR',
@@ -264,6 +266,7 @@ describe('the stale flag on the holdings page', () => {
       snapshots: [],
       timeZone: 'UTC',
       splits: new Map(),
+      targets: null,
       previousClose: null,
       breakdown: computeNetWorth({
         baseCurrency: 'EUR',
@@ -330,6 +333,7 @@ describe('the stale flag on the holdings page', () => {
       snapshots: [],
       timeZone: 'UTC',
       splits: new Map(),
+      targets: null,
       previousClose: null,
       breakdown: computeNetWorth({
         baseCurrency: 'EUR',
@@ -395,6 +399,7 @@ const gainView = (bought: readonly Bought[], splits: Portfolio['splits'] = new M
       snapshots: [],
       timeZone: 'UTC',
       splits,
+      targets: null,
       previousClose: null,
       breakdown: computeNetWorth({
         baseCurrency: 'EUR',
@@ -548,6 +553,7 @@ describe('gain on cost', () => {
       snapshots: [],
       timeZone: 'UTC',
       splits: new Map(),
+      targets: null,
       previousClose: null,
       breakdown: computeNetWorth({
         baseCurrency: 'EUR',

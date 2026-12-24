@@ -902,6 +902,18 @@ export interface UserSetting {
    */
   timeZone: string;
   /**
+   * The share of everything owned this member wants in each category, in percent, such as {"equities": 60, "bonds": 40}. Empty when no targets are set.
+   */
+  allocationTargets?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
    * How many research notes this account may price at once. Left empty it is 100. Only the owner can change it.
    */
   researchQuoteSymbolCap?: number | null;
@@ -1367,6 +1379,7 @@ export interface UserSettingsSelect<T extends boolean = true> {
   anchoringStreakThreshold?: T;
   anchoringFlagEnabled?: T;
   timeZone?: T;
+  allocationTargets?: T;
   researchQuoteSymbolCap?: T;
   notes?: T;
   updatedAt?: T;

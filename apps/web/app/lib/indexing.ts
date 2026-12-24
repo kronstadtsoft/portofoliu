@@ -28,6 +28,7 @@ export const DISALLOWED_PREFIXES = [
   '/templates',
   '/policy',
   '/calendar',
+  '/targets',
   '/settings',
   '/assistant',
   '/connect',

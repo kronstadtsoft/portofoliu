@@ -1,6 +1,7 @@
 import {
   ACCOUNT_TYPES,
   type AccountType,
+  type AllocationTargets,
   CURRENCY_CODES,
   type CurrencyCode,
   DEFAULT_USER_SETTINGS,
@@ -8,6 +9,7 @@ import {
   type HoldingKind,
   type HoldingLifecycle,
   readPages,
+  readTargets,
   type SplitDecisions,
   splitDecisionsOf,
   toHoldingLifecycle,
@@ -48,6 +50,7 @@ interface SettingsDoc {
   readonly priceStaleAfterMinutes: number
   readonly fxStaleAfterHours: number
   readonly manualValueStaleAfterDays: number
+  readonly targets: AllocationTargets | null
 }
 
 interface AccountDoc {
@@ -161,6 +164,7 @@ const readSettings = async (cms: KeyedCms): Promise<SettingsDoc> => {
     manualValueStaleAfterDays:
       asNumber(record?.['manualValueStaleAfterDays']) ??
       DEFAULT_USER_SETTINGS.manualValueStaleAfterDays,
+    targets: readTargets(record?.['allocationTargets']),
   }
 }
 

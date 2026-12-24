@@ -1,4 +1,5 @@
 import {
+  type AllocationTargets,
   CURRENCY_CODES,
   type CurrencyCode,
   canonicalTimeZone,
@@ -8,6 +9,7 @@ import {
   MAX_ANCHORING_STREAK,
   MIN_ANCHORING_STREAK,
   passwordProblem,
+  readTargets,
   SUPPORT_ADDRESS,
 } from '@portfolio/shared'
 import { asNumber, asRecord, asText } from './cms-json'
@@ -76,6 +78,7 @@ export interface LedgerSettings {
   readonly anchoringStreakThreshold: number
   readonly anchoringFlagEnabled: boolean
   readonly timeZone: string
+  readonly targets: AllocationTargets | null
 }
 
 export const TIME_ZONE_HINT =
@@ -130,6 +133,7 @@ export function readSettings(body: unknown): LedgerSettings {
     anchoringStreakThreshold: asAnchoringThreshold(record?.['anchoringStreakThreshold']),
     anchoringFlagEnabled: asAnchoringFlag(record?.['anchoringFlagEnabled']),
     timeZone: asTimeZone(record?.['timeZone']),
+    targets: readTargets(record?.['allocationTargets']),
   }
 }
 

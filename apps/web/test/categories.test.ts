@@ -1,15 +1,10 @@
-import { HOLDING_KINDS, isLiabilityKind } from '@portfolio/shared'
+import { CATEGORY_KEYS } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import { CATEGORIES, categorySlices } from '../app/lib/categories'
 
 describe('the category colours', () => {
-  it('puts every kind a member can own in exactly one category', () => {
-    for (const kind of HOLDING_KINDS.filter((entry) => !isLiabilityKind(entry))) {
-      expect(
-        CATEGORIES.filter((category) => category.kinds.includes(kind)),
-        kind,
-      ).toHaveLength(1)
-    }
+  it('draws every category that a holding can fall in', () => {
+    expect(new Set(CATEGORIES.map(({ key }) => key))).toEqual(new Set(CATEGORY_KEYS))
   })
 
   it('gives each category its own colour, so no two slices can match', () => {

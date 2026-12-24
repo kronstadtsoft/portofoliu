@@ -1,5 +1,6 @@
 import type {
   AlertRule,
+  AllocationTargets,
   ApiKeyScope,
   ApiPlan,
   CurrencyCode,
@@ -11,6 +12,7 @@ import type {
   NoMovement,
   ResearchStatus,
   SocialProvider,
+  TargetRow,
   UserRole,
   UserStatus,
   ValuationIssue,
@@ -105,6 +107,8 @@ export interface DashboardData {
     readonly value: number
     readonly share: number | null
   }[]
+  /** Absent from an answer cached before the server sent it. */
+  readonly targets?: readonly TargetRow[] | null
   readonly history: {
     readonly points: readonly { readonly date: string; readonly value: number }[]
     readonly days: number
@@ -427,6 +431,8 @@ export interface SettingsData {
     readonly anchoringStreakThreshold: number
     readonly anchoringFlagEnabled: boolean
     readonly timeZone: string
+    /** Absent from an answer cached before the server sent it. */
+    readonly targets?: AllocationTargets | null
   }
   readonly tags: readonly { readonly id: number; readonly name: string; readonly color: string }[]
   readonly apiKeys: {

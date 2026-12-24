@@ -73,7 +73,9 @@ const registerSummaryTool = (server: McpServer, cms: KeyedCms): void => {
         'Summarize all open holdings in the base currency using stored prices and rates. Takes ' +
         'no arguments. `grossAssets` is everything owned, `totalLiabilities` is everything owed ' +
         'as a positive number and `netWorth` is the first minus the second. `byKind` shows each ' +
-        'share of gross assets, with `sharePct` null for debt. Check `issues` and ' +
+        'share of gross assets, with `sharePct` null for debt. `targets` compares each category ' +
+        'with the share the member chose, and is null when none is set. `overByPct` and ' +
+        '`overByAmount` are negative below the target. Check `issues` and ' +
         '`unvaluedCount` for gaps. Delisted feed positions count as `delisted-unvalued`, never ' +
         'as stale. `movement` compares with a previous comparable day when available.',
       outputSchema: summaryOutput,

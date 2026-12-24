@@ -1,4 +1,5 @@
 import {
+  type AllocationTargets,
   BASE_CURRENCY_CHANGED,
   type CurrencyCode,
   computeNetWorth,
@@ -6,6 +7,7 @@ import {
   type DailyMovementResult,
   type DayTotal,
   dailyMovement,
+  distanceFromTargets,
   type HoldingValuation,
   type NetWorthBreakdown,
   type NetWorthFxRate,
@@ -122,6 +124,19 @@ const movementFor = (
   return dailyMovement(today, baseline)
 }
 
+const targetRows = (breakdown: NetWorthBreakdown, targets: AllocationTargets | null) => {
+  const rows = targets === null ? null : distanceFromTargets(breakdown.byKind, targets)
+  return (
+    rows?.map((row) => ({
+      category: row.key,
+      targetPct: row.target,
+      sharePct: rounded(row.share, SHARE_PRECISION),
+      overByPct: rounded(row.points, SHARE_PRECISION),
+      overByAmount: rounded(row.amount, SHARE_PRECISION),
+    })) ?? null
+  )
+}
+
 const summarize = async (cms: KeyedCms) => {
   const [{ breakdown, settings }, snapshots] = await Promise.all([
     readPortfolio(cms),
@@ -140,6 +155,7 @@ const summarize = async (cms: KeyedCms) => {
       value: entry.value,
       sharePct: entry.share === null ? null : rounded(entry.share * PERCENT, SHARE_PRECISION),
     })),
+    targets: targetRows(breakdown, settings.targets),
     openHoldings: breakdown.valuedCount + breakdown.unvaluedCount,
     valuedCount: breakdown.valuedCount,
     unvaluedCount: breakdown.unvaluedCount,
