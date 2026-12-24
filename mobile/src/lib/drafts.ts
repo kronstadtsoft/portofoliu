@@ -125,8 +125,13 @@ class Problems {
   }
 }
 
-/** Whether a sent draft, read against a stored version of its record, leaves nothing to save. */
-export const holdsSent = (read: SaveBody): boolean => read.ok && Object.keys(read.body).length === 0
+/**
+ * Whether a stored version of a record holds a draft that was sent, given what is still to save
+ * between the two. The reason for a revision says nothing: an editor opens without the last one,
+ * so a draft that has one always has it to save.
+ */
+export const holdsSent = (left: SaveBody): boolean =>
+  left.ok && Object.keys(left.body).every((field) => field === 'revisionReason')
 
 /** The fields of `now` that differ from what the editor opened with; all of them for a new record. */
 export function changedFields(

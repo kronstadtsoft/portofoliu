@@ -296,3 +296,11 @@ test('a record is known to hold a draft whose answer was lost, however it was ty
   expect(holdsSent(holdingSave(sent, kept('Renamed elsewhere'), '.', NOW))).toBe(false)
   expect(holdsSent(holdingSave(sent, opened, '.', NOW))).toBe(false)
 })
+
+test('a reason for the revision does not hide that a note was saved', () => {
+  const opened = researchDraftOf(NOTE, '.')
+  const sent = { ...opened, company: 'Renamed', revisionReason: 'Q3 results' }
+  const stored = { ...opened, company: 'Renamed' }
+  expect(holdsSent(researchSave(sent, stored, '.', NOW))).toBe(true)
+  expect(holdsSent(researchSave(sent, opened, '.', NOW))).toBe(false)
+})
