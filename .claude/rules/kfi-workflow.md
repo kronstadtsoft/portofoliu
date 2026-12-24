@@ -1,6 +1,6 @@
 <!--
   GENERATED FILE — DO NOT EDIT HERE.
-  Source: kronstadtsoft/rules · rules/kfi-workflow.md · rule set v3.7.0
+  Source: kronstadtsoft/rules · rules/kfi-workflow.md · rule set v3.9.0
   Change the source there and run: bun run scripts/apply.ts --target <this repo>
   A local edit fails the drift check in CI and is reverted by the next sync.
 -->
@@ -80,8 +80,14 @@ whose property is `production`.
   included, on every pull request.
 - The branch must be current with `main` before merge.
 - An agent may merge after the required checks pass.
-- A person creates the release tag. The release needs green checks, e2e included, on the tagged
-  commit.
+- The release needs green checks, e2e included, on the tagged commit.
+- A live client site or system: the agent asks the Administrator before it creates the release tag,
+  deploys, or merges a change that itself deploys to production. It acts only after a yes in that
+  conversation. This applies in each tier.
+- `kronstadtsoft`: the agent creates the release tag and deploys without asking.
+
+**Release approval. In force from 23 December 2026.** The Administrator made this decision on that
+date. It replaces the rule that only a person creates the release tag.
 
 **Build.**
 
@@ -119,11 +125,13 @@ that date: Opus at medium effort replaces Codex as the default reviewer in step 
 Neon as the fallback.
 
 **Merge and deploy without asking. In force from 1 November 2026.** The Administrator made this decision on that date. When the author ticks the three
-boxes, the agent does not ask the owner before the merge or the deploy. Auto-merge is on from
+boxes, the agent does not ask the owner before the merge or the deploy, except for a live client
+site or system. Auto-merge is on from
 when the pull request opens. After the merge, the agent deploys by the repository's deploy path:
 
 - Build tier: deploy a `main` commit when its checks are green, e2e included.
-- Production tier: a person creates the release tag. The agent does not create it.
+- A live client site or system, in each tier: ask the Administrator before the release tag or the
+  deploy. See "Delivery tiers".
 
 The required check `pr-checklist` fails until every box is ticked, each result is written, and
 `Checked at commit` is the head commit. A new commit makes the check fail again: check the new
@@ -208,6 +216,10 @@ GitHub is the authority for each rule above:
   pull request whose branch does not name its ticket.
 - The required check `secret-scan` fails a pull request in a private repository whose diff adds a
   secret (see `kfi-secrets.md` for the mandatory rotation procedure).
+- One job, `secret-scan`, runs the secret scan, `sast` and `rule set drift` for a commit; `sast`
+  only for a pull request. On a pull request, the last two show as skipped when they passed there.
+  When one did not pass, its own job starts, runs the check again and reports the result. On a
+  push, `sast` also shows as skipped, but it did not run.
 - The check `sast` runs pinned Opengrep (Semgrep-compatible `opengrep-rules`) on the changed source
   files of a pull request in a private repository, failing on new `ERROR`-severity findings (skipping
   docs-only diffs and non-code repositories; ISO/IEC 27001 A.8.29). Fix real issues or document a
