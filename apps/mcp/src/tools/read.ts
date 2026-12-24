@@ -173,6 +173,7 @@ const valued = (
   splits: ReadonlyMap<string, StockSplit>,
   baseCurrency: string,
 ) => {
+  const pendingSplit = pendingSplitFor(holding, splits)
   const { createdAt: _createdAt, splitDecisions: _splitDecisions, ...row } = holding
 
   return compact({
@@ -186,9 +187,10 @@ const valued = (
     priceSource: valuation?.priceSource,
     fxRate: typeof valuation?.fxRate === 'number' ? significant(valuation.fxRate) : undefined,
     fxBasis: valuation?.fxBasis?.kind === 'none' ? undefined : valuation?.fxBasis,
-    gain: gainFor(holding, valuation, baseCurrency),
+    // Until the split is answered, the price is per new share and the quantity counts old ones.
+    gain: pendingSplit === undefined ? gainFor(holding, valuation, baseCurrency) : undefined,
     issues: valuation?.issues,
-    pendingSplit: pendingSplitFor(holding, splits),
+    pendingSplit,
   })
 }
 
@@ -220,7 +222,7 @@ const registerHoldingsTool = (server: McpServer, cms: KeyedCms): void => {
         'List open holdings by name with values, currency conversion, quote dates and valuation ' +
         'issues, in pages. `gain` is value less recorded cost, in the cost currency: it excludes ' +
         'dividends, fees and earlier sales, so do not call it a total return. It is left out ' +
-        'when no cost is recorded or the two cannot be compared without a historic rate. Find one position with `query` (part of its name or symbol) instead ' +
+        'when no cost is recorded, a stock split is unanswered, or the two cannot be compared without a historic rate. Find one position with `query` (part of its name or symbol) instead ' +
         'of reading them all, or narrow with `kind` or `accountId`. Pass `nextCursor` back as ' +
         '`cursor` for the next page. `includeClosed` adds closed rows without valuations. ' +
         'Values are in the envelope `baseCurrency`. A field with no value is left out. A ' +

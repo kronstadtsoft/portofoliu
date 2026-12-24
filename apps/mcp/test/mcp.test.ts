@@ -135,6 +135,7 @@ const all: Record<string, string[]> = {
   answer_checklist: ['id', 'items'],
   upsert_calendar_event: [
     'id',
+    'requestId',
     'title',
     'date',
     'type',
@@ -159,7 +160,7 @@ const all: Record<string, string[]> = {
 
 const REQUIRED: Record<string, string[]> = {
   get_research_note: ['id'],
-  log_research_update: ['id', 'note'],
+  log_research_update: ['id', 'note', 'date'],
   answer_checklist: ['id', 'items'],
   delete_alert: ['id'],
 }

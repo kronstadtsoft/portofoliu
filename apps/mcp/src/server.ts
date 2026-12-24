@@ -44,7 +44,7 @@ const INSTRUCTIONS = [
   'Lists come in pages. Find one record with list_holdings `query` rather than reading every ' +
     `page, and pass nextCursor back as cursor to continue. Row limits stop at ${MAX_LIMIT} or lower.`,
   'Write only on explicit request with read-write access. Verify record IDs before updates. ' +
-    'Give each create a requestId and repeat it on a retry; give expectedQuantity with a ' +
+    'Give each create a requestId where the tool takes one and repeat it on a retry; give expectedQuantity with a ' +
     'relative quantity change. Report any warnings a write returns. ' +
     'Archiving closes all open holdings in that account. Unarchiving does not reopen them.',
   'Only delete_alert permanently deletes a record. Confirm the specific rule with the user first. ' +

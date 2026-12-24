@@ -4,6 +4,7 @@ import { ValidationError } from 'payload'
 import { tenantAccess } from '../access/tenant'
 import { toOptions } from '../fields/options'
 import { normaliseOwner, ownedByRequester, stampOwner, tenantOwnerField } from '../fields/owner'
+import { REQUEST_ID_INDEX, requestIdField } from '../fields/requestId'
 import { capDocuments } from '../hooks/quota'
 import { refuseStaleWrite } from '../hooks/staleWrite'
 import type { Event as EventDoc } from '../payload-types'
@@ -68,7 +69,9 @@ export const Events: CollectionConfig = {
       requireSubject,
     ],
   },
+  indexes: [REQUEST_ID_INDEX],
   fields: [
+    requestIdField,
     tenantOwnerField(),
     {
       name: 'title',

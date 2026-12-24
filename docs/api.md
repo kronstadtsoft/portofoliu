@@ -517,7 +517,7 @@ the number that surprises people, so it is stated first and with the actual figu
 | `list_alerts` | **2** — the rules and the recent events. **1** with `eventLimit: 0` |
 | `list_price_log` | **3+** — the holdings and the research, to learn the member's symbols, then one page of `price-fetch-log` per 25 of them, `-at`, narrowed by `symbol` and `ok` in the query rather than after the fact. The CMS scopes the read to the member's own held and watched symbols |
 | `list_accounts`, `list_research`, `list_calendar`, `get_research_note` | 1 |
-| `upsert_holding`, `upsert_account`, `record_research_note`, `manage_alert` | **1** for the write. **+1** when a create carries a `requestId` (the read for an earlier attempt), and **+1** more if that create then fails. **+1** when `upsert_holding` carries `expectedQuantity` (the read it checks against). **+1** when the write names a symbol (the price-fetch-log read behind the unverified-symbol warning) |
+| `upsert_holding`, `upsert_account`, `record_research_note`, `manage_alert`, `upsert_calendar_event` | **1** for the write. **+1** when a create carries a `requestId` (the read for an earlier attempt), and **+1** more if that create then fails. **+1** when `upsert_holding` carries `expectedQuantity` (the read it checks against). **+1** when the write names a symbol (the price-fetch-log read behind the unverified-symbol warning) |
 | `delete_alert` | 1 |
 
 A member on `free` has 1,000 operations a day. An assistant that opens every conversation

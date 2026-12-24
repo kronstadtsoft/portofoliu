@@ -59,6 +59,28 @@ describe('list_holdings surfaces pending stock splits read-only', () => {
     expect('splitDecisions' in (row ?? {})).toBe(false)
   })
 
+  it('claims no gain while the quantity still counts shares from before the split', async () => {
+    const costBasis = { amount: 500, currency: 'USD' }
+    const gainOf = async (over: Record<string, unknown>) => {
+      const [row] = (await rowsOf(
+        ledger({
+          holdings: [nvda({ costBasis, ...over })],
+          prices: [nvdaPrice()],
+          fxRates: [usdRow],
+        }),
+      )) as unknown as Record<string, unknown>[]
+
+      return row?.['gain']
+    }
+
+    expect(await gainOf({})).toBeUndefined()
+    expect(await gainOf({ quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } })).toEqual({
+      amount: 5500,
+      currency: 'USD',
+      pct: 1100,
+    })
+  })
+
   it('computes adjustedQuantity cleanly for reverse splits too', async () => {
     const [row] = (await rowsOf(
       ledger({ holdings: [nvda({ quantity: 10 })], prices: [nvdaPrice(0.25)], fxRates: [usdRow] }),

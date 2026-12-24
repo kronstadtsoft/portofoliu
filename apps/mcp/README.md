@@ -274,8 +274,7 @@ for more is the model's decision. Row limits stop at 300.
 **Creates are safe to retry.** A create takes a `requestId`; the CMS stores it on the row, unique
 per owner, so a retry after a timeout returns the first row instead of a duplicate. A relative
 quantity change can pass `expectedQuantity` and is refused if the holding changed meanwhile.
-Events and log entries store no request id: a calendar create is matched on title, day and type,
-and a log entry on day and text, so repeating either returns what is already there. A note's log
+A log entry carries no request id: it is matched on day and text, so repeating one adds nothing. A note's log
 and checklist are written back whole, so those saves name the version they were read from and are
 refused if the note changed in between.
 

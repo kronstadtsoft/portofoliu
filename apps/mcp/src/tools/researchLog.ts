@@ -62,8 +62,22 @@ const logUpdate = async (
   const updates = rowsOf(stored['updates'])
   const text = written.trim()
 
-  if (updates.some((entry) => dayOf(entry['date']) === date && asText(entry['note']) === text)) {
-    return saved(id, stored, 'already-created', { updateCount: updates.length })
+  const same = updates.find(
+    (entry) => dayOf(entry['date']) === date && asText(entry['note']) === text,
+  )
+
+  if (same !== undefined) {
+    if (price === undefined || price === same['priceAtUpdate']) {
+      return saved(id, stored, 'already-created', { updateCount: updates.length })
+    }
+
+    await saveOver(cms, stored, id, {
+      updates: updates.map((entry) =>
+        entry === same ? { ...entry, priceAtUpdate: price } : entry,
+      ),
+    })
+
+    return saved(id, stored, 'updated', { updateCount: updates.length })
   }
 
   if (updates.length >= MAX_UPDATES) {
@@ -131,12 +145,13 @@ const registerResearchLogTools = (server: McpServer, cms: KeyedCms): void => {
         'Add one dated entry to the running log of a research note, such as what a results day ' +
         'changed or why the member decided to buy, hold or sell. It adds to the log and ' +
         'replaces nothing. Record what the member said, not your own view. Sending the same ' +
-        'text for the same day again adds nothing, so a retry is safe. No trade occurs.',
+        'text for the same day again adds nothing and only sets the price if you give a ' +
+        'different one, so a retry is safe. No trade occurs.',
       outputSchema: writeOutput,
       inputSchema: z.strictObject({
         id: recordId.describe('Research note id from list_research.'),
         note: z.string().trim().min(1).max(MAX_NOTE_LENGTH).describe('What happened, and why.'),
-        date: z.iso.date().optional().describe('Day it belongs to, YYYY-MM-DD. Defaults to today.'),
+        date: z.iso.date().describe('Day it belongs to for the member, YYYY-MM-DD.'),
         priceAtUpdate: z
           .number()
           .min(0)
@@ -151,7 +166,7 @@ const registerResearchLogTools = (server: McpServer, cms: KeyedCms): void => {
           logUpdate(cms, {
             id,
             note,
-            date: date ?? new Date().toISOString().slice(0, 10),
+            date,
             ...(priceAtUpdate === undefined ? {} : { price: priceAtUpdate }),
           }),
         WRITING,

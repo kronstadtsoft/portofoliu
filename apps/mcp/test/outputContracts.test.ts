@@ -185,7 +185,7 @@ const TOOL_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   upsert_holding: { name: 'Apple', valuation: 'price-feed', symbol: 'AAPL' },
   upsert_account: { name: 'Broker', currency: 'EUR' },
   record_research_note: { company: 'ASML', quoteSymbol: 'ASML.AS' },
-  log_research_update: { id: 9, note: 'Orders beat.' },
+  log_research_update: { id: 9, note: 'Orders beat.', date: '2026-08-07' },
   answer_checklist: { id: 9, items: [{ key: 'moat', checked: true }] },
   upsert_calendar_event: { title: 'Review ASML', date: '2026-09-01', type: 'checkpoint' },
   manage_alert: { researchId: 9, rule: 'crosses-below', threshold: 30, currency: 'EUR' },

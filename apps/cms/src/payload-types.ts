@@ -838,6 +838,7 @@ export interface AlertEvent {
  */
 export interface Event {
   id: number;
+  requestId?: string | null;
   /**
    * The account this row belongs to. Set on create, never changed after.
    */
@@ -1324,6 +1325,7 @@ export interface AlertEventsSelect<T extends boolean = true> {
  * via the `definition` "events_select".
  */
 export interface EventsSelect<T extends boolean = true> {
+  requestId?: T;
   owner?: T;
   title?: T;
   date?: T;

@@ -18,7 +18,7 @@ import {
 import { readTool, writeTool } from './metadata'
 import { rowPage, writeOutput } from './outputs'
 import { MAX_NAME_LENGTH, MAX_NOTE_LENGTH, recordId } from './values'
-import { write } from './writing'
+import { requestIdArg, write } from './writing'
 
 const CALENDAR_PAGE = 25
 
@@ -100,31 +100,18 @@ const registerCalendarTool = (server: McpServer, cms: KeyedCms): void => {
   )
 }
 
-interface NewEvent {
-  readonly title?: string | undefined
-  readonly date?: string | undefined
-  readonly type?: EventType | undefined
-}
+type Subject = number | null | undefined
 
-// Events hold no request id, so a create that timed out is recognised by what it recorded.
-const sameEvent = async (cms: KeyedCms, { title, date, type }: NewEvent) => {
-  if (title === undefined || date === undefined || type === undefined) {
-    throw new BadInput('Nothing was saved: a new event needs a title, a date and a type.')
+// The website keeps one subject per event, so naming one lets go of the other.
+const subjectOf = (holding: Subject, research: Subject) => {
+  if (typeof holding === 'number' && typeof research === 'number') {
+    throw new BadInput('Nothing was saved: an event concerns a holding or a note, not both.')
   }
 
-  const { rows } = await listed(
-    cms,
-    '/api/events',
-    {
-      'where[title][equals]': title,
-      'where[date][equals]': startOfDay(date),
-      'where[type][equals]': type,
-      limit: '1',
-    },
-    toEvent,
-  )
-
-  return rows[0] ?? null
+  return {
+    holding: typeof research === 'number' ? null : holding,
+    research: typeof holding === 'number' ? null : research,
+  }
 }
 
 const registerCalendarWriteTool = (server: McpServer, cms: KeyedCms): void => {
@@ -136,12 +123,11 @@ const registerCalendarWriteTool = (server: McpServer, cms: KeyedCms): void => {
         'Create or update one dated marker on the member’s calendar, such as a results day or ' +
         'a date to review a decision. Omit `id` to create with `title`, `date` and `type`, pass ' +
         'it to update. Earnings, ex-dividend, AGM and guidance events must name a `holdingId` ' +
-        'or a `researchId`. Set `done` to true to mark it dealt with. An event with the same ' +
-        'title, day and type is returned instead of a duplicate. State a company date only ' +
-        'from the member or a source you can name. This does not send an invitation.',
+        'or a `researchId`, and an event names at most one of them. Set `done` to true to mark it dealt with. State a company date only from the member or a source you can name. This does not send an invitation.',
       outputSchema: writeOutput,
       inputSchema: z.strictObject({
         id: recordId.optional().describe('Event to update, from list_calendar. Omit to create.'),
+        requestId: requestIdArg,
         title: z
           .string()
           .trim()
@@ -163,26 +149,22 @@ const registerCalendarWriteTool = (server: McpServer, cms: KeyedCms): void => {
         done: z.boolean().optional().describe('Whether it is dealt with. Defaults to false.'),
       }),
     },
-    async ({ id, holdingId, researchId, date, ...rest }) =>
-      answering(async () => {
-        const existing = id === undefined ? await sameEvent(cms, { ...rest, date }) : null
-
-        if (existing !== null) {
-          return { saved: true, operation: 'already-created', collection: 'events', doc: existing }
-        }
-
-        return write(cms, {
-          slug: 'events',
-          id,
-          fields: {
-            ...rest,
-            date: date === undefined ? undefined : startOfDay(date),
-            holding: holdingId,
-            research: researchId,
-          },
-          read: toEvent,
-        })
-      }, WRITING),
+    async ({ id, requestId, holdingId, researchId, date, ...rest }) =>
+      answering(
+        async () =>
+          write(cms, {
+            slug: 'events',
+            id,
+            fields: {
+              ...rest,
+              date: date === undefined ? undefined : startOfDay(date),
+              ...subjectOf(holdingId, researchId),
+            },
+            read: toEvent,
+            requestId,
+          }),
+        WRITING,
+      ),
   )
 }
 

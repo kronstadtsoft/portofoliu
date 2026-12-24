@@ -39,9 +39,11 @@ const writes = (calls: readonly { method: string }[]) =>
   calls.filter(({ method }) => method !== 'GET')
 
 describe('log_research_update', () => {
+  const beat = { id: 9, note: 'Orders beat.', date: '2026-08-07' }
+
   it('adds an entry behind the stored ones, over the version it read', async () => {
     const { cms, tools } = toolsAnswering(noteCms())
-    const result = await called(tools, 'log_research_update', { id: 9, note: ' Orders beat. ' })
+    const result = await called(tools, 'log_research_update', { ...beat, note: ' Orders beat. ' })
 
     expect(jsonOf(result)).toMatchObject({ operation: 'updated', doc: { id: 9, updateCount: 2 } })
     expect(writes(cms.calls)).toEqual([
@@ -70,11 +72,26 @@ describe('log_research_update', () => {
     expect(writes(cms.calls)).toEqual([])
   })
 
+  it('sets a price that a repeated entry brings with it', async () => {
+    const { cms, tools } = toolsAnswering(noteCms())
+    const result = await called(tools, 'log_research_update', {
+      id: 9,
+      note: 'Opened.',
+      date: '2026-07-01',
+      priceAtUpdate: 610,
+    })
+
+    expect(jsonOf(result)).toMatchObject({ operation: 'updated', doc: { updateCount: 1 } })
+    expect(writes(cms.calls)).toEqual([
+      expect.objectContaining({ body: { updates: [{ ...FIRST, priceAtUpdate: 610 }] } }),
+    ])
+  })
+
   it('refuses when the note changed after it was read', async () => {
     const { tools } = toolsAnswering(({ method }) =>
       method === 'PATCH' ? { status: 409, body: {} } : { body: note },
     )
-    const result = await called(tools, 'log_research_update', { id: 9, note: 'Orders beat.' })
+    const result = await called(tools, 'log_research_update', beat)
 
     expect(result.isError).toBe(true)
     expect(textOf(result)).toContain('changed after it was read')
@@ -83,7 +100,7 @@ describe('log_research_update', () => {
   it('refuses a full log before writing', async () => {
     const full = { ...note, updates: Array.from({ length: 100 }, () => FIRST) }
     const { cms, tools } = toolsAnswering(noteCms(full))
-    const result = await called(tools, 'log_research_update', { id: 9, note: 'One more.' })
+    const result = await called(tools, 'log_research_update', { ...beat, note: 'One more.' })
 
     expect(textOf(result)).toContain('already holds 100 updates')
     expect(writes(cms.calls)).toEqual([])
@@ -166,14 +183,17 @@ describe('upsert_calendar_event', () => {
       expect.objectContaining({
         method: 'POST',
         path: '/api/events',
-        body: { ...event, date: '2026-09-01T00:00:00.000Z', research: 9 },
+        body: { ...event, date: '2026-09-01T00:00:00.000Z', holding: null, research: 9 },
       }),
     ])
   })
 
-  it('returns the event a first attempt made instead of a second one', async () => {
+  it('returns the event a first attempt made when the request id repeats', async () => {
     const { cms, tools } = toolsAnswering(() => page([stored]))
-    const result = await called(tools, 'upsert_calendar_event', event)
+    const result = await called(tools, 'upsert_calendar_event', {
+      ...event,
+      requestId: 'review-01',
+    })
 
     expect(jsonOf(result)).toMatchObject({ operation: 'already-created', doc: { id: 50 } })
     expect(writes(cms.calls)).toEqual([])
@@ -192,11 +212,18 @@ describe('upsert_calendar_event', () => {
     ])
   })
 
-  it('refuses a new event that lacks a day', async () => {
-    const { cms, tools } = toolsAnswering(() => page([]))
-    const result = await called(tools, 'upsert_calendar_event', { title: 'Review', type: 'agm' })
+  it('lets go of the holding when it names a note', async () => {
+    const { cms, tools } = toolsAnswering(() => written(stored))
+    await called(tools, 'upsert_calendar_event', { id: 50, researchId: 9 })
 
-    expect(textOf(result)).toContain('needs a title, a date and a type')
+    expect(cms.calls[0]?.body).toEqual({ holding: null, research: 9 })
+  })
+
+  it('refuses two subjects without writing', async () => {
+    const { cms, tools } = toolsAnswering(() => written(stored))
+    const both = { ...event, holdingId: 1, researchId: 9 }
+
+    expect(textOf(await called(tools, 'upsert_calendar_event', both))).toContain('not both')
     expect(cms.calls).toEqual([])
   })
 })
