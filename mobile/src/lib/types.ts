@@ -4,6 +4,7 @@ import type {
   ApiPlan,
   CurrencyCode,
   EventType,
+  FiredAlertLine,
   HoldingKind,
   HoldingLifecycle,
   LedgerUpsideBasis,
@@ -81,13 +82,6 @@ export interface DashboardHolding {
   readonly staleSince: SinceStamp | null
 }
 
-export interface AlertInboxRow {
-  readonly id: number
-  readonly message: string
-  readonly firedAgo: string
-  readonly to: string | null
-}
-
 export interface DashboardData {
   readonly user: MobileUser
   readonly range: HistoryRange
@@ -121,7 +115,7 @@ export interface DashboardData {
     readonly changePct: number | null
   } | null
   readonly inbox: {
-    readonly rows: readonly AlertInboxRow[]
+    readonly rows: readonly FiredAlertLine[]
     readonly more: number
     readonly unavailable: boolean
   }

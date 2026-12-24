@@ -81,14 +81,12 @@ export default function HoldingFormScreen() {
       actions={
         editId !== null && existing ? (
           <>
-            {existing.valuation === 'price-feed' && !existing.closedAt ? (
-              <Button
-                label={t.alerts.title}
-                variant="quiet"
-                disabled={busy}
-                onPress={() => router.push(`/holding-alerts?id=${editId}`)}
-              />
-            ) : null}
+            <Button
+              label={t.alerts.title}
+              variant="quiet"
+              disabled={busy}
+              onPress={() => router.push(`/holding-alerts?id=${editId}`)}
+            />
             <Button
               label={existing.closedAt ? t.holdings.reopenHolding : t.holdings.closeHolding}
               variant="quiet"

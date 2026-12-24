@@ -1,7 +1,6 @@
 import {
   ACCOUNT_TYPE_LABELS,
   type AccountType,
-  ALERT_RULE_LABELS,
   type AlertRule,
   ARTIFACT_TYPE_LABELS,
   type ArtifactType,
@@ -27,7 +26,13 @@ interface Labels {
 
 const en: Labels = {
   accountType: ACCOUNT_TYPE_LABELS,
-  alertRule: ALERT_RULE_LABELS,
+  // In the words of the saved alerts, which the member sees next.
+  alertRule: {
+    'crosses-below': 'Falls below',
+    'crosses-above': 'Rises above',
+    'day-move-exceeds-pct': 'Moves in a day more than',
+    'enters-buy-zone': 'Enters the buy zone',
+  },
   artifactType: ARTIFACT_TYPE_LABELS,
   checklistItem: {},
   eventType: EVENT_TYPE_LABELS,

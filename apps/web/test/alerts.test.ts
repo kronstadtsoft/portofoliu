@@ -185,6 +185,7 @@ describe('the alert inbox', () => {
         message: 'ASML.AS entered the buy zone at 620.00 EUR',
         price: 620,
         currency: 'EUR',
+        firedAt: '2026-08-05T09:00:00.000Z',
         ago: '3 hours ago',
         manageAt: null,
       },

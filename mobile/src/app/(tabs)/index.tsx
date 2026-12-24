@@ -349,9 +349,9 @@ export default function NetWorthScreen() {
                   <View key={alert.id} style={[styles.alertRow, { borderTopColor: c.hairline }]}>
                     <Pressable
                       accessibilityRole="link"
-                      disabled={alertScreen(alert.to) === null}
+                      disabled={alertScreen(alert.manageAt) === null}
                       onPress={() => {
-                        const screen = alertScreen(alert.to)
+                        const screen = alertScreen(alert.manageAt)
                         if (screen !== null) {
                           router.push(screen)
                         }
@@ -364,12 +364,14 @@ export default function NetWorthScreen() {
                       >
                         {alert.message}
                       </Text>
-                      <Text
-                        maxFontSizeMultiplier={MAX_FONT_SCALE}
-                        style={{ fontSize: 12, color: c.inkFaint }}
-                      >
-                        {alert.firedAgo}
-                      </Text>
+                      {alert.firedAt ? (
+                        <Text
+                          maxFontSizeMultiplier={MAX_FONT_SCALE}
+                          style={{ fontSize: 12, color: c.inkFaint }}
+                        >
+                          {formatStamp(alert.firedAt, data.timeZone, locale)}
+                        </Text>
+                      ) : null}
                     </Pressable>
                     <Button
                       label={t.dashboard.clearAlert}
@@ -606,6 +608,7 @@ export default function NetWorthScreen() {
 const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space.sm,

@@ -58,3 +58,16 @@ export const alertSubjectPath = ({ research, holding }: AlertSubjectIds): string
   }
   return holding === null ? null : holdingAlertsPath(holding)
 }
+
+/** A fired alert the member has not cleared, as the website and the phone app both read it. */
+export interface FiredAlertLine {
+  readonly id: number
+  readonly message: string
+  readonly price: number | null
+  readonly currency: string
+  readonly firedAt: string | null
+  /** `firedAt` in English words. The phone writes its own, in the member's language. */
+  readonly ago: string
+  /** The page that manages the alert, as a path on the website. */
+  readonly manageAt: string | null
+}
