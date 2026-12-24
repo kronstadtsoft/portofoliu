@@ -1,4 +1,5 @@
 import {
+  currencySplit,
   type DayTotal,
   dailyMovement,
   isLiabilityKind,
@@ -7,7 +8,8 @@ import {
 } from '@portfolio/shared'
 import { Form, Link, useNavigation } from 'react-router'
 import { AlertInboxCard } from '../components/alert-inbox'
-import { Donut, DonutLegend, TrendLine } from '../components/charts'
+import { useAmounts } from '../components/amounts'
+import { CurrencySplit, Donut, DonutLegend, TrendLine } from '../components/charts'
 import { Quantity } from '../components/holdings-ledger'
 import { StartYourLedger } from '../components/onboarding'
 import { RouteErrorBoundary } from '../components/route-error'
@@ -214,13 +216,19 @@ function restOf(rows: readonly LedgerRow[]): Rest | null {
   }
 }
 
-function trendLabel(range: HistoryRange, history: History, currency: string): string {
+function trendLabel(
+  range: HistoryRange,
+  history: Pick<History, 'points' | 'changePct'>,
+  currency: string,
+  hidden: boolean,
+): string {
   const from = formatNumber(history.points[0]?.value ?? 0, 0)
   const to = formatNumber(history.points.at(-1)?.value ?? 0, 0)
   const pct = history.changePct
   const change =
     pct === null ? '' : `, ${pct >= 0 ? 'up' : 'down'} ${formatNumber(Math.abs(pct), 1)}%`
-  return `Net worth over ${HISTORY_RANGE_LABELS[range].toLowerCase()}: from ${from} to ${to} ${currency}${change}`
+  const figures = hidden ? ' amounts hidden' : ` from ${from} to ${to} ${currency}`
+  return `Net worth over ${HISTORY_RANGE_LABELS[range].toLowerCase()}:${figures}${change}`
 }
 
 const EPOCH = '1970-01-01T00:00:00.000Z'
@@ -285,6 +293,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     unvaluedCount: breakdown.unvaluedCount,
     ...dayTile(breakdown, previousClose, timeZone),
     slices: categorySlices(breakdown.byKind),
+    currencies: currencySplit(breakdown.holdings),
     emptySplit: EMPTY_SPLIT[emptySplitOf(breakdown)],
     range,
     history:
@@ -293,7 +302,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
         : {
             ...history,
             from: formatDay(history.points[0]?.date ?? null) ?? '',
-            label: trendLabel(range, history, breakdown.baseCurrency),
           },
     rows: rows.slice(0, DASHBOARD_ROWS),
     rest: restOf(rows),
@@ -381,6 +389,7 @@ function TrendBody({
   history: Loaded['history']
   baseCurrency: string
 }) {
+  const { hidden } = useAmounts()
   if (history === null) {
     return (
       <p className="max-w-sm text-sm leading-relaxed text-ink-soft">
@@ -401,7 +410,11 @@ function TrendBody({
   const notes = trendNotes(history, baseCurrency)
   return (
     <>
-      <TrendLine points={history.points} label={history.label} className="h-28 w-full" />
+      <TrendLine
+        points={history.points}
+        label={trendLabel(range, history, baseCurrency, hidden)}
+        className="h-28 w-full"
+      />
       <p className="text-xs text-ink-soft">
         since {history.from}
         {history.trimmed > 0 ? ', the first day with a value' : ''}
@@ -487,7 +500,13 @@ function HoldingRow({ row, baseCurrency }: { row: LedgerRow; baseCurrency: strin
         {row.value === null ? (
           <span className="text-flag">unvalued</span>
         ) : (
-          <Money amount={row.value} currency={baseCurrency} owed={row.owed} whole={true} />
+          <Money
+            amount={row.value}
+            currency={baseCurrency}
+            owed={row.owed}
+            personal={true}
+            whole={true}
+          />
         )}
       </Td>
       <Td align="right" flush={true}>
@@ -513,7 +532,13 @@ function RestRow({ rest, baseCurrency }: { rest: Rest; baseCurrency: string }) {
       </td>
       <td colSpan={3} className="max-lg:hidden" />
       <td className="py-3 pr-3 text-right sm:pr-4">
-        <Money amount={rest.net} currency={baseCurrency} whole={true} className="text-ink-soft" />
+        <Money
+          amount={rest.net}
+          currency={baseCurrency}
+          personal={true}
+          whole={true}
+          className="text-ink-soft"
+        />
       </td>
       <td />
     </tr>
@@ -581,6 +606,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
     day,
     dayNote,
     slices,
+    currencies,
     emptySplit,
     range,
     history,
@@ -609,6 +635,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
           <Money
             amount={totalValue}
             currency={baseCurrency}
+            personal={true}
             whole={true}
             display={true}
             className="text-[2.5rem] font-medium leading-none tracking-tightest sm:text-6xl"
@@ -631,10 +658,16 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
         {liabilities === 0 ? null : (
           <>
             <Stat label="Gross assets">
-              <Money amount={grossAssets} currency={baseCurrency} whole={true} />
+              <Money amount={grossAssets} currency={baseCurrency} personal={true} whole={true} />
             </Stat>
             <Stat label="Owed">
-              <Money amount={liabilities} currency={baseCurrency} whole={true} owed={true} />
+              <Money
+                amount={liabilities}
+                currency={baseCurrency}
+                personal={true}
+                whole={true}
+                owed={true}
+              />
             </Stat>
           </>
         )}
@@ -665,14 +698,27 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
             {liabilities > 0 ? (
               <p className="mt-5 border-t border-hairline pt-4 text-xs text-ink-soft">
                 The categories are what you own:{' '}
-                <Money amount={grossAssets} currency={baseCurrency} /> of gross assets. Net worth is
-                that less <Money amount={liabilities} currency={baseCurrency} /> owed, which is
-                subtracted rather than drawn.
+                <Money amount={grossAssets} currency={baseCurrency} personal={true} /> of gross
+                assets. Net worth is that less{' '}
+                <Money amount={liabilities} currency={baseCurrency} personal={true} /> owed, which
+                is subtracted rather than drawn.
               </p>
             ) : null}
           </Card>
         )}
         <TrendCard range={range} history={history} baseCurrency={baseCurrency} />
+        {currencies.every((share) => share.currency === baseCurrency) ? null : (
+          <Card className="p-6 max-sm:p-5 lg:col-span-2">
+            <h2 className={KICKER}>By currency</h2>
+            <div className="mt-4">
+              <CurrencySplit shares={currencies} currency={baseCurrency} />
+            </div>
+            <p className="mt-4 text-xs text-ink-faint">
+              The currency each holding is priced in. A fund priced in one currency can own assets
+              in others.
+            </p>
+          </Card>
+        )}
       </section>
 
       <section>

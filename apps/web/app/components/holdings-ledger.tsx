@@ -10,6 +10,7 @@ import {
   rounded,
   type Since,
 } from '../lib/formats'
+import { Masked, useAmounts } from './amounts'
 import { FOLDED, HEAD_ROW, Td } from './table'
 import { Card, CurrencyChip, Dash, Money, QUIET_LINK, StaleFlag, toneFor } from './ui'
 
@@ -38,6 +39,10 @@ export interface HoldingRowView {
   readonly staleDetails?: readonly StaleDetail[]
   readonly flags: readonly string[]
   readonly closedOn: string | null
+  /** The account, institution and kind, for the search box. */
+  readonly about: string
+  /** The research note on the same price-feed symbol. */
+  readonly noteId: number | null
 }
 
 export interface HoldingGroupView {
@@ -64,12 +69,16 @@ export function Quantity({
   quantity: number | null
   unitMultiplier?: number
 }) {
+  const { hidden } = useAmounts()
   if (quantity === null) {
     return (
       <span className="text-ink-faint" title="Valued by hand, not per unit">
         —
       </span>
     )
+  }
+  if (hidden) {
+    return <Masked className="tnum font-mono" />
   }
   return (
     <span className="tnum font-mono">
@@ -172,6 +181,18 @@ function HoldingCell({ row }: { row: HoldingRowView }) {
       <ReopenButton key="reopen" id={row.id} />,
     )
   }
+  if (row.noteId !== null) {
+    notes.push(
+      <Link
+        key="note"
+        to={`/research/${row.noteId}`}
+        aria-label={`Research note on ${row.name}`}
+        className={QUIET_LINK}
+      >
+        Research note
+      </Link>,
+    )
+  }
   const identity =
     row.symbol === null && row.currency === null ? null : (
       <Identity key="identity" row={row} className={`inline-flex flex-wrap ${FOLDED.lg}`} />
@@ -209,7 +230,7 @@ function GainCell({ gain }: { gain: GainView | null }) {
       <Gain gain={gain} className="text-sm" />
       <span className="text-xs text-ink-faint">
         {rounded(gain.amount, 2) > 0 ? '+' : ''}
-        <Money amount={gain.amount} currency={gain.currency} />
+        <Money amount={gain.amount} currency={gain.currency} personal={true} />
       </span>
     </span>
   )
@@ -230,8 +251,21 @@ function LedgerMoney({
 }) {
   return (
     <>
-      <Money amount={amount} currency={currency} owed={owed} className="max-lg:hidden" />
-      <Money amount={amount} currency={currency} owed={owed} whole={true} className="lg:hidden" />
+      <Money
+        amount={amount}
+        currency={currency}
+        owed={owed}
+        personal={true}
+        className="max-lg:hidden"
+      />
+      <Money
+        amount={amount}
+        currency={currency}
+        owed={owed}
+        personal={true}
+        whole={true}
+        className="lg:hidden"
+      />
     </>
   )
 }
@@ -390,6 +424,7 @@ function GroupRows({
                   <Money
                     amount={row.cost.amount}
                     currency={row.cost.currency}
+                    personal={true}
                     className="text-xs text-ink-soft"
                   />
                 )}
@@ -458,9 +493,17 @@ export function HoldingTable({
   )
 }
 
-export function QuietSection({ summary, children }: { summary: string; children: ReactNode }) {
+export function QuietSection({
+  summary,
+  open = false,
+  children,
+}: {
+  summary: string
+  open?: boolean
+  children: ReactNode
+}) {
   return (
-    <details className="border-t border-hairline pt-5">
+    <details open={open} className="border-t border-hairline pt-5">
       <summary className="cursor-pointer text-sm text-ink-faint transition-colors hover:text-ink-soft">
         {summary}
       </summary>

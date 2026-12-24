@@ -2,6 +2,7 @@ import { RESEARCH_STATUS_LABELS, type ResearchStatus } from '@portfolio/shared'
 import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react'
 import { Link, useNavigation } from 'react-router'
 import { formatNumber, formatSignedPct, rounded, type Since } from '../lib/formats'
+import { Masked, useAmounts } from './amounts'
 
 export const KICKER = 'text-[11px] font-medium uppercase tracking-[0.18em] text-ink-faint'
 
@@ -143,6 +144,7 @@ export function Money({
   whole = false,
   display = false,
   owed = false,
+  personal = false,
 }: {
   amount: number
   currency: string
@@ -150,15 +152,19 @@ export function Money({
   whole?: boolean
   display?: boolean
   owed?: boolean
+  /** The member's own sum, covered while amounts are hidden. A market price is not. */
+  personal?: boolean
 }) {
-  const formatted = formatNumber(owed ? -Math.abs(amount) : amount, whole ? 0 : 2)
+  const { hidden } = useAmounts()
+  const figure =
+    personal && hidden ? <Masked /> : formatNumber(owed ? -Math.abs(amount) : amount, whole ? 0 : 2)
   const face = display ? 'font-display' : 'font-mono'
   const code = display
     ? 'ml-2 font-mono text-base font-medium text-ink-faint sm:text-lg'
     : 'ml-1 text-[0.72em] font-medium text-ink-faint'
   return (
     <span className={`tnum ${face} ${owed ? 'text-ink-soft' : ''} ${className}`}>
-      {formatted}
+      {figure}
       <span className={code}>{currency}</span>
     </span>
   )

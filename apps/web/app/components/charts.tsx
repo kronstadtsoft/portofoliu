@@ -1,3 +1,4 @@
+import type { CurrencyShare } from '@portfolio/shared'
 import type { CategorySlice } from '../lib/categories'
 import { Money } from './ui'
 
@@ -87,10 +88,59 @@ export function DonutLegend({
               </span>
             </th>
             <td className="py-1 pr-3 text-right text-xs whitespace-nowrap">
-              <Money amount={slice.value} currency={currency} whole={true} />
+              <Money amount={slice.value} currency={currency} whole={true} personal={true} />
             </td>
             <td className="tnum w-14 py-1 text-right font-mono text-xs text-ink-faint">
               {formatShare(slice.value, total)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+/** What is owned by currency. One neutral bar, since the chart colours already mean categories. */
+export function CurrencySplit({
+  shares,
+  currency,
+}: {
+  shares: readonly CurrencyShare[]
+  currency: string
+}) {
+  const total = shares.reduce((sum, share) => sum + share.value, 0)
+  return (
+    <table className="w-full text-sm">
+      <caption className="sr-only">What you own, by the currency it is priced in</caption>
+      <thead className="sr-only">
+        <tr>
+          <th scope="col">Currency</th>
+          <th scope="col">Value</th>
+          <th scope="col">Share</th>
+        </tr>
+      </thead>
+      <tbody>
+        {shares.map((share) => (
+          <tr key={share.currency}>
+            <th scope="row" className="w-full py-1 pr-4 text-left font-normal text-ink-soft">
+              <span className="flex items-center gap-3">
+                <span className="w-9 font-mono text-xs">{share.currency}</span>
+                <span
+                  aria-hidden={true}
+                  className="h-2 min-w-0.5 flex-1 rounded-sm bg-hairline forced-color-adjust-none"
+                >
+                  <span
+                    className="block h-full min-w-0.5 rounded-sm bg-accent"
+                    style={{ width: `${(share.value / total) * 100}%` }}
+                  />
+                </span>
+              </span>
+            </th>
+            <td className="py-1 pr-3 text-right text-xs whitespace-nowrap">
+              <Money amount={share.value} currency={currency} whole={true} personal={true} />
+            </td>
+            <td className="tnum w-14 py-1 text-right font-mono text-xs text-ink-faint">
+              {formatShare(share.value, total)}
             </td>
           </tr>
         ))}

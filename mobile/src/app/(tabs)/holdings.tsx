@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons'
+import { searchGroups, searchResult } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useHoldingsQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
@@ -23,7 +24,7 @@ import {
   ScreenScroll,
   StatusBadge,
 } from '@/ui/primitives'
-import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
+import { MAX_FONT_SCALE, radius, space, TOUCH, useColors } from '@/ui/theme'
 
 export default function HoldingsScreen() {
   const c = useColors()
@@ -31,6 +32,7 @@ export default function HoldingsScreen() {
   const hideAmounts = useHideAmounts()
   const [groupMode, setGroupMode] = useState<'account' | 'category'>('account')
   const [showClosed, setShowClosed] = useState(false)
+  const [search, setSearch] = useState('')
 
   const query = useHoldingsQuery(groupMode)
   const data = query.data
@@ -56,6 +58,11 @@ export default function HoldingsScreen() {
   }
 
   const shaped = data?.shaped
+  const searching = search.trim() !== ''
+  const groups = searchGroups(shaped?.groups ?? [], search, groupMode)
+  const archivedGroups = searchGroups(shaped?.archivedGroups ?? [], search, groupMode)
+  const closedGroups = searchGroups(shaped?.closedGroups ?? [], search, groupMode)
+  const found = searchResult([...groups, ...archivedGroups], closedGroups)
 
   function renderGroup(group: HoldingGroupView, isClosed = false) {
     if (!shaped) {
@@ -98,111 +105,127 @@ export default function HoldingsScreen() {
         </View>
 
         {group.rows.map((row) => (
-          <Pressable
-            key={row.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${row.name}, edit holding`}
-            onPress={() => router.push(`/holding-form?id=${row.id}`)}
-            style={[styles.row, { borderTopColor: c.hairline }]}
-          >
-            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-              <View style={styles.rowTitle}>
-                <Text
-                  maxFontSizeMultiplier={MAX_FONT_SCALE}
-                  numberOfLines={1}
-                  style={{ fontSize: 15, fontWeight: '500', color: c.ink, flexShrink: 1 }}
-                >
-                  {row.name}
-                </Text>
-                {row.currency ? <CurrencyChip code={row.currency} /> : null}
-              </View>
-              <View style={styles.rowSub}>
-                {row.symbol ? (
-                  <MonoText style={{ fontSize: 12, color: c.inkFaint }}>{row.symbol}</MonoText>
-                ) : null}
-                {row.quantity === null || hideAmounts ? null : (
-                  <MonoText style={{ fontSize: 12, color: c.inkFaint }}>
-                    × {formatQuantity(row.quantity, locale)}
-                  </MonoText>
-                )}
-                {row.closedOn ? (
+          <View key={row.id}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${row.name}, edit holding`}
+              onPress={() => router.push(`/holding-form?id=${row.id}`)}
+              style={[styles.row, { borderTopColor: c.hairline }]}
+            >
+              <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                <View style={styles.rowTitle}>
                   <Text
                     maxFontSizeMultiplier={MAX_FONT_SCALE}
-                    style={{ fontSize: 12, color: c.inkFaint }}
+                    numberOfLines={1}
+                    style={{ fontSize: 15, fontWeight: '500', color: c.ink, flexShrink: 1 }}
                   >
-                    {t.common.closed} {row.closedOn}
+                    {row.name}
+                  </Text>
+                  {row.currency ? <CurrencyChip code={row.currency} /> : null}
+                </View>
+                <View style={styles.rowSub}>
+                  {row.symbol ? (
+                    <MonoText style={{ fontSize: 12, color: c.inkFaint }}>{row.symbol}</MonoText>
+                  ) : null}
+                  {row.quantity === null || hideAmounts ? null : (
+                    <MonoText style={{ fontSize: 12, color: c.inkFaint }}>
+                      × {formatQuantity(row.quantity, locale)}
+                    </MonoText>
+                  )}
+                  {row.closedOn ? (
+                    <Text
+                      maxFontSizeMultiplier={MAX_FONT_SCALE}
+                      style={{ fontSize: 12, color: c.inkFaint }}
+                    >
+                      {t.common.closed} {row.closedOn}
+                    </Text>
+                  ) : null}
+                </View>
+                {row.cost ? (
+                  <Text
+                    maxFontSizeMultiplier={MAX_FONT_SCALE}
+                    style={{ fontSize: 12, color: c.inkSoft }}
+                  >
+                    {t.holdings.costBasis}:{' '}
+                    <MonoText style={{ fontSize: 12, color: c.inkSoft }}>
+                      {maskMoney(
+                        formatMoney(row.cost.amount, row.cost.currency, { whole: true, locale }),
+                        hideAmounts,
+                        row.cost.currency,
+                      )}
+                    </MonoText>
+                    {row.gain ? (
+                      <MonoText
+                        style={{
+                          fontSize: 12,
+                          color:
+                            row.gain.amount > 0 ? c.up : row.gain.amount < 0 ? c.down : c.inkSoft,
+                        }}
+                      >
+                        ·{formatSignedPct(row.gain.pct, 1, locale)}
+                      </MonoText>
+                    ) : null}
+                  </Text>
+                ) : null}
+                {row.staleSince ? (
+                  <StatusBadge tone="flag" label={`${t.common.stale} · ${row.staleSince.day}`} />
+                ) : null}
+                {row.flags.length > 0 ? (
+                  <Text
+                    maxFontSizeMultiplier={MAX_FONT_SCALE}
+                    style={{ fontSize: 11, color: c.flagInk }}
+                  >
+                    {row.flags.join(' · ')}
                   </Text>
                 ) : null}
               </View>
-              {row.cost ? (
-                <Text
-                  maxFontSizeMultiplier={MAX_FONT_SCALE}
-                  style={{ fontSize: 12, color: c.inkSoft }}
-                >
-                  {t.holdings.costBasis}:{' '}
-                  <MonoText style={{ fontSize: 12, color: c.inkSoft }}>
+
+              <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                {row.value === null ? (
+                  <Text
+                    maxFontSizeMultiplier={MAX_FONT_SCALE}
+                    style={{ fontSize: 13, color: c.flagInk }}
+                  >
+                    {isClosed ? '—' : t.common.unvalued}
+                  </Text>
+                ) : (
+                  <MonoText
+                    style={{ fontSize: 15, fontWeight: '600', color: row.owed ? c.down : c.ink }}
+                  >
                     {maskMoney(
-                      formatMoney(row.cost.amount, row.cost.currency, { whole: true, locale }),
+                      formatMoney(row.value, shaped.baseCurrency, {
+                        whole: true,
+                        owed: row.owed,
+                        locale,
+                      }),
                       hideAmounts,
-                      row.cost.currency,
+                      shaped.baseCurrency,
                     )}
                   </MonoText>
-                  {row.gain ? (
-                    <MonoText
-                      style={{
-                        fontSize: 12,
-                        color:
-                          row.gain.amount > 0 ? c.up : row.gain.amount < 0 ? c.down : c.inkSoft,
-                      }}
-                    >
-                      ·{formatSignedPct(row.gain.pct, 1, locale)}
-                    </MonoText>
-                  ) : null}
-                </Text>
-              ) : null}
-              {row.staleSince ? (
-                <StatusBadge tone="flag" label={`${t.common.stale} · ${row.staleSince.day}`} />
-              ) : null}
-              {row.flags.length > 0 ? (
+                )}
+                {isClosed ? null : (
+                  <MonoText style={{ fontSize: 12, color: c.inkFaint }}>
+                    {row.owed ? t.common.owed : formatWeight(row.value, shaped.owned)}
+                  </MonoText>
+                )}
+              </View>
+            </Pressable>
+            {row.noteId ? (
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={`${t.holdings.openNote}: ${row.name}`}
+                style={{ minHeight: TOUCH, justifyContent: 'center' }}
+                onPress={() => router.push(`/research/${row.noteId}`)}
+              >
                 <Text
                   maxFontSizeMultiplier={MAX_FONT_SCALE}
-                  style={{ fontSize: 11, color: c.flagInk }}
+                  style={{ fontSize: 12, fontWeight: '600', color: c.accent }}
                 >
-                  {row.flags.join(' · ')}
+                  {t.holdings.openNote}
                 </Text>
-              ) : null}
-            </View>
-
-            <View style={{ alignItems: 'flex-end', gap: 2 }}>
-              {row.value === null ? (
-                <Text
-                  maxFontSizeMultiplier={MAX_FONT_SCALE}
-                  style={{ fontSize: 13, color: c.flagInk }}
-                >
-                  {isClosed ? '—' : t.common.unvalued}
-                </Text>
-              ) : (
-                <MonoText
-                  style={{ fontSize: 15, fontWeight: '600', color: row.owed ? c.down : c.ink }}
-                >
-                  {maskMoney(
-                    formatMoney(row.value, shaped.baseCurrency, {
-                      whole: true,
-                      owed: row.owed,
-                      locale,
-                    }),
-                    hideAmounts,
-                    shaped.baseCurrency,
-                  )}
-                </MonoText>
-              )}
-              {isClosed ? null : (
-                <MonoText style={{ fontSize: 12, color: c.inkFaint }}>
-                  {row.owed ? t.common.owed : formatWeight(row.value, shaped.owned)}
-                </MonoText>
-              )}
-            </View>
-          </Pressable>
+              </Pressable>
+            ) : null}
+          </View>
         ))}
       </Card>
     )
@@ -269,20 +292,48 @@ export default function HoldingsScreen() {
           </Pressable>
         </View>
 
+        <TextInput
+          accessibilityLabel={t.holdings.searchPlaceholder}
+          value={search}
+          onChangeText={setSearch}
+          placeholder={t.holdings.searchPlaceholder}
+          placeholderTextColor={c.inkFaint}
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+          style={{
+            minHeight: TOUCH,
+            backgroundColor: c.surface,
+            color: c.ink,
+            borderWidth: 1,
+            borderColor: c.hairline,
+            borderRadius: radius.sm,
+            paddingHorizontal: space.md,
+            fontSize: 15,
+          }}
+        />
+
         {shaped ? (
           <>
             <Card style={styles.summaryRow}>
               <View>
-                <Kicker>{t.dashboard.title}</Kicker>
+                <Kicker>
+                  {searching
+                    ? fill(t.holdings.found, { count: String(found.count) })
+                    : t.dashboard.title}
+                </Kicker>
                 <MonoText style={{ fontSize: 22, fontWeight: '600', marginTop: 4 }}>
                   {maskMoney(
-                    formatMoney(shaped.total, shaped.baseCurrency, { whole: true, locale }),
+                    formatMoney(searching ? found.total : shaped.total, shaped.baseCurrency, {
+                      whole: true,
+                      locale,
+                    }),
                     hideAmounts,
                     shaped.baseCurrency,
                   )}
                 </MonoText>
               </View>
-              {shaped.gain ? (
+              {shaped.gain && !searching ? (
                 <View style={{ alignItems: 'flex-end' }}>
                   <Kicker>{t.holdings.gain}</Kicker>
                   <MonoText
@@ -318,34 +369,38 @@ export default function HoldingsScreen() {
               ) : null}
             </Card>
 
-            {shaped.groups.length === 0 ? (
+            {(searching ? found.count : shaped.groups.length) === 0 ? (
               <Card>
                 <Text
                   maxFontSizeMultiplier={MAX_FONT_SCALE}
                   style={{ fontSize: 14, color: c.inkSoft }}
                 >
-                  {t.common.empty}
+                  {searching ? t.holdings.noMatch : t.common.empty}
                 </Text>
               </Card>
             ) : (
-              shaped.groups.map((g) => renderGroup(g))
+              groups.map((g) => renderGroup(g))
             )}
 
-            {shaped.archivedCount > 0 ? (
+            {archivedGroups.length > 0 ? (
               <View style={{ gap: space.sm }}>
                 <Kicker>{t.holdings.archivedSection}</Kicker>
-                {shaped.archivedGroups.map((g) => renderGroup(g))}
+                {archivedGroups.map((g) => renderGroup(g))}
               </View>
             ) : null}
 
-            {shaped.closedCount > 0 ? (
+            {closedGroups.length > 0 ? (
               <View style={{ gap: space.sm }}>
-                <Button
-                  label={`${t.holdings.closedSection} (${shaped.closedCount})`}
-                  variant="quiet"
-                  onPress={() => setShowClosed((prev) => !prev)}
-                />
-                {showClosed ? shaped.closedGroups.map((g) => renderGroup(g, true)) : null}
+                {searching ? (
+                  <Kicker>{t.holdings.closedSection}</Kicker>
+                ) : (
+                  <Button
+                    label={`${t.holdings.closedSection} (${shaped.closedCount})`}
+                    variant="quiet"
+                    onPress={() => setShowClosed((prev) => !prev)}
+                  />
+                )}
+                {showClosed || searching ? closedGroups.map((g) => renderGroup(g, true)) : null}
               </View>
             ) : null}
           </>

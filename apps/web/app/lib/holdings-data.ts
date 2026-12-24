@@ -3,9 +3,11 @@ import {
   type AccountType,
   type GainInBase,
   gainOnCost,
+  groupTotals,
   HOLDING_KIND_LABELS,
   type HoldingKind,
   type HoldingValuation,
+  holdingCount,
   isLiabilityKind,
   pendingSplitOf,
 } from '@portfolio/shared'
@@ -89,6 +91,8 @@ function toRow(
   valuation: HoldingValuation | undefined,
   manualAsOf: ReadonlyMap<number, string | null>,
   owed: boolean,
+  account: AccountDoc | null,
+  notes: NoteIds,
   { breakdown: { baseCurrency }, splits, timeZone }: Portfolio,
 ): { row: HoldingRowView; gainInBase: GainInBase | null } {
   const staleSince =
@@ -118,6 +122,11 @@ function toRow(
     staleDetails,
     flags: flagsFor(valuation, staleDetails),
     closedOn: formatDay(holding.closedAt),
+    about: [
+      account === null ? HELD_DIRECTLY_LABEL : `${account.name} ${account.institution ?? ''}`,
+      HOLDING_KIND_LABELS[holding.kind],
+    ].join(' '),
+    noteId: holding.symbol === null ? null : (notes.get(holding.symbol) ?? null),
   }
   return { row, gainInBase: gain === null ? null : gain.base }
 }
@@ -156,10 +165,6 @@ interface Bucket {
   readonly rows: HoldingRowView[]
 }
 
-function totalOf(rows: readonly HoldingRowView[], owed: boolean): number {
-  return rows.reduce((sum, row) => (row.owed === owed ? sum + (row.value ?? 0) : sum), 0)
-}
-
 const byValueDescending = (left: HoldingRowView, right: HoldingRowView): number =>
   (right.value ?? -1) - (left.value ?? -1)
 
@@ -184,23 +189,13 @@ function groupBy(holdings: readonly HoldingParsed[], mode: GroupMode): HoldingGr
     }
   }
   return [...buckets.values()]
-    .map((bucket) => {
-      const gross = totalOf(bucket.rows, false)
-      const owed = totalOf(bucket.rows, true)
-      return {
-        key: bucket.key,
-        title: bucket.title,
-        meta:
-          mode === 'category'
-            ? [`${bucket.rows.length} holding${bucket.rows.length === 1 ? '' : 's'}`]
-            : bucket.meta,
-        subtotal: gross - owed,
-        gross,
-        owed,
-        unvaluedCount: bucket.rows.filter((row) => row.value === null).length,
-        rows: ordered(bucket.rows),
-      }
-    })
+    .map((bucket) => ({
+      key: bucket.key,
+      title: bucket.title,
+      meta: mode === 'category' ? [holdingCount(bucket.rows.length)] : bucket.meta,
+      ...groupTotals(bucket.rows),
+      rows: ordered(bucket.rows),
+    }))
     .sort(
       (left, right) =>
         Number(left.key === DIRECT_KEY) - Number(right.key === DIRECT_KEY) ||
@@ -232,7 +227,10 @@ function totalGain(held: readonly HoldingParsed[]): GainTotal | null {
   }
 }
 
-export function shapeHoldings(portfolio: Portfolio, mode: GroupMode) {
+/** The research note to open for a price-feed symbol. */
+export type NoteIds = ReadonlyMap<string, number>
+
+export function shapeHoldings(portfolio: Portfolio, mode: GroupMode, notes: NoteIds = new Map()) {
   const { breakdown, holdings, accounts } = portfolio
   const byId = new Map(accounts.map((account) => [account.id, account]))
   const valuations = new Map(breakdown.holdings.map((entry) => [entry.holdingId, entry]))
@@ -242,11 +240,12 @@ export function shapeHoldings(portfolio: Portfolio, mode: GroupMode) {
     const valuation = valuations.get(holding.id)
     const { accountId } = holding
     const owed = isLiabilityKind(holding.kind)
+    const account = accountId === null ? null : (byId.get(accountId) ?? null)
     return {
-      account: accountId === null ? null : (byId.get(accountId) ?? null),
+      account,
       kind: holding.kind,
       closed: holding.closedAt !== null,
-      ...toRow(holding, valuation, manualAsOf, owed, portfolio),
+      ...toRow(holding, valuation, manualAsOf, owed, account, notes, portfolio),
     }
   })
 

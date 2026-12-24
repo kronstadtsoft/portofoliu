@@ -1,6 +1,13 @@
-import { chunks, splitOf } from '@portfolio/shared'
+import { chunks, holdingCount, searchGroups, searchResult, splitOf } from '@portfolio/shared'
+import { useState } from 'react'
 import { data, Form, Link, redirect } from 'react-router'
-import { Gain, HoldingTable, QuietSection } from '../components/holdings-ledger'
+import { MASK, useAmounts } from '../components/amounts'
+import {
+  Gain,
+  type HoldingGroupView,
+  HoldingTable,
+  QuietSection,
+} from '../components/holdings-ledger'
 import { RouteErrorBoundary } from '../components/route-error'
 import {
   Button,
@@ -18,6 +25,7 @@ import {
   type HoldingDoc,
   type HoldingVersionRow,
   listHoldingVersions,
+  noteIdsBySymbol,
   readMarket,
   toHolding,
   wasSymbolUnverified,
@@ -91,7 +99,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const cms = cmsReader(env, request)
   const params = new URL(request.url).searchParams
   const mode = groupModeOf(params.get('group'))
-  const portfolio = await computePortfolio(cms)
+  const [portfolio, notes] = await Promise.all([computePortfolio(cms), noteIdsBySymbol(cms)])
   const saved = savedOf(params)
   const savedHolding =
     saved !== null && (saved.kind === 'added' || saved.kind === 'updated')
@@ -122,7 +130,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   ])
 
   return {
-    ...shapeHoldings(portfolio, mode),
+    ...shapeHoldings(portfolio, mode, notes),
     splits: splitNotices(
       portfolio.holdings,
       portfolio.splits,
@@ -271,14 +279,14 @@ function GainSummary({ gain, baseCurrency }: { gain: GainTotal; baseCurrency: st
       <div>
         <p className={KICKER}>{GAIN_LABEL}</p>
         <p className="mt-1 text-xs text-ink-faint">
-          Covers {gain.covered} of {gain.of} holding{plural(gain.of)}: those with a cost basis in
-          the currency they are valued in, or in {baseCurrency}.
+          Covers {gain.covered} of {holdingCount(gain.of)}: those with a cost basis in the currency
+          they are valued in, or in {baseCurrency}.
         </p>
       </div>
       <p className="text-right">
         <span className={rounded(gain.amount, 2) > 0 ? 'text-up' : ''}>
           {rounded(gain.amount, 2) > 0 ? '+' : ''}
-          <Money amount={gain.amount} currency={baseCurrency} />
+          <Money amount={gain.amount} currency={baseCurrency} personal={true} />
         </span>
         {gain.pct === null ? null : (
           <Gain
@@ -312,37 +320,36 @@ function SplitAnswer({
 }
 
 function SplitNoticeCard({ split }: { split: SplitNotice }) {
+  const { hidden } = useAmounts()
+  const quantity = hidden ? MASK : split.quantity
+  const adjusted = hidden ? MASK : split.adjusted
   const tone = split.applied ? 'border-hairline' : 'border-flag/70'
   return (
     <section className={`rounded-md border bg-surface px-5 py-4 text-ink-soft ${tone}`}>
       <h2 className={`mb-1 ${KICKER}`}>{`${split.symbol} split ${split.ratio} on ${split.day}`}</h2>
       <p className="max-w-lg text-sm leading-relaxed">
         {split.applied
-          ? `${split.name} now counts ${split.adjusted}, adjusted from ${split.quantity} for the split.`
-          : `${split.name} was recorded with ${split.quantity} before the split. If your broker now shows ${split.adjusted}, adjust it here; the cost basis stays the same.`}
+          ? `${split.name} now counts ${adjusted}, adjusted from ${quantity} for the split.`
+          : `${split.name} was recorded with ${quantity} before the split. If your broker now shows ${adjusted}, adjust it here; the cost basis stays the same.`}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {split.applied ? (
           <SplitAnswer split={split} intent="split-undo">
-            {`Undo: back to ${split.quantity}`}
+            {`Undo: back to ${quantity}`}
           </SplitAnswer>
         ) : (
           <>
             <SplitAnswer split={split} intent="split-apply">
-              {`Make it ${split.adjusted}`}
+              {`Make it ${adjusted}`}
             </SplitAnswer>
             <SplitAnswer split={split} intent="split-keep">
-              {`Keep ${split.quantity}`}
+              {`Keep ${quantity}`}
             </SplitAnswer>
           </>
         )}
       </div>
     </section>
   )
-}
-
-function plural(count: number): string {
-  return count === 1 ? '' : 's'
 }
 
 function stampLine(loaderData: Route.ComponentProps['loaderData']): string {
@@ -353,9 +360,50 @@ function stampLine(loaderData: Route.ComponentProps['loaderData']): string {
   return parts.join(' · ')
 }
 
+const rowCount = (groups: readonly HoldingGroupView[]): number =>
+  groups.reduce((sum, group) => sum + group.rows.length, 0)
+
+function SearchBox({
+  query,
+  onChange,
+  found,
+}: {
+  query: string
+  onChange: (query: string) => void
+  found: number | null
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-print="hide">
+      <input
+        type="search"
+        aria-label="Search holdings"
+        placeholder="Search by name, symbol, account or kind"
+        autoComplete="off"
+        value={query}
+        onChange={(event) => {
+          onChange(event.target.value)
+        }}
+        className="w-full max-w-sm rounded-md border border-hairline bg-surface px-3 py-1.5 text-sm transition-colors placeholder:text-ink-faint"
+      />
+      <p role="status" className="text-xs text-ink-soft">
+        {found === null
+          ? null
+          : found === 0
+            ? 'No holding matches'
+            : `${holdingCount(found)} found`}
+      </p>
+    </div>
+  )
+}
+
 export default function Holdings({ actionData, loaderData }: Route.ComponentProps) {
-  const { archivedCount, archivedTotal, baseCurrency, closedCount, gain, groups, mode, showCost } =
-    loaderData
+  const { archivedTotal, baseCurrency, gain, mode, showCost } = loaderData
+  const [query, setQuery] = useState('')
+  const searching = query.trim() !== ''
+  const groups = searchGroups(loaderData.groups, query, mode)
+  const archivedGroups = searchGroups(loaderData.archivedGroups, query, mode)
+  const closedGroups = searchGroups(loaderData.closedGroups, query, mode)
+  const found = searchResult([...groups, ...archivedGroups], closedGroups)
   const here = mode === 'category' ? '/holdings?group=category' : '/holdings'
   return (
     <div className="space-y-8">
@@ -393,7 +441,9 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
           Add the first holding, in a bank or brokerage account or held directly. It appears here,
           grouped by account.
         </EmptyState>
-      ) : null}
+      ) : (
+        <SearchBox query={query} onChange={setQuery} found={searching ? found.count : null} />
+      )}
 
       {groups.length > 0 ? (
         <HoldingTable
@@ -407,25 +457,32 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
 
       {loaderData.holdingCount > 0 ? (
         <div className="flex items-baseline justify-between border-t border-hairline pt-4">
-          <span className={KICKER}>Total</span>
-          <Money amount={loaderData.total} currency={baseCurrency} className="text-lg" />
+          <span className={KICKER}>{searching ? 'Total found' : 'Total'}</span>
+          <Money
+            amount={searching ? found.total : loaderData.total}
+            currency={baseCurrency}
+            personal={true}
+            className="text-lg"
+          />
         </div>
       ) : null}
 
-      {gain === null ? null : <GainSummary gain={gain} baseCurrency={baseCurrency} />}
+      {gain === null || searching ? null : <GainSummary gain={gain} baseCurrency={baseCurrency} />}
 
-      {archivedTotal === 0 ? null : (
+      {archivedTotal === 0 || searching ? null : (
         <p className="-mt-6 text-right text-xs text-ink-faint">
-          includes <Money amount={archivedTotal} currency={baseCurrency} /> net in archived accounts
+          includes <Money amount={archivedTotal} currency={baseCurrency} personal={true} /> net in
+          archived accounts
         </p>
       )}
 
-      {archivedCount > 0 ? (
+      {archivedGroups.length > 0 ? (
         <QuietSection
-          summary={`Archived accounts · ${archivedCount} holding${plural(archivedCount)}`}
+          summary={`Archived accounts · ${holdingCount(rowCount(archivedGroups))}`}
+          open={searching}
         >
           <HoldingTable
-            groups={loaderData.archivedGroups}
+            groups={archivedGroups}
             baseCurrency={baseCurrency}
             owned={loaderData.owned}
             showCost={showCost}
@@ -435,10 +492,10 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
         </QuietSection>
       ) : null}
 
-      {closedCount > 0 ? (
-        <QuietSection summary={`Closed · ${closedCount} holding${plural(closedCount)}`}>
+      {closedGroups.length > 0 ? (
+        <QuietSection summary={`Closed · ${holdingCount(rowCount(closedGroups))}`} open={searching}>
           <HoldingTable
-            groups={loaderData.closedGroups}
+            groups={closedGroups}
             baseCurrency={baseCurrency}
             owned={loaderData.owned}
             showCost={showCost}

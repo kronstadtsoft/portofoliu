@@ -22,6 +22,8 @@ const row = (id: number, name: string, value: number, owed = false): HoldingRowV
   staleSince: null,
   flags: [],
   closedOn: null,
+  about: '',
+  noteId: null,
 })
 
 const group = (key: string, rows: readonly HoldingRowView[]): HoldingGroupView => {

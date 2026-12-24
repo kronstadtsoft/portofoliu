@@ -23,6 +23,7 @@ import {
 import { asFlag, asNumber, asRecord, asText, docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
 import { type SubjectGroups, subjectGroups } from './event-fields'
+import { log } from './log.server'
 import type { AccountOption } from './select-options'
 import { asAnchoringFlag, asAnchoringThreshold, asTimeZone, asUpsideBasis } from './settings-fields'
 
@@ -204,6 +205,69 @@ export async function eventSubjects(cms: CmsReader): Promise<SubjectGroups> {
     return id === null ? [] : [{ id, company: asText(doc['company']) ?? `Research ${id}` }]
   })
   return subjectGroups(holdings, notes)
+}
+
+/**
+ * The note to open for each price-feed symbol, the latest edited where several share one. The
+ * link is a convenience, so a failed read leaves it out instead of failing the page.
+ */
+export async function noteIdsBySymbol(cms: CmsReader): Promise<ReadonlyMap<string, number>> {
+  const found = new Map<string, number>()
+  try {
+    const { docs } = await readAllPages(cms, '/api/research', {
+      depth: '0',
+      sort: 'updatedAt,id',
+      'select[quoteSymbol]': 'true',
+    })
+    for (const doc of docs) {
+      const id = asNumber(doc['id'])
+      const symbol = asText(doc['quoteSymbol'])
+      if (id !== null && symbol !== null) {
+        found.set(symbol, id)
+      }
+    }
+  } catch (error) {
+    log('warn', 'research notes could not be matched to holdings', { error: String(error) })
+  }
+  return found
+}
+
+export interface HeldPosition {
+  readonly id: number
+  readonly name: string
+  readonly quantity: number | null
+  readonly unitMultiplier: number
+}
+
+/** The open holdings on a price-feed symbol, for the research note about it. */
+export async function holdingsOnSymbol(
+  cms: CmsReader,
+  symbol: string,
+): Promise<readonly HeldPosition[]> {
+  try {
+    const { docs } = await readAllPages(cms, '/api/holdings', {
+      depth: '0',
+      sort: 'name,id',
+      'where[symbol][equals]': symbol,
+      'where[closedAt][exists]': 'false',
+    })
+    return docs.flatMap((doc) => {
+      const holding = toHolding(doc)
+      return holding === null
+        ? []
+        : [
+            {
+              id: holding.id,
+              name: holding.name,
+              quantity: holding.valuation === 'manual' ? null : holding.quantity,
+              unitMultiplier: holding.unitMultiplier ?? 1,
+            },
+          ]
+    })
+  } catch (error) {
+    log('warn', 'holdings could not be matched to a research note', { error: String(error) })
+    return []
+  }
 }
 
 /** Accounts as a select's options: live ones first, archived ones named as such. */
