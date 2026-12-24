@@ -74,7 +74,7 @@ const registerSummaryTool = (server: McpServer, cms: KeyedCms): void => {
         'no arguments. `grossAssets` is everything owned, `totalLiabilities` is everything owed ' +
         'as a positive number and `netWorth` is the first minus the second. `byKind` shows each ' +
         'share of gross assets, with `sharePct` null for debt. `targets` compares each category ' +
-        'with the share the member chose, and is null when none is set. `overByPct` and ' +
+        'with the share the member chose, and is null when none is set or nothing owned has a value. `overByPct` and ' +
         '`overByAmount` are negative below the target. Check `issues` and ' +
         '`unvaluedCount` for gaps. Delisted feed positions count as `delisted-unvalued`, never ' +
         'as stale. `movement` compares with a previous comparable day when available.',

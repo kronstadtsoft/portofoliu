@@ -31,6 +31,8 @@ export function readTargetsDraft(draft: TargetsDraft, mark: DecimalMark): Target
       problems[key] = 'number'
     } else if (entry.kind === 'number' && entry.value < 0) {
       problems[key] = 'negative'
+    } else if (entry.kind === 'number' && entry.value > 100) {
+      problems[key] = 'over-100'
     } else if (entry.kind === 'number' && entry.value > 0) {
       shares[key] = entry.value
     }

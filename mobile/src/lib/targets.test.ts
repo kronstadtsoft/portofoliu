@@ -25,9 +25,9 @@ test('says what the shares add up to when it is not the whole', () => {
   })
 })
 
-test('marks a share that cannot be read or is below zero', () => {
-  expect(readTargetsDraft({ ...EMPTY, equities: 'x', cash: '-5' }, ',')).toEqual({
+test('marks a share that cannot be read, is below zero or is above the whole', () => {
+  expect(readTargetsDraft({ ...EMPTY, equities: 'x', cash: '-5', gold: '100,03' }, ',')).toEqual({
     ok: false,
-    problems: { equities: 'number', cash: 'negative' },
+    problems: { equities: 'number', cash: 'negative', gold: 'over-100' },
   })
 })

@@ -49,7 +49,7 @@ test('a member sets targets, sees the distance from them and removes them', asyn
     await expect(distance.getByRole('row', { name: /Bonds/u })).toContainText('30.0 points under')
     await expect(distance.getByRole('row', { name: /Cash/u })).toContainText('150')
 
-    await page.getByRole('link', { name: 'Change' }).click()
+    await page.getByRole('link', { name: 'Change targets' }).click()
     await expect(page.getByLabel('Cash (%)')).toHaveValue('10')
     await page.getByRole('button', { name: 'Remove the targets' }).click()
     await expect(page.getByRole('link', { name: 'Set a target for each category' })).toBeVisible()

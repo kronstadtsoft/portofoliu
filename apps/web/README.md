@@ -301,7 +301,8 @@ holding is worth; the exclusion rules live in that module.
 
 From the top: net worth in whole units with its valuation stamp; Day, Holdings (valued, unvalued,
 stale), and Gross assets and Owed only when something is owed; the alert inbox; the category donut
-beside the Trend card; the largest ten holdings with one row for the rest; a link to the
+beside the Trend card; the distance from the member's targets, or a link to `/targets` to set
+them; the largest ten holdings with one row for the rest; a link to the
 methodology. An empty ledger shows the onboarding card instead.
 
 - **Weight is a share of gross assets, not of net worth.** Every weight and every donut slice

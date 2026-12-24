@@ -9,11 +9,11 @@ const POINT_DIGITS = 1
 /** How far each category is from the share the member wants, in points and in money. */
 export function TargetsCard({ rows, currency }: { rows: readonly TargetRow[]; currency: string }) {
   return (
-    <Card className="p-6 max-sm:p-5 lg:col-span-2">
+    <Card className="min-w-0 p-6 max-sm:p-5 lg:col-span-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className={KICKER}>Targets</h2>
-        <span data-print="hide">
-          <AccentLink to="/targets">Change</AccentLink>
+        <span className="text-sm" data-print="hide">
+          <AccentLink to="/targets">Change targets</AccentLink>
         </span>
       </div>
       <Ledger label="Distance from the targets">
@@ -53,7 +53,7 @@ function TargetDistance({ row, currency }: { row: TargetRow; currency: string })
   }
   return (
     <span className="inline-flex flex-col items-end gap-0.5">
-      <span className="whitespace-nowrap">
+      <span>
         {formatNumber(Math.abs(points), POINT_DIGITS)} points {points > 0 ? 'over' : 'under'}
       </span>
       <Money

@@ -79,7 +79,10 @@ export function useWrite(draft: object) {
     ])
   }
 
-  return { busy, error, problem, run, save, confirm }
+  /** Stops a save for a reason that belongs to no single field. */
+  const refuse = (reason: string) => setError(reason)
+
+  return { busy, error, problem, run, save, refuse, confirm }
 }
 
 /**

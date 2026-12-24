@@ -29,6 +29,7 @@ export function TargetsCard({
         <Kicker>{t.targets.title}</Kicker>
         <Button
           label={t.targets.change}
+          accessibilityLabel={`${t.targets.change}: ${t.targets.title}`}
           variant="quiet"
           compact={true}
           onPress={() => router.push('/targets-form')}

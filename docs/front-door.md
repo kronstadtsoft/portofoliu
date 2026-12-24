@@ -269,8 +269,8 @@ substitute: it starts at today and ignores the month being browsed.
   30 days, year to date, one year and all (`?range=`).
 - **The donut** is 168 px and fits any phone. Below `sm` its card stacks the donut above a
   full-width legend, because side by side at 390 px the legend wraps its labels.
-- **One category palette.** `CATEGORIES` in `lib/categories.ts` maps holding kinds to six
-  categories, each with a fixed `--color-cat-*` token: Stocks and funds (stock, ETF, fund) `cat-1`,
+- **One category palette.** `CATEGORY_KINDS` in `@portfolio/shared` maps holding
+  kinds to six categories, and `CATEGORIES` in `lib/categories.ts` gives each a fixed `--color-cat-*` token: Stocks and funds (stock, ETF, fund) `cat-1`,
   Gold `cat-2`, Bonds `cat-3`, Property `cat-4`, Crypto and other `cat-5`, Cash `cat-6`. The
   donut, its legend, the landing strip and the share image all read it. The tokens keep every
   pair apart under protan, deutan and tritan simulation, with at least 3:1 contrast against

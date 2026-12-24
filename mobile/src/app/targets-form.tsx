@@ -20,11 +20,8 @@ export default function TargetsFormScreen() {
   const mark = deviceDecimalMark()
   const stored = useSettingsQuery().data?.settings
   const [typed, setTyped] = useState<Partial<TargetsDraft>>({})
-  const [missed, setMissed] = useState<{ readonly sum: number; readonly typed: object } | null>(
-    null,
-  )
   const draft: TargetsDraft = { ...targetsDraftOf(stored?.targets, mark), ...typed }
-  const { busy, error, problem, save, confirm } = useWrite(draft)
+  const { busy, error, problem, save, refuse, confirm } = useWrite(draft)
 
   async function store(body: Record<string, unknown>) {
     await api.updateSettings(body)
@@ -36,23 +33,16 @@ export default function TargetsFormScreen() {
   function handleSave() {
     const read = readTargetsDraft(draft, mark)
     if ('sum' in read) {
-      setMissed({ sum: read.sum, typed })
+      refuse(fill(t.targets.sum, { sum: formatQuantity(read.sum, locale) }))
     } else {
-      setMissed(null)
       save(read, store)
     }
   }
 
-  // The sum is wrong only until a share is typed again.
-  const sumError =
-    missed === null || missed.typed !== typed
-      ? null
-      : fill(t.targets.sum, { sum: formatQuantity(missed.sum, locale) })
-
   return (
     <EditorScreen
       title={t.targets.title}
-      error={sumError ?? error}
+      error={error}
       busy={busy}
       ready={stored !== undefined}
       onSave={handleSave}
