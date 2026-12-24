@@ -7,8 +7,9 @@ import { revokeGrantsOf } from '../hooks/cascade'
 // `users API-Key` stops working with the password it outlived.
 const NO_PAYLOAD_API_KEY = { apiKey: null, apiKeyIndex: null, enableAPIKey: false } as const
 
-// The member's API keys, the calendar link, the Payload API key on the user row, and the assistant connections that
-// ride on them. Pinned to the owner whose password is being replaced, like the erasure's deletes.
+// The member's API keys, the calendar link, the Payload API key on the user row, and the assistant
+// connections that ride on them. Pinned to the owner whose password is being replaced, like the
+// erasure's deletes.
 // 'keys-only' when the keys are gone but the assistant connections could not be ended.
 const revokeAccess = async (
   req: PayloadRequest,

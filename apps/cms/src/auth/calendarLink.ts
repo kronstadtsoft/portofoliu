@@ -1,18 +1,16 @@
-import { isFeedToken, mintFeedToken, sha256Hex } from '@portfolio/shared'
+import { isFeedToken, MS_PER_DAY, mintFeedToken, sha256Hex } from '@portfolio/shared'
 import { addDataAndFileToRequest, type Endpoint, type PayloadRequest } from 'payload'
-import { authedByKey } from '../access/apiKey'
 import { isTenantWriter } from '../access/tenant'
 import { sendNotice } from '../email/send'
 import { calendarLinkEmail } from '../email/templates'
+import { ownerIdOf } from '../fields/owner'
 import { MEMBER_DOCUMENT_QUOTAS, OWNER_CEILING_FACTOR } from '../hooks/quota'
 import { carriesFrontDoorSecret } from './frontDoor'
-import { FORBIDDEN, NOT_ALLOWED, NOT_SIGNED_IN, refusal, UNAUTHORIZED } from './mintKey'
+import { FORBIDDEN, NOT_ALLOWED, refusal, signedInMember } from './mintKey'
 
 const NOT_FOUND = 404
 
 const NO_FEED = 'No calendar has that link.'
-
-const MS_PER_DAY = 86_400_000
 
 const PAST_DAYS = 365
 
@@ -24,19 +22,6 @@ const UNAVAILABLE = 'That link could not be made. Try again.'
 const SERVER_ERROR = 500
 
 const LINK_KEPT = 'The link could not be turned off, and still works. Try again.'
-
-type Member = NonNullable<PayloadRequest['user']> & { collection: 'users' }
-
-/** The member in a browser session, or the refusal for anyone else. */
-function memberOf(req: PayloadRequest): Member | Response {
-  const holder = req.user
-  if (holder === null || holder.collection !== 'users') {
-    return refusal(NOT_SIGNED_IN, UNAUTHORIZED)
-  }
-  return authedByKey(holder) || !isTenantWriter(holder)
-    ? refusal(NOT_ALLOWED, FORBIDDEN)
-    : (holder as Member)
-}
 
 // One write replaces the secret, so a replacement that fails leaves the old link working.
 async function storeLink(req: PayloadRequest, owner: number, tokenHash: string): Promise<void> {
@@ -78,7 +63,7 @@ const mintLink: Endpoint = {
   path: '/mint',
   method: 'post',
   handler: async (req) => {
-    const member = memberOf(req)
+    const member = signedInMember(req)
     if (member instanceof Response) {
       return member
     }
@@ -99,7 +84,7 @@ const endLink: Endpoint = {
   path: '/end',
   method: 'post',
   handler: async (req) => {
-    const member = memberOf(req)
+    const member = signedInMember(req)
     if (member instanceof Response) {
       return member
     }
@@ -127,11 +112,10 @@ const ownerOf = async (req: PayloadRequest, token: string): Promise<number | nul
     req,
     where: { tokenHash: { equals: await sha256Hex(token) } },
   })
-  const owner = docs[0]?.owner
-  if (owner === undefined) {
+  const id = ownerIdOf(docs[0]?.owner)
+  if (id === null) {
     return null
   }
-  const id = typeof owner === 'object' ? owner.id : owner
   const member = await req.payload.findByID({
     collection: 'users',
     depth: 0,
@@ -139,6 +123,7 @@ const ownerOf = async (req: PayloadRequest, token: string): Promise<number | nul
     id,
     overrideAccess: true,
     req,
+    select: { status: true, role: true, _verified: true },
   })
   return isTenantWriter(member) ? id : null
 }

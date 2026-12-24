@@ -1,11 +1,11 @@
 import { EVENT_TYPE_LABELS, type EventType, WEB_ORIGIN } from '@portfolio/shared'
-import { asFlag, asNumber, asRecord, asText, docsOf } from './cms-json'
-import { formatDayOf } from './formats'
+import { asArray, asFlag, asNumber, asRecord, asText, docsOf } from './cms-json'
+import { formatDayOf, parseDate } from './formats'
 
 /** The address calendar apps read. The secret is in the query, which the logs leave out. */
 export const feedUrl = (origin: string, token: string): string => `${origin}/feed.ics?key=${token}`
 
-export interface FeedEvent {
+interface FeedEvent {
   readonly id: number
   readonly title: string
   readonly date: Date
@@ -25,19 +25,12 @@ const LAST_YEAR = 9999
 
 const CRLF = '\r\n'
 
-const dayOf = (raw: unknown): Date | null => {
-  const text = asText(raw)
-  const at = text === null ? null : new Date(text)
-  return at === null || Number.isNaN(at.getTime()) ? null : at
-}
-
 export function feedEvents(body: unknown): readonly FeedEvent[] {
-  const events = asRecord(body)?.['events']
-  return (Array.isArray(events) ? events : []).flatMap((entry: unknown) => {
+  return asArray(asRecord(body)?.['events']).flatMap((entry) => {
     const record = asRecord(entry)
     const id = asNumber(record?.['id'])
     const title = asText(record?.['title'])
-    const date = dayOf(record?.['date'])
+    const date = parseDate(asText(record?.['date']))
     if (
       record === null ||
       id === null ||
@@ -54,7 +47,7 @@ export function feedEvents(body: unknown): readonly FeedEvent[] {
         date,
         type: asText(record['type']) ?? 'custom',
         done: asFlag(record['done']),
-        changed: dayOf(record['updatedAt']) ?? date,
+        changed: parseDate(asText(record['updatedAt'])) ?? date,
       },
     ]
   })
@@ -69,6 +62,9 @@ const escaped = (text: string): string =>
 const encoder = new TextEncoder()
 
 function folded(line: string): string {
+  if (encoder.encode(line).length <= LINE_OCTETS) {
+    return line
+  }
   const parts: string[] = []
   let part = ''
   let octets = 0

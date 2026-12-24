@@ -35,6 +35,7 @@ import { draftOf, type FormFailure, failureText, NO_FAILURE } from '../lib/paylo
 import { refreshAfterSave } from '../lib/portfolio.server'
 import { requireRowId } from '../lib/row.server'
 import { timeZoneOptions } from '../lib/select-options'
+import { requireActiveUser } from '../lib/session.server'
 import {
   DELETION_LEDE,
   EXPORT_LEDE,
@@ -178,10 +179,7 @@ async function newCalendarLink(
   request: Request,
   cms: CmsReader,
 ): Promise<CalendarLinkOutcome> {
-  const user = await currentUser(env, request)
-  if (user === null) {
-    throw redirect('/login')
-  }
+  const user = await requireActiveUser(env, request)
   const allowed = await withinRateLimit({
     binding: 'EXPORT_LIMITER',
     key: `calendar-link:${user.id}`,
@@ -452,7 +450,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
         <CalendarFeed
           url={state.feedUrl}
           link={loaderData.calendarLink}
-          error={state.section === 'calendar-feed' ? failureText(state.failure, '') || null : null}
+          failure={state.section === 'calendar-feed' ? state.failure : NO_FAILURE}
         />
       </SettingsSection>
 

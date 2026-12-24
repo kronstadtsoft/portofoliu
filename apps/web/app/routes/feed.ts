@@ -2,7 +2,6 @@ import { isFeedToken } from '@portfolio/shared'
 import { feedEvents, icsOf } from '../lib/calendar-feed'
 import { postJson } from '../lib/cms.server'
 import { cloudflareContext } from '../lib/context'
-import { NOINDEX, ROBOTS_TAG_HEADER } from '../lib/indexing'
 import type { Route } from './+types/feed'
 
 const NOT_FOUND = 404
@@ -11,14 +10,8 @@ const UNAVAILABLE = 503
 
 const RETRY_SECONDS = '900'
 
-const HEADERS = {
-  'Cache-Control': 'private, no-store',
-  [ROBOTS_TAG_HEADER]: NOINDEX,
-  'X-Content-Type-Options': 'nosniff',
-}
-
 const plain = (text: string, status: number, headers: Record<string, string> = {}): Response =>
-  new Response(text, { status, headers: { ...HEADERS, ...headers } })
+  new Response(text, { status, headers })
 
 /** Read by calendar apps, which sign in with nothing but the secret in the address. */
 export async function loader({ request, context }: Route.LoaderArgs): Promise<Response> {
@@ -38,6 +31,6 @@ export async function loader({ request, context }: Route.LoaderArgs): Promise<Re
     })
   }
   return new Response(icsOf(feedEvents(await answer.json())), {
-    headers: { ...HEADERS, 'Content-Type': 'text/calendar; charset=utf-8' },
+    headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
   })
 }

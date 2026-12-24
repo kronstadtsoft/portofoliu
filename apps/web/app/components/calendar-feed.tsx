@@ -1,6 +1,8 @@
 import { Form } from 'react-router'
 import type { CalendarLink } from '../lib/calendar-feed'
+import type { FormFailure } from '../lib/payload-errors'
 import { CopyButton } from './copy-button'
+import { FailureNotice } from './form'
 import { AccentLink, Button, CODE_VALUE, Notice, useBusy } from './ui'
 
 export const CALENDAR_FEED_LEDE =
@@ -28,17 +30,17 @@ function NewFeedLink({ url }: { url: string }) {
 export function CalendarFeed({
   url,
   link,
-  error,
+  failure,
 }: {
   url: string | null
   link: CalendarLink | null
-  error: string | null
+  failure: FormFailure
 }) {
   // Two links made at once would show one that the other has already ended.
   const busy = useBusy()
   return (
     <div className="space-y-4">
-      {error === null ? null : <Notice tone="alert">{error}</Notice>}
+      <FailureNotice failure={failure} />
       {url === null ? null : <NewFeedLink url={url} />}
       {link === null ? null : (
         <p className="text-sm text-ink-soft">

@@ -54,7 +54,7 @@ export function startOfDayIn(at: Date, timeZone: string): string {
   return `${dayIn(at, timeZone)}T00:00:00.000Z`
 }
 
-function parseDate(iso: string | null): Date | null {
+export function parseDate(iso: string | null): Date | null {
   if (iso === null || iso === '') {
     return null
   }
