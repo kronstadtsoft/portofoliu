@@ -88,7 +88,6 @@ function toRow(
   holding: HoldingDoc,
   valuation: HoldingValuation | undefined,
   manualAsOf: ReadonlyMap<number, string | null>,
-  manual: boolean,
   owed: boolean,
   { breakdown: { baseCurrency }, splits, timeZone }: Portfolio,
 ): { row: HoldingRowView; gainInBase: GainInBase | null } {
@@ -109,7 +108,7 @@ function toRow(
     name: holding.name,
     symbol: holding.symbol,
     currency: valuation?.nativeCurrency ?? holding.manualValue?.currency ?? null,
-    quantity: manual ? null : holding.quantity,
+    quantity: holding.valuation === 'manual' ? null : holding.quantity,
     unitMultiplier: holding.unitMultiplier ?? 1,
     value: valuation?.value ?? null,
     owed,
@@ -247,7 +246,7 @@ export function shapeHoldings(portfolio: Portfolio, mode: GroupMode) {
       account: accountId === null ? null : (byId.get(accountId) ?? null),
       kind: holding.kind,
       closed: holding.closedAt !== null,
-      ...toRow(holding, valuation, manualAsOf, holding.valuation === 'manual', owed, portfolio),
+      ...toRow(holding, valuation, manualAsOf, owed, portfolio),
     }
   })
 

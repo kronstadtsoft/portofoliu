@@ -1,4 +1,4 @@
-import { chunks } from '@portfolio/shared'
+import { chunks, splitOf } from '@portfolio/shared'
 import { data, Form, Link, redirect } from 'react-router'
 import { Gain, HoldingTable, QuietSection } from '../components/holdings-ledger'
 import { RouteErrorBoundary } from '../components/route-error'
@@ -110,15 +110,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     (savedValuation === undefined || savedValuation.unitPrice === null)
 
   const appliedSplitHoldings = portfolio.holdings.filter((holding) => {
-    if (
-      holding.symbol === null ||
-      holding.valuation !== 'price-feed' ||
-      holding.closedAt !== null ||
-      holding.lifecycle === 'delisted'
-    ) {
-      return false
-    }
-    const split = portfolio.splits.get(holding.symbol)
+    const split = splitOf(holding, portfolio.splits)
     return split !== undefined && holding.splitDecisions[split.at] === 'applied'
   })
 
