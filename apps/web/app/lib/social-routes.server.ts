@@ -71,8 +71,12 @@ export async function startSocialOAuth(
   const url = new URL(request.url)
   const mode = url.searchParams.get('mode') === 'mobile' ? 'mobile' : 'web'
   const next = safeNext(url.searchParams.get('next'))
-  const again =
-    mode === 'web' && url.searchParams.get('again') === '1' ? await currentUser(env, request) : null
+  const confirming = mode === 'web' && url.searchParams.get('again') === '1'
+  const again = confirming ? await currentUser(env, request) : null
+  // Without a session there is nobody to hold the new sign-in to, so it could become anyone.
+  if (confirming && again === null) {
+    return redirect(`/login?ended=expired&next=${encodeURIComponent(next)}`)
+  }
   const refused = (reason: SocialReason) =>
     redirect(again === null ? `/login?social=${reason}` : withSocialReason(next, reason))
 
@@ -169,10 +173,6 @@ export async function finishSocialOAuth(
     return headers
   }
 
-  if (!(await withinSocialLimit(env, request, `social-${provider}-cb`))) {
-    return redirect('/login?social=rate-limited', { headers: clearHeaders() })
-  }
-
   const state = params.stateParam
     ? await openSocialState(env.SIGNUP_SECRET ?? '', params.stateParam, provider)
     : null
@@ -192,6 +192,9 @@ export async function finishSocialOAuth(
     return redirect(back, { status: 303, headers })
   }
 
+  if (!(await withinSocialLimit(env, request, `social-${provider}-cb`))) {
+    return failRedirect('rate-limited', 'rate_limited')
+  }
   if (params.errorParam) {
     return failRedirect('cancelled', 'access_denied')
   }

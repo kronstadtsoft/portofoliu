@@ -100,7 +100,8 @@ const signInAgain = (before: string): Response =>
 
 // A member who joined with Apple or Google has no password to type, so a fresh sign-in stands in
 // for one. Neither provider lets a site insist on their password again, so this is weaker than our
-// own: a member who wants more sets a password, and every new key is announced by email. Answers the refusal, or null once the member has proven it is them.
+// own: a member who wants more sets a password, and every new key is announced by email. Answers
+// the refusal, or null once the member has proven it is them.
 const unprovenRefusal = async (
   req: PayloadRequest,
   holder: User,

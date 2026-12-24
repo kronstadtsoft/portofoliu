@@ -285,6 +285,24 @@ describe('a member signing in again to confirm something', () => {
     })
   })
 
+  it('starts nothing for a session that has ended', async () => {
+    cms.mockImplementation(() => Promise.resolve(Response.json({ user: null })))
+    const query = new URLSearchParams({ again: '1', next: CONSENT })
+    const response = await startSocialOAuth(
+      'google',
+      new Request(`${ORIGIN}/auth/google?${query}`),
+      env(),
+    )
+
+    expect(locationOf(response)).toBe(`/login?ended=expired&next=${encodeURIComponent(CONSENT)}`)
+  })
+
+  it('returns there when the connection is over the limit', async () => {
+    limit.mockResolvedValue({ success: false })
+
+    expect(locationOf(await finish({ state: again }))).toBe(`${CONSENT}&social=rate-limited`)
+  })
+
   it('names that member to the CMS and returns to the page that asked', async () => {
     providerAnswers(await signer.sign(claims()))
     const response = await finish({ state: again })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { historyOf, historyRangeOf, rangeStart } from '../app/lib/history'
+import { historyOf, historyRangeOf, rangeStart, readFrom } from '../app/lib/history'
 
 const NOW = new Date('2026-12-16T09:00:00.000Z')
 
@@ -26,6 +26,7 @@ describe('history ranges', () => {
     expect(rangeStart('ytd', NOW)).toBe('2026-01-01T00:00:00.000Z')
     expect(rangeStart('1y', NOW)).toBe('2025-12-17T00:00:00.000Z')
     expect(rangeStart('all', NOW)).toBeNull()
+    expect(readFrom('30d', NOW)).toBe('2026-11-09T00:00:00.000Z')
   })
 })
 
@@ -132,16 +133,48 @@ describe('the trend states what it leaves out', () => {
     expect(history.points).toHaveLength(2)
   })
 
-  it('leaves out a day that lost a price at the start of the range', () => {
+  it('leaves out a day that lost a price at the start of the range, seen from the day before', () => {
     const history = historyOf(
-      [day('2026-12-01', 60, 'EUR', GAP), day('2026-12-02', 100), day('2026-12-03', 101)],
+      [
+        day('2026-11-30', 99),
+        day('2026-12-01', 60, 'EUR', GAP),
+        day('2026-12-02', 100),
+        day('2026-12-03', 101),
+      ],
       'EUR',
-      null,
+      '2026-12-01T00:00:00.000Z',
     )
 
     expect(history.points.map((point) => point.value)).toEqual([100, 101])
     expect(history.changePct).toBeCloseTo(1, 6)
     expect(history.incomplete).toBe(1)
+  })
+
+  it('keeps the days before a new holding got its first price', () => {
+    const history = historyOf(
+      [
+        day('2026-12-01', 60, 'EUR', GAP),
+        day('2026-12-02', 60, 'EUR', GAP),
+        day('2026-12-03', 100),
+      ],
+      'EUR',
+      null,
+    )
+
+    expect(history.points).toHaveLength(3)
+  })
+
+  it('still draws a line when two holdings take turns to lose their price', () => {
+    const otherGap = { valued: new Set([2]), unpriced: new Set([1]) }
+    const history = historyOf(
+      ['01', '02', '03', '04'].map((date, index) =>
+        day(`2026-12-${date}`, 60, 'EUR', index % 2 === 0 ? GAP : otherGap),
+      ),
+      'EUR',
+      null,
+    )
+
+    expect(history.points).toHaveLength(2)
   })
 
   it('leaves out a day that lost a price, inside the line and at its end', () => {

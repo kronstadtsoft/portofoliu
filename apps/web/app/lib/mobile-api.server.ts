@@ -6,7 +6,6 @@ import {
   dailyMovement,
   EXPECTED_UPDATED_AT_HEADER,
   MCP_URL,
-  MS_PER_DAY,
   oldestOf,
   withinRateLimit,
 } from '@portfolio/shared'
@@ -28,7 +27,7 @@ import {
 import { asNumber, asRecord, asText, docsOf, query } from './cms-json'
 import { CMS_COOKIE } from './cookies.server'
 import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
-import { historyOf, historyRangeOf, rangeStart } from './history'
+import { historyOf, historyRangeOf, rangeStart, readFrom } from './history'
 import { groupModeOf, shapeHoldings } from './holdings-data'
 import { lastConfirmedAt } from './last-confirmed'
 import { todayIso } from './ledger-fields'
@@ -357,10 +356,7 @@ async function handleDashboard(ctx: AuthedContext): Promise<Response> {
   const [portfolio, inbox, stored] = await Promise.all([
     computePortfolio(ctx.cms),
     readAlertInbox(ctx.cms, now),
-    listSnapshotsSince(
-      ctx.cms,
-      rangeStart(range, new Date(now.getTime() - MS_PER_DAY)) ?? EPOCH,
-    ).catch(() => null),
+    listSnapshotsSince(ctx.cms, readFrom(range, now) ?? EPOCH).catch(() => null),
   ])
   const { breakdown, previousClose, timeZone } = portfolio
   const since = rangeStart(range, new Date(startOfDayIn(now, timeZone)))

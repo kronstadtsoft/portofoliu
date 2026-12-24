@@ -62,16 +62,28 @@ const GAP_DAYS = 7
 
 const dayOf = (date: string): number => Math.floor(Date.parse(date) / DAY_MS)
 
-/** The totals a line may join up: a day that lost a price its neighbours had would read as a loss. */
-function withoutPriceGaps(totals: readonly StoredTotal[]): readonly StoredTotal[] {
-  return totals.filter((total, index) => {
-    const near = totals.slice(Math.max(index - GAP_DAYS, 0), index + GAP_DAYS + 1)
-    return !near.some(
-      (other) =>
-        Math.abs(dayOf(other.date) - dayOf(total.date)) <= GAP_DAYS &&
-        hasPriceGap(total.coverage, other.coverage),
-    )
-  })
+/** Where to read totals from: a little before the range, so its first day has one to compare with. */
+export function readFrom(range: HistoryRange, now: Date): string | null {
+  const start = rangeStart(range, new Date(now.getTime() - DAY_MS))
+  return start === null ? null : new Date(Date.parse(start) - GAP_DAYS * DAY_MS).toISOString()
+}
+
+/** The days that lost a price the last whole day had. Joining the line to one would read as a loss. */
+function priceGaps(totals: readonly StoredTotal[]): ReadonlySet<StoredTotal> {
+  const gaps = new Set<StoredTotal>()
+  let whole: StoredTotal | null = null
+  for (const total of totals) {
+    if (
+      whole !== null &&
+      dayOf(total.date) - dayOf(whole.date) <= GAP_DAYS &&
+      hasPriceGap(total.coverage, whole.coverage)
+    ) {
+      gaps.add(total)
+    } else {
+      whole = total
+    }
+  }
+  return gaps
 }
 
 /**
@@ -84,17 +96,19 @@ export function historyOf(
   baseCurrency: string,
   since: string | null,
 ): History {
-  const inRange = stored
-    .filter((point) => since === null || point.date >= since)
-    .sort((left, right) => left.date.localeCompare(right.date))
+  const sorted = [...stored].sort((left, right) => left.date.localeCompare(right.date))
+  const gaps = priceGaps(sorted.filter((point) => point.baseCurrency === baseCurrency))
+  const inRange = sorted.filter((point) => since === null || point.date >= since)
   const start = inRange.findIndex((point) => point.totalValue !== 0)
   const recorded = start === -1 ? [] : inRange.slice(start)
   const trimmed = start === -1 ? inRange.length : start
   const comparable = recorded.filter((point) => point.baseCurrency === baseCurrency)
-  const points = withoutPriceGaps(comparable).map((point) => ({
-    date: point.date,
-    value: point.totalValue,
-  }))
+  const points = comparable
+    .filter((point) => !gaps.has(point))
+    .map((point) => ({
+      date: point.date,
+      value: point.totalValue,
+    }))
   const storedDays = new Set(recorded.map((point) => dayOf(point.date)))
   const comparableDays = new Set(comparable.map((point) => dayOf(point.date)))
   const [first] = recorded

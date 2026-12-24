@@ -2,7 +2,6 @@ import {
   type DayTotal,
   dailyMovement,
   isLiabilityKind,
-  MS_PER_DAY,
   oldestOf,
   type ValuationIssue,
 } from '@portfolio/shared'
@@ -55,6 +54,7 @@ import {
   historyOf,
   historyRangeOf,
   rangeStart,
+  readFrom,
   type StoredTotal,
 } from '../lib/history'
 import { lastConfirmedAt } from '../lib/last-confirmed'
@@ -247,12 +247,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const params = new URL(request.url).searchParams
   const range = historyRangeOf(params.get('range'))
   const now = new Date()
-  // The member's day is at most a day behind UTC's, so this read covers the range in any zone and
-  // the zone's own start is applied once the settings are in.
+  // The member's day is at most a day behind UTC's, which this read allows for in any zone. The
+  // zone's own start is applied once the settings are in.
   const [portfolio, inbox, stored] = await Promise.all([
     computePortfolio(cms),
     readAlertInbox(cms, now),
-    readHistory(cms, rangeStart(range, new Date(now.getTime() - MS_PER_DAY))),
+    readHistory(cms, readFrom(range, now)),
   ])
   const { breakdown, previousClose, timeZone } = portfolio
   const since = rangeStart(range, new Date(startOfDayIn(now, timeZone)))
