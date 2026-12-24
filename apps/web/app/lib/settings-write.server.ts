@@ -1,4 +1,4 @@
-import { passwordProblemCodeOf, SUPPORT_ADDRESS } from '@portfolio/shared'
+import { isFeedToken, passwordProblemCodeOf, SUPPORT_ADDRESS } from '@portfolio/shared'
 import { apiKeyBody, apiKeyProblem, type MintedKey, readMintedKey } from './api-keys'
 import type { CmsUser } from './cms.server'
 import { asRelationId } from './cms-docs.server'
@@ -182,6 +182,19 @@ export async function mintApiKey(
 
 export async function revokeApiKey(cms: CmsReader, id: string): Promise<WriteOutcome> {
   return outcomeOf(await writeDoc(cms, `/api/api-keys/${id}`, 'DELETE'))
+}
+
+const FEED_PATH = '/api/user-settings/calendar-feed'
+
+/** Makes a new calendar link and returns its secret, or null when it could not be made. */
+export async function createCalendarFeed(cms: CmsReader): Promise<string | null> {
+  const response = await cms.fetch(FEED_PATH, { method: 'POST' })
+  const token = response.ok ? asRecord(await response.json())?.['token'] : null
+  return isFeedToken(token) ? token : null
+}
+
+export async function endCalendarFeed(cms: CmsReader): Promise<boolean> {
+  return (await cms.fetch(FEED_PATH, { method: 'DELETE' })).ok
 }
 
 export async function changePassword(

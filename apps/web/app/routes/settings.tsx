@@ -1,5 +1,6 @@
 import { SOCIAL_PROVIDER_LABELS } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
+import { CALENDAR_FEED_LEDE, CalendarFeed } from '../components/calendar-feed'
 import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import {
@@ -21,14 +22,23 @@ import {
   ASSISTANT_SECTION_LEDE,
   ASSISTANT_TITLE,
 } from '../lib/assistant'
+import { CALENDAR_LINK_ID } from '../lib/calendar-feed'
 import { currentUser } from '../lib/cms.server'
 import { login } from '../lib/cms-auth.server'
 import { listTags } from '../lib/cms-docs.server'
+import { asRecord, asText } from '../lib/cms-json'
 import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { clearedSessionCookie, sessionCookie } from '../lib/cookies.server'
+import { formatDay } from '../lib/formats'
 import type { Draft } from '../lib/ledger-fields'
-import { draftOf, type FormFailure, failureText, NO_FAILURE } from '../lib/payload-errors'
+import {
+  draftOf,
+  type FormFailure,
+  failureText,
+  NO_FAILURE,
+  WRITE_FALLBACK,
+} from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
 import { requireRowId } from '../lib/row.server'
 import { timeZoneOptions } from '../lib/select-options'
@@ -44,7 +54,9 @@ import {
 } from '../lib/settings-fields'
 import {
   changePassword,
+  createCalendarFeed,
   deleteAccount,
+  endCalendarFeed,
   mintApiKey,
   type PasswordSaved,
   removeTag,
@@ -66,6 +78,7 @@ const SAVED_COPY = {
   tag: 'Saved the tag.',
   'tag-removed': 'Removed the tag.',
   'api-key-removed': 'Removed the key.',
+  'calendar-feed-ended': 'The calendar link no longer works.',
   password: 'Password changed. Every other device was signed out.',
   'password-disconnected':
     'Password changed. Every other device was signed out, and your API keys and assistant ' +
@@ -78,7 +91,7 @@ const SAVED_COPY = {
 
 type SavedKey = keyof typeof SAVED_COPY
 
-type Section = 'ledger' | 'tag' | 'password' | 'account' | 'api-key'
+type Section = 'ledger' | 'tag' | 'password' | 'account' | 'api-key' | 'calendar-feed'
 
 interface ActionState {
   readonly section: Section | null
@@ -86,6 +99,7 @@ interface ActionState {
   readonly failure: FormFailure
   readonly draft: Draft | null
   readonly minted: MintedKey | null
+  readonly feedUrl: string | null
 }
 
 const IDLE: ActionState = {
@@ -94,6 +108,7 @@ const IDLE: ActionState = {
   failure: NO_FAILURE,
   draft: null,
   minted: null,
+  feedUrl: null,
 }
 
 export function meta() {
@@ -133,6 +148,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     timeZone: settings.timeZone,
     timeZones: timeZoneOptions(settings.timeZone),
     tags: readSettingsTags(tagDocs),
+    calendarFeedSince: formatDay(asText(asRecord(mine)?.['calendarFeedSince'])),
     apiKeys: apiKeySection(keyPage, usagePage, user?.plan, now),
     email: user?.email ?? '',
     hasPassword: user?.hasPassword !== false,
@@ -226,6 +242,27 @@ export async function action({ request, context }: Route.ActionArgs) {
       { ...IDLE, section: 'api-key', failure: revoked.failure },
       { status: BAD_REQUEST },
     )
+  }
+
+  if (intent === 'calendar-feed-create') {
+    const token = await createCalendarFeed(cms)
+    return token === null
+      ? data<ActionState>({ ...IDLE, section: 'calendar-feed' }, { status: BAD_REQUEST })
+      : data<ActionState>(
+          {
+            ...IDLE,
+            section: 'calendar-feed',
+            feedUrl: new URL(`/calendar-feed/${token}.ics`, request.url).href,
+          },
+          { status: OK },
+        )
+  }
+
+  if (intent === 'calendar-feed-end') {
+    if (await endCalendarFeed(cms)) {
+      throw redirect('/settings?saved=calendar-feed-ended')
+    }
+    return data<ActionState>({ ...IDLE, section: 'calendar-feed' }, { status: BAD_REQUEST })
   }
 
   if (intent === 'password') {
@@ -384,6 +421,16 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
           />
         </Form>
         <ApiKeyList section={loaderData.apiKeys} timeZone={loaderData.timeZone} />
+      </SettingsSection>
+
+      <SettingsSection id={CALENDAR_LINK_ID} title="Calendar link" lede={CALENDAR_FEED_LEDE}>
+        <CalendarFeed
+          url={state.feedUrl}
+          since={loaderData.calendarFeedSince}
+          error={
+            state.section === 'calendar-feed' && state.feedUrl === null ? WRITE_FALLBACK : null
+          }
+        />
       </SettingsSection>
 
       <SettingsSection title="Download your data" lede={EXPORT_LEDE}>

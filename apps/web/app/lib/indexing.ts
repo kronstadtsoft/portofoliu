@@ -44,6 +44,7 @@ const SESSIONLESS_PATHS: readonly string[] = [
   '/logout',
   '/dev-login',
   '/version',
+  '/calendar-feed',
   '/api/mobile',
   '/auth',
 ]

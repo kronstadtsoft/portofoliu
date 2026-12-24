@@ -903,6 +903,11 @@ export interface UserSetting {
    * How many research notes this account may price at once. Left empty it is 100. Only the owner can change it.
    */
   researchQuoteSymbolCap?: number | null;
+  calendarFeedHash?: string | null;
+  /**
+   * When the current calendar link was made. Empty when there is none.
+   */
+  calendarFeedSince?: string | null;
   notes?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -1352,6 +1357,8 @@ export interface UserSettingsSelect<T extends boolean = true> {
   anchoringFlagEnabled?: T;
   timeZone?: T;
   researchQuoteSymbolCap?: T;
+  calendarFeedHash?: T;
+  calendarFeedSince?: T;
   notes?: T;
   updatedAt?: T;
   createdAt?: T;

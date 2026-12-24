@@ -64,7 +64,9 @@ export default function Privacy() {
           Apple or Google, we store the opaque identifier your provider gives us alongside your
           verified email address so future sign-ins find your ledger — and, for Sign in with Apple,
           an encrypted revocation token used solely to revoke Apple access if you delete your
-          membership.
+          membership. If you make a calendar link, we keep a one-way hash of it and the day it was
+          made; whoever holds the link, such as the calendar service you give it to, can read the
+          titles, days and types of your calendar entries until you replace it or turn it off.
         </LegalProse>
         <LegalProse>
           <LegalTerm>Your ledger.</LegalTerm> Everything you enter is held so it can be shown back
