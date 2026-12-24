@@ -282,13 +282,4 @@ const listAlerts = (cms: KeyedCms, limit: number): Promise<Listed<AlertDoc>> =>
 const listAlertEvents = (cms: KeyedCms, limit: number): Promise<Listed<AlertEventDoc>> =>
   listed(cms, '/api/alert-events', { limit: String(limit), sort: '-firedAt' }, toAlertEvent)
 
-export {
-  checklistOf,
-  listAlertEvents,
-  listAlerts,
-  listResearch,
-  proseOf,
-  readResearchNote,
-  toAlert,
-  toResearch,
-}
+export { listAlertEvents, listAlerts, listResearch, proseOf, readResearchNote, toAlert, toResearch }

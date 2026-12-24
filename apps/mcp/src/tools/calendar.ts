@@ -3,7 +3,7 @@ import { EVENT_TYPES, type EventType } from '@portfolio/shared'
 import { z } from 'zod'
 import type { KeyedCms } from '../cms'
 import { listed } from '../docs'
-import { asFlag, asIsoDate, asNumber, asRelationId, asText } from '../json'
+import { asFlag, asNumber, asRelationId, asText, dayOf, startOfDay } from '../json'
 import {
   answering,
   BadInput,
@@ -33,7 +33,7 @@ const toEvent = (record: Record<string, unknown>) => {
     : [
         {
           id,
-          date: asIsoDate(record['date'])?.slice(0, 10) ?? null,
+          date: dayOf(record['date']),
           title: asText(record['title']),
           type: EVENT_TYPES.includes(type as EventType) ? (type as EventType) : null,
           holdingId: asRelationId(record['holding']),
@@ -43,8 +43,6 @@ const toEvent = (record: Record<string, unknown>) => {
         },
       ]
 }
-
-const startOfDay = (day: string): string => `${day}T00:00:00.000Z`
 
 const registerCalendarTool = (server: McpServer, cms: KeyedCms): void => {
   server.registerTool(

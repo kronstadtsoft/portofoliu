@@ -120,6 +120,15 @@ describe('answer_checklist', () => {
     ])
   })
 
+  it('saves nothing when every answer is already the stored one', async () => {
+    const { cms, tools } = toolsAnswering(noteCms())
+    const items = [{ key: 'debt', checked: true }]
+    const result = await called(tools, 'answer_checklist', { id: 9, items })
+
+    expect(jsonOf(result)).toMatchObject({ doc: { checkedCount: 1, itemCount: 2 } })
+    expect(writes(cms.calls)).toEqual([])
+  })
+
   it.each([
     [[{ key: 'growth', checked: true }], 'no checklist item growth'],
     [

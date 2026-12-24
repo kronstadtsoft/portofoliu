@@ -2,6 +2,9 @@ const MAX_CHECKLIST_TEMPLATE_ITEMS = 20
 
 const MAX_RESEARCH_CHECKLIST_ITEMS = 30
 
+/** Entries in the running log of one research note. */
+const MAX_RESEARCH_UPDATES = 100
+
 interface ChecklistTemplateItem {
   readonly key: string
   readonly label: string
@@ -51,4 +54,9 @@ const STARTER_CHECKLIST_TEMPLATES: readonly ChecklistTemplateSeed[] = [
 ]
 
 export type { ChecklistTemplateItem, ChecklistTemplateSeed }
-export { MAX_CHECKLIST_TEMPLATE_ITEMS, MAX_RESEARCH_CHECKLIST_ITEMS, STARTER_CHECKLIST_TEMPLATES }
+export {
+  MAX_CHECKLIST_TEMPLATE_ITEMS,
+  MAX_RESEARCH_CHECKLIST_ITEMS,
+  MAX_RESEARCH_UPDATES,
+  STARTER_CHECKLIST_TEMPLATES,
+}

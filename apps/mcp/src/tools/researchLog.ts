@@ -1,29 +1,15 @@
 import type { McpServer } from '@modelcontextprotocol/server'
+import { MAX_RESEARCH_CHECKLIST_ITEMS, MAX_RESEARCH_UPDATES } from '@portfolio/shared'
 import { z } from 'zod'
 import type { KeyedCms } from '../cms'
-import { asArray, asIsoDate, asRecord, asText } from '../json'
-import { checklistOf } from '../notes'
+import { asRecord, asText, dayOf, rowsOf, startOfDay } from '../json'
 import { answering, BadInput, WRITING } from '../shape'
 import { writeTool } from './metadata'
 import { writeOutput } from './outputs'
 import { MAX_AMOUNT, MAX_NAME_LENGTH, MAX_NOTE_LENGTH, recordId } from './values'
 import { updated } from './writing'
 
-// As the CMS caps the list, so a full log is refused in words that say what to do.
-const MAX_UPDATES = 100
-
-const MAX_CHECKLIST_CHANGES = 30
-
 type Row = Record<string, unknown>
-
-const rowsOf = (value: unknown): readonly Row[] =>
-  asArray(value).flatMap((entry) => {
-    const row = asRecord(entry)
-
-    return row === null ? [] : [row]
-  })
-
-const dayOf = (value: unknown): string | null => asIsoDate(value)?.slice(0, 10) ?? null
 
 const storedNote = async (cms: KeyedCms, id: number): Promise<Row> => {
   const note = asRecord(await cms.read(`/api/research/${id}?depth=0`))
@@ -54,47 +40,42 @@ const saved = (id: number, note: Row, operation: 'already-created' | 'updated', 
   doc: { id, company: asText(note['company']), ...extra },
 })
 
-const logUpdate = async (
-  cms: KeyedCms,
-  { id, note: written, date, price }: { id: number; note: string; date: string; price?: number },
-) => {
+interface LogEntry {
+  readonly id: number
+  readonly note: string
+  readonly date: string
+  readonly priceAtUpdate?: number | undefined
+}
+
+const logUpdate = async (cms: KeyedCms, { id, note, date, priceAtUpdate }: LogEntry) => {
   const stored = await storedNote(cms, id)
   const updates = rowsOf(stored['updates'])
-  const text = written.trim()
-
   const same = updates.find(
-    (entry) => dayOf(entry['date']) === date && asText(entry['note']) === text,
+    (entry) => dayOf(entry['date']) === date && asText(entry['note']) === note,
   )
 
-  if (same !== undefined) {
-    if (price === undefined || price === same['priceAtUpdate']) {
-      return saved(id, stored, 'already-created', { updateCount: updates.length })
-    }
-
-    await saveOver(cms, stored, id, {
-      updates: updates.map((entry) =>
-        entry === same ? { ...entry, priceAtUpdate: price } : entry,
-      ),
-    })
-
-    return saved(id, stored, 'updated', { updateCount: updates.length })
+  if (
+    same !== undefined &&
+    (priceAtUpdate === undefined || priceAtUpdate === same['priceAtUpdate'])
+  ) {
+    return saved(id, stored, 'already-created', { updateCount: updates.length })
   }
 
-  if (updates.length >= MAX_UPDATES) {
+  if (same === undefined && updates.length >= MAX_RESEARCH_UPDATES) {
     throw new BadInput(
-      `Nothing was saved: this note already holds ${MAX_UPDATES} updates, the most one note ` +
-        'keeps. The member can remove old ones on the website.',
+      `Nothing was saved: this note already holds ${MAX_RESEARCH_UPDATES} updates, the most ` +
+        'one note keeps.',
     )
   }
 
-  await saveOver(cms, stored, id, {
-    updates: [
-      ...updates,
-      { date: `${date}T00:00:00.000Z`, note: text, priceAtUpdate: price ?? null },
-    ],
-  })
+  const next =
+    same === undefined
+      ? [...updates, { date: startOfDay(date), note, priceAtUpdate: priceAtUpdate ?? null }]
+      : updates.map((entry) => (entry === same ? { ...entry, priceAtUpdate } : entry))
 
-  return saved(id, stored, 'updated', { updateCount: updates.length + 1 })
+  await saveOver(cms, stored, id, { updates: next })
+
+  return saved(id, stored, 'updated', { updateCount: next.length })
 }
 
 interface ChecklistChange {
@@ -126,14 +107,28 @@ const answerChecklist = async (cms: KeyedCms, id: number, changes: readonly Chec
 
     return {
       ...item,
-      ...(change?.checked === undefined ? {} : { checked: change.checked }),
-      ...(change?.note === undefined ? {} : { note: change.note }),
+      checked: change?.checked ?? item['checked'],
+      note: change?.note ?? item['note'],
     }
   })
+  const answered = {
+    checkedCount: next.filter(({ checked }) => checked === true).length,
+    itemCount: next.length,
+  }
 
-  await saveOver(cms, stored, id, { checklistItems: next })
+  // A save that changes nothing would still push an older version out of the note's history.
+  const changed = items.some((item) => {
+    const { checked = item['checked'], note = item['note'] } =
+      byKey.get(asText(item['key']) ?? '') ?? {}
 
-  return saved(id, stored, 'updated', { checklist: checklistOf(next) })
+    return checked !== item['checked'] || note !== item['note']
+  })
+
+  if (changed) {
+    await saveOver(cms, stored, id, { checklistItems: next })
+  }
+
+  return saved(id, stored, 'updated', answered)
 }
 
 const registerResearchLogTools = (server: McpServer, cms: KeyedCms): void => {
@@ -160,17 +155,7 @@ const registerResearchLogTools = (server: McpServer, cms: KeyedCms): void => {
           .describe('Price of one share that day, in the quote currency, if the member gave one.'),
       }),
     },
-    async ({ id, note, date, priceAtUpdate }) =>
-      answering(
-        () =>
-          logUpdate(cms, {
-            id,
-            note,
-            date,
-            ...(priceAtUpdate === undefined ? {} : { price: priceAtUpdate }),
-          }),
-        WRITING,
-      ),
+    async (entry) => answering(() => logUpdate(cms, entry), WRITING),
   )
 
   server.registerTool(
@@ -201,7 +186,7 @@ const registerResearchLogTools = (server: McpServer, cms: KeyedCms): void => {
             }),
           )
           .min(1)
-          .max(MAX_CHECKLIST_CHANGES)
+          .max(MAX_RESEARCH_CHECKLIST_ITEMS)
           .describe('The items to change.'),
       }),
     },

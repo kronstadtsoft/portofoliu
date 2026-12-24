@@ -100,7 +100,7 @@ function toRow(
     cost === null || cost.currency === null
       ? null
       : { amount: cost.amount, currency: cost.currency }
-  const gain = known === null || owed ? null : gainOnCost(known, valuation, baseCurrency)
+  const gain = owed ? null : gainOnCost(cost, valuation, baseCurrency)
   const row: HoldingRowView = {
     id: holding.id,
     name: holding.name,

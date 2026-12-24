@@ -128,14 +128,16 @@ test('an assistant keeps the calendar, the log and the checklist the member sees
     expect((await call('list_calendar', { from: DAY, to: DAY })).rows).toHaveLength(0)
 
     for (const [name, args] of [
-      ['log_research_update', { id: theirs, note: 'Not mine.' }],
+      ['log_research_update', { id: theirs, note: 'Not mine.', date: DAY }],
       ['answer_checklist', { id: theirs, items: [{ key: 'moat', checked: true }] }],
       [
         'upsert_calendar_event',
         { ...event, title: 'Not mine', requestId: 'e2e-not-mine', researchId: theirs },
       ],
     ] as const) {
-      expect(toolFailed(await raw(name, args)), `${name} reached another ledger`).toBe(true)
+      const refused = await raw(name, args)
+      expect(toolFailed(refused), `${name} reached another ledger`).toBe(true)
+      expect(toolText(refused), 'refused for its shape').not.toContain('validation')
     }
 
     await page.goto(`/research/${id}`)

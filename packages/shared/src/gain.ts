@@ -3,7 +3,7 @@ import type { HoldingValuation } from './networth'
 const PERCENT = 100
 
 /** Value less cost, in the currency the cost was paid in. */
-interface Gain {
+interface GainView {
   readonly amount: number
   readonly currency: string
   readonly pct: number
@@ -22,10 +22,14 @@ interface GainInBase {
  * of purchase, which is not stored, so no gain is claimed.
  */
 const gainOnCost = (
-  cost: { readonly amount: number; readonly currency: string },
+  cost: { readonly amount: number; readonly currency: string | null } | null,
   valuation: HoldingValuation | undefined,
   baseCurrency: string,
-): { readonly view: Gain; readonly base: GainInBase } | null => {
+): { readonly view: GainView; readonly base: GainInBase } | null => {
+  if (cost === null || cost.currency === null) {
+    return null
+  }
+
   if (valuation === undefined || valuation.value === null || cost.amount <= 0) {
     return null
   }
@@ -52,5 +56,5 @@ const gainOnCost = (
   }
 }
 
-export type { Gain, GainInBase }
+export type { GainInBase, GainView }
 export { gainOnCost }

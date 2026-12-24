@@ -1,5 +1,6 @@
 import {
   MAX_RESEARCH_CHECKLIST_ITEMS,
+  MAX_RESEARCH_UPDATES,
   RESEARCH_STATUS_LABELS,
   RESEARCH_STATUSES,
   VALUATION_METHOD_LABELS,
@@ -28,8 +29,6 @@ import {
   recordUnverifiedQuoteSymbol,
   validateQuoteSymbol,
 } from '../hooks/symbolCheck'
-
-const MAX_UPDATES = 100
 
 // The bear/base/bull trio and a few variants; the cap was 6 before and stays there.
 const MAX_SCENARIOS = 6
@@ -261,7 +260,7 @@ export const Research: CollectionConfig = {
     {
       name: 'updates',
       type: 'array',
-      maxRows: MAX_UPDATES,
+      maxRows: MAX_RESEARCH_UPDATES,
       admin: {
         description: 'Running log. Newest entries go at the bottom; the date is what orders them.',
       },

@@ -151,12 +151,7 @@ const gainFor = (
   valuation: HoldingValuation | undefined,
   baseCurrency: string,
 ) => {
-  if (costBasis === null || costBasis.currency === null || isLiabilityKind(kind)) {
-    return undefined
-  }
-
-  const cost = { amount: costBasis.amount, currency: costBasis.currency }
-  const gain = gainOnCost(cost, valuation, baseCurrency)
+  const gain = isLiabilityKind(kind) ? null : gainOnCost(costBasis, valuation, baseCurrency)
 
   return gain === null
     ? undefined
