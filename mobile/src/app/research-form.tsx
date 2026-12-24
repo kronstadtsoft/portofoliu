@@ -53,7 +53,7 @@ export default function ResearchFormScreen() {
       } else if (Object.keys(body).length > 0) {
         await api.updateResearch(editId, body, opened?.updatedAt)
       }
-      await invalidate()
+      void invalidate()
       router.back()
     })
   }
@@ -77,7 +77,7 @@ export default function ResearchFormScreen() {
                 fill(t.common.deleteNamed, { name: existing.company }),
                 async () => {
                   await api.deleteResearch(editId)
-                  await invalidate()
+                  void invalidate()
                   router.replace('/(tabs)/research')
                 },
               )

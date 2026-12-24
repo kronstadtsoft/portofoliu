@@ -40,8 +40,9 @@ export default function HoldingFormScreen() {
   const liability = isLiabilityKind(draft.kind)
   const valuation = valuationOf(draft)
 
-  async function leave() {
-    await invalidate()
+  // The record is saved by now, so the editor closes without waiting for the screens behind it.
+  function leave() {
+    void invalidate()
     router.back()
   }
 
@@ -52,7 +53,7 @@ export default function HoldingFormScreen() {
       } else if (Object.keys(body).length > 0) {
         await api.updateHolding(editId, body, opened?.updatedAt)
       }
-      await leave()
+      leave()
     })
   }
 
@@ -74,7 +75,7 @@ export default function HoldingFormScreen() {
                 void run(async () => {
                   const closedAt = existing.closedAt ? null : new Date().toISOString()
                   await api.updateHolding(editId, { closedAt }, existing.updatedAt)
-                  await leave()
+                  leave()
                 })
               }
             />
@@ -88,7 +89,7 @@ export default function HoldingFormScreen() {
                   fill(t.common.deleteNamed, { name: existing.name }),
                   async () => {
                     await api.deleteHolding(editId)
-                    await leave()
+                    leave()
                   },
                 )
               }

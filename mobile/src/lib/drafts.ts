@@ -2,6 +2,7 @@ import {
   CURRENCY_CODES,
   type CurrencyCode,
   type DecimalMark,
+  effectiveValuation,
   type HoldingKind,
   isLiabilityKind,
   isPlainLexical,
@@ -184,21 +185,23 @@ export function valuationOf(draft: HoldingDraft): ValuationSource {
 
 const NO_MONEY = { amount: null, currency: null, asOf: null }
 
+function readCost(draft: HoldingDraft, read: Problems) {
+  const amount = read.number('costAmount', draft.costAmount, 'not-negative')
+  return amount === null ? NO_MONEY : { amount, currency: draft.costCurrency }
+}
+
 function readHolding(draft: HoldingDraft, mark: DecimalMark): FormRead {
   const read = new Problems(mark)
   const valuation = valuationOf(draft)
-  // The editor hides the cost of a debt, so one it cannot read must not block the save unseen.
-  const cost = isLiabilityKind(draft.kind)
-    ? null
-    : read.number('costAmount', draft.costAmount, 'not-negative')
   const shared = {
     name: read.text('name', draft.name),
     kind: draft.kind,
     account: draft.accountId,
     valuation,
     notes: orNull(draft.notes),
-    costBasis: cost === null ? NO_MONEY : { amount: cost, currency: draft.costCurrency },
   }
+  // The editor hides the cost of a debt, so a save leaves the one on record as it is.
+  const paid = isLiabilityKind(draft.kind) ? {} : { costBasis: readCost(draft, read) }
   const priced =
     valuation === 'price-feed'
       ? {
@@ -214,7 +217,7 @@ function readHolding(draft: HoldingDraft, mark: DecimalMark): FormRead {
             currency: draft.manualCurrency,
           },
         }
-  return { body: { ...shared, ...priced }, problems: read.found }
+  return { body: { ...shared, ...paid, ...priced }, problems: read.found }
 }
 
 /** `opened` is the draft the editor started from, or null for a new holding. */
@@ -379,7 +382,8 @@ export function researchSave(
   now: Date,
 ): SaveBody {
   const read = readResearch(draft, mark)
-  const save = changed(read, opened === null ? null : readResearch(opened, mark))
+  const before = opened === null ? null : readResearch(opened, mark)
+  const save = changed(read, before)
   if (!save.ok) {
     return save
   }
@@ -390,7 +394,7 @@ export function researchSave(
       body[field] = text === '' ? null : lexicalFromText(text)
     }
   }
-  const { intrinsicValue, scenarios } = body
+  const { intrinsicValue } = body
   if (intrinsicValue !== undefined) {
     const { valuePerShare } = intrinsicValue as { readonly valuePerShare: number | null }
     body['intrinsicValue'] = {
@@ -400,9 +404,12 @@ export function researchSave(
   }
   const reason = orNull(draft.revisionReason)
   // The reason explains one revision, so a new one without a reason clears the last. Scenarios
-  // value a note that has no value of its own, so moving one is a revision too.
-  const revised = intrinsicValue !== undefined || scenarios !== undefined
-  if (reason !== null || (opened !== null && revised)) {
+  // value a note that has no value of its own, so moving one can be a revision too.
+  const revised =
+    before !== null &&
+    (intrinsicValue !== undefined ||
+      !same(effectiveValuation(read.body), effectiveValuation(before.body)))
+  if (reason !== null || revised) {
     body['revisionReason'] = reason
   }
   return { ok: true, body }

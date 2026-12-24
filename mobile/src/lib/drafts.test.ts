@@ -106,6 +106,10 @@ describe('editing a holding', () => {
     expect(bodyOf(save)).toMatchObject({ kind: 'liability', manualValue: { amount: 10 } })
   })
 
+  test('turning a holding into a debt keeps the cost on record', () => {
+    expect(bodyOf(editHolding(APARTMENT, { kind: 'liability' }))).toEqual({ kind: 'liability' })
+  })
+
   test('moving to a hand value drops the symbol and keeps the quantity', () => {
     const body = bodyOf(editHolding(SHARES, { valuation: 'manual', manualAmount: '500' }))
     expect(body).toEqual({
@@ -180,6 +184,13 @@ describe('editing a research note', () => {
       ],
       revisionReason: null,
     })
+  })
+
+  test('a scenario beside a point value is no revision, so the last reason stays', () => {
+    const valued = { ...NOTE, valuation: { ...NOTE.valuation, valuePerShare: 30, currency: 'RON' } }
+    const [bear, bull] = researchDraftOf(valued, ',').scenarios
+    const body = editNote({ scenarios: [{ ...bear, prob: '25' }, bull] }, valued)
+    expect(Object.keys(body)).toEqual(['scenarios'])
   })
 
   test('moving a buy zone keeps its currency', () => {

@@ -84,8 +84,9 @@ export default function EventFormScreen() {
   )
   const { busy, error, problem, save, confirm } = useWrite()
 
-  async function leave() {
-    await invalidate()
+  // The record is saved by now, so the editor closes without waiting for the screens behind it.
+  function leave() {
+    void invalidate()
     router.back()
   }
 
@@ -104,7 +105,7 @@ export default function EventFormScreen() {
       } else if (Object.keys(body).length > 0) {
         await api.updateEvent(editId, body)
       }
-      await leave()
+      leave()
     })
   }
 
@@ -127,7 +128,7 @@ export default function EventFormScreen() {
                 fill(t.common.deleteNamed, { name: existing.title }),
                 async () => {
                   await api.deleteEvent(editId)
-                  await leave()
+                  leave()
                 },
               )
             }

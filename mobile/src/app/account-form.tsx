@@ -60,8 +60,10 @@ export default function AccountFormScreen() {
   )
   const { busy, error, problem, save, confirm } = useWrite()
 
-  async function leave() {
-    await Promise.all([invalidate(), queryClient.invalidateQueries({ queryKey: ['accounts'] })])
+  // The record is saved by now, so the editor closes without waiting for the screens behind it.
+  function leave() {
+    void invalidate()
+    void queryClient.invalidateQueries({ queryKey: ['accounts'] })
     router.back()
   }
 
@@ -76,7 +78,7 @@ export default function AccountFormScreen() {
       } else if (Object.keys(body).length > 0) {
         await api.updateAccount(editId, body)
       }
-      await leave()
+      leave()
     })
   }
 
@@ -100,7 +102,7 @@ export default function AccountFormScreen() {
                   existing.archived ? t.holdings.unarchiveConfirm : t.holdings.archiveConfirm,
                   async () => {
                     await api.updateAccount(editId, { archived: !existing.archived })
-                    await leave()
+                    leave()
                   },
                   t.common.confirm,
                 )
@@ -113,7 +115,7 @@ export default function AccountFormScreen() {
               onPress={() =>
                 confirm(t.common.delete, t.holdings.deleteAccountConfirm, async () => {
                   await api.deleteAccount(editId)
-                  await leave()
+                  leave()
                 })
               }
             />
