@@ -78,7 +78,7 @@ const PASSAGES = [
   },
   {
     kicker: 'Claude and ChatGPT',
-    body: 'Connect Claude, ChatGPT or another assistant that supports MCP, then tell it what you own and owe. It records holdings, debts, accounts, research notes and price alerts for you. It reads your ledger and no other, and it cannot move money. Disconnect it in Settings at any time.',
+    body: 'Connect Claude, ChatGPT or another assistant that supports MCP, then tell it what you own and owe. It records holdings, debts, accounts, research notes, calendar events and price alerts for you. It reads your ledger and no other, and it cannot move money. Disconnect it in Settings at any time.',
     link: { to: '/assistants', label: 'How to connect an assistant' },
   },
   {

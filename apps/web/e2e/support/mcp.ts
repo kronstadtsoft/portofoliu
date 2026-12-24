@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { APIRequestContext, APIResponse, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
-import { MCP_URL } from '@portfolio/shared'
-import { APPROVE_LABEL } from '../../app/lib/connect'
+import { type ApiKeyScope, MCP_URL } from '@portfolio/shared'
+import { ALLOW_READ_WRITE_LABEL, APPROVE_LABEL } from '../../app/lib/connect'
 import { mcpOrigin } from './dev-vars'
 
 export const MCP_PROTOCOL_VERSION = '2026-07-28'
@@ -20,6 +20,7 @@ export const READ_TOOLS = [
   'list_price_log',
   'list_research',
   'get_research_note',
+  'get_methodology',
   'list_calendar',
   'list_alerts',
 ] as const
@@ -28,6 +29,9 @@ export const WRITE_TOOLS = [
   'upsert_holding',
   'upsert_account',
   'record_research_note',
+  'log_research_update',
+  'answer_checklist',
+  'upsert_calendar_event',
   'manage_alert',
   'delete_alert',
 ] as const
@@ -167,12 +171,13 @@ async function sealedAsk(
   mcp: APIRequestContext,
   clientId: string,
   challenge: string,
+  scope: ApiKeyScope,
 ): Promise<string> {
   const query = new URLSearchParams({
     response_type: 'code',
     client_id: clientId,
     redirect_uri: CONNECT_REDIRECT_URI,
-    scope: 'read',
+    scope,
     state: randomToken(),
     code_challenge: challenge,
     code_challenge_method: 'S256',
@@ -186,14 +191,14 @@ async function sealedAsk(
   return ask
 }
 
-async function approvedGrant(page: Page, ask: string): Promise<string> {
+async function approvedGrant(page: Page, ask: string, button: string): Promise<string> {
   await page.route(
     (url) => url.pathname === '/callback',
     (route) => route.fulfill({ status: 200, contentType: 'text/plain', body: 'e2e' }),
   )
   await page.goto(`/connect?ask=${encodeURIComponent(ask)}`)
   const handed = page.waitForRequest((request) => new URL(request.url()).pathname === '/callback')
-  await page.getByRole('button', { name: APPROVE_LABEL }).click()
+  await page.getByRole('button', { name: button }).click()
   const grant = new URL((await handed).url()).searchParams.get('grant') ?? ''
   expect(grant !== '', 'the consent screen handed back no sealed grant').toBe(true)
   return grant
@@ -213,11 +218,13 @@ export async function connectClient(
   page: Page,
   mcp: APIRequestContext,
   clientName: string,
+  scope: ApiKeyScope = 'read',
 ): Promise<Connection> {
   const clientId = await registerClient(mcp, clientName, CONNECT_REDIRECT_URI)
   const { verifier, challenge } = pkcePair()
-  const ask = await sealedAsk(mcp, clientId, challenge)
-  const code = await redeemedCode(mcp, await approvedGrant(page, ask))
+  const button = scope === 'read' ? APPROVE_LABEL : ALLOW_READ_WRITE_LABEL
+  const ask = await sealedAsk(mcp, clientId, challenge, scope)
+  const code = await redeemedCode(mcp, await approvedGrant(page, ask, button))
   const response = await mcp.post('/token', {
     form: {
       grant_type: 'authorization_code',

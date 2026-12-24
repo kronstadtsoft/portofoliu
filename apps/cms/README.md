@@ -384,7 +384,7 @@ after 90 days and never prunes unacknowledged ones.
 
 ### Requests the MCP server may retry
 
-`accounts`, `holdings`, `research` and `alerts` carry an optional `requestId`, set once and
+`accounts`, `holdings`, `research`, `alerts` and `events` carry an optional `requestId`, set once and
 unique per owner. A retried create finds the row its first attempt made. The losing request of
 a race answers 500 (D1 reports the index violation as an unhandled error); the MCP server reads
 by `requestId` after any failed create that carried one.

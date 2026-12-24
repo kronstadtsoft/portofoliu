@@ -1,7 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import {
+  gainOnCost,
   HOLDING_KINDS,
   type HoldingValuation,
+  isLiabilityKind,
   RESEARCH_STATUSES,
   roundTo,
   type StockSplit,
@@ -26,6 +28,7 @@ import {
 } from '../shape'
 import { registerCalendarTool } from './calendar'
 import { readTool } from './metadata'
+import { registerMethodologyTool } from './methodology'
 import {
   alertsOutput,
   fxOutput,
@@ -46,6 +49,8 @@ const HOLDING_CEILING = 100
 const MAX_QUERY_LENGTH = 80
 
 const EVENT_LIMIT = 20
+
+const GAIN_PRECISION = 2
 
 const SPLIT_QUANTITY_PRECISION = 6
 
@@ -141,11 +146,29 @@ const pendingSplitFor = (
   }
 }
 
+const gainFor = (
+  { costBasis, kind }: HoldingDoc,
+  valuation: HoldingValuation | undefined,
+  baseCurrency: string,
+) => {
+  const gain = isLiabilityKind(kind) ? null : gainOnCost(costBasis, valuation, baseCurrency)
+
+  return gain === null
+    ? undefined
+    : {
+        amount: roundTo(gain.view.amount, GAIN_PRECISION),
+        currency: gain.view.currency,
+        pct: roundTo(gain.view.pct, GAIN_PRECISION),
+      }
+}
+
 const valued = (
   holding: HoldingDoc,
   valuation: HoldingValuation | undefined,
   splits: ReadonlyMap<string, StockSplit>,
+  baseCurrency: string,
 ) => {
+  const pendingSplit = pendingSplitFor(holding, splits)
   const { createdAt: _createdAt, splitDecisions: _splitDecisions, ...row } = holding
 
   return compact({
@@ -159,8 +182,10 @@ const valued = (
     priceSource: valuation?.priceSource,
     fxRate: typeof valuation?.fxRate === 'number' ? significant(valuation.fxRate) : undefined,
     fxBasis: valuation?.fxBasis?.kind === 'none' ? undefined : valuation?.fxBasis,
+    // Until the split is answered, the price is per new share and the quantity counts old ones.
+    gain: pendingSplit === undefined ? gainFor(holding, valuation, baseCurrency) : undefined,
     issues: valuation?.issues,
-    pendingSplit: pendingSplitFor(holding, splits),
+    pendingSplit,
   })
 }
 
@@ -190,7 +215,9 @@ const registerHoldingsTool = (server: McpServer, cms: KeyedCms): void => {
       ...readTool('List holdings with valuations'),
       description:
         'List open holdings by name with values, currency conversion, quote dates and valuation ' +
-        'issues, in pages. Find one position with `query` (part of its name or symbol) instead ' +
+        'issues, in pages. `gain` is value less recorded cost, in the cost currency: it excludes ' +
+        'dividends, fees and earlier sales, so do not call it a total return. It is left out ' +
+        'when no cost is recorded, a stock split is unanswered, or the two cannot be compared without a historic rate. Find one position with `query` (part of its name or symbol) instead ' +
         'of reading them all, or narrow with `kind` or `accountId`. Pass `nextCursor` back as ' +
         '`cursor` for the next page. `includeClosed` adds closed rows without valuations. ' +
         'Values are in the envelope `baseCurrency`. A field with no value is left out. A ' +
@@ -233,7 +260,12 @@ const registerHoldingsTool = (server: McpServer, cms: KeyedCms): void => {
         )
         const valuations = valuationOf(portfolio.breakdown)
         const rows = portfolio.holdings.rows.map((holding) =>
-          valued(holding, valuations.get(holding.id), portfolio.splits),
+          valued(
+            holding,
+            valuations.get(holding.id),
+            portfolio.splits,
+            portfolio.settings.baseCurrency,
+          ),
         )
 
         return {
@@ -371,6 +403,7 @@ const registerReadTools = (server: McpServer, cms: KeyedCms): void => {
   registerPriceLogTool(server, cms)
   registerResearchTool(server, cms)
   registerResearchReadTool(server, cms)
+  registerMethodologyTool(server, cms)
   registerCalendarTool(server, cms)
   registerAlertsTool(server, cms)
 }

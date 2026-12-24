@@ -217,11 +217,12 @@ const listResearch = (
 const checklistOf = (value: unknown) =>
   asArray(value).flatMap((entry) => {
     const record = asRecord(entry)
+    const key = asText(record?.['key'])
     const label = asText(record?.['label'])
 
     return record === null || label === null
       ? []
-      : [{ label, checked: asFlag(record['checked']), note: asText(record['note']) }]
+      : [{ key, label, checked: asFlag(record['checked']), note: asText(record['note']) }]
   })
 
 const updatesOf = (value: unknown) =>
@@ -281,4 +282,4 @@ const listAlerts = (cms: KeyedCms, limit: number): Promise<Listed<AlertDoc>> =>
 const listAlertEvents = (cms: KeyedCms, limit: number): Promise<Listed<AlertEventDoc>> =>
   listed(cms, '/api/alert-events', { limit: String(limit), sort: '-firedAt' }, toAlertEvent)
 
-export { listAlertEvents, listAlerts, listResearch, readResearchNote, toAlert, toResearch }
+export { listAlertEvents, listAlerts, listResearch, proseOf, readResearchNote, toAlert, toResearch }

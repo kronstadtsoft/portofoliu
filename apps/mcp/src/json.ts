@@ -31,12 +31,20 @@ const asIsoDate = (value: unknown): string | null => {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
 }
 
-const docsOf = (payload: unknown): readonly Record<string, unknown>[] =>
-  asArray(asRecord(payload)?.['docs']).flatMap((doc) => {
-    const record = asRecord(doc)
+const rowsOf = (value: unknown): readonly Record<string, unknown>[] =>
+  asArray(value).flatMap((entry) => {
+    const record = asRecord(entry)
 
     return record === null ? [] : [record]
   })
+
+const docsOf = (payload: unknown): readonly Record<string, unknown>[] =>
+  rowsOf(asRecord(payload)?.['docs'])
+
+/** A stored whole day is midnight UTC. */
+const dayOf = (value: unknown): string | null => asIsoDate(value)?.slice(0, 10) ?? null
+
+const startOfDay = (day: string): string => `${day}T00:00:00.000Z`
 
 const totalOf = (payload: unknown, fallback: number): number =>
   asNumber(asRecord(payload)?.['totalDocs']) ?? fallback
@@ -65,9 +73,12 @@ export {
   asRecord,
   asRelationId,
   asText,
+  dayOf,
   docsOf,
   parseJson,
   query,
+  rowsOf,
+  startOfDay,
   totalOf,
   writtenDoc,
 }

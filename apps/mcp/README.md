@@ -245,16 +245,20 @@ operation discovering that.
 | `portfolio_summary` | `read` | Gross assets, liabilities, net worth, and the move since the last earlier day |
 | `net_worth_history` | `read` | The stored daily series over a window |
 | `list_accounts` | `read` | Paged with `cursor` |
-| `list_holdings` | `read` | Paged; `query`, `kind` and `accountId` narrow it |
+| `list_holdings` | `read` | Paged; `query`, `kind` and `accountId` narrow it. `gain` is value less recorded cost |
 | `list_fx_rates` | `read` | The stored rates behind converted figures, with the member's staleness threshold |
 | `list_price_log` | `read` | Fetch attempts for the member's symbols |
 | `list_research` | `read` | Paged |
 | `get_research_note` | `read` | One note whole, prose as Markdown under `memberText` |
+| `get_methodology` | `read` | The methodology marked current, as Markdown under `memberText` |
 | `list_calendar` | `read` | Dated markers from today onwards |
 | `list_alerts` | `read` | Rules, and recent alert events paged separately |
 | `upsert_holding` | `read-write` | Create or update; also switches valuation mode and sets `lifecycle` |
 | `upsert_account` | `read-write` | Create or update; archiving closes the account's open holdings |
 | `record_research_note` | `read-write` | Create or update |
+| `log_research_update` | `read-write` | Appends one dated entry to a note's log |
+| `answer_checklist` | `read-write` | Ticks or clears items by key; the rest keep their answers |
+| `upsert_calendar_event` | `read-write` | Create or update |
 | `manage_alert` | `read-write` | One rule, one subject: `researchId` or `holdingId` |
 | `delete_alert` | `read-write` | The only tool that deletes. Needs `confirm: true` |
 
@@ -270,6 +274,9 @@ for more is the model's decision. Row limits stop at 300.
 **Creates are safe to retry.** A create takes a `requestId`; the CMS stores it on the row, unique
 per owner, so a retry after a timeout returns the first row instead of a duplicate. A relative
 quantity change can pass `expectedQuantity` and is refused if the holding changed meanwhile.
+A log entry carries no request id: it is matched on day and text, so repeating one adds nothing. A note's log
+and checklist are written back whole, so those saves name the version they were read from and are
+refused if the note changed in between.
 
 **Errors are prose the model can act on.** `answering()` in `src/shape.ts` turns a CMS error into
 `isError: true` with advice: `401` means the key is gone, `403` means read-only or another

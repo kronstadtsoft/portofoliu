@@ -1,3 +1,4 @@
+import type { GainView } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Form, Link } from 'react-router'
 import {
@@ -15,13 +16,6 @@ import { Card, CurrencyChip, Dash, Money, QUIET_LINK, StaleFlag, toneFor } from 
 export interface CostBasisView {
   readonly amount: number
   readonly currency: string
-}
-
-/** Value less cost, in the currency the cost was paid in. */
-export interface GainView {
-  readonly amount: number
-  readonly currency: string
-  readonly pct: number
 }
 
 export interface StaleDetail {
