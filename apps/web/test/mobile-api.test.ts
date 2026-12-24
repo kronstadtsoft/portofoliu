@@ -312,6 +312,38 @@ describe('writes from the phone', () => {
     },
   )
 
+  it('make one record of a create sent twice, with the fields as last sent', async () => {
+    const requestId = '4b1c0f9e-7f6a-4a34-9f0e-3a4c5d6e7f80'
+    let made: { id: number }[] = []
+    answers['GET /api/holdings'] = () => Response.json({ docs: made })
+    answers['POST /api/holdings'] = () => {
+      made = [{ id: 12 }]
+      return Response.json({ doc: { id: 12 } }, { status: 201 })
+    }
+    answers['PATCH /api/holdings/12'] = () => Response.json({ doc: { id: 12 } })
+
+    expect((await asMember('POST', 'holdings', { name: 'New', requestId })).status).toBe(201)
+    expect((await asMember('POST', 'holdings', { name: 'Newer', requestId })).status).toBe(200)
+
+    expect(sent().filter(({ method }) => method !== 'GET')).toEqual([
+      { method: 'POST', path: '/api/holdings', body: { name: 'New', requestId } },
+      { method: 'PATCH', path: '/api/holdings/12', body: { name: 'Newer' } },
+    ])
+  })
+
+  it('save over the record when a second attempt loses the race to create it', async () => {
+    let reads = 0
+    answers['GET /api/events'] = () => {
+      reads += 1
+      return Response.json({ docs: reads === 1 ? [] : [{ id: 12 }] })
+    }
+    answers['POST /api/events'] = () =>
+      Response.json({ errors: [{ message: 'Value must be unique' }] }, { status: 400 })
+    answers['PATCH /api/events/12'] = () => Response.json({ doc: { id: 12 } })
+
+    expect((await asMember('POST', 'events', { title: 'Q4', requestId: 'r1' })).status).toBe(200)
+  })
+
   it('can delete an API key, and neither create nor change one', async () => {
     answers['DELETE /api/api-keys/12'] = () => Response.json({ doc: { id: 12 } })
 
@@ -646,6 +678,7 @@ describe('what the phone reads', () => {
         notes: 'Check backlog',
         holding: 5,
         research: null,
+        updatedAt: '2026-12-20T09:00:00.000Z',
       })
 
     const response = await asMember('GET', 'events/14')
@@ -660,6 +693,7 @@ describe('what the phone reads', () => {
       notes: 'Check backlog',
       holdingId: 5,
       researchId: null,
+      updatedAt: '2026-12-20T09:00:00.000Z',
     })
   })
 

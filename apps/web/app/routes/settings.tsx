@@ -1,5 +1,6 @@
-import { SOCIAL_PROVIDER_LABELS } from '@portfolio/shared'
+import { SOCIAL_PROVIDER_LABELS, withinRateLimit } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
+import { CALENDAR_FEED_LEDE, CalendarFeed } from '../components/calendar-feed'
 import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import {
@@ -21,6 +22,7 @@ import {
   ASSISTANT_SECTION_LEDE,
   ASSISTANT_TITLE,
 } from '../lib/assistant'
+import { CALENDAR_LINK_ID, calendarLinkOf, feedUrl } from '../lib/calendar-feed'
 import { currentUser } from '../lib/cms.server'
 import { login } from '../lib/cms-auth.server'
 import { listTags } from '../lib/cms-docs.server'
@@ -28,10 +30,12 @@ import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { clearedSessionCookie, sessionCookie } from '../lib/cookies.server'
 import type { Draft } from '../lib/ledger-fields'
+import { log } from '../lib/log.server'
 import { draftOf, type FormFailure, failureText, NO_FAILURE } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
 import { requireRowId } from '../lib/row.server'
 import { timeZoneOptions } from '../lib/select-options'
+import { requireActiveUser } from '../lib/session.server'
 import {
   DELETION_LEDE,
   EXPORT_LEDE,
@@ -43,8 +47,11 @@ import {
   settingsDraft,
 } from '../lib/settings-fields'
 import {
+  type CalendarLinkOutcome,
   changePassword,
+  createCalendarLink,
   deleteAccount,
+  endCalendarLink,
   mintApiKey,
   type PasswordSaved,
   removeTag,
@@ -59,6 +66,8 @@ const BAD_REQUEST = 400
 
 const OK = 200
 
+const LINKS_TOO_FAST = 'Please wait a minute before making another link.'
+
 const API_KEYS_QUERY = '/api/api-keys?depth=0&limit=50&sort=-createdAt'
 
 const SAVED_COPY = {
@@ -66,19 +75,20 @@ const SAVED_COPY = {
   tag: 'Saved the tag.',
   'tag-removed': 'Removed the tag.',
   'api-key-removed': 'Removed the key.',
+  'calendar-feed-ended': 'The calendar link no longer works.',
   password: 'Password changed. Every other device was signed out.',
   'password-disconnected':
-    'Password changed. Every other device was signed out, and your API keys and assistant ' +
-    'connections were removed. Create a key or reconnect an assistant when you need one again.',
+    'Password changed. Every other device was signed out, and your API keys, calendar link and ' +
+    'assistant connections were removed. Create a key or reconnect an assistant when you need one again.',
   'password-partial':
-    'Password changed. Every other device was signed out and your API keys were removed, so no ' +
+    'Password changed. Every other device was signed out and your API keys and calendar link were removed, so no ' +
     'assistant can reach your ledger. The assistant connections themselves could not be closed ' +
     'just now, so an assistant may still list Portofoliu until you remove it there.',
 } as const
 
 type SavedKey = keyof typeof SAVED_COPY
 
-type Section = 'ledger' | 'tag' | 'password' | 'account' | 'api-key'
+type Section = 'ledger' | 'tag' | 'password' | 'account' | 'api-key' | 'calendar-feed'
 
 interface ActionState {
   readonly section: Section | null
@@ -86,6 +96,7 @@ interface ActionState {
   readonly failure: FormFailure
   readonly draft: Draft | null
   readonly minted: MintedKey | null
+  readonly feedUrl: string | null
 }
 
 const IDLE: ActionState = {
@@ -94,6 +105,7 @@ const IDLE: ActionState = {
   failure: NO_FAILURE,
   draft: null,
   minted: null,
+  feedUrl: null,
 }
 
 export function meta() {
@@ -118,11 +130,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const now = new Date()
-  const [mine, tagDocs, keyPage, usagePage, user] = await Promise.all([
+  const [mine, tagDocs, keyPage, usagePage, linkPage, user] = await Promise.all([
     cms.read('/api/user-settings/mine'),
     listTags(cms),
     cms.read(API_KEYS_QUERY),
     cms.read(apiKeyUsageQuery(now)),
+    cms.read('/api/calendar-links?depth=0&limit=1'),
     currentUser(env, request),
   ])
   const settings = readSettings(mine)
@@ -133,6 +146,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     timeZone: settings.timeZone,
     timeZones: timeZoneOptions(settings.timeZone),
     tags: readSettingsTags(tagDocs),
+    calendarLink: calendarLinkOf(linkPage, settings.timeZone),
     apiKeys: apiKeySection(keyPage, usagePage, user?.plan, now),
     email: user?.email ?? '',
     hasPassword: user?.hasPassword !== false,
@@ -157,6 +171,24 @@ async function tagAction(cms: CmsReader, form: FormData, removing: boolean): Pro
     failure: saved.failure,
     draft: draftOf(form),
   }
+}
+
+// Each new link sends the member an email, so only a few can be made in a minute.
+async function newCalendarLink(
+  env: Env,
+  request: Request,
+  cms: CmsReader,
+): Promise<CalendarLinkOutcome> {
+  const user = await requireActiveUser(env, request)
+  const allowed = await withinRateLimit({
+    binding: 'EXPORT_LIMITER',
+    key: `calendar-link:${user.id}`,
+    limiter: env.EXPORT_LIMITER,
+    log,
+  })
+  return allowed
+    ? await createCalendarLink(cms)
+    : { ok: false, failure: { message: LINKS_TOO_FAST, fields: {} } }
 }
 
 // The change ends every session, this one included; signing this browser straight back in with
@@ -228,6 +260,34 @@ export async function action({ request, context }: Route.ActionArgs) {
     )
   }
 
+  if (intent === 'calendar-feed-create') {
+    const made = await newCalendarLink(env, request, cms)
+    return made.ok
+      ? data<ActionState>(
+          {
+            ...IDLE,
+            section: 'calendar-feed',
+            feedUrl: feedUrl(new URL(request.url).origin, made.token),
+          },
+          { status: OK },
+        )
+      : data<ActionState>(
+          { ...IDLE, section: 'calendar-feed', failure: made.failure },
+          { status: BAD_REQUEST },
+        )
+  }
+
+  if (intent === 'calendar-feed-end') {
+    const ended = await endCalendarLink(cms)
+    if (ended.ok) {
+      throw redirect('/settings?saved=calendar-feed-ended')
+    }
+    return data<ActionState>(
+      { ...IDLE, section: 'calendar-feed', failure: ended.failure },
+      { status: BAD_REQUEST },
+    )
+  }
+
   if (intent === 'password') {
     const user = await currentUser(env, request)
     if (user === null) {
@@ -286,7 +346,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
       {loaderData.socialNote === null ? null : (
         <SavedNotice to="/settings">{loaderData.socialNote}</SavedNotice>
       )}
-      {loaderData.notice === null ? null : (
+      {loaderData.notice === null || state.section !== null ? null : (
         <SavedNotice to="/settings">{loaderData.notice}</SavedNotice>
       )}
 
@@ -384,6 +444,14 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
           />
         </Form>
         <ApiKeyList section={loaderData.apiKeys} timeZone={loaderData.timeZone} />
+      </SettingsSection>
+
+      <SettingsSection id={CALENDAR_LINK_ID} title="Calendar link" lede={CALENDAR_FEED_LEDE}>
+        <CalendarFeed
+          url={state.feedUrl}
+          link={loaderData.calendarLink}
+          failure={state.section === 'calendar-feed' ? state.failure : NO_FAILURE}
+        />
       </SettingsSection>
 
       <SettingsSection title="Download your data" lede={EXPORT_LEDE}>

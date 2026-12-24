@@ -138,7 +138,12 @@ describe('changing the password with every connection ended', () => {
   it('ends the keys and connections before the new password is written', async () => {
     const { body, journal } = await change({})
 
-    expect(journal).toEqual(['deleteMany:api-keys', 'updateOne:users', 'update:password=true'])
+    expect(journal).toEqual([
+      'deleteMany:api-keys',
+      'deleteMany:calendar-links',
+      'updateOne:users',
+      'update:password=true',
+    ])
     expect(revoked).toEqual([String(BOB)])
     expect(body).toEqual({ ok: true, access: 'ended' })
   })
@@ -150,7 +155,9 @@ describe('changing the password with every connection ended', () => {
 
     expect(body).toEqual({ ok: true, access: 'keys-only' })
     expect(texts[0]).toContain('could not be closed just now')
-    expect(texts[0]).not.toContain('every assistant connection and API key was removed')
+    expect(texts[0]).not.toContain(
+      'every assistant connection, API key and calendar link was removed',
+    )
   })
 
   it('says everything was kept when the member chose to keep it', async () => {
@@ -158,7 +165,7 @@ describe('changing the password with every connection ended', () => {
 
     expect(body).toEqual({ ok: true, access: 'kept' })
     expect(journal).toEqual(['update:password=true'])
-    expect(texts[0]).toContain('Assistant connections and API keys were kept.')
+    expect(texts[0]).toContain('Assistant connections, API keys and the calendar link were kept.')
   })
 })
 
@@ -170,7 +177,12 @@ describe('a password change that does not finish after access ended', () => {
 
     expect(status).toBe(500)
     expect(body).toEqual({ errors: [{ message: DISCONNECTED_UNFINISHED_MESSAGE }] })
-    expect(journal).toEqual(['deleteMany:api-keys', 'updateOne:users', 'update:password=true'])
+    expect(journal).toEqual([
+      'deleteMany:api-keys',
+      'deleteMany:calendar-links',
+      'updateOne:users',
+      'update:password=true',
+    ])
     expect(texts).toEqual([])
   })
 
@@ -188,7 +200,9 @@ describe('a reset whose connections could not be ended', () => {
     const standing = await reset()
 
     expect(ended.result).toMatchObject({ access: 'ended', token: 'jwt' })
-    expect(ended.texts[0]).toContain('every assistant connection and API key was removed')
+    expect(ended.texts[0]).toContain(
+      'every assistant connection, API key and calendar link was removed',
+    )
     expect(standing.result).toMatchObject({ access: 'keys-only', token: 'jwt' })
     expect(standing.texts[0]).toContain('could not be closed just now')
   })

@@ -111,7 +111,7 @@ const movementFor = (
   snapshots: readonly SnapshotPoint[],
   baseCurrency: CurrencyCode,
   asOf: string,
-): DailyMovementResult => {
+): Pick<DailyMovementResult, 'movement' | 'note'> => {
   const at = new Date(asOf)
   const baseline = previousDayClose(snapshots.filter(comparableTo(baseCurrency)), at)
 

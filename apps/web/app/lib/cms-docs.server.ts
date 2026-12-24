@@ -72,6 +72,7 @@ export interface AccountDoc {
   readonly type: string | null
   readonly currency: CurrencyCode | null
   readonly archived: boolean
+  readonly updatedAt: string | null
 }
 
 export interface SnapshotPoint {
@@ -177,6 +178,7 @@ export async function listAccounts(cms: CmsReader): Promise<readonly AccountDoc[
         type: asText(record['type']),
         currency: asCurrency(record['currency']),
         archived: asFlag(record['archived']),
+        updatedAt: asText(record['updatedAt']),
       },
     ]
   })

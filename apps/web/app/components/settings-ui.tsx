@@ -56,16 +56,18 @@ const UPSIDE_BASIS_OPTIONS = optionsFrom(LEDGER_UPSIDE_BASES, LEDGER_UPSIDE_BASI
 const API_KEY_SCOPE_OPTIONS = optionsFrom(API_KEY_SCOPES, API_KEY_SCOPE_LABELS)
 
 export function SettingsSection({
+  id,
   title,
   lede,
   children,
 }: {
+  id?: string
   title: string
   lede: string
   children: ReactNode
 }) {
   return (
-    <section className="border-t border-hairline pt-7">
+    <section id={id} className="border-t border-hairline pt-7">
       <h2 className="font-display text-xl font-medium tracking-tightest">{title}</h2>
       <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ink-soft">{lede}</p>
       <div className="mt-5 space-y-5">{children}</div>
@@ -450,7 +452,7 @@ export function PasswordFields({
         error={errors['confirmation']}
       />
       <CheckboxField
-        label="Also disconnect assistants and API keys"
+        label="Also disconnect assistants, API keys and the calendar link"
         name="disconnect"
         defaultChecked={true}
         hint="Recommended if you think someone else knew the old password. Every other device is signed out either way."

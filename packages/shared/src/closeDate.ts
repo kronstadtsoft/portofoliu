@@ -6,6 +6,7 @@ const CLOSE_DATE_NOT_A_DAY = 'That day is not on the calendar. Pick the day the 
 
 const CLOSE_DATE_AHEAD = 'That day has not come yet. Pick the day the holding closed.'
 
+/** The start of the UTC day a value begins with, or null when the calendar has no such day. */
 const calendarDay = (value: unknown): number | null => {
   const text = value instanceof Date ? value.toISOString() : value
   if (typeof text !== 'string') {
@@ -36,4 +37,4 @@ const closeDateProblem = (value: unknown, now: Date): string | null => {
   return day > tomorrow ? CLOSE_DATE_AHEAD : null
 }
 
-export { CLOSE_DATE_AHEAD, CLOSE_DATE_NOT_A_DAY, closeDateProblem }
+export { CLOSE_DATE_AHEAD, CLOSE_DATE_NOT_A_DAY, calendarDay, closeDateProblem }

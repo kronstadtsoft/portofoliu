@@ -7,6 +7,7 @@ import { Alerts } from '../src/collections/Alerts'
 import { ApiKeys } from '../src/collections/ApiKeys'
 import { ApiKeyUsage } from '../src/collections/ApiKeyUsage'
 import { Artifacts } from '../src/collections/Artifacts'
+import { CalendarLinks } from '../src/collections/CalendarLinks'
 import { ChecklistTemplates } from '../src/collections/ChecklistTemplates'
 import { Events } from '../src/collections/Events'
 import { Holdings } from '../src/collections/Holdings'
@@ -39,6 +40,7 @@ const TENANT_COLLECTIONS: readonly CollectionConfig[] = [
   ApiKeys,
   ApiKeyUsage,
   Artifacts,
+  CalendarLinks,
   ChecklistTemplates,
   Events,
   Holdings,
@@ -49,7 +51,7 @@ const TENANT_COLLECTIONS: readonly CollectionConfig[] = [
   UserSettings,
 ]
 
-const READ_ONLY_TO_EVERYONE: readonly CollectionConfig[] = [ApiKeys, ApiKeyUsage]
+const READ_ONLY_TO_EVERYONE: readonly CollectionConfig[] = [ApiKeys, ApiKeyUsage, CalendarLinks]
 
 // Snapshots are the net-worth history the prices worker writes. Nobody on the member surface
 // writes them at all, so they are left out of the own-row write checks and tested below.
@@ -91,7 +93,7 @@ const guardOf = (collection: CollectionConfig, operation: Operation): Access => 
 const ask = (collection: CollectionConfig, operation: Operation, req: PayloadRequest) =>
   guardOf(collection, operation)({ req })
 
-describe('the fourteen tenant collections', () => {
+describe('the tenant collections', () => {
   it('are all covered by this file', () => {
     expect(new Set(TENANT_COLLECTIONS.map((collection) => collection.slug))).toEqual(
       new Set(TENANT_COLLECTION_SLUGS),

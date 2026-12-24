@@ -42,6 +42,7 @@ const PUBLIC_COLLECTION_SLUGS: ReadonlySet<string> = new Set([
   'api-key-usage',
   'api-keys',
   'artifacts',
+  'calendar-links',
   'checklist-templates',
   'events',
   'fx-rates',

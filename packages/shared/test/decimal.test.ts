@@ -5,6 +5,7 @@ import {
   echoOf,
   NOT_A_NUMBER,
   parseDecimal,
+  parseTotal,
   plainDecimal,
 } from '../src/decimal'
 
@@ -179,5 +180,27 @@ describe('parseDecimal on a keypad whose decimal mark is the comma', () => {
   it('reads an unambiguous number as it always does', () => {
     expect(parseDecimal('1.234,56', ',')).toMatchObject({ value: 1234.56, ambiguous: null })
     expect(parseDecimal('12.5', ',')).toMatchObject({ value: 12.5, ambiguous: null })
+  })
+})
+
+describe('parseTotal reads a sum of money', () => {
+  const total = (raw: string, mark: '.' | ',') => {
+    const entry = parseTotal(raw, mark)
+    return entry.kind === 'number'
+      ? [entry.value, entry.ambiguous === null ? null : entry.ambiguous.other]
+      : null
+  }
+
+  it.each(['.', ','] as const)('as thousands before three digits, on a %s keypad', (mark) => {
+    expect(total('24,000', mark)).toEqual([24_000, 24])
+    expect(total('24.000', mark)).toEqual([24_000, 24])
+    expect(total('-1.234', mark)).toEqual([-1234, -1.234])
+  })
+
+  it('and leaves an entry with one reading alone', () => {
+    expect(total('24.5', ',')).toEqual([24.5, null])
+    expect(total('24.000,50', '.')).toEqual([24_000.5, null])
+    expect(total('0.500', '.')).toEqual([0.5, null])
+    expect(total('abc', '.')).toBeNull()
   })
 })

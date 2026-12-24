@@ -6,6 +6,7 @@ import type {
   HoldingKind,
   HoldingLifecycle,
   LedgerUpsideBasis,
+  NoMovement,
   ResearchStatus,
   SocialProvider,
   UserRole,
@@ -42,6 +43,8 @@ export interface AuthSession {
 export type HistoryRange = '30d' | 'ytd' | '1y' | 'all'
 
 export interface SinceStamp {
+  /** Absent from an answer cached before the server sent it. */
+  readonly at?: string
   readonly stamp: string
   readonly day: string
 }
@@ -53,6 +56,8 @@ export interface AccountItem {
   readonly type: string | null
   readonly currency: CurrencyCode | null
   readonly archived: boolean
+  /** Absent from an answer cached before the server sent it. */
+  readonly updatedAt?: string | null
 }
 
 export interface DashboardHolding {
@@ -88,7 +93,6 @@ export interface DashboardData {
   readonly timeZone: string
   readonly baseCurrency: CurrencyCode
   readonly asOf: string
-  readonly asOfLabel: string
   readonly staleSince: SinceStamp | null
   readonly netWorth: number
   readonly grossAssets: number
@@ -98,6 +102,9 @@ export interface DashboardData {
   readonly staleCount: number
   readonly dayChangePct: number | null
   readonly dayChangeNote: string
+  /** Both absent from an answer cached before the server sent them. */
+  readonly dayChangeSince?: string | null
+  readonly dayChangeGap?: NoMovement | null
   readonly byKind: readonly {
     readonly kind: HoldingKind
     readonly value: number
@@ -111,7 +118,6 @@ export interface DashboardData {
     readonly excluded: number
     readonly trimmed: number
     readonly changePct: number | null
-    readonly fromLabel: string
   } | null
   readonly inbox: {
     readonly rows: readonly AlertInboxRow[]
@@ -157,6 +163,9 @@ export interface HoldingRowView {
   /** Absent from an answer cached before the server sent them. */
   readonly about?: string
   readonly noteId?: number | null
+  readonly kind?: HoldingKind
+  readonly issues?: readonly ValuationIssue[]
+  readonly closedAt?: string | null
 }
 
 export interface HoldingGroupView {
@@ -326,7 +335,6 @@ export interface ResearchDetailData {
   readonly artifacts: readonly {
     readonly id: number
     readonly type: string
-    readonly typeLabel: string
     readonly year: number | null
     readonly filename: string
     readonly filesize: number | null
@@ -352,6 +360,7 @@ export interface EventDetailView {
   readonly notes: string | null
   readonly holdingId: number | null
   readonly researchId: number | null
+  readonly updatedAt?: string | null
 }
 
 export interface CalendarEventView {

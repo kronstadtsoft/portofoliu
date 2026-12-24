@@ -1,19 +1,15 @@
-import {
-  ACCOUNT_TYPE_LABELS,
-  ACCOUNT_TYPES,
-  type AccountType,
-  type CurrencyCode,
-} from '@portfolio/shared'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ACCOUNT_TYPES, type AccountType, type CurrencyCode } from '@portfolio/shared'
+import { useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
 import { useInvalidateLedger } from '@/hooks/useLedger'
-import { useI18n } from '@/i18n'
+import { fill, useI18n } from '@/i18n'
+import { LABELS } from '@/i18n/labels'
 import { changedFields, type SaveBody } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
 import type { AccountItem } from '@/lib/types'
-import { ChipWrap, CurrencyChips, EditorScreen, useWrite } from '@/ui/forms'
+import { ChipWrap, CurrencyChips, EditorScreen, useRequestId, useWrite } from '@/ui/forms'
 import { Button, Chip, Field, Kicker } from '@/ui/primitives'
 
 interface AccountDraft {
@@ -39,11 +35,15 @@ const bodyOf = (draft: AccountDraft): Record<string, unknown> => ({
   currency: draft.currency,
 })
 
+const readAccount = (draft: AccountDraft, opened: AccountDraft | null): SaveBody =>
+  draft.name.trim() === ''
+    ? { ok: false, problems: { name: 'required' } }
+    : { ok: true, body: changedFields(bodyOf(draft), opened && bodyOf(opened)) }
+
 export default function AccountFormScreen() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { api, session } = useSession()
   const invalidate = useInvalidateLedger()
-  const queryClient = useQueryClient()
   const params = useLocalSearchParams<{ id?: string }>()
   const editId = params.id ? Number(params.id) : null
 
@@ -54,29 +54,26 @@ export default function AccountFormScreen() {
   })
   const existing =
     editId === null ? null : (accountsQuery.data?.accounts.find((a) => a.id === editId) ?? null)
-  const { draft, opened, update } = useDraft(
+  const { draft, opened, update, read } = useDraft(
     BLANK,
-    existing === null ? null : { draft: draftOf(existing), updatedAt: null },
+    existing === null ? null : { draft: draftOf(existing), updatedAt: existing.updatedAt ?? null },
+    readAccount,
   )
-  const { busy, error, problem, save, confirm } = useWrite()
+  const { busy, error, problem, save, confirm } = useWrite(draft)
+  const requestId = useRequestId()
 
   // The record is saved by now, so the editor closes without waiting for the screens behind it.
   function leave() {
     void invalidate()
-    void queryClient.invalidateQueries({ queryKey: ['accounts'] })
     router.back()
   }
 
   function handleSave() {
-    const read: SaveBody =
-      draft.name.trim() === ''
-        ? { ok: false, problems: { name: 'required' } }
-        : { ok: true, body: changedFields(bodyOf(draft), opened && bodyOf(opened.draft)) }
-    save(read, async (body) => {
+    save(read(), async (body) => {
       if (editId === null) {
-        await api.createAccount(body)
+        await api.createAccount({ ...body, requestId })
       } else if (Object.keys(body).length > 0) {
-        await api.updateAccount(editId, body)
+        await api.updateAccount(editId, body, opened?.updatedAt)
       }
       leave()
     })
@@ -101,7 +98,11 @@ export default function AccountFormScreen() {
                   existing.archived ? t.holdings.unarchiveAccount : t.holdings.archiveAccount,
                   existing.archived ? t.holdings.unarchiveConfirm : t.holdings.archiveConfirm,
                   async () => {
-                    await api.updateAccount(editId, { archived: !existing.archived })
+                    await api.updateAccount(
+                      editId,
+                      { archived: !existing.archived },
+                      existing.updatedAt,
+                    )
                     leave()
                   },
                   t.common.confirm,
@@ -128,7 +129,7 @@ export default function AccountFormScreen() {
         value={draft.name}
         onChangeText={(name) => update({ name })}
         error={problem('name')}
-        placeholder="Interactive Brokers"
+        placeholder={fill(t.common.example, { value: 'Interactive Brokers' })}
       />
       <Field
         label={t.holdings.institution}
@@ -143,7 +144,7 @@ export default function AccountFormScreen() {
           {ACCOUNT_TYPES.map((type) => (
             <Chip
               key={type}
-              label={ACCOUNT_TYPE_LABELS[type]}
+              label={LABELS[locale].accountType[type]}
               selected={draft.type === type}
               onPress={() => update({ type })}
             />

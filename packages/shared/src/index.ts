@@ -1,5 +1,6 @@
 export * from './alerts'
 export * from './apiKeys'
+export * from './calendarFeed'
 export * from './checklists'
 export * from './chunks'
 export * from './clientAddress'

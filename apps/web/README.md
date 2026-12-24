@@ -149,6 +149,7 @@ Each anonymous action consults a Workers rate-limiting binding before it does an
 | `POST /login` | `LOGIN_LIMITER` | 8 a minute | client network |
 | `POST /login`, per address | `LOGIN_ACCOUNT_LIMITER` | 10 a minute, then the human check | HMAC of the address |
 | `GET /settings/export`, the Refresh button | `EXPORT_LIMITER` | 2 a minute each | the member |
+| Creating or replacing the calendar link | `EXPORT_LIMITER` | 2 a minute, since each one sends an email | the member |
 
 - **The client network** is `clientBucketOf` in `packages/shared/src/clientAddress.ts`, read from
   `CF-Connecting-IP`. An IPv4 client is its address. An IPv6 client is its **/64**, because one

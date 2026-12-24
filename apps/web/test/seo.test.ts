@@ -59,6 +59,12 @@ describe('GET /robots.txt', () => {
     expect(await response.text()).toContain(`Sitemap: ${ORIGIN}/sitemap.xml`)
   })
 
+  it('lets a calendar service that obeys it read the calendar link', async () => {
+    const rules = rulesOf(await robotsBody())
+    expect(crawlable(rules, '/feed.ics?key=secret')).toBe(true)
+    expect(crawlable(rules, '/calendar')).toBe(false)
+  })
+
   it('opens every public page and crawler file, by either reading of the rules', async () => {
     const rules = rulesOf(await robotsBody())
 

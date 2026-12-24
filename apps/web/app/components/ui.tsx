@@ -107,7 +107,7 @@ export function Notice({
       className={`rounded-md border bg-surface px-5 py-4 ${NOTICE_TONES[tone]}`}
     >
       {title === undefined ? null : <p className={`mb-1 ${KICKER}`}>{title}</p>}
-      <p className="max-w-lg text-sm leading-relaxed">{children}</p>
+      <div className="max-w-lg text-sm leading-relaxed">{children}</div>
     </div>
   )
 }

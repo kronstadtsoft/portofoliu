@@ -388,6 +388,8 @@ async function handleDashboard(ctx: AuthedContext): Promise<Response> {
         : day.movement.changePct === null
           ? 'the earlier day was stored at zero'
           : `vs. ${formatStamp(day.movement.since, timeZone) ?? day.movement.since}`,
+    dayChangeSince: day.movement === null ? null : day.movement.since,
+    dayChangeGap: day.reason,
     byKind: breakdown.byKind,
     history:
       history === null
@@ -658,6 +660,7 @@ async function handleEventGet(ctx: AuthedContext, id: string): Promise<Response>
     notes: asText(doc['notes']),
     holdingId: asRelationId(doc['holding']),
     researchId: asRelationId(doc['research']),
+    updatedAt: asText(doc['updatedAt']),
   })
 }
 
@@ -810,6 +813,36 @@ async function handleDeleteMembership(ctx: AuthedContext): Promise<Response> {
   return mobileJson({ ok: true }, OK)
 }
 
+/**
+ * A create the phone may send twice, because the answer to the first was lost. The request id
+ * finds the row that one made. The body is written over it, since the member may have changed a
+ * field before trying again.
+ */
+async function createOnce(
+  ctx: AuthedContext,
+  slug: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const { requestId, ...values } = body
+  const create = () => forwardWrite(ctx, `/api/${slug}`, 'POST', body)
+  if (typeof requestId !== 'string') {
+    return create()
+  }
+  const overEarlier = async (): Promise<Response | null> => {
+    const path = `/api/${slug}?${query({ 'where[requestId][equals]': requestId, limit: '1', depth: '0' })}`
+    const [earlier] = docsOf(await ctx.cms.read(path))
+    const id = earlier?.['id']
+    return typeof id === 'number' ? forwardWrite(ctx, `/api/${slug}/${id}`, 'PATCH', values) : null
+  }
+  const saved = await overEarlier()
+  if (saved !== null) {
+    return saved
+  }
+  const response = await create()
+  // Two attempts at once: the slower breaks the unique index, and the row is there by then.
+  return response.ok ? response : ((await overEarlier().catch(() => null)) ?? response)
+}
+
 async function handleCollection(
   ctx: AuthedContext,
   slug: 'accounts' | 'holdings' | 'research' | 'events' | 'alerts' | 'api-keys',
@@ -825,7 +858,7 @@ async function handleCollection(
       if (body === null) {
         return mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
       }
-      return forwardWrite(ctx, `/api/${slug}`, 'POST', body)
+      return createOnce(ctx, slug, body)
     }
     return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
   }

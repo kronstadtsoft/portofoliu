@@ -1,4 +1,4 @@
-import type { GainView } from '@portfolio/shared'
+import type { GainView, HoldingKind, ValuationIssue } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Form, Link } from 'react-router'
 import {
@@ -39,6 +39,10 @@ export interface HoldingRowView {
   readonly staleDetails?: readonly StaleDetail[]
   readonly flags: readonly string[]
   readonly closedOn: string | null
+  /** The raw values behind `flags`, `about` and `closedOn`, which the phone app words itself. */
+  readonly issues: readonly ValuationIssue[]
+  readonly kind: HoldingKind
+  readonly closedAt: string | null
   /** The account, institution and kind, for the search box. */
   readonly about: string
   /** The research note on the same price-feed symbol. */

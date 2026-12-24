@@ -54,7 +54,7 @@ export function startOfDayIn(at: Date, timeZone: string): string {
   return `${dayIn(at, timeZone)}T00:00:00.000Z`
 }
 
-function parseDate(iso: string | null): Date | null {
+export function parseDate(iso: string | null): Date | null {
   if (iso === null || iso === '') {
     return null
   }
@@ -138,6 +138,8 @@ export function formatStamp(iso: string | null, timeZone: string): string | null
 }
 
 export interface Since {
+  /** The instant itself, for the phone app, which words dates in its own language. */
+  readonly at: string
   readonly stamp: string
   readonly day: string
 }
@@ -146,5 +148,9 @@ export function formatSince(iso: string | null, timeZone: string): Since | null 
   const at = parseDate(iso)
   return at === null
     ? null
-    : { stamp: stampOf(at, timeZone), day: formatterFor('shortDay', timeZone).format(at) }
+    : {
+        at: at.toISOString(),
+        stamp: stampOf(at, timeZone),
+        day: formatterFor('shortDay', timeZone).format(at),
+      }
 }

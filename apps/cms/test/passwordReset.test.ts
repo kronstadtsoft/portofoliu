@@ -49,10 +49,10 @@ const reset = async (data: Record<string, unknown>, context: Record<string, unkn
 }
 
 describe('what a password reset ends', () => {
-  it('ends the keys and the Payload API key', async () => {
+  it('ends the keys, the calendar link and the Payload API key', async () => {
     const { deleted, rowWrites } = await reset(stored(), { [RESETTING_PASSWORD]: true })
 
-    expect(deleted).toEqual(['api-keys'])
+    expect(deleted).toEqual(['api-keys', 'calendar-links'])
     expect(rowWrites).toEqual([
       {
         collection: 'users',

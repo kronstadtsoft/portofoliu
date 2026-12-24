@@ -64,7 +64,9 @@ export default function Privacy() {
           Apple or Google, we store the opaque identifier your provider gives us alongside your
           verified email address so future sign-ins find your ledger — and, for Sign in with Apple,
           an encrypted revocation token used solely to revoke Apple access if you delete your
-          membership.
+          membership. If you make a calendar link, we keep a one-way hash of it and the day it was
+          made; whoever holds the link, such as the calendar service you give it to, can read the
+          titles, days and types of your calendar entries until you replace it or turn it off.
         </LegalProse>
         <LegalProse>
           <LegalTerm>Your ledger.</LegalTerm> Everything you enter is held so it can be shown back
@@ -168,9 +170,9 @@ export default function Privacy() {
         <LegalProse>
           <LegalTerm>Apple and Google (only if you choose them).</LegalTerm> If you tap Sign in with
           Apple or Continue with Google, that provider authenticates you and shares your verified
-          email address and account identifier with Portofoliu so we can open your ledger. Nothing
-          from your ledger is ever sent to Apple or Google, and if you sign in with email and
-          password neither provider is contacted at all.
+          email address and account identifier with Portofoliu so we can open your ledger. Signing
+          in this way sends nothing from your ledger to Apple or Google, and if you sign in with
+          email and password neither provider is contacted at all.
         </LegalProse>
         <LegalProse>
           <LegalTerm>Price providers</LegalTerm> — Yahoo Finance, CNBC, the Bucharest Stock
@@ -188,6 +190,13 @@ export default function Privacy() {
           and whatever you ask it to read passes to whoever makes it. You can see the connection in
           Settings and end it there at any moment; nothing connects on its own, and nothing is
           connected unless you did it.
+        </LegalProse>
+        <LegalProse>
+          <LegalTerm>A calendar service you give your link to.</LegalTerm> If you make a calendar
+          link and add it to Apple, Google, Outlook or another calendar, that service reads the
+          titles, days and types of your calendar entries, and handles them under its own terms. It
+          receives no notes, holdings or amounts. Replace the link or turn it off in Settings to
+          stop it; what the service already read is for it to remove.
         </LegalProse>
         <LegalProse>
           <LegalTerm>No one else.</LegalTerm> No partners, no affiliates, no advertisers — there are

@@ -11,7 +11,14 @@ import {
   type UpcomingEventView,
 } from '../components/calendar-grid'
 import { RouteErrorBoundary } from '../components/route-error'
-import { ButtonLink, EmptyState, Notice, PageHeading, SavedNotice } from '../components/ui'
+import {
+  AccentLink,
+  ButtonLink,
+  EmptyState,
+  Notice,
+  PageHeading,
+  SavedNotice,
+} from '../components/ui'
 import {
   monthWindow,
   parseMonth,
@@ -19,6 +26,7 @@ import {
   shapeCalendar,
   UPCOMING_LIMIT,
 } from '../lib/calendar-data'
+import { CALENDAR_LINK_ID } from '../lib/calendar-feed'
 import { asNumber, asRecord, query } from '../lib/cms-json'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -258,6 +266,11 @@ export default function Calendar({ actionData, loaderData }: Route.ComponentProp
           </ul>
         )}
       </section>
+
+      <p className="text-sm text-ink-soft">
+        See these in your own calendar app:{' '}
+        <AccentLink to={`/settings#${CALENDAR_LINK_ID}`}>make a calendar link</AccentLink>.
+      </p>
     </div>
   )
 }

@@ -191,16 +191,24 @@ const mintRefusal = (req: PayloadRequest, error: unknown): Response => {
   return refusal(UNAVAILABLE, SERVER_ERROR)
 }
 
+type Member = Extract<PayloadRequest['user'], { collection: 'users' }>
+
+/** The active member in a browser session, or the refusal for anyone else. */
+const signedInMember = (req: PayloadRequest): Member | Response => {
+  const holder = req.user
+  if (holder === null || holder.collection !== 'users') {
+    return refusal(NOT_SIGNED_IN, UNAUTHORIZED)
+  }
+  return authedByKey(holder) || !isTenantWriter(holder) ? refusal(NOT_ALLOWED, FORBIDDEN) : holder
+}
+
 const mint: Endpoint = {
   path: '/mint',
   method: 'post',
   handler: async (req) => {
-    const holder = req.user
-    if (holder === null || holder.collection !== 'users') {
-      return refusal(NOT_SIGNED_IN, UNAUTHORIZED)
-    }
-    if (authedByKey(holder) || !isTenantWriter(holder)) {
-      return refusal(NOT_ALLOWED, FORBIDDEN)
+    const holder = signedInMember(req)
+    if (holder instanceof Response) {
+      return holder
     }
     await addDataAndFileToRequest(req)
     const asked = req.data as { label?: unknown; scope?: unknown } | undefined
@@ -236,5 +244,6 @@ export {
   NOT_SIGNED_IN,
   refusal,
   SPENT_GRANT,
+  signedInMember,
   UNAUTHORIZED,
 }

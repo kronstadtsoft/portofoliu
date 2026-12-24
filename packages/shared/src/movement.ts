@@ -66,9 +66,12 @@ interface DailyMovement {
   readonly changePct: number | null
 }
 
+/** Why there is no move to report, for a caller that words it in another language. */
+type NoMovement = 'no-earlier-day' | 'undated' | 'price-gap'
+
 type DailyMovementResult =
-  | { readonly movement: DailyMovement; readonly note: null }
-  | { readonly movement: null; readonly note: string }
+  | { readonly movement: DailyMovement; readonly note: null; readonly reason: null }
+  | { readonly movement: null; readonly note: string; readonly reason: NoMovement }
 
 const startOfUtcDayMs = (at: Date): number =>
   Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate())
@@ -97,19 +100,19 @@ const previousDayClose = <T extends SnapshotBaseline>(
 
 const dailyMovement = (today: DayTotal, previous: SnapshotBaseline | null): DailyMovementResult => {
   if (previous === null) {
-    return { movement: null, note: NO_EARLIER_DAY }
+    return { movement: null, note: NO_EARLIER_DAY, reason: 'no-earlier-day' }
   }
 
   const since = previous.observedAt
 
   if (since === null) {
-    return { movement: null, note: UNDATED_BASELINE }
+    return { movement: null, note: UNDATED_BASELINE, reason: 'undated' }
   }
 
   const covered = coverageOf(today)
 
   if (hasPriceGap(covered, previous.coverage) || hasPriceGap(previous.coverage, covered)) {
-    return { movement: null, note: PRICE_GAP }
+    return { movement: null, note: PRICE_GAP, reason: 'price-gap' }
   }
 
   const change = today.netWorth - previous.totalValue
@@ -126,10 +129,11 @@ const dailyMovement = (today: DayTotal, previous: SnapshotBaseline | null): Dail
             roundTo((change / Math.abs(previous.totalValue)) * PERCENT, CHANGE_PRECISION),
     },
     note: null,
+    reason: null,
   }
 }
 
-export type { Coverage, DailyMovement, DailyMovementResult, DayTotal, SnapshotBaseline }
+export type { Coverage, DailyMovement, DailyMovementResult, DayTotal, NoMovement, SnapshotBaseline }
 export {
   BASE_CURRENCY_CHANGED,
   coverageOf,

@@ -165,6 +165,7 @@ self-write may change is fenced separately:
 | `alert-events` | Created only with cross-tenant reach; a member may set `acknowledgedAt` |
 | `user-settings` | Create and delete are operator-only: the row is provisioned, and the app only updates it |
 | `api-keys`, `api-key-usage` | Create and update are `false`; minting goes through one endpoint, and the meter writes raw SQL |
+| `calendar-links` | As `api-keys`: one endpoint makes the link, and only a hash of it is stored |
 | `prices`, `fx-rates`, `price-fetch-log` | `marketDataAccess`, with the per-symbol read above |
 
 ### `users` and the defaultValue trap

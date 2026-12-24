@@ -11,11 +11,12 @@ import { useEffect, useState } from 'react'
 import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useInvalidateLedger, useSettingsQuery } from '@/hooks/useLedger'
-import { type LangChoice, setLangChoice, useI18n, useLangChoice } from '@/i18n'
+import { fill, type LangChoice, setLangChoice, useI18n, useLangChoice } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { setThemeChoice, type ThemeChoice, useThemeChoice } from '@/lib/appearance'
 import { shareableFile } from '@/lib/cache'
 import { ASSISTANTS_URL, PRIVACY_URL, TERMS_URL } from '@/lib/config'
+import { errorText } from '@/lib/errors'
 import { closeKeyboard } from '@/lib/keyboard'
 import { setAppSwitcherShield, useAppSwitcherShield } from '@/lib/privacy'
 import {
@@ -41,6 +42,8 @@ import {
   StatusBadge,
 } from '@/ui/primitives'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
+
+const CONFIRMATION_MS = 8000
 
 export default function SettingsScreen() {
   const c = useColors()
@@ -81,6 +84,18 @@ export default function SettingsScreen() {
   const [deletePassword, setDeletePassword] = useState('')
   const [feedback, setFeedback] = useState<{ tone: 'info' | 'alert'; text: string } | null>(null)
 
+  // The answer is written in the language it was given in, so a change of language drops it. A
+  // confirmation goes by itself; a refusal waits for the next action.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the language is what triggers it.
+  useEffect(() => setFeedback(null), [locale])
+  useEffect(() => {
+    if (feedback?.tone !== 'info') {
+      return
+    }
+    const timer = setTimeout(() => setFeedback(null), CONFIRMATION_MS)
+    return () => clearTimeout(timer)
+  }, [feedback])
+
   useEffect(() => {
     if (seeded || !data) {
       return
@@ -92,6 +107,8 @@ export default function SettingsScreen() {
     setManualStale(String(data.settings.manualValueStaleAfterDays))
     setSeeded(true)
   }, [seeded, data])
+
+  const fail = (err: unknown) => setFeedback({ tone: 'alert', text: errorText(err, t) })
 
   async function handleSaveValuation() {
     setFeedback(null)
@@ -106,7 +123,7 @@ export default function SettingsScreen() {
       !Number.isInteger(mDays) ||
       mDays < 1
     ) {
-      setFeedback({ tone: 'alert', text: 'Stale thresholds must be whole numbers of 1 or more.' })
+      setFeedback({ tone: 'alert', text: t.settings.badThresholds })
       return
     }
     setSavingSettings(true)
@@ -122,10 +139,7 @@ export default function SettingsScreen() {
       await invalidate()
       setFeedback({ tone: 'info', text: t.settings.saved })
     } catch (err) {
-      setFeedback({
-        tone: 'alert',
-        text: err instanceof ApiError ? err.message : t.common.offlineError,
-      })
+      fail(err)
     } finally {
       setSavingSettings(false)
     }
@@ -144,20 +158,17 @@ export default function SettingsScreen() {
           dialogTitle: filename,
         })
       } else {
-        setFeedback({ tone: 'info', text: `Saved ${filename} to app cache.` })
+        setFeedback({ tone: 'info', text: fill(t.settings.exportSaved, { name: filename }) })
       }
     } catch (err) {
-      setFeedback({
-        tone: 'alert',
-        text: err instanceof ApiError ? err.message : t.common.offlineError,
-      })
+      fail(err)
     } finally {
       setExporting(false)
     }
   }
 
   function handleDisconnectKey(id: number, label: string) {
-    Alert.alert(t.settings.disconnect, `Remove "${label}"?`, [
+    Alert.alert(t.settings.disconnect, fill(t.settings.disconnectNamed, { name: label }), [
       { text: t.common.cancel, style: 'cancel' },
       {
         text: t.settings.disconnect,
@@ -168,10 +179,7 @@ export default function SettingsScreen() {
               await api.deleteApiKey(id)
               await invalidate()
             } catch (err) {
-              setFeedback({
-                tone: 'alert',
-                text: err instanceof ApiError ? err.message : t.common.offlineError,
-              })
+              fail(err)
             }
           })()
         },
@@ -183,9 +191,7 @@ export default function SettingsScreen() {
     if (!confirmEmail.trim() || (userHasPassword && !deletePassword)) {
       setFeedback({
         tone: 'alert',
-        text: userHasPassword
-          ? 'Enter your email address and current password to delete your membership.'
-          : 'Enter your email address to confirm deleting your membership.',
+        text: userHasPassword ? t.settings.deleteNeedsBoth : t.settings.deleteNeedsEmail,
       })
       return
     }
@@ -218,19 +224,13 @@ export default function SettingsScreen() {
                     await signOut(null)
                     return
                   } catch (retryErr) {
-                    setFeedback({
-                      tone: 'alert',
-                      text: retryErr instanceof ApiError ? retryErr.message : t.common.offlineError,
-                    })
+                    fail(retryErr)
                     return
                   }
                 }
                 setFeedback({ tone: 'alert', text: t.settings.deleteReauthNeeded })
               } else {
-                setFeedback({
-                  tone: 'alert',
-                  text: err instanceof ApiError ? err.message : t.common.offlineError,
-                })
+                fail(err)
               }
             } finally {
               setDeleting(false)
@@ -252,11 +252,7 @@ export default function SettingsScreen() {
   if (query.isError && !data) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
-        <ErrorState
-          message={query.error instanceof Error ? query.error.message : t.common.offlineError}
-          retryLabel={t.common.retry}
-          onRetry={() => void query.refetch()}
-        />
+        <ErrorState query={query} />
       </SafeAreaView>
     )
   }
@@ -269,11 +265,7 @@ export default function SettingsScreen() {
           <Notice tone={feedback.tone}>{feedback.text}</Notice>
         </View>
       ) : null}
-      <ScreenScroll
-        keyboardAware={true}
-        refreshing={query.isRefetching}
-        onRefresh={() => void query.refetch()}
-      >
+      <ScreenScroll keyboardAware={true} onRefresh={() => query.refetch()}>
         <DisplayHeading title={t.settings.title} />
 
         {/* Membership info */}
@@ -479,7 +471,7 @@ export default function SettingsScreen() {
 
         {/* On-device local reminders (zero push servers / zero trackers) */}
         <Card style={{ gap: space.md }}>
-          <View style={styles.switchRow}>
+          <View style={styles.titleRow}>
             <Kicker>{t.settings.reminders}</Kicker>
             {reminderPrefs.enabled ? (
               <StatusBadge
@@ -578,7 +570,7 @@ export default function SettingsScreen() {
         {/* AI assistant (MCP) */}
         {data ? (
           <Card style={{ gap: space.sm }}>
-            <View style={styles.switchRow}>
+            <View style={styles.titleRow}>
               <Kicker>{t.settings.assistant}</Kicker>
               <StatusBadge
                 tone={data.apiKeys.connected ? 'up' : 'neutral'}
@@ -597,7 +589,7 @@ export default function SettingsScreen() {
             </Text>
             <MonoText style={{ fontSize: 12, color: c.accent }}>{data.mcpUrl}</MonoText>
             <Button
-              label="Setup guide (Claude / ChatGPT)"
+              label={t.settings.setupGuide}
               variant="quiet"
               onPress={() => void WebBrowser.openBrowserAsync(ASSISTANTS_URL)}
             />
@@ -742,6 +734,13 @@ const styles = StyleSheet.create({
   chipRow: {
     gap: 8,
     paddingVertical: 2,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
   },
   switchRow: {
     flexDirection: 'row',

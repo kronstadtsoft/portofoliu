@@ -113,7 +113,9 @@ describe('downloading a copy of the account', () => {
     expect(names).toContain('versions/policies.json')
     expect(names).toContain('files.json')
     expect(names).toContain('README.txt')
-    expect(names.filter((name) => name.startsWith('records/'))).toHaveLength(14)
+    expect(names.filter((name) => name.startsWith('records/'))).toHaveLength(
+      TENANT_COLLECTION_SLUGS.length,
+    )
     expect(names.filter((name) => name.startsWith('versions/'))).toHaveLength(3)
   })
 

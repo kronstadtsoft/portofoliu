@@ -4,6 +4,8 @@ import {
   formattedProse,
   holdingDraftOf,
   holdingSave,
+  holdsSent,
+  isCalendarDay,
   NEW_RESEARCH_DRAFT,
   newHoldingDraft,
   numberText,
@@ -240,4 +242,65 @@ test('writes a stored number the way the keypad types it', () => {
   expect(numberText(1.234, ',')).toBe('1,234')
   expect(numberText(0.000_000_5, '.')).toBe('0.0000005')
   expect(numberText(null, '.')).toBe('')
+})
+
+test('a day has to be on the calendar', () => {
+  expect(['2028-02-29', '2026-12-31'].every(isCalendarDay)).toBe(true)
+  expect(['2027-02-31', '2027-02-29', '2026-13-01', '2026-1-2', ''].some(isCalendarDay)).toBe(false)
+})
+
+describe('an amount of money', () => {
+  const typed = (manualAmount: string, mark: '.' | ',') =>
+    holdingSave(
+      {
+        ...newHoldingDraft('RON'),
+        name: 'Flat',
+        kind: 'real-estate',
+        valuation: 'manual' as const,
+        manualAmount,
+      },
+      null,
+      mark,
+      NOW,
+    )
+
+  test('keeps its thousands on a phone with a comma keypad', () => {
+    for (const mark of ['.', ','] as const) {
+      expect(typed('24,000', mark)).toMatchObject({ body: { manualValue: { amount: 24_000 } } })
+      expect(typed('24.000', mark)).toMatchObject({ body: { manualValue: { amount: 24_000 } } })
+    }
+    expect(typed('-5', '.')).toMatchObject({ ok: false })
+  })
+
+  test('with three stored decimals is not multiplied by an edit', () => {
+    const stored = { ...APARTMENT, manualValue: { amount: 24.125, currency: 'EUR' as const } }
+    const opened = holdingDraftOf(stored, 'EUR', ',')
+    const read = holdingSave({ ...opened, name: 'Renamed' }, opened, ',', NOW)
+    expect(read).toEqual({ ok: true, body: { name: 'Renamed' } })
+    expect(holdingSave(opened, null, ',', NOW)).toMatchObject({
+      body: { manualValue: { amount: 24.125 } },
+    })
+  })
+})
+
+test('a record is known to hold a draft whose answer was lost, however it was typed', () => {
+  const opened = holdingDraftOf(APARTMENT, 'EUR', '.')
+  const sent = { ...opened, name: ' Flat ', manualAmount: '130,000' }
+  const kept = (name: string) =>
+    holdingDraftOf(
+      { ...APARTMENT, name, manualValue: { amount: 130_000, currency: 'EUR' } },
+      'EUR',
+      '.',
+    )
+  expect(holdsSent(holdingSave(sent, kept('Flat'), '.', NOW))).toBe(true)
+  expect(holdsSent(holdingSave(sent, kept('Renamed elsewhere'), '.', NOW))).toBe(false)
+  expect(holdsSent(holdingSave(sent, opened, '.', NOW))).toBe(false)
+})
+
+test('a reason for the revision does not hide that a note was saved', () => {
+  const opened = researchDraftOf(NOTE, '.')
+  const sent = { ...opened, company: 'Renamed', revisionReason: 'Q3 results' }
+  const stored = { ...opened, company: 'Renamed' }
+  expect(holdsSent(researchSave(sent, stored, '.', NOW))).toBe(true)
+  expect(holdsSent(researchSave(sent, opened, '.', NOW))).toBe(false)
 })

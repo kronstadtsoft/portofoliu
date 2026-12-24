@@ -58,6 +58,7 @@ const BULK_ERASURE_REFUSAL =
   'a query that could match several.'
 
 const ERASURE_ORDER = [
+  'calendar-links',
   'api-key-usage',
   'api-keys',
   'alert-events',

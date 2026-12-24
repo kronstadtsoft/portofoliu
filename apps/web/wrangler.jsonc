@@ -24,8 +24,9 @@
   // mint sessions on `*.workers.dev` — a public suffix. `portfolio-web.<subdomain>
   // .workers.dev` now answers 404.
   "workers_dev": false,
-  // The one URL that carries a secret, `/reset-password?token=…` from the emailed link, carries
-  // it in the query string, which `redact_query_string` removes.
+  // The URLs that carry a secret, `/reset-password?token=…` from the emailed link and
+  // `/feed.ics?key=…` for calendar apps, carry it in the query string, which
+  // `redact_query_string` removes.
   "observability": {
     "enabled": true,
     // Every line the worker writes is kept. The record Cloudflare adds per request is not: it

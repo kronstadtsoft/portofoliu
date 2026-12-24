@@ -221,6 +221,8 @@ export function useInvalidateLedger() {
       queryClient.invalidateQueries({ queryKey: ['research'] }),
       queryClient.invalidateQueries({ queryKey: ['research-detail'] }),
       queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+      queryClient.invalidateQueries({ queryKey: ['event'] }),
+      queryClient.invalidateQueries({ queryKey: ['accounts'] }),
       queryClient.invalidateQueries({ queryKey: ['settings'] }),
     ])
   }, [queryClient])

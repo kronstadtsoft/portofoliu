@@ -1,8 +1,18 @@
 import * as Haptics from 'expo-haptics'
-import type { ComponentRef, ReactNode, RefObject } from 'react'
+import {
+  type ComponentRef,
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Pressable,
   RefreshControl,
@@ -16,6 +26,8 @@ import {
   View,
   type ViewStyle,
 } from 'react-native'
+import { useI18n } from '@/i18n'
+import { errorText } from '@/lib/errors'
 import { fonts, MAX_FONT_SCALE, radius, space, TOUCH, useColors, useLayout } from './theme'
 
 export function Wordmark({ size = 22 }: { readonly size?: number }) {
@@ -315,6 +327,7 @@ export function StatusBadge({
     <View
       style={{
         alignSelf: 'flex-start',
+        flexShrink: 1,
         paddingHorizontal: 8,
         paddingVertical: 3,
         borderRadius: radius.full,
@@ -384,8 +397,59 @@ export type FieldProps = TextInputProps & {
   readonly inputRef?: RefObject<TextInputHandle | null>
 }
 
+type Reveal = (field: TextInputHandle, grownBy: number) => void
+
+/** How a long text box asks the screen it is on to scroll it above the keyboard. */
+const RevealContext = createContext<Reveal | null>(null)
+
+/**
+ * iOS brings only the line with the cursor above the keyboard, and does not follow the text as
+ * it grows, so the next lines of a box at the foot of a form would be typed out of sight.
+ */
+function useKeepInSight(
+  field: RefObject<TextInputHandle | null>,
+  multiline: boolean,
+): Pick<TextInputProps, 'onFocus' | 'onContentSizeChange'> {
+  const reveal = useContext(RevealContext)
+  const height = useRef<number | null>(null)
+
+  const show = useCallback(
+    (grownBy: number): void => {
+      if (field.current?.isFocused()) {
+        reveal?.(field.current, grownBy)
+      }
+    },
+    [field, reveal],
+  )
+
+  useEffect(() => {
+    if (!multiline) {
+      return
+    }
+    const shown = Keyboard.addListener('keyboardDidShow', () => show(0))
+    return () => shown.remove()
+  }, [multiline, show])
+
+  return multiline
+    ? {
+        onFocus: () => show(0),
+        onContentSizeChange: ({ nativeEvent }) => {
+          const next = nativeEvent.contentSize.height
+          const grownBy = height.current === null ? 0 : next - height.current
+          height.current = next
+          if (grownBy > 0) {
+            show(grownBy)
+          }
+        },
+      }
+    : {}
+}
+
 export function Field({ label, hint, error, inputRef, ...inputProps }: FieldProps) {
   const c = useColors()
+  const ownRef = useRef<TextInputHandle>(null)
+  const fieldRef = inputRef ?? ownRef
+  const keepInSight = useKeepInSight(fieldRef, inputProps.multiline === true)
   return (
     <View style={{ gap: 6 }}>
       <Text
@@ -395,7 +459,8 @@ export function Field({ label, hint, error, inputRef, ...inputProps }: FieldProp
         {label}
       </Text>
       <TextInput
-        ref={inputRef}
+        ref={fieldRef}
+        {...keepInSight}
         accessibilityLabel={label}
         placeholderTextColor={c.inkFaint}
         maxFontSizeMultiplier={MAX_FONT_SCALE}
@@ -467,21 +532,29 @@ export function LoadingState({ label }: { readonly label: string }) {
   )
 }
 
+/** In place of a screen whose data did not come. */
 export function ErrorState({
-  message,
-  retryLabel,
-  onRetry,
+  query,
 }: {
-  readonly message: string
-  readonly retryLabel: string
-  readonly onRetry: () => void
+  readonly query: { readonly error: unknown; readonly refetch: () => Promise<unknown> }
 }) {
+  const { t } = useI18n()
   return (
     <View style={{ padding: space.lg, gap: space.md }}>
-      <Notice tone="alert">{message}</Notice>
-      <Button label={retryLabel} onPress={onRetry} variant="quiet" />
+      <Notice tone="alert">{errorText(query.error, t)}</Notice>
+      <Button label={t.common.retry} onPress={() => void query.refetch()} variant="quiet" />
     </View>
   )
+}
+
+/** Says that the figures on screen are the last saved ones, when a refresh could not get newer. */
+export function SavedCopy({
+  query,
+}: {
+  readonly query: { readonly isError: boolean; readonly data: unknown }
+}) {
+  const { t } = useI18n()
+  return query.isError && query.data ? <Notice tone="warn">{t.common.savedCopy}</Notice> : null
 }
 
 /** The search box above a list. Its placeholder is also its name to a screen reader. */
@@ -521,21 +594,52 @@ export function SearchField({
 
 export function ScreenScroll({
   children,
-  refreshing,
   onRefresh,
   keyboardAware = false,
-  keyboardOffset = 96,
 }: {
   readonly children: ReactNode
-  readonly refreshing?: boolean
-  readonly onRefresh?: () => void
+  readonly onRefresh?: () => Promise<unknown>
   readonly keyboardAware?: boolean
-  readonly keyboardOffset?: number
 }) {
   const c = useColors()
   const { contentWidth } = useLayout()
-  const scroll = (
+  // Only a pull shows the spinner. iOS freezes one that starts while its tab is hidden, which is
+  // when a save on another screen refetches.
+  const [pulled, setPulled] = useState(false)
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
+  const offset = useRef(0)
+  const height = useRef(0)
+
+  // Measured inside the scrolled content, because positions on the window are wrong in a sheet.
+  // An iPad's keyboard can float or cover only part of a sheet, so there iOS is left to itself.
+  const reveal = useCallback<Reveal>((field, grownBy) => {
+    const content = scroll.current?.getInnerViewRef()
+    const keyboard = Keyboard.metrics()
+    if (Platform.OS !== 'ios' || Platform.isPad || !content || !keyboard) {
+      return
+    }
+    field.measureLayout(content, (_x, y, _width, fieldHeight) => {
+      const visible = height.current - keyboard.height
+      const below = y + fieldHeight + space.md - (offset.current + visible)
+      // A box taller than the space left moves only with its text: the cursor may be in the middle.
+      const by = fieldHeight + space.md > visible ? grownBy : below
+      if (by > 0) {
+        scroll.current?.scrollTo({ y: offset.current + by, animated: false })
+        // Two lines typed quickly both count, though the scroll event of the first comes later.
+        offset.current += by
+      }
+    })
+  }, [])
+  return (
     <ScrollView
+      ref={scroll}
+      onLayout={({ nativeEvent }) => {
+        height.current = nativeEvent.layout.height
+      }}
+      onScroll={({ nativeEvent }) => {
+        offset.current = nativeEvent.contentOffset.y
+      }}
+      scrollEventThrottle={16}
       style={{ flex: 1, backgroundColor: c.paper }}
       contentContainerStyle={{
         padding: space.lg,
@@ -545,34 +649,27 @@ export function ScreenScroll({
         alignSelf: 'center',
         gap: space.lg,
       }}
+      // iOS measures the keyboard against this view itself, in a sheet too, and brings the
+      // focused field into sight.
+      automaticallyAdjustKeyboardInsets={keyboardAware}
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
       refreshControl={
         onRefresh ? (
           <RefreshControl
-            refreshing={refreshing ?? false}
-            onRefresh={onRefresh}
+            refreshing={pulled}
+            onRefresh={() => {
+              setPulled(true)
+              void onRefresh().finally(() => setPulled(false))
+            }}
             tintColor={c.accent}
             colors={[c.accent]}
           />
         ) : undefined
       }
     >
-      {children}
+      <RevealContext value={keyboardAware ? reveal : null}>{children}</RevealContext>
     </ScrollView>
-  )
-
-  if (!keyboardAware) {
-    return scroll
-  }
-  return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: c.paper }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? keyboardOffset : 0}
-    >
-      {scroll}
-    </KeyboardAvoidingView>
   )
 }
 

@@ -1,6 +1,7 @@
 import {
   CURRENCY_CODES,
   type CurrencyCode,
+  calendarDay,
   type DecimalMark,
   effectiveValuation,
   type HoldingKind,
@@ -8,6 +9,7 @@ import {
   isPlainLexical,
   lexicalFromText,
   parseDecimal,
+  parseTotal,
   plainDecimal,
   type ResearchStatus,
   textFromLexical,
@@ -58,6 +60,10 @@ interface FormRead {
   readonly problems: Record<string, DraftProblem>
 }
 
+/** A day that exists: 31 February is refused, not moved into March. */
+export const isCalendarDay = (text: string): boolean =>
+  /^\d{4}-\d{2}-\d{2}$/.test(text) && calendarDay(text) !== null
+
 const orNull = (text: string): string | null => text.trim() || null
 
 /** A stored number as this phone's keypad would type it, so it reads back as itself. */
@@ -65,9 +71,19 @@ export function numberText(value: number | null | undefined, mark: DecimalMark):
   return value === null || value === undefined ? '' : plainDecimal(value).replace('.', mark)
 }
 
+/** A stored total. One with three decimals gets a fourth, or it would read back as thousands. */
+function totalText(value: number | null | undefined, mark: DecimalMark): string {
+  const text = numberText(value, mark)
+  const entry = parseTotal(text, mark)
+  return entry.kind === 'number' && entry.ambiguous !== null ? `${text}0` : text
+}
+
 function currencyOr(value: string | null | undefined, fallback: CurrencyCode): CurrencyCode {
   return CURRENCY_CODES.find((code) => code === value) ?? fallback
 }
+
+/** `total` is a sum of money, which is never negative and never has three decimals. */
+type NumberRule = 'any' | 'not-negative' | 'total'
 
 class Problems {
   readonly found: Record<string, DraftProblem> = {}
@@ -85,8 +101,8 @@ class Problems {
     return text
   }
 
-  number(field: string, raw: string, rule: 'any' | 'not-negative' = 'any'): number | null {
-    const entry = parseDecimal(raw, this.#mark)
+  number(field: string, raw: string, rule: NumberRule = 'any'): number | null {
+    const entry = (rule === 'total' ? parseTotal : parseDecimal)(raw, this.#mark)
     if (entry.kind === 'invalid') {
       this.found[field] = 'number'
       return null
@@ -94,20 +110,28 @@ class Problems {
     if (entry.kind === 'empty') {
       return null
     }
-    if (rule === 'not-negative' && entry.value < 0) {
+    if (rule !== 'any' && entry.value < 0) {
       this.found[field] = 'negative'
     }
     return entry.value
   }
 
-  requiredNumber(field: string, raw: string): number | null {
-    const value = this.number(field, raw, 'not-negative')
+  requiredNumber(field: string, raw: string, rule: NumberRule = 'not-negative'): number | null {
+    const value = this.number(field, raw, rule)
     if (value === null) {
       this.found[field] ??= 'required'
     }
     return value
   }
 }
+
+/**
+ * Whether a stored version of a record holds a draft that was sent, given what is still to save
+ * between the two. The reason for a revision says nothing: an editor opens without the last one,
+ * so a draft that has one always has it to save.
+ */
+export const holdsSent = (left: SaveBody): boolean =>
+  left.ok && Object.keys(left.body).every((field) => field === 'revisionReason')
 
 /** The fields of `now` that differ from what the editor opened with; all of them for a new record. */
 export function changedFields(
@@ -170,9 +194,9 @@ export function holdingDraftOf(
     symbol: holding.symbol ?? '',
     quantity: numberText(holding.quantity, mark),
     unitMultiplier: numberText(holding.unitMultiplier ?? 1, mark),
-    manualAmount: numberText(holding.manualValue?.amount, mark),
+    manualAmount: totalText(holding.manualValue?.amount, mark),
     manualCurrency: currencyOr(holding.manualValue?.currency, currency),
-    costAmount: numberText(holding.costBasis?.amount, mark),
+    costAmount: totalText(holding.costBasis?.amount, mark),
     costCurrency: currencyOr(holding.costBasis?.currency, currency),
     notes: holding.notes ?? '',
   }
@@ -186,7 +210,7 @@ export function valuationOf(draft: HoldingDraft): ValuationSource {
 const NO_MONEY = { amount: null, currency: null, asOf: null }
 
 function readCost(draft: HoldingDraft, read: Problems) {
-  const amount = read.number('costAmount', draft.costAmount, 'not-negative')
+  const amount = read.number('costAmount', draft.costAmount, 'total')
   return amount === null ? NO_MONEY : { amount, currency: draft.costCurrency }
 }
 
@@ -213,7 +237,7 @@ function readHolding(draft: HoldingDraft, mark: DecimalMark): FormRead {
       : {
           symbol: null,
           manualValue: {
-            amount: read.requiredNumber('manualAmount', draft.manualAmount),
+            amount: read.requiredNumber('manualAmount', draft.manualAmount, 'total'),
             currency: draft.manualCurrency,
           },
         }

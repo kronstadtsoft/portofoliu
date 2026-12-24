@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useI18n } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { DEFAULT_ORIGIN, isDevRuntime, PRIVACY_URL, TERMS_URL } from '@/lib/config'
+import { errorText } from '@/lib/errors'
 import { closeKeyboard } from '@/lib/keyboard'
 import { useSession } from '@/lib/session'
 import type { SocialProvidersStatus } from '@/lib/types'
@@ -137,7 +138,7 @@ export function SignInScreen() {
           setChallengeRequired(true)
         }
       } else {
-        setError(err instanceof Error ? err.message : t.common.offlineError)
+        setError(errorText(err, t))
       }
     } finally {
       setBusy(false)

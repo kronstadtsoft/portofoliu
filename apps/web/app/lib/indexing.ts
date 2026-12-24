@@ -14,6 +14,7 @@ export const CRAWLABLE_NOINDEX_PREFIXES = [
   '/reset-password',
   '/account-suspended',
   '/farewell',
+  '/feed.ics',
   '/.well-known/openai-apps-challenge',
 ] as const
 

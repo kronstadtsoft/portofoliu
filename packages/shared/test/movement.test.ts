@@ -122,8 +122,16 @@ describe('dailyMovement', () => {
     const whole = row('2026-08-06T00:00:00.000Z', 100, '2026-08-06T21:40:07.000Z')
     const partial = row('2026-08-06T00:00:00.000Z', 60, '2026-08-06T21:40:07.000Z', GAP)
 
-    expect(dailyMovement(today(60, GAP), whole)).toEqual({ movement: null, note: PRICE_GAP })
-    expect(dailyMovement(today(100), partial)).toEqual({ movement: null, note: PRICE_GAP })
+    expect(dailyMovement(today(60, GAP), whole)).toEqual({
+      movement: null,
+      note: PRICE_GAP,
+      reason: 'price-gap',
+    })
+    expect(dailyMovement(today(100), partial)).toEqual({
+      movement: null,
+      note: PRICE_GAP,
+      reason: 'price-gap',
+    })
   })
 
   it('still measures a day on which a holding was closed or added without a value', () => {

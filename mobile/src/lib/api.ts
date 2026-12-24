@@ -357,8 +357,15 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson('/api/mobile/accounts', { method: 'POST', ...jsonBody(body) })
     },
 
-    updateAccount(id: number, body: Record<string, unknown>): Promise<unknown> {
-      return authedJson(`/api/mobile/accounts/${id}`, { method: 'PATCH', ...jsonBody(body) })
+    updateAccount(
+      id: number,
+      body: Record<string, unknown>,
+      expectedUpdatedAt?: string | null,
+    ): Promise<unknown> {
+      return authedJson(`/api/mobile/accounts/${id}`, {
+        method: 'PATCH',
+        ...jsonBody(body, expectedUpdatedAt),
+      })
     },
 
     deleteAccount(id: number): Promise<unknown> {
@@ -510,8 +517,15 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson('/api/mobile/events', { method: 'POST', ...jsonBody(body) })
     },
 
-    updateEvent(id: number, body: Record<string, unknown>): Promise<unknown> {
-      return authedJson(`/api/mobile/events/${id}`, { method: 'PATCH', ...jsonBody(body) })
+    updateEvent(
+      id: number,
+      body: Record<string, unknown>,
+      expectedUpdatedAt?: string | null,
+    ): Promise<unknown> {
+      return authedJson(`/api/mobile/events/${id}`, {
+        method: 'PATCH',
+        ...jsonBody(body, expectedUpdatedAt),
+      })
     },
 
     deleteEvent(id: number): Promise<unknown> {

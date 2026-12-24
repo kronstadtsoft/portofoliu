@@ -20,6 +20,7 @@ import { Alerts } from '../src/collections/Alerts'
 import { ApiKeys } from '../src/collections/ApiKeys'
 import { ApiKeyUsage } from '../src/collections/ApiKeyUsage'
 import { Artifacts } from '../src/collections/Artifacts'
+import { CalendarLinks } from '../src/collections/CalendarLinks'
 import { ChecklistTemplates } from '../src/collections/ChecklistTemplates'
 import { Events } from '../src/collections/Events'
 import { Holdings } from '../src/collections/Holdings'
@@ -57,6 +58,7 @@ const TENANT_COLLECTIONS: readonly CollectionConfig[] = [
   ApiKeys,
   ApiKeyUsage,
   Artifacts,
+  CalendarLinks,
   ChecklistTemplates,
   Events,
   Holdings,
@@ -67,7 +69,7 @@ const TENANT_COLLECTIONS: readonly CollectionConfig[] = [
   UserSettings,
 ]
 
-const SESSION_ONLY: readonly CollectionConfig[] = [ApiKeys, ApiKeyUsage]
+const SESSION_ONLY: readonly CollectionConfig[] = [ApiKeys, ApiKeyUsage, CalendarLinks]
 
 const REACHED_BY_KEY: readonly CollectionConfig[] = TENANT_COLLECTIONS.filter(
   (collection) => !SESSION_ONLY.includes(collection),

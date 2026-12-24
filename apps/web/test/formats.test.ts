@@ -33,6 +33,7 @@ describe('formatStamp', () => {
 describe('formatSince', () => {
   it('gives the full stamp and the short day of the same instant in the same zone', () => {
     expect(formatSince('2026-10-16T23:30:00.000Z', 'Europe/Bucharest')).toEqual({
+      at: '2026-10-16T23:30:00.000Z',
       stamp: expect.stringMatching(/^Sat,? 17 Oct, 02:30$/),
       day: expect.stringMatching(/^Sat,? 17 Oct$/),
     })

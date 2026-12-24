@@ -1,0 +1,36 @@
+import { isFeedToken } from '@portfolio/shared'
+import { feedEvents, icsOf } from '../lib/calendar-feed'
+import { postJson } from '../lib/cms.server'
+import { cloudflareContext } from '../lib/context'
+import type { Route } from './+types/feed'
+
+const NOT_FOUND = 404
+
+const UNAVAILABLE = 503
+
+const RETRY_SECONDS = '900'
+
+const plain = (text: string, status: number, headers: Record<string, string> = {}): Response =>
+  new Response(text, { status, headers })
+
+/** Read by calendar apps, which sign in with nothing but the secret in the address. */
+export async function loader({ request, context }: Route.LoaderArgs): Promise<Response> {
+  const token = new URL(request.url).searchParams.get('key')
+  if (!isFeedToken(token)) {
+    return plain('No calendar has that link.', NOT_FOUND)
+  }
+  const { env } = context.get(cloudflareContext)
+  const answer = await postJson(env, '/api/calendar-links/read', { token }).catch(() => null)
+  if (answer?.status === NOT_FOUND) {
+    return plain('No calendar has that link.', NOT_FOUND)
+  }
+  // A calendar app that gets an error keeps the events it has, and one that gets none drops them.
+  if (answer === null || !answer.ok) {
+    return plain('The calendar cannot be read just now.', UNAVAILABLE, {
+      'Retry-After': RETRY_SECONDS,
+    })
+  }
+  return new Response(icsOf(feedEvents(await answer.json())), {
+    headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+  })
+}

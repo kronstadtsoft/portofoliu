@@ -172,6 +172,23 @@ export function parseDecimal(raw: string, decimalMark: DecimalMark = '.'): Decim
   return { kind: 'number', value, ambiguous: { mark: ambiguous, other } }
 }
 
+/**
+ * A total of money, where no currency here has three decimals: `24,000` and `24.000` are both
+ * twenty-four thousand, whichever mark the phone's keypad types. `other` stays set, so the field
+ * still says how it read the entry.
+ */
+export function parseTotal(raw: string, decimalMark: DecimalMark = '.'): DecimalEntry {
+  const entry = parseDecimal(raw, decimalMark)
+  if (entry.kind !== 'number' || entry.ambiguous === null) {
+    return entry
+  }
+  const { value, ambiguous } = entry
+  const grouped = Math.abs(value) >= Math.abs(ambiguous.other)
+  return grouped
+    ? entry
+    : { ...entry, value: ambiguous.other, ambiguous: { mark: ambiguous.mark, other: value } }
+}
+
 const ECHO_FORMAT = new Intl.NumberFormat('en-IE', { maximumFractionDigits: 20 })
 
 /** The number as this app writes it, with every digit the member typed. */
