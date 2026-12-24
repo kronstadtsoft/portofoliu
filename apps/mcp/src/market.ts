@@ -1,5 +1,7 @@
 import {
+  type Coverage,
   type CurrencyCode,
+  coverageOf,
   type NetWorthFxRate,
   type NetWorthPrice,
   parseMarket,
@@ -22,6 +24,7 @@ interface SnapshotPoint {
   readonly date: string
   readonly baseCurrency: CurrencyCode | null
   readonly totalValue: number
+  readonly coverage: Coverage | null
   readonly unvaluedCount: number | null
   readonly observedAt: string | null
 }
@@ -54,6 +57,7 @@ const toSnapshot = (record: Record<string, unknown>): readonly SnapshotPoint[] =
           date,
           baseCurrency: asCurrency(record['baseCurrency']),
           totalValue,
+          coverage: coverageOf(record['breakdown']),
           unvaluedCount: asNumber(record['unvaluedCount']),
           observedAt: asIsoDate(record['updatedAt']),
         },

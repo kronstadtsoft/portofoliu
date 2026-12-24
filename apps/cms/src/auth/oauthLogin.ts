@@ -4,6 +4,7 @@ import {
   EMAIL_SHAPE,
   hexOf,
   isSocialProvider,
+  OTHER_MEMBER_CODE,
   REGISTRATION_FULL_CODE,
   SESSION_SECONDS,
   type SocialProvider,
@@ -36,6 +37,8 @@ const REGISTRATION_FULL_MESSAGE =
 const SUSPENDED_MESSAGE =
   'This membership is suspended and cannot sign in. Write to support if you believe this is a mistake.'
 
+const OTHER_MEMBER = 'That sign-in is not linked to this membership.'
+
 const randomHex = (bytes: number): string =>
   hexOf(crypto.getRandomValues(new Uint8Array(bytes)).buffer)
 
@@ -67,6 +70,8 @@ interface ParsedOAuthInput {
   readonly emailVerified: boolean
   readonly name: string | null
   readonly revocationToken: string | null
+  /** Set when a signed-in member is signing in again: nobody else may come out of it. */
+  readonly member: number | null
 }
 
 const parseOAuthInput = (data: Record<string, unknown> | undefined): ParsedOAuthInput | string => {
@@ -93,6 +98,7 @@ const parseOAuthInput = (data: Record<string, unknown> | undefined): ParsedOAuth
     emailVerified,
     name,
     revocationToken: rawRevocation === '' ? null : rawRevocation,
+    member: typeof data?.['member'] === 'number' ? data['member'] : null,
   }
 }
 
@@ -115,6 +121,9 @@ const resolveOAuthUser = async (
   input: ParsedOAuthInput,
 ): Promise<User | Response> => {
   const linkedUserId = await findUserIdByIdentity(req.payload, input.provider, input.subject)
+  if (input.member !== null && linkedUserId !== input.member) {
+    return refusal(OTHER_MEMBER, FORBIDDEN, OTHER_MEMBER_CODE)
+  }
   if (linkedUserId !== null) {
     const existing = await findUserById(req, linkedUserId)
     if (existing !== null) {

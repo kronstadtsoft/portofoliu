@@ -4,6 +4,7 @@ import {
   bytesFromBase64,
   hexDigestsMatch,
   isSocialProvider,
+  OTHER_MEMBER_CODE,
   REGISTRATION_FULL_CODE,
   type SocialProvider,
 } from '@portfolio/shared'
@@ -56,6 +57,15 @@ export function socialProvidersOf(env: Env): SocialProvidersStatus {
   const appleWeb = Boolean(env.APPLE_SERVICES_ID?.trim() && appleKeyConfigured(env))
   const appleNative = Boolean(env.APPLE_IOS_BUNDLE_ID?.trim() || appleKeyConfigured(env))
   return { google, appleWeb, appleNative }
+}
+
+/** The providers of a member that this server can sign them in with in a browser. */
+export function webProvidersOf(
+  env: Env,
+  linked: readonly SocialProvider[],
+): readonly SocialProvider[] {
+  const { google, appleWeb } = socialProvidersOf(env)
+  return linked.filter((provider) => (provider === 'google' ? google : appleWeb))
 }
 
 // ---- AES-256-GCM sealing (OAuth state & Apple refresh tokens) --------------------------------
@@ -128,6 +138,8 @@ export interface SocialAuthState {
   readonly mobileChallenge: string | null
   readonly mobileState: string | null
   readonly csrf: string | null
+  /** The signed-in member who is signing in again, and the only one this sign-in may be for. */
+  readonly member: number | null
 }
 
 export function randomOAuthToken(bytes = 32): string {
@@ -149,6 +161,7 @@ export function sealSocialState(
     mc: state.mobileChallenge,
     ms: state.mobileState,
     c: state.csrf,
+    u: state.member,
     iat,
     eat: iat + STATE_TTL_MS,
   })
@@ -203,6 +216,7 @@ export async function openSocialState(
     mobileChallenge,
     mobileState,
     csrf,
+    member: typeof data['u'] === 'number' ? data['u'] : null,
   }
 }
 
@@ -743,7 +757,7 @@ export type SocialCmsOutcome =
   | { readonly ok: true; readonly token: string; readonly exp: number; readonly user: CmsUser }
   | {
       readonly ok: false
-      readonly kind: 'suspended' | 'full' | 'refused' | 'unavailable'
+      readonly kind: 'suspended' | 'full' | 'other-member' | 'refused' | 'unavailable'
       readonly message: string
     }
 
@@ -756,6 +770,7 @@ export async function completeSocialLogin(
     readonly emailVerified: boolean
     readonly name: string | null
     readonly revocationToken: string | null
+    readonly member: number | null
   },
 ): Promise<SocialCmsOutcome> {
   try {
@@ -773,6 +788,9 @@ export async function completeSocialLogin(
           kind: 'suspended',
           message: err.message || 'This membership is suspended and cannot sign in.',
         }
+      }
+      if (code === OTHER_MEMBER_CODE) {
+        return { ok: false, kind: 'other-member', message: err.message }
       }
       if (code === REGISTRATION_FULL_CODE) {
         return {

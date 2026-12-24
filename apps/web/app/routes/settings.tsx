@@ -1,3 +1,4 @@
+import { SOCIAL_PROVIDER_LABELS } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
@@ -12,6 +13,7 @@ import {
   type TagFailure,
   TagList,
 } from '../components/settings-ui'
+import { socialNoteOf } from '../components/social-auth'
 import { AccentLink, Button, FormNotice, Notice, PageHeading, SavedNotice } from '../components/ui'
 import { API_KEYS_LEDE, apiKeySection, apiKeyUsageQuery, type MintedKey } from '../lib/api-keys'
 import {
@@ -50,6 +52,7 @@ import {
   saveLedgerSettings,
   saveTag,
 } from '../lib/settings-write.server'
+import { webProvidersOf } from '../lib/social-auth.server'
 import type { Route } from './+types/settings'
 
 const BAD_REQUEST = 400
@@ -134,6 +137,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     email: user?.email ?? '',
     hasPassword: user?.hasPassword !== false,
     providers: user?.providers ?? [],
+    signInProviders: webProvidersOf(env, user?.providers ?? []),
+    socialNote: socialNoteOf(params),
     notice: noticeFor(params, settings.baseCurrency),
     exportRefusal: exportRefusalFor(params),
   }
@@ -198,7 +203,8 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   if (intent === 'api-key-create') {
-    const minted = await mintApiKey(cms, form)
+    const user = await currentUser(env, request)
+    const minted = await mintApiKey(cms, form, user?.hasPassword !== false)
     if (minted.ok) {
       return data<ActionState>(
         { ...IDLE, section: 'api-key', minted: minted.minted },
@@ -277,6 +283,9 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
     <div className="max-w-xl space-y-7">
       <PageHeading kicker="Your membership" title="Settings" />
 
+      {loaderData.socialNote === null ? null : (
+        <SavedNotice to="/settings">{loaderData.socialNote}</SavedNotice>
+      )}
       {loaderData.notice === null ? null : (
         <SavedNotice to="/settings">{loaderData.notice}</SavedNotice>
       )}
@@ -331,7 +340,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
                 key={provider}
                 className="rounded-full border border-hairline bg-paper px-2.5 py-0.5 font-medium text-ink"
               >
-                {provider === 'apple' ? 'Apple' : 'Google'}
+                {SOCIAL_PROVIDER_LABELS[provider]}
               </span>
             ))}
           </div>
@@ -343,6 +352,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
             email={loaderData.email}
             errors={password.fields}
             hasPassword={loaderData.hasPassword}
+            reauthProviders={loaderData.signInProviders}
           />
           <SubmitRow
             label={loaderData.hasPassword ? 'Change password' : 'Set password'}
@@ -367,7 +377,11 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
         <Form method="post" className="space-y-5">
           <input type="hidden" name="intent" value="api-key-create" />
           <FailureNotice failure={apiKey} />
-          <ApiKeyFields errors={apiKey.fields} />
+          <ApiKeyFields
+            errors={apiKey.fields}
+            hasPassword={loaderData.hasPassword}
+            reauthProviders={loaderData.signInProviders}
+          />
         </Form>
         <ApiKeyList section={loaderData.apiKeys} timeZone={loaderData.timeZone} />
       </SettingsSection>
@@ -387,7 +401,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
             email={loaderData.email}
             errors={account.fields}
             hasPassword={loaderData.hasPassword}
-            reauthProviders={loaderData.providers}
+            reauthProviders={loaderData.signInProviders}
           />
         </Form>
       </SettingsSection>

@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Form, Link } from 'react-router'
 import type { ChecklistItemRow, ChecklistScore } from '../lib/checklist-items'
 import { formatDay, formatNumber } from '../lib/formats'
+import { ConfirmForm } from './alert-forms'
 import { controlClass, DateField, DecimalField, Disclosure, TextareaField } from './form'
 import { Button, Dash, Money, useBusy } from './ui'
 
@@ -226,6 +227,16 @@ export function ArtifactList({ artifacts }: { artifacts: readonly ArtifactRow[] 
           {artifact.notes === null ? null : (
             <p className="w-full text-xs text-ink-soft">{artifact.notes}</p>
           )}
+          <ConfirmForm
+            summary="Delete"
+            summaryLabel={`Delete ${artifact.filename}`}
+            note="The file is deleted for good. The note itself stays."
+            confirm="Yes, delete it"
+            className="w-full"
+          >
+            <input type="hidden" name="intent" value="artifact-delete" />
+            <input type="hidden" name="artifactId" value={artifact.id} />
+          </ConfirmForm>
         </li>
       ))}
     </ul>

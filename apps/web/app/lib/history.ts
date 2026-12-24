@@ -1,3 +1,4 @@
+import { type Coverage, hasPriceGap } from '@portfolio/shared'
 import type { TrendPoint } from '../components/charts'
 
 export const HISTORY_RANGES = ['30d', 'ytd', '1y', 'all'] as const
@@ -34,6 +35,7 @@ export function rangeStart(range: HistoryRange, now: Date): string | null {
 }
 
 export interface StoredTotal {
+  readonly coverage: Coverage | null
   readonly date: string
   readonly totalValue: number
   readonly baseCurrency: string
@@ -47,35 +49,68 @@ export interface History {
   readonly missing: number
   /** Days in that span stored in another base currency, which cannot be compared. */
   readonly excluded: number
+  /** Days in that span that left out holdings because a price or a rate was missing. */
+  readonly incomplete: number
   /** Leading days stored at zero, before anything was recorded, which the line starts after. */
   readonly trimmed: number
   /** Null when there is no line, or when it starts from zero and a percentage would be infinite. */
   readonly changePct: number | null
 }
 
+/** Past this a holding without a price is how the ledger stands, not a passing failure. */
+const GAP_DAYS = 7
+
 const dayOf = (date: string): number => Math.floor(Date.parse(date) / DAY_MS)
+
+/** Where to read totals from: a little before the range, so its first day has one to compare with. */
+export function readFrom(range: HistoryRange, now: Date): string | null {
+  const start = rangeStart(range, new Date(now.getTime() - DAY_MS))
+  return start === null ? null : new Date(Date.parse(start) - GAP_DAYS * DAY_MS).toISOString()
+}
+
+/** The days that lost a price the last whole day had. Joining the line to one would read as a loss. */
+function priceGaps(totals: readonly StoredTotal[]): ReadonlySet<StoredTotal> {
+  const gaps = new Set<StoredTotal>()
+  let whole: StoredTotal | null = null
+  for (const total of totals) {
+    if (
+      whole !== null &&
+      dayOf(total.date) - dayOf(whole.date) <= GAP_DAYS &&
+      hasPriceGap(total.coverage, whole.coverage)
+    ) {
+      gaps.add(total)
+    } else {
+      whole = total
+    }
+  }
+  return gaps
+}
 
 /**
  * The daily totals a trend may honestly draw. The span starts at the first day anything was
- * recorded; inside it every day is exactly one of drawn, missing, or stored in another base
- * currency, so the page can say what the line leaves out.
+ * recorded; inside it every day is exactly one of drawn, missing, incomplete, or stored in
+ * another base currency, so the page can say what the line leaves out.
  */
 export function historyOf(
   stored: readonly StoredTotal[],
   baseCurrency: string,
   since: string | null,
 ): History {
-  const inRange = stored
-    .filter((point) => since === null || point.date >= since)
-    .sort((left, right) => left.date.localeCompare(right.date))
+  const sorted = [...stored].sort((left, right) => left.date.localeCompare(right.date))
+  const gaps = priceGaps(sorted.filter((point) => point.baseCurrency === baseCurrency))
+  const inRange = sorted.filter((point) => since === null || point.date >= since)
   const start = inRange.findIndex((point) => point.totalValue !== 0)
   const recorded = start === -1 ? [] : inRange.slice(start)
   const trimmed = start === -1 ? inRange.length : start
-  const points = recorded
-    .filter((point) => point.baseCurrency === baseCurrency)
-    .map((point) => ({ date: point.date, value: point.totalValue }))
+  const comparable = recorded.filter((point) => point.baseCurrency === baseCurrency)
+  const points = comparable
+    .filter((point) => !gaps.has(point))
+    .map((point) => ({
+      date: point.date,
+      value: point.totalValue,
+    }))
   const storedDays = new Set(recorded.map((point) => dayOf(point.date)))
-  const drawnDays = new Set(points.map((point) => dayOf(point.date)))
+  const comparableDays = new Set(comparable.map((point) => dayOf(point.date)))
   const [first] = recorded
   const last = recorded.at(-1)
   const days =
@@ -86,7 +121,8 @@ export function historyOf(
     points,
     days,
     missing: days - storedDays.size,
-    excluded: [...storedDays].filter((day) => !drawnDays.has(day)).length,
+    excluded: [...storedDays].filter((day) => !comparableDays.has(day)).length,
+    incomplete: comparable.length - points.length,
     trimmed,
     changePct:
       from === undefined || to === undefined || points.length < 2 || from.value === 0

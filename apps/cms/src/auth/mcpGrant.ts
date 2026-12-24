@@ -21,7 +21,7 @@ import { countOwnRows, findOwnRows } from '../fields/owner'
 import { QUOTA_RETIRING_ROWS } from '../hooks/quota'
 import type { ApiKey, User } from '../payload-types'
 import { answer, signedInRefusal } from './changePassword'
-import { currentPasswordOf, provenHash } from './currentPassword'
+import { currentPasswordOf, unprovenRefusal } from './currentPassword'
 import { carriesMcpFrontDoorSecret } from './frontDoor'
 import {
   BAD_REQUEST,
@@ -68,7 +68,8 @@ const signedInSession = (holder: User, sid: unknown, now: Date): Session | null 
     (session) => session.id === sid && new Date(session.expiresAt).getTime() > now.getTime(),
   ) ?? null
 
-// A sign-in older than this approves only with the current password, so a browser left signed in
+// A sign-in older than this approves only with the current password, or with a new sign-in for a
+// member who has none, so a browser left signed in
 // is not enough to hand an assistant the ledger.
 const asksForPassword = (session: Session, now: Date): boolean =>
   now.getTime() - new Date(session.createdAt ?? 0).getTime() >
@@ -172,9 +173,12 @@ const approve: Endpoint = {
       return refusal(NO_TRANSACTION, BAD_REQUEST)
     }
     if (asksForPassword(session, now)) {
-      const proven = await provenHash(req, holder, currentPasswordOf(req.data))
-      if (proven instanceof Response) {
-        return proven
+      const unproven = await unprovenRefusal(req, holder, {
+        password: currentPasswordOf(req.data),
+        before: 'approving this connection',
+      })
+      if (unproven !== null) {
+        return unproven
       }
     }
     const approval = await sealSessionApproval(

@@ -1,4 +1,4 @@
-import { API_KEY_SCOPE_LABELS, type ApiKeyScope } from '@portfolio/shared'
+import { API_KEY_SCOPE_LABELS, type ApiKeyScope, type SocialProvider } from '@portfolio/shared'
 import { type ComponentType, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createRoutesStub } from 'react-router'
@@ -19,6 +19,7 @@ import {
   GRANT_ALLOWED,
   GRANT_REFUSED,
   PASSWORD_LABEL,
+  SIGN_IN_AGAIN_NOTE,
   WRONG_PASSWORD,
 } from '../app/lib/connect'
 import Connect from '../app/routes/connect'
@@ -40,6 +41,9 @@ interface Asking {
 interface LoaderData {
   readonly asking: Asking | null
   readonly email: string
+  readonly hasPassword: boolean
+  readonly providers: readonly SocialProvider[]
+  readonly socialNote: string | null
 }
 
 const ASKING: Asking = {
@@ -50,19 +54,33 @@ const ASKING: Asking = {
   replacesConnection: false,
 }
 
-const screenFor = (asking: Asking | null, actionData?: unknown): string => {
+interface Approver {
+  readonly hasPassword: boolean
+  readonly providers: readonly SocialProvider[]
+  readonly socialNote: string | null
+}
+
+const WITH_PASSWORD: Approver = { hasPassword: true, providers: [], socialNote: null }
+
+const screenFor = (
+  asking: Asking | null,
+  actionData?: unknown,
+  approver: Approver = WITH_PASSWORD,
+): string => {
   const Stub = createRoutesStub([
     {
       path: '/connect',
       Component: () =>
         createElement(
           Connect as unknown as ComponentType<{ loaderData: LoaderData; actionData?: unknown }>,
-          { loaderData: { asking, email: EMAIL }, actionData },
+          { loaderData: { asking, email: EMAIL, ...approver }, actionData },
         ),
     },
   ])
 
-  return renderToStaticMarkup(createElement(Stub, { initialEntries: ['/connect'] }))
+  return renderToStaticMarkup(
+    createElement(Stub, { initialEntries: ['/connect?ask=signed-request'] }),
+  )
 }
 
 const CLASS_ATTRIBUTE = 'class="'
@@ -181,6 +199,29 @@ describe('the answers the consent screen offers', () => {
   it('asks for the password only when the sign-in is old enough to need it', () => {
     expect(screenFor(ASKING)).not.toContain(PASSWORD_LABEL)
     expect(screenFor({ ...ASKING, passwordRequired: true })).toContain(PASSWORD_LABEL)
+  })
+
+  it('sends a member without a password to sign in again, and back to this request', () => {
+    const html = screenFor({ ...ASKING, passwordRequired: true }, undefined, {
+      hasPassword: false,
+      socialNote: null,
+      providers: ['apple'],
+    })
+
+    expect(html).not.toContain(PASSWORD_LABEL)
+    expect(html).toContain(SIGN_IN_AGAIN_NOTE)
+    expect(html).toContain('href="/auth/apple?again=1&amp;next=%2Fconnect%3Fask%3Dsigned-request"')
+    expect(buttonsOn(html)).toEqual([['decline', DECLINE_LABEL]])
+  })
+
+  it('offers a password by email when no browser sign-in is left', () => {
+    const html = screenFor({ ...ASKING, passwordRequired: true }, undefined, {
+      hasPassword: false,
+      socialNote: null,
+      providers: [],
+    })
+
+    expect(html).toContain('href="/forgot-password"')
   })
 
   it('shows a wrong password against the field', () => {

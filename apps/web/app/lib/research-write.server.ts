@@ -16,7 +16,7 @@ import {
 } from './payload-errors'
 import { chosenTemplateId, existingUpdates, newTagNames, tagIdsOf } from './research-fields'
 import { readScenarios, SEED_SCENARIOS } from './research-scenarios'
-import { requireRow } from './row.server'
+import { requireRow, requireRowId } from './row.server'
 
 const TAG_FALLBACK = 'That tag could not be created.'
 
@@ -196,6 +196,16 @@ function checkedYear(form: FormData): number | null | 'bad' {
   }
   const year = Number(raw)
   return Number.isInteger(year) && year >= MIN_YEAR && year <= MAX_YEAR ? year : 'bad'
+}
+
+const ARTIFACT_KEPT = 'The document could not be deleted just now. Nothing was changed.'
+
+export async function removeArtifact(cms: CmsReader, form: FormData): Promise<string | null> {
+  const id = requireRowId(textOf(form, 'artifactId'))
+  const removed = await writeDoc(cms, `/api/artifacts/${id}`, 'DELETE', undefined, {
+    fallback: ARTIFACT_KEPT,
+  })
+  return removed.ok ? null : failureText(removed.failure, ARTIFACT_KEPT)
 }
 
 export async function attachArtifact(

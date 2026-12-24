@@ -1,4 +1,4 @@
-import { passwordProblemCodeOf, REAUTH_REQUIRED_CODE, SUPPORT_ADDRESS } from '@portfolio/shared'
+import { passwordProblemCodeOf, SUPPORT_ADDRESS } from '@portfolio/shared'
 import { apiKeyBody, apiKeyProblem, type MintedKey, readMintedKey } from './api-keys'
 import type { CmsUser } from './cms.server'
 import { asRelationId } from './cms-docs.server'
@@ -154,8 +154,12 @@ const WRONG_CURRENT: FormFailure = {
   fields: { currentPassword: WRONG_CURRENT_PASSWORD },
 }
 
-export async function mintApiKey(cms: CmsReader, form: FormData): Promise<MintOutcome> {
-  const problem = { ...apiKeyProblem(form), ...currentPasswordProblem(form) }
+export async function mintApiKey(
+  cms: CmsReader,
+  form: FormData,
+  hasPassword = true,
+): Promise<MintOutcome> {
+  const problem = { ...apiKeyProblem(form), ...(hasPassword ? currentPasswordProblem(form) : {}) }
   if (Object.keys(problem).length > 0) {
     return { ok: false, failure: { message: null, fields: problem } }
   }
@@ -237,22 +241,6 @@ export async function deleteAccount(
     return { ok: false, failure: WRONG_CURRENT }
   }
   if (!response.ok) {
-    const cloned = asRecord(
-      await response
-        .clone()
-        .json()
-        .catch(() => null),
-    )
-    if (cloned?.['code'] === REAUTH_REQUIRED_CODE) {
-      return {
-        ok: false,
-        failure: {
-          message:
-            'Sign in again with Apple or Google (using the re-verify link below) before deleting your membership.',
-          fields: {},
-        },
-      }
-    }
     return { ok: false, failure: await readFailure(response, DELETION_REFUSED) }
   }
   if (env !== undefined) {

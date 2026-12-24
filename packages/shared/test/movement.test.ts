@@ -1,11 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { dailyMovement, previousDayClose } from '../src/index'
+import { coverageOf, type DayTotal, dailyMovement, PRICE_GAP, previousDayClose } from '../src/index'
 
-const row = (date: string, totalValue: number, observedAt: string | null = null) => ({
-  date,
-  totalValue,
-  observedAt,
+const holding = (holdingId: number, value: number | null, issues: string[] = []) => ({
+  holdingId,
+  value,
+  issues,
 })
+
+type Held = readonly ReturnType<typeof holding>[]
+
+const COMPLETE = [holding(1, 60), holding(2, 40)]
+
+const GAP = [holding(1, 60), holding(2, null, ['missing-price'])]
+
+const row = (
+  date: string,
+  totalValue: number,
+  observedAt: string | null = null,
+  holdings: Held | null = COMPLETE,
+) => ({ date, totalValue, observedAt, coverage: coverageOf({ holdings }) })
+
+const today = (netWorth: number, holdings: Held | null = COMPLETE) =>
+  ({ netWorth, holdings }) as unknown as DayTotal
 
 const NOON = new Date('2026-08-07T12:00:00.000Z')
 
@@ -54,7 +70,7 @@ describe('previousDayClose', () => {
 describe('dailyMovement', () => {
   it('dates the move by when the baseline was written, not by its date key', () => {
     const { movement, note } = dailyMovement(
-      87_069.72,
+      today(87_069.72),
       row('2026-08-06T00:00:00.000Z', 143_373.73, '2026-08-06T21:40:07.000Z'),
     )
 
@@ -68,14 +84,14 @@ describe('dailyMovement', () => {
   })
 
   it('returns a note instead of a number when there is no earlier day', () => {
-    const { movement, note } = dailyMovement(100, null)
+    const { movement, note } = dailyMovement(today(100), null)
 
     expect(movement).toBeNull()
     expect(note).toBe('no stored valuation from an earlier day to compare against yet')
   })
 
   it('refuses to invent a timestamp for a baseline that carries none', () => {
-    const { movement, note } = dailyMovement(100, row('2026-08-06T00:00:00.000Z', 90))
+    const { movement, note } = dailyMovement(today(100), row('2026-08-06T00:00:00.000Z', 90))
 
     expect(movement).toBeNull()
     expect(note).toBe(
@@ -85,7 +101,7 @@ describe('dailyMovement', () => {
 
   it('reads a shrinking net debt as a rise', () => {
     const { movement } = dailyMovement(
-      -50,
+      today(-50),
       row('2026-08-06T00:00:00.000Z', -100, '2026-08-06T21:40:07.000Z'),
     )
 
@@ -94,11 +110,31 @@ describe('dailyMovement', () => {
 
   it('reports the change but no percentage against a baseline of zero', () => {
     const { movement } = dailyMovement(
-      100,
+      today(100),
       row('2026-08-06T00:00:00.000Z', 0, '2026-08-06T21:40:07.000Z'),
     )
 
     expect(movement?.change).toBe(100)
     expect(movement?.changePct).toBeNull()
+  })
+
+  it('compares nothing when either day left out a holding for want of a price', () => {
+    const whole = row('2026-08-06T00:00:00.000Z', 100, '2026-08-06T21:40:07.000Z')
+    const partial = row('2026-08-06T00:00:00.000Z', 60, '2026-08-06T21:40:07.000Z', GAP)
+
+    expect(dailyMovement(today(60, GAP), whole)).toEqual({ movement: null, note: PRICE_GAP })
+    expect(dailyMovement(today(100), partial)).toEqual({ movement: null, note: PRICE_GAP })
+  })
+
+  it('still measures a day on which a holding was closed or added without a value', () => {
+    const before = row('2026-08-06T00:00:00.000Z', 100, '2026-08-06T21:40:07.000Z')
+
+    for (const holdings of [
+      [holding(1, 90)],
+      [holding(1, 90), holding(3, null, ['missing-manual-value'])],
+      [holding(1, 90), holding(3, null, ['missing-price'])],
+    ]) {
+      expect(dailyMovement(today(90, holdings), before).movement?.changePct).toBe(-10)
+    }
   })
 })

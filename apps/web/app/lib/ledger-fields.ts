@@ -57,6 +57,7 @@ const SAVED_KINDS = [
   'reopened',
   'logged',
   'confirmed',
+  'removed',
 ] as const
 
 export type SavedKind = (typeof SAVED_KINDS)[number]

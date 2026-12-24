@@ -59,6 +59,7 @@ import {
   logUpdate,
   OVERSIZE,
   oversizeRequest,
+  removeArtifact,
   seedScenarios,
 } from '../lib/research-write.server'
 import { requireRow, requireRowId } from '../lib/row.server'
@@ -201,6 +202,14 @@ async function act({ request, params, context }: Route.ActionArgs, form: FormDat
     throw redirect(`/research/${id}?saved=logged`)
   }
 
+  if (intent === 'artifact-delete') {
+    const refused = await removeArtifact(cms, form)
+    if (refused !== null) {
+      return data({ ...NO_ERRORS, error: refused }, { status: BAD_REQUEST })
+    }
+    throw redirect(`/research/${id}?saved=removed`)
+  }
+
   const attached = await attachArtifact(cms, id, form)
   if (attached !== null) {
     return data({ ...NO_ERRORS, error: attached.message }, { status: attached.status })
@@ -311,11 +320,11 @@ function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['load
         </div>
         <div className="lg:w-44 lg:border-l lg:border-hairline lg:pl-8">
           <Stat
-            label="Expected return"
+            label="Expected return a year"
             footnote={
               expectedReturn.horizonYears === null
                 ? undefined
-                : `over ${formatNumber(expectedReturn.horizonYears, 0)} years`
+                : `held for ${formatNumber(expectedReturn.horizonYears, 0)} years`
             }
           >
             {expectedReturn.annualizedPct === null ? (

@@ -3,6 +3,7 @@ import {
   APP_SURFACE_HEADER,
   FRONT_DOOR_HEADER,
   MEMBER_SURFACE,
+  OTHER_MEMBER_CODE,
   REGISTRATION_FULL_CODE,
 } from '@portfolio/shared'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -196,6 +197,7 @@ const WEB_STATE: SocialAuthState = {
   mobileChallenge: null,
   mobileState: null,
   csrf: 'csrf-token-1',
+  member: null,
 }
 
 const claims = (changes: Record<string, unknown> = {}): Record<string, unknown> => {
@@ -260,6 +262,72 @@ const finish = async (
   )
 }
 
+const CONSENT = '/connect?ask=signed'
+
+describe('a member signing in again to confirm something', () => {
+  const again = { ...WEB_STATE, next: CONSENT, member: MEMBER.id }
+
+  it('binds the sign-in to the member who asked for it', async () => {
+    cms.mockImplementation(() => Promise.resolve(Response.json({ user: MEMBER })))
+    const query = new URLSearchParams({ again: '1', next: CONSENT })
+    const response = await startSocialOAuth(
+      'google',
+      new Request(`${ORIGIN}/auth/google?${query}`, {
+        headers: { Cookie: '__Host-payload-token=session-jwt' },
+      }),
+      env(),
+    )
+    const sealed = new URL(locationOf(response)).searchParams.get('state') ?? ''
+
+    expect(await openSocialState(SECRET, sealed, 'google')).toMatchObject({
+      member: MEMBER.id,
+      next: CONSENT,
+    })
+  })
+
+  it('starts nothing for a session that has ended', async () => {
+    cms.mockImplementation(() => Promise.resolve(Response.json({ user: null })))
+    const query = new URLSearchParams({ again: '1', next: CONSENT })
+    const response = await startSocialOAuth(
+      'google',
+      new Request(`${ORIGIN}/auth/google?${query}`),
+      env(),
+    )
+
+    expect(locationOf(response)).toBe(`/login?ended=expired&next=${encodeURIComponent(CONSENT)}`)
+  })
+
+  it('returns there when the connection is over the limit', async () => {
+    limit.mockResolvedValue({ success: false })
+
+    expect(locationOf(await finish({ state: again }))).toBe(`${CONSENT}&social=rate-limited`)
+  })
+
+  it('names that member to the CMS and returns to the page that asked', async () => {
+    providerAnswers(await signer.sign(claims()))
+    const response = await finish({ state: again })
+
+    expect(sentToCms()).toMatchObject({ member: MEMBER.id })
+    expect(locationOf(response)).toBe(`${CONSENT}&social=confirmed`)
+  })
+
+  it('returns there without a new session when they cancel or choose another account', async () => {
+    const cancelled = await finish({ state: again, error: 'access_denied' })
+    providerAnswers(await signer.sign(claims()))
+    cms.mockResolvedValue(
+      Response.json(
+        { errors: [{ message: 'no', data: { code: OTHER_MEMBER_CODE } }] },
+        { status: 403 },
+      ),
+    )
+    const other = await finish({ state: again })
+
+    expect(locationOf(cancelled)).toBe(`${CONSENT}&social=cancelled`)
+    expect(locationOf(other)).toBe(`${CONSENT}&social=other-member`)
+    expect(cookiesOf(other)).not.toContain('payload-token')
+  })
+})
+
 const sentToCms = (): unknown => JSON.parse(String(cms.mock.calls[0]?.[1]?.body))
 
 describe('finishing a social sign-in on the web', () => {
@@ -292,6 +360,7 @@ describe('finishing a social sign-in on the web', () => {
       emailVerified: true,
       name: 'Alex',
       revocationToken: null,
+      member: null,
     })
 
     expect(response.status).toBe(303)

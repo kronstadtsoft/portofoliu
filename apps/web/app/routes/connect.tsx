@@ -1,8 +1,9 @@
-import { API_KEY_SCOPE_LABELS, type ApiKeyScope } from '@portfolio/shared'
+import { API_KEY_SCOPE_LABELS, type ApiKeyScope, type SocialProvider } from '@portfolio/shared'
 import { useEffect, useId } from 'react'
-import { Form, redirect } from 'react-router'
+import { Form, redirect, useLocation } from 'react-router'
 import { PasswordField } from '../components/password-field'
 import { RouteErrorBoundary } from '../components/route-error'
+import { SignInAgain, socialNoteOf, withoutSocialNote } from '../components/social-auth'
 import {
   Button,
   ButtonLink,
@@ -48,6 +49,7 @@ import {
   PASSWORD_NOTE,
   REVOCATION_NOTE,
   SCOPE_CHOICE_NOTE,
+  SIGN_IN_AGAIN_NOTE,
 } from '../lib/connect'
 import {
   approvalNeeds,
@@ -59,6 +61,7 @@ import {
 } from '../lib/connect.server'
 import { cloudflareContext } from '../lib/context'
 import { requireActiveUser } from '../lib/session.server'
+import { webProvidersOf } from '../lib/social-auth.server'
 import type { Route } from './+types/connect'
 
 const APPROVE_READ_WRITE = 'approve-read-write'
@@ -96,6 +99,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const ask = await readConsentAsk(env, new URL(request.url), new Date())
   return {
     email: user.email,
+    hasPassword: user.hasPassword,
+    providers: webProvidersOf(env, user.providers),
+    socialNote: socialNoteOf(new URL(request.url).searchParams),
     asking:
       ask === null
         ? null
@@ -103,7 +109,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
             clientName: ask.clientName,
             redirectHost: ask.redirectHost,
             scope: ask.scope,
-            ...(await approvalNeeds(cmsReader(env, request), ask.clientId)),
+            ...(await approvalNeeds(cmsReader(env, request), ask.clientId, user.hasPassword)),
           },
   }
 }
@@ -199,7 +205,7 @@ interface Asking {
   readonly replacesConnection: boolean
 }
 
-function Choices({ scope }: { scope: ApiKeyScope }) {
+function Choices({ scope, approvable }: { scope: ApiKeyScope; approvable: boolean }) {
   const posting = useBusy()
   const declining = useBusy(DECLINE)
   const approving = posting && !declining
@@ -209,10 +215,12 @@ function Choices({ scope }: { scope: ApiKeyScope }) {
   const declineLabel = declining ? DECLINING_LABEL : DECLINE_LABEL
   return (
     <div className="flex flex-wrap gap-3">
-      <Button name="intent" value={primary} disabled={posting}>
-        {primaryLabel}
-      </Button>
-      {scope === 'read-write' ? (
+      {approvable ? (
+        <Button name="intent" value={primary} disabled={posting}>
+          {primaryLabel}
+        </Button>
+      ) : null}
+      {approvable && scope === 'read-write' ? (
         <Button name="intent" value={APPROVE_READ} variant="quiet" disabled={posting}>
           {ALLOW_READ_ONLY_LABEL}
         </Button>
@@ -230,16 +238,26 @@ function Choices({ scope }: { scope: ApiKeyScope }) {
   )
 }
 
+interface Approver {
+  readonly email: string
+  readonly hasPassword: boolean
+  readonly providers: readonly SocialProvider[]
+  readonly socialNote: string | null
+}
+
 function Asked({
   asking,
-  email,
+  approver,
   refused,
 }: {
   asking: Asking
-  email: string
+  approver: Approver
   refused: { field: string | null; message: string | null } | null
 }) {
   const { clientName, redirectHost, scope } = asking
+  const { email, hasPassword, providers, socialNote } = approver
+  const location = useLocation()
+  const signInAgain = asking.passwordRequired && !hasPassword
   return (
     <>
       <p className="max-w-lg text-sm leading-relaxed text-ink-soft">{CONNECT_LEDE}</p>
@@ -269,10 +287,16 @@ function Asked({
           <p className="break-all font-mono text-xs text-ink-soft">{email}</p>
         </div>
       </Card>
+      {socialNote === null ? null : <Notice tone="warn">{socialNote}</Notice>}
       {asking.replacesConnection ? <Notice tone="warn">{CONNECT_REPLACES}</Notice> : null}
-      {refused?.message ? <Notice tone="alert">{refused.message}</Notice> : null}
+      {refused?.message && !signInAgain ? <Notice tone="alert">{refused.message}</Notice> : null}
       <Form method="post" className="space-y-3">
-        {asking.passwordRequired ? (
+        {signInAgain ? (
+          <SignInAgain providers={providers} next={withoutSocialNote(location)}>
+            {SIGN_IN_AGAIN_NOTE}
+          </SignInAgain>
+        ) : null}
+        {asking.passwordRequired && hasPassword ? (
           <div className="max-w-sm">
             <HiddenUsername value={email} />
             <PasswordField
@@ -284,8 +308,8 @@ function Asked({
             />
           </div>
         ) : null}
-        <Choices scope={scope} />
-        {scope === 'read-write' ? (
+        <Choices scope={scope} approvable={!signInAgain} />
+        {!signInAgain && scope === 'read-write' ? (
           <p className="max-w-lg text-xs leading-relaxed text-ink-soft">{SCOPE_CHOICE_NOTE}</p>
         ) : null}
         <p className="max-w-lg text-xs leading-relaxed text-ink-soft">{REVOCATION_NOTE}</p>
@@ -321,7 +345,7 @@ function Finished({
 }
 
 export default function Connect({ loaderData, actionData }: Route.ComponentProps) {
-  const { asking, email } = loaderData
+  const { asking } = loaderData
   if (actionData?.outcome === 'approved') {
     return (
       <Finished title={CONNECT_APPROVED_TITLE} continueTo={actionData.continueTo}>
@@ -352,7 +376,7 @@ export default function Connect({ loaderData, actionData }: Route.ComponentProps
       ) : (
         <Asked
           asking={asking}
-          email={email}
+          approver={loaderData}
           refused={actionData?.outcome === 'refused' ? actionData : null}
         />
       )}

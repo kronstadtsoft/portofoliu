@@ -67,7 +67,7 @@ missing its form.
 │  [ Sign up free ] [ Sign in ]                │  the doors
 │  [reassurance line]                          │
 │  ▐████████▌▐██████▌▐███▌▐██▌                 │  allocation strip
-│  · Equities  · Property  · Gold  · Cash      │
+│  · Stocks and funds · Property · Gold · Cash │
 ├──────────────────────────────────────────────┤
 │  SPECIMEN LEDGER · INVENTED FIGURES          │  specimen and
 │  [total, donut, legend, ledger]              │  assistant exchange
@@ -113,7 +113,7 @@ here.
 | Primary door | `Sign up free` |
 | Secondary door | `Sign in` |
 | Reassurance line | `Signing up sends you one email: the link to set your password. There is no newsletter.` |
-| Strip labels | `Equities` · `Property` · `Gold` · `Cash` |
+| Strip labels | `Stocks and funds` · `Property` · `Gold` · `Cash` |
 | Specimen kicker | `Specimen ledger · invented figures` |
 | Specimen caption | `Every member’s ledger starts empty. This one is made up, to show the shape.` |
 | Assistant exchange label | `With an assistant · invented` |
@@ -270,7 +270,7 @@ substitute: it starts at today and ignores the month being browsed.
 - **The donut** is 168 px and fits any phone. Below `sm` its card stacks the donut above a
   full-width legend, because side by side at 390 px the legend wraps its labels.
 - **One category palette.** `CATEGORIES` in `lib/categories.ts` maps holding kinds to six
-  categories, each with a fixed `--color-cat-*` token: Equities (stock, ETF, fund) `cat-1`,
+  categories, each with a fixed `--color-cat-*` token: Stocks and funds (stock, ETF, fund) `cat-1`,
   Gold `cat-2`, Bonds `cat-3`, Property `cat-4`, Crypto and other `cat-5`, Cash `cat-6`. The
   donut, its legend, the landing strip and the share image all read it. The tokens keep every
   pair apart under protan, deutan and tritan simulation, with at least 3:1 contrast against

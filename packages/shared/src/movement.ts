@@ -1,4 +1,5 @@
 import { roundTo } from './conversion'
+import { type HoldingValuation, lacksReading } from './networth'
 
 const CHANGE_PRECISION = 2
 
@@ -12,7 +13,47 @@ const UNDATED_BASELINE =
 const BASE_CURRENCY_CHANGED =
   'the stored valuations from earlier days were recorded in a different base currency, so there is nothing comparable to measure against yet'
 
+const PRICE_GAP =
+  'a price or exchange rate was missing on one of the two days, so the totals cover different holdings and cannot be compared'
+
+/** Which open holdings a total covers, and which it leaves out for want of a price or a rate. */
+interface Coverage {
+  readonly valued: ReadonlySet<number>
+  readonly unpriced: ReadonlySet<number>
+}
+
+interface DayTotal {
+  readonly netWorth: number
+  readonly holdings: readonly HoldingValuation[]
+}
+
+/** Reads a breakdown, live or stored. Null when the stored one has no holdings to read. */
+const coverageOf = (breakdown: unknown): Coverage | null => {
+  const holdings = (breakdown as { holdings?: unknown } | null | undefined)?.holdings
+  if (!Array.isArray(holdings)) {
+    return null
+  }
+  const valued = new Set<number>()
+  const unpriced = new Set<number>()
+  for (const holding of holdings as readonly Partial<HoldingValuation>[]) {
+    if (typeof holding.holdingId !== 'number') {
+      continue
+    }
+    if (typeof holding.value === 'number') {
+      valued.add(holding.holdingId)
+    } else if (lacksReading(holding)) {
+      unpriced.add(holding.holdingId)
+    }
+  }
+  return { valued, unpriced }
+}
+
+/** Whether `day` leaves out, for want of a price or a rate, a holding that `other` values. */
+const hasPriceGap = (day: Coverage | null, other: Coverage | null): boolean =>
+  day !== null && other !== null && [...day.unpriced].some((id) => other.valued.has(id))
+
 interface SnapshotBaseline {
+  readonly coverage: Coverage | null
   readonly date: string
   readonly totalValue: number
   readonly observedAt: string | null
@@ -54,10 +95,7 @@ const previousDayClose = <T extends SnapshotBaseline>(
   return earlier.at(-1)?.point ?? null
 }
 
-const dailyMovement = (
-  totalValue: number,
-  previous: SnapshotBaseline | null,
-): DailyMovementResult => {
+const dailyMovement = (today: DayTotal, previous: SnapshotBaseline | null): DailyMovementResult => {
   if (previous === null) {
     return { movement: null, note: NO_EARLIER_DAY }
   }
@@ -68,7 +106,13 @@ const dailyMovement = (
     return { movement: null, note: UNDATED_BASELINE }
   }
 
-  const change = totalValue - previous.totalValue
+  const covered = coverageOf(today)
+
+  if (hasPriceGap(covered, previous.coverage) || hasPriceGap(previous.coverage, covered)) {
+    return { movement: null, note: PRICE_GAP }
+  }
+
+  const change = today.netWorth - previous.totalValue
 
   return {
     movement: {
@@ -85,5 +129,14 @@ const dailyMovement = (
   }
 }
 
-export type { DailyMovement, DailyMovementResult, SnapshotBaseline }
-export { BASE_CURRENCY_CHANGED, dailyMovement, NO_EARLIER_DAY, previousDayClose, UNDATED_BASELINE }
+export type { Coverage, DailyMovement, DailyMovementResult, DayTotal, SnapshotBaseline }
+export {
+  BASE_CURRENCY_CHANGED,
+  coverageOf,
+  dailyMovement,
+  hasPriceGap,
+  NO_EARLIER_DAY,
+  PRICE_GAP,
+  previousDayClose,
+  UNDATED_BASELINE,
+}

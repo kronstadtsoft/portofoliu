@@ -1,7 +1,7 @@
 import {
+  type DayTotal,
   dailyMovement,
   isLiabilityKind,
-  MS_PER_DAY,
   oldestOf,
   type ValuationIssue,
 } from '@portfolio/shared'
@@ -54,6 +54,7 @@ import {
   historyOf,
   historyRangeOf,
   rangeStart,
+  readFrom,
   type StoredTotal,
 } from '../lib/history'
 import { lastConfirmedAt } from '../lib/last-confirmed'
@@ -170,11 +171,11 @@ const EMPTY_SPLIT: Record<EmptySplit, string> = {
 }
 
 function dayTile(
-  total: number,
+  today: DayTotal,
   previousClose: Portfolio['previousClose'],
   timeZone: string,
 ): { day: number | null; dayNote: string } {
-  const { movement, note } = dailyMovement(total, previousClose)
+  const { movement, note } = dailyMovement(today, previousClose)
   if (movement === null) {
     return { day: null, dayNote: note }
   }
@@ -246,12 +247,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const params = new URL(request.url).searchParams
   const range = historyRangeOf(params.get('range'))
   const now = new Date()
-  // The member's day is at most a day behind UTC's, so this read covers the range in any zone and
-  // the zone's own start is applied once the settings are in.
+  // The member's day is at most a day behind UTC's, which this read allows for in any zone. The
+  // zone's own start is applied once the settings are in.
   const [portfolio, inbox, stored] = await Promise.all([
     computePortfolio(cms),
     readAlertInbox(cms, now),
-    readHistory(cms, rangeStart(range, new Date(now.getTime() - MS_PER_DAY))),
+    readHistory(cms, readFrom(range, now)),
   ])
   const { breakdown, previousClose, timeZone } = portfolio
   const since = rangeStart(range, new Date(startOfDayIn(now, timeZone)))
@@ -282,7 +283,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     staleCount: breakdown.staleCount,
     valuedCount: breakdown.valuedCount,
     unvaluedCount: breakdown.unvaluedCount,
-    ...dayTile(total, previousClose, timeZone),
+    ...dayTile(breakdown, previousClose, timeZone),
     slices: categorySlices(breakdown.byKind),
     emptySplit: EMPTY_SPLIT[emptySplitOf(breakdown)],
     range,
@@ -356,6 +357,11 @@ function trendNotes(history: NonNullable<Loaded['history']>, baseCurrency: strin
   if (history.missing > 0) {
     notes.push(
       `${history.missing} of ${history.days} days have no stored total and are drawn straight across`,
+    )
+  }
+  if (history.incomplete > 0) {
+    notes.push(
+      `${history.incomplete} day${history.incomplete === 1 ? ' is' : 's are'} left out because a price or exchange rate was missing, which would read as a loss`,
     )
   }
   if (history.excluded > 0) {

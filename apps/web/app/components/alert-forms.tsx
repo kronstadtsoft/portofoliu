@@ -34,16 +34,24 @@ export function ConfirmForm({
   note,
   confirm,
   children,
+  summaryLabel,
+  className = 'shrink-0',
 }: {
   summary: string
   note: string
   confirm: string
   children: ReactNode
+  /** What is removed, for a reader that hears the summary out of its row. */
+  summaryLabel?: string
+  className?: string
 }) {
   const busy = useBusy()
   return (
-    <details className="shrink-0">
-      <summary className="cursor-pointer text-xs text-ink-faint transition-colors hover:text-down">
+    <details className={className}>
+      <summary
+        aria-label={summaryLabel}
+        className="w-fit cursor-pointer text-xs text-ink-faint transition-colors hover:text-down"
+      >
         {summary}
       </summary>
       <div className="mt-2.5 space-y-2.5">

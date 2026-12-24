@@ -1,6 +1,7 @@
 import {
   ACCOUNT_SUSPENDED_CODE,
   FRONT_DOOR_HEADER,
+  OTHER_MEMBER_CODE,
   REAUTH_REQUIRED_CODE,
   REGISTRATION_FULL_CODE,
 } from '@portfolio/shared'
@@ -234,6 +235,28 @@ afterEach(() => {
 })
 
 describe('POST /api/users/oauth-login', () => {
+  it('lets a member signing in again be nobody but themselves, and creates nobody', async () => {
+    const { identities, makeReq, sessions, users } = makeHarness()
+    const signIn = async (subject: string, member?: number) =>
+      (await oauthLogin.handler(
+        makeReq({
+          provider: 'google',
+          subject,
+          email: `${subject}@kronstadtsoft.ro`,
+          emailVerified: true,
+          member,
+        }),
+      )) as Response
+    await signIn('mine')
+    const [me] = users
+    const other = await signIn('someone-else', me?.id)
+
+    expect(other.status).toBe(403)
+    expect(JSON.stringify(await other.json())).toContain(OTHER_MEMBER_CODE)
+    expect([users.length, identities.length, sessions.length]).toEqual([1, 1, 1])
+    expect((await signIn('mine', me?.id)).status).toBe(200)
+  })
+
   it('refuses requests without the front-door header', async () => {
     const { makeReq } = makeHarness()
     const res = (await oauthLogin.handler(
