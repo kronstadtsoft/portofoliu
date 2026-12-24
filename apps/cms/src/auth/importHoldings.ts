@@ -12,6 +12,7 @@ import {
   type ImportOutcome,
   type ImportPlan,
   type ImportRow,
+  importKind,
   MAX_IMPORT_ROWS,
   planImport,
   readImportRow,
@@ -236,7 +237,7 @@ const withSymbolsChecked = async (
 const createdFrom = (row: ImportRow, account: number | null, owner: number) => ({
   owner,
   account,
-  kind: row.kind ?? (row.symbol === null ? 'other' : 'stock'),
+  kind: importKind(row),
   name: row.name,
   lifecycle: 'active' as const,
   quantity: row.quantity ?? 1,

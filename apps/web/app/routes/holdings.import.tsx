@@ -1,4 +1,12 @@
-import { type ImportAnswer, type ImportLine, MAX_IMPORT_ROWS } from '@portfolio/shared'
+import {
+  HOLDING_KIND_LABELS,
+  type ImportAnswer,
+  type ImportLine,
+  type ImportMoney,
+  importKind,
+  MAX_IMPORT_ROWS,
+} from '@portfolio/shared'
+import type { ReactNode } from 'react'
 import { data, Form, redirect } from 'react-router'
 import {
   controlClass,
@@ -25,15 +33,17 @@ import {
 import { accountOptions, getSettings, listAccounts } from '../lib/cms-docs.server'
 import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
+import { counted } from '../lib/formats'
 import {
   accountIdOf,
   columnOptions,
   columnSelects,
   EMPTY_LIST,
-  MARK_OPTIONS,
   MAX_LIST_BYTES,
+  markOptions,
   NOT_TEXT,
   NOTHING_CHOSEN,
+  PICK_A_MARK,
   PROBLEM_TEXT,
   planSummary,
   type ReadList,
@@ -88,13 +98,16 @@ function decoded(bytes: Uint8Array): string {
   }
 }
 
+// Not trimmed: a list may start with an empty heading, which is a tab and nothing before it.
+const rawText = (form: FormData): string => String(form.get('text') ?? '')
+
 async function listIn(form: FormData): Promise<string | FormFailure> {
   const file = form.get('file')
   const chosen = file instanceof File && file.size > 0 ? file : null
-  if ((chosen?.size ?? textOf(form, 'text').length) > MAX_LIST_BYTES) {
+  if ((chosen?.size ?? rawText(form).length) > MAX_LIST_BYTES) {
     return refused(TOO_LONG)
   }
-  const text = chosen === null ? textOf(form, 'text') : decoded(await chosen.bytes())
+  const text = chosen === null ? rawText(form) : decoded(await chosen.bytes())
   if (text.includes('\0')) {
     return refused(NOT_TEXT)
   }
@@ -144,7 +157,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   const { env, ctx } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const form = await request.formData()
-  const pasted = textOf(form, 'text')
+  const pasted = rawText(form)
   const refuse = (failure: FormFailure, list: ReadList | null = null, text = pasted) =>
     data(shown(text, { failure, list }), { status: 400 })
 
@@ -182,13 +195,13 @@ export async function action({ request, context }: Route.ActionArgs) {
     if (saved?.ok === true && failed === 0) {
       throw redirect(`/holdings?imported=${count}`)
     }
-    const checked = await ask(cms, list)
-    if (!checked.ok) {
-      return refuse(checked.failure, list, text)
-    }
     const notice =
       saved === null ? null : saved.ok ? `Saved ${count} of ${outcomes.length} rows.` : CHANGED
-    return data(shown(text, { list, answer: checked.answer, notice, failures }))
+    const checked = await ask(cms, list)
+    // The rows are already saved, or not, whatever became of the check after it.
+    return checked.ok
+      ? data(shown(text, { list, answer: checked.answer, notice, failures }))
+      : data(shown(text, { list, failure: checked.failure, notice, failures }), { status: 400 })
   }, refuse)
 }
 
@@ -254,6 +267,7 @@ function ReadingFields({ list }: { list: ReadList }) {
   const options = columnOptions(list.headers)
   return (
     <fieldset className="space-y-4">
+      <input type="hidden" name="guessedMark" value={list.guessedMark ?? ''} />
       <legend className={`mb-3 ${KICKER}`}>How the list is read</legend>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {columnSelects(list.draft).map(({ name, label, value }) => (
@@ -268,8 +282,8 @@ function ReadingFields({ list }: { list: ReadList }) {
         <SelectField
           label="Numbers look like"
           name="decimalMark"
-          defaultValue={list.draft.decimalMark}
-          options={MARK_OPTIONS}
+          defaultValue={list.draft.decimalMark ?? ''}
+          options={markOptions(list.draft.decimalMark)}
         />
         <SelectField
           label="Currency if not written"
@@ -278,50 +292,58 @@ function ReadingFields({ list }: { list: ReadList }) {
           options={CURRENCY_OPTIONS}
         />
       </div>
+      {list.draft.decimalMark === null ? <Notice tone="warn">{PICK_A_MARK}</Notice> : null}
     </fieldset>
   )
 }
 
-function Figures({ line }: { line: Extract<ImportLine, { action: 'create' | 'update' }> }) {
-  if (line.action === 'create') {
-    const { quantity, costBasis, manualValue } = line.holding
-    return (
-      <>
-        {quantity === null ? null : (
-          <p>
-            Quantity <Quantity quantity={quantity} />
-          </p>
-        )}
-        {costBasis === null ? null : (
-          <p>
-            Cost <Money {...costBasis} />
-          </p>
-        )}
-        {manualValue === null ? null : (
-          <p>
-            Value <Money {...manualValue} />
-          </p>
-        )}
-      </>
-    )
+function Change<T>({
+  label,
+  from = null,
+  to,
+  children,
+}: {
+  label: string
+  from?: T | null
+  to: T | null | undefined
+  children: (figure: T) => ReactNode
+}) {
+  if (to === null || to === undefined) {
+    return null
   }
-  const { quantity, costBasis, manualValue, valuedOn } = line.changes
+  return (
+    <p>
+      {label} {from === null ? null : <>{children(from)} → </>}
+      {children(to)}
+    </p>
+  )
+}
+
+const quantityText = (quantity: number) => <Quantity quantity={quantity} />
+
+const moneyText = (money: ImportMoney) => <Money {...money} />
+
+function Figures({ line }: { line: Extract<ImportLine, { action: 'create' | 'update' }> }) {
+  const isNew = line.action === 'create'
+  const { quantity, costBasis, manualValue } = isNew
+    ? {
+        quantity: { to: line.holding.quantity },
+        costBasis: { to: line.holding.costBasis },
+        manualValue: { to: line.holding.manualValue },
+      }
+    : line.changes
   return (
     <>
-      {quantity === undefined ? null : (
-        <p>
-          Quantity <Quantity quantity={quantity.from ?? 0} /> → <Quantity quantity={quantity.to} />
-        </p>
-      )}
-      {[['Cost', costBasis] as const, ['Value', manualValue] as const].map(([label, change]) =>
-        change === undefined ? null : (
-          <p key={label}>
-            {label} {change.from === null ? null : <Money {...change.from} />} →{' '}
-            <Money {...change.to} />
-          </p>
-        ),
-      )}
-      {valuedOn === undefined ? null : <p>Value confirmed today</p>}
+      <Change label="Quantity" to={undefined} {...quantity}>
+        {quantityText}
+      </Change>
+      <Change label="Cost" to={undefined} {...costBasis}>
+        {moneyText}
+      </Change>
+      <Change label="Value" to={undefined} {...manualValue}>
+        {moneyText}
+      </Change>
+      {isNew || line.changes.valuedOn === undefined ? null : <p>Value confirmed today</p>}
     </>
   )
 }
@@ -342,7 +364,7 @@ function Verdict({ line, failure }: { line: ImportLine | undefined; failure: str
     case 'create':
       return (
         <>
-          New
+          New · {HOLDING_KIND_LABELS[importKind(line.holding)]}
           {line.elsewhere.length === 0 ? null : (
             <span className="block text-xs text-flag-ink">You hold it in another account too.</span>
           )}
@@ -367,6 +389,7 @@ function RowsTable({
   lines: ReadonlyMap<number, ImportLine>
   failures: Shown['failures']
 }) {
+  const sent = list.rows.flatMap((row) => (row.included ? [row.at] : []))
   return (
     <Card className="px-4 py-2 sm:px-6">
       <Ledger label="Rows in the list">
@@ -384,7 +407,7 @@ function RowsTable({
         <LedgerBody>
           {list.rows.map(({ at, name, symbol, included }) => {
             const line = lines.get(at)
-            const failure = line === undefined ? undefined : failures[line.row]
+            const failure = failures[sent.indexOf(at) + 1]
             const figures =
               line?.action === 'create' || line?.action === 'update' ? (
                 <Figures line={line} />
@@ -483,7 +506,7 @@ function ReviewStep({
           Check again
         </Button>
         <Button name="intent" value="save" disabled={busy || saves === 0}>
-          {busy ? 'Working…' : `Save ${saves} ${saves === 1 ? 'holding' : 'holdings'}`}
+          {busy ? 'Working…' : `Save ${counted(saves, 'holding', 'holdings')}`}
         </Button>
         <ButtonLink to="/holdings/import" variant="quiet" reloadDocument={true}>
           Start over

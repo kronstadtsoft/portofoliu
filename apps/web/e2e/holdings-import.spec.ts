@@ -122,6 +122,17 @@ test('a pasted list asks for a symbol the price sources know, column by column',
     await page.getByRole('button', { name: 'Check again' }).click()
     await expect(row(page, 'World fund')).toContainText('New')
     await expect(page.getByRole('button', { name: 'Save 1 holding' })).toBeEnabled()
+
+    // 90.000 is ninety, or ninety thousand, and only the member knows which.
+    await page.getByRole('link', { name: 'Start over' }).click()
+    await page.getByLabel('Or paste the list').fill('Denumire;Valoare\nCasa;90.000')
+    await page.getByRole('button', { name: 'Check the list' }).click()
+    await expect(page.getByText('Some figures can be read two ways')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save 0 holdings' })).toBeDisabled()
+    await page.getByRole('combobox', { name: 'Numbers look like' }).selectOption('1.234,56')
+    await page.getByRole('button', { name: 'Check again' }).click()
+    await expect(row(page, 'Casa')).toContainText('90,000.00')
+    await expect(row(page, 'Casa')).toContainText('New · Other')
     await page.context().close()
   } finally {
     if (tenant !== undefined) {

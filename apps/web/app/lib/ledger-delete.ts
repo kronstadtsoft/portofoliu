@@ -1,8 +1,5 @@
+import { counted } from './formats'
 import type { Dependents } from './ledger-delete.server'
-
-function counted(count: number, one: string, many: string): string {
-  return count === 1 ? `1 ${one}` : `${count} ${many}`
-}
 
 /**
  * The confirmation a holding or note delete shows: everything that goes, then what stays. The

@@ -16,7 +16,9 @@ const read = (text: string) => {
     table,
     columns,
     decimalMark,
-    rows: table.rows.map((row) => importRowFrom(row, { columns, decimalMark, currency: 'EUR' })),
+    rows: table.rows.map((row) =>
+      importRowFrom(row, table.headers, { columns, decimalMark, currency: 'EUR' }),
+    ),
   }
 }
 
@@ -71,6 +73,12 @@ describe('reading a list', () => {
   })
 
   it.each([
+    ['C$1500', { amount: 'C$1500' }],
+    ['1500 TRY', { amount: '1500 TRY' }],
+    ['1.5M', { amount: '1.5M' }],
+    ['1.5E3', { amount: '1.5E3' }],
+    ['US$ 12', { amount: 12, currency: 'USD' }],
+    ['25,50 lei', { amount: 25.5, currency: 'RON' }],
     ['1234.5 GBX', { amount: 12.345, currency: 'GBP' }],
     ['250p', { amount: 2.5, currency: 'GBP' }],
     ['(1,234.50) USD', { amount: -1234.5, currency: 'USD' }],
@@ -88,6 +96,84 @@ describe('reading a list', () => {
     ['Name,Value\nTotal,', 'value'],
   ])('reports %j as a problem instead of guessing', (text, problem) => {
     expect(readImportRow(read(text).rows[0])).toMatchObject({ ok: false, problem })
+  })
+
+  it('takes the currency nearest to the figure', () => {
+    const { rows } = read(
+      'Name,Quantity,Currency,Average price (GBX),Value\nA,10,USD,100,5 CHF\nB,1,USD,,7',
+    )
+    expect(rows).toMatchObject([
+      {
+        costBasis: { amount: 10, currency: 'GBP' },
+        manualValue: { amount: 5, currency: 'CHF' },
+      },
+      { manualValue: { amount: 7, currency: 'USD' } },
+    ])
+  })
+
+  it('reads no figure that is a thousand times more in another reading', () => {
+    const { decimalMark, rows } = read('Simbol;Cantitate;Cost\nTLV.RO;1.500;90.000\nX;5;7')
+    expect(decimalMark).toBeNull()
+    expect(rows).toMatchObject([
+      { quantity: '1.500', costBasis: { amount: '90.000' } },
+      { quantity: 5, costBasis: { amount: 7 } },
+    ])
+    expect(readImportRow(rows[0])).toMatchObject({ problem: 'quantity' })
+  })
+
+  it('looks at every figure while no column is known', () => {
+    expect(read('Titlu;Cod;Buc;Pret\nTLV;TLV.RO;1.500;28,45').decimalMark).toBe(',')
+  })
+
+  it.each([
+    [
+      'Casa\t90,000\nMasina\t5,000',
+      [
+        ['Casa', '90,000'],
+        ['Masina', '5,000'],
+      ],
+    ],
+    [
+      'TLV.RO;1,5\nSNP.RO;2,5',
+      [
+        ['TLV.RO', '1,5'],
+        ['SNP.RO', '2,5'],
+      ],
+    ],
+    [
+      'Casa;€90000\nMasina;€5000',
+      [
+        ['Casa', '€90000'],
+        ['Masina', '€5000'],
+      ],
+    ],
+  ])('keeps every row and figure of %j whole', (text, rows) => {
+    expect(readImportTable(text).rows).toEqual(rows)
+  })
+
+  it('keeps an empty first heading in its place', () => {
+    expect(read('\tSymbol\tQuantity\nApple\tAAPL\t10').rows).toMatchObject([
+      { symbol: 'AAPL', quantity: 10 },
+    ])
+  })
+
+  it.each([
+    [['Symbol', 'Quantity', 'Cost per unit'], { symbol: 0, quantity: 1, unitCost: 2 }],
+    [['Symbol', 'Cost per lot'], { symbol: 0 }],
+    [['Position', 'Symbol', 'Volume'], { symbol: 1, quantity: 2 }],
+    [['Symbol', 'Position'], { symbol: 0, quantity: 1 }],
+  ])('reads the headings %j', (headers, columns) => {
+    expect(guessColumns(headers)).toEqual(columns)
+  })
+
+  it.each([
+    ['Equity fund', 'fund'],
+    ['Fond de acțiuni', 'fund'],
+    ['Exchange Traded Fund', 'etf'],
+    ['Acțiuni', 'stock'],
+    ['BUY', undefined],
+  ])('reads the kind %s', (kind, expected) => {
+    expect(read(`Symbol,Type,Quantity\nX,${kind},1`).rows[0]?.['kind']).toBe(expected)
   })
 
   it('finds each column once, also when the heading says more', () => {

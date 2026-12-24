@@ -1,5 +1,4 @@
 import {
-  CURRENCY_CODES,
   type CurrencyCode,
   type DecimalMark,
   guessColumns,
@@ -10,12 +9,14 @@ import {
   type ImportField,
   type ImportLine,
   type ImportProblem,
+  type ImportReading,
   type ImportTable,
   importRowFrom,
   MAX_IMPORT_ROWS,
   readImportTable,
 } from '@portfolio/shared'
-import { HELD_DIRECTLY, textOf } from './ledger-fields'
+import { counted } from './formats'
+import { currencyOf, HELD_DIRECTLY, textOf } from './ledger-fields'
 import type { SelectOption } from './select-options'
 
 /** A list of a hundred positions is a few kilobytes, so this is far above any real one. */
@@ -32,10 +33,18 @@ export const FIELD_LABELS: Record<ImportField, string> = {
   value: 'Value',
 }
 
-export const MARK_OPTIONS: readonly SelectOption[] = [
+const MARK_OPTIONS: readonly SelectOption[] = [
   { value: '.', label: '1,234.56' },
   { value: ',', label: '1.234,56' },
 ]
+
+/** With no mark to go by, the member has to pick one. */
+export function markOptions(mark: DecimalMark | null): readonly SelectOption[] {
+  return mark === null ? [{ value: '', label: 'Pick one' }, ...MARK_OPTIONS] : MARK_OPTIONS
+}
+
+export const PICK_A_MARK =
+  'Some figures can be read two ways: 1.500 is a thousand and a half, or one and a half. Pick how numbers look in this list, then check again.'
 
 export const PROBLEM_TEXT: Record<ImportProblem, string> = {
   'no-name': 'This row has no name and no symbol.',
@@ -63,12 +72,9 @@ export function tooManyRows(count: number): string {
 }
 
 /** A list as it stands on the page: the text, how it is read, and what the member changed. */
-export interface ImportDraft {
+export interface ImportDraft extends ImportReading {
   readonly text: string
   readonly account: string
-  readonly columns: ImportColumns
-  readonly decimalMark: DecimalMark
-  readonly currency: CurrencyCode
 }
 
 export interface ImportRowDraft {
@@ -80,6 +86,8 @@ export interface ImportRowDraft {
 }
 
 export interface ReadList {
+  /** The mark the list itself points to, which the member may overrule. */
+  readonly guessedMark: DecimalMark | null
   readonly draft: ImportDraft
   readonly headers: readonly string[]
   readonly rows: readonly ImportRowDraft[]
@@ -112,7 +120,7 @@ function readRows(form: FormData, table: ImportTable, draft: ImportDraft, checke
   const typed = checked && textOf(form, 'symbolColumn') === String(draft.columns.symbol ?? '')
   return table.rows.map((row, at) => {
     const symbol = typed ? textOf(form, symbolName(at)) : undefined
-    const read = importRowFrom(row, draft, symbol)
+    const read = importRowFrom(row, table.headers, draft, symbol)
     const name = String(read['name'] || read['symbol'])
     return {
       read,
@@ -128,25 +136,27 @@ function readRows(form: FormData, table: ImportTable, draft: ImportDraft, checke
   })
 }
 
+/** The mark the member chose. The page's own guess is made again, with the columns as they are. */
+function pickedMark(form: FormData): DecimalMark | null {
+  const mark = textOf(form, 'decimalMark')
+  return (mark === ',' || mark === '.') && mark !== textOf(form, 'guessedMark') ? mark : null
+}
+
 /** Reads the list the form carries. A list seen for the first time is read by its headings. */
 export function readList(form: FormData, text: string, fallback: CurrencyCode): ReadList {
   const table = readImportTable(text)
   const checked = form.has('symbolColumn')
   const columns = checked ? columnsIn(form) : guessColumns(table.headers)
-  const currency = CURRENCY_CODES.find((code) => code === textOf(form, 'currency'))
   const draft: ImportDraft = {
     text,
     account: textOf(form, 'account'),
     columns,
-    decimalMark: checked
-      ? textOf(form, 'decimalMark') === ','
-        ? ','
-        : '.'
-      : guessDecimalMark(table, columns),
-    currency: currency ?? guessCurrency(table.headers) ?? fallback,
+    decimalMark: pickedMark(form) ?? guessDecimalMark(table, columns),
+    currency: currencyOf(form, 'currency') ?? guessCurrency(table.headers) ?? fallback,
   }
   const rows = readRows(form, table, draft, checked)
   return {
+    guessedMark: guessDecimalMark(table, columns),
     draft,
     headers: table.headers,
     rows: rows.map(({ row }) => row),
@@ -178,9 +188,6 @@ export function columnOptions(headers: readonly string[]): readonly SelectOption
     ...headers.map((label, at) => ({ value: String(at), label })),
   ]
 }
-
-const counted = (count: number, one: string, many: string): string =>
-  `${count} ${count === 1 ? one : many}`
 
 /** What the plan comes to, in one sentence. */
 export function planSummary(lines: readonly ImportLine[]): string {
