@@ -125,7 +125,7 @@ not split by surface: the web app never creates or promotes an account.
 
 | Capability                          | `owner` | `agent` | active `member` |
 | ----------------------------------- | ------- | ------- | ----------------- |
-| CRUD on accounts, holdings, tags, research, artifacts, events, policies | every row | **read only**, every row | **its own rows only** |
+| CRUD on accounts, holdings, transactions, tags, research, artifacts, events, policies | every row | **read only**, every row | **its own rows only** |
 | CRUD on snapshots                   | every row | every row (it writes them) | **read only**, its own rows only |
 | Read prices and fx-rates            | yes     | yes     | `fx-rates` shared; `prices` scoped to its own held and watched symbols (at most 40 symbols per query) |
 | Write prices and fx-rates           | yes     | yes     | **no** (403)      |
@@ -172,7 +172,7 @@ agent would run as a member inside a tenant.
 ### Attaching a document to another account's row
 
 You cannot. Every relationship that crosses tenants (`holdings.account`, `research.tags`,
-`artifacts.research`, `events.holding`, `events.research` and `owner` itself) carries a
+`artifacts.research`, `transactions.holding`, `events.holding`, `events.research` and `owner` itself) carries a
 `filterOptions` filter that Payload re-queries during validation, so a body naming a
 stranger's id is refused with `400` and a `ValidationError` naming the field. An `owner`
 supplied by hand is not refused: a server-side hook **overwrites** it with the caller's own
@@ -677,7 +677,7 @@ to be populated at all.
 
 Collections that are written by machines carry a `defaultSort` so an unsorted query is
 still newest-first: `prices` and `fx-rates` sort `-fetchedAt`, `price-fetch-log` sorts
-`-at`, `snapshots` sorts `-date`, `events` sorts `date` ascending.
+`-at`, `snapshots` and `transactions` sort `-date`, `events` sorts `date` ascending.
 
 ```bash
 # newest price per symbol, two symbols, one request
@@ -720,7 +720,7 @@ exception is `artifacts`, which is multipart — see [its section](#artifacts).
 | **500** | **Usually a unique-index violation, not a server fault.** See below.          |
 
 A `400` may also be a **quota** refusal. One member may hold 20 accounts, 300 holdings,
-200 research notes, 100 tags, 500 events, 20 policy documents, 20 checklist templates,
+2,000 transactions, 200 research notes, 100 tags, 500 events, 20 policy documents, 20 checklist templates,
 50 price alerts, 50 documents and 10 API keys, and 200 MB of uploads in total with no single
 file over 25 MB. The body says so in a sentence
 (`You have reached the limit of 20 accounts on this account…`). Only creates are refused;
@@ -774,7 +774,7 @@ HTTP 400 … "A manually valued holding needs a currency." path: manualValue.cur
 against, and a manual value with no date is reported as `undated-manual-value` rather than
 being guessed at.
 
-**Every tenant collection carries an `owner`** — `accounts`, `holdings`, `snapshots`,
+**Every tenant collection carries an `owner`** — `accounts`, `holdings`, `transactions`, `snapshots`,
 `tags`, `research`, `checklist-templates`, `artifacts`, `events`, `policies`, `alerts`,
 `alert-events`, `user-settings` and `api-keys`. It is a required relationship to `users`, it is stamped
 server-side from your own credential, and it is immutable after create. It is omitted from
@@ -1521,6 +1521,37 @@ curl -sS -G -H "Authorization: users API-Key $PORTFOLIO_API_KEY" "$CMS/api/event
   --data-urlencode 'sort=date' --data-urlencode 'depth=1'
 ```
 
+### transactions
+
+What was bought, sold, received or paid on one holding. The holding stays the source of what is
+owned ([ADR-010](adr/010-transactions-beside-the-holding.md)); net worth never reads this table.
+
+| Field            | Type         | Notes                                                        |
+| ---------------- | ------------ | ------------------------------------------------------------ |
+| `holding`        | relationship | **req**, → `holdings`. Not a liability. Fixed after create   |
+| `type`           | select       | **req**. `buy` `sell` `dividend` `interest` `fee`            |
+| `date`           | date         | **req**, indexed, truncated to midnight UTC. Not in the future |
+| `quantity`       | number       | **req** and above zero on a `buy` or a `sell`; cleared on the rest |
+| `amount`         | number       | **req**, the total. A `buy` includes its fees and a `sell` is after them. Zero only on a trade |
+| `currency`       | select       | **req**                                                      |
+| `changesHolding` | checkbox     | default `true`. Fixed after create, and `false` on anything but a trade |
+| `notes`          | textarea     |                                                              |
+| `requestId`      | text         | Unique per owner, so a repeated create is refused            |
+
+Creating a `buy` or a `sell` with `changesHolding` also changes `quantity` and `costBasis` on the
+holding, and closes it when nothing is left. The cost of units sold is their average cost. Send
+`changesHolding: false` for a trade the holding already includes. The create is refused, and
+nothing is saved, when the holding is closed, holds fewer units than are sold, or has its cost in
+another currency than a purchase. **Correcting or deleting a transaction never changes the
+holding.**
+
+```bash
+curl -sS -X POST "$CMS/api/transactions" \
+  -H "Authorization: users API-Key $PORTFOLIO_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"holding":12,"type":"buy","date":"2026-12-10","quantity":3,"amount":310.5,"currency":"EUR"}'
+```
+
 ### users
 
 | Field          | Type     | Notes                                                        |
@@ -1574,7 +1605,7 @@ two downloads a minute.
 
 Deleting a user is a **hard delete of the whole tenant**, run immediately and with no grace
 period. A `beforeDelete` hook empties every tenant collection, in this order:
-`api-key-usage`, `api-keys`, `alert-events`, `alerts`, `artifacts`, `events`, `snapshots`,
+`api-key-usage`, `api-keys`, `alert-events`, `alerts`, `artifacts`, `events`, `transactions`, `snapshots`,
 `holdings`, `research`, `policies`, `checklist-templates`, `tags`, `accounts`,
 `user-settings`. Then the user row goes. Version history goes with it for the three
 versioned collections, `research`, `policies` and `holdings`.

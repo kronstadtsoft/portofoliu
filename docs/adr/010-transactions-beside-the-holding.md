@@ -1,6 +1,6 @@
 # ADR-010 — Transactions are recorded beside the holding, which stays the source of what is owned
 
-**Status:** Proposed
+**Status:** Accepted (24 Dec 2026)
 **Context owners:** Alexandru Adam
 
 ## Context

@@ -34,6 +34,7 @@ import * as migration_20261224_133559_events_request_id from './20261224_133559_
 import * as migration_20261224_152712_calendar_links from './20261224_152712_calendar_links';
 import * as migration_20261224_165708_allocation_targets from './20261224_165708_allocation_targets';
 import * as migration_20261224_171132_transactions from './20261224_171132_transactions';
+import * as migration_20261224_172500_calendar_links_owner from './20261224_172500_calendar_links_owner';
 
 export const migrations = [
   {
@@ -215,5 +216,10 @@ export const migrations = [
     up: migration_20261224_171132_transactions.up,
     down: migration_20261224_171132_transactions.down,
     name: '20261224_171132_transactions'
+  },
+  {
+    up: migration_20261224_172500_calendar_links_owner.up,
+    down: migration_20261224_172500_calendar_links_owner.down,
+    name: '20261224_172500_calendar_links_owner'
   },
 ];

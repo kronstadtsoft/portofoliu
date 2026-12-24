@@ -4,8 +4,8 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   await db.run(sql`CREATE TABLE \`transactions\` (
   	\`id\` integer PRIMARY KEY NOT NULL,
   	\`request_id\` text,
-  	\`owner_id\` integer NOT NULL,
-  	\`holding_id\` integer NOT NULL,
+  	\`owner_id\` integer,
+  	\`holding_id\` integer,
   	\`type\` text NOT NULL,
   	\`date\` text NOT NULL,
   	\`quantity\` numeric,

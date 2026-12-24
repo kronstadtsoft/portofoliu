@@ -55,7 +55,7 @@ export function TransactionsTable({
                   </Link>
                 )}
                 {entry.notes === null ? null : (
-                  <span className="block max-w-sm truncate text-xs text-ink-faint">
+                  <span className="line-clamp-2 max-w-sm text-xs [overflow-wrap:anywhere] text-ink-faint">
                     {entry.notes}
                   </span>
                 )}

@@ -356,6 +356,15 @@ version history is unavailable, malformed, or evicted past CMS retention, undo i
 stale-tab undo POST is refused with guidance to edit the quantity manually. Reverse splits that
 would round a positive share count down to `0` are also refused.
 
+### Transactions (`/transactions`, `/holdings/:id/transactions`)
+
+A transaction belongs to a holding and never replaces it
+([ADR-010](../../docs/adr/010-transactions-beside-the-holding.md)). `performanceOf` in
+`packages/shared/src/transactions.ts` states a return only when the transactions explain the
+holding: one currency, quantities that add up, no unanswered split, and a current value. Otherwise
+the page says which of these is missing (`GAP_LINES`). Income is converted at today's stored rates,
+and the page says so, because no rate of the day it was received is kept.
+
 ### Research (`/research`)
 
 The loader reads every note in one request and filters, searches and sorts from the URL
@@ -522,6 +531,7 @@ Member-facing text uses only the words in the "Word to use" column.
 | An asset or a debt the member records | holding | position, line, row | One asset or one debt in the ledger, priced by the feed or valued by hand. |
 | The broker or bank where holdings sit | account | container, custodian, institution (for the account itself) | A broker, a bank or another place that holds one or more holdings; "Held directly" is a holding with no account. |
 | The sign-in and everything behind it | membership | account, profile, user account | The email, the password and the ledger that one member keeps; a member deletes a membership from Settings. |
+| Something bought, sold, received or paid on a holding | transaction | trade, order, operation | A dated purchase, sale, dividend, interest or fee that already happened. |
 | The person who signs in | member | user, keeper, account holder, tenant | The person who holds a membership. |
 | Everything one member records | ledger | record, portfolio, account | All accounts, holdings, research notes, calendar entries, alerts, tags and settings of one member. |
 | The holdings table on a page | holdings, the list | ledger, Holdings ledger | The table of holdings on the Net worth page or the Holdings page. |

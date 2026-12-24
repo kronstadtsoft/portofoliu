@@ -55,6 +55,8 @@ test('a member records trades and income and sees the return', async ({ browser,
     await page.getByLabel('Type').selectOption('dividend')
     await expect(page.getByLabel('Quantity')).toBeHidden()
     await page.getByLabel('Amount', { exact: true }).fill('30')
+    await page.getByText('Notes', { exact: true }).first().click()
+    await page.getByRole('textbox', { name: 'Notes' }).fill('Paid out by the broker '.repeat(6))
     await page.getByRole('button', { name: 'Record transaction' }).click()
     await expect(result).toContainText('30.00')
 
@@ -81,6 +83,8 @@ test('a member records trades and income and sees the return', async ({ browser,
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       )
       expect(spill, path).toBe(0)
+      // A table that scrolls sideways hides the amounts, and only then is it a region.
+      await expect(page.getByRole('region', { name: 'Transactions', exact: true })).toHaveCount(0)
     }
     await page.context().close()
   } finally {

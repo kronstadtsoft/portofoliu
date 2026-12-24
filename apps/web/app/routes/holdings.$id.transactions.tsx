@@ -70,7 +70,7 @@ function PerformancePanel({ performance }: { performance: Performance }) {
   const start = formatDay(since)
   return (
     <section aria-label="Return" className="space-y-4">
-      <div className="grid gap-x-8 gap-y-6 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 sm:gap-x-8">
         <Stat
           label={yearly ? 'Return per year' : 'Return'}
           footnote={
