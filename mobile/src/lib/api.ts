@@ -340,6 +340,13 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson(`/api/mobile/holdings/${id}/transactions`)
     },
 
+    confirmHoldingValue(id: number, expectedUpdatedAt: string | null): Promise<unknown> {
+      return authedJson(`/api/mobile/holdings/${id}/confirm-value`, {
+        method: 'POST',
+        ...jsonBody({}, expectedUpdatedAt),
+      })
+    },
+
     createTransaction(body: Record<string, unknown>): Promise<unknown> {
       return authedJson('/api/mobile/transactions', { method: 'POST', ...jsonBody(body) })
     },

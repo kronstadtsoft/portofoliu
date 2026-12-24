@@ -3,7 +3,7 @@ import { buildFxIndex, type NetWorthFxRate, resolveConversion } from './conversi
 import { toCurrencyCode } from './currencies'
 import { asFiniteNumber, asNonEmptyString, asRecord } from './json'
 import type { StockSplit } from './market'
-import type { HoldingValuation } from './networth'
+import type { NetWorthBreakdown } from './networth'
 import { pendingSplitOf, type SplitCandidate } from './splits'
 import { type Held, TRANSACTION_TYPES, type Transaction } from './transactions'
 import type { CurrencyCode } from './types'
@@ -92,8 +92,7 @@ export interface HeldHolding extends SplitCandidate {
 }
 
 export interface HeldMarket {
-  readonly baseCurrency: CurrencyCode
-  readonly valuations: readonly HoldingValuation[]
+  readonly breakdown: Pick<NetWorthBreakdown, 'baseCurrency' | 'holdings'>
   readonly fxRates: readonly NetWorthFxRate[]
   readonly splits: ReadonlyMap<string, StockSplit>
 }
@@ -101,10 +100,10 @@ export interface HeldMarket {
 /** The holding as its return needs it. A closed holding holds nothing, whatever it still records. */
 export const heldOf = (
   holding: HeldHolding,
-  { baseCurrency, valuations, fxRates, splits }: HeldMarket,
+  { breakdown, fxRates, splits }: HeldMarket,
   entries: readonly LedgerTransaction[],
 ): Held => {
-  const valued = valuations.find(({ holdingId }) => holdingId === holding.id)
+  const valued = breakdown.holdings.find(({ holdingId }) => holdingId === holding.id)
   const covered = coveredUntil(holding.manualValueAsOf)
   return {
     quantity: holding.closedAt === null ? holding.quantity : 0,
@@ -122,7 +121,7 @@ export const heldOf = (
       if (valued === undefined || valued.value === null) {
         return null
       }
-      const factor = factorsTo(fxRates, currency)(baseCurrency)
+      const factor = factorsTo(fxRates, currency)(breakdown.baseCurrency)
       return factor === null ? null : valued.value * factor
     },
   }

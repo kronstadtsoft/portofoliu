@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import {
+  dayIn,
   heldOf,
   isTrade,
   type LedgerTransaction,
@@ -149,15 +150,10 @@ const returnOf = async (cms: KeyedCms, holdingId: number): Promise<unknown> => {
     entries.rows,
     heldOf(
       { ...holding, manualValueAsOf: holding.manualValue?.asOf ?? null },
-      {
-        baseCurrency: portfolio.settings.baseCurrency,
-        valuations: portfolio.breakdown.holdings,
-        fxRates: portfolio.fxRates,
-        splits: portfolio.splits,
-      },
+      portfolio,
       entries.rows,
     ),
-    new Date().toISOString().slice(0, 10),
+    dayIn(new Date(), portfolio.settings.timeZone),
   )
   const about = { holdingId, name: holding.name, transactions: entries.total }
 

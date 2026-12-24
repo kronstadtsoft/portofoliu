@@ -13,7 +13,7 @@ import { type CmsReader, readAllPages } from './cms-read.server'
 import { dateInputValue, type FormRead, todayIso } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
 import { computePortfolio } from './portfolio.server'
-import { ENTRIES_SHOWN, transactionTypeOf } from './transactions'
+import { ENTRIES_SHOWN, entryCurrencyOf, transactionTypeOf } from './transactions'
 
 const LATEST_FIRST = { depth: '0', sort: '-date,-id' }
 
@@ -43,18 +43,15 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
     return null
   }
   const { breakdown, timeZone } = portfolio
-  const held = heldOf(
-    holding,
-    { ...portfolio, ...breakdown, valuations: breakdown.holdings },
-    entries,
-  )
   const today = todayIso(timeZone)
+  const quoted = breakdown.holdings.find(({ holdingId }) => holdingId === holding.id)
   return {
     holding,
     entries,
     baseCurrency: breakdown.baseCurrency,
+    currency: entryCurrencyOf(holding, quoted?.nativeCurrency ?? null) ?? breakdown.baseCurrency,
     today,
-    read: performanceOf(entries, held, today),
+    read: performanceOf(entries, heldOf(holding, portfolio, entries), today),
   }
 }
 

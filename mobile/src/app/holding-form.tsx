@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo } from 'react'
 import { Text, View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
-import { useHoldingsQuery, useInvalidateLedger } from '@/hooks/useLedger'
+import { useHoldingsQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { deviceDecimalMark } from '@/lib/decimalMark'
@@ -25,7 +25,6 @@ export default function HoldingFormScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
   const { api } = useSession()
-  const invalidate = useInvalidateLedger()
   const params = useLocalSearchParams<{ id?: string }>()
   const editId = params.id ? Number(params.id) : null
   const mark = deviceDecimalMark()
@@ -48,17 +47,11 @@ export default function HoldingFormScreen() {
     stored,
     (sent, from) => holdingSave(sent, from, mark, new Date()),
   )
-  const { busy, error, problem, run, save, confirm } = useWrite(draft)
+  const { busy, error, problem, run, save, confirm, leave } = useWrite(draft)
   const requestId = useRequestId()
 
   const liability = isLiabilityKind(draft.kind)
   const valuation = valuationOf(draft)
-
-  // The record is saved by now, so the editor closes without waiting for the screens behind it.
-  function leave() {
-    void invalidate()
-    router.back()
-  }
 
   function handleSave() {
     save(read(), async (body) => {

@@ -1,9 +1,9 @@
 import { EVENT_TYPES, type EventType } from '@portfolio/shared'
 import { useQuery } from '@tanstack/react-query'
-import { router, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
-import { useCalendarQuery, useInvalidateLedger } from '@/hooks/useLedger'
+import { useCalendarQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { changedFields, type DraftProblems, isCalendarDay, type SaveBody } from '@/lib/drafts'
@@ -70,7 +70,6 @@ function readEvent(draft: EventDraft, opened: EventDraft | null): SaveBody {
 export default function EventFormScreen() {
   const { t, locale } = useI18n()
   const { api, session } = useSession()
-  const invalidate = useInvalidateLedger()
   const params = useLocalSearchParams<{ id?: string; date?: string }>()
   const editId = params.id ? Number(params.id) : null
   const today = params.date ?? new Date().toISOString().slice(0, 10)
@@ -100,14 +99,8 @@ export default function EventFormScreen() {
     ...listed.filter((option) => option.value === linked),
     ...listed.filter((option) => option.value !== linked),
   ]
-  const { busy, error, problem, save, confirm } = useWrite(draft)
+  const { busy, error, problem, save, confirm, leave } = useWrite(draft)
   const requestId = useRequestId()
-
-  // The record is saved by now, so the editor closes without waiting for the screens behind it.
-  function leave() {
-    void invalidate()
-    router.back()
-  }
 
   function handleSave() {
     save(read(), async (body) => {

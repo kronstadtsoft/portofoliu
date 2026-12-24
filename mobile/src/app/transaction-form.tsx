@@ -1,9 +1,9 @@
 import { isTrade, TRANSACTION_TYPES } from '@portfolio/shared'
-import { router, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { useMemo } from 'react'
 import { Text, View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
-import { useHoldingTransactionsQuery, useInvalidateLedger } from '@/hooks/useLedger'
+import { useHoldingTransactionsQuery } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { deviceDecimalMark } from '@/lib/decimalMark'
@@ -24,7 +24,6 @@ export default function TransactionFormScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
   const { api } = useSession()
-  const invalidate = useInvalidateLedger()
   const params = useLocalSearchParams<{ holding?: string; id?: string }>()
   const holding = Number(params.holding ?? 0)
   const editId = params.id ? Number(params.id) : null
@@ -48,18 +47,12 @@ export default function TransactionFormScreen() {
     stored,
     (sent, from) => transactionSave(sent, from, mark),
   )
-  const { busy, error, problem, save, confirm } = useWrite(draft)
+  const { busy, error, problem, save, confirm, leave } = useWrite(draft)
   const requestId = useRequestId()
   const trade = isTrade(draft.type)
   const holdingNote = draft.included
     ? t.transactions.includedNote
     : `${t.transactions.changesNote}${data?.byHand ? ` ${t.transactions.byHandNote}` : ''}`
-
-  // The record is saved by now, so the editor closes without waiting for the screens behind it.
-  function leave() {
-    void invalidate()
-    router.back()
-  }
 
   function handleSave() {
     save(read(), async (body) => {

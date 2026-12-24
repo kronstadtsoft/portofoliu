@@ -5,6 +5,7 @@ import {
   clientBucketOf,
   dailyMovement,
   EXPECTED_UPDATED_AT_HEADER,
+  LIABILITY_KIND,
   MCP_URL,
   oldestOf,
   withinRateLimit,
@@ -526,13 +527,13 @@ const TRANSACTIONS_SHOWN = 200
 
 async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promise<Response> {
   const found = await readHoldingTransactions(ctx.cms, id)
-  if (found === null) {
+  if (found === null || found.holding.kind === LIABILITY_KIND) {
     return mobileJson({ error: 'Holding not found.' }, NOT_FOUND)
   }
-  const { holding, entries, baseCurrency, today, read } = found
+  const { holding, entries, currency, today, read } = found
   return mobileJson({
     name: holding.name,
-    currency: holding.costBasis?.currency ?? holding.manualValue?.currency ?? baseCurrency,
+    currency,
     byHand: holding.valuation === 'manual',
     value: holding.manualValue,
     updatedAt: holding.updatedAt,
@@ -543,12 +544,23 @@ async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promis
   })
 }
 
+/** Dates the hand-written value now, by this clock: the phone's own may run behind the trade's. */
+async function handleValueConfirm(ctx: AuthedContext, id: string): Promise<Response> {
+  const path = `/api/holdings/${id}`
+  const holding = asRecord(await ctx.cms.readMaybe(`${path}?depth=0`))
+  const value = asRecord(holding?.['manualValue'])
+  return value === null
+    ? mobileJson({ error: 'Holding not found.' }, NOT_FOUND)
+    : forwardWrite(ctx, path, 'PATCH', {
+        manualValue: { ...value, asOf: new Date().toISOString() },
+      })
+}
+
 /** A trade changes its holding, so a repeated one must be found, never written over. */
-async function handleTransactionCreate(ctx: AuthedContext): Promise<Response> {
-  const body = await readJsonBody(ctx.request)
-  if (body === null) {
-    return mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
-  }
+async function recordTransaction(
+  ctx: AuthedContext,
+  body: Record<string, unknown>,
+): Promise<Response> {
   const saved = await recordOnce(ctx.cms, body)
   return saved.ok
     ? mobileJson({ doc: saved.value }, CREATED)
@@ -923,7 +935,7 @@ async function handleCollection(
       if (body === null) {
         return mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
       }
-      return createOnce(ctx, slug, body)
+      return slug === 'transactions' ? recordTransaction(ctx, body) : createOnce(ctx, slug, body)
     }
     return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
   }
@@ -979,16 +991,16 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
     if (second === undefined && method === 'GET') {
       return handleHoldingsGet(ctx)
     }
-    if (second !== undefined && NUMERIC_ID.test(second) && third === 'alerts' && method === 'GET') {
-      return handleHoldingAlerts(ctx, second)
-    }
-    if (
-      second !== undefined &&
-      NUMERIC_ID.test(second) &&
-      third === 'transactions' &&
-      method === 'GET'
-    ) {
-      return handleHoldingTransactions(ctx, second)
+    if (second !== undefined && NUMERIC_ID.test(second)) {
+      if (third === 'alerts' && method === 'GET') {
+        return handleHoldingAlerts(ctx, second)
+      }
+      if (third === 'transactions' && method === 'GET') {
+        return handleHoldingTransactions(ctx, second)
+      }
+      if (third === 'confirm-value' && method === 'POST') {
+        return handleValueConfirm(ctx, second)
+      }
     }
     return handleCollection(ctx, 'holdings', second)
   }
@@ -1034,9 +1046,7 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
     return handleCollection(ctx, 'alerts', second)
   }
   if (head === 'transactions') {
-    return second === undefined && method === 'POST'
-      ? handleTransactionCreate(ctx)
-      : handleCollection(ctx, 'transactions', second)
+    return handleCollection(ctx, 'transactions', second)
   }
   if (head === 'calendar' && second === undefined && method === 'GET') {
     return handleCalendarGet(ctx)

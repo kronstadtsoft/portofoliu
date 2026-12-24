@@ -1,5 +1,5 @@
 import type { LedgerTransaction, Performance } from '@portfolio/shared'
-import { router, Stack, useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useHoldingTransactionsQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
@@ -9,16 +9,8 @@ import { maskMoney, useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import type { HoldingTransactionsData } from '@/lib/types'
 import { useWrite } from '@/ui/forms'
-import {
-  Button,
-  Card,
-  DisplayHeading,
-  ErrorState,
-  LoadingState,
-  MonoText,
-  Notice,
-  ScreenScroll,
-} from '@/ui/primitives'
+import { Button, Card, DisplayHeading, MonoText, Notice } from '@/ui/primitives'
+import { SheetScreen } from '@/ui/SheetScreen'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
 
 const CENTS = 2
@@ -120,13 +112,7 @@ function ReturnPart({ id, data }: { readonly id: number; readonly data: HoldingT
           busy={busy}
           onPress={() =>
             void run(async () => {
-              const { amount } = value
-              const manualValue = {
-                amount,
-                currency: value.currency ?? currency,
-                asOf: new Date().toISOString(),
-              }
-              await api.updateHolding(id, { manualValue }, updatedAt)
+              await api.confirmHoldingValue(id, updatedAt)
               await invalidate()
             })
           }
@@ -140,9 +126,13 @@ function EntryRow({ entry }: { readonly entry: LedgerTransaction }) {
   const c = useColors()
   const { t, locale } = useI18n()
   const money = useMoney()
+  const hidden = useHideAmounts()
   const { id, holdingId, quantity, notes } = entry
+  // Units times a public price would give the hidden amount away.
   const units =
-    quantity === null ? '' : ` · ${t.transactions.quantity} ${formatQuantity(quantity, locale)}`
+    quantity === null || hidden
+      ? ''
+      : ` · ${t.transactions.quantity} ${formatQuantity(quantity, locale)}`
   return (
     <Pressable
       accessibilityRole="button"
@@ -209,44 +199,14 @@ function Ledger({ id, data }: { readonly id: number; readonly data: HoldingTrans
 }
 
 export default function HoldingTransactionsScreen() {
-  const c = useColors()
   const { t } = useI18n()
   const params = useLocalSearchParams<{ id?: string }>()
   const id = Number(params.id ?? 0)
   const query = useHoldingTransactionsQuery(id)
-  const { data } = query
-
   return (
-    <>
-      <Stack.Screen
-        options={{
-          title: t.transactions.title,
-          headerRight: () => (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              style={{ minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: space.sm }}
-            >
-              <Text
-                maxFontSizeMultiplier={MAX_FONT_SCALE}
-                style={{ fontSize: 16, color: c.accent }}
-              >
-                {t.common.done}
-              </Text>
-            </Pressable>
-          ),
-        }}
-      />
-      {data ? (
-        <ScreenScroll onRefresh={() => query.refetch()}>
-          <Ledger id={id} data={data} />
-        </ScreenScroll>
-      ) : query.isLoading ? (
-        <LoadingState label={t.common.loading} />
-      ) : (
-        <ErrorState query={query} />
-      )}
-    </>
+    <SheetScreen title={t.transactions.title} query={query}>
+      {(data) => <Ledger id={id} data={data} />}
+    </SheetScreen>
   )
 }
 

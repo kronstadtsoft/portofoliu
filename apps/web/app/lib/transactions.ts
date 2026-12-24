@@ -141,6 +141,12 @@ export interface HoldingChoice extends SelectOption {
   readonly byHand: boolean
 }
 
+/** The currency a new entry of a holding starts in. */
+export const entryCurrencyOf = (
+  { costBasis, manualValue }: Pick<HoldingDoc, 'costBasis' | 'manualValue'>,
+  quoted: CurrencyCode | null,
+): CurrencyCode | null => costBasis?.currency ?? manualValue?.currency ?? quoted
+
 /** Every holding a transaction can belong to: open ones first, and no debts. */
 export function holdingChoices(
   holdings: readonly HoldingDoc[],
@@ -152,8 +158,7 @@ export function holdingChoices(
     .map((holding) => ({
       value: String(holding.id),
       label: holding.closedAt === null ? holding.name : `${holding.name} (closed)`,
-      currency:
-        holding.costBasis?.currency ?? holding.manualValue?.currency ?? priceCurrency(holding),
+      currency: entryCurrencyOf(holding, priceCurrency(holding)),
       byHand: holding.valuation === 'manual',
     }))
 }

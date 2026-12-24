@@ -714,6 +714,34 @@ describe('what the phone reads', () => {
     expect((await asMember('GET', 'holdings/99/transactions')).status).toBe(404)
   })
 
+  it('has no transactions to show for a debt', async () => {
+    answers['GET /api/holdings'] = page([{ ...holding, kind: 'liability' }])
+    answers['GET /api/transactions'] = page([])
+
+    expect((await asMember('GET', 'holdings/4/transactions')).status).toBe(404)
+  })
+
+  it('dates a hand-written value by the clock of the server', async () => {
+    answers['GET /api/holdings/4'] = () => Response.json(holding)
+    answers['PATCH /api/holdings/4'] = () => Response.json({ doc: { id: 4 } })
+
+    const response = await asMember(
+      'POST',
+      'holdings/4/confirm-value',
+      {},
+      { 'x-expected-updated-at': 'opened' },
+    )
+
+    expect(response.status).toBe(200)
+    expect(sent().at(-1)).toEqual({
+      method: 'PATCH',
+      path: '/api/holdings/4',
+      body: { manualValue: { amount: 100, currency: 'EUR', asOf: NOW.toISOString() } },
+    })
+    expect(calls.at(-1)?.headers.get('x-expected-updated-at')).toBe('opened')
+    expect((await asMember('POST', 'holdings/99/confirm-value', {})).status).toBe(404)
+  })
+
   it('says why a holding cannot be watched, and hides one that is not the member’s', async () => {
     answers['GET /api/holdings/4'] = () => Response.json(holding)
 

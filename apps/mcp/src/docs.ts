@@ -4,6 +4,7 @@ import {
   type AllocationTargets,
   CURRENCY_CODES,
   type CurrencyCode,
+  canonicalTimeZone,
   DEFAULT_USER_SETTINGS,
   HOLDING_KINDS,
   type HoldingKind,
@@ -47,6 +48,7 @@ interface Money {
 
 interface SettingsDoc {
   readonly baseCurrency: CurrencyCode
+  readonly timeZone: string
   readonly priceStaleAfterMinutes: number
   readonly fxStaleAfterHours: number
   readonly manualValueStaleAfterDays: number
@@ -157,6 +159,8 @@ const readSettings = async (cms: KeyedCms): Promise<SettingsDoc> => {
 
   return {
     baseCurrency: asCurrency(record?.['baseCurrency']) ?? DEFAULT_USER_SETTINGS.baseCurrency,
+    timeZone:
+      canonicalTimeZone(asText(record?.['timeZone']) ?? '') ?? DEFAULT_USER_SETTINGS.timeZone,
     priceStaleAfterMinutes:
       asNumber(record?.['priceStaleAfterMinutes']) ?? DEFAULT_USER_SETTINGS.priceStaleAfterMinutes,
     fxStaleAfterHours:
