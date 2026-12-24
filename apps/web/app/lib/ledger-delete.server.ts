@@ -12,6 +12,7 @@ export interface Dependents {
   readonly alerts: number
   readonly events: number
   readonly files: number
+  readonly transactions: number
 }
 
 function whereParams(value: unknown, key: string, out: Record<string, string>): void {
@@ -52,5 +53,6 @@ export async function dependentsOf(
     alerts: counts.get('alerts') ?? 0,
     events: counts.get('events') ?? 0,
     files: counts.get('artifacts') ?? 0,
+    transactions: counts.get('transactions') ?? 0,
   }
 }

@@ -1,0 +1,241 @@
+import {
+  asFiniteNumber,
+  asRecord,
+  type CurrencyCode,
+  calendarDay,
+  isLiabilityKind,
+  isTrade,
+  type Position,
+  positionAfter,
+  TRANSACTION_TYPES,
+  type TradeProblem,
+  toCurrencyCode,
+} from '@portfolio/shared'
+import {
+  APIError,
+  type CollectionAfterChangeHook,
+  type CollectionBeforeValidateHook,
+  type PayloadRequest,
+  ValidationError,
+} from 'payload'
+import { CONFLICT } from '../auth/mintKey'
+import { effectiveOwnerId, findOwnRows, ownerIdOf } from '../fields/owner'
+import type { Holding, Transaction } from '../payload-types'
+import type { FieldRefusal } from './refusal'
+import { claimVersion } from './staleWrite'
+
+const DAY_MS = 86_400_000
+
+const NOT_A_DAY = 'That day is not on the calendar. Pick the day it happened.'
+
+const DAY_AHEAD = 'That day has not come yet. Record it once it has happened.'
+
+const NO_QUANTITY = 'Enter how many units were bought or sold.'
+
+const NO_AMOUNT = 'Enter the amount, greater than zero.'
+
+const BELOW_ZERO = 'The amount cannot be below zero.'
+
+const NO_HOLDING = 'No holding with that id exists in this ledger.'
+
+const ON_A_DEBT = 'A debt has no transactions. Change its balance on the holding instead.'
+
+const CLOSED =
+  'This holding is closed, so a trade cannot change it. Reopen it first, or record the trade as ' +
+  'one the holding already includes.'
+
+const TOO_MANY =
+  'That is more units than the holding has. Correct the quantity, or record the sale as one the ' +
+  'holding already includes.'
+
+const CHANGED_MEANWHILE =
+  'Not saved: the holding changed while the trade was being recorded. Record it again.'
+
+const otherCurrency = (currency: string | undefined): string =>
+  `The cost of this holding is in ${currency}. Enter the amount in ${currency}, or record the ` +
+  'purchase as one the holding already includes.'
+
+const TRADE_PLAN = 'tradePlan'
+
+interface TradePlan {
+  readonly holding: number
+  readonly updatedAt: string
+  readonly change: Partial<Pick<Holding, 'closedAt' | 'costBasis' | 'quantity'>>
+}
+
+const refuse = (req: PayloadRequest, errors: readonly FieldRefusal[]): never => {
+  throw new ValidationError({ collection: 'transactions', errors: [...errors], req })
+}
+
+/** The day at midnight UTC, or why it cannot be saved. Tomorrow in UTC has begun somewhere. */
+const settledDay = (value: unknown): { readonly at: string } | { readonly problem: string } => {
+  const day = calendarDay(value)
+  if (day === null) {
+    return { problem: NOT_A_DAY }
+  }
+  return day > Date.now() + DAY_MS ? { problem: DAY_AHEAD } : { at: new Date(day).toISOString() }
+}
+
+const amountProblem = (amount: number | undefined, trade: boolean): string | null => {
+  if (amount === undefined || !(trade || amount > 0)) {
+    return NO_AMOUNT
+  }
+  return amount < 0 ? BELOW_ZERO : null
+}
+
+/** Checks the entry as it will stand, and drops what its type has no use for. */
+const settleTransaction: CollectionBeforeValidateHook<Transaction> = ({
+  data,
+  operation,
+  originalDoc,
+  req,
+}) => {
+  const row = { ...originalDoc, ...data }
+  const type = TRANSACTION_TYPES.find((known) => known === row.type)
+  if (type === undefined) {
+    return data
+  }
+  const trade = isTrade(type)
+  const quantity = asFiniteNumber(row.quantity)
+  const amount = amountProblem(asFiniteNumber(row.amount), trade)
+  const day = settledDay(row.date)
+  const problems: FieldRefusal[] = [
+    ...('problem' in day ? [{ path: 'date', message: day.problem }] : []),
+    ...(trade && !(quantity !== undefined && quantity > 0)
+      ? [{ path: 'quantity', message: NO_QUANTITY }]
+      : []),
+    ...(amount === null ? [] : [{ path: 'amount', message: amount }]),
+  ]
+  if ('problem' in day || problems.length > 0) {
+    return refuse(req, problems)
+  }
+  return {
+    ...data,
+    date: day.at,
+    ...(trade ? {} : { quantity: null }),
+    ...(operation === 'create' && !trade ? { changesHolding: false } : {}),
+  }
+}
+
+const positionOf = (row: Record<string, unknown>): Position => {
+  const cost = asRecord(row['costBasis'])
+  const amount = asFiniteNumber(cost?.['amount'])
+  const currency = toCurrencyCode(String(cost?.['currency'] ?? ''))
+  return {
+    quantity: asFiniteNumber(row['quantity']) ?? 0,
+    cost: amount === undefined || currency === undefined ? null : { amount, currency },
+  }
+}
+
+const problemOf = (problem: TradeProblem, { cost }: Position): FieldRefusal =>
+  problem === 'too-many'
+    ? { path: 'quantity', message: TOO_MANY }
+    : { path: 'currency', message: otherCurrency(cost?.currency) }
+
+/** The holding's own fields after the trade. Selling the last unit closes it on that day. */
+const changeFrom = (after: Position, day: string): TradePlan['change'] => ({
+  quantity: after.quantity,
+  ...(after.cost === null ? {} : { costBasis: { ...after.cost, asOf: day } }),
+  ...(after.quantity === 0 ? { closedAt: day } : {}),
+})
+
+/**
+ * Works out what a new trade does to its holding while it can still be refused. The change itself
+ * is made after the entry is stored, by `applyTrade`.
+ */
+const planTrade: CollectionBeforeValidateHook<Transaction> = async ({ data, operation, req }) => {
+  if (operation !== 'create' || data === undefined) {
+    return data
+  }
+  const owner = effectiveOwnerId({ data, req })
+  const holding = ownerIdOf(data.holding)
+  const [row] =
+    owner === null || holding === null
+      ? []
+      : await findOwnRows(
+          req,
+          'holdings',
+          { and: [{ owner: { equals: owner } }, { id: { equals: holding } }] },
+          { closedAt: true, costBasis: true, kind: true, quantity: true, updatedAt: true },
+        )
+  if (row === undefined || holding === null) {
+    return refuse(req, [{ path: 'holding', message: NO_HOLDING }])
+  }
+  if (isLiabilityKind(row['kind'] as Holding['kind'])) {
+    return refuse(req, [{ path: 'holding', message: ON_A_DEBT }])
+  }
+  const { type, quantity, amount, currency, date } = data
+  if (type === undefined || !isTrade(type) || data.changesHolding === false) {
+    return data
+  }
+  if (row['closedAt'] !== null && row['closedAt'] !== undefined) {
+    return refuse(req, [{ path: 'changesHolding', message: CLOSED }])
+  }
+  const paidIn: CurrencyCode | undefined = toCurrencyCode(String(currency ?? ''))
+  if (paidIn === undefined) {
+    return data
+  }
+  const before = positionOf(row)
+  const after = positionAfter(before, {
+    type,
+    quantity: quantity ?? 0,
+    amount: amount ?? 0,
+    currency: paidIn,
+  })
+  if (typeof after === 'string') {
+    return refuse(req, [problemOf(after, before)])
+  }
+  const plan: TradePlan = {
+    holding,
+    updatedAt: String(row['updatedAt']),
+    change: changeFrom(after, String(date)),
+  }
+  req.context[TRADE_PLAN] = plan
+  return { ...data, changesHolding: true }
+}
+
+const isStale = (error: unknown): boolean => error instanceof APIError && error.status === CONFLICT
+
+/**
+ * Changes the holding once the entry is stored, and takes the entry back when that fails: D1 has
+ * no transaction across the two writes. The entry goes first because its request id makes a
+ * repeated save fail before the holding could change twice.
+ */
+const applyTrade: CollectionAfterChangeHook<Transaction> = async ({ doc, operation, req }) => {
+  const plan = req.context[TRADE_PLAN] as TradePlan | undefined
+  if (operation !== 'create' || plan === undefined) {
+    return doc
+  }
+  delete req.context[TRADE_PLAN]
+  try {
+    claimVersion(req, 'holdings', plan.holding, plan.updatedAt)
+    await req.payload.update({
+      collection: 'holdings',
+      data: plan.change,
+      depth: 0,
+      id: plan.holding,
+      overrideAccess: false,
+      req,
+    })
+  } catch (error) {
+    try {
+      await req.payload.delete({
+        collection: 'transactions',
+        depth: 0,
+        id: doc.id,
+        overrideAccess: true,
+        req,
+      })
+    } catch (left) {
+      req.payload.logger.error({
+        msg: 'a trade that did not change its holding could not be taken back',
+        err: left,
+        transaction: doc.id,
+      })
+    }
+    throw isStale(error) ? new APIError(CHANGED_MEANWHILE, CONFLICT, null, true) : error
+  }
+  return doc
+}
+
+export { applyTrade, planTrade, settleTransaction }

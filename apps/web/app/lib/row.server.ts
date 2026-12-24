@@ -8,7 +8,7 @@ export function isRowId(raw: string): boolean {
   return ID_PATTERN.test(raw)
 }
 
-function notFound(): Response {
+export function notFound(): Response {
   return new Response('Not found', { status: NOT_FOUND })
 }
 

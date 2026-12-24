@@ -1,0 +1,75 @@
+import { TRANSACTION_TYPE_LABELS } from '@portfolio/shared'
+import { Link } from 'react-router'
+import { formatDay } from '../lib/formats'
+import type { TransactionDoc } from '../lib/transactions'
+import { Quantity } from './holdings-ledger'
+import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from './table'
+import { Card, Dash, Money } from './ui'
+
+/** The entries, latest first. With `names` each one also says which holding it belongs to. */
+export function TransactionsTable({
+  entries,
+  names = null,
+}: {
+  entries: readonly TransactionDoc[]
+  names?: ReadonlyMap<number, string> | null
+}) {
+  return (
+    <Card className="px-4 pb-1 sm:px-5">
+      <Ledger label="Transactions">
+        <LedgerHead>
+          <Th>Date</Th>
+          <Th>{names === null ? 'Type' : 'Transaction'}</Th>
+          <Th align="right" collapse="sm">
+            Quantity
+          </Th>
+          <Th align="right" flush={true}>
+            Amount
+          </Th>
+        </LedgerHead>
+        <LedgerBody>
+          {entries.map((entry) => (
+            <Row key={entry.id}>
+              <Td className="whitespace-nowrap">
+                <Link
+                  to={`/transactions/${entry.id}/edit`}
+                  className="underline-offset-2 hover:underline"
+                >
+                  {formatDay(entry.day)}
+                </Link>
+              </Td>
+              <Td>
+                {TRANSACTION_TYPE_LABELS[entry.type]}
+                {entry.quantity === null ? null : (
+                  <span className={`text-ink-soft ${FOLDED.sm}`}>
+                    {' '}
+                    <Quantity quantity={entry.quantity} />
+                  </span>
+                )}
+                {names === null ? null : (
+                  <Link
+                    to={`/holdings/${entry.holdingId}/transactions`}
+                    className="block text-xs text-ink-soft underline-offset-2 [overflow-wrap:anywhere] hover:underline"
+                  >
+                    {names.get(entry.holdingId) ?? `Holding ${entry.holdingId}`}
+                  </Link>
+                )}
+                {entry.notes === null ? null : (
+                  <span className="block max-w-sm truncate text-xs text-ink-faint">
+                    {entry.notes}
+                  </span>
+                )}
+              </Td>
+              <Td align="right" collapse="sm" className="whitespace-nowrap">
+                {entry.quantity === null ? <Dash /> : <Quantity quantity={entry.quantity} />}
+              </Td>
+              <Td align="right" flush={true} className="whitespace-nowrap">
+                <Money amount={entry.amount} currency={entry.currency} />
+              </Td>
+            </Row>
+          ))}
+        </LedgerBody>
+      </Ledger>
+    </Card>
+  )
+}

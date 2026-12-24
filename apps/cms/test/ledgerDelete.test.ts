@@ -35,7 +35,7 @@ const deleting = async (
 }
 
 describe('removeDependents', () => {
-  it('takes a holding’s alerts and the calendar entries that are its alone', async () => {
+  it('takes a holding’s alerts, its transactions and the calendar entries that are its alone', async () => {
     expect(await deleting(removeDependents('holding'), 4)).toEqual([
       { collection: 'alerts', where: { holding: { equals: 4 } }, overrideAccess: false },
       {
@@ -43,6 +43,7 @@ describe('removeDependents', () => {
         where: { and: [{ holding: { equals: 4 } }, { research: { exists: false } }] },
         overrideAccess: false,
       },
+      { collection: 'transactions', where: { holding: { equals: 4 } }, overrideAccess: false },
     ])
   })
 

@@ -51,6 +51,7 @@ export interface Portfolio {
   readonly snapshots: readonly SnapshotPoint[]
   readonly timeZone: string
   readonly splits: LatestMarket['splits']
+  readonly fxRates: LatestMarket['fxRates']
   readonly previousClose: SnapshotPoint | null
 }
 
@@ -112,6 +113,7 @@ export async function computePortfolio(cms: CmsReader): Promise<Portfolio> {
     targets:
       settings.targets === null ? null : distanceFromTargets(breakdown.byKind, settings.targets),
     splits: market.splits,
+    fxRates: market.fxRates,
     previousClose: previousDayClose(snapshots, asOf),
   }
 }

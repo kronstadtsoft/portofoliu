@@ -436,6 +436,7 @@ export function MoneyField({
           onRaw={setRaw}
         />
         <select
+          key={currency}
           name={`${name}.currency`}
           aria-label={`${label} currency`}
           defaultValue={currency}

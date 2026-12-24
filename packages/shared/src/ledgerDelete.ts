@@ -1,6 +1,6 @@
 type DeleteSubject = 'holding' | 'research'
 
-type DependentCollection = 'alerts' | 'events' | 'artifacts'
+type DependentCollection = 'alerts' | 'events' | 'transactions' | 'artifacts'
 
 type RowId = number | string
 
@@ -27,13 +27,16 @@ const rulesFor = (subject: DeleteSubject): readonly DependentRule[] => {
       where: (id) => ({ and: [own(id), { [OTHER[subject]]: { exists: false } }] }),
     },
   ]
-  return subject === 'research' ? [...rules, { collection: 'artifacts', where: own }] : rules
+  return [
+    ...rules,
+    { collection: subject === 'research' ? 'artifacts' : 'transactions', where: own },
+  ]
 }
 
 /**
  * What deleting a holding or a research note takes with it: its price alerts, the calendar
- * entries that belong to it alone (one that also names the other kind of subject stays), and
- * for a note the documents filed under it. The CMS deletes by this table and the web app counts
+ * entries that belong to it alone (one that also names the other kind of subject stays), the
+ * transactions of a holding, and the documents filed under a note. The CMS deletes by this table and the web app counts
  * by it, so the confirmation and the act cannot drift apart.
  */
 const DELETE_DEPENDENTS: Readonly<Record<DeleteSubject, readonly DependentRule[]>> = {

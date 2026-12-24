@@ -28,6 +28,7 @@ import { Policies } from '../src/collections/Policies'
 import { Research } from '../src/collections/Research'
 import { Snapshots } from '../src/collections/Snapshots'
 import { Tags } from '../src/collections/Tags'
+import { Transactions } from '../src/collections/Transactions'
 import { UserSettings } from '../src/collections/UserSettings'
 import { Users } from '../src/collections/Users'
 import { normaliseOwner } from '../src/fields/owner'
@@ -66,6 +67,7 @@ const TENANT_COLLECTIONS: readonly CollectionConfig[] = [
   Research,
   Snapshots,
   Tags,
+  Transactions,
   UserSettings,
 ]
 

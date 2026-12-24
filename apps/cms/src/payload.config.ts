@@ -27,6 +27,7 @@ import { Prices } from './collections/Prices'
 import { Research } from './collections/Research'
 import { Snapshots } from './collections/Snapshots'
 import { Tags } from './collections/Tags'
+import { Transactions } from './collections/Transactions'
 import { UserSettings } from './collections/UserSettings'
 import { Users } from './collections/Users'
 import { cloudflareEmailAdapter } from './email/cloudflare'
@@ -178,6 +179,7 @@ export default buildConfig({
     ApiKeys,
     ApiKeyUsage,
     CalendarLinks,
+    Transactions,
     Users,
   ].map(withAdminPageCap),
   i18n: {

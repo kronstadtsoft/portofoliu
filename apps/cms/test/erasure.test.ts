@@ -76,6 +76,7 @@ describe('the erasure order', () => {
     expect(position('artifacts')).toBeLessThan(position('research'))
     expect(position('events')).toBeLessThan(position('holdings'))
     expect(position('events')).toBeLessThan(position('research'))
+    expect(position('transactions')).toBeLessThan(position('holdings'))
     expect(position('holdings')).toBeLessThan(position('accounts'))
     expect(position('api-key-usage')).toBeLessThan(position('api-keys'))
   })

@@ -9,7 +9,14 @@ import type { Endpoint, PayloadRequest, Where } from 'payload'
 import { isHuman } from '../access/owner'
 import { originalNameOf } from '../hooks/artifactFile'
 import { researchMarkdown, researchPath } from './exportResearch'
-import { accountsCsv, holdingsCsv, type Row, slimSnapshots, snapshotsCsv } from './exportTables'
+import {
+  accountsCsv,
+  holdingsCsv,
+  type Row,
+  slimSnapshots,
+  snapshotsCsv,
+  transactionsCsv,
+} from './exportTables'
 import { carriesFrontDoorSecret } from './frontDoor'
 import { FORBIDDEN, NOT_ALLOWED, NOT_SIGNED_IN, refusal, UNAUTHORIZED } from './mintKey'
 
@@ -26,6 +33,7 @@ To read in a spreadsheet or a text editor:
 holdings.csv          every holding, closed ones too, with the value from the
                       latest daily total
 accounts.csv          every account
+transactions.csv      every purchase, sale, dividend, interest and fee you recorded
 snapshots.csv         your net worth, assets and debts on each recorded day
 research/<id>-<company>.md
                       each research note as Markdown
@@ -34,10 +42,10 @@ The complete record, in JSON:
 
 account.json          your sign-in record, without the password or any secret
 records/<kind>.json   every record of one kind: accounts, holdings, research,
-                      snapshots, events, alerts, alert-events, tags, policies,
-                      checklist-templates, user-settings, api-keys (without the
-                      key itself), api-key-usage and calendar-links
-                      (without the link itself)
+                      snapshots, transactions, events, alerts, alert-events,
+                      tags, policies, checklist-templates, user-settings,
+                      api-keys (without the key itself), api-key-usage and
+                      calendar-links (without the link itself)
 versions/<kind>.json  the saved history of holdings, research notes and policies
 files.json            where each uploaded document sits in files/
 files/                every document you uploaded, named <record id>-<file name>
@@ -222,6 +230,7 @@ const READ_AGAIN: ReadonlySet<TenantCollectionSlug> = new Set([
   'research',
   'snapshots',
   'tags',
+  'transactions',
 ])
 
 const writeArchive = async (
@@ -249,6 +258,11 @@ const writeArchive = async (
   await addText(out, 'holdings.csv', holdingsCsv(rowsOf('holdings'), accounts, snapshots))
   await addText(out, 'accounts.csv', accountsCsv(accounts))
   await addText(out, 'snapshots.csv', snapshotsCsv(snapshots))
+  await addText(
+    out,
+    'transactions.csv',
+    transactionsCsv(rowsOf('transactions'), rowsOf('holdings')),
+  )
   const tagNames = new Map(rowsOf('tags').map((tag) => [tag['id'], tag['name']]))
   for (const note of rowsOf('research')) {
     await addText(out, researchPath(note), researchMarkdown(note, tagNames))

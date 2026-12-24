@@ -429,6 +429,10 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
         {stampLine(loaderData)} ·{' '}
         <Link to="/accounts" className={QUIET_LINK}>
           Manage accounts
+        </Link>{' '}
+        ·{' '}
+        <Link to="/transactions" className={QUIET_LINK}>
+          Transactions and income
         </Link>
       </p>
 

@@ -15,6 +15,9 @@ export function deleteDisclosure(dependents: Dependents): readonly string[] {
           'calendar entry that belongs to it alone',
           'calendar entries that belong to it alone',
         ),
+    dependents.transactions === 0
+      ? null
+      : counted(dependents.transactions, 'transaction', 'transactions'),
     dependents.files === 0
       ? null
       : counted(dependents.files, 'uploaded document', 'uploaded documents'),

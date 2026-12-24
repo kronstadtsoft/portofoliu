@@ -16,6 +16,7 @@ import { PriceFetchLog } from '../src/collections/PriceFetchLog'
 import { Research } from '../src/collections/Research'
 import { Snapshots } from '../src/collections/Snapshots'
 import { Tags } from '../src/collections/Tags'
+import { Transactions } from '../src/collections/Transactions'
 import { UserSettings } from '../src/collections/UserSettings'
 import type { User } from '../src/payload-types'
 
@@ -48,6 +49,7 @@ const TENANT_COLLECTIONS: readonly CollectionConfig[] = [
   Research,
   Snapshots,
   Tags,
+  Transactions,
   UserSettings,
 ]
 
