@@ -5,6 +5,8 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { fill, useI18n } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { readDecimal } from '@/lib/decimalMark'
+import type { DraftProblems, SaveBody } from '@/lib/drafts'
+import { formatQuantity } from '@/lib/format'
 import { closeKeyboard } from '@/lib/keyboard'
 import { Button, Chip, Field, type FieldProps, Notice, ScreenScroll } from './primitives'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from './theme'
@@ -14,6 +16,7 @@ export function useWrite() {
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [problems, setProblems] = useState<DraftProblems>({})
 
   async function run(write: () => Promise<void>) {
     setBusy(true)
@@ -28,6 +31,21 @@ export function useWrite() {
     }
   }
 
+  /** Writes what an editor read from its fields, or marks the fields that stop it. */
+  function save(read: SaveBody, write: (body: Record<string, unknown>) => Promise<void>) {
+    setProblems(read.ok ? {} : read.problems)
+    if (read.ok) {
+      void run(() => write(read.body))
+    } else {
+      setError(t.common.fixFields)
+    }
+  }
+
+  function problem(field: string): string | null {
+    const found = problems[field]
+    return found === undefined ? null : t.common.problems[found]
+  }
+
   function confirm(title: string, message: string, write: () => Promise<void>, label?: string) {
     Alert.alert(title, message, [
       { text: t.common.cancel, style: 'cancel' },
@@ -39,7 +57,7 @@ export function useWrite() {
     ])
   }
 
-  return { busy, error, setError, run, confirm }
+  return { busy, error, problem, run, save, confirm }
 }
 
 /**
@@ -74,8 +92,11 @@ export function EditorScreen({
           headerLeft: () => (
             <Pressable
               accessibilityRole="button"
+              accessibilityState={{ disabled: busy }}
+              // A running save closes the editor itself, and cannot be taken back.
+              disabled={busy}
               onPress={() => router.back()}
-              style={styles.cancel}
+              style={[styles.cancel, { opacity: busy ? 0.55 : 1 }]}
             >
               <Text
                 maxFontSizeMultiplier={MAX_FONT_SCALE}
@@ -106,10 +127,7 @@ export function EditorScreen({
 export function DecimalField({ value, hint, ...field }: FieldProps & { readonly value: string }) {
   const { t, locale } = useI18n()
   const entry = readDecimal(value)
-  const shown = (amount: number): string =>
-    new Intl.NumberFormat(locale === 'ro' ? 'ro-RO' : 'en-IE', {
-      maximumFractionDigits: 20,
-    }).format(amount)
+  const shown = (amount: number): string => formatQuantity(amount, locale, 20)
   const reading =
     entry.kind === 'number' && entry.ambiguous !== null
       ? fill(t.common.readAs, {

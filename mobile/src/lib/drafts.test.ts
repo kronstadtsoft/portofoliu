@@ -100,6 +100,12 @@ describe('editing a holding', () => {
     })
   })
 
+  test('a debt is not held up by the cost its editor hides', () => {
+    const draft = { ...newHoldingDraft('EUR'), name: 'Loan', kind: 'liability' as const }
+    const save = holdingSave({ ...draft, costAmount: '5.', manualAmount: '10' }, null, '.', NOW)
+    expect(bodyOf(save)).toMatchObject({ kind: 'liability', manualValue: { amount: 10 } })
+  })
+
   test('moving to a hand value drops the symbol and keeps the quantity', () => {
     const body = bodyOf(editHolding(SHARES, { valuation: 'manual', manualAmount: '500' }))
     expect(body).toEqual({
@@ -172,6 +178,7 @@ describe('editing a research note', () => {
         { name: 'Bear', valuePerShare: 16.5, probabilityPct: 30, note: 'Rates fall' },
         { name: 'Bull', valuePerShare: null, probabilityPct: null, note: 'Not valued yet' },
       ],
+      revisionReason: null,
     })
   })
 

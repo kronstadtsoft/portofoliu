@@ -57,8 +57,12 @@ export function formatWeight(value: number | null, grossAssets: number): string 
   return `${((value / grossAssets) * 100).toFixed(1)}%`
 }
 
-export function formatQuantity(value: number, locale: LocaleCode = 'en'): string {
-  return new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 6 }).format(value)
+export function formatQuantity(
+  value: number,
+  locale: LocaleCode = 'en',
+  maximumFractionDigits = 6,
+): string {
+  return new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits }).format(value)
 }
 
 export function formatIsoDay(iso: string | null, locale: LocaleCode = 'en'): string {

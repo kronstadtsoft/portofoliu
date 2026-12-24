@@ -1,12 +1,11 @@
 import { EVENT_TYPE_LABELS, EVENT_TYPES, type EventType } from '@portfolio/shared'
 import { useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
 import { useCalendarQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
-import { changedFields } from '@/lib/drafts'
+import { changedFields, type DraftProblems, type SaveBody } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
 import { ChipRow, ChipWrap, EditorScreen, useWrite } from '@/ui/forms'
 import { Button, Chip, Field, Kicker } from '@/ui/primitives'
@@ -83,10 +82,7 @@ export default function EventFormScreen() {
     { title: '', date: today, type: 'checkpoint', subject: '', notes: '' },
     existing === null ? null : { draft: draftOf(existing, today), updatedAt: null },
   )
-  const [showProblems, setShowProblems] = useState(false)
-  const { busy, error, setError, run, confirm } = useWrite()
-  const untitled = draft.title.trim() === ''
-  const undated = !isDay(draft.date.trim())
+  const { busy, error, problem, save, confirm } = useWrite()
 
   async function leave() {
     await invalidate()
@@ -94,17 +90,19 @@ export default function EventFormScreen() {
   }
 
   function handleSave() {
-    setShowProblems(true)
-    if (untitled || undated) {
-      setError(t.common.fixFields)
-      return
+    const problems: DraftProblems = {
+      ...(draft.title.trim() === '' ? { title: 'required' } : {}),
+      ...(isDay(draft.date.trim()) ? {} : { date: 'date' }),
     }
-    const body = bodyOf(draft)
-    void run(async () => {
+    const read: SaveBody =
+      Object.keys(problems).length > 0
+        ? { ok: false, problems }
+        : { ok: true, body: changedFields(bodyOf(draft), opened && bodyOf(opened.draft)) }
+    save(read, async (body) => {
       if (editId === null) {
         await api.createEvent(body)
-      } else if (opened !== null) {
-        await api.updateEvent(editId, changedFields(body, bodyOf(opened.draft)))
+      } else if (Object.keys(body).length > 0) {
+        await api.updateEvent(editId, body)
       }
       await leave()
     })
@@ -141,14 +139,14 @@ export default function EventFormScreen() {
         label={t.calendar.eventTitle}
         value={draft.title}
         onChangeText={(title) => update({ title })}
-        error={showProblems && untitled ? t.common.problems.required : null}
+        error={problem('title')}
         placeholder="Q4 earnings release"
       />
       <Field
         label={t.calendar.date}
         value={draft.date}
         onChangeText={(date) => update({ date })}
-        error={showProblems && undated ? t.common.badDate : null}
+        error={problem('date')}
         placeholder="2026-12-20"
         autoCapitalize="none"
         autoCorrect={false}

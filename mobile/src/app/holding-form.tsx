@@ -1,18 +1,12 @@
 import { HOLDING_KIND_LABELS, HOLDING_KINDS, isLiabilityKind } from '@portfolio/shared'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
+import { useMemo } from 'react'
 import { Text, View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
 import { useHoldingsQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { deviceDecimalMark } from '@/lib/decimalMark'
-import {
-  type DraftProblems,
-  holdingDraftOf,
-  holdingSave,
-  newHoldingDraft,
-  valuationOf,
-} from '@/lib/drafts'
+import { holdingDraftOf, holdingSave, newHoldingDraft, valuationOf } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
 import { ChipRow, ChipWrap, CurrencyChips, DecimalField, EditorScreen, useWrite } from '@/ui/forms'
 import { Button, Chip, Field, Kicker } from '@/ui/primitives'
@@ -33,24 +27,18 @@ export default function HoldingFormScreen() {
   const accounts = holdingsQuery.data?.accounts ?? []
   const baseCurrency = holdingsQuery.data?.baseCurrency ?? 'EUR'
 
-  const { draft, opened, update } = useDraft(
-    newHoldingDraft(baseCurrency),
-    existing === null
-      ? null
-      : {
-          draft: holdingDraftOf(existing, baseCurrency, mark),
-          updatedAt: existing.updatedAt,
-        },
+  const stored = useMemo(
+    () =>
+      existing === null
+        ? null
+        : { draft: holdingDraftOf(existing, baseCurrency, mark), updatedAt: existing.updatedAt },
+    [existing, baseCurrency, mark],
   )
-  const [problems, setProblems] = useState<DraftProblems>({})
-  const { busy, error, setError, run, confirm } = useWrite()
+  const { draft, opened, update } = useDraft(newHoldingDraft(baseCurrency), stored)
+  const { busy, error, problem, run, save, confirm } = useWrite()
 
   const liability = isLiabilityKind(draft.kind)
   const valuation = valuationOf(draft)
-  const problem = (field: string) => {
-    const found = problems[field]
-    return found === undefined ? null : t.common.problems[found]
-  }
 
   async function leave() {
     await invalidate()
@@ -58,17 +46,11 @@ export default function HoldingFormScreen() {
   }
 
   function handleSave() {
-    const save = holdingSave(draft, opened?.draft ?? null, mark, new Date())
-    setProblems(save.ok ? {} : save.problems)
-    if (!save.ok) {
-      setError(t.common.fixFields)
-      return
-    }
-    void run(async () => {
+    save(holdingSave(draft, opened?.draft ?? null, mark, new Date()), async (body) => {
       if (editId === null) {
-        await api.createHolding(save.body)
-      } else if (Object.keys(save.body).length > 0) {
-        await api.updateHolding(editId, save.body, opened?.updatedAt)
+        await api.createHolding(body)
+      } else if (Object.keys(body).length > 0) {
+        await api.updateHolding(editId, body, opened?.updatedAt)
       }
       await leave()
     })

@@ -6,12 +6,11 @@ import {
 } from '@portfolio/shared'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
-import { changedFields } from '@/lib/drafts'
+import { changedFields, type SaveBody } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
 import type { AccountItem } from '@/lib/types'
 import { ChipWrap, CurrencyChips, EditorScreen, useWrite } from '@/ui/forms'
@@ -59,8 +58,7 @@ export default function AccountFormScreen() {
     BLANK,
     existing === null ? null : { draft: draftOf(existing), updatedAt: null },
   )
-  const [nameProblem, setNameProblem] = useState<string | null>(null)
-  const { busy, error, setError, run, confirm } = useWrite()
+  const { busy, error, problem, save, confirm } = useWrite()
 
   async function leave() {
     await Promise.all([invalidate(), queryClient.invalidateQueries({ queryKey: ['accounts'] })])
@@ -68,18 +66,15 @@ export default function AccountFormScreen() {
   }
 
   function handleSave() {
-    const body = bodyOf(draft)
-    if (body['name'] === '') {
-      setNameProblem(t.common.problems.required)
-      setError(t.common.fixFields)
-      return
-    }
-    setNameProblem(null)
-    void run(async () => {
+    const read: SaveBody =
+      draft.name.trim() === ''
+        ? { ok: false, problems: { name: 'required' } }
+        : { ok: true, body: changedFields(bodyOf(draft), opened && bodyOf(opened.draft)) }
+    save(read, async (body) => {
       if (editId === null) {
         await api.createAccount(body)
-      } else if (opened !== null) {
-        await api.updateAccount(editId, changedFields(body, bodyOf(opened.draft)))
+      } else if (Object.keys(body).length > 0) {
+        await api.updateAccount(editId, body)
       }
       await leave()
     })
@@ -130,7 +125,7 @@ export default function AccountFormScreen() {
         label={t.holdings.name}
         value={draft.name}
         onChangeText={(name) => update({ name })}
-        error={nameProblem}
+        error={problem('name')}
         placeholder="Interactive Brokers"
       />
       <Field

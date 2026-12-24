@@ -44,7 +44,7 @@ export function shouldFollow<T>(
   return opened === null || (!same(stored, opened) && same(draft, opened.draft))
 }
 
-export type DraftProblem = 'required' | 'number' | 'negative'
+export type DraftProblem = 'required' | 'number' | 'negative' | 'date'
 
 export type DraftProblems = Readonly<Record<string, DraftProblem>>
 
@@ -187,7 +187,10 @@ const NO_MONEY = { amount: null, currency: null, asOf: null }
 function readHolding(draft: HoldingDraft, mark: DecimalMark): FormRead {
   const read = new Problems(mark)
   const valuation = valuationOf(draft)
-  const cost = read.number('costAmount', draft.costAmount, 'not-negative')
+  // The editor hides the cost of a debt, so one it cannot read must not block the save unseen.
+  const cost = isLiabilityKind(draft.kind)
+    ? null
+    : read.number('costAmount', draft.costAmount, 'not-negative')
   const shared = {
     name: read.text('name', draft.name),
     kind: draft.kind,
@@ -250,7 +253,7 @@ export interface ScenarioDraft {
   readonly stored: boolean
 }
 
-const PROSE = ['thesis', 'bullCase', 'bearCase'] as const
+export const PROSE = ['thesis', 'bullCase', 'bearCase'] as const
 
 export type ProseField = (typeof PROSE)[number]
 
@@ -344,18 +347,13 @@ function readResearch(draft: ResearchDraft, mark: DecimalMark): FormRead {
   const valuePerShare = read.number('valuePerShare', draft.valuePerShare)
   const low = read.number('buyZoneLow', draft.buyZoneLow)
   const high = read.number('buyZoneHigh', draft.buyZoneHigh)
-  const scenarios = draft.scenarios
-    .map((row, index) => ({
-      stored: row.stored,
-      row: {
-        name: row.name,
-        valuePerShare: read.number(`scenarios.${index}.value`, row.value),
-        probabilityPct: read.number(`scenarios.${index}.prob`, row.prob, 'not-negative'),
-        note: row.note,
-      },
-    }))
-    .filter(({ stored, row }) => stored || row.valuePerShare !== null)
-    .map(({ row }) => row)
+  const scenarios = draft.scenarios.flatMap((row, index) => {
+    const value = read.number(`scenarios.${index}.value`, row.value)
+    const probabilityPct = read.number(`scenarios.${index}.prob`, row.prob, 'not-negative')
+    return row.stored || value !== null
+      ? [{ name: row.name, valuePerShare: value, probabilityPct, note: row.note }]
+      : []
+  })
   const denominated = valuePerShare !== null || scenarios.some((row) => row.valuePerShare !== null)
   const body = {
     company: read.text('company', draft.company),
@@ -392,7 +390,7 @@ export function researchSave(
       body[field] = text === '' ? null : lexicalFromText(text)
     }
   }
-  const { intrinsicValue } = body
+  const { intrinsicValue, scenarios } = body
   if (intrinsicValue !== undefined) {
     const { valuePerShare } = intrinsicValue as { readonly valuePerShare: number | null }
     body['intrinsicValue'] = {
@@ -401,8 +399,10 @@ export function researchSave(
     }
   }
   const reason = orNull(draft.revisionReason)
-  // The reason explains one revision, so a new one without a reason clears the last.
-  if (reason !== null || (opened !== null && intrinsicValue !== undefined)) {
+  // The reason explains one revision, so a new one without a reason clears the last. Scenarios
+  // value a note that has no value of its own, so moving one is a revision too.
+  const revised = intrinsicValue !== undefined || scenarios !== undefined
+  if (reason !== null || (opened !== null && revised)) {
     body['revisionReason'] = reason
   }
   return { ok: true, body }

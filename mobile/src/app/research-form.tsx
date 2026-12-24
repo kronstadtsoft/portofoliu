@@ -1,15 +1,15 @@
 import { RESEARCH_STATUS_LABELS, RESEARCH_STATUSES } from '@portfolio/shared'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
+import { useMemo } from 'react'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
 import { useInvalidateLedger, useResearchDetailQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { deviceDecimalMark } from '@/lib/decimalMark'
 import {
-  type DraftProblems,
   formattedProse,
   NEW_RESEARCH_DRAFT,
+  PROSE,
   researchDraftOf,
   researchSave,
   type ScenarioDraft,
@@ -29,19 +29,16 @@ export default function ResearchFormScreen() {
 
   const detailQuery = useResearchDetailQuery(editId)
   const existing = editId ? (detailQuery.data ?? null) : null
-  const { draft, opened, update } = useDraft(
-    NEW_RESEARCH_DRAFT,
-    existing === null
-      ? null
-      : { draft: researchDraftOf(existing, mark), updatedAt: existing.updatedAt },
+  const stored = useMemo(
+    () =>
+      existing === null
+        ? null
+        : { draft: researchDraftOf(existing, mark), updatedAt: existing.updatedAt },
+    [existing, mark],
   )
-  const [problems, setProblems] = useState<DraftProblems>({})
-  const { busy, error, setError, run, confirm } = useWrite()
-  const formatted = formattedProse(existing)
-  const problem = (field: string) => {
-    const found = problems[field]
-    return found === undefined ? null : t.common.problems[found]
-  }
+  const { draft, opened, update } = useDraft(NEW_RESEARCH_DRAFT, stored)
+  const { busy, error, problem, save, confirm } = useWrite()
+  const formatted = useMemo(() => formattedProse(existing), [existing])
 
   function updateScenario(index: number, patch: Partial<ScenarioDraft>) {
     update({
@@ -50,17 +47,11 @@ export default function ResearchFormScreen() {
   }
 
   function handleSave() {
-    const save = researchSave(draft, opened?.draft ?? null, mark, new Date())
-    setProblems(save.ok ? {} : save.problems)
-    if (!save.ok) {
-      setError(t.common.fixFields)
-      return
-    }
-    void run(async () => {
+    save(researchSave(draft, opened?.draft ?? null, mark, new Date()), async (body) => {
       if (editId === '') {
-        await api.createResearch(save.body)
-      } else if (Object.keys(save.body).length > 0) {
-        await api.updateResearch(editId, save.body, opened?.updatedAt)
+        await api.createResearch(body)
+      } else if (Object.keys(body).length > 0) {
+        await api.updateResearch(editId, body, opened?.updatedAt)
       }
       await invalidate()
       router.back()
@@ -138,7 +129,7 @@ export default function ResearchFormScreen() {
         onChangeText={(description) => update({ description })}
         multiline={true}
       />
-      {(['thesis', 'bullCase', 'bearCase'] as const).map((field) => (
+      {PROSE.map((field) => (
         <Field
           key={field}
           label={t.research[field]}

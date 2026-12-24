@@ -51,9 +51,9 @@ const en = {
       required: 'This is needed.',
       number: 'Write a number, such as 1234.56 or 1.234,56.',
       negative: 'This cannot be below zero.',
+      date: 'Write the date as YYYY-MM-DD.',
     },
     deleteNamed: 'Delete "{name}"?',
-    badDate: 'Write the date as YYYY-MM-DD.',
   },
   auth: {
     signInTitle: 'Sign in',
@@ -350,9 +350,9 @@ const ro: Messages = {
       required: 'Câmpul este obligatoriu.',
       number: 'Scrie un număr, de exemplu 1234,56 sau 1.234,56.',
       negative: 'Valoarea nu poate fi sub zero.',
+      date: 'Scrie data în formatul AAAA-LL-ZZ.',
     },
     deleteNamed: 'Ștergi „{name}”?',
-    badDate: 'Scrie data în formatul AAAA-LL-ZZ.',
   },
   auth: {
     signInTitle: 'Autentificare',
