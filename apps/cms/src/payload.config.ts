@@ -16,6 +16,7 @@ import { Alerts } from './collections/Alerts'
 import { ApiKeys } from './collections/ApiKeys'
 import { ApiKeyUsage } from './collections/ApiKeyUsage'
 import { Artifacts } from './collections/Artifacts'
+import { CalendarLinks } from './collections/CalendarLinks'
 import { ChecklistTemplates } from './collections/ChecklistTemplates'
 import { Events } from './collections/Events'
 import { FxRates } from './collections/FxRates'
@@ -176,6 +177,7 @@ export default buildConfig({
     UserSettings,
     ApiKeys,
     ApiKeyUsage,
+    CalendarLinks,
     Users,
   ].map(withAdminPageCap),
   i18n: {

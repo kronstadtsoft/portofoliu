@@ -14,7 +14,7 @@ const linesOf = (events: readonly unknown[]): readonly string[] =>
   icsOf(feedEvents({ events })).split('\r\n')
 
 describe('the calendar as an iCalendar file', () => {
-  it('gives each event its whole day, ending on the next', () => {
+  it('gives each event its whole day', () => {
     const lines = linesOf([event])
     expect(lines.slice(0, 2)).toEqual(['BEGIN:VCALENDAR', 'VERSION:2.0'])
     expect(lines.slice(-2)).toEqual(['END:VCALENDAR', ''])
@@ -23,7 +23,6 @@ describe('the calendar as an iCalendar file', () => {
         'UID:event-7@portofoliu.app',
         'DTSTAMP:20261224T093015Z',
         'DTSTART;VALUE=DATE:20261231',
-        'DTEND;VALUE=DATE:20270101',
         'CATEGORIES:Earnings',
       ]),
     )
@@ -41,6 +40,16 @@ describe('the calendar as an iCalendar file', () => {
     const octets = file.split('\r\n').map((line) => new TextEncoder().encode(line).length)
     expect(Math.max(...octets)).toBeLessThanOrEqual(75)
     expect(file.replaceAll('\r\n ', '')).toContain(`SUMMARY:${title}`)
+  })
+
+  it('leaves out a year the format cannot hold, and keeps the last one it can', () => {
+    const lines = linesOf([
+      { ...event, date: '9999-12-31T00:00:00.000Z' },
+      { ...event, date: '+010000-01-01T00:00:00.000Z' },
+    ])
+    expect(lines.filter((line) => line.startsWith('DTSTART'))).toEqual([
+      'DTSTART;VALUE=DATE:99991231',
+    ])
   })
 
   it('marks a done event and leaves out one that cannot be read', () => {

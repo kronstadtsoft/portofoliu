@@ -153,7 +153,9 @@ test.describe('the settings page', () => {
     await form.getByLabel('Current password').fill(TENANT_PASSWORD)
     await form.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD)
     await form.getByLabel('Repeat the new password').fill(NEW_PASSWORD)
-    await expect(form.getByLabel('Also disconnect assistants and API keys')).toBeChecked()
+    await expect(
+      form.getByLabel('Also disconnect assistants, API keys and the calendar link'),
+    ).toBeChecked()
     await page.getByRole('button', { name: 'Change password' }).click()
 
     // Without an MCP worker the CMS cannot close the connections, and the notice says so.

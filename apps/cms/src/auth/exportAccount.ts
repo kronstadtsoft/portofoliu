@@ -36,7 +36,8 @@ account.json          your sign-in record, without the password or any secret
 records/<kind>.json   every record of one kind: accounts, holdings, research,
                       snapshots, events, alerts, alert-events, tags, policies,
                       checklist-templates, user-settings, api-keys (without the
-                      key itself) and api-key-usage
+                      key itself), api-key-usage and calendar-links
+                      (without the link itself)
 versions/<kind>.json  the saved history of holdings, research notes and policies
 files.json            where each uploaded document sits in files/
 files/                every document you uploaded, named <record id>-<file name>

@@ -3,9 +3,7 @@ import { feedEvents, icsOf } from '../lib/calendar-feed'
 import { postJson } from '../lib/cms.server'
 import { cloudflareContext } from '../lib/context'
 import { NOINDEX, ROBOTS_TAG_HEADER } from '../lib/indexing'
-import type { Route } from './+types/calendar-feed'
-
-const EXTENSION = '.ics'
+import type { Route } from './+types/feed'
 
 const NOT_FOUND = 404
 
@@ -23,16 +21,13 @@ const plain = (text: string, status: number, headers: Record<string, string> = {
   new Response(text, { status, headers: { ...HEADERS, ...headers } })
 
 /** Read by calendar apps, which sign in with nothing but the secret in the address. */
-export async function loader({ params, context }: Route.LoaderArgs): Promise<Response> {
-  const { file } = params
-  const token = file.endsWith(EXTENSION) ? file.slice(0, -EXTENSION.length) : ''
+export async function loader({ request, context }: Route.LoaderArgs): Promise<Response> {
+  const token = new URL(request.url).searchParams.get('key')
   if (!isFeedToken(token)) {
     return plain('No calendar has that link.', NOT_FOUND)
   }
   const { env } = context.get(cloudflareContext)
-  const answer = await postJson(env, '/api/user-settings/calendar-feed/read', { token }).catch(
-    () => null,
-  )
+  const answer = await postJson(env, '/api/calendar-links/read', { token }).catch(() => null)
   if (answer?.status === NOT_FOUND) {
     return plain('No calendar has that link.', NOT_FOUND)
   }

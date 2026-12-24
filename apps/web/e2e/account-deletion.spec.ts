@@ -166,6 +166,16 @@ async function uploadArtifact(tenant: Tenant, research: number): Promise<number>
   return doc.id
 }
 
+async function madeCalendarLink(tenant: Tenant): Promise<number> {
+  const made = await tenant.api.post('/api/calendar-links/mint')
+  expect(made.status(), await made.text()).toBe(201)
+  const [id] = await provisionedIds(tenant, 'calendar-links')
+  if (id === undefined) {
+    throw new Error('the calendar link was not stored')
+  }
+  return id
+}
+
 async function furnishEveryCollection(
   owner: APIRequestContext,
   tenant: Tenant,
@@ -217,6 +227,7 @@ async function furnishEveryCollection(
     'api-key-usage': await provisionedIds(tenant, 'api-key-usage'),
     'api-keys': [minted.id],
     artifacts: [await uploadArtifact(tenant, research)],
+    'calendar-links': [await madeCalendarLink(tenant)],
     'checklist-templates': await provisionedIds(tenant, 'checklist-templates'),
     events: [
       await createDoc(tenant.api, 'events', {

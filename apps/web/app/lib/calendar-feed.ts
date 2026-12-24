@@ -1,5 +1,9 @@
 import { EVENT_TYPE_LABELS, type EventType, WEB_ORIGIN } from '@portfolio/shared'
-import { asFlag, asNumber, asRecord, asText } from './cms-json'
+import { asFlag, asNumber, asRecord, asText, docsOf } from './cms-json'
+import { formatDayOf } from './formats'
+
+/** The address calendar apps read. The secret is in the query, which the logs leave out. */
+export const feedUrl = (origin: string, token: string): string => `${origin}/feed.ics?key=${token}`
 
 export interface FeedEvent {
   readonly id: number
@@ -13,10 +17,11 @@ export interface FeedEvent {
 /** Where Settings keeps the link, for a page that leads there. */
 export const CALENDAR_LINK_ID = 'calendar-link'
 
-const MS_PER_DAY = 86_400_000
-
 /** RFC 5545 ends a content line at 75 octets; the rest goes on lines that begin with a space. */
 const LINE_OCTETS = 75
+
+/** The format has four digits for a year. */
+const LAST_YEAR = 9999
 
 const CRLF = '\r\n'
 
@@ -33,7 +38,13 @@ export function feedEvents(body: unknown): readonly FeedEvent[] {
     const id = asNumber(record?.['id'])
     const title = asText(record?.['title'])
     const date = dayOf(record?.['date'])
-    if (record === null || id === null || title === null || date === null) {
+    if (
+      record === null ||
+      id === null ||
+      title === null ||
+      date === null ||
+      date.getUTCFullYear() > LAST_YEAR
+    ) {
       return []
     }
     return [
@@ -85,8 +96,8 @@ function eventLines(event: FeedEvent): readonly string[] {
     `UID:event-${event.id}@portofoliu.app`,
     `DTSTAMP:${icsInstant(event.changed)}`,
     `LAST-MODIFIED:${icsInstant(event.changed)}`,
+    // With no end, an all-day event lasts its one day.
     `DTSTART;VALUE=DATE:${icsDay(event.date)}`,
-    `DTEND;VALUE=DATE:${icsDay(new Date(event.date.getTime() + MS_PER_DAY))}`,
     `SUMMARY:${escaped(event.done ? `✓ ${event.title}` : event.title)}`,
     `CATEGORIES:${escaped(label)}`,
     `URL:${WEB_ORIGIN}/calendar/${event.id}/edit`,
@@ -111,4 +122,16 @@ export function icsOf(events: readonly FeedEvent[]): string {
     'END:VCALENDAR',
   ]
   return `${lines.map(folded).join(CRLF)}${CRLF}`
+}
+
+export interface CalendarLink {
+  readonly id: number
+  readonly since: string | null
+}
+
+/** The member's link, if there is one. */
+export function calendarLinkOf(page: unknown, timeZone: string): CalendarLink | null {
+  const [row] = docsOf(page)
+  const id = asNumber(row?.['id'])
+  return id === null ? null : { id, since: formatDayOf(asText(row?.['createdAt']), timeZone) }
 }

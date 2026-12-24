@@ -1,6 +1,7 @@
 import { Form } from 'react-router'
+import type { CalendarLink } from '../lib/calendar-feed'
 import { CopyButton } from './copy-button'
-import { AccentLink, Button, CODE_VALUE, Notice } from './ui'
+import { AccentLink, Button, CODE_VALUE, Notice, useBusy } from './ui'
 
 export const CALENDAR_FEED_LEDE =
   'A private link that shows your calendar entries in Apple, Google or Outlook Calendar. It ' +
@@ -26,35 +27,41 @@ function NewFeedLink({ url }: { url: string }) {
 
 export function CalendarFeed({
   url,
-  since,
+  link,
   error,
 }: {
   url: string | null
-  since: string | null
+  link: CalendarLink | null
   error: string | null
 }) {
+  // Two links made at once would show one that the other has already ended.
+  const busy = useBusy()
   return (
     <div className="space-y-4">
       {error === null ? null : <Notice tone="alert">{error}</Notice>}
       {url === null ? null : <NewFeedLink url={url} />}
-      {since === null ? null : (
-        <p className="text-sm text-ink-soft">A link made on {since} is in use.</p>
+      {link === null ? null : (
+        <p className="text-sm text-ink-soft">
+          A link made on {link.since} is in use. A new one ends it.
+        </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <Form method="post">
+        <Form method="post" action="/settings">
           <input type="hidden" name="intent" value="calendar-feed-create" />
-          <Button variant="quiet">{since === null ? 'Create a link' : 'Replace the link'}</Button>
+          <Button variant="quiet" disabled={busy}>
+            {link === null ? 'Create a link' : 'Replace the link'}
+          </Button>
         </Form>
-        {since === null ? null : (
-          <Form method="post">
+        {link === null ? null : (
+          <Form method="post" action="/settings">
             <input type="hidden" name="intent" value="calendar-feed-end" />
-            <Button variant="quiet">Turn the link off</Button>
+            <input type="hidden" name="id" value={link.id} />
+            <Button variant="quiet" disabled={busy}>
+              Turn the link off
+            </Button>
           </Form>
         )}
       </div>
-      {since === null ? null : (
-        <p className="text-xs text-ink-faint">A new link ends the one before it.</p>
-      )}
     </div>
   )
 }

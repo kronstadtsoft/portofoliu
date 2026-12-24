@@ -10,7 +10,6 @@ import {
 import type { CollectionConfig, Endpoint } from 'payload'
 import { ownerField } from '../access/owner'
 import { settingsAccess } from '../access/tenant'
-import { createFeed, endFeed, readFeed } from '../auth/calendarFeed'
 import { currencyField, toOptions } from '../fields/options'
 import { normaliseOwner, stampOwner, tenantOwnerField } from '../fields/owner'
 import { MEMBER_RESEARCH_QUOTE_SYMBOLS } from '../hooks/quota'
@@ -45,8 +44,6 @@ const mine: Endpoint = {
 
 export { TIME_ZONE_REFUSED }
 
-const denied = (): boolean => false
-
 export const UserSettings: CollectionConfig = {
   slug: 'user-settings',
   access: settingsAccess,
@@ -55,7 +52,7 @@ export const UserSettings: CollectionConfig = {
     group: 'System',
     useAsTitle: 'baseCurrency',
   },
-  endpoints: [mine, createFeed, endFeed, readFeed],
+  endpoints: [mine],
   hooks: {
     beforeChange: [stampOwner],
     beforeValidate: [normaliseOwner],
@@ -166,23 +163,6 @@ export const UserSettings: CollectionConfig = {
         description:
           'How many research notes this account may price at once. Left empty it is ' +
           `${MEMBER_RESEARCH_QUOTE_SYMBOLS}. Only the owner can change it.`,
-      },
-    },
-    {
-      name: 'calendarFeedHash',
-      type: 'text',
-      unique: true,
-      index: true,
-      access: { create: denied, read: denied, update: denied },
-      admin: { hidden: true },
-    },
-    {
-      name: 'calendarFeedSince',
-      type: 'date',
-      access: { create: denied, update: denied },
-      admin: {
-        readOnly: true,
-        description: 'When the current calendar link was made. Empty when there is none.',
       },
     },
     {

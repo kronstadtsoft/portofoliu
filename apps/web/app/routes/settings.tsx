@@ -22,15 +22,13 @@ import {
   ASSISTANT_SECTION_LEDE,
   ASSISTANT_TITLE,
 } from '../lib/assistant'
-import { CALENDAR_LINK_ID } from '../lib/calendar-feed'
+import { CALENDAR_LINK_ID, calendarLinkOf, feedUrl } from '../lib/calendar-feed'
 import { currentUser } from '../lib/cms.server'
 import { login } from '../lib/cms-auth.server'
 import { listTags } from '../lib/cms-docs.server'
-import { asRecord, asText } from '../lib/cms-json'
 import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { clearedSessionCookie, sessionCookie } from '../lib/cookies.server'
-import { formatDay } from '../lib/formats'
 import type { Draft } from '../lib/ledger-fields'
 import {
   draftOf,
@@ -54,9 +52,9 @@ import {
 } from '../lib/settings-fields'
 import {
   changePassword,
-  createCalendarFeed,
+  createCalendarLink,
   deleteAccount,
-  endCalendarFeed,
+  endCalendarLink,
   mintApiKey,
   type PasswordSaved,
   removeTag,
@@ -81,10 +79,10 @@ const SAVED_COPY = {
   'calendar-feed-ended': 'The calendar link no longer works.',
   password: 'Password changed. Every other device was signed out.',
   'password-disconnected':
-    'Password changed. Every other device was signed out, and your API keys and assistant ' +
-    'connections were removed. Create a key or reconnect an assistant when you need one again.',
+    'Password changed. Every other device was signed out, and your API keys, calendar link and ' +
+    'assistant connections were removed. Create a key or reconnect an assistant when you need one again.',
   'password-partial':
-    'Password changed. Every other device was signed out and your API keys were removed, so no ' +
+    'Password changed. Every other device was signed out and your API keys and calendar link were removed, so no ' +
     'assistant can reach your ledger. The assistant connections themselves could not be closed ' +
     'just now, so an assistant may still list Portofoliu until you remove it there.',
 } as const
@@ -133,11 +131,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const now = new Date()
-  const [mine, tagDocs, keyPage, usagePage, user] = await Promise.all([
+  const [mine, tagDocs, keyPage, usagePage, linkPage, user] = await Promise.all([
     cms.read('/api/user-settings/mine'),
     listTags(cms),
     cms.read(API_KEYS_QUERY),
     cms.read(apiKeyUsageQuery(now)),
+    cms.read('/api/calendar-links?depth=0&limit=1'),
     currentUser(env, request),
   ])
   const settings = readSettings(mine)
@@ -148,7 +147,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     timeZone: settings.timeZone,
     timeZones: timeZoneOptions(settings.timeZone),
     tags: readSettingsTags(tagDocs),
-    calendarFeedSince: formatDay(asText(asRecord(mine)?.['calendarFeedSince'])),
+    calendarLink: calendarLinkOf(linkPage, settings.timeZone),
     apiKeys: apiKeySection(keyPage, usagePage, user?.plan, now),
     email: user?.email ?? '',
     hasPassword: user?.hasPassword !== false,
@@ -245,21 +244,21 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   if (intent === 'calendar-feed-create') {
-    const token = await createCalendarFeed(cms)
+    const token = await createCalendarLink(cms)
     return token === null
       ? data<ActionState>({ ...IDLE, section: 'calendar-feed' }, { status: BAD_REQUEST })
       : data<ActionState>(
           {
             ...IDLE,
             section: 'calendar-feed',
-            feedUrl: new URL(`/calendar-feed/${token}.ics`, request.url).href,
+            feedUrl: feedUrl(new URL(request.url).origin, token),
           },
           { status: OK },
         )
   }
 
   if (intent === 'calendar-feed-end') {
-    if (await endCalendarFeed(cms)) {
+    if (await endCalendarLink(cms, requireRowId(String(form.get('id') ?? '')))) {
       throw redirect('/settings?saved=calendar-feed-ended')
     }
     return data<ActionState>({ ...IDLE, section: 'calendar-feed' }, { status: BAD_REQUEST })
@@ -323,7 +322,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
       {loaderData.socialNote === null ? null : (
         <SavedNotice to="/settings">{loaderData.socialNote}</SavedNotice>
       )}
-      {loaderData.notice === null ? null : (
+      {loaderData.notice === null || state.section !== null ? null : (
         <SavedNotice to="/settings">{loaderData.notice}</SavedNotice>
       )}
 
@@ -426,7 +425,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
       <SettingsSection id={CALENDAR_LINK_ID} title="Calendar link" lede={CALENDAR_FEED_LEDE}>
         <CalendarFeed
           url={state.feedUrl}
-          since={loaderData.calendarFeedSince}
+          link={loaderData.calendarLink}
           error={
             state.section === 'calendar-feed' && state.feedUrl === null ? WRITE_FALLBACK : null
           }

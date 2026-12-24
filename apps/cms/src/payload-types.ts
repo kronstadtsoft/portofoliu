@@ -84,6 +84,7 @@ export interface Config {
     'user-settings': UserSetting;
     'api-keys': ApiKey;
     'api-key-usage': ApiKeyUsage;
+    'calendar-links': CalendarLink;
     users: User;
     'payload-kv': PayloadKv;
     'payload-preferences': PayloadPreference;
@@ -112,6 +113,7 @@ export interface Config {
     'user-settings': UserSettingsSelect<false> | UserSettingsSelect<true>;
     'api-keys': ApiKeysSelect<false> | ApiKeysSelect<true>;
     'api-key-usage': ApiKeyUsageSelect<false> | ApiKeyUsageSelect<true>;
+    'calendar-links': CalendarLinksSelect<false> | CalendarLinksSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -903,11 +905,6 @@ export interface UserSetting {
    * How many research notes this account may price at once. Left empty it is 100. Only the owner can change it.
    */
   researchQuoteSymbolCap?: number | null;
-  calendarFeedHash?: string | null;
-  /**
-   * When the current calendar link was made. Empty when there is none.
-   */
-  calendarFeedSince?: string | null;
   notes?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -972,6 +969,20 @@ export interface ApiKeyUsage {
    * One per request this key authenticated. Preflights are not operations.
    */
   operations: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "calendar-links".
+ */
+export interface CalendarLink {
+  id: number;
+  /**
+   * The account whose calendar the link shows. One link per account.
+   */
+  owner: number | User;
+  tokenHash: string;
   updatedAt: string;
   createdAt: string;
 }
@@ -1357,8 +1368,6 @@ export interface UserSettingsSelect<T extends boolean = true> {
   anchoringFlagEnabled?: T;
   timeZone?: T;
   researchQuoteSymbolCap?: T;
-  calendarFeedHash?: T;
-  calendarFeedSince?: T;
   notes?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -1388,6 +1397,16 @@ export interface ApiKeyUsageSelect<T extends boolean = true> {
   apiKey?: T;
   day?: T;
   operations?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "calendar-links_select".
+ */
+export interface CalendarLinksSelect<T extends boolean = true> {
+  owner?: T;
+  tokenHash?: T;
   updatedAt?: T;
   createdAt?: T;
 }

@@ -20,6 +20,7 @@ const QUOTA_EXEMPT_COLLECTIONS = [
   'user-settings',
   'alert-events',
   'api-key-usage',
+  'calendar-links',
 ] as const satisfies readonly TenantCollectionSlug[]
 
 type QuotaCollection = Exclude<TenantCollectionSlug, (typeof QUOTA_EXEMPT_COLLECTIONS)[number]>

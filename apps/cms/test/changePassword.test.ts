@@ -241,6 +241,10 @@ describe('POST /api/users/change-password', () => {
     ])
     expect(deleted).toEqual([
       expect.objectContaining({ collection: 'api-keys', where: { owner: { equals: member.id } } }),
+      expect.objectContaining({
+        collection: 'calendar-links',
+        where: { owner: { equals: member.id } },
+      }),
     ])
     expect(rowWrites).toEqual([
       {

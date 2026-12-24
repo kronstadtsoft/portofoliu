@@ -16,7 +16,7 @@ test('a calendar link shows the events, and stops when replaced or turned off', 
       notes: 'a private note',
     })
     const page = await tenantPage(browser, tenant)
-    const link = page.locator('code', { hasText: '/calendar-feed/' })
+    const link = page.locator('code', { hasText: '/feed.ics?key=' })
 
     await page.goto('/calendar')
     await page.getByRole('link', { name: 'make a calendar link' }).click()

@@ -4050,20 +4050,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "calendar_feed_hash": {
-          "name": "calendar_feed_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "calendar_feed_since": {
-          "name": "calendar_feed_since",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "notes": {
           "name": "notes",
           "type": "text",
@@ -4093,13 +4079,6 @@
           "name": "user_settings_owner_idx",
           "columns": [
             "owner_id"
-          ],
-          "isUnique": true
-        },
-        "user_settings_calendar_feed_hash_idx": {
-          "name": "user_settings_calendar_feed_hash_idx",
-          "columns": [
-            "calendar_feed_hash"
           ],
           "isUnique": true
         },
@@ -4396,6 +4375,96 @@
           "tableTo": "api_keys",
           "columnsFrom": [
             "api_key_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "calendar_links": {
+      "name": "calendar_links",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "calendar_links_owner_idx": {
+          "name": "calendar_links_owner_idx",
+          "columns": [
+            "owner_id"
+          ],
+          "isUnique": true
+        },
+        "calendar_links_token_hash_idx": {
+          "name": "calendar_links_token_hash_idx",
+          "columns": [
+            "token_hash"
+          ],
+          "isUnique": true
+        },
+        "calendar_links_updated_at_idx": {
+          "name": "calendar_links_updated_at_idx",
+          "columns": [
+            "updated_at"
+          ],
+          "isUnique": false
+        },
+        "calendar_links_created_at_idx": {
+          "name": "calendar_links_created_at_idx",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "calendar_links_owner_id_users_id_fk": {
+          "name": "calendar_links_owner_id_users_id_fk",
+          "tableFrom": "calendar_links",
+          "tableTo": "users",
+          "columnsFrom": [
+            "owner_id"
           ],
           "columnsTo": [
             "id"
@@ -5064,6 +5133,6 @@
   "internal": {
     "indexes": {}
   },
-  "id": "a69f8be3-1cbe-4603-ad29-d1b73553622e",
+  "id": "f7efa6c7-a5a7-4c20-bbae-0139c4e6800d",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

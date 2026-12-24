@@ -452,7 +452,7 @@ export function PasswordFields({
         error={errors['confirmation']}
       />
       <CheckboxField
-        label="Also disconnect assistants and API keys"
+        label="Also disconnect assistants, API keys and the calendar link"
         name="disconnect"
         defaultChecked={true}
         hint="Recommended if you think someone else knew the old password. Every other device is signed out either way."

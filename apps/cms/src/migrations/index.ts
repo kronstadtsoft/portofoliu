@@ -31,7 +31,7 @@ import * as migration_20261218_122224_stock_splits from './20261218_122224_stock
 import * as migration_20261218_133048_mcp_request_id from './20261218_133048_mcp_request_id';
 import * as migration_20261221_093000_social_identities from './20261221_093000_social_identities';
 import * as migration_20261224_133559_events_request_id from './20261224_133559_events_request_id';
-import * as migration_20261224_151847_user_settings_calendar_feed from './20261224_151847_user_settings_calendar_feed';
+import * as migration_20261224_152712_calendar_links from './20261224_152712_calendar_links';
 
 export const migrations = [
   {
@@ -200,8 +200,8 @@ export const migrations = [
     name: '20261224_133559_events_request_id',
   },
   {
-    up: migration_20261224_151847_user_settings_calendar_feed.up,
-    down: migration_20261224_151847_user_settings_calendar_feed.down,
-    name: '20261224_151847_user_settings_calendar_feed'
+    up: migration_20261224_152712_calendar_links.up,
+    down: migration_20261224_152712_calendar_links.down,
+    name: '20261224_152712_calendar_links'
   },
 ];

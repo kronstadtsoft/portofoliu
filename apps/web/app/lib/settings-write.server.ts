@@ -184,17 +184,15 @@ export async function revokeApiKey(cms: CmsReader, id: string): Promise<WriteOut
   return outcomeOf(await writeDoc(cms, `/api/api-keys/${id}`, 'DELETE'))
 }
 
-const FEED_PATH = '/api/user-settings/calendar-feed'
-
 /** Makes a new calendar link and returns its secret, or null when it could not be made. */
-export async function createCalendarFeed(cms: CmsReader): Promise<string | null> {
-  const response = await cms.fetch(FEED_PATH, { method: 'POST' })
+export async function createCalendarLink(cms: CmsReader): Promise<string | null> {
+  const response = await cms.fetch('/api/calendar-links/mint', { method: 'POST' })
   const token = response.ok ? asRecord(await response.json())?.['token'] : null
   return isFeedToken(token) ? token : null
 }
 
-export async function endCalendarFeed(cms: CmsReader): Promise<boolean> {
-  return (await cms.fetch(FEED_PATH, { method: 'DELETE' })).ok
+export async function endCalendarLink(cms: CmsReader, id: string): Promise<boolean> {
+  return (await cms.fetch(`/api/calendar-links/${id}`, { method: 'DELETE' })).ok
 }
 
 export async function changePassword(

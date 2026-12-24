@@ -134,6 +134,7 @@ const SUBJECTS = {
   reset: 'Reset your Portofoliu password',
   passwordChanged: 'Your Portofoliu password was changed',
   keyCreated: 'A new API key was created for your Portofoliu membership',
+  calendarLinkMade: 'A calendar link was made for your Portofoliu membership',
   assistantConnected: 'An assistant was connected to your Portofoliu membership',
   deleted: 'Your Portofoliu membership was deleted',
 } as const
@@ -146,6 +147,7 @@ const TEMPLATE_NAMES: Readonly<Record<string, string>> = {
   [SUBJECTS.reset]: 'reset-password',
   [SUBJECTS.passwordChanged]: 'password-changed',
   [SUBJECTS.keyCreated]: 'key-created',
+  [SUBJECTS.calendarLinkMade]: 'calendar-link-made',
   [SUBJECTS.assistantConnected]: 'assistant-connected',
   [SUBJECTS.deleted]: 'membership-deleted',
 }
@@ -232,12 +234,15 @@ export type PasswordChange = 'changed' | 'reset'
 
 const ACCESS_AFTER_CHANGE: Record<AccessAfterChange, string> = {
   ended:
-    'Every other session was signed out, and every assistant connection and API key was removed.',
+    'Every other session was signed out, and every assistant connection, API key and ' +
+    'calendar link was removed.',
   'keys-only':
-    'Every other session was signed out and every API key was removed, so no assistant can ' +
+    'Every other session was signed out and every API key and calendar link was removed, so no assistant can ' +
     'reach your ledger. The assistant connections themselves could not be closed just now, so ' +
     'an assistant may still list Portofoliu until you remove it there.',
-  kept: 'Every other session was signed out. Assistant connections and API keys were kept.',
+  kept:
+    'Every other session was signed out. Assistant connections, API keys and the ' +
+    'calendar link were kept.',
 }
 
 export const passwordChangedEmail = ({
@@ -295,6 +300,22 @@ export const accessCreatedEmail = ({
       'your password.',
   })
 }
+
+export const calendarLinkEmail = ({ user, at = new Date() }: { user: unknown; at?: Date }): Email =>
+  render({
+    subject: SUBJECTS.calendarLinkMade,
+    preheader: 'If this was not you, turn it off and change your password.',
+    heading: 'A calendar link was made',
+    greeting: greetingFor(user),
+    paragraphs: [
+      `A private link to your calendar was made on ${stampOf(at)}. Whoever has it can read the ` +
+        'titles, days and types of your calendar entries until you replace it or turn it off.',
+    ],
+    action: { href: `${WEB_ORIGIN}/settings`, label: 'Review it in Settings' },
+    footer:
+      'If you did this, no action is needed. If you did not, turn it off in Settings and change ' +
+      'your password.',
+  })
 
 export const membershipDeletedEmail = ({ at = new Date() }: { at?: Date } = {}): Email =>
   render({
