@@ -116,6 +116,7 @@ test.describe('price staleness, valuation warnings, split safety, and symbol tri
         lifecycle: 'active',
         symbol: splitSymbol,
         quantity: 10,
+        costBasis: { amount: 800, currency: 'EUR' },
       })
 
       // Stamp the split strictly after the holding's createdAt so the split is pending for it.
@@ -222,8 +223,13 @@ test.describe('price staleness, valuation warnings, split safety, and symbol tri
       page.getByRole('heading', { name: new RegExp(`${splitSymbol} split 2-for-1`) }),
     ).toBeVisible()
 
+    // Ten old shares at the price of a new one is no loss: the row claims none until answered.
+    await expect(holdingsRow(page, SPLIT_HOLDING)).toContainText('500.00')
+    await expect(holdingsRow(page, SPLIT_HOLDING)).not.toContainText('37.5')
+
     await page.getByRole('button', { name: 'Make it 20' }).click()
     await expect(holdingsRow(page, SPLIT_HOLDING)).toContainText('1,000.00')
+    await expect(holdingsRow(page, SPLIT_HOLDING)).toContainText('+25')
     await expect(page.getByRole('button', { name: 'Undo: back to 10' })).toBeVisible()
 
     // Dashboard should no longer report a pending split once applied.
