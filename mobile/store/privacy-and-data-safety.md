@@ -36,8 +36,8 @@ Portofoliu is a **read-only personal record-keeping and net-worth tracker**.
 - Justification for reviewer notes: Portofoliu is a manual personal ledger and research notebook.
   Users record their own holdings, debts, notes, and dates. Listed security prices are fetched
   server-side from public market data sources purely for display. The app cannot connect to bank
-  accounts, cannot move money, cannot execute trades, and explicitly states "Nothing here is
-  financial advice. It is a record."
+  accounts, cannot move money, cannot execute trades, and explicitly states "Portofoliu does
+  not give financial advice."
 
 ## Apple App Store: App Privacy
 

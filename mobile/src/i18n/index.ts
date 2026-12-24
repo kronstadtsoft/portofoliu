@@ -11,7 +11,7 @@ export type LangChoice = v.InferOutput<typeof LangChoiceSchema>
 const en = {
   appName: 'Portofoliu',
   tagline: 'The quiet ledger of everything you own and owe.',
-  disclaimer: 'Nothing here is financial advice. It is a record.',
+  disclaimer: 'Portofoliu does not give financial advice.',
   tabs: {
     netWorth: 'Net worth',
     holdings: 'Holdings',
@@ -288,7 +288,7 @@ type Messages = Widen<typeof en>
 const ro: Messages = {
   appName: 'Portofoliu',
   tagline: 'Registrul liniștit al tuturor activelor și datoriilor tale.',
-  disclaimer: 'Nimic de aici nu este consultanță financiară. Este un registru.',
+  disclaimer: 'Portofoliu nu oferă consultanță financiară.',
   tabs: {
     netWorth: 'Avere netă',
     holdings: 'Dețineri',
