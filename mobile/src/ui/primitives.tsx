@@ -173,7 +173,7 @@ export function Button({
 }) {
   const c = useColors()
   const bg = variant === 'primary' ? c.accent : variant === 'danger' ? c.down : c.surface
-  const fg = variant === 'primary' ? c.onAccent : variant === 'danger' ? '#ffffff' : c.ink
+  const fg = variant === 'quiet' ? c.ink : c.onAccent
   const border = variant === 'quiet' ? c.hairline : 'transparent'
 
   return (
@@ -377,18 +377,14 @@ export function Notice({
 
 export type TextInputHandle = ComponentRef<typeof TextInput>
 
-export function Field({
-  label,
-  hint,
-  error,
-  inputRef,
-  ...inputProps
-}: TextInputProps & {
+export type FieldProps = TextInputProps & {
   readonly label: string
   readonly hint?: string
   readonly error?: string | null
   readonly inputRef?: RefObject<TextInputHandle | null>
-}) {
+}
+
+export function Field({ label, hint, error, inputRef, ...inputProps }: FieldProps) {
   const c = useColors()
   return (
     <View style={{ gap: 6 }}>

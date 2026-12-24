@@ -17,6 +17,7 @@ describe('Portofoliu color palette accessibility', () => {
         expect(contrastRatio(colors.flagInk, bg)).toBeGreaterThanOrEqual(AA_TEXT)
       }
       expect(contrastRatio(colors.onAccent, colors.accent)).toBeGreaterThanOrEqual(AA_TEXT)
+      expect(contrastRatio(colors.onAccent, colors.down)).toBeGreaterThanOrEqual(AA_TEXT)
     })
   }
 })

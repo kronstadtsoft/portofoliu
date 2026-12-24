@@ -1,11 +1,11 @@
+import { describe, expect, it } from 'vitest'
 import {
   lexicalFromText,
   policySkeletonDoc,
   policySkeletonText,
   textFromLexical,
-} from '@portfolio/shared'
-import { describe, expect, it } from 'vitest'
-import { isPlainLexical } from '../app/lib/lexical-text'
+} from '../src/index'
+import { isPlainLexical } from '../src/lexicalPlain'
 
 const text = (value: string, format = 0, style = '') => ({
   type: 'text',

@@ -8,7 +8,6 @@ import {
   textFromLexical,
 } from '@portfolio/shared'
 import * as DocumentPicker from 'expo-document-picker'
-import { Directory, File, Paths } from 'expo-file-system'
 import * as Haptics from 'expo-haptics'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import * as Sharing from 'expo-sharing'
@@ -17,16 +16,13 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useInvalidateLedger, useResearchDetailQuery } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
 import { ApiError } from '@/lib/api'
-import {
-  formatIsoDay,
-  formatMoney,
-  formatNumber,
-  formatSignedPct,
-  parseDecimalInput,
-} from '@/lib/format'
+import { shareableFile } from '@/lib/cache'
+import { readDecimal } from '@/lib/decimalMark'
+import { formatIsoDay, formatMoney, formatNumber, formatSignedPct } from '@/lib/format'
 import { closeKeyboard } from '@/lib/keyboard'
 import { useSession } from '@/lib/session'
 import { BuyZoneBar, MarginGauge } from '@/ui/Charts'
+import { DecimalField } from '@/ui/forms'
 import {
   Button,
   Card,
@@ -75,7 +71,7 @@ export default function ResearchDetailScreen() {
     )
   }
 
-  if (query.isError || !note) {
+  if (!note) {
     return (
       <>
         <Stack.Screen options={{ title: t.research.title }} />
@@ -161,12 +157,12 @@ export default function ResearchDetailScreen() {
       active: true,
     }
     if (alertRule !== 'enters-buy-zone') {
-      const val = parseDecimalInput(alertThreshold)
-      if (val === null || val <= 0) {
-        setActionError('Enter a positive threshold value.')
+      const entry = readDecimal(alertThreshold)
+      if (entry.kind !== 'number' || entry.value <= 0) {
+        setActionError(t.research.badThreshold)
         return
       }
-      body['threshold'] = val
+      body['threshold'] = entry.value
       if (alertRule === 'crosses-above' || alertRule === 'crosses-below') {
         body['currency'] = note.quote?.currency ?? note.valuation.currency ?? 'EUR'
       }
@@ -265,11 +261,7 @@ export default function ResearchDetailScreen() {
         mimeType,
       } = await api.downloadArtifactBytes(artifactId, filename)
       const safeName = resolvedName.replaceAll(/[^a-zA-Z0-9._-]/g, '_')
-      const dir = new Directory(Paths.cache, `artifact-${artifactId}`)
-      dir.create({ idempotent: true, intermediates: true })
-      const localFile = new File(dir, safeName)
-      localFile.create({ overwrite: true })
-      localFile.write(bytes)
+      const localFile = shareableFile(safeName, bytes)
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(localFile.uri, {
           mimeType,
@@ -368,6 +360,12 @@ export default function ResearchDetailScreen() {
                 <MonoText style={{ fontSize: 16, fontWeight: '600', marginTop: 2 }}>
                   {formatMoney(note.quote.price, note.quote.currency, { locale })}
                 </MonoText>
+                {note.quote.stale ? (
+                  <StatusBadge
+                    tone="flag"
+                    label={`${t.research.notRefreshed} · ${formatIsoDay(note.quote.checkedAt, locale)}`}
+                  />
+                ) : null}
               </View>
             ) : null}
           </View>
@@ -643,7 +641,7 @@ export default function ResearchDetailScreen() {
                 ))}
               </View>
               {alertRule === 'enters-buy-zone' ? null : (
-                <Field
+                <DecimalField
                   label={
                     alertRule === 'day-move-exceeds-pct'
                       ? 'Percent (%)'
@@ -651,7 +649,6 @@ export default function ResearchDetailScreen() {
                   }
                   value={alertThreshold}
                   onChangeText={setAlertThreshold}
-                  keyboardType="decimal-pad"
                   placeholder="0.00"
                 />
               )}

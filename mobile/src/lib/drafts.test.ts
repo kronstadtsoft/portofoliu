@@ -1,0 +1,225 @@
+import { describe, expect, test } from 'bun:test'
+import { lexicalFromText } from '@portfolio/shared'
+import {
+  formattedProse,
+  holdingDraftOf,
+  holdingSave,
+  NEW_RESEARCH_DRAFT,
+  newHoldingDraft,
+  numberText,
+  researchDraftOf,
+  researchSave,
+  shouldFollow,
+} from './drafts'
+import type { RawHoldingDoc, ResearchDetailData } from './types'
+
+const NOW = new Date('2026-12-24T10:00:00.000Z')
+const TODAY = NOW.toISOString()
+
+const APARTMENT: RawHoldingDoc = {
+  id: 7,
+  name: 'Apartment',
+  accountId: 3,
+  kind: 'real-estate',
+  valuation: 'manual',
+  lifecycle: 'active',
+  symbol: null,
+  unitMultiplier: 1,
+  quantity: 4,
+  costBasis: { amount: 90_000, currency: 'RON' },
+  manualValue: { amount: 120_000.5, currency: 'EUR' },
+  manualValueAsOf: '2025-01-01T00:00:00.000Z',
+  closedAt: null,
+  notes: null,
+  updatedAt: 'v1',
+}
+
+const SHARES: RawHoldingDoc = {
+  ...APARTMENT,
+  name: 'Fund',
+  kind: 'etf',
+  valuation: 'price-feed',
+  symbol: 'VWRA.L',
+  quantity: 1234.567,
+  manualValue: null,
+}
+
+const bodyOf = (save: ReturnType<typeof holdingSave>) => {
+  if (!save.ok) {
+    throw new Error(`refused: ${JSON.stringify(save.problems)}`)
+  }
+  return save.body
+}
+
+const editHolding = (holding: RawHoldingDoc, patch: object, mark: ',' | '.' = '.') => {
+  const opened = holdingDraftOf(holding, 'EUR', mark)
+  return holdingSave({ ...opened, ...patch }, opened, mark, NOW)
+}
+
+describe('editing a holding', () => {
+  test('sends nothing when nothing was changed, on either keypad', () => {
+    for (const mark of [',', '.'] as const) {
+      expect(bodyOf(editHolding(APARTMENT, {}, mark))).toEqual({})
+      expect(bodyOf(editHolding(SHARES, {}, mark))).toEqual({})
+    }
+  })
+
+  test('renaming one valued by hand leaves its value date, quantity and cost alone', () => {
+    expect(bodyOf(editHolding(APARTMENT, { name: 'Flat ' }))).toEqual({ name: 'Flat' })
+  })
+
+  test('dates a new value today', () => {
+    expect(bodyOf(editHolding(APARTMENT, { manualAmount: '130,000' }))).toEqual({
+      manualValue: { amount: 130_000, currency: 'EUR', asOf: TODAY },
+    })
+  })
+
+  test('reads a grouped cost in full rather than as its first digits', () => {
+    for (const [typed, amount] of [
+      ['24,000', 24_000],
+      ['1,234.56', 1234.56],
+      ['1.234,56', 1234.56],
+    ] as const) {
+      expect(bodyOf(editHolding(APARTMENT, { costAmount: typed }))).toEqual({
+        costBasis: { amount, currency: 'RON' },
+      })
+    }
+  })
+
+  test('clears a cost only when the field was emptied, and refuses one it cannot read', () => {
+    expect(bodyOf(editHolding(APARTMENT, { costAmount: ' ' }))).toEqual({
+      costBasis: { amount: null, currency: null, asOf: null },
+    })
+    expect(editHolding(APARTMENT, { costAmount: '12a' })).toEqual({
+      ok: false,
+      problems: { costAmount: 'number' },
+    })
+    expect(editHolding(APARTMENT, { costAmount: '-5' })).toEqual({
+      ok: false,
+      problems: { costAmount: 'negative' },
+    })
+  })
+
+  test('moving to a hand value drops the symbol and keeps the quantity', () => {
+    const body = bodyOf(editHolding(SHARES, { valuation: 'manual', manualAmount: '500' }))
+    expect(body).toEqual({
+      valuation: 'manual',
+      symbol: null,
+      manualValue: { amount: 500, currency: 'EUR', asOf: TODAY },
+    })
+  })
+
+  test('names every field that stops a new holding', () => {
+    expect(holdingSave({ ...newHoldingDraft('EUR'), quantity: '' }, null, '.', NOW)).toEqual({
+      ok: false,
+      problems: { name: 'required', symbol: 'required', quantity: 'required' },
+    })
+  })
+
+  test('sends a new holding whole', () => {
+    const draft = { ...newHoldingDraft('RON'), name: 'Cash', valuation: 'manual' as const }
+    expect(bodyOf(holdingSave({ ...draft, manualAmount: '10' }, null, '.', NOW))).toMatchObject({
+      name: 'Cash',
+      quantity: 1,
+      symbol: null,
+      manualValue: { amount: 10, currency: 'RON', asOf: TODAY },
+    })
+  })
+})
+
+const bold = {
+  root: {
+    type: 'root',
+    children: [{ type: 'paragraph', children: [{ type: 'text', text: 'Bold', format: 1 }] }],
+  },
+}
+
+const NOTE = {
+  id: '3',
+  company: 'Banca',
+  ticker: null,
+  quoteSymbol: 'tlv.ro',
+  status: 'watchlist',
+  description: null,
+  thesis: bold,
+  bullCase: lexicalFromText('Grows.'),
+  bearCase: null,
+  updatedAt: 'v1',
+  valuation: { valuePerShare: null, currency: null },
+  buyZone: { low: 20, high: 24.125, currency: 'RON' },
+  scenarios: {
+    rows: [
+      { id: 'a', name: 'Bear', valuePerShare: 15, probabilityPct: 30, note: 'Rates fall' },
+      { id: 'b', name: 'Bull', valuePerShare: null, probabilityPct: null, note: 'Not valued yet' },
+    ],
+  },
+} as unknown as ResearchDetailData
+
+const editNote = (patch: object, note = NOTE) => {
+  const opened = researchDraftOf(note, ',')
+  return bodyOf(researchSave({ ...opened, ...patch }, opened, ',', NOW))
+}
+
+describe('editing a research note', () => {
+  test('renaming it sends the name and nothing else', () => {
+    expect(editNote({ company: 'Banca Noua' })).toEqual({ company: 'Banca Noua' })
+  })
+
+  test('changing one scenario keeps the notes and the unvalued rows', () => {
+    const [bear, bull] = researchDraftOf(NOTE, ',').scenarios
+    expect(editNote({ scenarios: [{ ...bear, value: '16,5' }, bull] })).toEqual({
+      scenarios: [
+        { name: 'Bear', valuePerShare: 16.5, probabilityPct: 30, note: 'Rates fall' },
+        { name: 'Bull', valuePerShare: null, probabilityPct: null, note: 'Not valued yet' },
+      ],
+    })
+  })
+
+  test('moving a buy zone keeps its currency', () => {
+    expect(editNote({ buyZoneLow: '19' })).toEqual({
+      buyZone: { low: 19, high: 24.125, currency: 'RON' },
+    })
+  })
+
+  test('dates a new valuation today, and a revision without a reason clears the last one', () => {
+    expect(editNote({ valuePerShare: '30' })).toEqual({
+      intrinsicValue: { valuePerShare: 30, currency: 'RON', asOf: TODAY },
+      revisionReason: null,
+    })
+  })
+
+  test('edits plain prose and marks formatted prose as not editable', () => {
+    expect(formattedProse(NOTE)).toEqual(['thesis'])
+    expect(editNote({ bullCase: 'Grows fast.' })).toEqual({
+      bullCase: lexicalFromText('Grows fast.'),
+    })
+    expect(editNote({ bullCase: '' })).toEqual({ bullCase: null })
+  })
+
+  test('a new note leaves out the suggested scenarios nobody valued', () => {
+    const draft = { ...NEW_RESEARCH_DRAFT, company: 'New' }
+    expect(bodyOf(researchSave(draft, null, '.', NOW))).toMatchObject({
+      company: 'New',
+      scenarios: [],
+      intrinsicValue: { valuePerShare: null, currency: null, asOf: null },
+    })
+  })
+})
+
+describe('a record that refreshes behind its editor', () => {
+  const v1 = { draft: { name: 'A' }, updatedAt: 'v1' }
+  const v2 = { draft: { name: 'B' }, updatedAt: 'v2' }
+
+  test('reaches an untouched editor and leaves a started one on its own version', () => {
+    expect(shouldFollow(v1, null, { name: '' })).toBe(true)
+    expect(shouldFollow(v2, v1, { name: 'A' })).toBe(true)
+    expect(shouldFollow(v2, v1, { name: 'Mine' })).toBe(false)
+    expect(shouldFollow(v1, v1, { name: 'A' })).toBe(false)
+  })
+})
+
+test('writes a stored number the way the keypad types it', () => {
+  expect(numberText(1.234, ',')).toBe('1,234')
+  expect(numberText(0.000_000_5, '.')).toBe('0.0000005')
+  expect(numberText(null, '.')).toBe('')
+})

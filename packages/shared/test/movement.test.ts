@@ -83,6 +83,15 @@ describe('dailyMovement', () => {
     )
   })
 
+  it('reads a shrinking net debt as a rise', () => {
+    const { movement } = dailyMovement(
+      -50,
+      row('2026-08-06T00:00:00.000Z', -100, '2026-08-06T21:40:07.000Z'),
+    )
+
+    expect(movement).toMatchObject({ change: 50, changePct: 50 })
+  })
+
   it('reports the change but no percentage against a baseline of zero', () => {
     const { movement } = dailyMovement(
       100,

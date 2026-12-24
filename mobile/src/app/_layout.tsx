@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react'
 import { AppState, StatusBar as RNStatusBar, useColorScheme, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { useCalendarQuery, useDashboardQuery } from '@/hooks/useLedger'
 import { loadLangChoice, useI18n } from '@/i18n'
 import { loadThemeChoice, useThemeLoaded } from '@/lib/appearance'
 import { loadPrivacyPrefs } from '@/lib/privacy'
@@ -27,29 +28,22 @@ import { useColors } from '@/ui/theme'
 void SplashScreen.preventAutoHideAsync().catch(() => undefined)
 configureLocalNotifications()
 
+/**
+ * The only place that schedules reminders, because each sync replaces them all. It therefore reads
+ * the whole calendar and the whole ledger, never what a filtered screen happens to show, and waits
+ * for both rather than scheduling from half of them.
+ */
 function ReminderSync() {
-  const { status, api } = useSession()
   const { locale } = useI18n()
   const prefs = useReminderPrefs()
+  const upcoming = useCalendarQuery().data?.upcoming
+  const staleCount = useDashboardQuery('30d').data?.staleCount
 
   useEffect(() => {
-    if (status !== 'signed-in' || !prefs.enabled) {
-      return
+    if (upcoming !== undefined && staleCount !== undefined) {
+      void syncLocalReminders(upcoming, staleCount, locale, prefs)
     }
-    let cancelled = false
-    void Promise.all([
-      api.getCalendar().catch(() => null),
-      api.getDashboard('30d').catch(() => null),
-    ]).then(([cal, dash]) => {
-      if (cancelled || cal === null) {
-        return
-      }
-      void syncLocalReminders(cal.upcoming, dash?.staleCount ?? 0, locale, prefs)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [status, api, prefs, locale])
+  }, [upcoming, staleCount, locale, prefs])
 
   return null
 }
@@ -62,6 +56,7 @@ function AppGate() {
   const c = useColors()
   const scheme = useColorScheme()
   const { status } = useSession()
+  const remindersOn = useReminderPrefs().enabled
   const themeLoaded = useThemeLoaded()
   const [fontsLoaded] = useFonts({
     Fraunces_500Medium,
@@ -121,7 +116,7 @@ function AppGate() {
           <Stack.Screen name="event-form" options={{ presentation: 'modal', title: '' }} />
         </Stack>
       )}
-      <ReminderSync />
+      {status === 'signed-in' && remindersOn ? <ReminderSync /> : null}
       <PrivacyShield />
     </>
   )

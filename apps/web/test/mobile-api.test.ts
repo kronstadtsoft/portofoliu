@@ -583,6 +583,29 @@ describe('what the phone reads', () => {
     expect((await asMember('GET', 'research/99')).status).toBe(404)
   })
 
+  it('says when the price beside a note has not been refreshed lately', async () => {
+    const checkedAt = new Date(NOW.getTime() - 5 * 24 * 60 * 60 * 1000).toISOString()
+    answers['GET /api/research/3'] = () => Response.json({ ...note, quoteSymbol: 'ASML.AS' })
+    answers[`GET ${MARKET_LATEST_PATH}`] = () =>
+      Response.json({
+        prices: [
+          {
+            symbol: 'ASML.AS',
+            price: 700,
+            currency: 'EUR',
+            fetchedAt: checkedAt,
+            checkedAt,
+            source: 'yahoo',
+          },
+        ],
+        fxRates: [],
+      })
+
+    expect(await (await asMember('GET', 'research/3')).json()).toMatchObject({
+      quote: { price: 700, checkedAt, stale: true },
+    })
+  })
+
   it('asks for the events of the month and type that were chosen', async () => {
     answers['GET /api/events'] = page([
       { id: 14, title: 'Results', date: '2026-10-21T00:00:00.000Z', type: 'earnings' },

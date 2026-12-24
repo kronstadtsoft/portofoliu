@@ -4,7 +4,6 @@ import {
   type LedgerUpsideBasis,
   REAUTH_REQUIRED_CODE,
 } from '@portfolio/shared'
-import { File, Paths } from 'expo-file-system'
 import * as Haptics from 'expo-haptics'
 import * as Sharing from 'expo-sharing'
 import * as WebBrowser from 'expo-web-browser'
@@ -15,6 +14,7 @@ import { useInvalidateLedger, useSettingsQuery } from '@/hooks/useLedger'
 import { type LangChoice, setLangChoice, useI18n, useLangChoice } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { setThemeChoice, type ThemeChoice, useThemeChoice } from '@/lib/appearance'
+import { shareableFile } from '@/lib/cache'
 import { ASSISTANTS_URL, PRIVACY_URL, TERMS_URL } from '@/lib/config'
 import { closeKeyboard } from '@/lib/keyboard'
 import { setAppSwitcherShield, useAppSwitcherShield } from '@/lib/privacy'
@@ -136,8 +136,7 @@ export default function SettingsScreen() {
     setFeedback(null)
     try {
       const { bytes, filename } = await api.downloadExportBytes()
-      const file = new File(Paths.cache, filename)
-      file.write(bytes)
+      const file = shareableFile(filename, bytes)
       const canShare = await Sharing.isAvailableAsync()
       if (canShare) {
         await Sharing.shareAsync(file.uri, {
@@ -264,14 +263,18 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
+      {/* Above the scroll view, so the answer to a button far down the page is on screen. */}
+      {feedback ? (
+        <View style={{ paddingHorizontal: space.lg, paddingVertical: space.sm }}>
+          <Notice tone={feedback.tone}>{feedback.text}</Notice>
+        </View>
+      ) : null}
       <ScreenScroll
         keyboardAware={true}
         refreshing={query.isRefetching}
         onRefresh={() => void query.refetch()}
       >
         <DisplayHeading title={t.settings.title} />
-
-        {feedback ? <Notice tone={feedback.tone}>{feedback.text}</Notice> : null}
 
         {/* Membership info */}
         <Card style={{ gap: 6 }}>

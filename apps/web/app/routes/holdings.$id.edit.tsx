@@ -1,4 +1,9 @@
-import { closeDateProblem, holdingAlertsPath, toHoldingLifecycle } from '@portfolio/shared'
+import {
+  closeDateProblem,
+  holdingAlertsPath,
+  plainDecimal,
+  toHoldingLifecycle,
+} from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import { AlertsSection } from '../components/alert-ui'
 import { ConfirmDelete, DateField, EditedFrom, FailureNotice, SubmitRow } from '../components/form'
@@ -17,7 +22,6 @@ import {
 import { asNumber, asRecord, asText } from '../lib/cms-json'
 import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { plainDecimal } from '../lib/decimal'
 import { deleteDisclosure } from '../lib/ledger-delete'
 import { dependentsOf } from '../lib/ledger-delete.server'
 import {

@@ -61,16 +61,6 @@ export function formatQuantity(value: number, locale: LocaleCode = 'en'): string
   return new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 6 }).format(value)
 }
 
-/** Parses user decimal input accepting either `.` or `,` as the decimal separator. */
-export function parseDecimalInput(raw: string): number | null {
-  const cleaned = raw.trim().replaceAll(/\s+/g, '').replace(',', '.')
-  if (cleaned === '') {
-    return null
-  }
-  const num = Number(cleaned)
-  return Number.isFinite(num) ? num : null
-}
-
 export function formatIsoDay(iso: string | null, locale: LocaleCode = 'en'): string {
   if (!iso) {
     return '—'

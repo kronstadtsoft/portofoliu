@@ -1,4 +1,4 @@
-import { headingPrefixOf, PLAIN_HEADING_TAGS, type PlainHeadingTag } from '@portfolio/shared'
+import { headingPrefixOf, PLAIN_HEADING_TAGS, type PlainHeadingTag } from './lexical'
 
 function asNode(value: unknown): Record<string, unknown> | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {

@@ -2,12 +2,12 @@ import { Ionicons } from '@expo/vector-icons'
 import { EVENT_TYPE_LABELS, EVENT_TYPES, type EventType } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useCalendarQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
-import { addEventToDeviceCalendar, syncLocalReminders, useReminderPrefs } from '@/lib/reminders'
+import { addEventToDeviceCalendar } from '@/lib/reminders'
 import { useSession } from '@/lib/session'
 import type { CalendarEventView } from '@/lib/types'
 import {
@@ -46,7 +46,6 @@ export default function CalendarScreen() {
   const { t, locale } = useI18n()
   const { api } = useSession()
   const invalidate = useInvalidateLedger()
-  const reminderPrefs = useReminderPrefs()
 
   const [month, setMonth] = useState<string | undefined>(undefined)
   const [type, setType] = useState<string>('')
@@ -56,12 +55,6 @@ export default function CalendarScreen() {
 
   const query = useCalendarQuery(month, type || undefined)
   const data = query.data
-
-  useEffect(() => {
-    if (data && reminderPrefs.enabled) {
-      void syncLocalReminders(data.upcoming, 0, locale)
-    }
-  }, [data, reminderPrefs.enabled, locale])
 
   async function handleExportToCalendar(ev: CalendarEventView, dateIso: string) {
     void Haptics.selectionAsync()

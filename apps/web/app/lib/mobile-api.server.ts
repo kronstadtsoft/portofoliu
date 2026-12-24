@@ -445,6 +445,7 @@ async function handleResearchDetail(ctx: AuthedContext, id: string): Promise<Res
   if (doc === null) {
     return mobileJson({ error: 'Research note not found.' }, NOT_FOUND)
   }
+  const now = new Date()
   const quoteSymbol = asText(doc['quoteSymbol'])
   const [prices, settings, templatesBody, tags] = await Promise.all([
     latestPrices(ctx.cms, quoteSymbol === null ? [] : [quoteSymbol]),
@@ -457,11 +458,12 @@ async function handleResearchDetail(ctx: AuthedContext, id: string): Promise<Res
     doc,
     quoteSymbol === null ? undefined : prices.get(quoteSymbol),
     settings.ledgerUpsideBasis,
+    { staleAfterMinutes: settings.priceStaleAfterMinutes, now },
   )
   const alerts = await readAlertBoard(
     ctx.cms,
     { field: 'research', id },
-    new Date(),
+    now,
     {
       hasSymbol: quoteSymbol !== null,
       quoteCurrency: detail.quote?.currency ?? null,

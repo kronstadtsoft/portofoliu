@@ -78,7 +78,8 @@ const dailyMovement = (
       changePct:
         previous.totalValue === 0
           ? null
-          : roundTo((change / previous.totalValue) * PERCENT, CHANGE_PRECISION),
+          : // Against the size of the earlier total, so paying down a net debt reads as a rise.
+            roundTo((change / Math.abs(previous.totalValue)) * PERCENT, CHANGE_PRECISION),
     },
     note: null,
   }

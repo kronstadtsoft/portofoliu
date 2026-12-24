@@ -1,0 +1,409 @@
+import {
+  CURRENCY_CODES,
+  type CurrencyCode,
+  type DecimalMark,
+  type HoldingKind,
+  isLiabilityKind,
+  isPlainLexical,
+  lexicalFromText,
+  parseDecimal,
+  plainDecimal,
+  type ResearchStatus,
+  textFromLexical,
+  type ValuationSource,
+} from '@portfolio/shared'
+import type { RawHoldingDoc, ResearchDetailData } from './types'
+
+/**
+ * What the holding and research editors hold while a member types, and what a save sends.
+ *
+ * An edit sends only the fields the member changed. The app does not show every field a record
+ * has, and it shows some of them simplified, so writing the whole form back would erase or
+ * reword what it left out.
+ */
+
+export interface OpenedDraft<T> {
+  readonly draft: T
+  /** The version of the record the draft was read from; a save over a newer one is refused. */
+  readonly updatedAt: string | null
+}
+
+const same = (left: unknown, right: unknown): boolean =>
+  JSON.stringify(left) === JSON.stringify(right)
+
+/**
+ * Whether an editor should move to the version of the record that has just arrived. An untouched
+ * draft follows it. One the member has started keeps both its text and the version it came from,
+ * so saving cannot pass over a change it never showed.
+ */
+export function shouldFollow<T>(
+  stored: OpenedDraft<T>,
+  opened: OpenedDraft<T> | null,
+  draft: T,
+): boolean {
+  return opened === null || (!same(stored, opened) && same(draft, opened.draft))
+}
+
+export type DraftProblem = 'required' | 'number' | 'negative'
+
+export type DraftProblems = Readonly<Record<string, DraftProblem>>
+
+export type SaveBody =
+  | { readonly ok: true; readonly body: Record<string, unknown> }
+  | { readonly ok: false; readonly problems: DraftProblems }
+
+interface FormRead {
+  readonly body: Record<string, unknown>
+  readonly problems: Record<string, DraftProblem>
+}
+
+const orNull = (text: string): string | null => text.trim() || null
+
+/** A stored number as this phone's keypad would type it, so it reads back as itself. */
+export function numberText(value: number | null | undefined, mark: DecimalMark): string {
+  return value === null || value === undefined ? '' : plainDecimal(value).replace('.', mark)
+}
+
+function currencyOr(value: string | null | undefined, fallback: CurrencyCode): CurrencyCode {
+  return CURRENCY_CODES.find((code) => code === value) ?? fallback
+}
+
+class Problems {
+  readonly found: Record<string, DraftProblem> = {}
+  readonly #mark: DecimalMark
+
+  constructor(mark: DecimalMark) {
+    this.#mark = mark
+  }
+
+  text(field: string, raw: string): string {
+    const text = raw.trim()
+    if (text === '') {
+      this.found[field] = 'required'
+    }
+    return text
+  }
+
+  number(field: string, raw: string, rule: 'any' | 'not-negative' = 'any'): number | null {
+    const entry = parseDecimal(raw, this.#mark)
+    if (entry.kind === 'invalid') {
+      this.found[field] = 'number'
+      return null
+    }
+    if (entry.kind === 'empty') {
+      return null
+    }
+    if (rule === 'not-negative' && entry.value < 0) {
+      this.found[field] = 'negative'
+    }
+    return entry.value
+  }
+
+  requiredNumber(field: string, raw: string): number | null {
+    const value = this.number(field, raw, 'not-negative')
+    if (value === null) {
+      this.found[field] ??= 'required'
+    }
+    return value
+  }
+}
+
+/** The fields of `now` that differ from what the editor opened with; all of them for a new record. */
+export function changedFields(
+  now: Record<string, unknown>,
+  opened: Record<string, unknown> | null,
+): Record<string, unknown> {
+  return opened === null
+    ? now
+    : Object.fromEntries(Object.entries(now).filter(([key, value]) => !same(value, opened[key])))
+}
+
+function changed(now: FormRead, opened: FormRead | null): SaveBody {
+  return Object.keys(now.problems).length > 0
+    ? { ok: false, problems: now.problems }
+    : { ok: true, body: changedFields(now.body, opened?.body ?? null) }
+}
+
+export interface HoldingDraft {
+  readonly name: string
+  readonly kind: HoldingKind
+  readonly accountId: number | null
+  readonly valuation: ValuationSource
+  readonly symbol: string
+  readonly quantity: string
+  readonly unitMultiplier: string
+  readonly manualAmount: string
+  readonly manualCurrency: CurrencyCode
+  readonly costAmount: string
+  readonly costCurrency: CurrencyCode
+  readonly notes: string
+}
+
+export function newHoldingDraft(currency: CurrencyCode): HoldingDraft {
+  return {
+    name: '',
+    kind: 'stock',
+    accountId: null,
+    valuation: 'price-feed',
+    symbol: '',
+    quantity: '1',
+    unitMultiplier: '1',
+    manualAmount: '',
+    manualCurrency: currency,
+    costAmount: '',
+    costCurrency: currency,
+    notes: '',
+  }
+}
+
+export function holdingDraftOf(
+  holding: RawHoldingDoc,
+  currency: CurrencyCode,
+  mark: DecimalMark,
+): HoldingDraft {
+  return {
+    name: holding.name,
+    kind: holding.kind,
+    accountId: holding.accountId,
+    valuation: holding.valuation,
+    symbol: holding.symbol ?? '',
+    quantity: numberText(holding.quantity, mark),
+    unitMultiplier: numberText(holding.unitMultiplier ?? 1, mark),
+    manualAmount: numberText(holding.manualValue?.amount, mark),
+    manualCurrency: currencyOr(holding.manualValue?.currency, currency),
+    costAmount: numberText(holding.costBasis?.amount, mark),
+    costCurrency: currencyOr(holding.costBasis?.currency, currency),
+    notes: holding.notes ?? '',
+  }
+}
+
+/** A debt has no market price, whatever the editor last had selected. */
+export function valuationOf(draft: HoldingDraft): ValuationSource {
+  return isLiabilityKind(draft.kind) ? 'manual' : draft.valuation
+}
+
+const NO_MONEY = { amount: null, currency: null, asOf: null }
+
+function readHolding(draft: HoldingDraft, mark: DecimalMark): FormRead {
+  const read = new Problems(mark)
+  const valuation = valuationOf(draft)
+  const cost = read.number('costAmount', draft.costAmount, 'not-negative')
+  const shared = {
+    name: read.text('name', draft.name),
+    kind: draft.kind,
+    account: draft.accountId,
+    valuation,
+    notes: orNull(draft.notes),
+    costBasis: cost === null ? NO_MONEY : { amount: cost, currency: draft.costCurrency },
+  }
+  const priced =
+    valuation === 'price-feed'
+      ? {
+          symbol: read.text('symbol', draft.symbol).toUpperCase(),
+          quantity: read.requiredNumber('quantity', draft.quantity),
+          unitMultiplier: read.number('unitMultiplier', draft.unitMultiplier, 'not-negative') || 1,
+          manualValue: NO_MONEY,
+        }
+      : {
+          symbol: null,
+          manualValue: {
+            amount: read.requiredNumber('manualAmount', draft.manualAmount),
+            currency: draft.manualCurrency,
+          },
+        }
+  return { body: { ...shared, ...priced }, problems: read.found }
+}
+
+/** `opened` is the draft the editor started from, or null for a new holding. */
+export function holdingSave(
+  draft: HoldingDraft,
+  opened: HoldingDraft | null,
+  mark: DecimalMark,
+  now: Date,
+): SaveBody {
+  const save = changed(readHolding(draft, mark), opened === null ? null : readHolding(opened, mark))
+  if (!save.ok) {
+    return save
+  }
+  const { body } = save
+  const isManual = valuationOf(draft) === 'manual'
+  return {
+    ok: true,
+    body: {
+      ...body,
+      ...(opened === null && isManual ? { quantity: 1 } : {}),
+      // Only a new value is dated today; an edit elsewhere must not make an old one look fresh.
+      ...(isManual && body['manualValue'] !== undefined
+        ? { manualValue: { ...(body['manualValue'] as object), asOf: now.toISOString() } }
+        : {}),
+    },
+  }
+}
+
+export interface ScenarioDraft {
+  readonly key: string
+  readonly name: string
+  readonly value: string
+  readonly prob: string
+  readonly note: string | null
+  /** Whether the note already has this scenario, rather than the editor suggesting it. */
+  readonly stored: boolean
+}
+
+const PROSE = ['thesis', 'bullCase', 'bearCase'] as const
+
+export type ProseField = (typeof PROSE)[number]
+
+export interface ResearchDraft extends Readonly<Record<ProseField, string>> {
+  readonly company: string
+  readonly ticker: string
+  readonly quoteSymbol: string
+  readonly status: ResearchStatus
+  readonly description: string
+  readonly valuePerShare: string
+  readonly currency: CurrencyCode
+  readonly buyZoneLow: string
+  readonly buyZoneHigh: string
+  readonly zoneCurrency: CurrencyCode
+  readonly revisionReason: string
+  readonly scenarios: readonly ScenarioDraft[]
+}
+
+const suggested = (name: string, prob: string): ScenarioDraft => ({
+  key: `suggested:${name}`,
+  name,
+  value: '',
+  prob,
+  note: null,
+  stored: false,
+})
+
+const SUGGESTED_SCENARIOS = [
+  suggested('Bear', '25'),
+  suggested('Base', '50'),
+  suggested('Bull', '25'),
+]
+
+export const NEW_RESEARCH_DRAFT: ResearchDraft = {
+  company: '',
+  ticker: '',
+  quoteSymbol: '',
+  status: 'watchlist',
+  description: '',
+  thesis: '',
+  bullCase: '',
+  bearCase: '',
+  valuePerShare: '',
+  currency: 'EUR',
+  buyZoneLow: '',
+  buyZoneHigh: '',
+  zoneCurrency: 'EUR',
+  revisionReason: '',
+  scenarios: SUGGESTED_SCENARIOS,
+}
+
+export function researchDraftOf(note: ResearchDetailData, mark: DecimalMark): ResearchDraft {
+  const { valuation, buyZone, scenarios } = note
+  const currency = currencyOr(valuation.currency ?? buyZone?.currency, 'EUR')
+  return {
+    company: note.company,
+    ticker: note.ticker ?? '',
+    quoteSymbol: note.quoteSymbol ?? '',
+    status: note.status,
+    description: note.description ?? '',
+    thesis: textFromLexical(note.thesis),
+    bullCase: textFromLexical(note.bullCase),
+    bearCase: textFromLexical(note.bearCase),
+    valuePerShare: numberText(valuation.valuePerShare, mark),
+    currency,
+    buyZoneLow: numberText(buyZone?.low, mark),
+    buyZoneHigh: numberText(buyZone?.high, mark),
+    zoneCurrency: currencyOr(buyZone?.currency, currency),
+    revisionReason: '',
+    scenarios:
+      scenarios.rows.length === 0
+        ? SUGGESTED_SCENARIOS
+        : scenarios.rows.map((row) => ({
+            key: row.id,
+            name: row.name,
+            value: numberText(row.valuePerShare, mark),
+            prob: numberText(row.probabilityPct, mark),
+            note: row.note,
+            stored: true,
+          })),
+  }
+}
+
+/** The passages with formatting that plain text would lose, so the app shows but does not edit them. */
+export function formattedProse(note: ResearchDetailData | null): readonly ProseField[] {
+  return note === null ? [] : PROSE.filter((field) => !isPlainLexical(note[field]))
+}
+
+function readResearch(draft: ResearchDraft, mark: DecimalMark): FormRead {
+  const read = new Problems(mark)
+  const valuePerShare = read.number('valuePerShare', draft.valuePerShare)
+  const low = read.number('buyZoneLow', draft.buyZoneLow)
+  const high = read.number('buyZoneHigh', draft.buyZoneHigh)
+  const scenarios = draft.scenarios
+    .map((row, index) => ({
+      stored: row.stored,
+      row: {
+        name: row.name,
+        valuePerShare: read.number(`scenarios.${index}.value`, row.value),
+        probabilityPct: read.number(`scenarios.${index}.prob`, row.prob, 'not-negative'),
+        note: row.note,
+      },
+    }))
+    .filter(({ stored, row }) => stored || row.valuePerShare !== null)
+    .map(({ row }) => row)
+  const denominated = valuePerShare !== null || scenarios.some((row) => row.valuePerShare !== null)
+  const body = {
+    company: read.text('company', draft.company),
+    ticker: orNull(draft.ticker),
+    quoteSymbol: orNull(draft.quoteSymbol)?.toUpperCase() ?? null,
+    status: draft.status,
+    description: orNull(draft.description),
+    thesis: draft.thesis.trim(),
+    bullCase: draft.bullCase.trim(),
+    bearCase: draft.bearCase.trim(),
+    intrinsicValue: { valuePerShare, currency: denominated ? draft.currency : null },
+    buyZone: { low, high, currency: low === null && high === null ? null : draft.zoneCurrency },
+    scenarios,
+  }
+  return { body, problems: read.found }
+}
+
+/** `opened` is the draft the editor started from, or null for a new note. */
+export function researchSave(
+  draft: ResearchDraft,
+  opened: ResearchDraft | null,
+  mark: DecimalMark,
+  now: Date,
+): SaveBody {
+  const read = readResearch(draft, mark)
+  const save = changed(read, opened === null ? null : readResearch(opened, mark))
+  if (!save.ok) {
+    return save
+  }
+  const body: Record<string, unknown> = { ...save.body }
+  for (const field of PROSE) {
+    const text = body[field]
+    if (typeof text === 'string') {
+      body[field] = text === '' ? null : lexicalFromText(text)
+    }
+  }
+  const { intrinsicValue } = body
+  if (intrinsicValue !== undefined) {
+    const { valuePerShare } = intrinsicValue as { readonly valuePerShare: number | null }
+    body['intrinsicValue'] = {
+      ...(intrinsicValue as object),
+      asOf: valuePerShare === null ? null : now.toISOString(),
+    }
+  }
+  const reason = orNull(draft.revisionReason)
+  // The reason explains one revision, so a new one without a reason clears the last.
+  if (reason !== null || (opened !== null && intrinsicValue !== undefined)) {
+    body['revisionReason'] = reason
+  }
+  return { ok: true, body }
+}

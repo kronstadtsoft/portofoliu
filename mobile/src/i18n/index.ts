@@ -42,6 +42,18 @@ const en = {
     closed: 'Closed',
     empty: 'Nothing recorded yet.',
     offlineError: 'Could not reach your ledger. Check your connection and try again.',
+    optional: 'Optional',
+    optionalNotes: 'Optional notes',
+    none: 'None',
+    readAs: 'Read as {value}, not {other}.',
+    fixFields: 'Nothing was saved. Correct the fields marked above.',
+    problems: {
+      required: 'This is needed.',
+      number: 'Write a number, such as 1234.56 or 1.234,56.',
+      negative: 'This cannot be below zero.',
+    },
+    deleteNamed: 'Delete "{name}"?',
+    badDate: 'Write the date as YYYY-MM-DD.',
   },
   auth: {
     signInTitle: 'Sign in',
@@ -89,6 +101,7 @@ const en = {
     clearAlert: 'Clear',
     emptyTitle: 'Your ledger starts empty',
     emptyLede: 'Add a holding or an account to begin tracking what you own and owe.',
+    trendFailed: 'The trend could not be loaded. Pull down to try again.',
     noTrendYet: 'The trend needs at least two daily totals in your base currency.',
     debtFootnote: 'Categories show gross assets. Owed liabilities are subtracted from net worth.',
     valued: 'valued',
@@ -121,6 +134,7 @@ const en = {
     archivedSection: 'In archived accounts',
     costBasis: 'Cost basis',
     gain: 'Gain on cost',
+    gainCovers: 'on {covered} of {of} holdings',
     name: 'Name',
     kind: 'Kind',
     account: 'Account',
@@ -143,6 +157,8 @@ const en = {
     accountType: 'Type',
     archiveAccount: 'Archive account',
     archiveConfirm: 'Archiving closes every open holding inside this account.',
+    unarchiveAccount: 'Unarchive account',
+    unarchiveConfirm: 'Reopen this account? Closed holdings stay closed.',
     deleteAccountConfirm: 'Deleting releases its holdings to Held directly.',
   },
   research: {
@@ -195,6 +211,12 @@ const en = {
     buyZoneLow: 'Buy zone low',
     buyZoneHigh: 'Buy zone high',
     revisionReason: 'Revision reason',
+    revisionPlaceholder: 'Why did your valuation move?',
+    formattedProse: 'This text has formatting. Edit it on the website so none of it is lost.',
+    scenarioValue: 'value',
+    scenarioProbability: 'probability (%)',
+    notRefreshed: 'Not refreshed',
+    badThreshold: 'Write a threshold above zero.',
     empty: 'No research notes match.',
   },
   calendar: {
@@ -319,6 +341,18 @@ const ro: Messages = {
     closed: 'Închis',
     empty: 'Nu există încă înregistrări.',
     offlineError: 'Registrul nu a putut fi accesat. Verificați conexiunea și încercați din nou.',
+    optional: 'Opțional',
+    optionalNotes: 'Notițe opționale',
+    none: 'Fără legătură',
+    readAs: 'Citit ca {value}, nu {other}.',
+    fixFields: 'Nu s-a salvat nimic. Corectează câmpurile marcate mai sus.',
+    problems: {
+      required: 'Câmpul este obligatoriu.',
+      number: 'Scrie un număr, de exemplu 1234,56 sau 1.234,56.',
+      negative: 'Valoarea nu poate fi sub zero.',
+    },
+    deleteNamed: 'Ștergi „{name}”?',
+    badDate: 'Scrie data în formatul AAAA-LL-ZZ.',
   },
   auth: {
     signInTitle: 'Autentificare',
@@ -366,6 +400,7 @@ const ro: Messages = {
     clearAlert: 'Confirmă',
     emptyTitle: 'Registrul începe gol',
     emptyLede: 'Adaugă o deținere sau un cont pentru a începe evidența averii.',
+    trendFailed: 'Graficul nu a putut fi încărcat. Trage în jos ca să încerci din nou.',
     noTrendYet: 'Graficul are nevoie de cel puțin două totaluri zilnice în moneda de bază.',
     debtFootnote: 'Categoriile arată activele brute. Datoriile se scad din averea netă.',
     valued: 'evaluate',
@@ -398,6 +433,7 @@ const ro: Messages = {
     archivedSection: 'În conturi arhivate',
     costBasis: 'Cost achiziție',
     gain: 'Câștig față de cost',
+    gainCovers: 'pentru {covered} din {of} dețineri',
     name: 'Nume',
     kind: 'Tip',
     account: 'Cont',
@@ -420,6 +456,8 @@ const ro: Messages = {
     accountType: 'Tip cont',
     archiveAccount: 'Arhivează contul',
     archiveConfirm: 'Arhivarea închide toate deținerile deschise din acest cont.',
+    unarchiveAccount: 'Dezarhivează contul',
+    unarchiveConfirm: 'Redeschizi acest cont? Deținerile închise rămân închise.',
     deleteAccountConfirm: 'Ștergerea mută deținerile la Deținut direct.',
   },
   research: {
@@ -472,6 +510,12 @@ const ro: Messages = {
     buyZoneLow: 'Limită inferioară zonă',
     buyZoneHigh: 'Limită superioară zonă',
     revisionReason: 'Motivul revizuirii',
+    revisionPlaceholder: 'De ce s-a schimbat evaluarea?',
+    formattedProse: 'Textul are formatare. Modifică-l pe site, ca să nu se piardă nimic din ea.',
+    scenarioValue: 'valoare',
+    scenarioProbability: 'probabilitate (%)',
+    notRefreshed: 'Neactualizat',
+    badThreshold: 'Scrie un prag peste zero.',
     empty: 'Nu există note de cercetare care să corespundă.',
   },
   calendar: {
@@ -606,4 +650,9 @@ export function useI18n(): { readonly locale: LocaleCode; readonly t: Messages }
   const selected = useLangChoice()
   const locale: LocaleCode = selected === 'system' ? deviceLocale() : selected
   return { locale, t: DICT[locale] }
+}
+
+/** Puts values into a message's `{name}` places. */
+export function fill(message: string, values: Readonly<Record<string, string>>): string {
+  return message.replace(/\{(\w+)\}/gu, (place, name: string) => values[name] ?? place)
 }

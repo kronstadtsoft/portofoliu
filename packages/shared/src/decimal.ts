@@ -1,6 +1,7 @@
 /**
- * How a typed number is read. Every money and quantity field goes through here, in the browser
- * for the live echo and on the server for the save, so both always agree.
+ * How a typed number is read. Every money and quantity field goes through here: on the website,
+ * in the browser for the live echo and on the server for the save, and in the mobile app. So a
+ * number reads the same wherever it is typed.
  *
  * Accepted: digits, one optional leading minus (hyphen or U+2212), a decimal mark, and thousands
  * groups separated by a comma, a point or a space (ordinary, no-break U+00A0, narrow no-break
@@ -14,12 +15,15 @@
  * - One comma or point followed by exactly three digits, after a whole part of one to three
  *   digits that is not 0, is ambiguous: `1,234` and `1.234`. It is read the way this app writes
  *   numbers, comma for thousands and point for decimals, so `1,234` is 1234 and `1.234` is
- *   1.234, and the field says so in a warning rather than quietly.
+ *   1.234, and the field says so in a warning rather than quietly. A phone keypad may offer only
+ *   the comma. There the caller names it as the decimal mark, and the two readings swap.
  *
  * Refused, never guessed: exponents (`1e5`), letters, currency signs, a mark with no digit after
  * it, two decimal marks, groups of the wrong length, and mixing space and mark grouping.
  * Empty is its own answer, so a caller can tell "left blank" from "could not read".
  */
+
+export type DecimalMark = ',' | '.'
 
 export type DecimalEntry =
   | { readonly kind: 'empty' }
@@ -28,7 +32,7 @@ export type DecimalEntry =
 
 /** Set when the entry matched the ambiguous shape; `other` is what the other reading would be. */
 export interface Ambiguity {
-  readonly mark: ',' | '.'
+  readonly mark: DecimalMark
   readonly other: number
 }
 
@@ -75,7 +79,7 @@ interface Split {
   readonly grouping: string
 }
 
-function splitOn(body: string, decimal: ',' | '.' | null, grouping: string): Split | null {
+function splitOn(body: string, decimal: DecimalMark | null, grouping: string): Split | null {
   if (decimal === null) {
     return { whole: body, fraction: null, grouping }
   }
@@ -98,7 +102,8 @@ function compose(negative: boolean, split: Split): number | null {
 function decide(
   body: string,
   spaced: boolean,
-): { split: Split | null; ambiguous: ',' | '.' | null } {
+  decimalMark: DecimalMark,
+): { split: Split | null; ambiguous: DecimalMark | null } {
   const commas = count(body, ',')
   const points = count(body, '.')
   if (spaced) {
@@ -122,13 +127,13 @@ function decide(
   }
   const [whole = '', fraction = ''] = body.split(mark)
   const looksGrouped = /^[1-9]\d{0,2}$/u.test(whole) && /^\d{3}$/u.test(fraction)
-  if (looksGrouped && mark === ',') {
-    return { split: { whole: body, fraction: null, grouping: ',' }, ambiguous: ',' }
+  if (looksGrouped && mark !== decimalMark) {
+    return { split: { whole: body, fraction: null, grouping: mark }, ambiguous: mark }
   }
-  return { split: splitOn(body, mark, ''), ambiguous: looksGrouped ? '.' : null }
+  return { split: splitOn(body, mark, ''), ambiguous: looksGrouped ? mark : null }
 }
 
-export function parseDecimal(raw: string): DecimalEntry {
+export function parseDecimal(raw: string, decimalMark: DecimalMark = '.'): DecimalEntry {
   const trimmed = raw.trim()
   if (trimmed === '') {
     return { kind: 'empty' }
@@ -146,7 +151,7 @@ export function parseDecimal(raw: string): DecimalEntry {
   if (LEADING_ZERO.test(body)) {
     return invalid(BAD_GROUPS)
   }
-  const { split, ambiguous } = decide(body, spaced)
+  const { split, ambiguous } = decide(body, spaced, decimalMark)
   if (split === null) {
     return invalid(NOT_A_NUMBER)
   }
@@ -162,7 +167,7 @@ export function parseDecimal(raw: string): DecimalEntry {
   }
   const [whole = '', fraction = ''] = body.split(ambiguous)
   const other = Number(
-    `${negative ? '-' : ''}${ambiguous === ',' ? `${whole}.${fraction}` : `${whole}${fraction}`}`,
+    `${negative ? '-' : ''}${ambiguous === decimalMark ? `${whole}${fraction}` : `${whole}.${fraction}`}`,
   )
   return { kind: 'number', value, ambiguous: { mark: ambiguous, other } }
 }
