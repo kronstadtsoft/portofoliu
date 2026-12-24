@@ -71,9 +71,14 @@ export function StartYourLedger({
           done={false}
           title="Or add a holding yourself."
           action={
-            <ButtonLink to="/holdings/new" variant="quiet">
-              Add a holding
-            </ButtonLink>
+            <div className="flex flex-wrap gap-2">
+              <ButtonLink to="/holdings/new" variant="quiet">
+                Add a holding
+              </ButtonLink>
+              <ButtonLink to="/holdings/import" variant="quiet">
+                Import a list
+              </ButtonLink>
+            </div>
           }
         >
           A holding is one asset or one debt in your ledger: shares under a symbol, a flat, gold, or

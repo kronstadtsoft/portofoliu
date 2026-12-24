@@ -131,7 +131,7 @@ const resolveInstrument = (rawSymbol: string): ResolvedInstrument => {
   return {
     canonicalSymbol,
     kind: 'equity',
-    allowedSources: cnbcSymbolFor(canonicalSymbol) !== undefined ? ['yahoo', 'cnbc'] : ['yahoo'],
+    allowedSources: cnbcSymbolFor(canonicalSymbol) === undefined ? ['yahoo'] : ['yahoo', 'cnbc'],
   }
 }
 

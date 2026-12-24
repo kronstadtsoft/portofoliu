@@ -56,7 +56,7 @@ const importRow = z.strictObject({
     .optional()
     .describe(
       'Say `liability` for a debt: it never matches an asset of the same name. Otherwise used on ' +
-        'creation only, defaulting to stock.',
+        'creation only, defaulting to stock with a symbol and other without.',
     ),
   quantity: z
     .number()

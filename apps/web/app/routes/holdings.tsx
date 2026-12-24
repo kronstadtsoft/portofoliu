@@ -31,6 +31,7 @@ import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { rounded } from '../lib/formats'
 import { type GainTotal, type GroupMode, groupModeOf, shapeHoldings } from '../lib/holdings-data'
+import { importedNotice } from '../lib/holdings-import'
 import { savedOf, shouldRefreshHoldingReopen } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
 import { failureText, WRITE_FALLBACK } from '../lib/payload-errors'
@@ -54,6 +55,10 @@ function noticeFor(
   holdings: readonly HoldingDoc[],
   unverifiedSymbol: string | null = null,
 ): string | null {
+  const imported = importedNotice(params)
+  if (imported !== null) {
+    return imported
+  }
   const saved = savedOf(params)
   if (saved?.kind === 'deleted') {
     return 'Deleted the holding.'
@@ -411,6 +416,9 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
         aside={
           <>
             <GroupToggle mode={mode} />
+            <ButtonLink to="/holdings/import" variant="quiet">
+              Import
+            </ButtonLink>
             <ButtonLink to="/holdings/new">Add holding</ButtonLink>
           </>
         }

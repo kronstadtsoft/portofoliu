@@ -971,8 +971,9 @@ account that no row mentions; an import never closes a holding. To save, send th
 the `planKey` of the preview. If the rows or the ledger changed since, the answer is `409` and
 nothing is saved. `outcomes` then says for each saved row its `holdingId`, or the `failure` that
 stopped it. The rows are saved one by one, so some can fail while others are saved. Sending the
-import again is safe: rows that are already saved come back as `unchanged`. A member can preview
-or save six times a minute. Past that the answer is `429`.
+import again is safe: rows that are already saved come back as `unchanged`. A member has 40
+previews and saves a minute, where every ten new symbols in one count as one more. Past that the
+answer is `429`. A new holding without a `kind` becomes `stock` with a symbol and `other` without.
 
 Version history is at `GET /api/holdings/versions?where[parent][equals]=<id>` (and the same
 for `research` and `policies`).

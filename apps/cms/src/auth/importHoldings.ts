@@ -12,6 +12,7 @@ import {
   type ImportOutcome,
   type ImportPlan,
   type ImportRow,
+  importKind,
   MAX_IMPORT_ROWS,
   planImport,
   readImportRow,
@@ -53,8 +54,6 @@ const ISO_DAY_LENGTH = '2026-12-24'.length
 
 const DAY_MS = 86_400_000
 
-const DEFAULT_KIND = 'stock'
-
 const ROWS_REFUSAL = `Send between 1 and ${MAX_IMPORT_ROWS} rows.`
 
 const NO_ACCOUNT = 'No account with that id exists in this ledger.'
@@ -82,12 +81,30 @@ const SAVES_MS = 15_000
 
 const log = workerLog('portfolio-cms')
 
+// A member who fixes one row at a time checks a list often, so a call is cheap. What must stay
+// rare is a call that asks the price sources about many symbols, so those count for more.
+const SYMBOLS_PER_CALL = 10
+
 const importLimiter = (): RateLimit | undefined => {
   try {
     return getCloudflareContext().env.IMPORT_LIMITER
   } catch {
     return undefined
   }
+}
+
+const withinImports = async (member: number, calls: number): Promise<boolean> => {
+  const counted = await Promise.all(
+    Array.from({ length: calls }, () =>
+      withinRateLimit({
+        binding: 'IMPORT_LIMITER',
+        key: `import:${member}`,
+        limiter: importLimiter(),
+        log,
+      }),
+    ),
+  )
+  return counted.every(Boolean)
 }
 
 /** Whoever may write this ledger: the member in a session, or a read-write key. */
@@ -187,14 +204,23 @@ const symbolRefused = ({ row, name, symbol }: ImportLine): ImportLine => ({
   problem: 'symbol',
 })
 
+const newSymbolsIn = (plan: ImportPlan): readonly string[] => [
+  ...new Set(
+    plan.lines.flatMap((line) =>
+      line.action === 'create' && line.symbol !== null && wellFormedSymbol(line.symbol)
+        ? [line.symbol]
+        : [],
+    ),
+  ),
+]
+
 /** The plan with each new symbol looked up, so that a misspelt one shows before anything is saved. */
-const withSymbolsChecked = async (req: PayloadRequest, plan: ImportPlan): Promise<ImportPlan> => {
-  const added = plan.lines.flatMap((line) =>
-    line.action === 'create' && line.symbol !== null && wellFormedSymbol(line.symbol)
-      ? [line.symbol]
-      : [],
-  )
-  const verdicts = await checkSymbolsTogether(req, added, SYMBOL_CHECKS_MS)
+const withSymbolsChecked = async (
+  req: PayloadRequest,
+  plan: ImportPlan,
+  symbols: readonly string[],
+): Promise<ImportPlan> => {
+  const verdicts = await checkSymbolsTogether(req, symbols, SYMBOL_CHECKS_MS)
   const lines = plan.lines.map((line): ImportLine => {
     if (line.action !== 'create' || line.symbol === null) {
       return line
@@ -211,7 +237,7 @@ const withSymbolsChecked = async (req: PayloadRequest, plan: ImportPlan): Promis
 const createdFrom = (row: ImportRow, account: number | null, owner: number) => ({
   owner,
   account,
-  kind: row.kind ?? DEFAULT_KIND,
+  kind: importKind(row),
   name: row.name,
   lifecycle: 'active' as const,
   quantity: row.quantity ?? 1,
@@ -399,23 +425,19 @@ const importHoldings: Endpoint = {
     if (refused !== null) {
       return refused
     }
-    const allowed = await withinRateLimit({
-      binding: 'IMPORT_LIMITER',
-      key: `import:${writer.id}`,
-      limiter: importLimiter(),
-      log,
-    })
-    if (!allowed) {
+    if (!(await withinImports(writer.id, 1))) {
       return refusal(TOO_MANY, TOO_MANY_REQUESTS)
     }
 
     const held = await openHoldings(req, writer.id)
     const sentKey = typeof asked['planKey'] === 'string' ? asked['planKey'] : null
     const preview = previewOf(sentKey)
-    const plan = await withSymbolsChecked(
-      req,
-      planImport(rows.map(readImportRow), held, account, preview.today),
-    )
+    const planned = planImport(rows.map(readImportRow), held, account, preview.today)
+    const symbols = newSymbolsIn(planned)
+    if (!(await withinImports(writer.id, Math.floor(symbols.length / SYMBOLS_PER_CALL)))) {
+      return refusal(TOO_MANY, TOO_MANY_REQUESTS)
+    }
+    const plan = await withSymbolsChecked(req, planned, symbols)
     const planKey = await planKeyFor(preview, account, plan.lines)
     if (sentKey !== null && sentKey !== planKey) {
       return refusal(CHANGED, CONFLICT)

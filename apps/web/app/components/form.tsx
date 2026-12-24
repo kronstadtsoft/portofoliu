@@ -188,6 +188,19 @@ export function TextareaField({ rows = 3, ...props }: FieldProps & { rows?: numb
   )
 }
 
+export function FileField({ accept, ...props }: FieldProps & { accept: string }) {
+  return (
+    <Shell {...props}>
+      <input
+        {...ariaOf(props)}
+        type="file"
+        accept={accept}
+        className={controlClass(props.error !== undefined)}
+      />
+    </Shell>
+  )
+}
+
 /**
  * What the field understood, under the field as the member types: the plain reading in quiet
  * text, an ambiguous one in a warning they cannot miss, and an unreadable one as an error.
