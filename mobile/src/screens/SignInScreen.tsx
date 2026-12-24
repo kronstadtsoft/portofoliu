@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   useColorScheme,
@@ -28,7 +27,9 @@ import {
   Disclaimer,
   Field,
   Notice,
+  ScreenScroll,
   type TextInputHandle,
+  type ViewHandle,
   Wordmark,
 } from '@/ui/primitives'
 import { fonts, MAX_FONT_SCALE, radius, space, TOUCH, useColors } from '@/ui/theme'
@@ -65,6 +66,7 @@ export function SignInScreen() {
 
   const emailRef = useRef<TextInputHandle>(null)
   const passwordRef = useRef<TextInputHandle>(null)
+  const submitRef = useRef<ViewHandle>(null)
 
   useEffect(() => {
     let active = true
@@ -123,6 +125,8 @@ export function SignInScreen() {
     setChallengeRequired(false)
     if (!email.trim() || !password) {
       setError(t.auth.missingCredentials)
+      // The message is at the top, out of sight while the keyboard is up.
+      void closeKeyboard(emailRef.current, passwordRef.current)
       return
     }
     setBusy(true)
@@ -181,19 +185,15 @@ export function SignInScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }}>
-      <ScrollView
-        automaticallyAdjustKeyboardInsets={true}
-        contentContainerStyle={{
+      <ScreenScroll
+        keyboardAware={true}
+        contentStyle={{
           flexGrow: 1,
           justifyContent: 'center',
           padding: space.xl,
+          paddingBottom: space.xl,
           maxWidth: 440,
-          width: '100%',
-          alignSelf: 'center',
-          gap: space.lg,
         }}
-        keyboardDismissMode="interactive"
-        keyboardShouldPersistTaps="handled"
       >
         <View style={{ gap: space.sm }}>
           <Wordmark size={26} />
@@ -350,6 +350,7 @@ export function SignInScreen() {
 
           <Field
             inputRef={passwordRef}
+            keepWith={submitRef}
             label={t.auth.password}
             value={password}
             onChangeText={setPassword}
@@ -368,6 +369,7 @@ export function SignInScreen() {
             busy={busy}
             disabled={browserBusy || socialBusy !== null}
             onPress={() => void handleSignIn()}
+            ref={submitRef}
           />
 
           {challengeRequired ? (
@@ -449,7 +451,7 @@ export function SignInScreen() {
         </View>
 
         <Disclaimer text={t.disclaimer} />
-      </ScrollView>
+      </ScreenScroll>
     </SafeAreaView>
   )
 }

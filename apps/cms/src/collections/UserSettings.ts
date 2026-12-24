@@ -6,6 +6,7 @@ import {
   LEDGER_UPSIDE_BASIS_LABELS,
   MAX_ANCHORING_STREAK,
   MIN_ANCHORING_STREAK,
+  readTargets,
 } from '@portfolio/shared'
 import type { CollectionConfig, Endpoint } from 'payload'
 import { ownerField } from '../access/owner'
@@ -42,7 +43,9 @@ const mine: Endpoint = {
   },
 }
 
-export { TIME_ZONE_REFUSED }
+const TARGETS_REFUSED = 'Give each category a share above zero, and make the shares add up to 100%.'
+
+export { TARGETS_REFUSED, TIME_ZONE_REFUSED }
 
 export const UserSettings: CollectionConfig = {
   slug: 'user-settings',
@@ -151,6 +154,19 @@ export const UserSettings: CollectionConfig = {
         description:
           'The zone every time, every "today" and every calendar window is shown in. ' +
           'Stored times stay in UTC.',
+      },
+    },
+    {
+      name: 'allocationTargets',
+      type: 'json',
+      validate: (value: unknown) =>
+        value === null || value === undefined || readTargets(value) !== null
+          ? true
+          : TARGETS_REFUSED,
+      admin: {
+        description:
+          'The share of everything owned this member wants in each category, in percent, such ' +
+          'as {"equities": 60, "bonds": 40}. Empty when no targets are set.',
       },
     },
     {

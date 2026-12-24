@@ -3,6 +3,7 @@ import {
   ALERT_RULES,
   type AlertRule,
   alertSubjectPath,
+  type FiredAlertLine,
   MIN_ALERT_COOLDOWN_HOURS,
 } from '@portfolio/shared'
 import type { AlertObstacle } from './alert-health'
@@ -70,14 +71,7 @@ export interface AlertBoard {
   readonly zoneBlocked: string | null
 }
 
-export interface InboxLine {
-  readonly id: number
-  readonly message: string
-  readonly price: number | null
-  readonly currency: string
-  readonly ago: string
-  readonly manageAt: string | null
-}
+export type InboxLine = FiredAlertLine
 
 export interface AlertInbox {
   readonly rows: readonly InboxLine[]
@@ -132,6 +126,7 @@ export function readInboxLines(body: unknown, now: Date): readonly InboxLine[] {
   return docsOf(body).flatMap((doc) => {
     const id = asNumber(doc['id'])
     const message = asText(doc['message'])
+    const firedAt = asText(doc['firedAt'])
     if (id === null || message === null) {
       return []
     }
@@ -141,7 +136,8 @@ export function readInboxLines(body: unknown, now: Date): readonly InboxLine[] {
         message,
         price: asNumber(doc['price']),
         currency: asText(doc['currency']) ?? '',
-        ago: timeAgo(asText(doc['firedAt']), now) ?? 'at an unknown time',
+        firedAt,
+        ago: timeAgo(firedAt, now) ?? 'at an unknown time',
         manageAt: manageAt(doc['alert']),
       },
     ]

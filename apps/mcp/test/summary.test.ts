@@ -137,6 +137,27 @@ describe('portfolio_summary', () => {
     ])
   })
 
+  it('says how far each category is from the target the member set', async () => {
+    const { tools } = toolsAnswering((call) =>
+      call.path === '/api/user-settings/mine'
+        ? { body: { ...settings, allocationTargets: { equities: 80, bonds: 20 } } }
+        : portfolioAnswer(call),
+    )
+    const summary = jsonOf(await called(tools, 'portfolio_summary')) as Record<string, unknown>
+
+    expect(summary['targets']).toEqual([
+      {
+        category: 'equities',
+        targetPct: 80,
+        sharePct: 88.89,
+        overByPct: 8.89,
+        overByAmount: 800,
+      },
+      { category: 'bonds', targetPct: 20, sharePct: 0, overByPct: -20, overByAmount: -1800 },
+      { category: 'cash', targetPct: 0, sharePct: 11.11, overByPct: 11.11, overByAmount: 1000 },
+    ])
+  })
+
   it('takes no row-cap parameter, because the summary is always over the whole ledger', () => {
     const server = grantedServer(fakeCms(() => page([])).fetcher, {
       key: KEY,
@@ -162,6 +183,7 @@ describe('portfolio_summary', () => {
         'totalLiabilities',
         'netWorth',
         'byKind',
+        'targets',
         'openHoldings',
         'valuedCount',
         'unvaluedCount',

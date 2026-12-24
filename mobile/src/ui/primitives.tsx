@@ -173,6 +173,7 @@ export function Button({
   compact = false,
   accessibilityLabel,
   style,
+  ref,
 }: {
   readonly label: string
   readonly onPress: () => void
@@ -182,6 +183,7 @@ export function Button({
   readonly compact?: boolean
   readonly accessibilityLabel?: string
   readonly style?: StyleProp<ViewStyle>
+  readonly ref?: RefObject<ViewHandle | null>
 }) {
   const c = useColors()
   const bg = variant === 'primary' ? c.accent : variant === 'danger' ? c.down : c.surface
@@ -190,6 +192,7 @@ export function Button({
 
   return (
     <Pressable
+      {...(ref === undefined ? {} : { ref })}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: disabled || busy, busy }}
@@ -389,26 +392,31 @@ export function Notice({
 }
 
 export type TextInputHandle = ComponentRef<typeof TextInput>
+export type ViewHandle = ComponentRef<typeof View>
 
 export type FieldProps = TextInputProps & {
   readonly label: string
   readonly hint?: string
   readonly error?: string | null
   readonly inputRef?: RefObject<TextInputHandle | null>
+  /** The button that sends the field, kept above the keyboard with it. */
+  readonly keepWith?: RefObject<ViewHandle | null>
 }
 
-type Reveal = (field: TextInputHandle, grownBy: number) => void
+type Reveal = (field: TextInputHandle, grownBy: number, keepWith: ViewHandle | null) => void
 
-/** How a long text box asks the screen it is on to scroll it above the keyboard. */
+/** How a field asks the screen it is on to scroll it above the keyboard. */
 const RevealContext = createContext<Reveal | null>(null)
 
 /**
  * iOS brings only the line with the cursor above the keyboard, and does not follow the text as
  * it grows, so the next lines of a box at the foot of a form would be typed out of sight.
+ * Nor does it show the button under a field, and a number keyboard has no key that sends.
  */
 function useKeepInSight(
   field: RefObject<TextInputHandle | null>,
   multiline: boolean,
+  keepWith: RefObject<ViewHandle | null> | undefined,
 ): Pick<TextInputProps, 'onFocus' | 'onContentSizeChange'> {
   const reveal = useContext(RevealContext)
   const height = useRef<number | null>(null)
@@ -416,40 +424,42 @@ function useKeepInSight(
   const show = useCallback(
     (grownBy: number): void => {
       if (field.current?.isFocused()) {
-        reveal?.(field.current, grownBy)
+        reveal?.(field.current, grownBy, keepWith?.current ?? null)
       }
     },
-    [field, reveal],
+    [field, keepWith, reveal],
   )
 
+  const followed = multiline || keepWith !== undefined
   useEffect(() => {
-    if (!multiline) {
+    if (!followed) {
       return
     }
     const shown = Keyboard.addListener('keyboardDidShow', () => show(0))
     return () => shown.remove()
-  }, [multiline, show])
+  }, [followed, show])
 
-  return multiline
-    ? {
-        onFocus: () => show(0),
-        onContentSizeChange: ({ nativeEvent }) => {
-          const next = nativeEvent.contentSize.height
-          const grownBy = height.current === null ? 0 : next - height.current
-          height.current = next
-          if (grownBy > 0) {
-            show(grownBy)
-          }
-        },
+  if (!multiline) {
+    return followed ? { onFocus: () => show(0) } : {}
+  }
+  return {
+    onFocus: () => show(0),
+    onContentSizeChange: ({ nativeEvent }) => {
+      const next = nativeEvent.contentSize.height
+      const grownBy = height.current === null ? 0 : next - height.current
+      height.current = next
+      if (grownBy > 0) {
+        show(grownBy)
       }
-    : {}
+    },
+  }
 }
 
-export function Field({ label, hint, error, inputRef, ...inputProps }: FieldProps) {
+export function Field({ label, hint, error, inputRef, keepWith, ...inputProps }: FieldProps) {
   const c = useColors()
   const ownRef = useRef<TextInputHandle>(null)
   const fieldRef = inputRef ?? ownRef
-  const keepInSight = useKeepInSight(fieldRef, inputProps.multiline === true)
+  const keepInSight = useKeepInSight(fieldRef, inputProps.multiline === true, keepWith)
   return (
     <View style={{ gap: 6 }}>
       <Text
@@ -596,10 +606,12 @@ export function ScreenScroll({
   children,
   onRefresh,
   keyboardAware = false,
+  contentStyle,
 }: {
   readonly children: ReactNode
   readonly onRefresh?: () => Promise<unknown>
   readonly keyboardAware?: boolean
+  readonly contentStyle?: StyleProp<ViewStyle>
 }) {
   const c = useColors()
   const { contentWidth } = useLayout()
@@ -612,7 +624,7 @@ export function ScreenScroll({
 
   // Measured inside the scrolled content, because positions on the window are wrong in a sheet.
   // An iPad's keyboard can float or cover only part of a sheet, so there iOS is left to itself.
-  const reveal = useCallback<Reveal>((field, grownBy) => {
+  const reveal = useCallback<Reveal>((field, grownBy, keepWith) => {
     const content = scroll.current?.getInnerViewRef()
     const keyboard = Keyboard.metrics()
     if (Platform.OS !== 'ios' || Platform.isPad || !content || !keyboard) {
@@ -620,14 +632,23 @@ export function ScreenScroll({
     }
     field.measureLayout(content, (_x, y, _width, fieldHeight) => {
       const visible = height.current - keyboard.height
-      const below = y + fieldHeight + space.md - (offset.current + visible)
-      // A box taller than the space left moves only with its text: the cursor may be in the middle.
-      const by = fieldHeight + space.md > visible ? grownBy : below
-      if (by > 0) {
-        scroll.current?.scrollTo({ y: offset.current + by, animated: false })
-        // Two lines typed quickly both count, though the scroll event of the first comes later.
-        offset.current += by
+      const scrollBy = (by: number) => {
+        if (by > 0) {
+          scroll.current?.scrollTo({ y: offset.current + by, animated: false })
+          // Two lines typed quickly both count, though the scroll event of the first comes later.
+          offset.current += by
+        }
       }
+      const below = (bottom: number) => bottom + space.md - (offset.current + visible)
+      if (keepWith !== null) {
+        keepWith.measureLayout(content, (_left, top, _across, tall) => {
+          // Never so far that the field itself leaves at the top.
+          scrollBy(Math.min(below(top + tall), y - space.xxl - offset.current))
+        })
+        return
+      }
+      // A box taller than the space left moves only with its text: the cursor may be in the middle.
+      scrollBy(fieldHeight + space.md > visible ? grownBy : below(y + fieldHeight))
     })
   }, [])
   return (
@@ -641,14 +662,17 @@ export function ScreenScroll({
       }}
       scrollEventThrottle={16}
       style={{ flex: 1, backgroundColor: c.paper }}
-      contentContainerStyle={{
-        padding: space.lg,
-        paddingBottom: keyboardAware ? space.xxl * 3 : space.xxl * 2,
-        width: '100%',
-        maxWidth: contentWidth,
-        alignSelf: 'center',
-        gap: space.lg,
-      }}
+      contentContainerStyle={[
+        {
+          padding: space.lg,
+          paddingBottom: keyboardAware ? space.xxl * 3 : space.xxl * 2,
+          width: '100%',
+          maxWidth: contentWidth,
+          alignSelf: 'center',
+          gap: space.lg,
+        },
+        contentStyle,
+      ]}
       // iOS measures the keyboard against this view itself, in a sheet too, and brings the
       // focused field into sight.
       automaticallyAdjustKeyboardInsets={keyboardAware}

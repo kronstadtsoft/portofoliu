@@ -1,4 +1,4 @@
-import type { HoldingKind } from '@portfolio/shared'
+import type { CategoryKey } from '@portfolio/shared'
 import { Platform, useColorScheme, useWindowDimensions } from 'react-native'
 
 /**
@@ -83,18 +83,17 @@ export const palette: Record<'light' | 'dark', Colors> = {
 }
 
 export interface CategoryMeta {
-  readonly key: string
+  readonly key: CategoryKey
   readonly token: 'cat1' | 'cat2' | 'cat3' | 'cat4' | 'cat5' | 'cat6'
-  readonly kinds: readonly HoldingKind[]
 }
 
 export const CATEGORIES: readonly CategoryMeta[] = [
-  { key: 'equities', token: 'cat1', kinds: ['stock', 'etf', 'fund'] },
-  { key: 'property', token: 'cat4', kinds: ['real-estate'] },
-  { key: 'bonds', token: 'cat3', kinds: ['bond'] },
-  { key: 'gold', token: 'cat2', kinds: ['gold'] },
-  { key: 'cash', token: 'cat6', kinds: ['cash'] },
-  { key: 'other', token: 'cat5', kinds: ['crypto', 'other'] },
+  { key: 'equities', token: 'cat1' },
+  { key: 'property', token: 'cat4' },
+  { key: 'bonds', token: 'cat3' },
+  { key: 'gold', token: 'cat2' },
+  { key: 'cash', token: 'cat6' },
+  { key: 'other', token: 'cat5' },
 ]
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const

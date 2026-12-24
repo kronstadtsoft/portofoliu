@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { currencySplit, isLiabilityKind } from '@portfolio/shared'
+import { categoryValue, currencySplit, isLiabilityKind } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { useState } from 'react'
@@ -40,6 +40,7 @@ import {
   StatusBadge,
   Wordmark,
 } from '@/ui/primitives'
+import { TargetsCard } from '@/ui/TargetsCard'
 import { CATEGORIES, fonts, MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
 
 const RANGES: readonly HistoryRange[] = ['30d', 'ytd', '1y', 'all']
@@ -109,14 +110,12 @@ export default function NetWorthScreen() {
   const empty = !data || data.holdings.length === 0
 
   const slices: DonutSlice[] = data
-    ? CATEGORIES.map((cat) => {
-        const value = data.byKind
-          .filter((entry) => !isLiabilityKind(entry.kind) && cat.kinds.includes(entry.kind))
-          .reduce((sum, entry) => sum + entry.value, 0)
-        const label =
-          t.dashboard.categories[cat.key as keyof typeof t.dashboard.categories] ?? cat.key
-        return { key: cat.key, label, color: c[cat.token], value }
-      })
+    ? CATEGORIES.map(({ key, token }) => ({
+        key,
+        label: t.dashboard.categories[key],
+        color: c[token],
+        value: categoryValue(data.byKind, key),
+      }))
         .filter((s) => s.value > 0)
         .sort((a, b) => b.value - a.value)
     : []
@@ -349,9 +348,9 @@ export default function NetWorthScreen() {
                   <View key={alert.id} style={[styles.alertRow, { borderTopColor: c.hairline }]}>
                     <Pressable
                       accessibilityRole="link"
-                      disabled={alertScreen(alert.to) === null}
+                      disabled={alertScreen(alert.manageAt) === null}
                       onPress={() => {
-                        const screen = alertScreen(alert.to)
+                        const screen = alertScreen(alert.manageAt)
                         if (screen !== null) {
                           router.push(screen)
                         }
@@ -364,12 +363,14 @@ export default function NetWorthScreen() {
                       >
                         {alert.message}
                       </Text>
-                      <Text
-                        maxFontSizeMultiplier={MAX_FONT_SCALE}
-                        style={{ fontSize: 12, color: c.inkFaint }}
-                      >
-                        {alert.firedAgo}
-                      </Text>
+                      {alert.firedAt ? (
+                        <Text
+                          maxFontSizeMultiplier={MAX_FONT_SCALE}
+                          style={{ fontSize: 12, color: c.inkFaint }}
+                        >
+                          {formatStamp(alert.firedAt, data.timeZone, locale)}
+                        </Text>
+                      ) : null}
                     </Pressable>
                     <Button
                       label={t.dashboard.clearAlert}
@@ -411,7 +412,23 @@ export default function NetWorthScreen() {
                     {t.dashboard.debtFootnote}
                   </Text>
                 ) : null}
+                {data.targets ? null : (
+                  <Button
+                    label={t.targets.set}
+                    variant="quiet"
+                    compact={true}
+                    onPress={() => router.push('/targets-form')}
+                  />
+                )}
               </Card>
+            ) : null}
+
+            {data.targets ? (
+              <TargetsCard
+                rows={data.targets}
+                currency={data.baseCurrency}
+                hideAmounts={hideAmounts}
+              />
             ) : null}
 
             {currencies.every((share) => share.currency === data.baseCurrency) ? null : (
@@ -606,6 +623,7 @@ export default function NetWorthScreen() {
 const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space.sm,

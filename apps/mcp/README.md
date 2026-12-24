@@ -242,7 +242,7 @@ operation discovering that.
 
 | Tool | Scope | Notes |
 | --- | --- | --- |
-| `portfolio_summary` | `read` | Gross assets, liabilities, net worth, and the move since the last earlier day |
+| `portfolio_summary` | `read` | Gross assets, liabilities, net worth, the distance from the member's targets, and the move since the last earlier day |
 | `net_worth_history` | `read` | The stored daily series over a window |
 | `list_accounts` | `read` | Paged with `cursor` |
 | `list_holdings` | `read` | Paged; `query`, `kind` and `accountId` narrow it. `gain` is value less recorded cost |

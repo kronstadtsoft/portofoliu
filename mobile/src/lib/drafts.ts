@@ -47,7 +47,7 @@ export function shouldFollow<T>(
   return opened === null || (!same(stored, opened) && same(draft, opened.draft))
 }
 
-export type DraftProblem = 'required' | 'number' | 'negative' | 'date'
+export type DraftProblem = 'required' | 'number' | 'negative' | 'over-100' | 'date'
 
 export type DraftProblems = Readonly<Record<string, DraftProblem>>
 

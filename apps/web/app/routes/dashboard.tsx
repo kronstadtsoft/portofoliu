@@ -15,6 +15,7 @@ import { Quantity } from '../components/holdings-ledger'
 import { StartYourLedger } from '../components/onboarding'
 import { RouteErrorBoundary } from '../components/route-error'
 import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
+import { TargetsCard } from '../components/targets-card'
 import {
   AccentLink,
   Button,
@@ -294,6 +295,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     unvaluedCount: breakdown.unvaluedCount,
     ...dayTile(breakdown, previousClose, timeZone),
     slices: categorySlices(breakdown.byKind),
+    targets: portfolio.targets,
     currencies: currencySplit(breakdown.holdings),
     emptySplit: EMPTY_SPLIT[emptySplitOf(breakdown)],
     range,
@@ -595,6 +597,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
     day,
     dayNote,
     slices,
+    targets,
     currencies,
     emptySplit,
     range,
@@ -675,6 +678,11 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
                 <DonutLegend slices={slices} currency={baseCurrency} />
               </div>
             </div>
+            {targets === null ? (
+              <p className="mt-4 text-sm" data-print="hide">
+                <AccentLink to="/targets">Set a target for each category</AccentLink>
+              </p>
+            ) : null}
             {liabilities > 0 ? (
               <p className="mt-5 border-t border-hairline pt-4 text-xs text-ink-soft">
                 The categories are what you own:{' '}
@@ -686,6 +694,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
           </Card>
         )}
         <TrendCard range={range} history={history} baseCurrency={baseCurrency} />
+        {targets === null ? null : <TargetsCard rows={targets} currency={baseCurrency} />}
         {currencies.every((share) => share.currency === baseCurrency) ? null : (
           <Card className="p-6 max-sm:p-5 lg:col-span-2">
             <h2 className={KICKER}>By currency</h2>

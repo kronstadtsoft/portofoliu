@@ -1,4 +1,5 @@
 import {
+  type AllocationTargets,
   type Coverage,
   CURRENCY_CODES,
   type CurrencyCode,
@@ -14,6 +15,7 @@ import {
   type NetWorthPrice,
   parseMarket,
   readLatestMarket,
+  readTargets,
   type SplitDecisions,
   splitDecisionsOf,
   toHoldingLifecycle,
@@ -38,6 +40,7 @@ export interface SettingsDoc {
   readonly anchoringStreakThreshold: number
   readonly anchoringFlagEnabled: boolean
   readonly timeZone: string
+  readonly targets: AllocationTargets | null
 }
 
 export interface MoneyDoc {
@@ -124,6 +127,7 @@ export async function getSettings(cms: CmsReader): Promise<SettingsDoc> {
     anchoringStreakThreshold: asAnchoringThreshold(record?.['anchoringStreakThreshold']),
     anchoringFlagEnabled: asAnchoringFlag(record?.['anchoringFlagEnabled']),
     timeZone: asTimeZone(record?.['timeZone']),
+    targets: readTargets(record?.['allocationTargets']),
   }
 }
 

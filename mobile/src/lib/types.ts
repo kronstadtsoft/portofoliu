@@ -1,15 +1,18 @@
 import type {
   AlertRule,
+  AllocationTargets,
   ApiKeyScope,
   ApiPlan,
   CurrencyCode,
   EventType,
+  FiredAlertLine,
   HoldingKind,
   HoldingLifecycle,
   LedgerUpsideBasis,
   NoMovement,
   ResearchStatus,
   SocialProvider,
+  TargetRow,
   UserRole,
   UserStatus,
   ValuationIssue,
@@ -81,13 +84,6 @@ export interface DashboardHolding {
   readonly staleSince: SinceStamp | null
 }
 
-export interface AlertInboxRow {
-  readonly id: number
-  readonly message: string
-  readonly firedAgo: string
-  readonly to: string | null
-}
-
 export interface DashboardData {
   readonly user: MobileUser
   readonly range: HistoryRange
@@ -111,6 +107,8 @@ export interface DashboardData {
     readonly value: number
     readonly share: number | null
   }[]
+  /** Absent from an answer cached before the server sent it. */
+  readonly targets?: readonly TargetRow[] | null
   readonly history: {
     readonly points: readonly { readonly date: string; readonly value: number }[]
     readonly days: number
@@ -121,7 +119,7 @@ export interface DashboardData {
     readonly changePct: number | null
   } | null
   readonly inbox: {
-    readonly rows: readonly AlertInboxRow[]
+    readonly rows: readonly FiredAlertLine[]
     readonly more: number
     readonly unavailable: boolean
   }
@@ -433,6 +431,8 @@ export interface SettingsData {
     readonly anchoringStreakThreshold: number
     readonly anchoringFlagEnabled: boolean
     readonly timeZone: string
+    /** Absent from an answer cached before the server sent it. */
+    readonly targets?: AllocationTargets | null
   }
   readonly tags: readonly { readonly id: number; readonly name: string; readonly color: string }[]
   readonly apiKeys: {

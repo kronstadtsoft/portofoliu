@@ -50,6 +50,7 @@ export default [
     route('calendar', 'routes/calendar.tsx'),
     route('calendar/new', 'routes/calendar.new.tsx'),
     route('calendar/:id/edit', 'routes/calendar.$id.edit.tsx'),
+    route('targets', 'routes/targets.tsx'),
     route('settings', 'routes/settings.tsx'),
     route('settings/export', 'routes/settings.export.ts'),
     route('assistant', 'routes/assistant.tsx'),

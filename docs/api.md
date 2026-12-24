@@ -1645,6 +1645,7 @@ One row per account, provisioned the first time the account is verified and acti
 | `ledgerUpsideBasis`         | select | `point` | **req**. `point` `ev`. Which number the research ledger measures its margin of safety against: `intrinsicValue.valuePerShare`, or the probability-weighted value of `scenarios`. A note with no valued scenarios falls back to the point estimate either way. Member-editable — a preference, not a limit. |
 | `anchoringStreakThreshold`  | number | `3`     | **req**, min 2, max 10. How many consecutive valuation revisions must have moved the same way as the preceding 30-day price move before a research note says so. Member-editable. |
 | `anchoringFlagEnabled`      | checkbox | `true` | Whether that notice is rendered at all. Turning it off is the only dismissal — there is nothing to dismiss per note. |
+| `allocationTargets`         | json   | —       | The share of gross assets the member wants per category, in percent, such as `{"equities": 60, "bonds": 40}`. Keys: `equities` `property` `bonds` `gold` `cash` `other`. Each share is above 0 and at most 100, and they add up to 100 within 0.05. `null` removes them. Member-editable. |
 | `researchQuoteSymbolCap`    | number | —       | min 1. How many research notes this account may price at once. Empty means the built-in default of 100. **Owner-writable only** — a member can read it but not raise its own ceiling. |
 | `notes`                     | textarea | —     |                                                |
 

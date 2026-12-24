@@ -11,7 +11,7 @@ import { formatNumber } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import type { AlertBoard, AlertRow } from '@/lib/types'
 import { ChipWrap, CurrencyChips, DecimalField, useWrite } from './forms'
-import { Button, Card, Chip, Kicker, Notice } from './primitives'
+import { Button, Card, Chip, Kicker, Notice, type ViewHandle } from './primitives'
 import { MAX_FONT_SCALE, space, useColors } from './theme'
 
 const PRICE_RULES: readonly AlertRule[] = ['crosses-below', 'crosses-above', 'day-move-exceeds-pct']
@@ -34,6 +34,7 @@ export function AlertsCard({
   const invalidate = useInvalidateLedger()
   const { busy, error, run, confirm } = useWrite(EMPTY)
   const [adding, setAdding] = useState(false)
+  const addButton = useRef<ViewHandle>(null)
   const [rule, setRule] = useState<AlertRule>('crosses-below')
   const [threshold, setThreshold] = useState('')
   const [refused, setRefused] = useState<string | null>(null)
@@ -121,6 +122,7 @@ export function AlertsCard({
           {rule === 'enters-buy-zone' ? null : (
             <DecimalField
               label={isPriceAlertRule(rule) ? `${t.alerts.price} (${currency})` : t.alerts.percent}
+              keepWith={addButton}
               value={threshold}
               onChangeText={(text) => {
                 setRefused(null)
@@ -149,7 +151,7 @@ export function AlertsCard({
           {rule === 'enters-buy-zone' && refused !== null ? (
             <Notice tone="alert">{refused}</Notice>
           ) : null}
-          <Button label={t.alerts.add} busy={busy} onPress={add} />
+          <Button ref={addButton} label={t.alerts.add} busy={busy} onPress={add} />
         </View>
       ) : null}
 
