@@ -1,0 +1,241 @@
+import { type AlertRule, isPriceAlertRule } from '@portfolio/shared'
+import * as Crypto from 'expo-crypto'
+import { useState } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { useInvalidateLedger } from '@/hooks/useLedger'
+import { fill, useI18n } from '@/i18n'
+import { LABELS } from '@/i18n/labels'
+import { alertHistory, alertSentence, newAlert, priceText } from '@/lib/alerts'
+import { readDecimal } from '@/lib/decimalMark'
+import { formatNumber } from '@/lib/format'
+import { useSession } from '@/lib/session'
+import type { AlertBoard, AlertRow } from '@/lib/types'
+import { ChipWrap, DecimalField, useWrite } from './forms'
+import { Button, Card, Chip, Kicker, Notice } from './primitives'
+import { MAX_FONT_SCALE, space, useColors } from './theme'
+
+const PRICE_RULES: readonly AlertRule[] = ['crosses-below', 'crosses-above', 'day-move-exceeds-pct']
+
+const EMPTY = { threshold: '' }
+
+/** The price alerts on one note or holding, with the form that adds one. */
+export function AlertsCard({
+  board,
+  subject,
+  timeZone,
+}: {
+  readonly board: AlertBoard
+  readonly subject: { readonly research: number } | { readonly holding: number }
+  readonly timeZone: string
+}) {
+  const c = useColors()
+  const { t, locale } = useI18n()
+  const { api } = useSession()
+  const invalidate = useInvalidateLedger()
+  const { busy, error, run, confirm } = useWrite(EMPTY)
+  const [adding, setAdding] = useState(false)
+  const [rule, setRule] = useState<AlertRule>('crosses-below')
+  const [threshold, setThreshold] = useState('')
+  const [refused, setRefused] = useState<string | null>(null)
+  // One id for each alert, so adding it again after a lost answer makes no copy.
+  const [requestId, setRequestId] = useState(() => Crypto.randomUUID())
+
+  const rules = board.hasZone ? [...PRICE_RULES, 'enters-buy-zone' as const] : PRICE_RULES
+
+  const write = (change: () => Promise<unknown>) =>
+    run(async () => {
+      await change()
+      await invalidate()
+    })
+
+  function add() {
+    const entry = readDecimal(threshold)
+    const size = entry.kind === 'number' ? entry.value : 0
+    if (rule !== 'enters-buy-zone' && size <= 0) {
+      setRefused(t.alerts.badThreshold)
+      return
+    }
+    const alert = newAlert(rule, size, board)
+    if (alert === null) {
+      setRefused(t.alerts.duplicate)
+      return
+    }
+    setRefused(null)
+    void write(async () => {
+      await api.createAlert({ ...alert, ...subject, active: true, requestId })
+      setRequestId(Crypto.randomUUID())
+      setThreshold('')
+      setAdding(false)
+    })
+  }
+
+  return (
+    <Card style={{ gap: space.md }}>
+      <View style={styles.heading}>
+        <Kicker>{t.alerts.title}</Kicker>
+        {board.unwatched === null ? (
+          <Button
+            label={adding ? t.common.cancel : t.alerts.add}
+            variant="quiet"
+            compact={true}
+            onPress={() => {
+              setRefused(null)
+              setAdding((open) => !open)
+            }}
+          />
+        ) : null}
+      </View>
+
+      <Text
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+        style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
+      >
+        {board.unwatched === null ? t.alerts.lede : t.alerts.unwatched[board.unwatched]}
+      </Text>
+      {error === null ? null : <Notice tone="alert">{error}</Notice>}
+
+      {adding && board.unwatched === null ? (
+        <View style={{ gap: space.sm }}>
+          <ChipWrap>
+            {rules.map((choice) => (
+              <Chip
+                key={choice}
+                label={LABELS[locale].alertRule[choice]}
+                selected={rule === choice}
+                onPress={() => {
+                  setRefused(null)
+                  setRule(choice)
+                }}
+              />
+            ))}
+          </ChipWrap>
+          {rule === 'enters-buy-zone' ? null : (
+            <DecimalField
+              label={
+                isPriceAlertRule(rule) ? `${t.alerts.price} (${board.currency})` : t.alerts.percent
+              }
+              value={threshold}
+              onChangeText={(text) => {
+                setRefused(null)
+                setThreshold(text)
+              }}
+              placeholder={formatNumber(0, 2, locale)}
+              error={refused}
+              {...(board.price === null || !isPriceAlertRule(rule)
+                ? {}
+                : {
+                    hint: fill(t.alerts.latest, {
+                      price: priceText(board.price, board.currency, locale),
+                    }),
+                  })}
+            />
+          )}
+          {rule === 'enters-buy-zone' && refused !== null ? (
+            <Notice tone="alert">{refused}</Notice>
+          ) : null}
+          <Button label={t.alerts.add} busy={busy} onPress={add} />
+        </View>
+      ) : null}
+
+      {board.rows.map((alert) => (
+        <AlertLine
+          key={alert.id}
+          alert={alert}
+          timeZone={timeZone}
+          busy={busy}
+          onToggle={() => void write(() => api.updateAlert(alert.id, { active: alert.paused }))}
+          onRemove={() =>
+            confirm(t.common.delete, t.alerts.remove, async () => {
+              await api.deleteAlert(alert.id)
+              await invalidate()
+            })
+          }
+        />
+      ))}
+    </Card>
+  )
+}
+
+function AlertLine({
+  alert,
+  timeZone,
+  busy,
+  onToggle,
+  onRemove,
+}: {
+  readonly alert: AlertRow
+  readonly timeZone: string
+  readonly busy: boolean
+  readonly onToggle: () => void
+  readonly onRemove: () => void
+}) {
+  const c = useColors()
+  const { t, locale } = useI18n()
+  const { obstacle } = alert
+  const sentence = alertSentence(alert, t, locale)
+  const toggle = alert.paused ? t.alerts.resume : t.alerts.pause
+  return (
+    <View style={[styles.line, { borderTopColor: c.hairline }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+          style={{ fontSize: 14, color: alert.paused ? c.inkFaint : c.ink }}
+        >
+          {sentence}
+        </Text>
+        <Text
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+          style={{ fontSize: 12, lineHeight: 17, color: c.inkFaint }}
+        >
+          {alertHistory(alert, timeZone, t, locale)}
+        </Text>
+        {obstacle === null ? null : (
+          <Text
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            style={{ fontSize: 12, lineHeight: 17, color: c.flagInk }}
+          >
+            {fill(t.alerts.obstacle[obstacle.code], {
+              written: obstacle.written,
+              quote: obstacle.quote,
+            })}
+          </Text>
+        )}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        <Button
+          label={toggle}
+          accessibilityLabel={`${toggle}: ${sentence}`}
+          variant="quiet"
+          compact={true}
+          disabled={busy}
+          onPress={onToggle}
+        />
+        <Button
+          label="×"
+          accessibilityLabel={`${t.common.delete}: ${sentence}`}
+          variant="quiet"
+          compact={true}
+          disabled={busy}
+          onPress={onRemove}
+        />
+      </View>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  heading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.md,
+  },
+  line: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: space.sm,
+  },
+})

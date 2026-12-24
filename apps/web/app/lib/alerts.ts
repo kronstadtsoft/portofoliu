@@ -5,6 +5,7 @@ import {
   alertSubjectPath,
   MIN_ALERT_COOLDOWN_HOURS,
 } from '@portfolio/shared'
+import type { AlertObstacle } from './alert-health'
 import { asFlag, asNumber, asRecord, asText, docsOf } from './cms-json'
 import { formatNumber } from './formats'
 
@@ -44,6 +45,13 @@ export interface AlertLine {
   readonly lastFired: string
   readonly paused: boolean
   readonly warning: string | null
+  /** What the sentences above are made from, for the phone, which writes them in Romanian too. */
+  readonly rule: AlertRule
+  readonly threshold: number | null
+  readonly currency: string
+  readonly cooldownHours: number
+  readonly lastFiredAt: string | null
+  readonly obstacle: AlertObstacle | null
 }
 
 export type AlertSubjectField = 'research' | 'holding'
@@ -237,13 +245,17 @@ export function watchBlockedBecause(hasSymbol: boolean): string | null {
   return hasSymbol ? null : NO_SYMBOL_TO_WATCH
 }
 
-export function holdingWatchBlockedBecause(doc: Record<string, unknown>): string | null {
+/** Why no alert can watch a holding, or null when one can. */
+export function holdingUnwatched(doc: Record<string, unknown>): 'closed' | 'no-feed' | null {
   if (asText(doc['closedAt']) !== null) {
-    return CLOSED_HOLDING
+    return 'closed'
   }
-  return doc['valuation'] === 'price-feed' && asText(doc['symbol']) !== null
-    ? null
-    : NO_FEED_TO_WATCH
+  return doc['valuation'] === 'price-feed' && asText(doc['symbol']) !== null ? null : 'no-feed'
+}
+
+export function holdingWatchBlockedBecause(doc: Record<string, unknown>): string | null {
+  const unwatched = holdingUnwatched(doc)
+  return unwatched === null ? null : unwatched === 'closed' ? CLOSED_HOLDING : NO_FEED_TO_WATCH
 }
 
 export function subjectNoun(field: AlertSubjectField): string {

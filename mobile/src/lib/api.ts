@@ -8,6 +8,7 @@ import type {
   DashboardData,
   EventDetailView,
   HistoryRange,
+  HoldingAlertsData,
   HoldingsResponse,
   MobileUser,
   ResearchDetailData,
@@ -328,6 +329,10 @@ export function createApiClient(hooks: ClientHooks) {
 
     getHoldings(group: 'account' | 'category'): Promise<HoldingsResponse> {
       return authedJson(`/api/mobile/holdings?group=${group}`)
+    },
+
+    getHoldingAlerts(id: number): Promise<HoldingAlertsData> {
+      return authedJson(`/api/mobile/holdings/${id}/alerts`)
     },
 
     createHolding(body: Record<string, unknown>): Promise<unknown> {

@@ -7,6 +7,7 @@ import {
 } from '@portfolio/shared'
 import {
   alertBlockedBecause,
+  alertObstacle,
   duplicateAlert,
   duplicateOf,
   type WatchContext,
@@ -31,7 +32,8 @@ import {
   zoneAlertBlockedBecause,
 } from './alerts'
 import { readBuyZone } from './buy-zone'
-import { asText, query } from './cms-json'
+import { latestPrices } from './cms-docs.server'
+import { asRecord, asText, query } from './cms-json'
 import type { CmsReader } from './cms-read.server'
 import { currencyOf, numberOf, readForm, textOf } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
@@ -85,6 +87,12 @@ export async function readAlertBoard(
       lastFired: lastFiredPhrase(alert.lastFiredAt, now),
       paused: !alert.active,
       warning: alertBlockedBecause(alert, watch),
+      rule: alert.rule,
+      threshold: alert.threshold,
+      currency: alert.currency,
+      cooldownHours: wholeCooldownHours(alert.cooldownHours),
+      lastFiredAt: alert.lastFiredAt,
+      obstacle: alertObstacle(alert, watch),
     })),
     watchingZone: alerts.some((alert) => alert.rule === 'enters-buy-zone'),
     zoneAlertLive: zoneAlertLive(alerts, watch),
@@ -108,6 +116,39 @@ export async function readAlertInbox(cms: CmsReader, now: Date): Promise<AlertIn
   } catch {
     return UNREADABLE_INBOX
   }
+}
+
+/** The alerts on a holding, read against its latest price. */
+export async function readHoldingAlerts(
+  cms: CmsReader,
+  id: string,
+  doc: Record<string, unknown>,
+): Promise<{
+  readonly board: AlertBoard
+  readonly currency: string | null
+  readonly price: number | null
+}> {
+  const blocked = holdingWatchBlockedBecause(doc)
+  const symbol = blocked === null ? asText(doc['symbol']) : null
+  const prices = await latestPrices(cms, symbol === null ? [] : [symbol])
+  const quote = symbol === null ? undefined : prices.get(symbol)
+  const quoteCurrency = quote?.currency ?? null
+  const price = quote?.price ?? null
+  const board = await readAlertBoard(
+    cms,
+    { field: 'holding', id },
+    new Date(),
+    {
+      hasSymbol: symbol !== null,
+      quoteCurrency,
+      quotePrice: price,
+      hasZone: false,
+      zoneCurrency: null,
+    },
+    blocked,
+  )
+  const currency = quoteCurrency ?? asText(asRecord(doc['costBasis'])?.['currency'])
+  return { board, currency, price }
 }
 
 async function createAlert(

@@ -9,8 +9,8 @@ import {
   oldestOf,
   withinRateLimit,
 } from '@portfolio/shared'
-import { watchBlockedBecause } from './alerts'
-import { confirmBuyZone, readAlertBoard, readAlertInbox } from './alerts.server'
+import { holdingUnwatched, watchBlockedBecause } from './alerts'
+import { confirmBuyZone, readAlertBoard, readAlertInbox, readHoldingAlerts } from './alerts.server'
 import { apiKeySection, apiKeyUsageQuery } from './api-keys'
 import { parseMonth, parseType, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
 import { asUser, type CmsUser, cmsFetch, cmsOrigin, firstError } from './cms.server'
@@ -481,7 +481,13 @@ async function handleResearchDetail(ctx: AuthedContext, id: string): Promise<Res
     updatedAt: asText(doc['updatedAt']),
     checklistTemplateId: asRelationId(doc['checklistTemplate']),
     rawMethod: asText(asRecord(doc['intrinsicValue'])?.['method']),
-    alerts,
+    alerts: {
+      ...alerts,
+      hasZone: detail.buyZone !== null,
+      unwatched: quoteSymbol === null ? 'no-symbol' : null,
+      currency: detail.quote?.currency ?? detail.valuation.currency ?? settings.baseCurrency,
+      price: detail.quote === null ? null : detail.quote.price,
+    },
     templates: docsOf(templatesBody).map((tpl) => ({
       id: asNumber(tpl['id']) ?? 0,
       name: asText(tpl['name']) ?? '',
@@ -490,6 +496,28 @@ async function handleResearchDetail(ctx: AuthedContext, id: string): Promise<Res
     allTags: readSettingsTags(tags),
     timeZone: settings.timeZone,
     today: todayIso(settings.timeZone),
+  })
+}
+
+async function handleHoldingAlerts(ctx: AuthedContext, id: string): Promise<Response> {
+  const [doc, settings] = await Promise.all([
+    ctx.cms.readMaybe(`/api/holdings/${id}?depth=0`).then(asRecord),
+    getSettings(ctx.cms),
+  ])
+  if (doc === null) {
+    return mobileJson({ error: 'Holding not found.' }, NOT_FOUND)
+  }
+  const { board, currency, price } = await readHoldingAlerts(ctx.cms, id, doc)
+  return mobileJson({
+    name: asText(doc['name']) ?? '',
+    alerts: {
+      rows: board.rows,
+      hasZone: false,
+      unwatched: holdingUnwatched(doc),
+      currency: currency ?? settings.baseCurrency,
+      price,
+    },
+    timeZone: settings.timeZone,
   })
 }
 
@@ -913,6 +941,9 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   if (head === 'holdings') {
     if (second === undefined && method === 'GET') {
       return handleHoldingsGet(ctx)
+    }
+    if (second !== undefined && NUMERIC_ID.test(second) && third === 'alerts' && method === 'GET') {
+      return handleHoldingAlerts(ctx, second)
     }
     return handleCollection(ctx, 'holdings', second)
   }

@@ -10,15 +10,8 @@ import { ConfirmDelete, DateField, EditedFrom, FailureNotice, SubmitRow } from '
 import { HoldingFields } from '../components/holding-form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { Button, PageHeading } from '../components/ui'
-import { holdingWatchBlockedBecause } from '../lib/alerts'
-import { applyAlertIntent, isAlertIntent, readAlertBoard } from '../lib/alerts.server'
-import {
-  accountOptions,
-  asRelationId,
-  getSettings,
-  latestPrices,
-  listAccounts,
-} from '../lib/cms-docs.server'
+import { applyAlertIntent, isAlertIntent, readHoldingAlerts } from '../lib/alerts.server'
+import { accountOptions, asRelationId, getSettings, listAccounts } from '../lib/cms-docs.server'
 import { asNumber, asRecord, asText } from '../lib/cms-json'
 import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -78,28 +71,6 @@ function toDraft(doc: Record<string, unknown>): Draft {
 
 const NO_ERRORS = { failure: NO_FAILURE, draft: null, alert: NO_FAILURE }
 
-async function holdingAlerts(cms: CmsReader, id: string, doc: Record<string, unknown>) {
-  const blocked = holdingWatchBlockedBecause(doc)
-  const symbol = blocked === null ? asText(doc['symbol']) : null
-  const prices = await latestPrices(cms, symbol === null ? [] : [symbol])
-  const quote = symbol === null ? undefined : prices.get(symbol)
-  const quoteCurrency = quote?.currency ?? null
-  const board = await readAlertBoard(
-    cms,
-    { field: 'holding', id },
-    new Date(),
-    {
-      hasSymbol: symbol !== null,
-      quoteCurrency,
-      quotePrice: quote?.price ?? null,
-      hasZone: false,
-      zoneCurrency: null,
-    },
-    blocked,
-  )
-  return { board, currency: quoteCurrency ?? asText(asRecord(doc['costBasis'])?.['currency']) }
-}
-
 export async function loader({ request, params, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
@@ -108,7 +79,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const [accounts, settings, alerts, dependents] = await Promise.all([
     listAccounts(cms),
     getSettings(cms),
-    holdingAlerts(cms, id, doc),
+    readHoldingAlerts(cms, id, doc),
     dependentsOf(cms, 'holding', id),
   ])
   return {
