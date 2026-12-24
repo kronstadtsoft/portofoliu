@@ -355,4 +355,9 @@ export type {
 /** What leaves an open holding out of a total for a reason that is not the member's doing. */
 const READ_GAPS: ReadonlySet<ValuationIssue> = new Set(['missing-price', 'missing-fx'])
 
-export { computeNetWorth, READ_GAPS }
+/** Takes a stored breakdown too, whose rows may lack either field. */
+const lacksReading = (holding: Partial<Pick<HoldingValuation, 'value' | 'issues'>>): boolean =>
+  typeof holding.value !== 'number' &&
+  holding.issues?.some((issue) => READ_GAPS.has(issue)) === true
+
+export { computeNetWorth, lacksReading }

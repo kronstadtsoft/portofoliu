@@ -1,4 +1,4 @@
-import type { SocialProvider } from '@portfolio/shared'
+import { SOCIAL_PROVIDER_LABELS, type SocialProvider } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { AccentLink } from './ui'
 
@@ -58,6 +58,8 @@ const AGAIN_NOTES = {
   confirmed: 'You signed in again. Finish within five minutes.',
 } as const
 
+export type SocialReason = keyof typeof AGAIN_NOTES
+
 /** What a member who was asked to sign in again is told when they come back to the page. */
 export function socialNoteOf(params: URLSearchParams): string | null {
   const value = params.get('social')
@@ -106,7 +108,7 @@ export function SignInAgain({
             href={`/auth/${provider}?again=1&next=${encodeURIComponent(next)}`}
             className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline underline-offset-4"
           >
-            Sign in again with {provider === 'apple' ? 'Apple' : 'Google'}
+            Sign in again with {SOCIAL_PROVIDER_LABELS[provider]}
           </a>
         ))}
       </div>

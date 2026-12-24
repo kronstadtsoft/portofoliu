@@ -1,3 +1,4 @@
+import { SOCIAL_PROVIDER_LABELS } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
@@ -339,7 +340,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
                 key={provider}
                 className="rounded-full border border-hairline bg-paper px-2.5 py-0.5 font-medium text-ink"
               >
-                {provider === 'apple' ? 'Apple' : 'Google'}
+                {SOCIAL_PROVIDER_LABELS[provider]}
               </span>
             ))}
           </div>

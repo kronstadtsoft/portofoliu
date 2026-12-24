@@ -1,5 +1,5 @@
 import { roundTo } from './conversion'
-import { type HoldingValuation, READ_GAPS } from './networth'
+import { type HoldingValuation, lacksReading } from './networth'
 
 const CHANGE_PRECISION = 2
 
@@ -41,7 +41,7 @@ const coverageOf = (breakdown: unknown): Coverage | null => {
     }
     if (typeof holding.value === 'number') {
       valued.add(holding.holdingId)
-    } else if (holding.issues?.some((issue) => READ_GAPS.has(issue)) === true) {
+    } else if (lacksReading(holding)) {
       unpriced.add(holding.holdingId)
     }
   }

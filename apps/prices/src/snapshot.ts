@@ -1,4 +1,4 @@
-import { describeError, type NetWorthBreakdown, READ_GAPS } from '@portfolio/shared'
+import { describeError, lacksReading, type NetWorthBreakdown } from '@portfolio/shared'
 import type { CmsClient } from './cms'
 import type { FetchLogInput, SnapshotInput } from './cmsInputs'
 import type { SnapshotDoc } from './cmsTypes'
@@ -30,9 +30,7 @@ const moreDegradedThan = (breakdown: NetWorthBreakdown, stored: SnapshotDoc): bo
   stored.unvaluedCount !== null && breakdown.unvaluedCount > stored.unvaluedCount
 
 const unvaluedByReadGap = (breakdown: NetWorthBreakdown): number =>
-  breakdown.holdings.filter(
-    (holding) => holding.value === null && holding.issues.some((issue) => READ_GAPS.has(issue)),
-  ).length
+  breakdown.holdings.filter(lacksReading).length
 
 const lostValuations = (breakdown: NetWorthBreakdown, stored: SnapshotDoc): boolean =>
   stored.valuedCount !== null &&

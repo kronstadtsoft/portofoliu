@@ -244,14 +244,41 @@ const FRESH_SIGN_IN_NOTE =
   'You sign in with Apple or Google, so no password is needed. Confirm with a new sign-in ' +
   'first, then finish here within five minutes.'
 
+/** What proves it is the member: the password, or a new sign-in for one who has none. */
+function ProofField({
+  hasPassword,
+  providers,
+  hint,
+  error,
+}: {
+  hasPassword: boolean
+  providers: readonly SocialProvider[]
+  hint?: string
+  error: string | undefined
+}) {
+  return hasPassword ? (
+    <PasswordField
+      label="Current password"
+      name="currentPassword"
+      autoComplete="current-password"
+      hint={hint}
+      error={error}
+    />
+  ) : (
+    <SignInAgain providers={providers} next="/settings">
+      {FRESH_SIGN_IN_NOTE}
+    </SignInAgain>
+  )
+}
+
 export function ApiKeyFields({
   errors,
-  hasPassword = true,
-  reauthProviders = [],
+  hasPassword,
+  reauthProviders,
 }: {
   errors: FieldErrors
-  hasPassword?: boolean
-  reauthProviders?: readonly SocialProvider[]
+  hasPassword: boolean
+  reauthProviders: readonly SocialProvider[]
 }) {
   const busy = useBusy('api-key-create')
   return (
@@ -272,19 +299,12 @@ export function ApiKeyFields({
         hint="A read-only key is refused every write. Neither scope reaches another member’s ledger."
         error={errors['scope']}
       />
-      {hasPassword ? (
-        <PasswordField
-          label="Current password"
-          name="currentPassword"
-          autoComplete="current-password"
-          hint="A new key can read your ledger, so it takes your password."
-          error={errors['currentPassword']}
-        />
-      ) : (
-        <SignInAgain providers={reauthProviders} next="/settings">
-          {FRESH_SIGN_IN_NOTE}
-        </SignInAgain>
-      )}
+      <ProofField
+        hasPassword={hasPassword}
+        providers={reauthProviders}
+        hint="A new key can read your ledger, so it takes your password."
+        error={errors['currentPassword']}
+      />
       <div className="border-t border-hairline pt-5">
         <Button disabled={busy}>{busy ? 'Creating…' : 'Create a key'}</Button>
       </div>
@@ -361,13 +381,13 @@ export function ApiKeyList({ section, timeZone }: { section: ApiKeySection; time
 export function DeleteAccountFields({
   email,
   errors,
-  hasPassword = true,
-  reauthProviders = [],
+  hasPassword,
+  reauthProviders,
 }: {
   email: string
   errors: FieldErrors
-  hasPassword?: boolean
-  reauthProviders?: readonly SocialProvider[]
+  hasPassword: boolean
+  reauthProviders: readonly SocialProvider[]
 }) {
   const busy = useBusy('delete-account')
   return (
@@ -381,18 +401,11 @@ export function DeleteAccountFields({
         hint={`Type ${email} to confirm.`}
         error={errors['confirmEmail']}
       />
-      {hasPassword ? (
-        <PasswordField
-          label="Current password"
-          name="currentPassword"
-          autoComplete="current-password"
-          error={errors['currentPassword']}
-        />
-      ) : (
-        <SignInAgain providers={reauthProviders} next="/settings">
-          {FRESH_SIGN_IN_NOTE}
-        </SignInAgain>
-      )}
+      <ProofField
+        hasPassword={hasPassword}
+        providers={reauthProviders}
+        error={errors['currentPassword']}
+      />
       <div className="border-t border-hairline pt-5">
         <Button variant="quiet" disabled={busy} className="text-down hover:border-down">
           {busy ? 'Deleting…' : 'Delete this membership'}
@@ -405,29 +418,22 @@ export function DeleteAccountFields({
 export function PasswordFields({
   email,
   errors,
-  hasPassword = true,
-  reauthProviders = [],
+  hasPassword,
+  reauthProviders,
 }: {
   email: string
   errors: FieldErrors
-  hasPassword?: boolean
-  reauthProviders?: readonly SocialProvider[]
+  hasPassword: boolean
+  reauthProviders: readonly SocialProvider[]
 }) {
   return (
     <>
       <HiddenUsername value={email} />
-      {hasPassword ? (
-        <PasswordField
-          label="Current password"
-          name="currentPassword"
-          autoComplete="current-password"
-          error={errors['currentPassword']}
-        />
-      ) : (
-        <SignInAgain providers={reauthProviders} next="/settings">
-          {FRESH_SIGN_IN_NOTE}
-        </SignInAgain>
-      )}
+      <ProofField
+        hasPassword={hasPassword}
+        providers={reauthProviders}
+        error={errors['currentPassword']}
+      />
       <PasswordField
         label="New password"
         name="newPassword"

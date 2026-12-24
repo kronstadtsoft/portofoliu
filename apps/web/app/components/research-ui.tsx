@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Form, Link } from 'react-router'
 import type { ChecklistItemRow, ChecklistScore } from '../lib/checklist-items'
 import { formatDay, formatNumber } from '../lib/formats'
+import { ConfirmForm } from './alert-forms'
 import { controlClass, DateField, DecimalField, Disclosure, TextareaField } from './form'
 import { Button, Dash, Money, useBusy } from './ui'
 
@@ -226,24 +227,16 @@ export function ArtifactList({ artifacts }: { artifacts: readonly ArtifactRow[] 
           {artifact.notes === null ? null : (
             <p className="w-full text-xs text-ink-soft">{artifact.notes}</p>
           )}
-          <details className="w-full">
-            <summary
-              aria-label={`Delete ${artifact.filename}`}
-              className="relative w-fit cursor-pointer text-xs text-ink-faint transition-colors after:absolute after:-inset-x-2 after:-inset-y-1.5 after:content-[''] hover:text-down"
-            >
-              Delete
-            </summary>
-            <Form method="post" className="mt-2 space-y-2.5">
-              <input type="hidden" name="intent" value="artifact-delete" />
-              <input type="hidden" name="artifactId" value={artifact.id} />
-              <p className="text-xs text-ink-soft">
-                The file is deleted for good. The note itself stays.
-              </p>
-              <Button variant="quiet" className="text-down hover:border-down">
-                Yes, delete it
-              </Button>
-            </Form>
-          </details>
+          <ConfirmForm
+            summary="Delete"
+            summaryLabel={`Delete ${artifact.filename}`}
+            note="The file is deleted for good. The note itself stays."
+            confirm="Yes, delete it"
+            className="w-full"
+          >
+            <input type="hidden" name="intent" value="artifact-delete" />
+            <input type="hidden" name="artifactId" value={artifact.id} />
+          </ConfirmForm>
         </li>
       ))}
     </ul>

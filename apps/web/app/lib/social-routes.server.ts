@@ -5,7 +5,7 @@ import {
   withinRateLimit,
 } from '@portfolio/shared'
 import { redirect } from 'react-router'
-import type { SocialErrorReason } from '../components/social-auth'
+import type { SocialReason } from '../components/social-auth'
 import { currentUser, safeNext } from './cms.server'
 import {
   clearedSocialCsrfCookie,
@@ -38,13 +38,15 @@ function withinSocialLimit(env: Env, request: Request, action: string): Promise<
   })
 }
 
-type SocialReason = SocialErrorReason | 'other-member' | 'confirmed'
-
 function withSocialReason(next: string, reason: SocialReason): string {
   const url = new URL(next, 'https://next.invalid')
   url.searchParams.set('social', reason)
   return `${url.pathname}${url.search}`
 }
+
+/** Back to the page that asked a member to sign in again, or to the sign-in form for anyone else. */
+const refusalTarget = (member: number | null, next: string, reason: SocialReason): string =>
+  member === null ? `/login?social=${reason}` : withSocialReason(next, reason)
 
 function parseAppleName(rawUser: string | null): string | null {
   if (!rawUser) {
@@ -77,8 +79,8 @@ export async function startSocialOAuth(
   if (confirming && again === null) {
     return redirect(`/login?ended=expired&next=${encodeURIComponent(next)}`)
   }
-  const refused = (reason: SocialReason) =>
-    redirect(again === null ? `/login?social=${reason}` : withSocialReason(next, reason))
+  const member = again === null ? null : again.id
+  const refused = (reason: SocialReason) => redirect(refusalTarget(member, next, reason))
 
   if (!(await withinSocialLimit(env, request, `social-${provider}`))) {
     return mode === 'mobile'
@@ -128,7 +130,7 @@ export async function startSocialOAuth(
     mobileChallenge,
     mobileState,
     csrf,
-    member: again === null ? null : again.id,
+    member,
   })
 
   const redirectUri = `${url.origin}/auth/${provider}/callback`
@@ -186,9 +188,9 @@ export async function finishSocialOAuth(
       })
     }
     const back =
-      state !== null && state.member !== null
-        ? withSocialReason(safeNext(state.next), reason)
-        : `/login?social=${reason}`
+      state === null
+        ? `/login?social=${reason}`
+        : refusalTarget(state.member, safeNext(state.next), reason)
     return redirect(back, { status: 303, headers })
   }
 

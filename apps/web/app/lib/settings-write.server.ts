@@ -1,4 +1,4 @@
-import { passwordProblemCodeOf, REAUTH_REQUIRED_CODE, SUPPORT_ADDRESS } from '@portfolio/shared'
+import { passwordProblemCodeOf, SUPPORT_ADDRESS } from '@portfolio/shared'
 import { apiKeyBody, apiKeyProblem, type MintedKey, readMintedKey } from './api-keys'
 import type { CmsUser } from './cms.server'
 import { asRelationId } from './cms-docs.server'
@@ -241,22 +241,6 @@ export async function deleteAccount(
     return { ok: false, failure: WRONG_CURRENT }
   }
   if (!response.ok) {
-    const cloned = asRecord(
-      await response
-        .clone()
-        .json()
-        .catch(() => null),
-    )
-    if (cloned?.['code'] === REAUTH_REQUIRED_CODE) {
-      return {
-        ok: false,
-        failure: {
-          message:
-            'Sign in again with Apple or Google (using the re-verify link below) before deleting your membership.',
-          fields: {},
-        },
-      }
-    }
     return { ok: false, failure: await readFailure(response, DELETION_REFUSED) }
   }
   if (env !== undefined) {
