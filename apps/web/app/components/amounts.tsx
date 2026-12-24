@@ -11,7 +11,7 @@ const AmountsContext = createContext<Amounts>({ hidden: false, toggle: () => und
 export const useAmounts = (): Amounts => useContext(AmountsContext)
 
 /** What stands in for a member's own figure while amounts are hidden. */
-export const MASK = '•••••'
+const MASK = '•••••'
 
 /**
  * Whether the member's own sums and quantities are covered on this browser. The server reads the

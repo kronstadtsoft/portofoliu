@@ -19,8 +19,8 @@ export interface SplitNotice {
   readonly splitAt: string
   readonly day: string
   readonly ratio: string
-  readonly quantity: string
-  readonly adjusted: string
+  readonly quantity: number
+  readonly adjusted: number
   readonly applied: boolean
   readonly undoable: boolean
 }
@@ -129,8 +129,8 @@ export function splitNotices(
         splitAt: split.at,
         day: formatDayOf(split.at, timeZone) ?? split.at,
         ratio: ratioLabel(split.ratio),
-        quantity: formatQuantity(before),
-        adjusted: formatQuantity(adjusted),
+        quantity: before,
+        adjusted,
         applied,
         undoable,
       },

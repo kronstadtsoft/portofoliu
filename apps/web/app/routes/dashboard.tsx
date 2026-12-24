@@ -2,6 +2,7 @@ import {
   currencySplit,
   type DayTotal,
   dailyMovement,
+  holdingCount,
   isLiabilityKind,
   oldestOf,
   type ValuationIssue,
@@ -489,7 +490,7 @@ function HoldingRow({ row, baseCurrency }: { row: LedgerRow; baseCurrency: strin
           <Dash />
         ) : (
           <span className="inline-flex flex-col items-end gap-0.5">
-            <Money amount={row.price.amount} currency={row.price.currency} />
+            <Money market={true} amount={row.price.amount} currency={row.price.currency} />
             {row.tradedOn === null ? null : (
               <span className="text-xs text-ink-faint">traded {row.tradedOn}</span>
             )}
@@ -500,13 +501,7 @@ function HoldingRow({ row, baseCurrency }: { row: LedgerRow; baseCurrency: strin
         {row.value === null ? (
           <span className="text-flag">unvalued</span>
         ) : (
-          <Money
-            amount={row.value}
-            currency={baseCurrency}
-            owed={row.owed}
-            personal={true}
-            whole={true}
-          />
+          <Money amount={row.value} currency={baseCurrency} owed={row.owed} whole={true} />
         )}
       </Td>
       <Td align="right" flush={true}>
@@ -532,13 +527,7 @@ function RestRow({ rest, baseCurrency }: { rest: Rest; baseCurrency: string }) {
       </td>
       <td colSpan={3} className="max-lg:hidden" />
       <td className="py-3 pr-3 text-right sm:pr-4">
-        <Money
-          amount={rest.net}
-          currency={baseCurrency}
-          personal={true}
-          whole={true}
-          className="text-ink-soft"
-        />
+        <Money amount={rest.net} currency={baseCurrency} whole={true} className="text-ink-soft" />
       </td>
       <td />
     </tr>
@@ -635,7 +624,6 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
           <Money
             amount={totalValue}
             currency={baseCurrency}
-            personal={true}
             whole={true}
             display={true}
             className="text-[2.5rem] font-medium leading-none tracking-tightest sm:text-6xl"
@@ -644,9 +632,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
         <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-ink-soft">
           {staleSince === null ? <span>valued {asOf}</span> : <StaleFlag since={staleSince} />}
           {unvaluedCount === 0 ? null : (
-            <span className="text-flag">
-              {unvaluedCount} holding{unvaluedCount === 1 ? '' : 's'} unvalued
-            </span>
+            <span className="text-flag">{holdingCount(unvaluedCount)} unvalued</span>
           )}
         </p>
       </section>
@@ -658,16 +644,10 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
         {liabilities === 0 ? null : (
           <>
             <Stat label="Gross assets">
-              <Money amount={grossAssets} currency={baseCurrency} personal={true} whole={true} />
+              <Money amount={grossAssets} currency={baseCurrency} whole={true} />
             </Stat>
             <Stat label="Owed">
-              <Money
-                amount={liabilities}
-                currency={baseCurrency}
-                personal={true}
-                whole={true}
-                owed={true}
-              />
+              <Money amount={liabilities} currency={baseCurrency} whole={true} owed={true} />
             </Stat>
           </>
         )}
@@ -698,10 +678,9 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
             {liabilities > 0 ? (
               <p className="mt-5 border-t border-hairline pt-4 text-xs text-ink-soft">
                 The categories are what you own:{' '}
-                <Money amount={grossAssets} currency={baseCurrency} personal={true} /> of gross
-                assets. Net worth is that less{' '}
-                <Money amount={liabilities} currency={baseCurrency} personal={true} /> owed, which
-                is subtracted rather than drawn.
+                <Money amount={grossAssets} currency={baseCurrency} /> of gross assets. Net worth is
+                that less <Money amount={liabilities} currency={baseCurrency} /> owed, which is
+                subtracted rather than drawn.
               </p>
             ) : null}
           </Card>

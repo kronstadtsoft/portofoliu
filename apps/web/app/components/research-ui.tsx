@@ -177,7 +177,7 @@ export function UpdatesTimeline({
             <p className="tnum font-mono text-xs text-ink-faint">{formatDay(update.date) ?? '—'}</p>
             {update.priceAtUpdate === null ? null : (
               <p className="text-xs text-ink-soft">
-                at <Money amount={update.priceAtUpdate} currency={currency} />
+                at <Money market={true} amount={update.priceAtUpdate} currency={currency} />
               </p>
             )}
           </div>

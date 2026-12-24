@@ -1,16 +1,4 @@
-const DIACRITIC_SHAPE = /[\u0300-\u036f]/g
-
-/** Text as a search compares it: no accents, no case, so "timisoara" finds "Timișoara". */
-export const folded = (text: string): string =>
-  text.normalize('NFD').replace(DIACRITIC_SHAPE, '').toLowerCase()
-
-/** Whether every word of the query appears somewhere in the text, in any order. */
-export function matchesSearch(query: string, text: string): boolean {
-  const haystack = folded(text)
-  return folded(query)
-    .split(/\s+/)
-    .every((word) => haystack.includes(word))
-}
+import { matchesSearch } from './textSearch'
 
 export const holdingCount = (count: number): string => `${count} holding${count === 1 ? '' : 's'}`
 
@@ -51,39 +39,55 @@ interface SearchableGroup extends GroupTotals {
   readonly rows: readonly SearchableRow[]
 }
 
-/** The groups with only the matching rows left, each totalled again. An empty query keeps all. */
-export function searchGroups<G extends SearchableGroup>(
+type GroupMode = 'account' | 'category'
+
+function searchGroups<G extends SearchableGroup>(
   groups: readonly G[],
   query: string,
-  mode: 'account' | 'category',
+  mode: GroupMode,
 ): readonly G[] {
-  if (query.trim() === '') {
-    return groups
-  }
   return groups.flatMap((group) => {
     const rows = group.rows.filter((row) =>
-      matchesSearch(query.trim(), `${row.name} ${row.symbol ?? ''} ${row.about ?? ''}`),
+      matchesSearch(query, `${row.name} ${row.symbol ?? ''} ${row.about ?? ''}`),
     )
-    return rows.length === 0
-      ? []
-      : [
-          {
-            ...group,
-            ...groupTotals(rows),
-            meta: mode === 'category' ? [holdingCount(rows.length)] : group.meta,
-            rows,
-          },
-        ]
+    if (rows.length === 0) {
+      return []
+    }
+    const meta = mode === 'category' ? [holdingCount(rows.length)] : group.meta
+    return [{ ...group, ...groupTotals(rows), meta, rows }]
   })
 }
 
-/** How many holdings a search found, and what the ones still held come to. */
-export function searchResult(
-  held: readonly SearchableGroup[],
-  closed: readonly SearchableGroup[],
-): { readonly count: number; readonly total: number } {
+export const rowCount = (groups: readonly { readonly rows: readonly unknown[] }[]): number =>
+  groups.reduce((sum, group) => sum + group.rows.length, 0)
+
+/** The three sections of the holdings screen, as they arrive. */
+interface Sections<G> {
+  readonly mode: GroupMode
+  readonly groups: readonly G[]
+  readonly archivedGroups: readonly G[]
+  readonly closedGroups: readonly G[]
+}
+
+/**
+ * The sections with only the matching rows left, each group totalled again. `count` is every
+ * holding found; `total` leaves the closed ones out, as net worth does.
+ */
+export function searchHoldings<G extends SearchableGroup>(sections: Sections<G>, query: string) {
+  const { mode } = sections
+  const searching = query.trim() !== ''
+  const narrowed = (section: readonly G[]): readonly G[] =>
+    searching ? searchGroups(section, query, mode) : section
+  const groups = narrowed(sections.groups)
+  const archivedGroups = narrowed(sections.archivedGroups)
+  const closedGroups = narrowed(sections.closedGroups)
+  const held = [...groups, ...archivedGroups]
   return {
-    count: [...held, ...closed].reduce((sum, group) => sum + group.rows.length, 0),
+    searching,
+    groups,
+    archivedGroups,
+    closedGroups,
+    count: rowCount([...held, ...closedGroups]),
     total: held.reduce((sum, group) => sum + group.subtotal, 0),
   }
 }

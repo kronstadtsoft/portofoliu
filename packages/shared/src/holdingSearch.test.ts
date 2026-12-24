@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { currencySplit } from './currencySplit'
-import { groupTotals, matchesSearch, searchGroups, searchResult } from './holdingSearch'
+import { groupTotals, searchHoldings } from './holdingSearch'
+import { matchesSearch } from './textSearch'
 
 const row = (name: string, value: number | null, extra: object = {}) => ({
   name,
@@ -25,31 +26,42 @@ describe('searching holdings', () => {
     expect(matchesSearch('tim cluj', 'Apartament Timișoara')).toBe(false)
   })
 
+  const sections = (groups: readonly ReturnType<typeof group>[], closed = groups.slice(0, 0)) => ({
+    mode: 'account' as const,
+    groups,
+    archivedGroups: groups.slice(0, 0),
+    closedGroups: closed,
+  })
+
   it('totals only what it found and drops empty groups', () => {
-    const groups = [
-      group('A', [row('Asml', 100), row('Loan', 30, { owed: true }), row('Gold', null)]),
-      group('B', [row('Cash', 5, { about: 'Bank' })]),
-    ]
-    const [only, ...others] = searchGroups(groups, 'revolut', 'account')
-    expect(others).toEqual([])
-    expect(only).toMatchObject({ subtotal: 70, gross: 100, owed: 30, unvaluedCount: 1 })
-    const loan = searchGroups(groups, ' loan ', 'category')
-    expect(loan[0]).toMatchObject({ subtotal: -30, meta: ['1 holding'] })
-    expect(searchResult(loan, searchGroups(groups, 'gold', 'account'))).toEqual({
-      count: 2,
-      total: -30,
-    })
+    const found = searchHoldings(
+      sections([
+        group('A', [row('Asml', 100), row('Loan', 30, { owed: true }), row('Gold', null)]),
+        group('B', [row('Cash', 5, { about: 'Bank' })]),
+      ]),
+      'revolut',
+    )
+    expect(found.groups).toHaveLength(1)
+    expect(found.groups[0]).toMatchObject({ subtotal: 70, gross: 100, owed: 30, unvaluedCount: 1 })
+    expect(found).toMatchObject({ searching: true, count: 3, total: 70 })
+  })
+
+  it('counts closed holdings without adding them, and recounts a category', () => {
+    const groups = [group('A', [row('Asml', 100), row('Loan', 30, { owed: true })])]
+    const closed = [group('C', [row('Old loan', 8)])]
+    const found = searchHoldings({ ...sections(groups, closed), mode: 'category' }, ' loan ')
+    expect(found).toMatchObject({ count: 2, total: -30, groups: [{ meta: ['1 holding'] }] })
   })
 
   it('keeps every group for a blank query', () => {
     const groups = [group('A', [row('Asml', 100)])]
-    expect(searchGroups(groups, '  ', 'account')).toBe(groups)
+    expect(searchHoldings(sections(groups), '  ')).toMatchObject({ searching: false, groups })
   })
 
   it('finds a holding by symbol, and works on rows saved before the search terms existed', () => {
-    const groups = [group('A', [row('Fund', 1, { symbol: 'VWRA.L', about: undefined })])]
-    expect(searchGroups(groups, 'vwra', 'account')).toHaveLength(1)
-    expect(searchGroups(groups, 'undefined', 'account')).toHaveLength(0)
+    const saved = sections([group('A', [row('Fund', 1, { symbol: 'VWRA.L', about: undefined })])])
+    expect(searchHoldings(saved, 'vwra').count).toBe(1)
+    expect(searchHoldings(saved, 'undefined').count).toBe(0)
   })
 })
 

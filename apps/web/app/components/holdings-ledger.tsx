@@ -230,7 +230,7 @@ function GainCell({ gain }: { gain: GainView | null }) {
       <Gain gain={gain} className="text-sm" />
       <span className="text-xs text-ink-faint">
         {rounded(gain.amount, 2) > 0 ? '+' : ''}
-        <Money amount={gain.amount} currency={gain.currency} personal={true} />
+        <Money amount={gain.amount} currency={gain.currency} />
       </span>
     </span>
   )
@@ -251,21 +251,8 @@ function LedgerMoney({
 }) {
   return (
     <>
-      <Money
-        amount={amount}
-        currency={currency}
-        owed={owed}
-        personal={true}
-        className="max-lg:hidden"
-      />
-      <Money
-        amount={amount}
-        currency={currency}
-        owed={owed}
-        personal={true}
-        whole={true}
-        className="lg:hidden"
-      />
+      <Money amount={amount} currency={currency} owed={owed} className="max-lg:hidden" />
+      <Money amount={amount} currency={currency} owed={owed} whole={true} className="lg:hidden" />
     </>
   )
 }
@@ -424,7 +411,6 @@ function GroupRows({
                   <Money
                     amount={row.cost.amount}
                     currency={row.cost.currency}
-                    personal={true}
                     className="text-xs text-ink-soft"
                   />
                 )}

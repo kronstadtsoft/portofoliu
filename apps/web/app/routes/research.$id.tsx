@@ -297,6 +297,7 @@ function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['load
                   <p className="text-sm leading-relaxed text-ink-soft">
                     {valueLabel}{' '}
                     <Money
+                      market={true}
                       amount={upside.value}
                       currency={valuation.currency ?? ''}
                       className="text-ink"

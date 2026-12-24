@@ -1,12 +1,17 @@
 import type { CurrencyShare } from '@portfolio/shared'
+import type { ReactNode } from 'react'
 import type { CategorySlice } from '../lib/categories'
+import { barPct } from './bars'
 import { Money } from './ui'
 
 const GAP = 0.8
 
+const totalOf = (parts: readonly { readonly value: number }[]): number =>
+  parts.reduce((sum, part) => sum + part.value, 0)
+
 /** The arcs only. The legend beside it carries every figure, so the drawing stays hidden. */
 export function Donut({ slices, size = 168 }: { slices: readonly CategorySlice[]; size?: number }) {
-  const total = slices.reduce((sum, slice) => sum + slice.value, 0)
+  const total = totalOf(slices)
   if (total <= 0) {
     return null
   }
@@ -56,6 +61,54 @@ export function formatShare(value: number, total: number): string {
   return pct > 0 && pct < SMALLEST_SHARE ? '<0.1%' : `${pct.toFixed(1)}%`
 }
 
+interface ShareRow {
+  readonly key: string
+  readonly label: ReactNode
+  readonly value: number
+}
+
+/** What is owned, one part a row: its name, its sum and its share of the whole. */
+function ShareTable({
+  caption,
+  heading,
+  rows,
+  currency,
+}: {
+  caption: string
+  heading: string
+  rows: readonly ShareRow[]
+  currency: string
+}) {
+  const total = totalOf(rows)
+  return (
+    <table className="w-full text-sm">
+      <caption className="sr-only">{caption}</caption>
+      <thead className="sr-only">
+        <tr>
+          <th scope="col">{heading}</th>
+          <th scope="col">Value</th>
+          <th scope="col">Share</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key}>
+            <th scope="row" className="w-full py-1 pr-3 text-left font-normal text-ink-soft">
+              {row.label}
+            </th>
+            <td className="py-1 pr-3 text-right text-xs whitespace-nowrap">
+              <Money amount={row.value} currency={currency} whole={true} />
+            </td>
+            <td className="tnum w-14 py-1 text-right font-mono text-xs text-ink-faint">
+              {formatShare(row.value, total)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 export function DonutLegend({
   slices,
   currency,
@@ -63,40 +116,26 @@ export function DonutLegend({
   slices: readonly CategorySlice[]
   currency: string
 }) {
-  const total = slices.reduce((sum, slice) => sum + slice.value, 0)
   return (
-    <table className="w-full text-sm">
-      <caption className="sr-only">What you own, by category</caption>
-      <thead className="sr-only">
-        <tr>
-          <th scope="col">Category</th>
-          <th scope="col">Value</th>
-          <th scope="col">Share</th>
-        </tr>
-      </thead>
-      <tbody>
-        {slices.map((slice) => (
-          <tr key={slice.key}>
-            <th scope="row" className="py-1 pr-3 text-left font-normal text-ink-soft">
-              <span className="inline-flex items-center gap-2.5">
-                <span
-                  aria-hidden={true}
-                  className="size-2.5 shrink-0 rounded-[3px] forced-color-adjust-none"
-                  style={{ background: slice.color }}
-                />
-                {slice.label}
-              </span>
-            </th>
-            <td className="py-1 pr-3 text-right text-xs whitespace-nowrap">
-              <Money amount={slice.value} currency={currency} whole={true} personal={true} />
-            </td>
-            <td className="tnum w-14 py-1 text-right font-mono text-xs text-ink-faint">
-              {formatShare(slice.value, total)}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <ShareTable
+      caption="What you own, by category"
+      heading="Category"
+      currency={currency}
+      rows={slices.map(({ key, label, color, value }) => ({
+        key,
+        value,
+        label: (
+          <span className="inline-flex items-center gap-2.5">
+            <span
+              aria-hidden={true}
+              className="size-2.5 shrink-0 rounded-[3px] forced-color-adjust-none"
+              style={{ background: color }}
+            />
+            {label}
+          </span>
+        ),
+      }))}
+    />
   )
 }
 
@@ -108,44 +147,31 @@ export function CurrencySplit({
   shares: readonly CurrencyShare[]
   currency: string
 }) {
-  const total = shares.reduce((sum, share) => sum + share.value, 0)
+  const total = totalOf(shares)
   return (
-    <table className="w-full text-sm">
-      <caption className="sr-only">What you own, by the currency it is priced in</caption>
-      <thead className="sr-only">
-        <tr>
-          <th scope="col">Currency</th>
-          <th scope="col">Value</th>
-          <th scope="col">Share</th>
-        </tr>
-      </thead>
-      <tbody>
-        {shares.map((share) => (
-          <tr key={share.currency}>
-            <th scope="row" className="w-full py-1 pr-4 text-left font-normal text-ink-soft">
-              <span className="flex items-center gap-3">
-                <span className="w-9 font-mono text-xs">{share.currency}</span>
-                <span
-                  aria-hidden={true}
-                  className="h-2 min-w-0.5 flex-1 rounded-sm bg-hairline forced-color-adjust-none"
-                >
-                  <span
-                    className="block h-full min-w-0.5 rounded-sm bg-accent"
-                    style={{ width: `${(share.value / total) * 100}%` }}
-                  />
-                </span>
-              </span>
-            </th>
-            <td className="py-1 pr-3 text-right text-xs whitespace-nowrap">
-              <Money amount={share.value} currency={currency} whole={true} personal={true} />
-            </td>
-            <td className="tnum w-14 py-1 text-right font-mono text-xs text-ink-faint">
-              {formatShare(share.value, total)}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <ShareTable
+      caption="What you own, by the currency it is priced in"
+      heading="Currency"
+      currency={currency}
+      rows={shares.map((share) => ({
+        key: share.currency,
+        value: share.value,
+        label: (
+          <span className="flex w-full items-center gap-3">
+            <span className="w-9 font-mono text-xs">{share.currency}</span>
+            <span
+              aria-hidden={true}
+              className="h-2 flex-1 rounded-sm bg-hairline forced-color-adjust-none"
+            >
+              <span
+                className="block h-full min-w-0.5 rounded-sm bg-accent"
+                style={{ width: barPct(share.value, total) }}
+              />
+            </span>
+          </span>
+        ),
+      }))}
+    />
   )
 }
 

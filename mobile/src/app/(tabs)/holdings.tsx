@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons'
-import { searchGroups, searchResult } from '@portfolio/shared'
+import { searchHoldings } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useHoldingsQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
@@ -22,9 +22,17 @@ import {
   LoadingState,
   MonoText,
   ScreenScroll,
+  SearchField,
   StatusBadge,
 } from '@/ui/primitives'
-import { MAX_FONT_SCALE, radius, space, TOUCH, useColors } from '@/ui/theme'
+import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
+
+const NO_SECTIONS = {
+  mode: 'account',
+  groups: [],
+  archivedGroups: [],
+  closedGroups: [],
+} as const
 
 export default function HoldingsScreen() {
   const c = useColors()
@@ -58,11 +66,10 @@ export default function HoldingsScreen() {
   }
 
   const shaped = data?.shaped
-  const searching = search.trim() !== ''
-  const groups = searchGroups(shaped?.groups ?? [], search, groupMode)
-  const archivedGroups = searchGroups(shaped?.archivedGroups ?? [], search, groupMode)
-  const closedGroups = searchGroups(shaped?.closedGroups ?? [], search, groupMode)
-  const found = searchResult([...groups, ...archivedGroups], closedGroups)
+  const { searching, groups, archivedGroups, closedGroups, count, total } = searchHoldings(
+    shaped ?? NO_SECTIONS,
+    search,
+  )
 
   function renderGroup(group: HoldingGroupView, isClosed = false) {
     if (!shaped) {
@@ -292,25 +299,10 @@ export default function HoldingsScreen() {
           </Pressable>
         </View>
 
-        <TextInput
-          accessibilityLabel={t.holdings.searchPlaceholder}
+        <SearchField
           value={search}
           onChangeText={setSearch}
           placeholder={t.holdings.searchPlaceholder}
-          placeholderTextColor={c.inkFaint}
-          maxFontSizeMultiplier={MAX_FONT_SCALE}
-          autoCorrect={false}
-          clearButtonMode="while-editing"
-          style={{
-            minHeight: TOUCH,
-            backgroundColor: c.surface,
-            color: c.ink,
-            borderWidth: 1,
-            borderColor: c.hairline,
-            borderRadius: radius.sm,
-            paddingHorizontal: space.md,
-            fontSize: 15,
-          }}
         />
 
         {shaped ? (
@@ -318,13 +310,11 @@ export default function HoldingsScreen() {
             <Card style={styles.summaryRow}>
               <View>
                 <Kicker>
-                  {searching
-                    ? fill(t.holdings.found, { count: String(found.count) })
-                    : t.dashboard.title}
+                  {searching ? fill(t.holdings.found, { count: String(count) }) : t.dashboard.title}
                 </Kicker>
                 <MonoText style={{ fontSize: 22, fontWeight: '600', marginTop: 4 }}>
                   {maskMoney(
-                    formatMoney(searching ? found.total : shaped.total, shaped.baseCurrency, {
+                    formatMoney(searching ? total : shaped.total, shaped.baseCurrency, {
                       whole: true,
                       locale,
                     }),
@@ -369,7 +359,7 @@ export default function HoldingsScreen() {
               ) : null}
             </Card>
 
-            {(searching ? found.count : shaped.groups.length) === 0 ? (
+            {(searching ? count : shaped.groups.length) === 0 ? (
               <Card>
                 <Text
                   maxFontSizeMultiplier={MAX_FONT_SCALE}

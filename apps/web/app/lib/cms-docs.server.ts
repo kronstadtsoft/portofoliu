@@ -218,6 +218,7 @@ export async function noteIdsBySymbol(cms: CmsReader): Promise<ReadonlyMap<strin
       depth: '0',
       sort: 'updatedAt,id',
       'select[quoteSymbol]': 'true',
+      'where[quoteSymbol][exists]': 'true',
     })
     for (const doc of docs) {
       const id = asNumber(doc['id'])

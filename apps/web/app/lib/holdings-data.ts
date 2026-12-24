@@ -90,11 +90,11 @@ function toRow(
   holding: HoldingDoc,
   valuation: HoldingValuation | undefined,
   manualAsOf: ReadonlyMap<number, string | null>,
-  owed: boolean,
   account: AccountDoc | null,
   notes: NoteIds,
   { breakdown: { baseCurrency }, splits, timeZone }: Portfolio,
 ): { row: HoldingRowView; gainInBase: GainInBase | null } {
+  const owed = isLiabilityKind(holding.kind)
   const staleSince =
     valuation === undefined ? null : formatSince(lastConfirmedAt(valuation, manualAsOf), timeZone)
   const staleDetails = staleDetailsFor(holding, valuation, timeZone)
@@ -239,13 +239,12 @@ export function shapeHoldings(portfolio: Portfolio, mode: GroupMode, notes: Note
   const parsed = holdings.map((holding): HoldingParsed => {
     const valuation = valuations.get(holding.id)
     const { accountId } = holding
-    const owed = isLiabilityKind(holding.kind)
     const account = accountId === null ? null : (byId.get(accountId) ?? null)
     return {
       account,
       kind: holding.kind,
       closed: holding.closedAt !== null,
-      ...toRow(holding, valuation, manualAsOf, owed, account, notes, portfolio),
+      ...toRow(holding, valuation, manualAsOf, account, notes, portfolio),
     }
   })
 

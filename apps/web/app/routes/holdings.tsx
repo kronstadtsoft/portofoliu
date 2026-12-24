@@ -1,13 +1,8 @@
-import { chunks, holdingCount, searchGroups, searchResult, splitOf } from '@portfolio/shared'
-import { useState } from 'react'
+import { chunks, holdingCount, rowCount, searchHoldings, splitOf } from '@portfolio/shared'
+import { type ReactNode, useState } from 'react'
 import { data, Form, Link, redirect } from 'react-router'
-import { MASK, useAmounts } from '../components/amounts'
-import {
-  Gain,
-  type HoldingGroupView,
-  HoldingTable,
-  QuietSection,
-} from '../components/holdings-ledger'
+import { SEARCH_INPUT } from '../components/form'
+import { Gain, HoldingTable, Quantity, QuietSection } from '../components/holdings-ledger'
 import { RouteErrorBoundary } from '../components/route-error'
 import {
   Button,
@@ -286,7 +281,7 @@ function GainSummary({ gain, baseCurrency }: { gain: GainTotal; baseCurrency: st
       <p className="text-right">
         <span className={rounded(gain.amount, 2) > 0 ? 'text-up' : ''}>
           {rounded(gain.amount, 2) > 0 ? '+' : ''}
-          <Money amount={gain.amount} currency={baseCurrency} personal={true} />
+          <Money amount={gain.amount} currency={baseCurrency} />
         </span>
         {gain.pct === null ? null : (
           <Gain
@@ -306,7 +301,7 @@ function SplitAnswer({
 }: {
   split: SplitNotice
   intent: SplitIntent
-  children: string
+  children: ReactNode
 }) {
   return (
     <Form method="post" className="inline">
@@ -320,30 +315,36 @@ function SplitAnswer({
 }
 
 function SplitNoticeCard({ split }: { split: SplitNotice }) {
-  const { hidden } = useAmounts()
-  const quantity = hidden ? MASK : split.quantity
-  const adjusted = hidden ? MASK : split.adjusted
+  const quantity = <Quantity quantity={split.quantity} />
+  const adjusted = <Quantity quantity={split.adjusted} />
   const tone = split.applied ? 'border-hairline' : 'border-flag/70'
   return (
     <section className={`rounded-md border bg-surface px-5 py-4 text-ink-soft ${tone}`}>
       <h2 className={`mb-1 ${KICKER}`}>{`${split.symbol} split ${split.ratio} on ${split.day}`}</h2>
       <p className="max-w-lg text-sm leading-relaxed">
-        {split.applied
-          ? `${split.name} now counts ${adjusted}, adjusted from ${quantity} for the split.`
-          : `${split.name} was recorded with ${quantity} before the split. If your broker now shows ${adjusted}, adjust it here; the cost basis stays the same.`}
+        {split.applied ? (
+          <>
+            {split.name} now counts {adjusted}, adjusted from {quantity} for the split.
+          </>
+        ) : (
+          <>
+            {split.name} was recorded with {quantity} before the split. If your broker now shows{' '}
+            {adjusted}, adjust it here; the cost basis stays the same.
+          </>
+        )}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {split.applied ? (
           <SplitAnswer split={split} intent="split-undo">
-            {`Undo: back to ${quantity}`}
+            Undo: back to {quantity}
           </SplitAnswer>
         ) : (
           <>
             <SplitAnswer split={split} intent="split-apply">
-              {`Make it ${adjusted}`}
+              Make it {adjusted}
             </SplitAnswer>
             <SplitAnswer split={split} intent="split-keep">
-              {`Keep ${quantity}`}
+              Keep {quantity}
             </SplitAnswer>
           </>
         )}
@@ -359,9 +360,6 @@ function stampLine(loaderData: Route.ComponentProps['loaderData']): string {
   }
   return parts.join(' · ')
 }
-
-const rowCount = (groups: readonly HoldingGroupView[]): number =>
-  groups.reduce((sum, group) => sum + group.rows.length, 0)
 
 function SearchBox({
   query,
@@ -383,7 +381,7 @@ function SearchBox({
         onChange={(event) => {
           onChange(event.target.value)
         }}
-        className="w-full max-w-sm rounded-md border border-hairline bg-surface px-3 py-1.5 text-sm transition-colors placeholder:text-ink-faint"
+        className={`w-full max-w-sm ${SEARCH_INPUT}`}
       />
       <p role="status" className="text-xs text-ink-soft">
         {found === null
@@ -399,11 +397,10 @@ function SearchBox({
 export default function Holdings({ actionData, loaderData }: Route.ComponentProps) {
   const { archivedTotal, baseCurrency, gain, mode, showCost } = loaderData
   const [query, setQuery] = useState('')
-  const searching = query.trim() !== ''
-  const groups = searchGroups(loaderData.groups, query, mode)
-  const archivedGroups = searchGroups(loaderData.archivedGroups, query, mode)
-  const closedGroups = searchGroups(loaderData.closedGroups, query, mode)
-  const found = searchResult([...groups, ...archivedGroups], closedGroups)
+  const { searching, groups, archivedGroups, closedGroups, count, total } = searchHoldings(
+    loaderData,
+    query,
+  )
   const here = mode === 'category' ? '/holdings?group=category' : '/holdings'
   return (
     <div className="space-y-8">
@@ -442,7 +439,7 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
           grouped by account.
         </EmptyState>
       ) : (
-        <SearchBox query={query} onChange={setQuery} found={searching ? found.count : null} />
+        <SearchBox query={query} onChange={setQuery} found={searching ? count : null} />
       )}
 
       {groups.length > 0 ? (
@@ -459,9 +456,8 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
         <div className="flex items-baseline justify-between border-t border-hairline pt-4">
           <span className={KICKER}>{searching ? 'Total found' : 'Total'}</span>
           <Money
-            amount={searching ? found.total : loaderData.total}
+            amount={searching ? total : loaderData.total}
             currency={baseCurrency}
-            personal={true}
             className="text-lg"
           />
         </div>
@@ -471,8 +467,7 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
 
       {archivedTotal === 0 || searching ? null : (
         <p className="-mt-6 text-right text-xs text-ink-faint">
-          includes <Money amount={archivedTotal} currency={baseCurrency} personal={true} /> net in
-          archived accounts
+          includes <Money amount={archivedTotal} currency={baseCurrency} /> net in archived accounts
         </p>
       )}
 

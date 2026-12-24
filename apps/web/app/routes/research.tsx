@@ -1,6 +1,7 @@
 import { RESEARCH_STATUS_LABELS, RESEARCH_STATUSES } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Form, Link } from 'react-router'
+import { SEARCH_INPUT } from '../components/form'
 import { SortSelect, sortParam } from '../components/research-sort'
 import { ScoreBadge, TagChips } from '../components/research-ui'
 import { RouteErrorBoundary } from '../components/route-error'
@@ -133,7 +134,12 @@ function PriceCell({ entry, timeZone }: { entry: Entry; timeZone: string }) {
   const tradedOn = formatShortDay(lastPrice.fetchedAt, timeZone)
   return (
     <span className="inline-flex flex-col items-end gap-0.5">
-      <Money amount={lastPrice.price} currency={lastPrice.currency} className="text-sm" />
+      <Money
+        market={true}
+        amount={lastPrice.price}
+        currency={lastPrice.currency}
+        className="text-sm"
+      />
       {tradedOn === null ? null : <span className="text-xs text-ink-faint">traded {tradedOn}</span>}
     </span>
   )
@@ -240,7 +246,7 @@ function FilterBar({
             name="q"
             defaultValue={filters.query}
             placeholder="Company or ticker"
-            className="w-full rounded-md border border-hairline bg-surface px-3 py-1.5 text-sm transition-colors placeholder:text-ink-faint sm:w-44"
+            className={`w-full sm:w-44 ${SEARCH_INPUT}`}
           />
         </label>
         <label className="block">

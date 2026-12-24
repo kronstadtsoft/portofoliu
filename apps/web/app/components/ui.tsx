@@ -144,7 +144,7 @@ export function Money({
   whole = false,
   display = false,
   owed = false,
-  personal = false,
+  market = false,
 }: {
   amount: number
   currency: string
@@ -152,12 +152,12 @@ export function Money({
   whole?: boolean
   display?: boolean
   owed?: boolean
-  /** The member's own sum, covered while amounts are hidden. A market price is not. */
-  personal?: boolean
+  /** A price or a value per share, which stays visible while the member's own sums are hidden. */
+  market?: boolean
 }) {
   const { hidden } = useAmounts()
   const figure =
-    personal && hidden ? <Masked /> : formatNumber(owed ? -Math.abs(amount) : amount, whole ? 0 : 2)
+    hidden && !market ? <Masked /> : formatNumber(owed ? -Math.abs(amount) : amount, whole ? 0 : 2)
   const face = display ? 'font-display' : 'font-mono'
   const code = display
     ? 'ml-2 font-mono text-base font-medium text-ink-faint sm:text-lg'

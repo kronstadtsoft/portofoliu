@@ -484,6 +484,41 @@ export function ErrorState({
   )
 }
 
+/** The search box above a list. Its placeholder is also its name to a screen reader. */
+export function SearchField({
+  value,
+  onChangeText,
+  placeholder,
+}: {
+  readonly value: string
+  readonly onChangeText: (text: string) => void
+  readonly placeholder: string
+}) {
+  const c = useColors()
+  return (
+    <TextInput
+      accessibilityLabel={placeholder}
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      placeholderTextColor={c.inkFaint}
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
+      autoCorrect={false}
+      clearButtonMode="while-editing"
+      style={{
+        minHeight: TOUCH,
+        backgroundColor: c.surface,
+        color: c.ink,
+        borderWidth: 1,
+        borderColor: c.hairline,
+        borderRadius: radius.sm,
+        paddingHorizontal: space.md,
+        fontSize: 15,
+      }}
+    />
+  )
+}
+
 export function ScreenScroll({
   children,
   refreshing,

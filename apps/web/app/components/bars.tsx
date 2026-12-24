@@ -48,11 +48,13 @@ export function MarginBar({
       <BarLegend>
         <span className="inline-flex items-center gap-2">
           <span aria-hidden={true} className="h-2 w-3.5 rounded-full bg-accent" />
-          Latest price <Money amount={price} currency={priceCurrency} className="text-ink" />
+          Latest price{' '}
+          <Money market={true} amount={price} currency={priceCurrency} className="text-ink" />
         </span>
         <span className="inline-flex items-center gap-2">
           <span aria-hidden={true} className="h-3.5 w-px bg-ink" />
-          {valueLabel} <Money amount={value} currency={valueCurrency} className="text-ink" />
+          {valueLabel}{' '}
+          <Money market={true} amount={value} currency={valueCurrency} className="text-ink" />
         </span>
       </BarLegend>
     </div>
@@ -71,21 +73,21 @@ export function ZoneEdges({
   if (low === null) {
     return (
       <span>
-        up to <Money amount={high ?? 0} currency={currency} className="text-ink" />
+        up to <Money market={true} amount={high ?? 0} currency={currency} className="text-ink" />
       </span>
     )
   }
   if (high === null) {
     return (
       <span>
-        from <Money amount={low} currency={currency} className="text-ink" />
+        from <Money market={true} amount={low} currency={currency} className="text-ink" />
       </span>
     )
   }
   return (
     <span>
-      <Money amount={low} currency={currency} className="text-ink" /> to{' '}
-      <Money amount={high} currency={currency} className="text-ink" />
+      <Money market={true} amount={low} currency={currency} className="text-ink" /> to{' '}
+      <Money market={true} amount={high} currency={currency} className="text-ink" />
     </span>
   )
 }
@@ -123,7 +125,8 @@ export function BuyZoneBand({
         </span>
         <span className="inline-flex items-center gap-2">
           <span aria-hidden={true} className="h-3.5 w-px bg-ink" />
-          Latest price <Money amount={price} currency={currency} className="text-ink" />
+          Latest price{' '}
+          <Money market={true} amount={price} currency={currency} className="text-ink" />
         </span>
       </BarLegend>
     </div>

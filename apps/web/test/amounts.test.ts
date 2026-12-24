@@ -11,8 +11,8 @@ const Figures = () =>
   createElement(
     Fragment,
     null,
-    createElement(Money, { amount: 4321, currency: 'EUR', personal: true }),
-    createElement(Money, { amount: 987, currency: 'USD' }),
+    createElement(Money, { amount: 4321, currency: 'EUR' }),
+    createElement(Money, { amount: 987, currency: 'USD', market: true }),
     createElement(Quantity, { quantity: 55 }),
   )
 
