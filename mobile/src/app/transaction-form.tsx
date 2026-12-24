@@ -1,0 +1,176 @@
+import { isTrade, TRANSACTION_TYPES } from '@portfolio/shared'
+import { router, useLocalSearchParams } from 'expo-router'
+import { useMemo } from 'react'
+import { Text, View } from 'react-native'
+import { useDraft } from '@/hooks/useDraft'
+import { useHoldingTransactionsQuery, useInvalidateLedger } from '@/hooks/useLedger'
+import { useI18n } from '@/i18n'
+import { LABELS } from '@/i18n/labels'
+import { deviceDecimalMark } from '@/lib/decimalMark'
+import { newTransactionDraft, transactionDraftOf, transactionSave } from '@/lib/drafts'
+import { useSession } from '@/lib/session'
+import {
+  ChipWrap,
+  CurrencyChips,
+  DecimalField,
+  EditorScreen,
+  useRequestId,
+  useWrite,
+} from '@/ui/forms'
+import { Button, Chip, Field, Kicker } from '@/ui/primitives'
+import { MAX_FONT_SCALE, useColors } from '@/ui/theme'
+
+export default function TransactionFormScreen() {
+  const c = useColors()
+  const { t, locale } = useI18n()
+  const { api } = useSession()
+  const invalidate = useInvalidateLedger()
+  const params = useLocalSearchParams<{ holding?: string; id?: string }>()
+  const holding = Number(params.holding ?? 0)
+  const editId = params.id ? Number(params.id) : null
+  const mark = deviceDecimalMark()
+  const { data } = useHoldingTransactionsQuery(holding)
+  const existing =
+    editId === null ? null : (data?.entries.find((entry) => entry.id === editId) ?? null)
+
+  const stored = useMemo(
+    () =>
+      existing === null
+        ? null
+        : { draft: transactionDraftOf(existing, mark), updatedAt: existing.updatedAt },
+    [existing, mark],
+  )
+  const { draft, opened, update, read } = useDraft(
+    newTransactionDraft(
+      data?.today ?? new Date().toISOString().slice(0, 10),
+      data?.currency ?? 'EUR',
+    ),
+    stored,
+    (sent, from) => transactionSave(sent, from, mark),
+  )
+  const { busy, error, problem, save, confirm } = useWrite(draft)
+  const requestId = useRequestId()
+  const trade = isTrade(draft.type)
+  const holdingNote = draft.included
+    ? t.transactions.includedNote
+    : `${t.transactions.changesNote}${data?.byHand ? ` ${t.transactions.byHandNote}` : ''}`
+
+  // The record is saved by now, so the editor closes without waiting for the screens behind it.
+  function leave() {
+    void invalidate()
+    router.back()
+  }
+
+  function handleSave() {
+    save(read(), async (body) => {
+      if (editId === null) {
+        await api.createTransaction({ ...body, holding, requestId })
+      } else if (Object.keys(body).length > 0) {
+        await api.updateTransaction(editId, body, opened?.updatedAt)
+      }
+      leave()
+    })
+  }
+
+  return (
+    <EditorScreen
+      title={editId === null ? t.transactions.record : t.transactions.edit}
+      error={error}
+      busy={busy}
+      ready={editId === null ? data !== undefined : opened !== null}
+      onSave={handleSave}
+      actions={
+        editId !== null && existing ? (
+          <Button
+            label={t.common.delete}
+            variant="danger"
+            disabled={busy}
+            onPress={() =>
+              confirm(t.common.delete, t.transactions.deleteConfirm, async () => {
+                await api.deleteTransaction(editId)
+                leave()
+              })
+            }
+          />
+        ) : null
+      }
+    >
+      <View style={{ gap: 8 }}>
+        <Kicker>{t.transactions.type}</Kicker>
+        <ChipWrap>
+          {TRANSACTION_TYPES.map((type) => (
+            <Chip
+              key={type}
+              label={LABELS[locale].transactionType[type]}
+              selected={draft.type === type}
+              onPress={() => update({ type })}
+            />
+          ))}
+        </ChipWrap>
+      </View>
+
+      <Field
+        label={t.transactions.date}
+        value={draft.date}
+        onChangeText={(date) => update({ date })}
+        error={problem('date')}
+        placeholder="2026-12-20"
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
+
+      {trade ? (
+        <DecimalField
+          label={t.transactions.quantity}
+          value={draft.quantity}
+          onChangeText={(quantity) => update({ quantity })}
+          error={problem('quantity')}
+        />
+      ) : null}
+
+      <DecimalField
+        label={t.transactions.amount}
+        total={true}
+        hint={t.transactions.amountHint[draft.type]}
+        value={draft.amount}
+        onChangeText={(amount) => update({ amount })}
+        error={problem('amount')}
+      />
+      <CurrencyChips value={draft.currency} onChange={(currency) => update({ currency })} />
+
+      {editId === null && trade ? (
+        <View style={{ gap: 8 }}>
+          <Kicker>{t.transactions.holding}</Kicker>
+          <ChipWrap>
+            <Chip
+              label={t.transactions.changes}
+              selected={!draft.included}
+              onPress={() => update({ included: false })}
+            />
+            <Chip
+              label={t.transactions.included}
+              selected={draft.included}
+              onPress={() => update({ included: true })}
+            />
+          </ChipWrap>
+        </View>
+      ) : null}
+      {editId === null && !trade ? null : (
+        <Text
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+          style={{ fontSize: 13, lineHeight: 18, color: c.inkSoft }}
+        >
+          {editId === null ? holdingNote : t.transactions.editNote}
+        </Text>
+      )}
+
+      <Field
+        label={t.holdings.notes}
+        value={draft.notes}
+        onChangeText={(notes) => update({ notes })}
+        multiline={true}
+        placeholder={t.common.optionalNotes}
+      />
+    </EditorScreen>
+  )
+}

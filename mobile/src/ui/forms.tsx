@@ -31,6 +31,10 @@ export function useWrite(draft: object) {
   const invalidate = useInvalidateLedger()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [refusal, setRefusal] = useState<{
+    readonly reason: string
+    readonly draft: string
+  } | null>(null)
   const [refused, setRefused] = useState<{
     readonly problems: DraftProblems
     readonly draft: object
@@ -39,6 +43,7 @@ export function useWrite(draft: object) {
   async function run(write: () => Promise<void>) {
     setBusy(true)
     setError(null)
+    setRefusal(null)
     await closeKeyboard()
     try {
       await write()
@@ -79,10 +84,22 @@ export function useWrite(draft: object) {
     ])
   }
 
-  /** Stops a save for a reason that belongs to no single field. */
-  const refuse = (reason: string) => setError(reason)
+  /** Stops a save for a reason that belongs to no single field, until any field changes. */
+  function refuse(reason: string) {
+    setError(null)
+    setRefusal({ reason, draft: JSON.stringify(draft) })
+  }
+  const standing = refusal !== null && refusal.draft === JSON.stringify(draft)
 
-  return { busy, error, problem, run, save, refuse, confirm }
+  return {
+    busy,
+    error: error ?? (standing ? refusal.reason : null),
+    problem,
+    run,
+    save,
+    refuse,
+    confirm,
+  }
 }
 
 /**

@@ -8,10 +8,13 @@ import {
   isCalendarDay,
   NEW_RESEARCH_DRAFT,
   newHoldingDraft,
+  newTransactionDraft,
   numberText,
   researchDraftOf,
   researchSave,
   shouldFollow,
+  transactionDraftOf,
+  transactionSave,
 } from './drafts'
 import type { RawHoldingDoc, ResearchDetailData } from './types'
 
@@ -303,4 +306,56 @@ test('a reason for the revision does not hide that a note was saved', () => {
   const stored = { ...opened, company: 'Renamed' }
   expect(holdsSent(researchSave(sent, stored, '.', NOW))).toBe(true)
   expect(holdsSent(researchSave(sent, opened, '.', NOW))).toBe(false)
+})
+
+test('records a trade as this phone types it, and says whether the holding changes', () => {
+  const blank = newTransactionDraft('2026-12-24', 'EUR')
+  const typed = { ...blank, quantity: '2,5', amount: '1.250,40' }
+  const body = {
+    type: 'buy',
+    date: '2026-12-24T00:00:00.000Z',
+    quantity: 2.5,
+    amount: 1250.4,
+    currency: 'EUR',
+    notes: null,
+    changesHolding: true,
+  }
+  expect(transactionSave(typed, null, ',')).toEqual({ ok: true, body })
+  expect(transactionSave({ ...typed, included: true }, null, ',')).toEqual({
+    ok: true,
+    body: { ...body, changesHolding: false },
+  })
+  // Income has no units, whatever was typed before the type was picked.
+  expect(transactionSave({ ...typed, type: 'dividend' }, null, ',')).toEqual({
+    ok: true,
+    body: { ...body, type: 'dividend', quantity: null, changesHolding: false },
+  })
+  expect(transactionSave({ ...blank, date: '2026-02-31' }, null, ',')).toEqual({
+    ok: false,
+    problems: { date: 'date', quantity: 'required', amount: 'required' },
+  })
+})
+
+test('corrects only the changed fields of a transaction, and never its holding', () => {
+  const opened = transactionDraftOf(
+    {
+      id: 9,
+      holdingId: 4,
+      type: 'sell',
+      day: '2026-06-01',
+      quantity: 4,
+      amount: 500.125,
+      currency: 'USD',
+      changesHolding: true,
+      notes: null,
+      recordedAt: null,
+      updatedAt: null,
+    },
+    ',',
+  )
+  expect(transactionSave(opened, opened, ',')).toEqual({ ok: true, body: {} })
+  expect(transactionSave({ ...opened, notes: 'At the open' }, opened, ',')).toEqual({
+    ok: true,
+    body: { notes: 'At the open' },
+  })
 })

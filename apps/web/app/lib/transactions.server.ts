@@ -1,15 +1,18 @@
 import {
+  heldOf,
   isIncome,
   isTrade,
   type LedgerTransaction,
   ledgerTransactionOf,
+  performanceOf,
   reachedHolding,
   TRANSACTION_TYPES,
 } from '@portfolio/shared'
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
-import { dateInputValue, type FormRead } from './ledger-fields'
+import { dateInputValue, type FormRead, todayIso } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
+import { computePortfolio } from './portfolio.server'
 import { ENTRIES_SHOWN, transactionTypeOf } from './transactions'
 
 const LATEST_FIRST = { depth: '0', sort: '-date,-id' }
@@ -27,6 +30,32 @@ export async function listTransactions(
 ): Promise<readonly LedgerTransaction[]> {
   const { docs } = await readAllPages(cms, '/api/transactions', { ...LATEST_FIRST, ...filter })
   return entriesIn(docs)
+}
+
+/** A holding with its transactions and what they say it earned, or null when it is not there. */
+export async function readHoldingTransactions(cms: CmsReader, id: string) {
+  const [portfolio, entries] = await Promise.all([
+    computePortfolio(cms),
+    listTransactions(cms, { 'where[holding][equals]': id }),
+  ])
+  const holding = portfolio.holdings.find((row) => String(row.id) === id)
+  if (holding === undefined) {
+    return null
+  }
+  const { breakdown, timeZone } = portfolio
+  const held = heldOf(
+    holding,
+    { ...portfolio, ...breakdown, valuations: breakdown.holdings },
+    entries,
+  )
+  const today = todayIso(timeZone)
+  return {
+    holding,
+    entries,
+    baseCurrency: breakdown.baseCurrency,
+    today,
+    read: performanceOf(entries, held, today),
+  }
 }
 
 export const incomeFilter = { 'where[type][in]': TRANSACTION_TYPES.filter(isIncome).join(',') }

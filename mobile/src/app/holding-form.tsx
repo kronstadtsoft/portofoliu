@@ -81,6 +81,14 @@ export default function HoldingFormScreen() {
       actions={
         editId !== null && existing ? (
           <>
+            {isLiabilityKind(existing.kind) ? null : (
+              <Button
+                label={t.transactions.title}
+                variant="quiet"
+                disabled={busy}
+                onPress={() => router.push(`/holding-transactions?id=${editId}`)}
+              />
+            )}
             <Button
               label={t.alerts.title}
               variant="quiet"

@@ -53,8 +53,11 @@ export default function TargetsFormScreen() {
             variant="danger"
             disabled={busy}
             onPress={() =>
-              confirm(t.targets.remove, t.targets.removeConfirm, () =>
-                store({ allocationTargets: null }),
+              confirm(
+                t.targets.remove,
+                t.targets.removeConfirm,
+                () => store({ allocationTargets: null }),
+                t.targets.remove,
               )
             }
           />

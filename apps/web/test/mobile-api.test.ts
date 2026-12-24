@@ -331,6 +331,32 @@ describe('writes from the phone', () => {
     ])
   })
 
+  it('find a transaction that a lost answer left behind, and never write over it', async () => {
+    const entry = {
+      holding: 4,
+      type: 'buy',
+      date: '2026-12-10T00:00:00.000Z',
+      quantity: 1,
+      amount: 80,
+      currency: 'EUR',
+      notes: null,
+      changesHolding: false,
+      requestId: '4b1c0f9e-7f6a-4a34-9f0e-3a4c5d6e7f80',
+    }
+    answers['POST /api/transactions'] = () =>
+      Response.json({ errors: [{ message: 'Value must be unique' }] }, { status: 400 })
+    answers['GET /api/transactions'] = page([{ ...entry, id: 12 }])
+
+    const again = await asMember('POST', 'transactions', entry)
+    expect(again.status).toBe(201)
+    expect(await again.json()).toMatchObject({ doc: { id: 12 } })
+
+    const other = await asMember('POST', 'transactions', { ...entry, amount: 90 })
+    expect(other.status).toBe(400)
+    expect(await other.json()).toMatchObject({ error: expect.stringContaining('already saved') })
+    expect(sent().some(({ method }) => method === 'PATCH')).toBe(false)
+  })
+
   it('save over the record when a second attempt loses the race to create it', async () => {
     let reads = 0
     answers['GET /api/events'] = () => {
@@ -658,6 +684,34 @@ describe('what the phone reads', () => {
         ],
       },
     })
+  })
+
+  it('reads what a holding earned with its transactions, and hides one that is not theirs', async () => {
+    answers['GET /api/transactions'] = page([
+      {
+        id: 9,
+        holding: 4,
+        type: 'buy',
+        date: '2026-06-01T00:00:00.000Z',
+        quantity: 1,
+        amount: 80,
+        currency: 'EUR',
+        changesHolding: false,
+      },
+    ])
+
+    const response = await asMember('GET', 'holdings/4/transactions')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      name: 'Cash',
+      currency: 'EUR',
+      byHand: true,
+      count: 1,
+      entries: [{ id: 9, day: '2026-06-01', amount: 80 }],
+      read: { ok: true, performance: { invested: 80, unrealised: 20 } },
+    })
+    expect((await asMember('GET', 'holdings/99/transactions')).status).toBe(404)
   })
 
   it('says why a holding cannot be watched, and hides one that is not the member’s', async () => {

@@ -55,6 +55,7 @@ import {
   socialProvidersOf,
   verifyAppleNativeSignIn,
 } from './social-auth.server'
+import { readHoldingTransactions, recordOnce } from './transactions.server'
 
 const UNKNOWN_CLIENT = 'unknown'
 
@@ -521,6 +522,42 @@ async function handleHoldingAlerts(ctx: AuthedContext, id: string): Promise<Resp
   })
 }
 
+const TRANSACTIONS_SHOWN = 200
+
+async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promise<Response> {
+  const found = await readHoldingTransactions(ctx.cms, id)
+  if (found === null) {
+    return mobileJson({ error: 'Holding not found.' }, NOT_FOUND)
+  }
+  const { holding, entries, baseCurrency, today, read } = found
+  return mobileJson({
+    name: holding.name,
+    currency: holding.costBasis?.currency ?? holding.manualValue?.currency ?? baseCurrency,
+    byHand: holding.valuation === 'manual',
+    value: holding.manualValue,
+    updatedAt: holding.updatedAt,
+    today,
+    read,
+    entries: entries.slice(0, TRANSACTIONS_SHOWN),
+    count: entries.length,
+  })
+}
+
+/** A trade changes its holding, so a repeated one must be found, never written over. */
+async function handleTransactionCreate(ctx: AuthedContext): Promise<Response> {
+  const body = await readJsonBody(ctx.request)
+  if (body === null) {
+    return mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
+  }
+  const saved = await recordOnce(ctx.cms, body)
+  return saved.ok
+    ? mobileJson({ doc: saved.value }, CREATED)
+    : mobileJson(
+        { error: failureText(saved.failure, WRITE_FALLBACK), fields: saved.failure.fields },
+        BAD_REQUEST,
+      )
+}
+
 async function handleResearchUpdateLog(ctx: AuthedContext, id: string): Promise<Response> {
   const body = await readJsonBody(ctx.request)
   const note = typeof body?.['note'] === 'string' ? body['note'].trim() : ''
@@ -873,7 +910,7 @@ async function createOnce(
 
 async function handleCollection(
   ctx: AuthedContext,
-  slug: 'accounts' | 'holdings' | 'research' | 'events' | 'alerts' | 'api-keys',
+  slug: 'accounts' | 'holdings' | 'research' | 'events' | 'alerts' | 'transactions' | 'api-keys',
   id: string | undefined,
 ): Promise<Response> {
   if (id !== undefined && !NUMERIC_ID.test(id)) {
@@ -945,6 +982,14 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
     if (second !== undefined && NUMERIC_ID.test(second) && third === 'alerts' && method === 'GET') {
       return handleHoldingAlerts(ctx, second)
     }
+    if (
+      second !== undefined &&
+      NUMERIC_ID.test(second) &&
+      third === 'transactions' &&
+      method === 'GET'
+    ) {
+      return handleHoldingTransactions(ctx, second)
+    }
     return handleCollection(ctx, 'holdings', second)
   }
   if (head === 'accounts') {
@@ -987,6 +1032,11 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   }
   if (head === 'alerts') {
     return handleCollection(ctx, 'alerts', second)
+  }
+  if (head === 'transactions') {
+    return second === undefined && method === 'POST'
+      ? handleTransactionCreate(ctx)
+      : handleCollection(ctx, 'transactions', second)
   }
   if (head === 'calendar' && second === undefined && method === 'GET') {
     return handleCalendarGet(ctx)

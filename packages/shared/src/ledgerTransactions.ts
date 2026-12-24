@@ -21,6 +21,8 @@ export interface LedgerTransaction extends Transaction {
   readonly notes: string | null
   /** The instant it was recorded, which can be long after the day it happened. */
   readonly recordedAt: string | null
+  /** The version an editor opens; a save over a newer one is refused. */
+  readonly updatedAt: string | null
 }
 
 const relationOf = (value: unknown): number | undefined =>
@@ -55,6 +57,7 @@ export const ledgerTransactionOf = (record: Record<string, unknown>): LedgerTran
     changesHolding: record['changesHolding'] === true,
     notes: asNonEmptyString(record['notes']) ?? null,
     recordedAt: asNonEmptyString(record['createdAt']) ?? null,
+    updatedAt: asNonEmptyString(record['updatedAt']) ?? null,
   }
 }
 

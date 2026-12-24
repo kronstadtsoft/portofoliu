@@ -68,7 +68,17 @@ const toEntry = (record: Record<string, unknown>): readonly LedgerTransaction[] 
   return entry === null ? [] : [entry]
 }
 
-const toRow = ({ day, recordedAt: _, ...entry }: LedgerTransaction) => ({ ...entry, date: day })
+const toRow = (entry: LedgerTransaction) => ({
+  id: entry.id,
+  holdingId: entry.holdingId,
+  type: entry.type,
+  date: entry.day,
+  quantity: entry.quantity,
+  amount: entry.amount,
+  currency: entry.currency,
+  changesHolding: entry.changesHolding,
+  notes: entry.notes,
+})
 
 const registerListTool = (server: McpServer, cms: KeyedCms): void => {
   server.registerTool(

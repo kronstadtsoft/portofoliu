@@ -8,8 +8,10 @@ import type {
   FiredAlertLine,
   HoldingKind,
   HoldingLifecycle,
+  LedgerTransaction,
   LedgerUpsideBasis,
   NoMovement,
+  PerformanceRead,
   ResearchStatus,
   SocialProvider,
   TargetRow,
@@ -284,6 +286,21 @@ export interface HoldingAlertsData {
   readonly name: string
   readonly alerts: AlertBoard
   readonly timeZone: string
+}
+
+export interface HoldingTransactionsData {
+  readonly name: string
+  /** The currency a new entry starts in: the one the holding was paid in. */
+  readonly currency: CurrencyCode
+  readonly byHand: boolean
+  readonly value: { readonly amount: number; readonly currency: CurrencyCode | null } | null
+  readonly updatedAt: string | null
+  /** The day it is for the member, whatever zone the phone is in. */
+  readonly today: string
+  readonly read: PerformanceRead
+  /** The latest entries; `count` says how many there are in all. */
+  readonly entries: readonly LedgerTransaction[]
+  readonly count: number
 }
 
 export interface ResearchDetailData {

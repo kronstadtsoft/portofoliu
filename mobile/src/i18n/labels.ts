@@ -10,6 +10,8 @@ import {
   type HoldingKind,
   RESEARCH_STATUS_LABELS,
   type ResearchStatus,
+  TRANSACTION_TYPE_LABELS,
+  type TransactionType,
 } from '@portfolio/shared'
 import type { LocaleCode } from '@/lib/format'
 
@@ -22,6 +24,7 @@ interface Labels {
   readonly eventType: Record<EventType, string>
   readonly holdingKind: Record<HoldingKind, string>
   readonly researchStatus: Record<ResearchStatus, string>
+  readonly transactionType: Record<TransactionType, string>
 }
 
 const en: Labels = {
@@ -38,6 +41,7 @@ const en: Labels = {
   eventType: EVENT_TYPE_LABELS,
   holdingKind: HOLDING_KIND_LABELS,
   researchStatus: RESEARCH_STATUS_LABELS,
+  transactionType: TRANSACTION_TYPE_LABELS,
 }
 
 const ro: Labels = {
@@ -105,6 +109,13 @@ const ro: Labels = {
     researching: 'În analiză',
     owned: 'Deținută',
     passed: 'Respinsă',
+  },
+  transactionType: {
+    buy: 'Cumpărare',
+    sell: 'Vânzare',
+    dividend: 'Dividend',
+    interest: 'Dobândă',
+    fee: 'Comision',
   },
 }
 

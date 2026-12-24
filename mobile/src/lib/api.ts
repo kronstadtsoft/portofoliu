@@ -10,6 +10,7 @@ import type {
   HistoryRange,
   HoldingAlertsData,
   HoldingsResponse,
+  HoldingTransactionsData,
   MobileUser,
   ResearchDetailData,
   ResearchListData,
@@ -333,6 +334,29 @@ export function createApiClient(hooks: ClientHooks) {
 
     getHoldingAlerts(id: number): Promise<HoldingAlertsData> {
       return authedJson(`/api/mobile/holdings/${id}/alerts`)
+    },
+
+    getHoldingTransactions(id: number): Promise<HoldingTransactionsData> {
+      return authedJson(`/api/mobile/holdings/${id}/transactions`)
+    },
+
+    createTransaction(body: Record<string, unknown>): Promise<unknown> {
+      return authedJson('/api/mobile/transactions', { method: 'POST', ...jsonBody(body) })
+    },
+
+    updateTransaction(
+      id: number,
+      body: Record<string, unknown>,
+      expectedUpdatedAt?: string | null,
+    ): Promise<unknown> {
+      return authedJson(`/api/mobile/transactions/${id}`, {
+        method: 'PATCH',
+        ...jsonBody(body, expectedUpdatedAt),
+      })
+    },
+
+    deleteTransaction(id: number): Promise<unknown> {
+      return authedJson(`/api/mobile/transactions/${id}`, { method: 'DELETE' })
     },
 
     createHolding(body: Record<string, unknown>): Promise<unknown> {
