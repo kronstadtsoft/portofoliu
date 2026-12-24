@@ -136,11 +136,11 @@
       "simple": { "limit": 15, "period": 60 }
     },
     {
-      // Per member id: previews and saves of a holdings import. One import checks up to 100
-      // symbols without counting against the limiter above, so this one is low.
+      // Per member id: previews and saves of a holdings import. A call counts once, and once more
+      // for every ten new symbols, whose checks do not count against the limiter above.
       "name": "IMPORT_LIMITER",
       "namespace_id": "2008",
-      "simple": { "limit": 6, "period": 60 }
+      "simple": { "limit": 40, "period": 60 }
     }
   ],
   "upload_source_maps": true,
