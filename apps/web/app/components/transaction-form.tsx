@@ -1,5 +1,5 @@
 import { isTrade } from '@portfolio/shared'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { Draft } from '../lib/ledger-fields'
 import type { FieldErrors } from '../lib/payload-errors'
 import {
@@ -16,21 +16,13 @@ import {
   MoneyField,
   SelectField,
   TextareaField,
+  useHydrated,
 } from './form'
 
 const PICK_A_HOLDING = { value: '', label: 'Pick a holding' }
 
 const BY_HAND_NOTE =
   'This holding is valued by hand. Its value stays as it is, so update that on the holding too.'
-
-/** Before the page's script runs, every field is shown: a type that has no units ignores them. */
-function useHydrated(): boolean {
-  const [hydrated, setHydrated] = useState(false)
-  useEffect(() => {
-    setHydrated(true)
-  }, [])
-  return hydrated
-}
 
 /** The fields of a transaction. With `holdings` it is a new one, which also picks its holding. */
 export function TransactionFields({
@@ -45,13 +37,14 @@ export function TransactionFields({
   holdings?: readonly HoldingChoice[] | null
 }) {
   const [type, setType] = useState(transactionTypeOf(draft['type']))
-  const [picked, setPicked] = useState(draft['holding'] ?? '')
+  const opened = draft['holding'] ?? ''
+  const [picked, setPicked] = useState(opened)
   const hydrated = useHydrated()
   const holding = holdings?.find(({ value }) => value === picked)
   const trade = !hydrated || isTrade(type)
   const notes = draft['notes'] ?? ''
-  const untouched = picked === (draft['holding'] ?? picked)
-  const currency = (untouched ? draft['paid.currency'] : null) ?? holding?.currency ?? baseCurrency
+  const currency =
+    (picked === opened ? draft['paid.currency'] : null) ?? holding?.currency ?? baseCurrency
   return (
     <>
       {holdings === null ? null : (

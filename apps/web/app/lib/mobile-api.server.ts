@@ -16,7 +16,6 @@ import { parseMonth, parseType, shapeCalendar, UPCOMING_LIMIT } from './calendar
 import { asUser, type CmsUser, cmsFetch, cmsOrigin, firstError } from './cms.server'
 import { login } from './cms-auth.server'
 import {
-  asRelationId,
   eventSubjects,
   getSettings,
   latestPrices,
@@ -25,7 +24,7 @@ import {
   listTags,
   noteIdsBySymbol,
 } from './cms-docs.server'
-import { asNumber, asRecord, asText, docsOf, query } from './cms-json'
+import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { CMS_COOKIE } from './cookies.server'
 import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
 import { historyOf, historyRangeOf, rangeStart, readFrom } from './history'

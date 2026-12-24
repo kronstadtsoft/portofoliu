@@ -5,7 +5,7 @@ import {
   HOLDING_LIFECYCLES,
   LIABILITY_KIND,
 } from '@portfolio/shared'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import {
   type Draft,
   defaultAccountFor,
@@ -15,7 +15,15 @@ import {
 } from '../lib/ledger-fields'
 import type { FieldErrors } from '../lib/payload-errors'
 import { type AccountOption, optionsFrom, type SelectOption } from '../lib/select-options'
-import { DecimalField, Disclosure, MoneyField, SelectField, TextareaField, TextField } from './form'
+import {
+  DecimalField,
+  Disclosure,
+  MoneyField,
+  SelectField,
+  TextareaField,
+  TextField,
+  useHydrated,
+} from './form'
 import { KICKER } from './ui'
 
 const KIND_OPTIONS = optionsFrom(HOLDING_KINDS, HOLDING_KIND_LABELS)
@@ -106,10 +114,7 @@ export function HoldingFields({
   const [kind, setKind] = useState(initialKind)
   const [valuation, setValuation] = useState(draft['valuation'] ?? defaultValuationFor(initialKind))
   const [pickedAccount, setPickedAccount] = useState(draft['account'])
-  const [hydrated, setHydrated] = useState(false)
-  useEffect(() => {
-    setHydrated(true)
-  }, [])
+  const hydrated = useHydrated()
 
   const owed = kind === LIABILITY_KIND
   const feed = !owed && (!hydrated || valuation === 'price-feed')

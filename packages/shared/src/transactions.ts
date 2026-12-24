@@ -1,8 +1,7 @@
 import { calendarDay } from './closeDate'
 import { roundTo } from './conversion'
+import { MS_PER_DAY } from './time'
 import type { CurrencyCode } from './types'
-
-const MS_PER_DAY = 86_400_000
 
 const DAYS_PER_YEAR = 365.25
 
@@ -173,11 +172,9 @@ export const moneyWeightedRate = (flows: readonly Flow[]): number | null => {
     return flows.some(({ amount }) => amount < 0) ? -1 : null
   }
   const start = Math.min(...flows.map((flow) => flow.day))
+  const dated = flows.map(({ day, amount }) => ({ amount, years: (day - start) / DAYS_PER_YEAR }))
   const valueAt = (rate: number): number =>
-    flows.reduce(
-      (sum, { day, amount }) => sum + amount / (1 + rate) ** ((day - start) / DAYS_PER_YEAR),
-      0,
-    )
+    dated.reduce((sum, { amount, years }) => sum + amount / (1 + rate) ** years, 0)
   if (valueAt(0) === 0) {
     return 0
   }
@@ -208,20 +205,28 @@ interface Walked {
 }
 
 /**
- * The trades in an order that never sells what is not held yet: a sale recorded before a purchase
- * of the same day waits for it. Null when a sale has nothing to wait for.
+ * The units and average cost the trades lead to, or null when they sell what was not bought. A
+ * sale recorded before a purchase of the same day waits for it when it needs those units.
  */
-const playable = (entries: readonly Transaction[]): readonly Transaction[] | null => {
-  const played: Transaction[] = []
+const walk = (entries: readonly Transaction[]): Walked | null => {
   let waiting: Transaction[] = []
   let held = 0
-  const play = (entry: Transaction): boolean => {
-    const units = entry.quantity ?? 0
-    if (entry.type === 'sell' && units > held + QUANTITY_SLACK) {
+  let cost = 0
+  let realised = 0
+  const play = ({ type, quantity, amount }: Transaction): boolean => {
+    const units = quantity ?? 0
+    if (type === 'buy') {
+      held += units
+      cost += amount
+      return true
+    }
+    if (units > held + QUANTITY_SLACK) {
       return false
     }
-    held = Math.max(0, held + (entry.type === 'sell' ? -units : units))
-    played.push(entry)
+    const sold = averageCost(cost, units, held)
+    realised += amount - sold
+    cost -= sold
+    held = Math.max(0, held - units)
     return true
   }
   for (const entry of entries.filter(({ type }) => isTrade(type))) {
@@ -233,31 +238,7 @@ const playable = (entries: readonly Transaction[]): readonly Transaction[] | nul
     }
     waiting = waiting.filter((sale) => !play(sale))
   }
-  return waiting.length === 0 ? played : null
-}
-
-/** The units and average cost the trades lead to, or null when they sell what was not bought. */
-const walk = (entries: readonly Transaction[]): Walked | null => {
-  const trades = playable(entries)
-  if (trades === null) {
-    return null
-  }
-  let held = 0
-  let cost = 0
-  let realised = 0
-  for (const { type, quantity, amount } of trades) {
-    const units = quantity ?? 0
-    if (type === 'buy') {
-      held += units
-      cost += amount
-    } else {
-      const sold = averageCost(cost, units, held)
-      realised += amount - sold
-      cost -= sold
-      held = Math.max(0, held - units)
-    }
-  }
-  return { held, cost, realised }
+  return waiting.length === 0 ? { held, cost, realised } : null
 }
 
 const sumOf = (entries: readonly Transaction[], wanted: (type: TransactionType) => boolean) =>

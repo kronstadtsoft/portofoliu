@@ -17,6 +17,10 @@ export function asNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+export function asRelationId(value: unknown): number | null {
+  return asNumber(value) ?? asNumber(asRecord(value)?.['id'])
+}
+
 export function asFlag(value: unknown): boolean {
   return value === true
 }

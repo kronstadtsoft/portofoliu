@@ -12,7 +12,7 @@ import {
   type TransactionType,
 } from '@portfolio/shared'
 import type { HoldingDoc } from './cms-docs.server'
-import { asNumber, asRecord, asText } from './cms-json'
+import { asNumber, asRelationId, asText } from './cms-json'
 import {
   currencyOf,
   type Draft,
@@ -30,6 +30,9 @@ import {
 } from './ledger-fields'
 import type { FormFailure } from './payload-errors'
 import { optionsFrom, type SelectOption } from './select-options'
+
+/** A list opens on this many entries; its link shows the rest. */
+export const ENTRIES_SHOWN = 50
 
 export const TYPE_OPTIONS = optionsFrom(TRANSACTION_TYPES, TRANSACTION_TYPE_LABELS)
 
@@ -143,7 +146,7 @@ export interface TransactionDoc extends Transaction {
 
 export function toTransaction(record: Record<string, unknown>): TransactionDoc | null {
   const id = asNumber(record['id'])
-  const holdingId = asNumber(record['holding']) ?? asNumber(asRecord(record['holding'])?.['id'])
+  const holdingId = asRelationId(record['holding'])
   const amount = asNumber(record['amount'])
   const currency = asText(record['currency'])
   const type = TRANSACTION_TYPES.find((known) => known === record['type'])

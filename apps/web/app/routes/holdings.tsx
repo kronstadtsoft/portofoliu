@@ -17,7 +17,6 @@ import {
   SavedNotice,
 } from '../components/ui'
 import {
-  asRelationId,
   type HoldingDoc,
   type HoldingVersionRow,
   listHoldingVersions,
@@ -26,7 +25,7 @@ import {
   toHolding,
   wasSymbolUnverified,
 } from '../lib/cms-docs.server'
-import { asRecord } from '../lib/cms-json'
+import { asRecord, asRelationId } from '../lib/cms-json'
 import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { rounded } from '../lib/formats'

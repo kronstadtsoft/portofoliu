@@ -2,31 +2,47 @@ import {
   buildFxIndex,
   type CurrencyCode,
   type Held,
+  isIncome,
   pendingSplitOf,
   resolveConversion,
+  TRANSACTION_TYPES,
 } from '@portfolio/shared'
-import { asRelationId, type HoldingDoc } from './cms-docs.server'
-import { asNumber, asText, docsOf, query } from './cms-json'
+import type { HoldingDoc } from './cms-docs.server'
+import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
 import { dateInputValue, type FormRead } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
 import type { Portfolio } from './portfolio.server'
-import { type TransactionDoc, toTransaction } from './transactions'
+import { ENTRIES_SHOWN, type TransactionDoc, toTransaction } from './transactions'
 
-/** Every entry, or those of one holding, latest first. */
-export async function listTransactions(
-  cms: CmsReader,
-  holding: string | null = null,
-): Promise<readonly TransactionDoc[]> {
-  const { docs } = await readAllPages(cms, '/api/transactions', {
-    depth: '0',
-    sort: '-date,-id',
-    ...(holding === null ? {} : { 'where[holding][equals]': holding }),
-  })
-  return docs.flatMap((doc) => {
+const LATEST_FIRST = { depth: '0', sort: '-date,-id' }
+
+const entriesIn = (docs: readonly Record<string, unknown>[]): readonly TransactionDoc[] =>
+  docs.flatMap((doc) => {
     const entry = toTransaction(doc)
     return entry === null ? [] : [entry]
   })
+
+/** Every entry the filter lets through, latest first. */
+export async function listTransactions(
+  cms: CmsReader,
+  filter: Record<string, string> = {},
+): Promise<readonly TransactionDoc[]> {
+  const { docs } = await readAllPages(cms, '/api/transactions', { ...LATEST_FIRST, ...filter })
+  return entriesIn(docs)
+}
+
+export const incomeFilter = { 'where[type][in]': TRANSACTION_TYPES.filter(isIncome).join(',') }
+
+/** The latest entries and how many there are in all. */
+export async function latestTransactions(
+  cms: CmsReader,
+): Promise<{ readonly entries: readonly TransactionDoc[]; readonly count: number }> {
+  const body = await cms.read(
+    `/api/transactions?${query({ ...LATEST_FIRST, limit: String(ENTRIES_SHOWN) })}`,
+  )
+  const entries = entriesIn(docsOf(body))
+  return { entries, count: asNumber(asRecord(body)?.['totalDocs']) ?? entries.length }
 }
 
 const SAVED_BEFORE =
@@ -77,14 +93,16 @@ export async function recordOnce(
 
 type Rates = Pick<Portfolio, 'fxRates'>
 
-/** The factor that turns an amount in `from` into `to` at the stored rates, or null without one. */
-export function factorBetween(
+/** Finds the factor that turns a currency into `to` at the stored rates, or null without one. */
+export function factorsTo(
   { fxRates }: Rates,
-  from: CurrencyCode,
   to: CurrencyCode,
-): number | null {
-  const conversion = resolveConversion(from, to, buildFxIndex(fxRates, to))
-  return conversion === undefined ? null : conversion.factor
+): (from: CurrencyCode) => number | null {
+  const index = buildFxIndex(fxRates, to)
+  return (from) => {
+    const conversion = resolveConversion(from, to, index)
+    return conversion === undefined ? null : conversion.factor
+  }
 }
 
 /** The holding as its return needs it. A closed holding holds nothing, whatever it still records. */
@@ -111,7 +129,7 @@ export function heldOf(
       if (valued === undefined || valued.value === null) {
         return null
       }
-      const factor = factorBetween(portfolio, breakdown.baseCurrency, currency)
+      const factor = factorsTo(portfolio, currency)(breakdown.baseCurrency)
       return factor === null ? null : valued.value * factor
     },
   }

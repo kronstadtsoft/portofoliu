@@ -18,7 +18,7 @@ import { formatDay, formatSignedPct, rounded } from '../lib/formats'
 import { savedOf, todayIso } from '../lib/ledger-fields'
 import { computePortfolio } from '../lib/portfolio.server'
 import { notFound, requireRowId } from '../lib/row.server'
-import { GAP_LINES, savedLine } from '../lib/transactions'
+import { ENTRIES_SHOWN, GAP_LINES, savedLine } from '../lib/transactions'
 import { heldOf, listTransactions } from '../lib/transactions.server'
 import type { Route } from './+types/holdings.$id.transactions'
 
@@ -31,7 +31,10 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
-  const [portfolio, entries] = await Promise.all([computePortfolio(cms), listTransactions(cms, id)])
+  const [portfolio, entries] = await Promise.all([
+    computePortfolio(cms),
+    listTransactions(cms, { 'where[holding][equals]': id }),
+  ])
   const holding = portfolio.holdings.find((row) => String(row.id) === id)
   if (holding === undefined) {
     throw notFound()
@@ -39,11 +42,13 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   if (holding.kind === LIABILITY_KIND) {
     throw redirect(`/holdings/${id}/edit`)
   }
-  const saved = savedOf(new URL(request.url).searchParams)
+  const { searchParams } = new URL(request.url)
+  const saved = savedOf(searchParams)
   return {
     id,
     name: holding.name,
-    entries,
+    shown: searchParams.has('all') ? entries : entries.slice(0, ENTRIES_SHOWN),
+    count: entries.length,
     read: performanceOf(entries, heldOf(holding, portfolio, entries), todayIso(portfolio.timeZone)),
     notice: savedLine(
       saved,
@@ -111,7 +116,7 @@ function PerformancePanel({ performance }: { performance: Performance }) {
 }
 
 export default function HoldingTransactions({ loaderData }: Route.ComponentProps) {
-  const { id, name, entries, read, notice } = loaderData
+  const { id, name, shown, count, read, notice } = loaderData
   const add = `/transactions/new?holding=${id}`
   return (
     <div className="max-w-3xl space-y-8">
@@ -130,7 +135,7 @@ export default function HoldingTransactions({ loaderData }: Route.ComponentProps
       {notice === null ? null : (
         <SavedNotice to={`/holdings/${id}/transactions`}>{notice}</SavedNotice>
       )}
-      {entries.length === 0 ? (
+      {count === 0 ? (
         <EmptyState title="No transactions yet">
           Record what you bought, sold and received. With every purchase and sale recorded, this
           page shows the real return, dividends and fees included.
@@ -142,7 +147,12 @@ export default function HoldingTransactions({ loaderData }: Route.ComponentProps
           ) : (
             <Notice title="Return">{GAP_LINES[read.gap]}</Notice>
           )}
-          <TransactionsTable entries={entries} />
+          <TransactionsTable entries={shown} />
+          {shown.length === count ? null : (
+            <ButtonLink to={`/holdings/${id}/transactions?all=1`} variant="quiet">
+              Show all {count}
+            </ButtonLink>
+          )}
         </>
       )}
     </div>

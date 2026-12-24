@@ -14,7 +14,8 @@ import {
   QUIET_LINK,
   SavedNotice,
 } from '../components/ui'
-import { type AccountDoc, asRelationId, listAccounts } from '../lib/cms-docs.server'
+import { type AccountDoc, listAccounts } from '../lib/cms-docs.server'
+import { asRelationId } from '../lib/cms-json'
 import { type CmsReader, cmsReader, readAllPages } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { savedOf } from '../lib/ledger-fields'

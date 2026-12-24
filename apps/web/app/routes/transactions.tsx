@@ -7,11 +7,16 @@ import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { counted } from '../lib/formats'
 import { todayIso } from '../lib/ledger-fields'
-import { type IncomeRow, type IncomeView, incomeOf } from '../lib/transactions'
-import { factorBetween, listTransactions } from '../lib/transactions.server'
+import { type IncomeRow, type IncomeView, incomeOf, type TransactionDoc } from '../lib/transactions'
+import {
+  factorsTo,
+  incomeFilter,
+  latestTransactions,
+  listTransactions,
+} from '../lib/transactions.server'
 import type { Route } from './+types/transactions'
 
-const SHOWN = 50
+const whole = (entries: readonly TransactionDoc[]) => ({ entries, count: entries.length })
 
 export function meta() {
   return [{ title: 'Transactions and income — Portofoliu' }]
@@ -20,26 +25,22 @@ export function meta() {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
-  const [settings, holdings, market, entries] = await Promise.all([
+  const all = new URL(request.url).searchParams.has('all')
+  const [settings, holdings, market, received, latest] = await Promise.all([
     getSettings(cms),
     listHoldings(cms),
     readMarket(cms, 'mine'),
-    listTransactions(cms),
+    listTransactions(cms, incomeFilter),
+    all ? listTransactions(cms).then(whole) : latestTransactions(cms),
   ])
   const { baseCurrency, timeZone } = settings
-  const all = new URL(request.url).searchParams.has('all')
   const names = new Map(holdings.map(({ id, name }) => [id, name]))
   return {
     baseCurrency,
-    shown: all ? entries : entries.slice(0, SHOWN),
-    count: entries.length,
+    shown: latest.entries,
+    count: latest.count,
     names,
-    income: incomeOf(
-      entries,
-      names,
-      (currency) => factorBetween(market, currency, baseCurrency),
-      todayIso(timeZone),
-    ),
+    income: incomeOf(received, names, factorsTo(market, baseCurrency), todayIso(timeZone)),
   }
 }
 

@@ -23,8 +23,8 @@ const allDeleted = ({ errors }: { readonly errors: readonly unknown[] }): void =
 }
 
 /**
- * A holding can have more transactions than one invocation has D1 queries for, and Payload's
- * delete spends two on each. They have no hooks to run, so one statement takes them all, held to
+ * Payload's delete spends two D1 queries on each row, and a holding can have thousands of
+ * transactions. They have no hooks to run, so one statement takes them all, held to
  * the rows the caller could delete one by one.
  */
 const deleteTransactions = async (req: PayloadRequest, where: Where): Promise<void> => {

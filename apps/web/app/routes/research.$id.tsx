@@ -41,13 +41,12 @@ import {
 } from '../lib/alerts.server'
 import type { ChecklistScore } from '../lib/checklist-items'
 import {
-  asRelationId,
   getSettings,
   holdingsOnSymbol,
   latestPrices,
   wasSymbolUnverified,
 } from '../lib/cms-docs.server'
-import { asText } from '../lib/cms-json'
+import { asRelationId, asText } from '../lib/cms-json'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatDayOf, formatNumber, formatSignedPct, formatSince } from '../lib/formats'

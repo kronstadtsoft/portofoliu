@@ -5,7 +5,9 @@ import {
   calendarDay,
   isLiabilityKind,
   isTrade,
+  MS_PER_DAY,
   type Position,
+  parseMarket,
   pendingSplitOf,
   positionAfter,
   splitDecisionsOf,
@@ -25,8 +27,6 @@ import { effectiveOwnerId, findOwnRows, ownerIdOf } from '../fields/owner'
 import type { Holding, Transaction } from '../payload-types'
 import type { FieldRefusal } from './refusal'
 import { claimVersion } from './staleWrite'
-
-const DAY_MS = 86_400_000
 
 const NOT_A_DAY = 'That day is not on the calendar. Pick the day it happened.'
 
@@ -79,7 +79,9 @@ const settledDay = (value: unknown): { readonly at: string } | { readonly proble
   if (day === null) {
     return { problem: NOT_A_DAY }
   }
-  return day > Date.now() + DAY_MS ? { problem: DAY_AHEAD } : { at: new Date(day).toISOString() }
+  return day > Date.now() + MS_PER_DAY
+    ? { problem: DAY_AHEAD }
+    : { at: new Date(day).toISOString() }
 }
 
 const amountProblem = (amount: number | undefined, trade: boolean): string | null => {
@@ -153,15 +155,11 @@ const splitPending = async (
     limit: 1,
     overrideAccess: true,
     req,
-    select: { splitAt: true, splitRatio: true },
+    select: { splitAt: true, splitRatio: true, symbol: true },
     sort: '-fetchedAt',
     where: { symbol: { equals: symbol } },
   })
-  const at = docs[0]?.splitAt
-  const ratio = docs[0]?.splitRatio
-  if (typeof at !== 'string' || typeof ratio !== 'number') {
-    return false
-  }
+  const { splits } = parseMarket({ prices: docs.map((price) => ({ ...price })), fxRates: [] })
   const candidate = {
     symbol,
     valuation: 'price-feed',
@@ -170,7 +168,7 @@ const splitPending = async (
     createdAt: typeof row['createdAt'] === 'string' ? row['createdAt'] : null,
     splitDecisions: splitDecisionsOf(row['splitDecisions']),
   }
-  return pendingSplitOf(candidate, new Map([[symbol, { at, ratio }]])) !== undefined
+  return pendingSplitOf(candidate, splits) !== undefined
 }
 
 /** The holding's own fields after the trade. Selling the last unit closes it on that day. */
@@ -263,7 +261,7 @@ const tookChange = async (
     id: holding,
     overrideAccess: true,
     req,
-    select: { closedAt: true, costBasis: true, quantity: true, updatedAt: true },
+    select: { costBasis: true, quantity: true },
   })
   return (
     saved !== null &&
