@@ -262,21 +262,18 @@ const withinSymbolChecks = (req: PayloadRequest): Promise<boolean> => {
   })
 }
 
-const PAID_SYMBOL_CHECKS = 'paidSymbolChecks'
-
-const checksArePaid = (req: PayloadRequest): boolean => req.context[PAID_SYMBOL_CHECKS] === true
-
 const checkSymbolOnce = async (
   req: PayloadRequest,
   symbol: string,
   resolve: SymbolResolver,
   budgetMs: number,
+  allowed: (req: PayloadRequest) => Promise<boolean>,
 ): Promise<CheckedSymbol> => {
   if (await hasRecentStoredPrice(req, symbol)) {
     return { verdict: 'resolved', outcome: cachedOutcome(symbol) }
   }
 
-  if (!(checksArePaid(req) || (await withinSymbolChecks(req)))) {
+  if (!(await allowed(req))) {
     return { verdict: 'rate-limited', outcome: cachedOutcome(symbol) }
   }
 
@@ -290,6 +287,7 @@ const checkSymbol = (
   symbol: string,
   resolve: SymbolResolver,
   budgetMs: number,
+  allowed = withinSymbolChecks,
 ): Promise<CheckedSymbol> => {
   const seen = checkedSoFar(req)
   const known = seen.get(symbol)
@@ -298,7 +296,7 @@ const checkSymbol = (
     return known
   }
 
-  const pending = checkSymbolOnce(req, symbol, resolve, budgetMs)
+  const pending = checkSymbolOnce(req, symbol, resolve, budgetMs, allowed)
 
   seen.set(symbol, pending)
 
@@ -318,14 +316,15 @@ const checkSymbolsTogether = async (
   allowedMs: number,
   resolve: SymbolResolver = defaultResolve,
 ): Promise<ReadonlyMap<string, CheckVerdict>> => {
-  req.context[PAID_SYMBOL_CHECKS] = true
   const until = Date.now() + allowedMs
   const verdicts = new Map<string, CheckVerdict>()
   const waiting = [...new Set(symbols)]
   const work = async (): Promise<void> => {
     for (let symbol = waiting.shift(); symbol !== undefined; symbol = waiting.shift()) {
       const budget = Math.max(1, Math.min(SYMBOL_CHECK_BUDGET_MS, until - Date.now()))
-      const { verdict } = await checkSymbol(req, symbol, resolve, budget)
+      const { verdict } = await checkSymbol(req, symbol, resolve, budget, () =>
+        Promise.resolve(true),
+      )
       verdicts.set(symbol, verdict)
     }
   }

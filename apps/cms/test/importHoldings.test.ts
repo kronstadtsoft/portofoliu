@@ -19,6 +19,7 @@ const AAPL = {
   symbol: 'AAPL',
   quantity: 3,
   costBasis: { amount: 400, currency: 'USD' },
+  updatedAt: '2026-12-01T08:00:00.000Z',
 }
 
 const LEDGER: readonly Record<string, unknown>[] = [
@@ -52,7 +53,8 @@ const staged = (user: unknown = member, rows = LEDGER) => {
   const writes: Record<string, unknown>[] = []
   const errors: unknown[] = []
   const save = (args: Record<string, unknown>) => {
-    writes.push(args)
+    const { context } = args['req'] as PayloadRequest
+    writes.push({ ...args, claim: context['staleWriteClaim'] })
     const data = args['data'] as Record<string, unknown>
     if (data['symbol'] === 'BAD') {
       throw new ValidationError({
@@ -62,6 +64,10 @@ const staged = (user: unknown = member, rows = LEDGER) => {
     }
     if (data['name'] === 'Broken') {
       throw new Error('D1_ERROR: secret detail')
+    }
+    const twin = ledger.some((row) => 'requestId' in row && row['requestId'] === data['requestId'])
+    if (args['id'] === undefined && twin) {
+      throw new Error('D1_ERROR: UNIQUE constraint failed')
     }
     const id = (args['id'] as number | undefined) ?? 100 + writes.length
     const at = ledger.findIndex((row) => row['collection'] === 'holdings' && row['id'] === id)
@@ -135,7 +141,11 @@ describe('saving an import', () => {
       { row: 3, holdingId: 103 },
     ])
     expect(writes.every((write) => write['overrideAccess'] === false)).toBe(true)
-    expect(writes[0]).toMatchObject({ id: 20, data: { quantity: 5 } })
+    expect(writes[0]).toMatchObject({
+      id: 20,
+      data: { quantity: 5 },
+      claim: { id: 20, expected: AAPL.updatedAt },
+    })
     expect(writes[1]?.['data']).toMatchObject({
       owner: MEMBER,
       account: ACCOUNT,
@@ -161,6 +171,33 @@ describe('saving an import', () => {
     ledger.splice(ledger.indexOf(AAPL), 1, { ...AAPL, quantity: 4 })
     expect((await send({ accountId: ACCOUNT, rows: ROWS, planKey })).status).toBe(409)
     expect(writes).toEqual([])
+  })
+
+  it('creates each holding once when the same save arrives twice at once', async () => {
+    const { ledger, send } = staged()
+    const rows = ROWS.slice(1)
+    const { planKey } = (await send({ rows })).body
+    const saves = await Promise.all([send({ rows, planKey }), send({ rows, planKey })])
+
+    expect(saves.map((save) => save.status)).toEqual([200, 200])
+    expect(saves[1]?.body.outcomes).toEqual(saves[0]?.body.outcomes)
+    expect(ledger.filter((row) => row['name'] === 'World ETF')).toHaveLength(1)
+  })
+
+  it('refuses the save when a symbol the preview refused would now be created', async () => {
+    const { ledger, send, writes } = staged()
+    const rows = [{ symbol: 'NOPE', quantity: 1 }]
+    const fetched = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(new Response('{}', { status: 404 })))
+    const preview = (await send({ rows })).body
+    expect(preview.lines[0]).toMatchObject({ action: 'problem', problem: 'symbol' })
+
+    const checkedAt = new Date().toISOString()
+    ledger.push({ collection: 'prices', symbol: 'NOPE', price: 1, checkedAt })
+    expect((await send({ rows, planKey: preview.planKey })).status).toBe(409)
+    expect(writes).toEqual([])
+    fetched.mockRestore()
   })
 
   it('goes on after a row that is refused, and keeps the detail of a fault to itself', async () => {

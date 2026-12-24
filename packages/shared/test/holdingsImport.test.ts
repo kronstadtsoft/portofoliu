@@ -5,14 +5,18 @@ const HELD: ImportHolding = {
   id: 1,
   name: 'ASML',
   symbol: 'ASML.AS',
+  kind: 'stock',
   accountId: 5,
   quantity: 10,
   costBasis: { amount: 6000, currency: 'EUR' },
   manualValue: null,
+  valuedOn: null,
 }
 
+const TODAY = '2026-12-24'
+
 const plan = (rows: readonly unknown[], holdings: readonly ImportHolding[] = [HELD]) =>
-  planImport(rows.map(readImportRow), holdings, 5)
+  planImport(rows.map(readImportRow), holdings, 5, TODAY)
 
 describe('reading one row', () => {
   it.each([
@@ -37,7 +41,7 @@ describe('reading one row', () => {
       row: {
         name: 'ASML.AS',
         symbol: 'ASML.AS',
-        kind: 'stock',
+        kind: null,
         quantity: 0.5,
         costBasis: null,
         manualValue: null,
@@ -85,6 +89,38 @@ describe('planning an import', () => {
     expect(plan(rows, [HELD, cash]).lines).toMatchObject([
       { action: 'update', holdingId: 2, changes: { manualValue: { from: null, to: manualValue } } },
       { action: 'create' },
+    ])
+  })
+
+  it('keeps a debt apart from an asset of the same name', () => {
+    const manualValue = { amount: 200, currency: 'EUR' }
+    const asset: ImportHolding = { ...HELD, id: 2, name: 'Revolut', symbol: null, kind: 'cash' }
+    const debt: ImportHolding = { ...asset, id: 3, kind: 'liability' }
+    const owed = { name: 'Revolut', kind: 'liability', manualValue }
+    const owned = { name: 'Revolut', kind: 'cash', manualValue }
+
+    expect(plan([owed, owned], [asset]).lines).toMatchObject([
+      { action: 'create' },
+      { action: 'update', holdingId: 2 },
+    ])
+    expect(plan([{ name: 'Revolut', manualValue }], [debt]).lines).toMatchObject([
+      { action: 'update', holdingId: 3 },
+    ])
+    expect(plan([{ name: 'Revolut', manualValue }], [asset, debt]).lines).toMatchObject([
+      { problem: 'ambiguous' },
+    ])
+  })
+
+  it('dates a value that the list confirms, once a day', () => {
+    const manualValue = { amount: 900, currency: 'RON' } as const
+    const cash = { ...HELD, name: 'Cash', symbol: null, manualValue }
+    const rows = [{ name: 'Cash', manualValue }]
+
+    expect(plan(rows, [{ ...cash, valuedOn: '2026-01-05' }]).lines).toMatchObject([
+      { action: 'update', changes: { valuedOn: { from: '2026-01-05', to: TODAY } } },
+    ])
+    expect(plan(rows, [{ ...cash, valuedOn: TODAY }]).lines).toMatchObject([
+      { action: 'unchanged' },
     ])
   })
 

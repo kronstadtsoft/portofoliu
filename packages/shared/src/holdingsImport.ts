@@ -5,10 +5,10 @@ import { type CurrencyCode, HOLDING_KINDS, type HoldingKind, LIABILITY_KIND } fr
 /** The most rows one import takes, so that it ends within the time a request has. */
 const MAX_IMPORT_ROWS = 100
 
-const MAX_IMPORT_NAME = 200
+const MAX_HOLDING_NAME = 200
 
 // Above any real holding, and low enough that a ledger of them still adds up to a finite sum.
-const MAX_IMPORT_AMOUNT = 1e13
+const MAX_HOLDING_AMOUNT = 1e13
 
 interface ImportMoney {
   readonly amount: number
@@ -19,7 +19,8 @@ interface ImportMoney {
 interface ImportRow {
   readonly name: string
   readonly symbol: string | null
-  readonly kind: HoldingKind
+  /** Null when the list does not say, which then matches an asset and a debt alike. */
+  readonly kind: HoldingKind | null
   readonly quantity: number | null
   readonly costBasis: ImportMoney | null
   readonly manualValue: ImportMoney | null
@@ -44,6 +45,7 @@ type ReadRow =
       readonly ok: false
       readonly name: string
       readonly symbol: string | null
+      readonly kind: HoldingKind | null
       readonly problem: ImportProblem
     }
 
@@ -52,10 +54,13 @@ interface ImportHolding {
   readonly id: number
   readonly name: string
   readonly symbol: string | null
+  readonly kind: HoldingKind
   readonly accountId: number | null
   readonly quantity: number
   readonly costBasis: ImportMoney | null
   readonly manualValue: ImportMoney | null
+  /** The day the value by hand was last true, as an ISO date. */
+  readonly valuedOn: string | null
 }
 
 interface ImportChange<T> {
@@ -67,6 +72,8 @@ interface ImportChanges {
   readonly quantity?: ImportChange<number>
   readonly costBasis?: ImportChange<ImportMoney>
   readonly manualValue?: ImportChange<ImportMoney>
+  /** The value is the same and the list confirms it as of today. */
+  readonly valuedOn?: ImportChange<string>
 }
 
 interface ImportLineBase {
@@ -102,7 +109,7 @@ interface ImportPlan {
 const trimmed = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 
 const within = (value: number | undefined): value is number =>
-  value !== undefined && value >= 0 && value <= MAX_IMPORT_AMOUNT
+  value !== undefined && value >= 0 && value <= MAX_HOLDING_AMOUNT
 
 const absent = (value: unknown): boolean => value === undefined || value === null
 
@@ -112,35 +119,36 @@ const moneyOf = (value: unknown): ImportMoney | 'bad' | null => {
   }
   const record = asRecord(value)
   const amount = asFiniteNumber(record?.['amount'])
-  const currency = toCurrencyCode(trimmed(record?.['currency']).toUpperCase())
+  const currency = toCurrencyCode(trimmed(record?.['currency']))
   return within(amount) && currency !== undefined ? { amount, currency } : 'bad'
 }
 
-const kindOf = (value: unknown): HoldingKind | null => {
+const kindOf = (value: unknown): HoldingKind | 'bad' | null => {
   if (absent(value)) {
-    return 'stock'
+    return null
   }
-  return HOLDING_KINDS.find((kind) => kind === value) ?? null
+  return HOLDING_KINDS.find((kind) => kind === value) ?? 'bad'
 }
 
 const readImportRow = (value: unknown): ReadRow => {
   const record = asRecord(value) ?? {}
   const symbol = trimmed(record['symbol']).toUpperCase()
-  const name = (trimmed(record['name']) || symbol).slice(0, MAX_IMPORT_NAME)
+  const name = (trimmed(record['name']) || symbol).slice(0, MAX_HOLDING_NAME)
+  const kind = kindOf(record['kind'])
   const refused = (problem: ImportProblem): ReadRow => ({
     ok: false,
     name,
     symbol: symbol === '' ? null : symbol,
+    kind: kind === 'bad' ? null : kind,
     problem,
   })
-  const kind = kindOf(record['kind'])
   const quantity = asFiniteNumber(record['quantity'])
   const costBasis = moneyOf(record['costBasis'])
   const manualValue = moneyOf(record['manualValue'])
   if (name === '') {
     return refused('no-name')
   }
-  if (kind === null) {
+  if (kind === 'bad') {
     return refused('kind')
   }
   if (symbol !== '' && kind === LIABILITY_KIND) {
@@ -169,82 +177,90 @@ const readImportRow = (value: unknown): ReadRow => {
   }
 }
 
-/** What makes two entries the same position: the symbol, or the name of one valued by hand. */
-const identityOf = ({
-  name,
-  symbol,
-}: {
+interface Position {
   readonly name: string
   readonly symbol: string | null
-}): string =>
+  readonly kind: HoldingKind | null
+}
+
+const labelOf = ({ name, symbol }: Position): string =>
   symbol === null || symbol.trim() === ''
     ? `name:${name.trim().toLowerCase()}`
     : `symbol:${symbol.trim().toUpperCase()}`
 
+/**
+ * Whether two entries are the same position: the same symbol, or the same name for one valued by
+ * hand. A debt is never the asset of the same name, such as a card and an account at one bank.
+ */
+const samePosition = (left: Position, right: Position): boolean =>
+  labelOf(left) === labelOf(right) &&
+  (left.kind === null ||
+    right.kind === null ||
+    (left.kind === LIABILITY_KIND) === (right.kind === LIABILITY_KIND))
+
 const sameMoney = (left: ImportMoney | null, right: ImportMoney): boolean =>
   left !== null && left.amount === right.amount && left.currency === right.currency
 
-const changesTo = (held: ImportHolding, row: ImportRow): ImportChanges => ({
+const valueChanges = (
+  held: ImportHolding,
+  value: ImportMoney | null,
+  today: string,
+): ImportChanges => {
+  if (value === null) {
+    return {}
+  }
+  if (!sameMoney(held.manualValue, value)) {
+    return { manualValue: { from: held.manualValue, to: value } }
+  }
+  // Without this a figure that a new statement confirms would go on counting as out of date.
+  return held.valuedOn !== null && held.valuedOn >= today
+    ? {}
+    : { valuedOn: { from: held.valuedOn, to: today } }
+}
+
+const changesTo = (held: ImportHolding, row: ImportRow, today: string): ImportChanges => ({
   ...(row.quantity === null || row.quantity === held.quantity
     ? {}
     : { quantity: { from: held.quantity, to: row.quantity } }),
   ...(row.costBasis === null || sameMoney(held.costBasis, row.costBasis)
     ? {}
     : { costBasis: { from: held.costBasis, to: row.costBasis } }),
-  ...(row.manualValue === null || sameMoney(held.manualValue, row.manualValue)
-    ? {}
-    : { manualValue: { from: held.manualValue, to: row.manualValue } }),
+  ...valueChanges(held, row.manualValue, today),
 })
-
-const grouped = <T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> => {
-  const groups = new Map<string, T[]>()
-  for (const item of items) {
-    const key = keyOf(item)
-    groups.set(key, [...(groups.get(key) ?? []), item])
-  }
-  return groups
-}
 
 /**
  * What importing the rows into an account would do to the open holdings. It never closes one,
- * because a list that leaves a position out does not say that it was sold.
+ * because a list that leaves a position out does not say that it was sold. `today` is an ISO date.
  */
 const planImport = (
   rows: readonly ReadRow[],
   holdings: readonly ImportHolding[],
   accountId: number | null,
+  today: string,
 ): ImportPlan => {
   const here = holdings.filter((holding) => holding.accountId === accountId)
-  const held = grouped(here, identityOf)
-  const heldElsewhere = grouped(
-    holdings.filter((holding) => holding.accountId !== accountId),
-    identityOf,
-  )
-  const listed = grouped(
-    rows.map((read) => (read.ok ? read.row : read)),
-    identityOf,
-  )
+  const others = holdings.filter((holding) => holding.accountId !== accountId)
+  const listed = rows.map((read): Position => (read.ok ? read.row : read))
 
   const lineFor = (read: ReadRow, index: number): ImportLine => {
+    const { name, symbol } = read.ok ? read.row : read
+    const base = { row: index + 1, name, symbol }
     if (!read.ok) {
-      const { name, symbol, problem } = read
-      return { row: index + 1, name, symbol, action: 'problem', problem }
+      return { ...base, action: 'problem', problem: read.problem }
     }
     const { row } = read
-    const base = { row: index + 1, name: row.name, symbol: row.symbol }
-    const identity = identityOf(row)
-    const [match, second] = held.get(identity) ?? []
-    if ((listed.get(identity) ?? []).length > 1) {
+    const [match, second] = here.filter((holding) => samePosition(row, holding))
+    if (listed.some((other, at) => at !== index && samePosition(row, other))) {
       return { ...base, action: 'problem', problem: 'repeated' }
     }
     if (second !== undefined) {
       return { ...base, action: 'problem', problem: 'ambiguous' }
     }
     if (match === undefined) {
-      const elsewhere = (heldElsewhere.get(identity) ?? []).map((holding) => holding.id)
+      const elsewhere = others.filter((other) => samePosition(row, other)).map(({ id }) => id)
       return { ...base, action: 'create', holding: row, elsewhere }
     }
-    const changes = changesTo(match, row)
+    const changes = changesTo(match, row, today)
     return Object.keys(changes).length === 0
       ? { ...base, action: 'unchanged', holdingId: match.id }
       : { ...base, action: 'update', holdingId: match.id, changes }
@@ -253,7 +269,7 @@ const planImport = (
   return {
     lines: rows.map(lineFor),
     notListed: here
-      .filter((holding) => !listed.has(identityOf(holding)))
+      .filter((holding) => !listed.some((row) => samePosition(row, holding)))
       .map(({ id, name }) => ({ id, name })),
   }
 }
@@ -273,7 +289,6 @@ interface ImportAnswer extends ImportPlan {
 
 export type {
   ImportAnswer,
-  ImportChange,
   ImportChanges,
   ImportHolding,
   ImportLine,
@@ -282,6 +297,5 @@ export type {
   ImportPlan,
   ImportProblem,
   ImportRow,
-  ReadRow,
 }
-export { MAX_IMPORT_ROWS, planImport, readImportRow }
+export { MAX_HOLDING_AMOUNT, MAX_HOLDING_NAME, MAX_IMPORT_ROWS, planImport, readImportRow }

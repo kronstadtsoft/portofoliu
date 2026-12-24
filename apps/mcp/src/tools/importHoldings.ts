@@ -24,7 +24,7 @@ import {
 // The ledger looks up every new symbol and then saves row by row, for up to 25 seconds.
 const IMPORT_TIMEOUT_MS = 40_000
 
-const PLAN_KEY_LENGTH = 64
+const MAX_PLAN_KEY_LENGTH = 128
 
 const PROBLEMS: Readonly<Record<ImportProblem, string>> = {
   'no-name': 'This row has neither a name nor a symbol.',
@@ -51,7 +51,13 @@ const importRow = z.strictObject({
       'Feed symbol with its exchange suffix, such as VOD.L. The row is then priced by the feed. ' +
         'Without it the row is valued by `manualValue`.',
     ),
-  kind: z.enum(HOLDING_KINDS).optional().describe('Used on creation only. Defaults to stock.'),
+  kind: z
+    .enum(HOLDING_KINDS)
+    .optional()
+    .describe(
+      'Say `liability` for a debt: it never matches an asset of the same name. Otherwise used on ' +
+        'creation only, defaulting to stock.',
+    ),
   quantity: z
     .number()
     .min(0)
@@ -134,7 +140,8 @@ const registerImportTool = (server: McpServer, cms: KeyedCms): void => {
         'saved, and each row comes back as create, update, unchanged or problem. Show that to ' +
         'the member, and call again with the same rows and the `planKey` only once they agree. ' +
         'If the ledger changed in between, the save is refused and needs a new preview. Rows ' +
-        'match open holdings of that account by symbol, or by name when there is no symbol. ' +
+        'match open holdings of that account by symbol, or by name when there is no symbol. A ' +
+        '`manualValue` is dated today. ' +
         'Quantities are totals, never changes. Open holdings that no row names come back in ' +
         '`notListed` and are left as they are, so ask the member before closing one. ' +
         '`alsoHeldAs` lists the same position in other accounts. Repeating an import is safe. ' +
@@ -151,7 +158,8 @@ const registerImportTool = (server: McpServer, cms: KeyedCms): void => {
         rows: z.array(importRow).min(1).max(MAX_IMPORT_ROWS).describe('One entry per position.'),
         planKey: z
           .string()
-          .length(PLAN_KEY_LENGTH)
+          .min(1)
+          .max(MAX_PLAN_KEY_LENGTH)
           .optional()
           .describe('From the preview the member agreed to. Omit to preview.'),
       }),
@@ -160,11 +168,7 @@ const registerImportTool = (server: McpServer, cms: KeyedCms): void => {
       answering(
         async () =>
           toReport(
-            (await cms.create(
-              '/api/holdings/import',
-              asked,
-              IMPORT_TIMEOUT_MS,
-            )) as unknown as ImportAnswer,
+            (await cms.create('/api/holdings/import', asked, IMPORT_TIMEOUT_MS)) as ImportAnswer,
           ),
         WRITING,
       ),

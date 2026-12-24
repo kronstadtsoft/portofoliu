@@ -1,6 +1,6 @@
-import { type AlertRule, isPriceAlertRule } from '@portfolio/shared'
+import { type AlertRule, isPriceAlertRule, toCurrencyCode } from '@portfolio/shared'
 import * as Crypto from 'expo-crypto'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
@@ -10,7 +10,7 @@ import { readDecimal } from '@/lib/decimalMark'
 import { formatNumber } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import type { AlertBoard, AlertRow } from '@/lib/types'
-import { ChipWrap, DecimalField, useWrite } from './forms'
+import { ChipWrap, CurrencyChips, DecimalField, useWrite } from './forms'
 import { Button, Card, Chip, Kicker, Notice } from './primitives'
 import { MAX_FONT_SCALE, space, useColors } from './theme'
 
@@ -37,8 +37,12 @@ export function AlertsCard({
   const [rule, setRule] = useState<AlertRule>('crosses-below')
   const [threshold, setThreshold] = useState('')
   const [refused, setRefused] = useState<string | null>(null)
-  // One id for each alert, so adding it again after a lost answer makes no copy.
-  const [requestId, setRequestId] = useState(() => Crypto.randomUUID())
+  // The currency is known once there is a price. Until then the member says which it is.
+  const [chosen, setChosen] = useState(() => toCurrencyCode(board.currency) ?? 'EUR')
+  const currency = board.price === null ? chosen : board.currency
+  // One id for each alert, so adding it again after a lost answer makes no copy. Another alert
+  // needs another id, because the server saves over the one that carries the same.
+  const attempt = useRef({ alert: '', requestId: '' })
 
   const rules = board.hasZone ? [...PRICE_RULES, 'enters-buy-zone' as const] : PRICE_RULES
 
@@ -55,15 +59,20 @@ export function AlertsCard({
       setRefused(t.alerts.badThreshold)
       return
     }
-    const alert = newAlert(rule, size, board)
+    const alert = newAlert(rule, size, { ...board, currency })
     if (alert === null) {
       setRefused(t.alerts.duplicate)
       return
     }
     setRefused(null)
+    const written = JSON.stringify(alert)
+    if (attempt.current.alert !== written) {
+      attempt.current = { alert: written, requestId: Crypto.randomUUID() }
+    }
+    const { requestId } = attempt.current
     void write(async () => {
       await api.createAlert({ ...alert, ...subject, active: true, requestId })
-      setRequestId(Crypto.randomUUID())
+      attempt.current = { alert: '', requestId: '' }
       setThreshold('')
       setAdding(false)
     })
@@ -111,9 +120,7 @@ export function AlertsCard({
           </ChipWrap>
           {rule === 'enters-buy-zone' ? null : (
             <DecimalField
-              label={
-                isPriceAlertRule(rule) ? `${t.alerts.price} (${board.currency})` : t.alerts.percent
-              }
+              label={isPriceAlertRule(rule) ? `${t.alerts.price} (${currency})` : t.alerts.percent}
               value={threshold}
               onChangeText={(text) => {
                 setRefused(null)
@@ -130,6 +137,15 @@ export function AlertsCard({
                   })}
             />
           )}
+          {board.price === null && isPriceAlertRule(rule) ? (
+            <CurrencyChips
+              value={chosen}
+              onChange={(code) => {
+                setRefused(null)
+                setChosen(code)
+              }}
+            />
+          ) : null}
           {rule === 'enters-buy-zone' && refused !== null ? (
             <Notice tone="alert">{refused}</Notice>
           ) : null}

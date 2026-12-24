@@ -253,9 +253,11 @@ export function holdingUnwatched(doc: Record<string, unknown>): 'closed' | 'no-f
   return doc['valuation'] === 'price-feed' && asText(doc['symbol']) !== null ? null : 'no-feed'
 }
 
+const UNWATCHED_TEXT = { closed: CLOSED_HOLDING, 'no-feed': NO_FEED_TO_WATCH }
+
 export function holdingWatchBlockedBecause(doc: Record<string, unknown>): string | null {
   const unwatched = holdingUnwatched(doc)
-  return unwatched === null ? null : unwatched === 'closed' ? CLOSED_HOLDING : NO_FEED_TO_WATCH
+  return unwatched === null ? null : UNWATCHED_TEXT[unwatched]
 }
 
 export function subjectNoun(field: AlertSubjectField): string {

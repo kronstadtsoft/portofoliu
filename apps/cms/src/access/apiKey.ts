@@ -23,7 +23,8 @@ const authedByKey = (user: unknown): boolean => {
   )
 }
 
-const keyMayWrite = (user: unknown): boolean => keyScopeOf(user) === 'read-write'
+/** Whether the caller is a key that may only read. */
+const readsOnly = (user: unknown): boolean => authedByKey(user) && keyScopeOf(user) !== 'read-write'
 
 const sessionOnly =
   (access: Access): Access =>
@@ -38,6 +39,6 @@ const sessionOnlyField =
 const writable =
   (access: Access): Access =>
   (args) =>
-    authedByKey(args.req.user) && !keyMayWrite(args.req.user) ? false : access(args)
+    readsOnly(args.req.user) ? false : access(args)
 
-export { authedByKey, keyMayWrite, PERSONAL_KEY_STRATEGY, sessionOnly, sessionOnlyField, writable }
+export { authedByKey, PERSONAL_KEY_STRATEGY, readsOnly, sessionOnly, sessionOnlyField, writable }

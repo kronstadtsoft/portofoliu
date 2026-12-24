@@ -223,10 +223,11 @@ test('an assistant imports a full statement after a preview, and can repeat it',
     })
     expect(await held()).toBe(2)
 
-    expect(await imported({ planKey: preview.planKey })).toMatchObject({
-      saved: true,
-      counts: { failed: 0 },
-    })
+    // The same save sent twice at once, as by a client that gave up waiting for the first.
+    const saves = await Promise.all([1, 2].map(() => send({ planKey: preview.planKey })))
+    expect(saves.some((save) => !toolFailed(save) && toolText(save).includes('are saved'))).toBe(
+      true,
+    )
     expect(await held()).toBe(IMPORTED_ROWS + 1)
     expect(await (await tenant.api.get(`/api/holdings/${cashId}?depth=0`)).json()).toMatchObject({
       name: 'Cash',

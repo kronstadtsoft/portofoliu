@@ -1,11 +1,9 @@
-import { CURRENCY_CODES } from '@portfolio/shared'
+import { CURRENCY_CODES, MAX_HOLDING_AMOUNT, MAX_HOLDING_NAME } from '@portfolio/shared'
 import { z } from 'zod'
 
-// Far above any real holding, and far enough below Number.MAX_VALUE that summing a ledger of
-// them stays finite: one overflowing amount used to turn the whole net worth into null.
-const MAX_AMOUNT = 1e13
+const MAX_AMOUNT = MAX_HOLDING_AMOUNT
 
-const MAX_NAME_LENGTH = 200
+const MAX_NAME_LENGTH = MAX_HOLDING_NAME
 
 const MAX_SYMBOL_LENGTH = 24
 

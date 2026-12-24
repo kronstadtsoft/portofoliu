@@ -955,7 +955,9 @@ curl -sS -X PATCH "$CMS/api/holdings/8" \
 holdings of one account. `accountId` names the account; null or no `accountId` means the holdings
 outside any account. A row has the shape
 `{ name?, symbol?, kind?, quantity?, costBasis?, manualValue? }`. A row with a `symbol` is priced
-by the feed and needs a `quantity`. A row without one needs a `manualValue`.
+by the feed and needs a `quantity`. A row without one needs a `manualValue`, which is dated today,
+also when the amount is the one already stored. Rows match open holdings by symbol, or by name when
+there is no symbol. A row of kind `liability` never matches an asset of the same name.
 
 ```sh
 curl -sS -X POST "$CMS/api/holdings/import" -H "Authorization: Bearer $KEY" \

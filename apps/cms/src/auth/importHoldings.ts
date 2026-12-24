@@ -3,6 +3,7 @@ import {
   asArray,
   asFiniteNumber,
   asRecord,
+  HOLDING_KINDS,
   type ImportAnswer,
   type ImportChanges,
   type ImportHolding,
@@ -19,21 +20,38 @@ import {
   withinRateLimit,
   workerLog,
 } from '@portfolio/shared'
-import { APIError, addDataAndFileToRequest, type Endpoint, type PayloadRequest } from 'payload'
-import { authedByKey, keyMayWrite } from '../access/apiKey'
+import {
+  APIError,
+  addDataAndFileToRequest,
+  type Endpoint,
+  type PayloadRequest,
+  type Where,
+} from 'payload'
+import { readsOnly } from '../access/apiKey'
 import { isTenantWriter } from '../access/tenant'
 import { findOwnRows, ownerIdOf } from '../fields/owner'
+import { claimVersion } from '../hooks/staleWrite'
 import { checkSymbolsTogether, wellFormedSymbol } from '../hooks/symbolCheck'
 import type { User } from '../payload-types'
-import { CONFLICT, FORBIDDEN, NOT_ALLOWED, NOT_SIGNED_IN, refusal, UNAUTHORIZED } from './mintKey'
-
-const BAD_REQUEST = 400
+import {
+  BAD_REQUEST,
+  CONFLICT,
+  FORBIDDEN,
+  NOT_ALLOWED,
+  NOT_SIGNED_IN,
+  refusal,
+  UNAUTHORIZED,
+} from './mintKey'
 
 const NOT_FOUND = 404
 
 const TOO_MANY_REQUESTS = 429
 
 const SERVER_ERROR = 500
+
+const ISO_DAY_LENGTH = '2026-12-24'.length
+
+const DEFAULT_KIND = 'stock'
 
 const ROWS_REFUSAL = `Send between 1 and ${MAX_IMPORT_ROWS} rows.`
 
@@ -71,9 +89,7 @@ const writerOf = (req: PayloadRequest): User | Response => {
   if (holder === null || holder.collection !== 'users') {
     return refusal(NOT_SIGNED_IN, UNAUTHORIZED)
   }
-  return !isTenantWriter(holder) || (authedByKey(holder) && !keyMayWrite(holder))
-    ? refusal(NOT_ALLOWED, FORBIDDEN)
-    : holder
+  return !isTenantWriter(holder) || readsOnly(holder) ? refusal(NOT_ALLOWED, FORBIDDEN) : holder
 }
 
 const accountRefusal = async (
@@ -103,21 +119,35 @@ const moneyOf = (value: unknown): ImportMoney | null => {
   return amount === undefined || currency === undefined ? null : { amount, currency }
 }
 
+const openAndOwnedBy = (owner: number): Where[] => [
+  { owner: { equals: owner } },
+  { closedAt: { exists: false } },
+]
+
+const dayOf = (value: unknown): string | null =>
+  typeof value === 'string' ? value.slice(0, ISO_DAY_LENGTH) : null
+
+interface HeldHolding extends ImportHolding {
+  readonly updatedAt: string
+}
+
 const openHoldings = async (
   req: PayloadRequest,
   owner: number,
-): Promise<readonly ImportHolding[]> => {
+): Promise<readonly HeldHolding[]> => {
   const rows = await findOwnRows(
     req,
     'holdings',
-    { and: [{ owner: { equals: owner } }, { closedAt: { exists: false } }] },
+    { and: openAndOwnedBy(owner) },
     {
       account: true,
       costBasis: true,
+      kind: true,
       manualValue: true,
       name: true,
       quantity: true,
       symbol: true,
+      updatedAt: true,
       valuation: true,
     },
   )
@@ -130,10 +160,13 @@ const openHoldings = async (
             id,
             name: String(row['name'] ?? ''),
             symbol: row['valuation'] === 'price-feed' ? String(row['symbol'] ?? '') : null,
+            kind: HOLDING_KINDS.find((kind) => kind === row['kind']) ?? 'other',
             accountId: ownerIdOf(row['account']),
             quantity: asFiniteNumber(row['quantity']) ?? 0,
             costBasis: moneyOf(row['costBasis']),
             manualValue: moneyOf(row['manualValue']),
+            valuedOn: dayOf(asRecord(row['manualValue'])?.['asOf']),
+            updatedAt: String(row['updatedAt']),
           },
         ]
   })
@@ -171,7 +204,7 @@ const withSymbolsChecked = async (req: PayloadRequest, plan: ImportPlan): Promis
 const createdFrom = (row: ImportRow, account: number | null, owner: number) => ({
   owner,
   account,
-  kind: row.kind,
+  kind: row.kind ?? DEFAULT_KIND,
   name: row.name,
   lifecycle: 'active' as const,
   quantity: row.quantity ?? 1,
@@ -184,10 +217,11 @@ const createdFrom = (row: ImportRow, account: number | null, owner: number) => (
 const datedNow = (money: ImportMoney | null) =>
   money === null ? {} : { ...money, asOf: new Date().toISOString() }
 
-const changedTo = ({ quantity, costBasis, manualValue }: ImportChanges) => ({
+const changedTo = ({ quantity, costBasis, manualValue, valuedOn }: ImportChanges) => ({
   ...(quantity === undefined ? {} : { quantity: quantity.to }),
   ...(costBasis === undefined ? {} : { costBasis: costBasis.to }),
   ...(manualValue === undefined ? {} : { manualValue: datedNow(manualValue.to) }),
+  ...(valuedOn === undefined ? {} : { manualValue: { asOf: new Date().toISOString() } }),
 })
 
 const failureOf = (req: PayloadRequest, error: unknown): string => {
@@ -202,30 +236,74 @@ const failureOf = (req: PayloadRequest, error: unknown): string => {
   return NOT_SAVED
 }
 
-const saveLine = async (
+interface Import {
+  readonly account: number | null
+  readonly owner: number
+  /** Names this preview, so that a save sent twice at once creates each holding once. */
+  readonly previewId: string
+  readonly held: readonly HeldHolding[]
+}
+
+const update = async (
   req: PayloadRequest,
-  line: Extract<ImportLine, { action: 'create' | 'update' }>,
-  account: number | null,
-  owner: number,
+  { held }: Import,
+  { holdingId, changes }: Extract<ImportLine, { action: 'update' }>,
 ): Promise<number> => {
-  const shared = { collection: 'holdings', depth: 0, overrideAccess: false, req } as const
-  const saved =
-    line.action === 'create'
-      ? await req.payload.create({ ...shared, data: createdFrom(line.holding, account, owner) })
-      : await req.payload.update({ ...shared, data: changedTo(line.changes), id: line.holdingId })
-  return saved.id
+  const planned = held.find((holding) => holding.id === holdingId)
+  if (planned !== undefined) {
+    claimVersion(req, 'holdings', holdingId, planned.updatedAt)
+  }
+  await req.payload.update({
+    collection: 'holdings',
+    data: changedTo(changes),
+    depth: 0,
+    id: holdingId,
+    overrideAccess: false,
+    req,
+  })
+  return holdingId
+}
+
+const create = async (
+  req: PayloadRequest,
+  { account, owner, previewId }: Import,
+  { row, holding }: Extract<ImportLine, { action: 'create' }>,
+): Promise<number> => {
+  const requestId = `${previewId}:${row}`
+  try {
+    const saved = await req.payload.create({
+      collection: 'holdings',
+      data: { ...createdFrom(holding, account, owner), requestId },
+      depth: 0,
+      overrideAccess: false,
+      req,
+    })
+    return saved.id
+  } catch (error) {
+    // The same save sent twice breaks the (owner, requestId) unique index on the second row.
+    const [twin] = await findOwnRows(
+      req,
+      'holdings',
+      { and: [...openAndOwnedBy(owner), { requestId: { equals: requestId } }] },
+      { requestId: true },
+    )
+    const id = asFiniteNumber(twin?.['id'])
+    if (id === undefined) {
+      throw error
+    }
+    return id
+  }
 }
 
 // One after another: the count of open holdings is checked on each save.
 const saveAll = async (
   req: PayloadRequest,
-  plan: ImportPlan,
-  account: number | null,
-  owner: number,
+  into: Import,
+  lines: readonly ImportLine[],
 ): Promise<readonly ImportOutcome[]> => {
   const until = Date.now() + SAVES_MS
   const outcomes: ImportOutcome[] = []
-  for (const line of plan.lines) {
+  for (const line of lines) {
     if (line.action !== 'create' && line.action !== 'update') {
       continue
     }
@@ -235,12 +313,28 @@ const saveAll = async (
       continue
     }
     try {
-      outcomes.push({ row, holdingId: await saveLine(req, line, account, owner) })
+      const saving = line.action === 'create' ? create(req, into, line) : update(req, into, line)
+      outcomes.push({ row, holdingId: await saving })
     } catch (error) {
       outcomes.push({ row, failure: failureOf(req, error) })
     }
   }
   return outcomes
+}
+
+/**
+ * Names a plan: the preview it was shown in, and what it would do. A price source that answers on
+ * one call and not on the other changes nothing, unless it changes which rows are saved.
+ */
+const planKeyFor = async (
+  previewId: string,
+  account: number | null,
+  lines: readonly ImportLine[],
+): Promise<string> => {
+  const saved = lines.map((line) =>
+    line.action === 'create' ? { ...line, unchecked: undefined } : line,
+  )
+  return `${previewId}.${await sha256Hex(JSON.stringify([previewId, account, saved]))}`
 }
 
 const accountIn = (value: unknown): number | null | undefined => {
@@ -287,17 +381,25 @@ const importHoldings: Endpoint = {
       return refusal(TOO_MANY, TOO_MANY_REQUESTS)
     }
 
-    const plan = planImport(rows.map(readImportRow), await openHoldings(req, writer.id), account)
-    const planKey = await sha256Hex(JSON.stringify([account, plan.lines]))
-    const sentKey = asked['planKey']
-    if (sentKey !== undefined && sentKey !== null && sentKey !== planKey) {
+    const held = await openHoldings(req, writer.id)
+    const today = new Date().toISOString().slice(0, ISO_DAY_LENGTH)
+    const plan = await withSymbolsChecked(
+      req,
+      planImport(rows.map(readImportRow), held, account, today),
+    )
+    const sentKey = typeof asked['planKey'] === 'string' ? asked['planKey'] : null
+    const previewId = sentKey?.split('.')[0] ?? crypto.randomUUID()
+    const planKey = await planKeyFor(previewId, account, plan.lines)
+    if (sentKey !== null && sentKey !== planKey) {
       return refusal(CHANGED, CONFLICT)
     }
-    const checked = await withSymbolsChecked(req, plan)
     const answer: ImportAnswer = {
-      ...checked,
+      ...plan,
       planKey,
-      outcomes: sentKey === planKey ? await saveAll(req, checked, account, writer.id) : null,
+      outcomes:
+        sentKey === null
+          ? null
+          : await saveAll(req, { account, owner: writer.id, previewId, held }, plan.lines),
     }
     return Response.json(answer)
   },
