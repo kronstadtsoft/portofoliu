@@ -112,6 +112,7 @@ describe('final Worker responses', () => {
   )
 
   it('prevents caching the action response containing a newly minted key', async () => {
+    cms.mockResolvedValueOnce(Response.json({ user: null }))
     cms.mockResolvedValueOnce(
       Response.json({
         key: 'one-time-test-key',

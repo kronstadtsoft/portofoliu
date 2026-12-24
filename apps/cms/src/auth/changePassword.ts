@@ -1,13 +1,8 @@
-import {
-  type AccessAfterChange,
-  passwordProblem,
-  REAUTH_REQUIRED_CODE,
-  SHORT_PASSWORD_MESSAGE,
-} from '@portfolio/shared'
+import { type AccessAfterChange, passwordProblem, SHORT_PASSWORD_MESSAGE } from '@portfolio/shared'
 import { addDataAndFileToRequest, type Endpoint, type PayloadRequest } from 'payload'
 import { authedByKey } from '../access/apiKey'
 import type { User } from '../payload-types'
-import { currentPasswordOf, provenHash } from './currentPassword'
+import { currentPasswordOf, provenHash, signInAgain } from './currentPassword'
 import {
   BAD_REQUEST,
   CONFLICT,
@@ -99,13 +94,7 @@ const changePassword: Endpoint = {
     let checked: string | null = null
     if (holder.hasPassword === false) {
       if (!hasFreshSocialSession(holder)) {
-        return answer(
-          {
-            errors: [{ message: 'Sign in again with Apple or Google before setting a password.' }],
-            code: REAUTH_REQUIRED_CODE,
-          },
-          BAD_REQUEST,
-        )
+        return signInAgain('setting a password')
       }
       const row = (await req.payload.db.findOne({
         collection: 'users',

@@ -3,10 +3,15 @@ import { historyOf, historyRangeOf, rangeStart } from '../app/lib/history'
 
 const NOW = new Date('2026-12-16T09:00:00.000Z')
 
-const day = (date: string, totalValue: number, baseCurrency = 'EUR') => ({
+const COMPLETE = { valuedCount: 3, unvaluedCount: 0 }
+
+const GAP = { valuedCount: 2, unvaluedCount: 1 }
+
+const day = (date: string, totalValue: number, baseCurrency = 'EUR', coverage = COMPLETE) => ({
   date: `${date}T00:00:00.000Z`,
   totalValue,
   baseCurrency,
+  ...coverage,
 })
 
 describe('history ranges', () => {
@@ -125,5 +130,32 @@ describe('the trend states what it leaves out', () => {
     )
 
     expect(history.points).toHaveLength(2)
+  })
+
+  it('leaves out a day that lost a price, inside the line and at its end', () => {
+    const history = historyOf(
+      [
+        day('2026-12-01', 100),
+        day('2026-12-02', 60, 'EUR', GAP),
+        day('2026-12-03', 102),
+        day('2026-12-04', 61, 'EUR', GAP),
+      ],
+      'EUR',
+      null,
+    )
+
+    expect(history.points.map((point) => point.value)).toEqual([100, 102])
+    expect(history.incomplete).toBe(2)
+    expect(history.missing).toBe(0)
+  })
+
+  it('takes a lasting lack of a price as how the ledger stands', () => {
+    const lasting = Array.from({ length: 9 }, (_, index) =>
+      day(`2026-12-${String(index + 2).padStart(2, '0')}`, 60, 'EUR', GAP),
+    )
+    const history = historyOf([day('2026-12-01', 100), ...lasting], 'EUR', null)
+
+    expect(history.points).toHaveLength(10)
+    expect(history.incomplete).toBe(0)
   })
 })

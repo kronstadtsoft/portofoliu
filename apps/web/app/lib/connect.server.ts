@@ -3,11 +3,12 @@ import {
   type ConsentRequest,
   MCP_ORIGIN,
   openConsentRequest,
+  REAUTH_REQUIRED_CODE,
   sealConsentDecline,
 } from '@portfolio/shared'
 import { sealConsentGrant } from '@portfolio/shared/consent-signing'
 import type { CmsReader } from './cms-read.server'
-import { CONNECT_UNAVAILABLE, PASSWORD_NEEDED, WRONG_PASSWORD } from './connect'
+import { CONNECT_UNAVAILABLE, PASSWORD_NEEDED, SIGN_IN_AGAIN_NOTE, WRONG_PASSWORD } from './connect'
 
 const ASK_PARAM = 'ask'
 
@@ -89,6 +90,9 @@ async function refusalOf(response: Response, typed: boolean): Promise<ApprovalOu
   } | null
   if (response.status === BAD_REQUEST && body?.code === PASSWORD_REFUSAL_CODE) {
     return { ok: false, field: typed ? WRONG_PASSWORD : PASSWORD_NEEDED, message: null }
+  }
+  if (response.status === BAD_REQUEST && body?.code === REAUTH_REQUIRED_CODE) {
+    return { ok: false, field: null, message: SIGN_IN_AGAIN_NOTE }
   }
   const said = body?.errors?.[0]?.message
   return {

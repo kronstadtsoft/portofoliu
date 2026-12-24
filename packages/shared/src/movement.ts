@@ -12,7 +12,32 @@ const UNDATED_BASELINE =
 const BASE_CURRENCY_CHANGED =
   'the stored valuations from earlier days were recorded in a different base currency, so there is nothing comparable to measure against yet'
 
-interface SnapshotBaseline {
+const PRICE_GAP =
+  'a price or exchange rate was missing on one of the two days, so the totals cover different holdings and cannot be compared'
+
+/** How many open holdings a stored total covers. Rows written before the counts have neither. */
+interface Coverage {
+  readonly valuedCount: number | null
+  readonly unvaluedCount: number | null
+}
+
+interface DayTotal extends Coverage {
+  readonly netWorth: number
+}
+
+/**
+ * Whether `day` leaves out holdings that `other` values, because a price or a rate was missing.
+ * Closing a holding lowers the valued count alone, so it is not a gap.
+ */
+const hasPriceGap = (day: Coverage, other: Coverage): boolean =>
+  day.valuedCount !== null &&
+  other.valuedCount !== null &&
+  day.unvaluedCount !== null &&
+  other.unvaluedCount !== null &&
+  day.valuedCount < other.valuedCount &&
+  day.unvaluedCount > other.unvaluedCount
+
+interface SnapshotBaseline extends Coverage {
   readonly date: string
   readonly totalValue: number
   readonly observedAt: string | null
@@ -54,10 +79,7 @@ const previousDayClose = <T extends SnapshotBaseline>(
   return earlier.at(-1)?.point ?? null
 }
 
-const dailyMovement = (
-  totalValue: number,
-  previous: SnapshotBaseline | null,
-): DailyMovementResult => {
+const dailyMovement = (today: DayTotal, previous: SnapshotBaseline | null): DailyMovementResult => {
   if (previous === null) {
     return { movement: null, note: NO_EARLIER_DAY }
   }
@@ -68,7 +90,11 @@ const dailyMovement = (
     return { movement: null, note: UNDATED_BASELINE }
   }
 
-  const change = totalValue - previous.totalValue
+  if (hasPriceGap(today, previous) || hasPriceGap(previous, today)) {
+    return { movement: null, note: PRICE_GAP }
+  }
+
+  const change = today.netWorth - previous.totalValue
 
   return {
     movement: {
@@ -85,5 +111,13 @@ const dailyMovement = (
   }
 }
 
-export type { DailyMovement, DailyMovementResult, SnapshotBaseline }
-export { BASE_CURRENCY_CHANGED, dailyMovement, NO_EARLIER_DAY, previousDayClose, UNDATED_BASELINE }
+export type { Coverage, DailyMovement, DailyMovementResult, DayTotal, SnapshotBaseline }
+export {
+  BASE_CURRENCY_CHANGED,
+  dailyMovement,
+  hasPriceGap,
+  NO_EARLIER_DAY,
+  PRICE_GAP,
+  previousDayClose,
+  UNDATED_BASELINE,
+}

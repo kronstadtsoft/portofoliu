@@ -88,11 +88,14 @@ export interface ScenarioSummary {
   readonly allDownside: boolean
 }
 
-function extremeLabel(id: string, summary: ScenarioSummary): string | null {
-  if (id === summary.lowestId) {
-    return 'bear'
+// A scenario already named after its place, such as "Bear", needs no second word for it.
+function extremeLabel(row: ScenarioLine, summary: ScenarioSummary): string | null {
+  const named = (word: string): string | null =>
+    row.name.toLowerCase().includes(word) ? null : word
+  if (row.id === summary.lowestId) {
+    return named('bear')
   }
-  return id === summary.highestId ? 'bull' : null
+  return row.id === summary.highestId ? named('bull') : null
 }
 
 function RatioValue({ summary }: { summary: ScenarioSummary }) {
@@ -124,7 +127,7 @@ export function ScenarioPanel({
             key={row.id}
             row={row}
             currency={currency}
-            extreme={extremeLabel(row.id, summary)}
+            extreme={extremeLabel(row, summary)}
           />
         ))}
       </ul>

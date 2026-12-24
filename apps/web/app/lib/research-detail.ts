@@ -98,6 +98,9 @@ export function savedNoticeFor(
   if (saved.kind === 'confirmed') {
     return zoneAlertLive ? ZONE_CONFIRMED_ALERT_LIVE : ZONE_CONFIRMED
   }
+  if (saved.kind === 'removed') {
+    return `Deleted a document from ${company}.`
+  }
   return saved.kind === 'logged' ? `Logged an update to ${company}.` : null
 }
 

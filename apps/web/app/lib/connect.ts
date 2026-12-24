@@ -88,6 +88,10 @@ export const PASSWORD_LABEL = 'Current password'
 export const PASSWORD_NOTE =
   'You signed in more than an hour ago, so approving asks for your password.'
 
+export const SIGN_IN_AGAIN_NOTE =
+  'You signed in more than an hour ago, so approving asks you to sign in again. You come back ' +
+  'to this request afterwards.'
+
 export const PASSWORD_NEEDED = 'Type the password you use now.'
 
 export const WRONG_PASSWORD = 'That is not the password you have now.'

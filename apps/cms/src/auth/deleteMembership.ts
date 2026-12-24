@@ -1,4 +1,4 @@
-import { isSocialProvider, REAUTH_REQUIRED_CODE } from '@portfolio/shared'
+import { isSocialProvider } from '@portfolio/shared'
 import {
   type Access,
   addDataAndFileToRequest,
@@ -10,14 +10,10 @@ import { sendNotice } from '../email/send'
 import { membershipDeletedEmail } from '../email/templates'
 import type { User } from '../payload-types'
 import { answer, refusal, signedInRefusal } from './changePassword'
-import { currentPasswordOf, provenHash } from './currentPassword'
+import { currentPasswordOf, unprovenRefusal } from './currentPassword'
 import { carriesFrontDoorSecret } from './frontDoor'
-import { BAD_REQUEST, NOT_SIGNED_IN, UNAUTHORIZED } from './mintKey'
-import {
-  findUserIdByIdentity,
-  hasFreshSocialSession,
-  readAppleRevocationTokens,
-} from './socialIdentities'
+import { NOT_SIGNED_IN, UNAUTHORIZED } from './mintKey'
+import { findUserIdByIdentity, readAppleRevocationTokens } from './socialIdentities'
 
 // Set only by the endpoint below, after the password (or fresh social re-auth for passwordless
 // accounts) matched. A plain `DELETE /api/users/:id` cannot carry it.
@@ -62,24 +58,13 @@ const deleteMembership: Endpoint = {
       socialReauthVerified = linkedId === holder.id
     }
 
-    if (holder.hasPassword === false) {
-      if (!socialReauthVerified && !hasFreshSocialSession(holder)) {
-        return answer(
-          {
-            errors: [
-              {
-                message: 'Sign in again with Apple or Google before deleting your membership.',
-              },
-            ],
-            code: REAUTH_REQUIRED_CODE,
-          },
-          BAD_REQUEST,
-        )
-      }
-    } else {
-      const proven = await provenHash(req, holder, currentPasswordOf(req.data))
-      if (proven instanceof Response) {
-        return proven
+    if (holder.hasPassword !== false || !socialReauthVerified) {
+      const unproven = await unprovenRefusal(req, holder, {
+        password: currentPasswordOf(req.data),
+        before: 'deleting your membership',
+      })
+      if (unproven !== null) {
+        return unproven
       }
     }
 

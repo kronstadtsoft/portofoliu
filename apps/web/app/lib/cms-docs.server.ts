@@ -75,6 +75,7 @@ export interface SnapshotPoint {
   readonly date: string
   readonly totalValue: number
   readonly baseCurrency: CurrencyCode
+  readonly valuedCount: number | null
   readonly unvaluedCount: number | null
   readonly observedAt: string | null
 }
@@ -242,6 +243,7 @@ function toSnapshot(record: Record<string, unknown>): readonly SnapshotPoint[] {
       date,
       totalValue,
       baseCurrency: asCurrency(record['baseCurrency']) ?? 'EUR',
+      valuedCount: asNumber(record['valuedCount']),
       unvaluedCount: asNumber(record['unvaluedCount']),
       observedAt: asText(record['updatedAt']),
     },
@@ -311,7 +313,7 @@ export async function listHoldingVersions(
   }
 }
 
-const UNVERIFIED_BEFORE_MS = 5_000
+const UNVERIFIED_BEFORE_MS = 5000
 const UNVERIFIED_AFTER_MS = 60_000
 
 /**

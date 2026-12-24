@@ -93,9 +93,10 @@ test.describe('a document on a research note', () => {
     expect(download.headers()['cache-control']).toContain('no-store')
     expect(Buffer.compare(await download.body(), bytes)).toBe(0)
 
-    const removed = await tenant.api.delete(`/api/artifacts/${id}`)
-    expect(removed.ok(), `deleting artifact ${id} answered ${removed.status()}`).toBe(true)
-    await page.reload()
+    await documents.getByLabel(`Delete ${filename}`).click()
+    await documents.getByRole('button', { name: 'Yes, delete it' }).click()
+    await expect(page.getByText(`Deleted a document from ${RESEARCH_NOTE}.`)).toBeVisible()
+    expect((await tenant.api.get(`/api/artifacts/${id}`)).status()).toBe(404)
     await expect(documents.getByRole('link', { name: filename })).toHaveCount(0)
     await expect(documents.locator('li')).toHaveCount(0)
   })

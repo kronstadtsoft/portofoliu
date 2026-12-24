@@ -107,6 +107,7 @@ export interface DashboardData {
     readonly points: readonly { readonly date: string; readonly value: number }[]
     readonly days: number
     readonly missing: number
+    readonly incomplete: number
     readonly excluded: number
     readonly trimmed: number
     readonly changePct: number | null

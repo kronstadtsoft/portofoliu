@@ -1,7 +1,9 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare'
-import { withinRateLimit, workerLog } from '@portfolio/shared'
+import { REAUTH_REQUIRED_CODE, withinRateLimit, workerLog } from '@portfolio/shared'
 import type { PayloadRequest } from 'payload'
+import type { User } from '../payload-types'
 import { passwordMatches } from './passwordCheck'
+import { hasFreshSocialSession } from './socialIdentities'
 
 const INVALID_CURRENT_PASSWORD_CODE = 'INVALID_CURRENT_PASSWORD'
 
@@ -87,10 +89,35 @@ const provenHash = async (
     : wrongCurrentPassword()
 }
 
+const signInAgain = (before: string): Response =>
+  Response.json(
+    {
+      errors: [{ message: `Sign in again with Apple or Google before ${before}.` }],
+      code: REAUTH_REQUIRED_CODE,
+    },
+    { headers: NO_STORE, status: BAD_REQUEST },
+  )
+
+// A member who joined with Apple or Google has no password to type, so a fresh sign-in stands in
+// for one. Answers the refusal, or null once the member has proven it is them.
+const unprovenRefusal = async (
+  req: PayloadRequest,
+  holder: User,
+  { password, before }: { readonly password: string; readonly before: string },
+): Promise<Response | null> => {
+  if (holder.hasPassword === false) {
+    return hasFreshSocialSession(holder) ? null : signInAgain(before)
+  }
+  const proven = await provenHash(req, holder, password)
+  return proven instanceof Response ? proven : null
+}
+
 export {
   currentPasswordOf,
   INVALID_CURRENT_PASSWORD_CODE,
   INVALID_CURRENT_PASSWORD_MESSAGE,
   provenHash,
+  signInAgain,
   TOO_MANY_PASSWORD_CHECKS_MESSAGE,
+  unprovenRefusal,
 }

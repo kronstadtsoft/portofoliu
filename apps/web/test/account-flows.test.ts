@@ -182,6 +182,17 @@ describe('acts that take the current password', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('asks a member without a password for a new sign-in instead', async () => {
+    const said = 'Sign in again with Apple or Google before creating a key.'
+    const { cms, fetch } = reader(() =>
+      Response.json({ errors: [{ message: said }], code: 'reauth-required' }, { status: 400 }),
+    )
+    const minted = await mintApiKey(cms, form({ label: 'Laptop', scope: 'read' }), false)
+
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(minted).toMatchObject({ ok: false, failure: { message: said } })
+  })
+
   it('puts a wrong password for a new key on the password field', async () => {
     const { cms } = reader(() => Response.json(WRONG_CURRENT, { status: 400 }))
     const minted = await mintApiKey(

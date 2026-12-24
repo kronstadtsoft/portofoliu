@@ -1,4 +1,5 @@
 import {
+  type DayTotal,
   dailyMovement,
   isLiabilityKind,
   MS_PER_DAY,
@@ -170,11 +171,11 @@ const EMPTY_SPLIT: Record<EmptySplit, string> = {
 }
 
 function dayTile(
-  total: number,
+  today: DayTotal,
   previousClose: Portfolio['previousClose'],
   timeZone: string,
 ): { day: number | null; dayNote: string } {
-  const { movement, note } = dailyMovement(total, previousClose)
+  const { movement, note } = dailyMovement(today, previousClose)
   if (movement === null) {
     return { day: null, dayNote: note }
   }
@@ -282,7 +283,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     staleCount: breakdown.staleCount,
     valuedCount: breakdown.valuedCount,
     unvaluedCount: breakdown.unvaluedCount,
-    ...dayTile(total, previousClose, timeZone),
+    ...dayTile(breakdown, previousClose, timeZone),
     slices: categorySlices(breakdown.byKind),
     emptySplit: EMPTY_SPLIT[emptySplitOf(breakdown)],
     range,
@@ -356,6 +357,11 @@ function trendNotes(history: NonNullable<Loaded['history']>, baseCurrency: strin
   if (history.missing > 0) {
     notes.push(
       `${history.missing} of ${history.days} days have no stored total and are drawn straight across`,
+    )
+  }
+  if (history.incomplete > 0) {
+    notes.push(
+      `${history.incomplete} day${history.incomplete === 1 ? ' is' : 's are'} left out because a price or exchange rate was missing, which would read as a loss`,
     )
   }
   if (history.excluded > 0) {

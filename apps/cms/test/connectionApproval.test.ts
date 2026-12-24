@@ -1,4 +1,9 @@
-import { type GrantErasureRpc, MCP_FRONT_DOOR_HEADER, openSessionApproval } from '@portfolio/shared'
+import {
+  type GrantErasureRpc,
+  MCP_FRONT_DOOR_HEADER,
+  openSessionApproval,
+  REAUTH_REQUIRED_CODE,
+} from '@portfolio/shared'
 import type { PayloadRequest } from 'payload'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -32,6 +37,7 @@ vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: () => ({ env })
 const { approvalNeeds, approve, endConnectionOfKey, retire, SIGN_IN_ENDED } = await import(
   '../src/auth/mcpGrant'
 )
+const { mint } = await import('../src/auth/mintKey')
 const { INVALID_CURRENT_PASSWORD_CODE, TOO_MANY_PASSWORD_CHECKS_MESSAGE } = await import(
   '../src/auth/currentPassword'
 )
@@ -56,6 +62,7 @@ interface Staging {
   readonly sid?: string
   readonly search?: string
   readonly heldClients?: readonly string[]
+  readonly hasPassword?: boolean
 }
 
 const staged = (
@@ -67,10 +74,12 @@ const staged = (
     sid = SID,
     search = '',
     heldClients = [],
+    hasPassword = true,
   }: Staging,
 ) => {
   const lookups: unknown[] = []
   const searched: unknown[] = []
+  const created: unknown[] = []
   const text = JSON.stringify(body)
   const now = Date.now()
   const req = {
@@ -84,6 +93,10 @@ const staged = (
           lookups.push(args)
           return Promise.resolve({ id: BOB, ...STORED_PASSWORD })
         },
+      },
+      create: ({ data }: { data: object }) => {
+        created.push(data)
+        return Promise.resolve({ id: 1, ...data })
       },
       find: (args: { where: unknown }) => {
         searched.push(args.where)
@@ -103,6 +116,7 @@ const staged = (
       collection: 'users',
       createdAt: BOB_JOINED,
       email: 'bob@qa.portofoliu.app',
+      hasPassword,
       id: BOB,
       role: 'member',
       sessions: [
@@ -115,7 +129,7 @@ const staged = (
       status: 'active',
     },
   } as unknown as PayloadRequest
-  return { lookups, searched, run: async () => (await endpoint.handler(req)) as Response }
+  return { created, lookups, searched, run: async () => (await endpoint.handler(req)) as Response }
 }
 
 const approvalIn = async (response: Response) =>
@@ -216,6 +230,40 @@ describe('approving a connection from a sign-in older than an hour', () => {
     expect(statuses).toEqual([400, 400, 400, 400, 400, 429])
     expect(refused.status).toBe(429)
     expect(await errorOf(refused)).toBe(TOO_MANY_PASSWORD_CHECKS_MESSAGE)
+  })
+})
+
+describe('a member who joined with Apple or Google and has no password', () => {
+  const social = { hasPassword: false }
+
+  it('approves from a sign-in younger than an hour', async () => {
+    const response = await staged(approve, { ...social, body: { txn: TXN } }).run()
+
+    expect(response.status).toBe(200)
+  })
+
+  it('is asked to sign in again after that, never for a password', async () => {
+    const { lookups, run } = staged(approve, {
+      ...social,
+      signedInAgo: HOUR + MINUTE,
+      body: { txn: TXN, currentPassword: HELD_PASSWORD },
+    })
+    const response = await run()
+
+    expect(response.status).toBe(400)
+    expect(((await response.json()) as { code?: string }).code).toBe(REAUTH_REQUIRED_CODE)
+    expect(lookups).toHaveLength(0)
+  })
+
+  it('creates a key only within five minutes of signing in', async () => {
+    const body = { label: 'Laptop', scope: 'read' }
+    const late = await staged(mint, { ...social, signedInAgo: 6 * MINUTE, body }).run()
+    const inTime = staged(mint, { ...social, body })
+    await inTime.run()
+
+    expect(late.status).toBe(400)
+    expect(((await late.json()) as { code?: string }).code).toBe(REAUTH_REQUIRED_CODE)
+    expect(inTime.created).toEqual([expect.objectContaining({ label: 'Laptop', scope: 'read' })])
   })
 })
 

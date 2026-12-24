@@ -4,6 +4,7 @@ import {
   computeNetWorth,
   currenciesInPlay,
   type DailyMovementResult,
+  type DayTotal,
   dailyMovement,
   type HoldingValuation,
   type NetWorthBreakdown,
@@ -106,7 +107,7 @@ const rounded = (value: number, digits: number): number => {
 }
 
 const movementFor = (
-  totalValue: number,
+  today: DayTotal,
   snapshots: readonly SnapshotPoint[],
   baseCurrency: CurrencyCode,
   asOf: string,
@@ -118,7 +119,7 @@ const movementFor = (
     return { movement: null, note: BASE_CURRENCY_CHANGED }
   }
 
-  return dailyMovement(totalValue, baseline)
+  return dailyMovement(today, baseline)
 }
 
 const summarize = async (cms: KeyedCms) => {
@@ -126,12 +127,7 @@ const summarize = async (cms: KeyedCms) => {
     readPortfolio(cms),
     listSnapshots(cms, SNAPSHOT_DAYS),
   ])
-  const daily = movementFor(
-    breakdown.netWorth,
-    snapshots.rows,
-    settings.baseCurrency,
-    breakdown.asOf,
-  )
+  const daily = movementFor(breakdown, snapshots.rows, settings.baseCurrency, breakdown.asOf)
 
   return {
     baseCurrency: settings.baseCurrency,

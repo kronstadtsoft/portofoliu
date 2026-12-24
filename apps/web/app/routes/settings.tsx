@@ -198,7 +198,8 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   if (intent === 'api-key-create') {
-    const minted = await mintApiKey(cms, form)
+    const user = await currentUser(env, request)
+    const minted = await mintApiKey(cms, form, user?.hasPassword !== false)
     if (minted.ok) {
       return data<ActionState>(
         { ...IDLE, section: 'api-key', minted: minted.minted },
@@ -343,6 +344,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
             email={loaderData.email}
             errors={password.fields}
             hasPassword={loaderData.hasPassword}
+            reauthProviders={loaderData.providers}
           />
           <SubmitRow
             label={loaderData.hasPassword ? 'Change password' : 'Set password'}
@@ -367,7 +369,11 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
         <Form method="post" className="space-y-5">
           <input type="hidden" name="intent" value="api-key-create" />
           <FailureNotice failure={apiKey} />
-          <ApiKeyFields errors={apiKey.fields} />
+          <ApiKeyFields
+            errors={apiKey.fields}
+            hasPassword={loaderData.hasPassword}
+            reauthProviders={loaderData.providers}
+          />
         </Form>
         <ApiKeyList section={loaderData.apiKeys} timeZone={loaderData.timeZone} />
       </SettingsSection>

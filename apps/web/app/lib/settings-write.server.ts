@@ -154,8 +154,12 @@ const WRONG_CURRENT: FormFailure = {
   fields: { currentPassword: WRONG_CURRENT_PASSWORD },
 }
 
-export async function mintApiKey(cms: CmsReader, form: FormData): Promise<MintOutcome> {
-  const problem = { ...apiKeyProblem(form), ...currentPasswordProblem(form) }
+export async function mintApiKey(
+  cms: CmsReader,
+  form: FormData,
+  hasPassword = true,
+): Promise<MintOutcome> {
+  const problem = { ...apiKeyProblem(form), ...(hasPassword ? currentPasswordProblem(form) : {}) }
   if (Object.keys(problem).length > 0) {
     return { ok: false, failure: { message: null, fields: problem } }
   }

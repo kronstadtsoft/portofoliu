@@ -15,7 +15,7 @@ export interface Category {
  * category, so a colour means the same thing for every member, on every screen and over time.
  */
 export const CATEGORIES: readonly Category[] = [
-  { key: 'equities', label: 'Equities', token: 'cat-1', kinds: ['stock', 'etf', 'fund'] },
+  { key: 'equities', label: 'Stocks and funds', token: 'cat-1', kinds: ['stock', 'etf', 'fund'] },
   { key: 'property', label: 'Property', token: 'cat-4', kinds: ['real-estate'] },
   { key: 'bonds', label: 'Bonds', token: 'cat-3', kinds: ['bond'] },
   { key: 'gold', label: 'Gold', token: 'cat-2', kinds: ['gold'] },

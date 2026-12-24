@@ -1,3 +1,6 @@
+import type { SocialProvider } from '@portfolio/shared'
+import type { ReactNode } from 'react'
+
 function AppleGlyph() {
   return (
     <svg aria-hidden="true" viewBox="0 0 18 18" className="h-4 w-4 shrink-0 fill-current">
@@ -44,6 +47,34 @@ export function socialErrorReason(params: URLSearchParams): SocialErrorReason | 
   return value !== null && Object.hasOwn(SOCIAL_ERROR_NOTES, value)
     ? (value as SocialErrorReason)
     : null
+}
+
+/** Stands in for the password field of a member who has none. */
+export function SignInAgain({
+  providers,
+  next,
+  children,
+}: {
+  readonly providers: readonly SocialProvider[]
+  readonly next: string
+  readonly children: ReactNode
+}) {
+  return (
+    <div className="max-w-lg space-y-2 text-xs leading-relaxed text-ink-soft">
+      <p>{children}</p>
+      <div className="flex flex-wrap gap-3">
+        {providers.map((provider) => (
+          <a
+            key={provider}
+            href={`/auth/${provider}?next=${encodeURIComponent(next)}`}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline underline-offset-4"
+          >
+            Sign in again with {provider === 'apple' ? 'Apple' : 'Google'}
+          </a>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 export function SocialAuthButtons({

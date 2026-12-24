@@ -366,7 +366,7 @@ async function handleDashboard(ctx: AuthedContext): Promise<Response> {
   const history = stored === null ? null : historyOf(stored, breakdown.baseCurrency, since)
   const manualAsOf = new Map(portfolio.holdings.map((row) => [row.id, row.manualValueAsOf]))
   const lastConfirmed = breakdown.holdings.map((holding) => lastConfirmedAt(holding, manualAsOf))
-  const day = dailyMovement(breakdown.netWorth, previousClose)
+  const day = dailyMovement(breakdown, previousClose)
   const accountNames = new Map(portfolio.accounts.map((account) => [account.id, account.name]))
 
   return mobileJson({
