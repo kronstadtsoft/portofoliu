@@ -200,6 +200,24 @@ describe('saving an import', () => {
     fetched.mockRestore()
   })
 
+  it('saves after midnight what was previewed before it, and not days later', async () => {
+    const at = (time: string) => vi.setSystemTime(new Date(time))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const manualValue = { amount: 900, currency: 'RON', asOf: '2026-01-05T00:00:00.000Z' }
+    const cash = { ...AAPL, id: 22, name: 'Cash', symbol: null, valuation: 'manual', manualValue }
+    const { send, writes } = staged(member, [...LEDGER, cash])
+    const body = { accountId: ACCOUNT, rows: ROWS.slice(2) }
+
+    at('2026-12-24T23:59:00.000Z')
+    const { planKey } = (await send(body)).body
+    at('2026-12-27T00:01:00.000Z')
+    expect((await send({ ...body, planKey })).status).toBe(409)
+    at('2026-12-25T00:01:00.000Z')
+    expect((await send({ ...body, planKey })).body.outcomes).toEqual([{ row: 1, holdingId: 22 }])
+    expect(writes[0]?.['data']).toEqual({ manualValue: { asOf: expect.any(String) } })
+    vi.useRealTimers()
+  })
+
   it('goes on after a row that is refused, and keeps the detail of a fault to itself', async () => {
     const { errors, send } = staged()
     const rows = [

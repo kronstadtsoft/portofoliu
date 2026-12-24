@@ -189,15 +189,15 @@ test('an assistant imports a full statement after a preview, and can repeat it',
       name: 'Kept',
       manualValue: { amount: 5, currency: 'EUR' },
     })
-    const rows = Array.from({ length: IMPORTED_ROWS }, (_, index) =>
-      index === 0
-        ? { name: 'cash', manualValue: { amount: 250, currency: 'EUR' } }
-        : {
-            name: `Position ${index}`,
-            quantity: index,
-            manualValue: { amount: index * 10, currency: 'RON' },
-          },
-    )
+    const rows = [
+      { name: 'cash', manualValue: { amount: 250, currency: 'EUR' } },
+      { symbol: 'AAPL', quantity: 3 },
+      ...Array.from({ length: IMPORTED_ROWS - 2 }, (_, index) => ({
+        name: `Position ${index}`,
+        quantity: index,
+        manualValue: { amount: index * 10, currency: 'RON' },
+      })),
+    ]
     const page = await tenantPage(browser, tenant)
     const { accessToken } = await connectClient(page, mcp, 'Import client', 'read-write')
     const send = (args: Record<string, unknown>) =>

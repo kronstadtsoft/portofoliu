@@ -51,6 +51,8 @@ const SERVER_ERROR = 500
 
 const ISO_DAY_LENGTH = '2026-12-24'.length
 
+const DAY_MS = 86_400_000
+
 const DEFAULT_KIND = 'stock'
 
 const ROWS_REFUSAL = `Send between 1 and ${MAX_IMPORT_ROWS} rows.`
@@ -63,6 +65,11 @@ const TOO_MANY = 'Too many imports in a short time. Wait a minute and try again.
 
 const CHANGED =
   'Nothing was saved: the rows or the ledger changed after the preview. Preview the import again.'
+
+// Also what the later of two identical saves is told, when the other one has just written the row.
+const CHANGED_MEANWHILE =
+  'Not saved: this holding changed while the import was running. Import the rows again: it comes ' +
+  'back as unchanged if it is already right.'
 
 const NOT_SAVED = 'This row could not be saved.'
 
@@ -225,6 +232,9 @@ const changedTo = ({ quantity, costBasis, manualValue, valuedOn }: ImportChanges
 })
 
 const failureOf = (req: PayloadRequest, error: unknown): string => {
+  if (error instanceof APIError && error.status === CONFLICT) {
+    return CHANGED_MEANWHILE
+  }
   if (error instanceof APIError && error.status < SERVER_ERROR) {
     const details = (asArray(asRecord(error.data)?.['errors']) ?? []).flatMap((entry) => {
       const message = asRecord(entry)?.['message']
@@ -322,19 +332,37 @@ const saveAll = async (
   return outcomes
 }
 
+interface Preview {
+  readonly previewId: string
+  readonly today: string
+}
+
+const isoDay = (at: number): string => new Date(at).toISOString().slice(0, ISO_DAY_LENGTH)
+
+/** A preview shown just before midnight is still saved after it, with the day it was made on. */
+const previewOf = (sentKey: string | null): Preview => {
+  const now = Date.now()
+  const today = isoDay(now)
+  const [previewId, day] = sentKey?.split('.') ?? []
+  return {
+    previewId: previewId ?? crypto.randomUUID(),
+    today: day === isoDay(now - DAY_MS) ? day : today,
+  }
+}
+
 /**
  * Names a plan: the preview it was shown in, and what it would do. A price source that answers on
  * one call and not on the other changes nothing, unless it changes which rows are saved.
  */
 const planKeyFor = async (
-  previewId: string,
+  { previewId, today }: Preview,
   account: number | null,
   lines: readonly ImportLine[],
 ): Promise<string> => {
   const saved = lines.map((line) =>
     line.action === 'create' ? { ...line, unchecked: undefined } : line,
   )
-  return `${previewId}.${await sha256Hex(JSON.stringify([previewId, account, saved]))}`
+  return `${previewId}.${today}.${await sha256Hex(JSON.stringify([previewId, today, account, saved]))}`
 }
 
 const accountIn = (value: unknown): number | null | undefined => {
@@ -382,14 +410,13 @@ const importHoldings: Endpoint = {
     }
 
     const held = await openHoldings(req, writer.id)
-    const today = new Date().toISOString().slice(0, ISO_DAY_LENGTH)
+    const sentKey = typeof asked['planKey'] === 'string' ? asked['planKey'] : null
+    const preview = previewOf(sentKey)
     const plan = await withSymbolsChecked(
       req,
-      planImport(rows.map(readImportRow), held, account, today),
+      planImport(rows.map(readImportRow), held, account, preview.today),
     )
-    const sentKey = typeof asked['planKey'] === 'string' ? asked['planKey'] : null
-    const previewId = sentKey?.split('.')[0] ?? crypto.randomUUID()
-    const planKey = await planKeyFor(previewId, account, plan.lines)
+    const planKey = await planKeyFor(preview, account, plan.lines)
     if (sentKey !== null && sentKey !== planKey) {
       return refusal(CHANGED, CONFLICT)
     }
@@ -399,7 +426,11 @@ const importHoldings: Endpoint = {
       outcomes:
         sentKey === null
           ? null
-          : await saveAll(req, { account, owner: writer.id, previewId, held }, plan.lines),
+          : await saveAll(
+              req,
+              { account, owner: writer.id, previewId: preview.previewId, held },
+              plan.lines,
+            ),
     }
     return Response.json(answer)
   },
