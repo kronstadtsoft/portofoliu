@@ -184,15 +184,24 @@ export async function revokeApiKey(cms: CmsReader, id: string): Promise<WriteOut
   return outcomeOf(await writeDoc(cms, `/api/api-keys/${id}`, 'DELETE'))
 }
 
-/** Makes a new calendar link and returns its secret, or null when it could not be made. */
-export async function createCalendarLink(cms: CmsReader): Promise<string | null> {
+export type CalendarLinkOutcome =
+  | { readonly ok: true; readonly token: string }
+  | { readonly ok: false; readonly failure: FormFailure }
+
+/** Makes a new calendar link and returns its secret, which ends the link before it. */
+export async function createCalendarLink(cms: CmsReader): Promise<CalendarLinkOutcome> {
   const response = await cms.fetch('/api/calendar-links/mint', { method: 'POST' })
-  const token = response.ok ? asRecord(await response.json())?.['token'] : null
-  return isFeedToken(token) ? token : null
+  if (!response.ok) {
+    return { ok: false, failure: await readFailure(response, WRITE_FALLBACK) }
+  }
+  const token = asRecord(await response.json().catch(() => null))?.['token']
+  return isFeedToken(token)
+    ? { ok: true, token }
+    : { ok: false, failure: { message: WRITE_FALLBACK, fields: {} } }
 }
 
-export async function endCalendarLink(cms: CmsReader, id: string): Promise<boolean> {
-  return (await cms.fetch(`/api/calendar-links/${id}`, { method: 'DELETE' })).ok
+export async function endCalendarLink(cms: CmsReader): Promise<WriteOutcome> {
+  return outcomeOf(await writeDoc(cms, '/api/calendar-links/end', 'POST'))
 }
 
 export async function changePassword(

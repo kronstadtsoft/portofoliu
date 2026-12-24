@@ -1,4 +1,4 @@
-import { SOCIAL_PROVIDER_LABELS } from '@portfolio/shared'
+import { SOCIAL_PROVIDER_LABELS, withinRateLimit } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import { CALENDAR_FEED_LEDE, CalendarFeed } from '../components/calendar-feed'
 import { FailureNotice, SubmitRow } from '../components/form'
@@ -30,13 +30,8 @@ import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { clearedSessionCookie, sessionCookie } from '../lib/cookies.server'
 import type { Draft } from '../lib/ledger-fields'
-import {
-  draftOf,
-  type FormFailure,
-  failureText,
-  NO_FAILURE,
-  WRITE_FALLBACK,
-} from '../lib/payload-errors'
+import { log } from '../lib/log.server'
+import { draftOf, type FormFailure, failureText, NO_FAILURE } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
 import { requireRowId } from '../lib/row.server'
 import { timeZoneOptions } from '../lib/select-options'
@@ -51,6 +46,7 @@ import {
   settingsDraft,
 } from '../lib/settings-fields'
 import {
+  type CalendarLinkOutcome,
   changePassword,
   createCalendarLink,
   deleteAccount,
@@ -68,6 +64,8 @@ import type { Route } from './+types/settings'
 const BAD_REQUEST = 400
 
 const OK = 200
+
+const LINKS_TOO_FAST = 'Please wait a minute before making another link.'
 
 const API_KEYS_QUERY = '/api/api-keys?depth=0&limit=50&sort=-createdAt'
 
@@ -174,6 +172,27 @@ async function tagAction(cms: CmsReader, form: FormData, removing: boolean): Pro
   }
 }
 
+// Each new link sends the member an email, so only a few can be made in a minute.
+async function newCalendarLink(
+  env: Env,
+  request: Request,
+  cms: CmsReader,
+): Promise<CalendarLinkOutcome> {
+  const user = await currentUser(env, request)
+  if (user === null) {
+    throw redirect('/login')
+  }
+  const allowed = await withinRateLimit({
+    binding: 'EXPORT_LIMITER',
+    key: `calendar-link:${user.id}`,
+    limiter: env.EXPORT_LIMITER,
+    log,
+  })
+  return allowed
+    ? await createCalendarLink(cms)
+    : { ok: false, failure: { message: LINKS_TOO_FAST, fields: {} } }
+}
+
 // The change ends every session, this one included; signing this browser straight back in with
 // the new password keeps the person where they were.
 async function signedBackIn(
@@ -244,24 +263,31 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   if (intent === 'calendar-feed-create') {
-    const token = await createCalendarLink(cms)
-    return token === null
-      ? data<ActionState>({ ...IDLE, section: 'calendar-feed' }, { status: BAD_REQUEST })
-      : data<ActionState>(
+    const made = await newCalendarLink(env, request, cms)
+    return made.ok
+      ? data<ActionState>(
           {
             ...IDLE,
             section: 'calendar-feed',
-            feedUrl: feedUrl(new URL(request.url).origin, token),
+            feedUrl: feedUrl(new URL(request.url).origin, made.token),
           },
           { status: OK },
+        )
+      : data<ActionState>(
+          { ...IDLE, section: 'calendar-feed', failure: made.failure },
+          { status: BAD_REQUEST },
         )
   }
 
   if (intent === 'calendar-feed-end') {
-    if (await endCalendarLink(cms, requireRowId(String(form.get('id') ?? '')))) {
+    const ended = await endCalendarLink(cms)
+    if (ended.ok) {
       throw redirect('/settings?saved=calendar-feed-ended')
     }
-    return data<ActionState>({ ...IDLE, section: 'calendar-feed' }, { status: BAD_REQUEST })
+    return data<ActionState>(
+      { ...IDLE, section: 'calendar-feed', failure: ended.failure },
+      { status: BAD_REQUEST },
+    )
   }
 
   if (intent === 'password') {
@@ -426,9 +452,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
         <CalendarFeed
           url={state.feedUrl}
           link={loaderData.calendarLink}
-          error={
-            state.section === 'calendar-feed' && state.feedUrl === null ? WRITE_FALLBACK : null
-          }
+          error={state.section === 'calendar-feed' ? failureText(state.failure, '') || null : null}
         />
       </SettingsSection>
 

@@ -55,7 +55,6 @@ export function CalendarFeed({
         {link === null ? null : (
           <Form method="post" action="/settings">
             <input type="hidden" name="intent" value="calendar-feed-end" />
-            <input type="hidden" name="id" value={link.id} />
             <Button variant="quiet" disabled={busy}>
               Turn the link off
             </Button>

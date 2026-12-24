@@ -125,13 +125,12 @@ export function icsOf(events: readonly FeedEvent[]): string {
 }
 
 export interface CalendarLink {
-  readonly id: number
   readonly since: string | null
 }
 
 /** The member's link, if there is one. */
 export function calendarLinkOf(page: unknown, timeZone: string): CalendarLink | null {
   const [row] = docsOf(page)
-  const id = asNumber(row?.['id'])
-  return id === null ? null : { id, since: formatDayOf(asText(row?.['createdAt']), timeZone) }
+  // A replacement keeps the row, so its last change is when the link in use was made.
+  return row === undefined ? null : { since: formatDayOf(asText(row['updatedAt']), timeZone) }
 }

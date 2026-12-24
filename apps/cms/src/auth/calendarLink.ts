@@ -23,39 +23,97 @@ const UNAVAILABLE = 'That link could not be made. Try again.'
 
 const SERVER_ERROR = 500
 
-/** Makes the member's calendar link, and ends the one before it. The token is shown only here. */
-const mintLink: Endpoint = {
-  path: '/mint',
-  method: 'post',
-  handler: async (req) => {
-    const holder = req.user
-    if (holder === null || holder.collection !== 'users') {
-      return refusal(NOT_SIGNED_IN, UNAUTHORIZED)
-    }
-    if (authedByKey(holder) || !isTenantWriter(holder)) {
-      return refusal(NOT_ALLOWED, FORBIDDEN)
-    }
-    const token = mintFeedToken()
-    try {
-      await req.payload.db.deleteMany({
-        collection: 'calendar-links',
-        req,
-        where: { owner: { equals: holder.id } },
-      })
-      await req.payload.create({
-        collection: 'calendar-links',
-        data: { owner: holder.id, tokenHash: await sha256Hex(token) },
+const LINK_KEPT = 'The link could not be turned off, and still works. Try again.'
+
+type Member = NonNullable<PayloadRequest['user']> & { collection: 'users' }
+
+/** The member in a browser session, or the refusal for anyone else. */
+function memberOf(req: PayloadRequest): Member | Response {
+  const holder = req.user
+  if (holder === null || holder.collection !== 'users') {
+    return refusal(NOT_SIGNED_IN, UNAUTHORIZED)
+  }
+  return authedByKey(holder) || !isTenantWriter(holder)
+    ? refusal(NOT_ALLOWED, FORBIDDEN)
+    : (holder as Member)
+}
+
+// One write replaces the secret, so a replacement that fails leaves the old link working.
+async function storeLink(req: PayloadRequest, owner: number, tokenHash: string): Promise<void> {
+  const collection = 'calendar-links'
+  const { docs } = await req.payload.find({
+    collection,
+    depth: 0,
+    limit: 1,
+    overrideAccess: true,
+    pagination: false,
+    req,
+    where: { owner: { equals: owner } },
+  })
+  const id = docs[0]?.id
+  await (id === undefined
+    ? req.payload.create({
+        collection,
+        data: { owner, tokenHash },
         depth: 0,
         overrideAccess: true,
         req,
       })
+    : req.payload.update({
+        collection,
+        id,
+        data: { tokenHash },
+        depth: 0,
+        overrideAccess: true,
+        req,
+      }))
+}
+
+/**
+ * Makes the member's calendar link, and ends the one before it. The token is shown only here.
+ * Unlike an API key it asks for no password: it opens titles and dates, never the ledger, and the
+ * member gets an email about it.
+ */
+const mintLink: Endpoint = {
+  path: '/mint',
+  method: 'post',
+  handler: async (req) => {
+    const member = memberOf(req)
+    if (member instanceof Response) {
+      return member
+    }
+    const token = mintFeedToken()
+    try {
+      await storeLink(req, member.id, await sha256Hex(token))
     } catch (error) {
       req.payload.logger.error({ msg: 'making a calendar link failed', err: error })
       return refusal(UNAVAILABLE, SERVER_ERROR)
     }
-    // It outlives the session that made it, so the member hears of it, as of a new API key.
-    sendNotice(req, holder.email, calendarLinkEmail({ user: holder }))
+    sendNotice(req, member.email, calendarLinkEmail({ user: member }))
     return Response.json({ token }, { status: 201 })
+  },
+}
+
+/** Ends whichever link the member has, so a page opened before the last change can still end it. */
+const endLink: Endpoint = {
+  path: '/end',
+  method: 'post',
+  handler: async (req) => {
+    const member = memberOf(req)
+    if (member instanceof Response) {
+      return member
+    }
+    try {
+      await req.payload.db.deleteMany({
+        collection: 'calendar-links',
+        req,
+        where: { owner: { equals: member.id } },
+      })
+    } catch (error) {
+      req.payload.logger.error({ msg: 'ending a calendar link failed', err: error })
+      return refusal(LINK_KEPT, SERVER_ERROR)
+    }
+    return Response.json({ ok: true })
   },
 }
 
@@ -135,4 +193,4 @@ const readLink: Endpoint = {
   },
 }
 
-export { mintLink, readLink }
+export { endLink, mintLink, readLink }

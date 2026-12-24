@@ -1,6 +1,6 @@
 import type { CollectionConfig } from 'payload'
 import { apiKeyAccess } from '../access/tenant'
-import { mintLink, readLink } from '../auth/calendarLink'
+import { endLink, mintLink, readLink } from '../auth/calendarLink'
 import { normaliseOwner, stampOwner, tenantOwnerField } from '../fields/owner'
 
 const denied = (): boolean => false
@@ -14,7 +14,7 @@ export const CalendarLinks: CollectionConfig = {
     defaultColumns: ['owner', 'createdAt'],
     group: 'System',
   },
-  endpoints: [mintLink, readLink],
+  endpoints: [mintLink, endLink, readLink],
   hooks: {
     beforeChange: [stampOwner],
     beforeValidate: [normaliseOwner],

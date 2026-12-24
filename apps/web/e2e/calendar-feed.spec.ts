@@ -16,6 +16,7 @@ test('a calendar link shows the events, and stops when replaced or turned off', 
       notes: 'a private note',
     })
     const page = await tenantPage(browser, tenant)
+    const other = await page.context().newPage()
     const link = page.locator('code', { hasText: '/feed.ics?key=' })
 
     await page.goto('/calendar')
@@ -31,14 +32,21 @@ test('a calendar link shows the events, and stops when replaced or turned off', 
     expect(file).toContain('DTSTART;VALUE=DATE:20270115')
     expect(file).not.toContain('private note')
 
+    await other.goto('/settings')
     await page.getByRole('button', { name: 'Replace the link' }).click()
     await expect(link).not.toHaveText(first)
     const second = (await link.textContent()) ?? ''
     expect((await request.get(first)).status()).toBe(404)
     expect((await request.get(second)).status()).toBe(200)
 
-    await page.getByRole('button', { name: 'Turn the link off' }).click()
-    await expect(page.getByText('The calendar link no longer works.')).toBeVisible()
+    // Each link sends an email, so a third in a minute is refused and the second still works.
+    await page.getByRole('button', { name: 'Replace the link' }).click()
+    await expect(page.getByText('Please wait a minute before making another link.')).toBeVisible()
+    expect((await request.get(second)).status()).toBe(200)
+
+    // This tab was opened on the link before this one.
+    await other.getByRole('button', { name: 'Turn the link off' }).click()
+    await expect(other.getByText('The calendar link no longer works.')).toBeVisible()
     expect((await request.get(second)).status()).toBe(404)
     await page.context().close()
   } finally {
