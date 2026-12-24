@@ -368,8 +368,9 @@ const KNOWN_CURRENCIES: ReadonlySet<string> = new Set(Intl.supportedValuesOf('cu
  * app does not have is returned as written, so that its figures are not taken for the default's.
  */
 const currencyInHeading = (heading: string): string | null => {
-  const [, marked] = /[([]\s*([^)\]]+?)\s*[)\]]|$/u.exec(heading) ?? []
-  const unit = marked ?? /\b(?:in|în)\s+(\p{L}+)$/iu.exec(heading)?.[1]
+  const marked = /[([]([^()[\]]*)[)\]]/u.exec(heading)?.[1]?.trim()
+  const [before = '', last] = heading.split(/\s/u).filter(Boolean).slice(-2)
+  const unit = marked ?? (['in', 'în'].includes(before.toLowerCase()) ? last : undefined)
   const named = unit === undefined ? null : currencyNamed(unit)
   if (named !== null) {
     return named
