@@ -107,4 +107,4 @@ export const LABELS: Record<LocaleCode, Labels> = { en, ro }
 
 /** A label for a value the server sent, which a newer server may have added since this build. */
 export const labelOf = (labels: Readonly<Record<string, string>>, value: string): string =>
-  labels[value] ?? value
+  Object.hasOwn(labels, value) ? (labels[value] ?? value) : value

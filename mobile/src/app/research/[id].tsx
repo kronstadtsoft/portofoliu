@@ -441,7 +441,15 @@ export default function ResearchDetailScreen() {
             <View style={styles.splitRow}>
               <Kicker>{t.research.scenarios}</Kicker>
               {note.scenarios.expectedValue === null ? null : (
-                <MonoText style={{ fontSize: 14, fontWeight: '600', color: c.accent }}>
+                <MonoText
+                  style={{
+                    flexShrink: 1,
+                    textAlign: 'right',
+                    fontSize: 14,
+                    fontWeight: '600',
+                    color: c.accent,
+                  }}
+                >
                   {t.research.expectedValue}{' '}
                   {formatMoney(note.scenarios.expectedValue, valueCurrency, { locale })}
                 </MonoText>

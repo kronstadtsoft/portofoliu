@@ -611,10 +611,11 @@ export function ScreenScroll({
   const height = useRef(0)
 
   // Measured inside the scrolled content, because positions on the window are wrong in a sheet.
+  // An iPad's keyboard can float or cover only part of a sheet, so there iOS is left to itself.
   const reveal = useCallback<Reveal>((field, grownBy) => {
     const content = scroll.current?.getInnerViewRef()
     const keyboard = Keyboard.metrics()
-    if (Platform.OS !== 'ios' || !content || !keyboard) {
+    if (Platform.OS !== 'ios' || Platform.isPad || !content || !keyboard) {
       return
     }
     field.measureLayout(content, (_x, y, _width, fieldHeight) => {
@@ -623,7 +624,9 @@ export function ScreenScroll({
       // A box taller than the space left moves only with its text: the cursor may be in the middle.
       const by = fieldHeight + space.md > visible ? grownBy : below
       if (by > 0) {
-        scroll.current?.scrollTo({ y: offset.current + by, animated: true })
+        scroll.current?.scrollTo({ y: offset.current + by, animated: false })
+        // Two lines typed quickly both count, though the scroll event of the first comes later.
+        offset.current += by
       }
     })
   }, [])
