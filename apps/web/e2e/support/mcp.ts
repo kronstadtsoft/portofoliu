@@ -16,6 +16,8 @@ export const READ_TOOLS = [
   'net_worth_history',
   'list_accounts',
   'list_holdings',
+  'list_transactions',
+  'holding_return',
   'list_fx_rates',
   'list_price_log',
   'list_research',
@@ -28,6 +30,7 @@ export const READ_TOOLS = [
 export const WRITE_TOOLS = [
   'upsert_holding',
   'import_holdings',
+  'record_transaction',
   'upsert_account',
   'record_research_note',
   'log_research_update',
