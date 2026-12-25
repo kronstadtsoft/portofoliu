@@ -278,8 +278,11 @@ export async function acknowledgeEvent(cms: CmsReader, form: FormData): Promise<
   return saved.ok ? null : failureText(saved.failure, ACK_FALLBACK)
 }
 
-export async function confirmBuyZone(cms: CmsReader, researchId: string): Promise<string | null> {
-  const doc = requireRow(await cms.readMaybe(`/api/research/${researchId}?depth=0`))
+export async function confirmBuyZoneDoc(
+  cms: CmsReader,
+  researchId: string,
+  doc: Record<string, unknown>,
+): Promise<string | null> {
   const zone = readBuyZone(doc['buyZone'])
   if (zone === null) {
     return 'There is no buy zone on this note to confirm.'
@@ -304,4 +307,9 @@ export async function confirmBuyZone(cms: CmsReader, researchId: string): Promis
     { fallback: ZONE_FALLBACK },
   )
   return saved.ok ? null : failureText(saved.failure, ZONE_FALLBACK)
+}
+
+export async function confirmBuyZone(cms: CmsReader, researchId: string): Promise<string | null> {
+  const doc = requireRow(await cms.readMaybe(`/api/research/${researchId}?depth=0`))
+  return confirmBuyZoneDoc(cms, researchId, doc)
 }
