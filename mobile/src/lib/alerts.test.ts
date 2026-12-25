@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { en, ro } from '@/i18n/messages'
-import { alertHistory, alertScreen, alertSentence, newAlert } from './alerts'
+import { alertHistory, alertScreen, alertSentence, firedText, newAlert } from './alerts'
 import type { AlertBoard, AlertRow } from './types'
 
 const ROW: AlertRow = {
@@ -64,4 +64,16 @@ test('a fired alert opens the note or the holding it watches', () => {
   expect(alertScreen('/holdings/12/edit#alerts')).toBe('/holding-alerts?id=12')
   expect(alertScreen(null)).toBeNull()
   expect(alertScreen('/calendar')).toBeNull()
+})
+
+test('a fired alert is told in the language of the app, and one it cannot read as it came', () => {
+  const crossed = 'VWCE.DE crossed below 1200.50 at 1199.00 EUR'
+  expect(firedText(crossed, ro, 'ro')).toBe('VWCE.DE a scăzut sub 1.200,5, la 1.199\u00A0EUR')
+  expect(firedText('AAPL moved +6.0% from the previous close, at 105.00 USD', ro, 'ro')).toBe(
+    'AAPL s-a mișcat cu +6% față de închiderea precedentă, la 105\u00A0USD',
+  )
+  expect(firedText('ASML.AS entered the buy zone at 620.00 EUR', en, 'en')).toBe(
+    'ASML.AS entered the buy zone, at 620\u00A0EUR',
+  )
+  expect(firedText('Something else fired', ro, 'ro')).toBe('Something else fired')
 })

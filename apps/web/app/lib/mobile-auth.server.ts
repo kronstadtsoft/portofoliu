@@ -147,11 +147,17 @@ export function authFailureResponse(
   }
   if (state.kind === 'unavailable') {
     return mobileJson(
-      { error: 'The ledger service could not be reached. Try again in a moment.' },
+      {
+        code: 'unavailable',
+        error: 'The ledger service could not be reached. Try again in a moment.',
+      },
       SERVICE_UNAVAILABLE,
     )
   }
-  return mobileJson({ error: 'Your session ended. Sign in again.' }, UNAUTHORIZED)
+  return mobileJson(
+    { code: 'session-ended', error: 'Your session ended. Sign in again.' },
+    UNAUTHORIZED,
+  )
 }
 
 export interface MobileCmsReader {
