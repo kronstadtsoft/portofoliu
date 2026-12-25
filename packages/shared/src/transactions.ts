@@ -124,6 +124,8 @@ export interface Performance {
   readonly since: string
   /** The day the figures reach: today, or the last entry when nothing is held. */
   readonly until: string
+  /** The day of the last trade when nothing is held any more, or null while something is. */
+  readonly soldOn: string | null
 }
 
 export type PerformanceRead =
@@ -336,6 +338,9 @@ export const performanceOf = (
       yearly,
       since,
       until,
+      soldOn: nothingLeft
+        ? (entries.filter(({ type }) => isTrade(type)).at(-1)?.day ?? since)
+        : null,
     },
   }
 }

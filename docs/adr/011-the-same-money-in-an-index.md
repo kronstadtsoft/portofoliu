@@ -22,8 +22,11 @@ investing. ADR-010 recorded dated purchases, sales and income, which make a fair
   with dividends. The page says that the costs of the fund are included.
 - Store ten years of daily closes, and of ECB rates from Frankfurter, in `market-history`: one row
   for each series, all of it written again every night by the housekeeping job in `apps/prices`.
-- Leave an index out when it has no close within ten days before one of the dates, or when it had
-  less than was taken out of it before the last day.
+- Leave an index out when it has no close within ten days before one of the dates, or within five
+  before the last one, or when it had less than was taken out of it before the last day. Once the
+  holding is sold, so is the index; a dividend that comes later is cash.
+- Keep the stored row when an answer is not a whole daily history: under five years, ending more
+  than ten days ago, or with gaps like those of a weekly series.
 
 ## Why
 
@@ -41,7 +44,7 @@ against about 40,000. The cost is that a comparison reads whole series, about 50
 ## Consequences
 
 - Yahoo is now a source for closes as well as quotes, with the same risk as in ADR-004. When it
-  fails, the rows of the night before stay, and an index disappears from the page after ten days.
+  fails, the rows of the night before stay, and an index disappears from the page after five days.
 - A holding bought before the stored history has no comparison.
 - The S&P 500 row has no costs in it and the other three have.
 - A holding that did far better than the index, and was partly sold, can take out more than the

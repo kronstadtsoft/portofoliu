@@ -1,19 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CmsClient } from '../src/cms'
 import { writeMarketHistory } from '../src/marketHistory'
+import { yearsOfRates } from './fakes/frankfurter'
 
 const NOW = new Date('2026-12-24T03:07:00.000Z')
 
 const seconds = (iso: string): number => Date.parse(iso) / 1000
 
-const chart = (currency: string) => ({
+const CLOSE = 123.456_789
+
+const DAY = 86_400
+
+/** Six years of days, the latest first, `step` days apart. */
+const opensEvery = (step: number): number[] =>
+  Array.from(
+    { length: Math.floor(2200 / step) },
+    (_, index) => seconds('2026-12-22T23:00:00Z') - index * step * DAY,
+  )
+
+const chart = (currency: string, opens = opensEvery(1)) => ({
   chart: {
     result: [
       {
         meta: { currency, gmtoffset: 32_400 },
         // An exchange nine hours ahead opens its Tuesday late on Monday in UTC.
-        timestamp: [seconds('2026-12-21T23:00:00Z'), seconds('2026-12-22T23:00:00Z')],
-        indicators: { adjclose: [{ adjclose: [123.456_789, null] }] },
+        timestamp: opens,
+        indicators: { adjclose: [{ adjclose: opens.map((_, i) => (i === 0 ? null : CLOSE)) }] },
       },
     ],
   },
@@ -32,7 +44,7 @@ const cms = {
   },
 }
 
-const TWO_RATES = { rates: { '2026-12-22': { USD: 1.1, RON: 5 }, '2026-12-23': { USD: 1.2 } } }
+const TWO_RATES = yearsOfRates({ USD: 1.1, RON: 5 }, NOW.getTime())
 
 beforeEach(() => {
   written = []
@@ -60,8 +72,13 @@ describe('writeMarketHistory', () => {
     expect(asked).toContainEqual(expect.stringMatching(/v1\/2016-12-1\d\.\.\?symbols=USD,GBP,/u))
     expect(result.written).toEqual(['all-world', 'world', 'sp500', 'bet', 'EUR-USD', 'EUR-RON'])
     expect(written).toHaveLength(6)
-    expect(written).toContainEqual([7, 'world', { '2026-12-22': 123.4568 }])
-    expect(written).toContainEqual([undefined, 'EUR-USD', { '2026-12-22': 1.1, '2026-12-23': 1.2 }])
+    const [id, , world] = written.find(([, series]) => series === 'world') ?? []
+    expect(id).toBe(7)
+    expect(world).toMatchObject({ '2026-12-21': 123.4568, '2026-12-22': 123.4568 })
+    expect(world).not.toHaveProperty('2026-12-23')
+    const [none, , rates] = written.find(([, series]) => series === 'EUR-USD') ?? []
+    expect(none).toBeUndefined()
+    expect(rates).toMatchObject({ '2026-12-21': 1.1, '2026-12-22': 1.1 })
   })
 
   it('leaves a row as it was when its source fails or changed currency, and names it', async () => {
@@ -76,6 +93,22 @@ describe('writeMarketHistory', () => {
 
     expect(result.missing).toEqual(expect.arrayContaining(['world', 'sp500', 'bet', 'EUR-GBP']))
     expect(written.map(([, series]) => series)).toEqual(['all-world', 'EUR-USD', 'EUR-RON'])
+  })
+
+  it.each([
+    ['only the last days', opensEvery(1).slice(0, 3)],
+    ['a value for each week', opensEvery(7)],
+    ['nothing from the last weeks', opensEvery(1).slice(20)],
+  ])('keeps the row when a source answers with %s', async (_, opens) => {
+    sources = (url) =>
+      url.includes('frankfurter')
+        ? Response.json(TWO_RATES)
+        : Response.json(chart('EUR', url.includes('IWDA') ? opens : undefined))
+
+    const { missing } = await writeMarketHistory(cms, NOW)
+
+    expect(missing).toContain('world')
+    expect(written.map(([, series]) => series)).not.toContain('world')
   })
 
   it('names the rates that are missing when only the indexes answer', async () => {

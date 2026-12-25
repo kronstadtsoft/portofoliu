@@ -110,6 +110,30 @@ describe('indexReturns', () => {
     expect(world?.rate).toBeCloseTo((1.29 ** (365.25 / 787) - 1) * 100, 5)
   })
 
+  it('keeps an index that did worse when a dividend comes after the last sale', () => {
+    const entries = [
+      entry(1, { day: '2026-01-05' }),
+      entry(2, { day: '2026-03-02', type: 'sell', amount: 1500 }),
+      entry(3, { day: '2026-03-20', type: 'dividend', quantity: null, amount: 10 }),
+    ]
+
+    expect(
+      compare(entries, worth(0, 0), '2026-07-01', [
+        row('world', { '2026-01-05': 100, '2026-03-02': 110, '2026-03-20': 50 }),
+      ]),
+    ).toMatchObject([{ total: 100, rate: 10 }])
+  })
+
+  it('leaves out an index whose last close is too old to stand beside a value of today', () => {
+    const on = (close: string) =>
+      compare([entry(1, { day: '2026-01-05' })], worth(10, 900), '2026-04-07', [
+        row('world', { '2026-01-05': 100, [close]: 110 }),
+      ])
+
+    expect(on('2026-04-02')).toMatchObject([{ total: 100 }])
+    expect(on('2026-04-01')).toEqual([])
+  })
+
   it('leaves out an index that had less than was taken out along the way', () => {
     // The fund made five times its money; the index made nothing, so it could not have paid that.
     const entries = [

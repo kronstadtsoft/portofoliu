@@ -13,6 +13,9 @@ const UNITS_SLACK = 1e-9
 /** Longer than any holiday closes a market, and shorter than a gap that would move the answer. */
 const LONGEST_CLOSE_DAYS = 10
 
+/** Easter from its Thursday to the Tuesday. Beside a value of today, an older close would mislead. */
+const LAST_CLOSE_DAYS = 5
+
 /** Where the rates of the stored currency series start: units of a currency for one euro. */
 const PIVOT = 'EUR' satisfies CurrencyCode
 
@@ -63,12 +66,16 @@ const marketHistoryPath = (currency: CurrencyCode): string => {
 }
 
 /** The last value on or before a day, or null when the market had been closed too long. */
-export const valueOn = (days: Readonly<Record<string, unknown>>, day: string): number | null => {
+export const valueOn = (
+  days: Readonly<Record<string, unknown>>,
+  day: string,
+  longest = LONGEST_CLOSE_DAYS,
+): number | null => {
   const at = calendarDay(day)
   if (at === null) {
     return null
   }
-  for (let back = 0; back <= LONGEST_CLOSE_DAYS; back += 1) {
+  for (let back = 0; back <= longest; back += 1) {
     const value = asFiniteNumber(days[utcDay(at - back * MS_PER_DAY)])
     if (value !== undefined && value > 0) {
       return value
@@ -94,29 +101,30 @@ const paidInFirst = (entries: readonly Transaction[]): readonly Transaction[] =>
  * What the money of a holding would have made in an index: each amount paid in buys it on that
  * day, and each amount received is taken out of it. Null when the series misses one of the days,
  * or when the index had less than was taken out before the last one: from there on it would be a
- * debt that grows when the index falls.
+ * debt that grows when the index falls. Once the holding is sold, the index is too: what comes
+ * later, such as the last dividend, is cash.
  */
 const inIndex = (
   entries: readonly Transaction[],
   performance: Performance,
-  priceOn: (day: string) => number | null,
+  priceOn: (day: string, longest?: number) => number | null,
 ): Pick<IndexReturn, 'total' | 'rate'> | null => {
-  const { until } = performance
-  const last = priceOn(until)
+  const end = performance.soldOn ?? performance.until
+  const last = priceOn(end, LAST_CLOSE_DAYS)
   if (last === null) {
     return null
   }
   let units = 0
   let received = 0
   for (const entry of paidInFirst(entries)) {
-    const price = priceOn(entry.day)
+    const price = entry.day < end ? priceOn(entry.day) : last
     if (price === null) {
       return null
     }
     const moved = signed(entry)
     units -= moved / price
     received += moved
-    if (units < -UNITS_SLACK && entry.day < until) {
+    if (units < -UNITS_SLACK && entry.day < end) {
       return null
     }
   }
@@ -139,14 +147,14 @@ export const indexReturns = (
       return [asNonEmptyString(row?.['series']), asRecord(row?.['days']) ?? {}]
     }),
   )
-  const rateOn = (currency: CurrencyCode, day: string): number | null =>
-    currency === PIVOT ? 1 : valueOn(stored.get(currencySeries(currency)) ?? {}, day)
+  const rateOn = (currency: CurrencyCode, day: string, longest?: number): number | null =>
+    currency === PIVOT ? 1 : valueOn(stored.get(currencySeries(currency)) ?? {}, day, longest)
   return COMPARED_INDEXES.flatMap(({ series, name, currency }) => {
     const closes = stored.get(series) ?? {}
-    const made = inIndex(entries, performance, (day) => {
-      const close = valueOn(closes, day)
-      const from = rateOn(currency, day)
-      const to = rateOn(performance.currency, day)
+    const made = inIndex(entries, performance, (day, longest) => {
+      const close = valueOn(closes, day, longest)
+      const from = rateOn(currency, day, longest)
+      const to = rateOn(performance.currency, day, longest)
       return close === null || from === null || to === null ? null : (close / from) * to
     })
     return made === null ? [] : [{ series, name, ...made }]

@@ -29,12 +29,37 @@ const RATED = CURRENCY_CODES.filter((currency) => currency !== 'EUR')
 
 const EXPECTED = [...COMPARED_INDEXES.map(({ series }) => series), ...RATED.map(currencySeries)]
 
+/** Every one of these series is older than this. */
+const LEAST_YEARS = 5
+
+const OLDEST_LAST_DAY = 10
+
+/** A market is open about 250 days a year, and a weekly series has 52. */
+const LEAST_DAYS_PER_YEAR = 150
+
 type NamedSeries = readonly [series: string, days: DaySeries]
 
 const withoutNoise = (days: DaySeries): DaySeries =>
   Object.fromEntries(
     Object.entries(days).map(([day, value]) => [day, Number(value.toPrecision(DIGITS))]),
   )
+
+/**
+ * Whether an answer is the daily history that was asked for. A source under load can answer well
+ * formed but short, or sampled by the week, and that must not replace the history of last night.
+ */
+const isWhole = (days: DaySeries, now: Date): boolean => {
+  const sorted = Object.keys(days).sort()
+  const first = Date.parse(sorted[0] ?? '')
+  const last = Date.parse(sorted.at(-1) ?? '')
+  const years = (last - first) / (DAYS_PER_YEAR * MS_PER_DAY)
+
+  return (
+    years >= LEAST_YEARS &&
+    now.getTime() - last <= OLDEST_LAST_DAY * MS_PER_DAY &&
+    sorted.length >= years * LEAST_DAYS_PER_YEAR
+  )
+}
 
 const readIndexes = async (): Promise<readonly NamedSeries[]> =>
   Promise.all(
@@ -69,13 +94,14 @@ const readRates = async (now: Date): Promise<readonly NamedSeries[]> => {
 
 interface HistoryResult {
   readonly written: readonly string[]
-  /** Series no source answered for tonight. The row of the night before stays. */
+  /** Series no source answered for in full tonight. The row of the night before stays. */
   readonly missing: readonly string[]
 }
 
 /**
  * Writes every daily series again. A source that fails keeps its old row, and a comparison leaves
- * the index out once that row is too old, so one bad night is not worth waking anyone for.
+ * the index out once that row is too old, so one bad night of one source wakes nobody. A night
+ * without any source fails the job, since then the fault may be here.
  */
 const writeMarketHistory = async (
   cms: Pick<CmsClient, 'listHistoryIds' | 'writeHistory'>,
@@ -86,7 +112,7 @@ const writeMarketHistory = async (
     readRates(now),
     cms.listHistoryIds(),
   ])
-  const found = [...indexes, ...rates].filter(([, days]) => Object.keys(days).length > 0)
+  const found = [...indexes, ...rates].filter(([, days]) => isWhole(days, now))
 
   if (found.length === 0) {
     throw new Error('no source answered with an index or a rate')

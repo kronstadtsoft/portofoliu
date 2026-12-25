@@ -3,6 +3,7 @@ import worker from '../src/index'
 import { CRON_JOBS } from '../src/jobs'
 import wranglerSource from '../wrangler.jsonc?raw'
 import { createFakeBucket, createFakeMailer, type FakeMailer } from './fakes/bindings'
+import { yearsOfRates } from './fakes/frankfurter'
 
 interface WranglerConfig {
   readonly triggers?: { readonly crons?: readonly string[] }
@@ -76,7 +77,7 @@ describe('the cron dispatch table', () => {
   })
 })
 
-const RATES = { rates: { '2026-12-23': { USD: 1.1 } } }
+const RATES = yearsOfRates({ USD: 1.1 })
 
 describe('scheduled', () => {
   beforeEach(() => {
