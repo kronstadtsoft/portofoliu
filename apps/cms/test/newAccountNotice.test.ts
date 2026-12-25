@@ -21,6 +21,7 @@ vi.spyOn(payload, 'sendEmail').mockImplementation((message) => {
   sent.push({ to: String(message['to']), subject: String(message['subject']) })
   return Promise.resolve()
 })
+const errorLog = vi.spyOn(payload.logger, 'error')
 
 const seedUser = (fields: {
   readonly name: string
@@ -75,6 +76,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   sent.length = 0
+  errorLog.mockClear()
   vi.stubEnv('SIGNUP_SECRET', FRONT_DOOR)
   sqlite.exec('DELETE FROM user_settings')
   sqlite.exec('DELETE FROM users_sessions')
@@ -123,6 +125,7 @@ describe('new-account notices on signup completion', () => {
     const response = await finishSignup()
 
     expect(response.status).toBe(200)
+    expect(errorLog).not.toHaveBeenCalled()
     expect(sent).toEqual([
       {
         to: 'active.owner@qa.portofoliu.app',
@@ -151,6 +154,7 @@ describe('new-account notices on signup completion', () => {
     const response = await finishSignup()
 
     expect(response.status).toBe(200)
+    expect(errorLog).not.toHaveBeenCalled()
     expect(sent).toEqual([])
   })
 })
