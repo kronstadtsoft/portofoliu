@@ -188,17 +188,17 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..b08404d83160cfe7bc17729ceb16c2f8
          // /////////////////////////////////////
          // beforeValidate - Collection
          // /////////////////////////////////////
-@@ -93,17 +88,61 @@ export const resetPasswordOperation = async (args)=>{
+@@ -93,17 +88,64 @@ export const resetPasswordOperation = async (args)=>{
          // /////////////////////////////////////
          // Update new password
          // /////////////////////////////////////
 -        // Ensure updatedAt date is always updated
 -        user.updatedAt = new Date().toISOString();
-+        // The row read above may be stale by now, so only the password and the link are written,
-+        // and only while the link is still the one this reset was given: a suspension, a new
-+        // address or another password that ended the link meanwhile stands. The sign-out before
-+        // the write spares sessions begun since this reset started: a second submission of the
-+        // same link must not end the session the first one just signed in with.
++        // The row read above may be stale by now, so only the password, hasPassword and the link
++        // are written, and only while the link is still the one this reset was given: a
++        // suspension, a new address or another password that ended the link meanwhile stands. The
++        // sign-out before the write spares sessions begun since this reset started: a second
++        // submission of the same link must not end the session the first one just signed in with.
          if (collectionConfig.auth.useSessions) {
 -            user.sessions = [];
 +            await endSessions({
@@ -219,6 +219,9 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..b08404d83160cfe7bc17729ceb16c2f8
 +                resetPasswordExpiration: null,
 +                resetPasswordToken: null,
 +                updatedAt: new Date().toISOString(),
++                ...collectionConfig.flattenedFields?.some((field)=>field.name === 'hasPassword') ? {
++                    hasPassword: true
++                } : {},
 +                ...collectionConfig.auth.maxLoginAttempts > 0 ? {
 +                    lockUntil: null,
 +                    loginAttempts: 0
@@ -256,7 +259,7 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..b08404d83160cfe7bc17729ceb16c2f8
          await authenticateLocalStrategy({
              doc,
              password: data.password,
-@@ -182,6 +221,7 @@ export const resetPasswordOperation = async (args)=>{
+@@ -182,6 +224,7 @@ export const resetPasswordOperation = async (args)=>{
          // /////////////////////////////////////
          // afterOperation - Collection
          // /////////////////////////////////////
@@ -264,7 +267,7 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..b08404d83160cfe7bc17729ceb16c2f8
          result = await buildAfterOperation({
              args,
              collection: args.collection?.config,
-@@ -191,6 +231,24 @@ export const resetPasswordOperation = async (args)=>{
+@@ -191,6 +234,24 @@ export const resetPasswordOperation = async (args)=>{
          });
          return result;
      } catch (error) {
@@ -289,7 +292,7 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..b08404d83160cfe7bc17729ceb16c2f8
          if (sid) {
              await revokeSession({
                  collectionConfig,
-@@ -201,6 +259,17 @@ export const resetPasswordOperation = async (args)=>{
+@@ -201,6 +262,17 @@ export const resetPasswordOperation = async (args)=>{
              });
          }
          await killTransaction(req);
