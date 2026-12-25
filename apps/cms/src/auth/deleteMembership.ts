@@ -87,8 +87,8 @@ const deleteMembership: Endpoint = {
 
 // Sent after the erasure, so it can neither block nor undo it. An address that was never
 // confirmed gets nothing: it never agreed to hear from us. System erasures (erasure-ledger
-// replay after a restore and automatic retention purges) also stay silent so a replayed erasure
-// never mails an already-erased member again.
+// replay — after a restore or an incomplete prior erasure — and automatic retention purges)
+// also stay silent so a replayed erasure never mails an already-erased member again.
 const farewell: CollectionAfterDeleteHook<User> = ({ doc, req }) => {
   if (doc._verified === true && req.context?.[SYSTEM_ERASURE] !== true) {
     sendNotice(req, doc.email, membershipDeletedEmail())

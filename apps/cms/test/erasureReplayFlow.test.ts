@@ -92,7 +92,11 @@ const seedMemberWithData = (options: {
     .run(options.id, `Cash ${options.id}`, createdAt, createdAt)
 }
 
-const countRows = (table: 'users' | 'calendar_links' | 'holdings', ownerId: number): number => {
+const countRows = (table: 'users' | 'calendar_links' | 'holdings', ownerId?: number): number => {
+  if (ownerId === undefined) {
+    const row = sqlite.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count: number }
+    return Number(row.count)
+  }
   const column = table === 'users' ? 'id' : 'owner_id'
   const row = sqlite
     .prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE ${column} = ?`)
@@ -140,6 +144,11 @@ describe('erasure replay and retention farewell idempotency on real Payload SQLi
     await settled()
 
     expect(deleteResponse.status).toBe(200)
+    // Total counts (not just WHERE owner_id = MEMBER_ID) prove rows were deleted rather than
+    // orphaned with owner_id = NULL via ON DELETE SET NULL.
+    expect(countRows('users')).toBe(1)
+    expect(countRows('calendar_links')).toBe(1)
+    expect(countRows('holdings')).toBe(1)
     expect(countRows('users', MEMBER_ID)).toBe(0)
     expect(countRows('calendar_links', MEMBER_ID)).toBe(0)
     expect(countRows('holdings', MEMBER_ID)).toBe(0)
@@ -168,6 +177,9 @@ describe('erasure replay and retention farewell idempotency on real Payload SQLi
       failed: [],
       remaining: 0,
     })
+    expect(countRows('users')).toBe(1)
+    expect(countRows('calendar_links')).toBe(1)
+    expect(countRows('holdings')).toBe(1)
     expect(countRows('users', MEMBER_ID)).toBe(0)
     expect(countRows('calendar_links', MEMBER_ID)).toBe(0)
     expect(countRows('holdings', MEMBER_ID)).toBe(0)
@@ -220,9 +232,9 @@ describe('erasure replay and retention farewell idempotency on real Payload SQLi
       failed: [],
       remaining: 0,
     })
-    expect(countRows('users', MEMBER_ID)).toBe(0)
-    expect(countRows('calendar_links', MEMBER_ID)).toBe(0)
-    expect(countRows('holdings', MEMBER_ID)).toBe(0)
+    expect(countRows('users')).toBe(0)
+    expect(countRows('calendar_links')).toBe(0)
+    expect(countRows('holdings')).toBe(0)
     expect(revokedGrants).toEqual([String(MEMBER_ID)])
     expect(sent).toEqual([])
     expect(errorLog).not.toHaveBeenCalled()
