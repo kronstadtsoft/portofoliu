@@ -179,10 +179,7 @@ const editedFromFor = (
     ? Promise.resolve(undefined)
     : quantityStamp(cms, id, expectedQuantity)
 
-const operationOf = (
-  id: number | undefined,
-  repeated: boolean,
-): 'created' | 'already-created' | 'updated' => {
+const operationOf = (id: number | undefined, repeated: boolean): Written<unknown>['operation'] => {
   if (id !== undefined) {
     return 'updated'
   }
@@ -197,7 +194,15 @@ const isDelistedHolding = (
 ): boolean =>
   slug === 'holdings' && (fields['lifecycle'] === 'delisted' || doc?.['lifecycle'] === 'delisted')
 
-const write = async <T>(cms: KeyedCms, options: WriteOptions<T>): Promise<unknown> => {
+interface Written<T> {
+  readonly saved: true
+  readonly operation: 'created' | 'already-created' | 'updated'
+  readonly collection: string
+  readonly doc: T | null
+  readonly warnings?: readonly string[]
+}
+
+const write = async <T>(cms: KeyedCms, options: WriteOptions<T>): Promise<Written<T>> => {
   const { slug, id, read, extra = NOTHING_EXTRA, requestId, expectedQuantity } = options
 
   if (id !== undefined && requestId !== undefined) {

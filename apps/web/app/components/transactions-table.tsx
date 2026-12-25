@@ -1,7 +1,6 @@
-import { TRANSACTION_TYPE_LABELS } from '@portfolio/shared'
+import { type LedgerTransaction, TRANSACTION_TYPE_LABELS } from '@portfolio/shared'
 import { Link } from 'react-router'
 import { formatDay } from '../lib/formats'
-import type { TransactionDoc } from '../lib/transactions'
 import { Quantity } from './holdings-ledger'
 import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from './table'
 import { Card, Dash, Money } from './ui'
@@ -11,7 +10,7 @@ export function TransactionsTable({
   entries,
   names = null,
 }: {
-  entries: readonly TransactionDoc[]
+  entries: readonly LedgerTransaction[]
   names?: ReadonlyMap<number, string> | null
 }) {
   return (

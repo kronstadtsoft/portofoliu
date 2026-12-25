@@ -40,6 +40,7 @@ import {
 } from './outputs'
 import { registerPriceLogTool } from './priceLog'
 import { registerResearchReadTool } from './research'
+import { registerTransactionReadTools } from './transactions'
 
 const DEFAULT_LIMIT = 50
 
@@ -387,6 +388,7 @@ const registerReadTools = (server: McpServer, cms: KeyedCms): void => {
   registerHistoryTool(server, cms)
   registerAccountsTool(server, cms)
   registerHoldingsTool(server, cms)
+  registerTransactionReadTools(server, cms)
   registerFxRatesTool(server, cms)
   registerPriceLogTool(server, cms)
   registerResearchTool(server, cms)

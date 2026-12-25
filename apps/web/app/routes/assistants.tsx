@@ -74,6 +74,7 @@ const CAPABILITIES: readonly Capability[] = [
       'Your net worth now, in your base currency, with anything it could not value and why.',
       'Net worth over time, day by day.',
       'Accounts, holdings and debts, with their valuations and the gain on what you paid.',
+      'The purchases, sales, dividends and fees you recorded, and what a holding earned.',
       'The exchange rates in use.',
       'Research notes in full, with the thesis, bull and bear case, scenarios and checklist.',
       'The methodology you marked as current.',
@@ -87,6 +88,7 @@ const CAPABILITIES: readonly Capability[] = [
     when: 'Read and write connections only',
     lines: [
       'Add or change holdings, including debts such as a mortgage or a loan.',
+      'Record a purchase, a sale or income that already happened, or correct one.',
       'Add or change accounts, and archive one to close it.',
       'Create or update research notes: the thesis, bull and bear case, status, value per share, scenarios and buy zone.',
       'Add dated updates to a research note, and answer its checklist.',

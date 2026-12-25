@@ -1,4 +1,4 @@
-import { LIABILITY_KIND, type Performance, performanceOf } from '@portfolio/shared'
+import { LIABILITY_KIND, type Performance } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import { FailureNotice } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
@@ -18,13 +18,13 @@ import { asRecord, asRelationId } from '../lib/cms-json'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatDay, formatSignedPct, rounded } from '../lib/formats'
-import { EDITED_FROM, savedOf, todayIso } from '../lib/ledger-fields'
+import { EDITED_FROM, savedOf } from '../lib/ledger-fields'
 import { saveEdited } from '../lib/ledger-write.server'
 import { NO_FAILURE } from '../lib/payload-errors'
-import { computePortfolio, refreshAfterSave } from '../lib/portfolio.server'
+import { refreshAfterSave } from '../lib/portfolio.server'
 import { notFound, requireRow, requireRowId } from '../lib/row.server'
 import { ENTRIES_SHOWN, GAP_LINES, savedLine } from '../lib/transactions'
-import { heldOf, listTransactions } from '../lib/transactions.server'
+import { readHoldingTransactions } from '../lib/transactions.server'
 import type { Route } from './+types/holdings.$id.transactions'
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -36,14 +36,11 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
-  const [portfolio, entries] = await Promise.all([
-    computePortfolio(cms),
-    listTransactions(cms, { 'where[holding][equals]': id }),
-  ])
-  const holding = portfolio.holdings.find((row) => String(row.id) === id)
-  if (holding === undefined) {
+  const found = await readHoldingTransactions(cms, id)
+  if (found === null) {
     throw notFound()
   }
+  const { holding, entries, baseCurrency, read } = found
   if (holding.kind === LIABILITY_KIND) {
     throw redirect(`/holdings/${id}/edit`)
   }
@@ -54,10 +51,10 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     name: holding.name,
     shown: searchParams.has('all') ? entries : entries.slice(0, ENTRIES_SHOWN),
     count: entries.length,
-    baseCurrency: portfolio.breakdown.baseCurrency,
+    baseCurrency,
     value: holding.manualValue,
     updatedAt: holding.updatedAt ?? '',
-    read: performanceOf(entries, heldOf(holding, portfolio, entries), todayIso(portfolio.timeZone)),
+    read,
     notice: savedLine(
       saved,
       entries.find((entry) => entry.id === saved?.id),

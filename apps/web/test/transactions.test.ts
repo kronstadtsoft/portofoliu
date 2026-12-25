@@ -1,4 +1,9 @@
-import type { CurrencyCode, TransactionType } from '@portfolio/shared'
+import {
+  type CurrencyCode,
+  type LedgerTransaction,
+  ledgerTransactionOf,
+  type TransactionType,
+} from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import type { HoldingDoc } from '../app/lib/cms-docs.server'
 import {
@@ -8,8 +13,6 @@ import {
   newEntryIn,
   onForm,
   savedLine,
-  type TransactionDoc,
-  toTransaction,
 } from '../app/lib/transactions'
 
 const formOf = (fields: Record<string, string>): FormData => {
@@ -37,7 +40,7 @@ const entry = (
   amount: number,
   currency: CurrencyCode = 'EUR',
   holdingId = 7,
-): TransactionDoc => ({
+): LedgerTransaction => ({
   id: nextId++,
   holdingId,
   type,
@@ -48,6 +51,7 @@ const entry = (
   changesHolding: true,
   notes: null,
   recordedAt: null,
+  updatedAt: null,
 })
 
 describe('what the form sends', () => {
@@ -95,7 +99,7 @@ describe('what the form sends', () => {
 describe('reading a stored entry', () => {
   it('reads one with its holding, and drops one it cannot read', () => {
     expect(
-      toTransaction({
+      ledgerTransactionOf({
         id: 1,
         holding: { id: 7 },
         type: 'sell',
@@ -107,7 +111,7 @@ describe('reading a stored entry', () => {
       }),
     ).toMatchObject({ holdingId: 7, day: '2026-03-02', quantity: 2, changesHolding: true })
     expect(
-      toTransaction({ id: 1, holding: 7, type: 'gift', amount: 1, currency: 'EUR' }),
+      ledgerTransactionOf({ id: 1, holding: 7, type: 'gift', amount: 1, currency: 'EUR' }),
     ).toBeNull()
   })
 })

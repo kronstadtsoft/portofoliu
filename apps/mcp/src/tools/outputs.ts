@@ -64,6 +64,23 @@ const methodologyOutput = z.looseObject({
   note: z.string().optional(),
 })
 
+const returnOutput = z.looseObject({
+  holdingId: z.number().int(),
+  name: z.string(),
+  transactions: z.number().int(),
+  return: z
+    .looseObject({
+      currency: z.string(),
+      invested: z.number(),
+      total: z.number(),
+      ratePct: nullableNumber,
+      rateBasis: z.enum(['money-weighted-per-year', 'total-since-first-transaction']),
+      since: z.string(),
+    })
+    .nullable(),
+  note: z.string().optional(),
+})
+
 const writeOutput = z.looseObject({
   saved: z.literal(true),
   operation: z.enum(['created', 'already-created', 'updated']),
@@ -106,6 +123,7 @@ export {
   importOutput,
   methodologyOutput,
   researchNoteOutput,
+  returnOutput,
   rowPage,
   summaryOutput,
   writeOutput,

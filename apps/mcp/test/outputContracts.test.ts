@@ -16,6 +16,18 @@ afterAll(() => {
   vi.useRealTimers()
 })
 
+const BOUGHT = {
+  id: 80,
+  holding: 1,
+  type: 'buy',
+  date: '2026-07-01T00:00:00.000Z',
+  quantity: 10,
+  amount: 1900,
+  currency: 'USD',
+  changesHolding: true,
+  createdAt: '2026-07-01T09:00:00.000Z',
+}
+
 const populatedCms: Answer = (call: Call): Reply => {
   if (call.method === 'DELETE' && call.path === '/api/alerts/1') {
     return written({ id: 1, research: 9, rule: 'crosses-below', threshold: 30, currency: 'EUR' })
@@ -43,6 +55,9 @@ const populatedCms: Answer = (call: Call): Reply => {
     }
     if (call.path.startsWith('/api/events')) {
       return written({ id: 51, date: '2026-09-01', title: 'Review ASML', type: 'checkpoint' })
+    }
+    if (call.path === '/api/transactions') {
+      return written(BOUGHT)
     }
     if (call.path.startsWith('/api/alerts')) {
       return written({ id: 1, research: 9, rule: 'crosses-below', threshold: 30, currency: 'EUR' })
@@ -155,6 +170,10 @@ const populatedCms: Answer = (call: Call): Reply => {
     return page([{ id: 50, date: '2026-08-10T00:00:00.000Z', title: 'Earnings', type: 'earnings' }])
   }
 
+  if (call.path === '/api/transactions') {
+    return page([BOUGHT])
+  }
+
   if (call.path === '/api/policies') {
     return page([
       { id: 70, title: 'Rules', status: 'current', body: lexicalFromText('Buy slowly.') },
@@ -179,6 +198,8 @@ const TOOL_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   net_worth_history: {},
   list_accounts: {},
   list_holdings: {},
+  list_transactions: {},
+  holding_return: { holdingId: 1 },
   list_fx_rates: {},
   list_price_log: {},
   list_research: {},
@@ -188,6 +209,15 @@ const TOOL_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   list_alerts: {},
   upsert_holding: { name: 'Apple', valuation: 'price-feed', symbol: 'AAPL' },
   import_holdings: { rows: [{ symbol: 'AAPL', quantity: 10 }] },
+  record_transaction: {
+    holdingId: 1,
+    type: 'buy',
+    date: '2026-07-01',
+    quantity: 10,
+    amount: 1900,
+    currency: 'USD',
+    changesHolding: true,
+  },
   upsert_account: { name: 'Broker', currency: 'EUR' },
   record_research_note: { company: 'ASML', quoteSymbol: 'ASML.AS' },
   log_research_update: { id: 9, note: 'Orders beat.', date: '2026-08-07' },

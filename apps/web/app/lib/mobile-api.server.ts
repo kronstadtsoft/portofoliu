@@ -5,6 +5,7 @@ import {
   clientBucketOf,
   dailyMovement,
   EXPECTED_UPDATED_AT_HEADER,
+  LIABILITY_KIND,
   MCP_URL,
   oldestOf,
   withinRateLimit,
@@ -42,7 +43,7 @@ import {
   openMobileAuthCode,
   verifyMobileUser,
 } from './mobile-auth.server'
-import { failureText, readFailure, WRITE_FALLBACK } from './payload-errors'
+import { type FormFailure, failureText, readFailure, WRITE_FALLBACK } from './payload-errors'
 import { computePortfolio, refreshPrices } from './portfolio.server'
 import { artifactName, shapeResearchDetail } from './research-detail'
 import { quoteSymbolsOf, shapeResearchList } from './research-list'
@@ -55,6 +56,7 @@ import {
   socialProvidersOf,
   verifyAppleNativeSignIn,
 } from './social-auth.server'
+import { readHoldingTransactions, recordOnce } from './transactions.server'
 
 const UNKNOWN_CLIENT = 'unknown'
 
@@ -308,6 +310,13 @@ async function handleLogout(ctx: AuthedContext): Promise<Response> {
 
 // ---- Ledger reads and mutations --------------------------------------------------------------
 
+const refusalBody = (failure: FormFailure) => ({
+  about: failure.about,
+  code: failure.code,
+  error: failureText(failure, WRITE_FALLBACK),
+  fields: failure.fields,
+})
+
 async function forwardWrite(
   ctx: AuthedContext,
   path: string,
@@ -340,9 +349,8 @@ async function forwardWrite(
     )
   }
   if (!response.ok) {
-    const failure = await readFailure(response, WRITE_FALLBACK)
     return mobileJson(
-      { error: failureText(failure, WRITE_FALLBACK), fields: failure.fields },
+      refusalBody(await readFailure(response, WRITE_FALLBACK)),
       response.status >= 400 && response.status < 600 ? response.status : BAD_REQUEST,
     )
   }
@@ -519,6 +527,50 @@ async function handleHoldingAlerts(ctx: AuthedContext, id: string): Promise<Resp
     },
     timeZone: settings.timeZone,
   })
+}
+
+const TRANSACTIONS_SHOWN = 200
+
+async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promise<Response> {
+  const found = await readHoldingTransactions(ctx.cms, id)
+  if (found === null || found.holding.kind === LIABILITY_KIND) {
+    return mobileJson({ error: 'Holding not found.' }, NOT_FOUND)
+  }
+  const { holding, entries, currency, today, read } = found
+  return mobileJson({
+    name: holding.name,
+    currency,
+    byHand: holding.valuation === 'manual',
+    value: holding.manualValue,
+    updatedAt: holding.updatedAt,
+    today,
+    read,
+    entries: entries.slice(0, TRANSACTIONS_SHOWN),
+    count: entries.length,
+  })
+}
+
+/** Dates the hand-written value now, by this clock: the phone's own may run behind the trade's. */
+async function handleValueConfirm(ctx: AuthedContext, id: string): Promise<Response> {
+  const path = `/api/holdings/${id}`
+  const holding = asRecord(await ctx.cms.readMaybe(`${path}?depth=0`))
+  const value = asRecord(holding?.['manualValue'])
+  return value === null
+    ? mobileJson({ error: 'Holding not found.' }, NOT_FOUND)
+    : forwardWrite(ctx, path, 'PATCH', {
+        manualValue: { ...value, asOf: new Date().toISOString() },
+      })
+}
+
+/** A trade changes its holding, so a repeated one must be found, never written over. */
+async function recordTransaction(
+  ctx: AuthedContext,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const saved = await recordOnce(ctx.cms, body)
+  return saved.ok
+    ? mobileJson({ doc: saved.value }, CREATED)
+    : mobileJson(refusalBody(saved.failure), BAD_REQUEST)
 }
 
 async function handleResearchUpdateLog(ctx: AuthedContext, id: string): Promise<Response> {
@@ -873,7 +925,7 @@ async function createOnce(
 
 async function handleCollection(
   ctx: AuthedContext,
-  slug: 'accounts' | 'holdings' | 'research' | 'events' | 'alerts' | 'api-keys',
+  slug: 'accounts' | 'holdings' | 'research' | 'events' | 'alerts' | 'transactions' | 'api-keys',
   id: string | undefined,
 ): Promise<Response> {
   if (id !== undefined && !NUMERIC_ID.test(id)) {
@@ -886,7 +938,7 @@ async function handleCollection(
       if (body === null) {
         return mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
       }
-      return createOnce(ctx, slug, body)
+      return slug === 'transactions' ? recordTransaction(ctx, body) : createOnce(ctx, slug, body)
     }
     return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
   }
@@ -942,8 +994,16 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
     if (second === undefined && method === 'GET') {
       return handleHoldingsGet(ctx)
     }
-    if (second !== undefined && NUMERIC_ID.test(second) && third === 'alerts' && method === 'GET') {
-      return handleHoldingAlerts(ctx, second)
+    if (second !== undefined && NUMERIC_ID.test(second)) {
+      if (third === 'alerts' && method === 'GET') {
+        return handleHoldingAlerts(ctx, second)
+      }
+      if (third === 'transactions' && method === 'GET') {
+        return handleHoldingTransactions(ctx, second)
+      }
+      if (third === 'confirm-value' && method === 'POST') {
+        return handleValueConfirm(ctx, second)
+      }
     }
     return handleCollection(ctx, 'holdings', second)
   }
@@ -987,6 +1047,9 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   }
   if (head === 'alerts') {
     return handleCollection(ctx, 'alerts', second)
+  }
+  if (head === 'transactions') {
+    return handleCollection(ctx, 'transactions', second)
   }
   if (head === 'calendar' && second === undefined && method === 'GET') {
     return handleCalendarGet(ctx)

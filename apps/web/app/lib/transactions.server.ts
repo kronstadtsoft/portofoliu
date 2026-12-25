@@ -1,31 +1,25 @@
 import {
-  buildFxIndex,
-  type CurrencyCode,
-  type Held,
+  heldOf,
   isIncome,
   isTrade,
-  pendingSplitOf,
-  resolveConversion,
+  type LedgerTransaction,
+  ledgerTransactionOf,
+  performanceOf,
+  reachedHolding,
   TRANSACTION_TYPES,
 } from '@portfolio/shared'
-import type { HoldingDoc } from './cms-docs.server'
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
-import { dateInputValue, type FormRead } from './ledger-fields'
+import { dateInputValue, type FormRead, todayIso } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
-import type { Portfolio } from './portfolio.server'
-import {
-  ENTRIES_SHOWN,
-  type TransactionDoc,
-  toTransaction,
-  transactionTypeOf,
-} from './transactions'
+import { computePortfolio } from './portfolio.server'
+import { ENTRIES_SHOWN, entryCurrencyOf, transactionTypeOf } from './transactions'
 
 const LATEST_FIRST = { depth: '0', sort: '-date,-id' }
 
-const entriesIn = (docs: readonly Record<string, unknown>[]): readonly TransactionDoc[] =>
+const entriesIn = (docs: readonly Record<string, unknown>[]): readonly LedgerTransaction[] =>
   docs.flatMap((doc) => {
-    const entry = toTransaction(doc)
+    const entry = ledgerTransactionOf(doc)
     return entry === null ? [] : [entry]
   })
 
@@ -33,9 +27,32 @@ const entriesIn = (docs: readonly Record<string, unknown>[]): readonly Transacti
 export async function listTransactions(
   cms: CmsReader,
   filter: Record<string, string> = {},
-): Promise<readonly TransactionDoc[]> {
+): Promise<readonly LedgerTransaction[]> {
   const { docs } = await readAllPages(cms, '/api/transactions', { ...LATEST_FIRST, ...filter })
   return entriesIn(docs)
+}
+
+/** A holding with its transactions and what they say it earned, or null when it is not there. */
+export async function readHoldingTransactions(cms: CmsReader, id: string) {
+  const [portfolio, entries] = await Promise.all([
+    computePortfolio(cms),
+    listTransactions(cms, { 'where[holding][equals]': id }),
+  ])
+  const holding = portfolio.holdings.find((row) => String(row.id) === id)
+  if (holding === undefined) {
+    return null
+  }
+  const { breakdown, timeZone } = portfolio
+  const today = todayIso(timeZone)
+  const quoted = breakdown.holdings.find(({ holdingId }) => holdingId === holding.id)
+  return {
+    holding,
+    entries,
+    baseCurrency: breakdown.baseCurrency,
+    currency: entryCurrencyOf(holding, quoted?.nativeCurrency ?? null) ?? breakdown.baseCurrency,
+    today,
+    read: performanceOf(entries, heldOf(holding, portfolio, entries), today),
+  }
 }
 
 export const incomeFilter = { 'where[type][in]': TRANSACTION_TYPES.filter(isIncome).join(',') }
@@ -43,7 +60,7 @@ export const incomeFilter = { 'where[type][in]': TRANSACTION_TYPES.filter(isInco
 /** The latest entries and how many there are in all. */
 export async function latestTransactions(
   cms: CmsReader,
-): Promise<{ readonly entries: readonly TransactionDoc[]; readonly count: number }> {
+): Promise<{ readonly entries: readonly LedgerTransaction[]; readonly count: number }> {
   const body = await cms.read(
     `/api/transactions?${query({ ...LATEST_FIRST, limit: String(ENTRIES_SHOWN) })}`,
   )
@@ -73,18 +90,13 @@ interface Recorded {
   readonly id: number | null
 }
 
-/**
- * Whether the trade reached its holding: the CMS stores the entry first and changes the holding
- * right after, so a holding last saved before the entry never took it.
- */
 const onHolding = async (cms: CmsReader, entry: Record<string, unknown>): Promise<boolean> => {
-  if (entry['changesHolding'] !== true) {
+  const recorded = ledgerTransactionOf(entry)
+  if (recorded === null || !recorded.changesHolding) {
     return true
   }
-  const holding = asRecord(
-    await cms.read(`/api/holdings/${asRelationId(entry['holding'])}?${query({ depth: '0' })}`),
-  )
-  return (asText(holding?.['updatedAt']) ?? '') >= (asText(entry['createdAt']) ?? '')
+  const holding = await cms.read(`/api/holdings/${recorded.holdingId}?${query({ depth: '0' })}`)
+  return reachedHolding(recorded, asText(asRecord(holding)?.['updatedAt']))
 }
 
 /**
@@ -113,61 +125,9 @@ export async function recordOnce(
     return { ok: false, failure: saved.failure }
   }
   if (!sameEntry(earlier, body)) {
-    return { ok: false, failure: { message: SAVED_BEFORE, fields: {} } }
+    return { ok: false, failure: { code: 'saved-before', message: SAVED_BEFORE, fields: {} } }
   }
   return (await onHolding(cms, earlier))
     ? { ok: true, value: { holding, id: asNumber(earlier['id']) } }
-    : { ok: false, failure: { message: NOT_ON_HOLDING, fields: {} } }
-}
-
-type Rates = Pick<Portfolio, 'fxRates'>
-
-/** Finds the factor that turns a currency into `to` at the stored rates, or null without one. */
-export function factorsTo(
-  { fxRates }: Rates,
-  to: CurrencyCode,
-): (from: CurrencyCode) => number | null {
-  const index = buildFxIndex(fxRates, to)
-  return (from) => {
-    const conversion = resolveConversion(from, to, index)
-    return conversion === undefined ? null : conversion.factor
-  }
-}
-
-const MIDNIGHT = 'T00:00:00.000Z'
-
-/** The last instant a hand-written value covers. One dated by day alone covers that whole day. */
-const coveredUntil = (asOf: string | null): string =>
-  (asOf ?? '').replace(MIDNIGHT, 'T23:59:59.999Z')
-
-/** The holding as its return needs it. A closed holding holds nothing, whatever it still records. */
-export function heldOf(
-  holding: HoldingDoc,
-  portfolio: Portfolio,
-  entries: readonly TransactionDoc[],
-): Held {
-  const { breakdown, splits } = portfolio
-  const valued = breakdown.holdings.find((entry) => entry.holdingId === holding.id)
-  return {
-    quantity: holding.closedAt === null ? holding.quantity : 0,
-    splitPending: pendingSplitOf(holding, splits) !== undefined,
-    outdated:
-      holding.valuation === 'manual' &&
-      entries.some(
-        ({ changesHolding, recordedAt }) =>
-          changesHolding &&
-          recordedAt !== null &&
-          recordedAt > coveredUntil(holding.manualValueAsOf),
-      ),
-    valueIn: (currency) => {
-      if (valued?.nativeCurrency === currency) {
-        return valued.nativeValue
-      }
-      if (valued === undefined || valued.value === null) {
-        return null
-      }
-      const factor = factorsTo(portfolio, currency)(breakdown.baseCurrency)
-      return factor === null ? null : valued.value * factor
-    },
-  }
+    : { ok: false, failure: { code: 'trade-waiting', message: NOT_ON_HOLDING, fields: {} } }
 }

@@ -39,15 +39,25 @@ test('a calendar link shows the events, and stops when replaced or turned off', 
     expect((await request.get(first)).status()).toBe(404)
     expect((await request.get(second)).status()).toBe(200)
 
-    // Each link sends an email, so a third in a minute is refused and the second still works.
-    await page.getByRole('button', { name: 'Replace the link' }).click()
-    await expect(page.getByText('Please wait a minute before making another link.')).toBeVisible()
-    expect((await request.get(second)).status()).toBe(200)
+    // Each link sends an email, so a third in a minute is refused and the last one still works.
+    // The limit counts by the clock's minute: when that turns here, one more click gets through.
+    const refused = page.getByText('Please wait a minute before making another link.')
+    let last = second
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Replace the link' }).click()
+      const replaced = link.filter({ hasNotText: last })
+      await expect(refused.or(replaced)).toBeVisible()
+      if (await replaced.isVisible()) {
+        last = (await replaced.textContent()) ?? ''
+      }
+      await expect(refused).toBeVisible({ timeout: 1000 })
+    }).toPass()
+    expect((await request.get(last)).status()).toBe(200)
 
     // This tab was opened on the link before this one.
     await other.getByRole('button', { name: 'Turn the link off' }).click()
     await expect(other.getByText('The calendar link no longer works.')).toBeVisible()
-    expect((await request.get(second)).status()).toBe(404)
+    expect((await request.get(last)).status()).toBe(404)
     await page.context().close()
   } finally {
     await destroyTenant(owner, tenant)

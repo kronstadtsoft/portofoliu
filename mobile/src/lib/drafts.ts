@@ -7,11 +7,14 @@ import {
   type HoldingKind,
   isLiabilityKind,
   isPlainLexical,
+  isTrade,
+  type LedgerTransaction,
   lexicalFromText,
   parseDecimal,
   parseTotal,
   plainDecimal,
   type ResearchStatus,
+  type TransactionType,
   textFromLexical,
   type ValuationSource,
 } from '@portfolio/shared'
@@ -47,7 +50,7 @@ export function shouldFollow<T>(
   return opened === null || (!same(stored, opened) && same(draft, opened.draft))
 }
 
-export type DraftProblem = 'required' | 'number' | 'negative' | 'over-100' | 'date'
+export type DraftProblem = 'required' | 'number' | 'negative' | 'not-positive' | 'over-100' | 'date'
 
 export type DraftProblems = Readonly<Record<string, DraftProblem>>
 
@@ -120,6 +123,14 @@ class Problems {
     const value = this.number(field, raw, rule)
     if (value === null) {
       this.found[field] ??= 'required'
+    }
+    return value
+  }
+
+  positiveNumber(field: string, raw: string, rule?: NumberRule): number | null {
+    const value = this.requiredNumber(field, raw, rule)
+    if (value === 0) {
+      this.found[field] = 'not-positive'
     }
     return value
   }
@@ -268,6 +279,76 @@ export function holdingSave(
         : {}),
     },
   }
+}
+
+export interface TransactionDraft {
+  readonly type: TransactionType
+  readonly date: string
+  readonly quantity: string
+  readonly amount: string
+  readonly currency: CurrencyCode
+  /** The holding already counts this trade, so recording it changes nothing else. */
+  readonly included: boolean
+  readonly notes: string
+}
+
+export const newTransactionDraft = (day: string, currency: CurrencyCode): TransactionDraft => ({
+  type: 'buy',
+  date: day,
+  quantity: '',
+  amount: '',
+  currency,
+  included: false,
+  notes: '',
+})
+
+export const transactionDraftOf = (
+  entry: LedgerTransaction,
+  mark: DecimalMark,
+): TransactionDraft => ({
+  type: entry.type,
+  date: entry.day,
+  quantity: numberText(entry.quantity, mark),
+  amount: totalText(entry.amount, mark),
+  currency: entry.currency,
+  included: !entry.changesHolding,
+  notes: entry.notes ?? '',
+})
+
+function readTransaction(draft: TransactionDraft, mark: DecimalMark): FormRead {
+  const read = new Problems(mark)
+  const day = draft.date.trim()
+  if (!isCalendarDay(day)) {
+    read.found['date'] = 'date'
+  }
+  const trade = isTrade(draft.type)
+  const body = {
+    type: draft.type,
+    date: `${day}T00:00:00.000Z`,
+    quantity: trade ? read.positiveNumber('quantity', draft.quantity) : null,
+    // Shares can be given for nothing; income of nothing is not income.
+    amount: trade
+      ? read.requiredNumber('amount', draft.amount, 'total')
+      : read.positiveNumber('amount', draft.amount, 'total'),
+    currency: draft.currency,
+    notes: orNull(draft.notes),
+  }
+  return { body, problems: read.found }
+}
+
+/** `opened` is the draft the editor started from, or null for a new transaction. */
+export function transactionSave(
+  draft: TransactionDraft,
+  opened: TransactionDraft | null,
+  mark: DecimalMark,
+): SaveBody {
+  const save = changed(
+    readTransaction(draft, mark),
+    opened === null ? null : readTransaction(opened, mark),
+  )
+  return save.ok && opened === null
+    ? { ok: true, body: { ...save.body, changesHolding: isTrade(draft.type) && !draft.included } }
+    : save
 }
 
 export interface ScenarioDraft {
