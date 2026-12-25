@@ -124,14 +124,29 @@ describe('indexReturns', () => {
     ).toMatchObject([{ total: 100, rate: 10 }])
   })
 
+  it('dates what was left in the index at the sale, not at a dividend a year later', () => {
+    const entries = [
+      entry(1, { day: '2023-01-02' }),
+      entry(2, { day: '2024-06-03', type: 'sell', amount: 3000 }),
+      entry(3, { day: '2025-06-20', type: 'dividend', quantity: null, amount: 20 }),
+    ]
+    const [world] = compare(entries, worth(0, 0), '2026-07-01', [
+      row('world', { '2023-01-02': 100, '2024-06-03': 110 }),
+    ])
+
+    expect(world?.total).toBe(100)
+    // 10% in 17 months. Dated at the dividend, the missing 1,900 would count as a loan until then.
+    expect(world?.rate).toBeCloseTo(6.86, 1)
+  })
+
   it('leaves out an index whose last close is too old to stand beside a value of today', () => {
     const on = (close: string) =>
       compare([entry(1, { day: '2026-01-05' })], worth(10, 900), '2026-04-07', [
         row('world', { '2026-01-05': 100, [close]: 110 }),
       ])
 
-    expect(on('2026-04-02')).toMatchObject([{ total: 100 }])
-    expect(on('2026-04-01')).toEqual([])
+    expect(on('2026-03-31')).toMatchObject([{ total: 100 }])
+    expect(on('2026-03-30')).toEqual([])
   })
 
   it('leaves out an index that had less than was taken out along the way', () => {

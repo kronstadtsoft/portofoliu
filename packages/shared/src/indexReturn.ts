@@ -13,8 +13,11 @@ const UNITS_SLACK = 1e-9
 /** Longer than any holiday closes a market, and shorter than a gap that would move the answer. */
 const LONGEST_CLOSE_DAYS = 10
 
-/** Easter from its Thursday to the Tuesday. Beside a value of today, an older close would mislead. */
-const LAST_CLOSE_DAYS = 5
+/**
+ * The longest usual closure, at Christmas or Easter, with the night it takes to store the next
+ * close. Beside a value of today, an older one would mislead.
+ */
+const LAST_CLOSE_DAYS = 7
 
 /** Where the rates of the stored currency series start: units of a currency for one euro. */
 const PIVOT = 'EUR' satisfies CurrencyCode
@@ -131,7 +134,7 @@ const inIndex = (
   const value = units * last
   return {
     total: roundTo(value + received, CENTS),
-    rate: ratePctOf(entries, performance, value),
+    rate: ratePctOf(entries, { ...performance, until: end }, value),
   }
 }
 
