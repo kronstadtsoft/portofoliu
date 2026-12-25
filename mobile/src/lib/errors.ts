@@ -19,7 +19,7 @@ export function errorText(error: unknown, t: Messages): string {
 export const CANCELLED = 'browserCancelled'
 
 /** Why a sign-in page came back to the app without a code, from the name it put in the address. */
-export function callbackError(name: string | null): Error {
+function callbackError(name: string | null): Error {
   switch (name) {
     case 'access_denied':
       return new Error(CANCELLED)
@@ -32,6 +32,20 @@ export function callbackError(name: string | null): Error {
     default:
       return new Error(name ?? 'no sign-in code came back')
   }
+}
+
+/** The code a sign-in page sent back to the app. Throws when it sent none, or for another try. */
+export function signInCodeOf(callback: string, state: string): string {
+  const { searchParams } = new URL(callback)
+  if (searchParams.get('state') !== state) {
+    throw new Error('the answer belongs to another sign-in')
+  }
+  const error = searchParams.get('error')
+  const code = searchParams.get('code')
+  if (error !== null || !code) {
+    throw callbackError(error)
+  }
+  return code
 }
 
 /** The same for a sign-in in a browser or with Apple, or null when the member closed it. */

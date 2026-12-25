@@ -20,15 +20,18 @@ const SENTENCES: Record<AlertRule, (fired: FiredAlert) => string> = {
     `${fired.symbol} moved ${fired.value}% from the previous close, ${at(fired)}`,
 }
 
-const AT = 'at (?<price>[\\d.]+) (?<currency>[A-Z]{3})$'
+/** As `toFixed` writes a number, and never so long that it would read back as infinite. */
+const NUMBER = '\\d{1,21}(?:\\.\\d+)?'
+
+const AT = `at (?<price>${NUMBER}) (?<currency>[A-Z]{3})$`
 
 const PATTERNS: readonly (readonly [AlertRule, RegExp])[] = [
   ['enters-buy-zone', new RegExp(`^(?<symbol>\\S+) entered the buy zone ${AT}`)],
-  ['crosses-above', new RegExp(`^(?<symbol>\\S+) crossed above (?<value>[\\d.]+) ${AT}`)],
-  ['crosses-below', new RegExp(`^(?<symbol>\\S+) crossed below (?<value>[\\d.]+) ${AT}`)],
+  ['crosses-above', new RegExp(`^(?<symbol>\\S+) crossed above (?<value>${NUMBER}) ${AT}`)],
+  ['crosses-below', new RegExp(`^(?<symbol>\\S+) crossed below (?<value>${NUMBER}) ${AT}`)],
   [
     'day-move-exceeds-pct',
-    new RegExp(`^(?<symbol>\\S+) moved (?<value>[+-]?[\\d.]+)% from the previous close, ${AT}`),
+    new RegExp(`^(?<symbol>\\S+) moved (?<value>[+-]?${NUMBER})% from the previous close, ${AT}`),
   ],
 ]
 

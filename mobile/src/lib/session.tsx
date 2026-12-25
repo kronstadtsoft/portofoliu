@@ -20,7 +20,7 @@ import { createDemo, DEMO_SESSION, isDemo } from '@/demo/backend'
 import { type ApiClient, ApiError, createApiClient, type FetchLike } from './api'
 import { clearCache } from './cache'
 import { CALLBACK_URI, DEFAULT_ORIGIN, normalizeOrigin } from './config'
-import { CANCELLED, callbackError } from './errors'
+import { CANCELLED, signInCodeOf } from './errors'
 import { isFirstStartOfInstall } from './install'
 import { createPkcePair, randomToken } from './pkce'
 import { resetPrivacyPrefs } from './privacy'
@@ -289,13 +289,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       if (result.type !== 'success' || !result.url) {
         throw new Error(CANCELLED)
       }
-      const parsed = new URL(result.url)
-      const returnedState = parsed.searchParams.get('state')
-      const error = parsed.searchParams.get('error')
-      const code = parsed.searchParams.get('code')
-      if (error || !code || returnedState !== state) {
-        throw callbackError(error)
-      }
+      const code = signInCodeOf(result.url, state)
       const next = await api.exchangePkce(safeOrigin, code, verifier)
       await establishSession(next)
     },

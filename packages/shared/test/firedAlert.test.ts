@@ -13,6 +13,18 @@ describe('readFiredSentence', () => {
     expect(readFiredSentence(firedSentence(fired))).toEqual(fired)
   })
 
+  it.each([
+    'AAPL crossed above 1.2.3 at 105.00 USD',
+    'AAPL crossed below 100.00 at . USD',
+    'AAPL crossed below ... at 105.00 USD',
+    'AAPL moved +-6.0% from the previous close, at 105.00 USD',
+    'AAPL moved .% from the previous close, at 105.00 USD',
+    'AAPL entered the buy zone at 105. USD',
+    `AAPL entered the buy zone at ${'9'.repeat(400)} USD`,
+  ])('reads no number out of %s', (sentence) => {
+    expect(readFiredSentence(sentence)).toBeNull()
+  })
+
   it('leaves alone a sentence that was written another way', () => {
     expect(readFiredSentence('ASML.AS moved +6.0% from the previous close')).toBeNull()
     expect(readFiredSentence('A rule fired')).toBeNull()

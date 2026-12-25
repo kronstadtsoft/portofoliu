@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { en, ro } from '@/i18n/messages'
 import { ApiError } from './api'
-import { CANCELLED, callbackError, errorText, signInErrorText } from './errors'
+import { CANCELLED, errorText, signInCodeOf, signInErrorText } from './errors'
 
 const SERVER_TEXT = 'That is more units than the holding has.'
 
@@ -29,14 +29,38 @@ describe('errorText', () => {
   })
 })
 
-describe('callbackError', () => {
-  it('is silent only when the member turned back', () => {
-    const said = (name: string | null) => signInErrorText(callbackError(name), ro, 'otherwise')
-    expect(said('access_denied')).toBeNull()
-    expect(said('rate_limited')).toContain('Prea multe încercări')
-    expect(said('registration_full')).toContain('Înscrierile')
-    expect(said('provider_error')).toBe('otherwise')
-    expect(said(null)).toBe('otherwise')
+describe('signInCodeOf', () => {
+  const callback = (query: string) => `portofoliu://auth-callback?${query}`
+
+  it('gives the code of this sign-in', () => {
+    expect(signInCodeOf(callback('code=abc&state=s1'), 's1')).toBe('abc')
+  })
+
+  // Both the sign-in screen and the check before a deletion show this text. It throws before a
+  // code is exchanged, so a failure cannot leave a session behind.
+  it.each([
+    ['error=provider_error&state=s1', 'failed'],
+    ['error=sign_in_failed&state=s1', 'failed'],
+    ['error=access_denied&state=other', 'failed'],
+    ['code=abc&state=other', 'failed'],
+    ['state=s1', 'failed'],
+    ['error=access_denied&state=s1', null],
+    ['error=rate_limited&state=s1', 'too-many-attempts'],
+    ['error=registration_full&state=s1', 'registration-full'],
+    ['error=account_suspended&state=s1', 'account-suspended'],
+  ] as const)('tells %s as %s in both languages', (query, told) => {
+    for (const t of [en, ro]) {
+      for (const failed of [t.auth.browserFailed, t.auth.socialFailed]) {
+        let text: string | null = 'no error'
+        try {
+          signInCodeOf(callback(query), 's1')
+        } catch (error) {
+          text = signInErrorText(error, t, failed)
+        }
+        const known: Readonly<Record<string, string>> = t.common.failures
+        expect(text).toBe(told === null ? null : told === 'failed' ? failed : (known[told] ?? ''))
+      }
+    }
   })
 })
 

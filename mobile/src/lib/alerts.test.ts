@@ -75,5 +75,8 @@ test('a fired alert is told in the language of the app, and one it cannot read a
   expect(firedText('ASML.AS entered the buy zone at 620.00 EUR', en, 'en')).toBe(
     'ASML.AS entered the buy zone, at 620\u00A0EUR',
   )
-  expect(firedText('Something else fired', ro, 'ro')).toBe('Something else fired')
+  for (const text of ['Something else fired', 'AAPL crossed above 1.2.3 at 105.00 USD']) {
+    expect(firedText(text, ro, 'ro')).toBe(text)
+    expect(firedText(text, en, 'en')).toBe(text)
+  }
 })
