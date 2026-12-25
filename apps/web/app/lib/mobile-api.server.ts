@@ -536,7 +536,7 @@ async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promis
   if (found === null || found.holding.kind === LIABILITY_KIND) {
     return mobileJson({ error: 'Holding not found.' }, NOT_FOUND)
   }
-  const { holding, entries, currency, today, read } = found
+  const { holding, entries, currency, today, read, indexes } = found
   return mobileJson({
     name: holding.name,
     currency,
@@ -545,6 +545,7 @@ async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promis
     updatedAt: holding.updatedAt,
     today,
     read,
+    indexes,
     entries: entries.slice(0, TRANSACTIONS_SHOWN),
     count: entries.length,
   })

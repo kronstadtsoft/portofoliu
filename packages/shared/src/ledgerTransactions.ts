@@ -5,10 +5,9 @@ import { asFiniteNumber, asNonEmptyString, asRecord } from './json'
 import type { StockSplit } from './market'
 import type { NetWorthBreakdown } from './networth'
 import { pendingSplitOf, type SplitCandidate } from './splits'
+import { utcDay } from './time'
 import { type Held, TRANSACTION_TYPES, type Transaction } from './transactions'
 import type { CurrencyCode } from './types'
-
-const DAY_LENGTH = 10
 
 const MIDNIGHT = 'T00:00:00.000Z'
 
@@ -50,7 +49,7 @@ export const ledgerTransactionOf = (record: Record<string, unknown>): LedgerTran
     id,
     holdingId,
     type,
-    day: new Date(day).toISOString().slice(0, DAY_LENGTH),
+    day: utcDay(day),
     quantity: asFiniteNumber(record['quantity']) ?? null,
     amount,
     currency,

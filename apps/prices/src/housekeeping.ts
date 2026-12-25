@@ -1,16 +1,24 @@
 import { CMS_ORIGIN, describeError, parseJson } from '@portfolio/shared'
 import { log } from './log'
+import { refreshMarketHistory } from './marketHistory'
 import { requireSecret } from './secrets'
 
 const CHORE_TIMEOUT_MS = 30_000
 
 const ERROR_BODY_EXCERPT = 300
 
+const OK = 200
+
 const MULTI_STATUS = 207
+
+interface Done {
+  readonly status: number
+  readonly result: unknown
+}
 
 interface Chore {
   readonly name: string
-  readonly path: string
+  readonly run: (cms: Fetcher, apiKey: string) => Promise<Done>
 }
 
 interface ChoreOutcome {
@@ -19,48 +27,55 @@ interface ChoreOutcome {
   readonly result: unknown
 }
 
-const CHORES: readonly Chore[] = [
-  { name: 'erasure replay', path: '/api/erasure-ledger/replay' },
-  { name: 'price fetch log prune', path: '/api/price-fetch-log/prune' },
-  { name: 'market data thinning', path: '/api/market/thin' },
-  { name: 'account retention', path: '/api/account-retention/purge' },
-  { name: 'expired connections prune', path: '/api/api-keys/prune' },
-]
+/** A chore the CMS does itself, when it is asked. */
+const asked =
+  (path: string): Chore['run'] =>
+  async (cms, apiKey) => {
+    const response = await cms.fetch(`${CMS_ORIGIN}${path}`, {
+      method: 'POST',
+      headers: { authorization: `users API-Key ${apiKey}` },
+      signal: AbortSignal.timeout(CHORE_TIMEOUT_MS),
+    })
+    const text = await response.text()
 
-const runChore = async (cms: Fetcher, apiKey: string, chore: Chore): Promise<ChoreOutcome> => {
-  const response = await cms.fetch(`${CMS_ORIGIN}${chore.path}`, {
-    method: 'POST',
-    headers: { authorization: `users API-Key ${apiKey}` },
-    signal: AbortSignal.timeout(CHORE_TIMEOUT_MS),
-  })
-  const text = await response.text()
+    if (!response.ok) {
+      throw new Error(
+        `POST ${path} answered ${response.status}: ${text.slice(0, ERROR_BODY_EXCERPT)}`,
+      )
+    }
 
-  if (!response.ok) {
-    throw new Error(
-      `POST ${chore.path} answered ${response.status}: ${text.slice(0, ERROR_BODY_EXCERPT)}`,
-    )
+    return { status: response.status, result: parseJson(text) }
   }
 
-  const result = parseJson(text)
-
-  log(response.status === MULTI_STATUS ? 'error' : 'info', `${chore.name} finished`, { result })
-
-  return { chore: chore.name, result, status: response.status }
-}
+const CHORES: readonly Chore[] = [
+  { name: 'erasure replay', run: asked('/api/erasure-ledger/replay') },
+  { name: 'price fetch log prune', run: asked('/api/price-fetch-log/prune') },
+  { name: 'market data thinning', run: asked('/api/market/thin') },
+  { name: 'account retention', run: asked('/api/account-retention/purge') },
+  { name: 'expired connections prune', run: asked('/api/api-keys/prune') },
+  {
+    name: 'market history',
+    run: async (cms, apiKey) => ({ status: OK, result: await refreshMarketHistory(cms, apiKey) }),
+  },
+]
 
 const keepHouse = async (env: Env): Promise<readonly ChoreOutcome[]> => {
   const outcomes: ChoreOutcome[] = []
 
-  for (const chore of CHORES) {
+  for (const { name, run } of CHORES) {
     try {
-      const apiKey = requireSecret(env.AGENT_API_KEY, 'AGENT_API_KEY')
+      const { status, result } = await run(
+        env.CMS,
+        requireSecret(env.AGENT_API_KEY, 'AGENT_API_KEY'),
+      )
 
-      outcomes.push(await runChore(env.CMS, apiKey, chore))
+      log(status === MULTI_STATUS ? 'error' : 'info', `${name} finished`, { result })
+      outcomes.push({ chore: name, result, status })
     } catch (error) {
       const message = describeError(error)
 
-      log('error', `${chore.name} failed`, { error: message })
-      outcomes.push({ chore: chore.name, result: message, status: null })
+      log('error', `${name} failed`, { error: message })
+      outcomes.push({ chore: name, result: message, status: null })
     }
   }
 

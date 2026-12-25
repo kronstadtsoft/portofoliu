@@ -6,6 +6,7 @@ import {
   ledgerTransactionOf,
   performanceOf,
   reachedHolding,
+  readIndexReturns,
   TRANSACTION_TYPES,
 } from '@portfolio/shared'
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
@@ -45,13 +46,17 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
   const { breakdown, timeZone } = portfolio
   const today = todayIso(timeZone)
   const quoted = breakdown.holdings.find(({ holdingId }) => holdingId === holding.id)
+  const read = performanceOf(entries, heldOf(holding, portfolio, entries), today)
   return {
     holding,
     entries,
     baseCurrency: breakdown.baseCurrency,
     currency: entryCurrencyOf(holding, quoted?.nativeCurrency ?? null) ?? breakdown.baseCurrency,
     today,
-    read: performanceOf(entries, heldOf(holding, portfolio, entries), today),
+    read,
+    indexes: read.ok
+      ? await readIndexReturns((path) => cms.read(path), entries, read.performance)
+      : [],
   }
 }
 

@@ -1,6 +1,9 @@
 import { normalizeMinorUnits, toCurrencyCode } from '../currencies'
 import { fetchText, parseJson } from '../http'
+import type { DaySeries } from '../indexReturn'
 import { asArray, asFiniteNumber, asNonEmptyString, asRecord } from '../json'
+import { utcDay } from '../time'
+import type { CurrencyCode } from '../types'
 import {
   QUOTE_TIMEOUT_MS,
   type QuoteResult,
@@ -58,6 +61,45 @@ const splitsOf = (result: Record<string, unknown> | undefined): readonly QuoteSp
       return [{ at: splitDate.toISOString(), ratio: numerator / denominator }]
     })
     .sort((left, right) => left.at.localeCompare(right.at))
+
+/** The closes of each day with later dividends and splits taken out, by the exchange's own day. */
+const parseYahooCloses = (payload: unknown, currency: CurrencyCode): DaySeries | null => {
+  const result = asRecord(asArray(asRecord(asRecord(payload)?.['chart'])?.['result'])?.[0])
+  const meta = asRecord(result?.['meta'])
+  const adjusted = asRecord(asArray(asRecord(result?.['indicators'])?.['adjclose'])?.[0])
+  const closes = asArray(adjusted?.['adjclose'])
+  const times = asArray(result?.['timestamp'])
+
+  if (meta?.['currency'] !== currency || closes === undefined || times === undefined) {
+    return null
+  }
+
+  const offset = asFiniteNumber(meta['gmtoffset']) ?? 0
+
+  return Object.fromEntries(
+    times.flatMap((time, index) => {
+      const seconds = asFiniteNumber(time)
+      const at = seconds === undefined ? undefined : validEpochDate(seconds + offset)
+      const close = asFiniteNumber(closes[index])
+
+      return at === undefined || close === undefined || close <= 0 ? [] : [[utcDay(at), close]]
+    }),
+  )
+}
+
+const fetchYahooCloses = async (
+  symbol: string,
+  currency: CurrencyCode,
+  years: number,
+): Promise<DaySeries | null> => {
+  const response = await fetchText(
+    `${YAHOO_CHART_ENDPOINT}${encodeURIComponent(symbol)}?interval=1d&range=${years}y`,
+    'application/json',
+    'yahoo',
+  )
+
+  return response.ok ? parseYahooCloses(parseJson(response.body), currency) : null
+}
 
 const parseYahooChart = (symbol: string, payload: unknown, now: Date): QuoteResult => {
   const canonicalSymbol = symbol.trim()
@@ -159,4 +201,11 @@ const yahooSource: QuoteSource = {
   fetchQuote: fetchYahooQuote,
 }
 
-export { isSafeQuoteSymbol, parseYahooChart, yahooChartUrl, yahooSource }
+export {
+  fetchYahooCloses,
+  isSafeQuoteSymbol,
+  parseYahooChart,
+  parseYahooCloses,
+  yahooChartUrl,
+  yahooSource,
+}

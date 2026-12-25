@@ -10,7 +10,9 @@ import {
 } from '@portfolio/shared'
 import { startOfUtcDayIso } from './time'
 
-const FRANKFURTER_ENDPOINT = 'https://api.frankfurter.dev/v1/latest'
+const FRANKFURTER_ORIGIN = 'https://api.frankfurter.dev/v1'
+
+const FRANKFURTER_ENDPOINT = `${FRANKFURTER_ORIGIN}/latest`
 
 const ER_API_ENDPOINT = 'https://open.er-api.com/v6/latest'
 
@@ -240,4 +242,4 @@ const toCurrencyList = (codes: Iterable<string>): readonly CurrencyCode[] => {
 }
 
 export type { FxAttempt, FxFailure, FxOutcome, FxQuote, FxResult }
-export { fetchFxRates, parseErApi, parseFrankfurter, toCurrencyList }
+export { FRANKFURTER_ORIGIN, fetchFxRates, parseErApi, parseFrankfurter, toCurrencyList }

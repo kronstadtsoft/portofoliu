@@ -4,6 +4,8 @@ const MS_PER_HOUR = 3_600_000
 
 const MS_PER_DAY = 86_400_000
 
+const DAY_LENGTH = 10
+
 const ageInMinutes = (at: string, now: Date): number | undefined => {
   const parsed = new Date(at)
 
@@ -99,6 +101,9 @@ const wallClockToUtc = (wallClockAsUtcMs: number, timeZone: string): Date => {
 
 const pad = (value: number, width: number): string => String(value).padStart(width, '0')
 
+/** The calendar day an instant falls on in UTC, as `YYYY-MM-DD`. */
+const utcDay = (at: Date | number): string => new Date(at).toISOString().slice(0, DAY_LENGTH)
+
 /** The calendar day `at` falls on in `timeZone`, as `YYYY-MM-DD`. */
 const dayIn = (at: Date, timeZone: string): string => {
   const parts = zonePartsFormatter(timeZone).formatToParts(at)
@@ -144,5 +149,6 @@ export {
   MS_PER_DAY,
   oldestOf,
   timeZoneNames,
+  utcDay,
   wallClockToUtc,
 }

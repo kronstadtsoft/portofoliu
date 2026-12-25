@@ -9,6 +9,7 @@ import {
   performanceOf,
   type ReturnGap,
   reachedHolding,
+  readIndexReturns,
   roundTo,
   TRANSACTION_TYPES,
   type TransactionType,
@@ -162,6 +163,7 @@ const returnOf = async (cms: KeyedCms, holdingId: number): Promise<unknown> => {
   }
 
   const { rate, yearly, ...figures } = read.performance
+  const indexes = await readIndexReturns((path) => cms.read(path), entries.rows, read.performance)
 
   return {
     ...about,
@@ -170,6 +172,11 @@ const returnOf = async (cms: KeyedCms, holdingId: number): Promise<unknown> => {
       ratePct: rate === null ? null : roundTo(rate, RATE_PRECISION),
       rateBasis: yearly ? 'money-weighted-per-year' : 'total-since-first-transaction',
     },
+    sameMoneyInIndex: indexes.map((index) => ({
+      name: index.name,
+      total: index.total,
+      ratePct: index.rate === null ? null : roundTo(index.rate, RATE_PRECISION),
+    })),
   }
 }
 
@@ -184,8 +191,10 @@ const registerReturnTool = (server: McpServer, cms: KeyedCms): void => {
         '`fees`, and `total` for all of them, in the currency of the transactions. `ratePct` ' +
         'is money-weighted per year from one year on, and a plain total before that; ' +
         '`rateBasis` says which. `return` is null when the records cannot support a figure, ' +
-        'and `note` says why: report the reason, do not estimate a return. These are not tax ' +
-        'figures.',
+        'and `note` says why: report the reason, do not estimate a return. `sameMoneyInIndex` ' +
+        'puts the same amounts, on the same days, into each index with dividends reinvested, on ' +
+        'the same rate basis; an index without prices for those days, or that had less than was taken out, is left out. It describes ' +
+        'the past and is not advice. These are not tax figures.',
       outputSchema: returnOutput,
       inputSchema: z.strictObject({
         holdingId: recordId.describe('The holding, from list_holdings.'),

@@ -1,7 +1,7 @@
 import type { APIRequestContext } from '@playwright/test'
 import { assertSafeCmsWrite, createDoc } from './tenants'
 
-export type GlobalMarketCollection = 'prices' | 'fx-rates' | 'price-fetch-log'
+export type GlobalMarketCollection = 'prices' | 'fx-rates' | 'market-history' | 'price-fetch-log'
 
 interface TrackedRow {
   readonly collection: GlobalMarketCollection
@@ -24,7 +24,7 @@ export interface MarketFixtures {
 const NOT_FOUND = 404
 
 /**
- * Tracks every global market-data row (`prices`, `fx-rates`, `price-fetch-log`) seeded by an E2E
+ * Tracks every global market-data row (`prices`, `fx-rates`, `market-history`, `price-fetch-log`) seeded by an E2E
  * suite so `cleanup()` deletes them all reliably — even when a test fails mid-run or `beforeAll`
  * throws before completing.
  */

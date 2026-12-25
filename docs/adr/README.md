@@ -44,3 +44,4 @@ data is handled today, read the published privacy notice (`/privacy`, source in
 | [008](008-five-hosts-and-the-registry-listing.md) | Five hosts on `portofoliu.app`, and the registry listing in `server.json` | Accepted (18 Dec 2026) |
 | [009](009-native-mobile-app-in-expo.md) | Native iOS and Android app in Expo (`mobile/`) over `apps/web`'s mobile API | Accepted (20 Dec 2026) |
 | [010](010-transactions-beside-the-holding.md) | Record transactions beside the holding, which stays the source of what is owned | Accepted (24 Dec 2026) |
+| [011](011-the-same-money-in-an-index.md) | Compare a holding with the same money in an index | Accepted (24 Dec 2026) |

@@ -4,6 +4,7 @@ import { recordHeartbeat, STALE_AFTER_MS } from '../src/heartbeat'
 import worker from '../src/index'
 import { createFakeBucket, createFakeMailer } from './fakes/bindings'
 import { cmsBinding, feedRow, LATEST_MARKET, settingsRow } from './fakes/cmsFetch'
+import { yearsOfRates } from './fakes/frankfurter'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -438,6 +439,7 @@ describe('/housekeeping', () => {
     const cms = {
       fetch: () => Promise.resolve(Response.json({ ok: true })),
     } as unknown as Fetcher
+    vi.stubGlobal('fetch', () => Promise.resolve(Response.json(yearsOfRates({ USD: 1.1 }))))
     const response = await call(
       adminPost('/housekeeping', ADMIN_TOKEN),
       envWith({

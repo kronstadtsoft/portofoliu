@@ -1,4 +1,4 @@
-import type { LedgerTransaction, Performance } from '@portfolio/shared'
+import type { IndexReturn, LedgerTransaction, Performance } from '@portfolio/shared'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useHoldingTransactionsQuery, useInvalidateLedger } from '@/hooks/useLedger'
@@ -9,7 +9,7 @@ import { maskMoney, useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import type { HoldingTransactionsData } from '@/lib/types'
 import { useWrite } from '@/ui/forms'
-import { Button, Card, DisplayHeading, MonoText, Notice } from '@/ui/primitives'
+import { Button, Card, DisplayHeading, Kicker, MonoText, Notice } from '@/ui/primitives'
 import { SheetScreen } from '@/ui/SheetScreen'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
 
@@ -89,15 +89,56 @@ function ReturnCard({ performance }: { readonly performance: Performance }) {
   )
 }
 
+function IndexCard({
+  performance,
+  indexes,
+}: {
+  readonly performance: Performance
+  readonly indexes: readonly IndexReturn[]
+}) {
+  const c = useColors()
+  const { t, locale } = useI18n()
+  const money = useMoney()
+  const words = t.transactions
+  return (
+    <Card style={{ gap: space.sm }}>
+      <Kicker>{words.sameMoney}</Kicker>
+      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 12, color: c.inkSoft }}>
+        {performance.yearly ? words.perYear : words.whole}
+      </Text>
+      {indexes.map(({ series, name, rate, total }) => (
+        <Figure
+          key={series}
+          label={name}
+          note={money(total, performance.currency, true)}
+          value={rate === null ? '—' : formatSignedPct(rate, 1, locale)}
+        />
+      ))}
+      <Text
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+        style={{ fontSize: 12, lineHeight: 17, color: c.inkFaint }}
+      >
+        {words.sameMoneyNote}
+      </Text>
+    </Card>
+  )
+}
+
 function ReturnPart({ id, data }: { readonly id: number; readonly data: HoldingTransactionsData }) {
   const { t } = useI18n()
   const { api } = useSession()
   const invalidate = useInvalidateLedger()
   const money = useMoney()
   const { busy, error, run } = useWrite(data)
-  const { read, value, currency, updatedAt } = data
+  const { read, value, currency, updatedAt, indexes = [] } = data
   if (read.ok) {
-    return <ReturnCard performance={read.performance} />
+    const { performance } = read
+    return (
+      <>
+        <ReturnCard performance={performance} />
+        {indexes.length === 0 ? null : <IndexCard performance={performance} indexes={indexes} />}
+      </>
+    )
   }
   return (
     <>

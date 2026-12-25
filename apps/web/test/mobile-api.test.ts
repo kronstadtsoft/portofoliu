@@ -700,6 +700,10 @@ describe('what the phone reads', () => {
       },
     ])
 
+    answers['GET /api/market-history'] = page([
+      { series: 'world', days: { '2026-06-01': 100, [NOW.toISOString().slice(0, 10)]: 150 } },
+    ])
+
     const response = await asMember('GET', 'holdings/4/transactions')
 
     expect(response.status).toBe(200)
@@ -710,6 +714,7 @@ describe('what the phone reads', () => {
       count: 1,
       entries: [{ id: 9, day: '2026-06-01', amount: 80 }],
       read: { ok: true, performance: { invested: 80, unrealised: 20 } },
+      indexes: [{ series: 'world', total: 40 }],
     })
     expect((await asMember('GET', 'holdings/99/transactions')).status).toBe(404)
   })

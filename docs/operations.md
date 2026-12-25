@@ -136,7 +136,7 @@ the cron expression:
 | Cron                 | Job            | Runs                                      |
 | -------------------- | -------------- | ----------------------------------------- |
 | `4,19,34,49 * * * *` | `refresh`      | The price refresh below.                  |
-| `7 3 * * *`          | `housekeeping` | The daily CMS chores: erasure replay, price-fetch-log prune, market-data thinning, account retention. |
+| `7 3 * * *`          | `housekeeping` | The daily CMS chores: erasure replay, price-fetch-log prune, market-data thinning, account retention, expired connections. Then the index and rate history (`market-history`). |
 | `11 6 * * 1`         | `report`       | The weekly price-failure report to R2 (`OPS`). |
 
 The nightly D1 backup runs in its own worker, `portfolio-backup`, on `12 3 * * *` (declared in
