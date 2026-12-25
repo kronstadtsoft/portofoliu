@@ -125,9 +125,9 @@ export async function recordOnce(
     return { ok: false, failure: saved.failure }
   }
   if (!sameEntry(earlier, body)) {
-    return { ok: false, failure: { message: SAVED_BEFORE, fields: {} } }
+    return { ok: false, failure: { code: 'saved-before', message: SAVED_BEFORE, fields: {} } }
   }
   return (await onHolding(cms, earlier))
     ? { ok: true, value: { holding, id: asNumber(earlier['id']) } }
-    : { ok: false, failure: { message: NOT_ON_HOLDING, fields: {} } }
+    : { ok: false, failure: { code: 'trade-waiting', message: NOT_ON_HOLDING, fields: {} } }
 }

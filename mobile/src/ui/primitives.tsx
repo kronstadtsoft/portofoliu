@@ -457,7 +457,9 @@ function useKeepInSight(
       show(0)
     },
     onSelectionChange: ({ nativeEvent }) => {
-      atEnd.current = nativeEvent.selection.end >= length
+      const { start, end } = nativeEvent.selection
+      // A selected range has its start to show as well, so only a plain cursor pulls the page down.
+      atEnd.current = start === end && end >= length
       // iOS leaves the last line half under the keyboard until the text grows by a line.
       if (atEnd.current) {
         show(0)

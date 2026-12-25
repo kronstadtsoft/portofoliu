@@ -26,18 +26,22 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: string | null
   readonly fields: Readonly<Record<string, string>>
+  /** What the words for `code` have to mention, such as a currency. */
+  readonly about: string | null
 
   constructor(
     message: string,
     status: number,
     code: string | null = null,
     fields: Readonly<Record<string, string>> = {},
+    about: string | null = null,
   ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.fields = fields
+    this.about = about
   }
 }
 
@@ -65,7 +69,8 @@ function parseErrorPayload(body: unknown, status: number): ApiError {
         }
       }
     }
-    return new ApiError(msg, status, code, fields)
+    const about = typeof rec['about'] === 'string' ? rec['about'] : null
+    return new ApiError(msg, status, code, fields, about)
   }
   return new ApiError(`Request failed (${status}).`, status)
 }

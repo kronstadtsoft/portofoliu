@@ -334,6 +334,15 @@ test('records a trade as this phone types it, and says whether the holding chang
     ok: false,
     problems: { date: 'date', quantity: 'required', amount: 'required' },
   })
+  const nothing = { ...typed, quantity: '0', amount: '0' }
+  expect(transactionSave(nothing, null, ',')).toEqual({
+    ok: false,
+    problems: { quantity: 'not-positive' },
+  })
+  expect(transactionSave({ ...nothing, type: 'dividend' }, null, ',')).toEqual({
+    ok: false,
+    problems: { amount: 'not-positive' },
+  })
 })
 
 test('corrects only the changed fields of a transaction, and never its holding', () => {

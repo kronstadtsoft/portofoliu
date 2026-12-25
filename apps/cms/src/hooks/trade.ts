@@ -79,7 +79,7 @@ const settledDay = (
 ): { readonly at: string } | { readonly problem: Omit<FieldRefusal, 'path'> } => {
   const day = calendarDay(value)
   if (day === null) {
-    return { problem: { message: NOT_A_DAY } }
+    return { problem: { code: 'not-a-day', message: NOT_A_DAY } }
   }
   return day > Date.now() + MS_PER_DAY
     ? { problem: { code: 'day-ahead', message: DAY_AHEAD } }
@@ -140,7 +140,12 @@ const positionOf = (row: Record<string, unknown>): Position => {
 const problemOf = (problem: TradeProblem, { cost }: Position): FieldRefusal =>
   problem === 'too-many'
     ? { code: 'trade-too-many', path: 'quantity', message: TOO_MANY }
-    : { code: 'trade-currency', path: 'currency', message: otherCurrency(cost?.currency) }
+    : {
+        code: 'trade-currency',
+        about: cost?.currency,
+        path: 'currency',
+        message: otherCurrency(cost?.currency),
+      }
 
 /** Whether the quantity still counts the units from before a split the member has not answered. */
 const splitPending = async (
@@ -214,7 +219,7 @@ const planTrade: CollectionBeforeValidateHook<Transaction> = async ({ data, oper
     return refuse(req, [{ path: 'holding', message: NO_HOLDING }])
   }
   if (isLiabilityKind(row['kind'] as Holding['kind'])) {
-    return refuse(req, [{ path: 'holding', message: ON_A_DEBT }])
+    return refuse(req, [{ code: 'trade-debt', path: 'holding', message: ON_A_DEBT }])
   }
   const { type, quantity, amount, currency, date } = data
   if (type === undefined || !isTrade(type) || data.changesHolding === false) {
@@ -312,7 +317,9 @@ const applyTrade: CollectionAfterChangeHook<Transaction> = async ({ doc, operati
         transaction: doc.id,
       })
     }
-    throw isStale(error) ? new APIError(CHANGED_MEANWHILE, CONFLICT, null, true) : error
+    throw isStale(error)
+      ? new APIError(CHANGED_MEANWHILE, CONFLICT, { code: 'trade-meanwhile' }, true)
+      : error
   }
   return doc
 }

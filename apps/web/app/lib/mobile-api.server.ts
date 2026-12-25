@@ -311,6 +311,7 @@ async function handleLogout(ctx: AuthedContext): Promise<Response> {
 // ---- Ledger reads and mutations --------------------------------------------------------------
 
 const refusalBody = (failure: FormFailure) => ({
+  about: failure.about,
   code: failure.code,
   error: failureText(failure, WRITE_FALLBACK),
   fields: failure.fields,

@@ -50,7 +50,7 @@ export function shouldFollow<T>(
   return opened === null || (!same(stored, opened) && same(draft, opened.draft))
 }
 
-export type DraftProblem = 'required' | 'number' | 'negative' | 'over-100' | 'date'
+export type DraftProblem = 'required' | 'number' | 'negative' | 'not-positive' | 'over-100' | 'date'
 
 export type DraftProblems = Readonly<Record<string, DraftProblem>>
 
@@ -123,6 +123,14 @@ class Problems {
     const value = this.number(field, raw, rule)
     if (value === null) {
       this.found[field] ??= 'required'
+    }
+    return value
+  }
+
+  positiveNumber(field: string, raw: string, rule?: NumberRule): number | null {
+    const value = this.requiredNumber(field, raw, rule)
+    if (value === 0) {
+      this.found[field] = 'not-positive'
     }
     return value
   }
@@ -313,11 +321,15 @@ function readTransaction(draft: TransactionDraft, mark: DecimalMark): FormRead {
   if (!isCalendarDay(day)) {
     read.found['date'] = 'date'
   }
+  const trade = isTrade(draft.type)
   const body = {
     type: draft.type,
     date: `${day}T00:00:00.000Z`,
-    quantity: isTrade(draft.type) ? read.requiredNumber('quantity', draft.quantity) : null,
-    amount: read.requiredNumber('amount', draft.amount, 'total'),
+    quantity: trade ? read.positiveNumber('quantity', draft.quantity) : null,
+    // Shares can be given for nothing; income of nothing is not income.
+    amount: trade
+      ? read.requiredNumber('amount', draft.amount, 'total')
+      : read.positiveNumber('amount', draft.amount, 'total'),
     currency: draft.currency,
     notes: orNull(draft.notes),
   }

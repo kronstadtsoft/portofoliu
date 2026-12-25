@@ -53,11 +53,19 @@ export const en = {
       network: 'Could not reach Portofoliu. Check your connection.',
       timeout: 'The server took too long to respond. Try again.',
       'stale-write': 'This record changed elsewhere after you opened it. Reload and try again.',
+      'not-a-day': 'That day is not on the calendar. Pick the day it happened.',
+      'trade-debt': 'A debt has no transactions. Change its balance on the holding instead.',
+      'trade-meanwhile':
+        'Not saved: the holding changed while the trade was being recorded. Record it again.',
+      'trade-waiting':
+        'The transaction is in the list, but its holding has not changed yet. Wait a moment and save again. If this message stays, delete the transaction from the list and record it again.',
+      'saved-before':
+        'This form was already saved once, with other details. Correct that transaction from the list, or open a new form to record another one.',
       'day-ahead': 'That day has not come yet. Record it once it has happened.',
       'trade-too-many':
         'That is more units than the holding has. Correct the quantity, or choose “Already counts this”.',
       'trade-currency':
-        'The cost of this holding is in another currency. Enter the amount in that currency, or choose “Already counts this”.',
+        'The cost of this holding is in {about}. Enter the amount in {about}, or choose “Already counts this”.',
       'trade-closed':
         'This holding is closed, so a trade cannot change it. Reopen it first, or choose “Already counts this”.',
       'trade-split':
@@ -73,6 +81,7 @@ export const en = {
       required: 'This is needed.',
       number: 'Write a number, such as 1234.56 or 1.234,56.',
       negative: 'This cannot be below zero.',
+      'not-positive': 'This must be greater than zero.',
       'over-100': 'This cannot be above 100%.',
       date: 'Write a day that exists, as YYYY-MM-DD.',
     },
@@ -505,11 +514,19 @@ export const ro: Messages = {
       timeout: 'Serverul a răspuns prea greu. Încearcă din nou.',
       'stale-write':
         'Înregistrarea a fost modificată în altă parte după ce ai deschis-o. Reîncarc-o și încearcă din nou.',
+      'not-a-day': 'Ziua aceea nu există în calendar. Alege ziua în care a avut loc.',
+      'trade-debt': 'O datorie nu are tranzacții. Modifică soldul ei din deținere.',
+      'trade-meanwhile':
+        'Nu s-a salvat: deținerea s-a schimbat în timp ce înregistrai tranzacția. Înregistreaz-o din nou.',
+      'trade-waiting':
+        'Tranzacția este în listă, dar deținerea nu s-a schimbat încă. Așteaptă puțin și salvează din nou. Dacă mesajul rămâne, șterge tranzacția din listă și înregistreaz-o din nou.',
+      'saved-before':
+        'Formularul a fost deja salvat o dată, cu alte date. Corectează tranzacția din listă sau deschide un formular nou pentru alta.',
       'day-ahead': 'Ziua aceea nu a venit încă. Înregistreaz-o după ce are loc.',
       'trade-too-many':
         'Sunt mai multe unități decât ai în deținere. Corectează cantitatea sau alege „O include deja”.',
       'trade-currency':
-        'Costul acestei dețineri este în altă monedă. Scrie suma în moneda aceea sau alege „O include deja”.',
+        'Costul acestei dețineri este în {about}. Scrie suma în {about} sau alege „O include deja”.',
       'trade-closed':
         'Deținerea este închisă, deci o tranzacție nu o poate modifica. Redeschide-o sau alege „O include deja”.',
       'trade-split':
@@ -525,6 +542,7 @@ export const ro: Messages = {
       required: 'Câmpul este obligatoriu.',
       number: 'Scrie un număr, de exemplu 1234,56 sau 1.234,56.',
       negative: 'Valoarea nu poate fi sub zero.',
+      'not-positive': 'Valoarea trebuie să fie mai mare decât zero.',
       'over-100': 'Valoarea nu poate depăși 100%.',
       date: 'Scrie o zi care există, în forma AAAA-LL-ZZ.',
     },
