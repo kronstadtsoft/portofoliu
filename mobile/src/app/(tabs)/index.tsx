@@ -5,6 +5,7 @@ import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { isDemo } from '@/demo/backend'
 import { useDashboardQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { counted, useI18n } from '@/i18n'
 import { alertScreen } from '@/lib/alerts'
@@ -48,7 +49,7 @@ const RANGES: readonly HistoryRange[] = ['30d', 'ytd', '1y', 'all']
 export default function NetWorthScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
-  const { api } = useSession()
+  const { api, session, signOut } = useSession()
   const invalidate = useInvalidateLedger()
   const hideAmounts = useHideAmounts()
 
@@ -189,6 +190,13 @@ export default function NetWorthScreen() {
             />
           }
         />
+
+        {session !== null && isDemo(session.origin) ? (
+          <View style={{ gap: space.sm }}>
+            <Notice title={t.demo.title}>{t.demo.body}</Notice>
+            <Button label={t.demo.leave} variant="quiet" onPress={() => void signOut(null)} />
+          </View>
+        ) : null}
 
         {refreshMsg ? <Notice tone={refreshMsg.tone}>{refreshMsg.text}</Notice> : null}
 

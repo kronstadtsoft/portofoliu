@@ -16,7 +16,8 @@ import {
 } from 'react'
 import { AppState, Platform } from 'react-native'
 import * as v from 'valibot'
-import { type ApiClient, createApiClient } from './api'
+import { createDemo, DEMO_SESSION, isDemo } from '@/demo/backend'
+import { type ApiClient, createApiClient, type FetchLike } from './api'
 import { clearCache } from './cache'
 import { CALLBACK_URI, DEFAULT_ORIGIN, normalizeOrigin } from './config'
 import { isFirstStartOfInstall } from './install'
@@ -68,6 +69,8 @@ export interface SessionContextValue {
     readonly identityToken: string
     readonly rawNonce: string
   } | null>
+  /** Opens a ledger of invented data that never leaves the phone and is never stored. */
+  readonly startDemo: () => void
   readonly openSignUp: (origin: string) => Promise<void>
   readonly openForgotPassword: (origin: string) => Promise<void>
   readonly signOut: (notice?: string | null) => Promise<void>
@@ -93,6 +96,8 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   const biometricRef = useRef(false)
   biometricRef.current = biometricEnabled
 
+  const demoRef = useRef<FetchLike | null>(null)
+
   const purgeLocal = useCallback(
     async (reasonNotice: string | null) => {
       sessionRef.current = null
@@ -109,6 +114,10 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   const api = useMemo(
     () =>
       createApiClient({
+        fetchImpl: (url, init) => {
+          const demo = isDemo(url) ? demoRef.current : null
+          return demo === null ? fetch(url, init) : demo(url, init)
+        },
         getSession: () => sessionRef.current,
         onSessionUpdated: (updated) => {
           sessionRef.current = updated
@@ -162,7 +171,9 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       setBiometricEnabledState(bioOn)
 
       if (stored === null) {
+        // A demo that was open when the app closed leaves its saved figures and reminders behind.
         clearCache()
+        void cancelAllPortofoliuReminders()
         setStatus('signed-out')
         return
       }
@@ -227,8 +238,8 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     return () => subscription.remove()
   }, [])
 
-  const establishSession = useCallback(
-    async (next: AuthSession) => {
+  const openLedger = useCallback(
+    (next: AuthSession) => {
       // Wipe any previous account's snapshots before mounting the new ledger.
       clearCache()
       queryClient.clear()
@@ -236,10 +247,22 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       setSession(next)
       setNotice(null)
       setStatus('signed-in')
-      await writeSecureJson(SESSION_KEY, next)
     },
     [queryClient],
   )
+
+  const establishSession = useCallback(
+    async (next: AuthSession) => {
+      openLedger(next)
+      await writeSecureJson(SESSION_KEY, next)
+    },
+    [openLedger],
+  )
+
+  const startDemo = useCallback(() => {
+    demoRef.current = createDemo()
+    openLedger(DEMO_SESSION)
+  }, [openLedger])
 
   const signIn = useCallback(
     async (origin: string, email: string, password: string) => {
@@ -446,6 +469,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       signInWithBrowser,
       signInWithSocial,
       reauthAppleForDeletion,
+      startDemo,
       openSignUp,
       openForgotPassword,
       signOut,
@@ -465,6 +489,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       signInWithBrowser,
       signInWithSocial,
       reauthAppleForDeletion,
+      startDemo,
       openSignUp,
       openForgotPassword,
       signOut,
