@@ -10,6 +10,7 @@ import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useState } from 'react'
 import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { isDemo } from '@/demo/backend'
 import { useInvalidateLedger, useSettingsQuery } from '@/hooks/useLedger'
 import { fill, type LangChoice, setLangChoice, useI18n, useLangChoice } from '@/i18n'
 import { ApiError } from '@/lib/api'
@@ -61,6 +62,7 @@ export default function SettingsScreen() {
   const invalidate = useInvalidateLedger()
   const userHasPassword = session?.user.hasPassword !== false
   const linkedProviders = session?.user.providers ?? []
+  const inDemo = session !== null && isDemo(session.origin)
 
   const themeChoice = useThemeChoice()
   const langChoice = useLangChoice()
@@ -585,9 +587,11 @@ export default function SettingsScreen() {
               maxFontSizeMultiplier={MAX_FONT_SCALE}
               style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
             >
-              {t.settings.assistantHint}
+              {inDemo ? t.demo.assistantHint : t.settings.assistantHint}
             </Text>
-            <MonoText style={{ fontSize: 12, color: c.accent }}>{data.mcpUrl}</MonoText>
+            {inDemo ? null : (
+              <MonoText style={{ fontSize: 12, color: c.accent }}>{data.mcpUrl}</MonoText>
+            )}
             <Button
               label={t.settings.setupGuide}
               variant="quiet"
@@ -687,7 +691,9 @@ export default function SettingsScreen() {
                 maxFontSizeMultiplier={MAX_FONT_SCALE}
                 style={{ fontSize: 12, lineHeight: 17, color: c.inkSoft }}
               >
-                {t.settings.deletePasswordlessHint}
+                {inDemo
+                  ? fill(t.demo.deleteHint, { email: session.user.email })
+                  : t.settings.deletePasswordlessHint}
               </Text>
               {linkedProviders.map((prov) => (
                 <Button

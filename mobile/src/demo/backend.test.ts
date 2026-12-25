@@ -1,0 +1,247 @@
+import { describe, expect, test } from 'bun:test'
+import { type ApiClient, createApiClient } from '@/lib/api'
+import { createDemo, DEMO_SESSION, isDemo } from './backend'
+
+const NOW = new Date('2027-01-10T09:00:00.000Z')
+
+const open = (clock = () => NOW): ApiClient =>
+  createApiClient({
+    fetchImpl: createDemo(clock),
+    getSession: () => DEMO_SESSION,
+    onSessionUpdated: () => {
+      throw new Error('a demo is never renewed')
+    },
+    onSessionEnded: () => {
+      throw new Error('a demo never expires')
+    },
+  })
+
+const rowsOf = async (api: ApiClient) => {
+  const { shaped } = await api.getHoldings('account')
+  return shaped.groups.flatMap((group) => group.rows)
+}
+
+import { CURRENCY_CODES } from '@portfolio/shared'
+
+describe('the demo ledger', () => {
+  test('uses an address that no server can have', () => {
+    expect(isDemo(DEMO_SESSION.origin)).toBe(true)
+    expect(isDemo(`${DEMO_SESSION.origin}/api/mobile/dashboard`)).toBe(true)
+    expect(isDemo('https://portofoliu.app/api/mobile/dashboard')).toBe(false)
+    expect(isDemo(`${DEMO_SESSION.origin}.example.com/api/mobile/dashboard`)).toBe(false)
+  })
+
+  test('opens with every holding valued and a trend that ends near today', async () => {
+    const data = await open().getDashboard('30d')
+    expect(data.unvaluedCount).toBe(0)
+    expect(data.staleCount).toBe(1)
+    expect(data.netWorth).toBeCloseTo(data.grossAssets - data.totalLiabilities, 2)
+    expect(data.history?.points).toHaveLength(29)
+    expect(Math.abs(data.dayChangePct ?? 100)).toBeLessThan(1)
+    expect(data.targets?.length).toBeGreaterThan(0)
+  })
+
+  test('groups add up to the same total in both views', async () => {
+    const api = open()
+    for (const mode of ['account', 'category'] as const) {
+      const { shaped } = await api.getHoldings(mode)
+      const sum = shaped.groups.reduce((total, group) => total + group.subtotal, 0)
+      expect(sum).toBeCloseTo(shaped.total, 2)
+    }
+  })
+
+  test('adds, changes, closes and deletes a holding', async () => {
+    const api = open()
+    const before = (await api.getDashboard('30d')).netWorth
+    await api.createHolding({
+      requestId: 'r',
+      name: 'Car',
+      kind: 'other',
+      account: null,
+      valuation: 'manual',
+      symbol: null,
+      quantity: 1,
+      notes: null,
+      costBasis: { amount: null, currency: null, asOf: null },
+      manualValue: { amount: 9000, currency: 'EUR', asOf: NOW.toISOString() },
+    })
+    expect((await api.getDashboard('30d')).netWorth).toBeCloseTo(before + 9000, 2)
+    const car = (await rowsOf(api)).find((row) => row.name === 'Car')
+    const id = car?.id ?? 0
+    await api.updateHolding(id, {
+      manualValue: { amount: 8000, currency: 'EUR', asOf: NOW.toISOString() },
+    })
+    expect((await api.getDashboard('30d')).netWorth).toBeCloseTo(before + 8000, 2)
+    await api.updateHolding(id, { closedAt: NOW.toISOString() })
+    expect((await api.getDashboard('30d')).netWorth).toBeCloseTo(before, 2)
+    expect((await api.getHoldings('account')).shaped.closedCount).toBe(1)
+    await api.deleteHolding(id)
+    expect((await api.getHoldings('account')).shaped.closedCount).toBe(0)
+  })
+
+  test('archiving an account closes its holdings, and deleting one releases them', async () => {
+    const api = open()
+    await api.updateAccount(2, { archived: true })
+    expect((await api.getHoldings('account')).shaped.closedCount).toBe(1)
+    await api.deleteAccount(3)
+    const { shaped } = await api.getHoldings('account')
+    const direct = shaped.groups.find((group) => group.key === 'account:direct')
+    expect(direct?.rows.map((row) => row.name)).toContain('Apartment')
+  })
+
+  test('records a trade, and says why one is refused', async () => {
+    const api = open()
+    const before = await api.getHoldingTransactions(2)
+    expect(before.count).toBe(3)
+    expect(before.read.ok).toBe(true)
+    const trade = { holding: 2, currency: 'EUR', date: '2027-01-08T00:00:00.000Z', notes: null }
+    await api.createTransaction({
+      ...trade,
+      type: 'sell',
+      quantity: 80,
+      amount: 5200,
+      changesHolding: true,
+    })
+    const { holdings } = await api.getHoldings('account')
+    expect(holdings.find(({ id }) => id === 2)?.quantity).toBe(100)
+    expect((await api.getHoldingTransactions(2)).read.ok).toBe(true)
+    const tooMany = { ...trade, type: 'sell', quantity: 500, amount: 1, changesHolding: true }
+    await expect(api.createTransaction(tooMany)).rejects.toMatchObject({ code: 'trade-too-many' })
+    const dollars = { ...trade, type: 'buy', quantity: 1, amount: 60, currency: 'USD' }
+    await expect(api.createTransaction({ ...dollars, changesHolding: true })).rejects.toMatchObject(
+      {
+        about: 'EUR',
+        code: 'trade-currency',
+      },
+    )
+    expect((await api.getHoldingTransactions(2)).count).toBe(4)
+  })
+
+  test('confirms a value written by hand', async () => {
+    const api = open()
+    await api.confirmHoldingValue(7, null)
+    expect((await api.getDashboard('30d')).staleCount).toBe(0)
+  })
+
+  test('sorts and searches notes, and asks for an outdated buy zone to be confirmed', async () => {
+    const api = open()
+    const { entries } = await api.getResearch({ sort: '-margin' })
+    expect(entries.map((entry) => entry.ticker)).toEqual(['NWR', 'MDW', 'HRBR'])
+    expect((await api.getResearch({ q: 'meadow' })).entries).toHaveLength(1)
+    expect((await api.getResearchDetail(1)).buyZone?.stale).toBe(false)
+    expect((await api.getResearchDetail(2)).buyZone?.stale).toBe(true)
+    await api.confirmBuyZone(2)
+    expect((await api.getResearchDetail(2)).buyZone?.stale).toBe(false)
+    await api.updateResearch(2, { intrinsicValue: { valuePerShare: 150, currency: 'USD' } })
+    expect((await api.getResearchDetail(2)).buyZone?.stale).toBe(true)
+  })
+
+  test('logs an update and keeps alerts with what they watch', async () => {
+    const api = open()
+    await api.addResearchUpdate(3, { note: 'Visited a shop.', date: '2027-01-10' })
+    expect((await api.getResearchDetail(3)).updates[0]?.note).toBe('Visited a shop.')
+    await api.createAlert({ rule: 'crosses-below', threshold: 100, currency: 'EUR', holding: 1 })
+    const { alerts } = await api.getHoldingAlerts(1)
+    expect(alerts.rows).toHaveLength(1)
+    await api.updateAlert(alerts.rows[0]?.id ?? 0, { active: false })
+    expect((await api.getHoldingAlerts(1)).alerts.rows[0]?.paused).toBe(true)
+    await api.acknowledgeAlert(1)
+    expect((await api.getDashboard('30d')).inbox.rows).toHaveLength(0)
+  })
+
+  test('shows a new event on its day and links it to its holding', async () => {
+    const api = open()
+    await api.createEvent({
+      title: 'Read the report',
+      date: '2027-01-20T00:00:00.000Z',
+      type: 'checkpoint',
+      holding: 1,
+      research: null,
+      notes: null,
+    })
+    const month = await api.getCalendar('2027-01')
+    const event = month.days.find((day) => day.iso === '2027-01-20')?.events[0]
+    expect(event?.related?.label).toBe('World Index Fund')
+    expect((await api.getEvent(event?.id ?? 0)).holdingId).toBe(1)
+    expect(month.subjects.holdings[0]?.value).toBe('holding:1')
+  })
+
+  test('changes the base currency and removes the targets', async () => {
+    const api = open()
+    await api.updateSettings({ baseCurrency: 'USD', allocationTargets: null })
+    const data = await api.getDashboard('30d')
+    expect(data.baseCurrency).toBe('USD')
+    expect(data.unvaluedCount).toBe(0)
+    expect(data.targets).toBeNull()
+    expect(data.history?.points).toHaveLength(0)
+  })
+
+  test('values everything in every base currency', async () => {
+    const api = open()
+    for (const baseCurrency of CURRENCY_CODES) {
+      await api.updateSettings({ baseCurrency })
+      expect((await api.getDashboard('30d')).unvaluedCount).toBe(0)
+    }
+  })
+
+  test('a refresh brings old prices up to date', async () => {
+    let now = NOW
+    const api = open(() => now)
+    now = new Date(NOW.getTime() + 3 * 3_600_000)
+    expect((await api.getDashboard('30d')).staleCount).toBeGreaterThan(1)
+    await api.refreshPrices()
+    expect((await api.getDashboard('30d')).staleCount).toBe(1)
+  })
+
+  test('an archived account takes no open holding', async () => {
+    const api = open()
+    await api.updateAccount(2, { archived: true })
+    await expect(api.updateHolding(6, { closedAt: null })).rejects.toThrow('archived')
+  })
+
+  test('deleting a record takes its events and fired alerts with it', async () => {
+    const api = open()
+    await api.deleteHolding(7)
+    await api.deleteResearch(1)
+    const { upcoming } = await api.getCalendar()
+    expect(upcoming.map((event) => event.title)).not.toContain('Update the apartment value')
+    expect((await api.getDashboard('30d')).inbox.rows).toHaveLength(0)
+  })
+
+  test('dates a quick update that names no day', async () => {
+    const api = open()
+    await api.addResearchUpdate(1, { note: 'Quick.' })
+    expect((await api.getResearchDetail(1)).updates[0]?.date).toBe(NOW.toISOString())
+  })
+
+  test('exports a ZIP that other programs can open', async () => {
+    const { bytes, filename } = await open().downloadExportBytes()
+    const path = `${process.env['TMPDIR'] ?? '/tmp'}/${filename}`
+    await Bun.write(path, bytes)
+    const python =
+      'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); print(z.testzip(), len(z.namelist()))'
+    const run = Bun.spawnSync(['python3', '-c', python, path])
+    expect(run.stdout.toString().trim()).toBe('None 9')
+  })
+
+  test('opens the sample document, and refuses a record that is gone', async () => {
+    const api = open()
+    const { bytes, filename } = await api.downloadArtifactBytes(1, '')
+    expect(filename).toBe('northwind-rail-notes.txt')
+    expect(new TextDecoder().decode(bytes)).toStartWith('Sample document.')
+    await api.deleteResearch(1)
+    await expect(api.getResearchDetail(1)).rejects.toThrow('no longer here')
+  })
+
+  test('deletes the membership only for the address on screen', async () => {
+    const api = open()
+    await expect(api.deleteMembership('someone@example.com', '')).rejects.toThrow('sign in with')
+    expect(await api.deleteMembership('demo@example.com', '')).toEqual({ ok: true })
+  })
+
+  test('starts afresh each time', async () => {
+    const first = open()
+    await first.deleteHolding(1)
+    expect((await rowsOf(open())).some((row) => row.id === 1)).toBe(true)
+  })
+})
