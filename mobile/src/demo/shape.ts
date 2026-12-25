@@ -9,6 +9,7 @@ import {
   gainOnCost,
   groupTotals,
   type HoldingValuation,
+  heldOf,
   isLiabilityKind,
   isPriceAlertRule,
   MS_PER_DAY,
@@ -16,6 +17,7 @@ import {
   type NetWorthBreakdown,
   type NetWorthPrice,
   oldestOf,
+  performanceOf,
 } from '@portfolio/shared'
 import type {
   AlertBoard,
@@ -29,6 +31,7 @@ import type {
   HoldingGroupView,
   HoldingRowView,
   HoldingsResponse,
+  HoldingTransactionsData,
   RawHoldingDoc,
   ResearchDetailData,
   ResearchEntry,
@@ -36,6 +39,7 @@ import type {
   SinceStamp,
 } from '@/lib/types'
 import {
+  type DayTotal,
   DEMO_USER,
   type DemoStore,
   type StoredAlert,
@@ -44,8 +48,10 @@ import {
 } from './sample'
 
 /**
- * What the server answers for a ledger, worked out on the phone for the demo. The sums come from
- * `@portfolio/shared`, as they do on the server; only the shape of each answer is made here.
+ * What the server answers for a ledger, worked out on the phone for the demo. Net worth, gains and
+ * returns come from `@portfolio/shared`, as on the server. The smaller rules, such as the margin of
+ * safety and the distance to a buy zone, repeat those in `apps/web/app/lib`, which the app cannot
+ * import.
  */
 
 const PERCENT = 100
@@ -55,6 +61,10 @@ const PROBABILITY_TOLERANCE = 0.5
 const UPCOMING_LIMIT = 10
 
 const WEEK = 7
+
+const TRANSACTIONS_SHOWN = 200
+
+const DIRECT = 'account:direct'
 
 const day = (iso: string): string => iso.slice(0, 10)
 
@@ -88,11 +98,6 @@ const confirmedAt = (entry: HoldingValuation, holding: RawHoldingDoc | undefined
     entry.issues.includes('stale-fx') ? (entry.fxBasis?.checkedAt ?? null) : null,
     entry.issues.includes('stale-manual-value') ? (holding?.manualValueAsOf ?? null) : null,
   ])
-
-export interface DayTotal {
-  readonly date: string
-  readonly value: number
-}
 
 function daysIn(range: HistoryRange, past: readonly DayTotal[], now: Date): readonly DayTotal[] {
   if (range === 'all') {
@@ -163,7 +168,7 @@ export function dashboardOf(
           ? null
           : ((last.value - first.value) / Math.abs(first.value)) * PERCENT,
     },
-    inbox: { rows: inbox.map((fired) => ({ ...fired, ago: '' })), more: 0, unavailable: false },
+    inbox: { rows: inbox, more: 0, unavailable: false },
     holdings: breakdown.holdings.map((entry, index) => ({
       ...entry,
       accountName:
@@ -220,7 +225,9 @@ function groupsOf(rows: readonly ShapedRow[], mode: 'account' | 'category'): Hol
     const key =
       mode === 'category'
         ? `kind:${row.kind}`
-        : `account:${account === undefined ? 'direct' : account.id}`
+        : account === undefined
+          ? DIRECT
+          : `account:${account.id}`
     const group = groups.get(key) ?? {
       title: mode === 'category' ? String(row.kind) : (account?.name ?? 'Held directly'),
       meta: mode === 'account' && account?.institution ? [account.institution] : [],
@@ -240,7 +247,11 @@ function groupsOf(rows: readonly ShapedRow[], mode: 'account' | 'category'): Hol
           Number(left.owed) - Number(right.owed) || (right.value ?? -1) - (left.value ?? -1),
       ),
     }))
-    .sort((left, right) => right.subtotal - left.subtotal)
+    .sort(
+      (left, right) =>
+        Number(left.key === DIRECT) - Number(right.key === DIRECT) ||
+        right.subtotal - left.subtotal,
+    )
 }
 
 export function holdingsOf(
@@ -476,13 +487,15 @@ const boardOf = (
   price: watched.price?.price ?? null,
 })
 
+function unwatchedOf(holding: RawHoldingDoc): AlertBoard['unwatched'] {
+  if (holding.closedAt !== null) {
+    return 'closed'
+  }
+  return holding.valuation === 'price-feed' && holding.symbol !== null ? null : 'no-feed'
+}
+
 export function holdingAlertsOf(store: DemoStore, holding: RawHoldingDoc): HoldingAlertsData {
-  const unwatched =
-    holding.closedAt === null
-      ? holding.valuation === 'price-feed' && holding.symbol !== null
-        ? null
-        : 'no-feed'
-      : 'closed'
+  const unwatched = unwatchedOf(holding)
   return {
     name: holding.name,
     alerts: boardOf(
@@ -567,6 +580,15 @@ export function researchDetailOf(
 const monthOf = (year: number, month: number): string =>
   new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7)
 
+function relatedOf(store: DemoStore, event: StoredEvent): CalendarEventView['related'] {
+  const holding = store.holdings.find(({ id }) => id === event.holding)
+  if (holding !== undefined) {
+    return { to: '/holdings', label: holding.name }
+  }
+  const note = store.notes.find(({ id }) => id === event.research)
+  return note === undefined ? null : { to: `/research/${note.id}`, label: note.company }
+}
+
 export function calendarOf(store: DemoStore, params: URLSearchParams, now: Date): CalendarData {
   const today = dayIn(now, store.settings.timeZone)
   const asked =
@@ -574,25 +596,16 @@ export function calendarOf(store: DemoStore, params: URLSearchParams, now: Date)
   const year = Number(asked?.[1])
   const month = Number(asked?.[2]) - 1
   const type = EVENT_TYPES.find((known) => known === params.get('type')) ?? null
-  const viewOf = (event: StoredEvent): CalendarEventView => {
-    const holding = store.holdings.find(({ id }) => id === event.holding)
-    const note = store.notes.find(({ id }) => id === event.research)
-    return {
-      id: event.id,
-      title: event.title,
-      type: event.type,
-      done: event.done,
-      iso: event.date,
-      date: event.date,
-      notes: event.notes,
-      related:
-        holding === undefined
-          ? note === undefined
-            ? null
-            : { to: `/research/${note.id}`, label: note.company }
-          : { to: '/holdings', label: holding.name },
-    }
-  }
+  const viewOf = (event: StoredEvent): CalendarEventView => ({
+    id: event.id,
+    title: event.title,
+    type: event.type,
+    done: event.done,
+    iso: event.date,
+    date: event.date,
+    notes: event.notes,
+    related: relatedOf(store, event),
+  })
   const events = store.events
     .filter((event) => type === null || event.type === type)
     .sort((left, right) => left.date.localeCompare(right.date))
@@ -638,3 +651,38 @@ export const eventOf = ({ holding, research, ...event }: StoredEvent): EventDeta
   holdingId: holding,
   researchId: research,
 })
+
+export function transactionsOf(
+  store: DemoStore,
+  holding: RawHoldingDoc,
+  now: Date,
+): HoldingTransactionsData {
+  const breakdown = valued(store, now)
+  const today = dayIn(now, store.settings.timeZone)
+  const entries = store.transactions
+    .filter(({ holdingId }) => holdingId === holding.id)
+    .sort((left, right) => right.day.localeCompare(left.day) || right.id - left.id)
+  const native = breakdown.holdings.find(
+    ({ holdingId }) => holdingId === holding.id,
+  )?.nativeCurrency
+  const held = heldOf(
+    { ...holding, createdAt: null, splitDecisions: {} },
+    { breakdown, fxRates: store.fxRates, splits: new Map() },
+    entries,
+  )
+  return {
+    name: holding.name,
+    currency:
+      holding.costBasis?.currency ??
+      holding.manualValue?.currency ??
+      native ??
+      breakdown.baseCurrency,
+    byHand: holding.valuation === 'manual',
+    value: holding.manualValue,
+    updatedAt: holding.updatedAt,
+    today,
+    read: performanceOf(entries, held, today),
+    entries: entries.slice(0, TRANSACTIONS_SHOWN),
+    count: entries.length,
+  }
+}

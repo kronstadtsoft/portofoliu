@@ -101,6 +101,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   const purgeLocal = useCallback(
     async (reasonNotice: string | null) => {
       sessionRef.current = null
+      demoRef.current = null
       setSession(null)
       setStatus('signed-out')
       setNotice(reasonNotice)
@@ -114,10 +115,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   const api = useMemo(
     () =>
       createApiClient({
-        fetchImpl: (url, init) => {
-          const demo = isDemo(url) ? demoRef.current : null
-          return demo === null ? fetch(url, init) : demo(url, init)
-        },
+        fetchImpl: (url, init) => (demoRef.current ?? fetch)(url, init),
         getSession: () => sessionRef.current,
         onSessionUpdated: (updated) => {
           sessionRef.current = updated
@@ -410,7 +408,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     async (reasonNotice: string | null = null) => {
       const previous = sessionRef.current
       await purgeLocal(reasonNotice)
-      if (previous !== null) {
+      if (previous !== null && !isDemo(previous.origin)) {
         void api.revokeSession(previous)
       }
     },

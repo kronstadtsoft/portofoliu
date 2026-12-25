@@ -1,12 +1,22 @@
-import { effectiveValuation, isPriceAlertRule, roundTo } from '@portfolio/shared'
+import {
+  calendarDay,
+  DEFAULT_ALERT_COOLDOWN_HOURS,
+  effectiveValuation,
+  isPriceAlertRule,
+  isTrade,
+  type LedgerTransaction,
+  MS_PER_DAY,
+  positionAfter,
+} from '@portfolio/shared'
 import { File } from 'expo-file-system'
-import type { FetchLike } from '@/lib/api'
+import { ApiError, type FetchLike } from '@/lib/api'
 import type { AccountItem, AuthSession, HistoryRange, RawHoldingDoc } from '@/lib/types'
 import {
   BLANK_HOLDING,
   BLANK_NOTE,
   DEMO_USER,
   type DemoStore,
+  pastDays,
   type Settings,
   type StoredAlert,
   type StoredEvent,
@@ -21,6 +31,7 @@ import {
   holdingsOf,
   researchDetailOf,
   researchListOf,
+  transactionsOf,
   valued,
 } from './shape'
 import { zipOf } from './zip'
@@ -53,15 +64,6 @@ interface FilePart {
   readonly type?: string
 }
 
-class Refusal extends Error {
-  readonly status: number
-
-  constructor(message: string, status: number) {
-    super(message)
-    this.status = status
-  }
-}
-
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
     status,
@@ -76,15 +78,13 @@ function fileResponse(bytes: Uint8Array<ArrayBuffer>, filename: string, type: st
   return Object.assign(response, { arrayBuffer: async () => bytes.slice().buffer })
 }
 
-const found = <T>(row: T | undefined): T => {
+function rowOf<T extends Row>(rows: readonly T[], id: number): T {
+  const row = rows.find((candidate) => candidate.id === id)
   if (row === undefined) {
-    throw new Refusal('That record is no longer here.', 404)
+    throw new ApiError('That record is no longer here.', 404)
   }
   return row
 }
-
-const rowOf = <T extends Row>(rows: readonly T[], id: number): T =>
-  found(rows.find((row) => row.id === id))
 
 const without = <T extends Row>(rows: readonly T[], id: number): T[] =>
   rows.filter((row) => row.id !== id)
@@ -136,11 +136,23 @@ const BLANK_EVENT: Omit<StoredEvent, 'id' | 'updatedAt'> = {
   research: null,
 }
 
+const BLANK_TRANSACTION: Omit<LedgerTransaction, 'id' | 'holdingId'> = {
+  type: 'buy',
+  day: '',
+  quantity: null,
+  amount: 0,
+  currency: 'EUR',
+  changesHolding: false,
+  notes: null,
+  recordedAt: null,
+  updatedAt: null,
+}
+
 const BLANK_ALERT: Omit<StoredAlert, 'id'> = {
   rule: 'crosses-below',
   threshold: null,
   currency: '',
-  cooldownHours: 168,
+  cooldownHours: DEFAULT_ALERT_COOLDOWN_HOURS,
   lastFiredAt: null,
   active: true,
   holding: null,
@@ -167,17 +179,81 @@ function noteWith(note: StoredNote, body: Body): StoredNote {
       }
 }
 
-type Collection = 'holdings' | 'accounts' | 'research' | 'events' | 'alerts'
+const alertWith = (alert: StoredAlert, body: Body): StoredAlert => {
+  const next = { ...alert, ...known(BLANK_ALERT, body) }
+  return isPriceAlertRule(next.rule) ? next : { ...next, currency: '' }
+}
+
+const COLLECTIONS = [
+  'holdings',
+  'accounts',
+  'research',
+  'events',
+  'alerts',
+  'transactions',
+] as const
+
+type Collection = (typeof COLLECTIONS)[number]
 
 const isCollection = (name: string): name is Collection =>
-  ['holdings', 'accounts', 'research', 'events', 'alerts'].includes(name)
+  (COLLECTIONS as readonly string[]).includes(name)
+
+function transactionWith(entry: LedgerTransaction, body: Body, now: Date): LedgerTransaction {
+  const { date } = body
+  const next: LedgerTransaction = {
+    ...entry,
+    ...known(entry, body),
+    ...(typeof date === 'string' ? { day: date.slice(0, 10) } : {}),
+  }
+  if ((calendarDay(next.day) ?? 0) > now.getTime() + MS_PER_DAY) {
+    throw new ApiError('That day has not come yet.', 400, 'day-ahead')
+  }
+  return isTrade(next.type) ? next : { ...next, quantity: null, changesHolding: false }
+}
+
+/** The holding after a trade it did not include yet. Selling the last unit closes it. */
+function holdingAfter(holding: RawHoldingDoc, entry: LedgerTransaction): RawHoldingDoc {
+  const { type, day, quantity, amount, currency } = entry
+  if (!(entry.changesHolding && isTrade(type))) {
+    return holding
+  }
+  if (holding.closedAt !== null) {
+    throw new ApiError('This holding is closed.', 400, 'trade-closed')
+  }
+  const { costBasis } = holding
+  const cost =
+    costBasis === null || costBasis.currency === null
+      ? null
+      : { amount: costBasis.amount, currency: costBasis.currency }
+  const after = positionAfter(
+    { quantity: holding.quantity, cost },
+    { type, quantity: quantity ?? 0, amount, currency },
+  )
+  if (after === 'too-many') {
+    throw new ApiError('That is more units than the holding has.', 400, 'trade-too-many')
+  }
+  if (after === 'currency') {
+    throw new ApiError(
+      `The cost of this holding is in ${cost?.currency}.`,
+      400,
+      'trade-currency',
+      {},
+      cost?.currency ?? null,
+    )
+  }
+  return {
+    ...holding,
+    quantity: after.quantity,
+    costBasis: after.cost,
+    closedAt: after.quantity === 0 ? `${day}T00:00:00.000Z` : null,
+  }
+}
 
 /** Answers the app's requests from a sample ledger held in memory. */
 export function createDemo(clock: () => Date = () => new Date()): FetchLike {
   const store: DemoStore = sampleLedger(clock())
-  const opening = valued(store, clock()).netWorth
   const openingCurrency = store.settings.baseCurrency
-  const past = store.past.map(({ date, share }) => ({ date, value: roundTo(opening * share, 2) }))
+  const past = pastDays(clock(), valued(store, clock()).netWorth)
   let lastId = 100
 
   const newId = (): number => {
@@ -201,14 +277,17 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       case 'events':
         store.events.push({ ...BLANK_EVENT, ...eventFields(body), id, updatedAt })
         break
-      default: {
-        const alert = { ...BLANK_ALERT, ...known(BLANK_ALERT, body), id }
-        store.alerts.push({
-          ...alert,
-          currency: isPriceAlertRule(alert.rule) ? alert.currency : '',
-        })
+      case 'transactions': {
+        const holding = rowOf(store.holdings, Number(body['holding']))
+        const blank = { ...BLANK_TRANSACTION, id, holdingId: holding.id }
+        const written = transactionWith(blank, body, clock())
+        const changed = holdingAfter(holding, written)
+        store.transactions.push({ ...written, recordedAt: updatedAt, updatedAt })
+        store.holdings = replaced(store.holdings, { ...changed, updatedAt })
         break
       }
+      default:
+        store.alerts.push(alertWith({ ...BLANK_ALERT, id }, body))
     }
     return { id }
   }
@@ -217,8 +296,8 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     const updatedAt = clock().toISOString()
     switch (collection) {
       case 'holdings': {
-        const holding = rowOf(store.holdings, id)
-        store.holdings = replaced(store.holdings, { ...holding, ...holdingFields(body), updatedAt })
+        const next = { ...rowOf(store.holdings, id), ...holdingFields(body), updatedAt }
+        store.holdings = replaced(store.holdings, next)
         break
       }
       case 'accounts': {
@@ -235,31 +314,39 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
         break
       }
       case 'research': {
-        const note = rowOf(store.notes, id)
-        store.notes = replaced(store.notes, { ...noteWith(note, body), updatedAt })
+        const next = { ...noteWith(rowOf(store.notes, id), body), updatedAt }
+        store.notes = replaced(store.notes, next)
         break
       }
       case 'events': {
-        const event = rowOf(store.events, id)
-        store.events = replaced(store.events, { ...event, ...eventFields(body), updatedAt })
+        const next = { ...rowOf(store.events, id), ...eventFields(body), updatedAt }
+        store.events = replaced(store.events, next)
         break
       }
-      default: {
-        const alert = rowOf(store.alerts, id)
-        store.alerts = replaced(store.alerts, { ...alert, ...known(BLANK_ALERT, body) })
+      case 'transactions': {
+        const next = transactionWith(rowOf(store.transactions, id), body, clock())
+        store.transactions = replaced(store.transactions, { ...next, updatedAt })
         break
       }
+      default:
+        store.alerts = replaced(store.alerts, alertWith(rowOf(store.alerts, id), body))
     }
+  }
+
+  /** Drops the alerts on a record that is going, and keeps its events without the link. */
+  function unlink(subject: 'holding' | 'research', id: number): void {
+    store.alerts = store.alerts.filter((alert) => alert[subject] !== id)
+    store.events = store.events.map((event) =>
+      event[subject] === id ? { ...event, [subject]: null } : event,
+    )
   }
 
   function remove(collection: Collection, id: number): void {
     switch (collection) {
       case 'holdings':
         store.holdings = without(store.holdings, id)
-        store.alerts = store.alerts.filter((alert) => alert.holding !== id)
-        store.events = store.events.map((event) =>
-          event.holding === id ? { ...event, holding: null } : event,
-        )
+        store.transactions = store.transactions.filter((entry) => entry.holdingId !== id)
+        unlink('holding', id)
         break
       case 'accounts':
         store.accounts = without(store.accounts, id)
@@ -269,18 +356,17 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
         break
       case 'research':
         store.notes = without(store.notes, id)
-        store.alerts = store.alerts.filter((alert) => alert.research !== id)
         store.artifacts = store.artifacts.filter((artifact) => artifact.research !== id)
-        store.events = store.events.map((event) =>
-          event.research === id ? { ...event, research: null } : event,
-        )
+        unlink('research', id)
         break
       case 'events':
         store.events = without(store.events, id)
         break
+      case 'transactions':
+        store.transactions = without(store.transactions, id)
+        break
       default:
         store.alerts = without(store.alerts, id)
-        break
     }
   }
 
@@ -289,7 +375,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     const parts = (form as unknown as { getParts: () => readonly FilePart[] }).getParts()
     const file = parts.find((part) => part.fieldName === 'file')
     if (file?.uri === undefined) {
-      throw new Refusal('Choose a file to attach.', 400)
+      throw new ApiError('Choose a file to attach.', 400)
     }
     const textOf = (name: string) => parts.find((part) => part.fieldName === name)?.string ?? null
     store.artifacts.push({
@@ -305,7 +391,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
   }
 
   function exported(): Response {
-    const { accounts, holdings, notes, events, alerts, settings } = store
+    const { accounts, holdings, notes, events, alerts, transactions, settings } = store
     const text = (value: unknown) => JSON.stringify(value, null, 2)
     return fileResponse(
       zipOf({
@@ -314,6 +400,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
         'research.json': text(notes),
         'events.json': text(events),
         'alerts.json': text(alerts),
+        'transactions.json': text(transactions),
         'settings.json': text(settings),
       }),
       'portofoliu-demo.zip',
@@ -334,10 +421,15 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       return json(dashboardOf(store, comparable, range, clock()))
     }
     if (head === 'holdings') {
+      if (third === undefined) {
+        const mode = params.get('group') === 'category' ? 'category' : 'account'
+        return json(holdingsOf(store, mode, clock()))
+      }
+      const holding = rowOf(store.holdings, id)
       return json(
-        third === 'alerts'
-          ? holdingAlertsOf(store, rowOf(store.holdings, id))
-          : holdingsOf(store, params.get('group') === 'category' ? 'category' : 'account', clock()),
+        third === 'transactions'
+          ? transactionsOf(store, holding, clock())
+          : holdingAlertsOf(store, holding),
       )
     }
     if (head === 'accounts') {
@@ -369,7 +461,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
         mcpUrl: '',
       })
     }
-    throw new Refusal('Not found.', 404)
+    throw new ApiError('Not found.', 404)
   }
 
   function act(path: readonly string[], body: Body): Response {
@@ -400,14 +492,23 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     }
     if (head === 'delete-membership') {
       if (String(body['confirmEmail']).toLowerCase() !== DEMO_USER.email) {
-        throw new Refusal('Type the email address you sign in with to confirm.', 400)
+        throw new ApiError('Type the email address you sign in with to confirm.', 400)
       }
+      return json({ ok: true })
+    }
+    if (head === 'holdings' && third === 'confirm-value') {
+      const updatedAt = clock().toISOString()
+      const holding = { ...rowOf(store.holdings, id), manualValueAsOf: updatedAt, updatedAt }
+      store.holdings = replaced(store.holdings, holding)
       return json({ ok: true })
     }
     if (isCollection(head) && second === undefined) {
       return json(create(head, body), 201)
     }
-    return json({ ok: true })
+    if (head === 'auth' && second === 'logout') {
+      return json({ ok: true })
+    }
+    throw new ApiError('Not found.', 404)
   }
 
   async function answer(url: URL, { method = 'GET', body }: RequestInit): Promise<Response> {
@@ -432,6 +533,8 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       store.artifacts = without(store.artifacts, Number(second))
     } else if (method === 'DELETE' && isCollection(head)) {
       remove(head, Number(second))
+    } else {
+      throw new ApiError('Not found.', 404)
     }
     return json({ ok: true })
   }
@@ -440,8 +543,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     try {
       return await answer(new URL(input), init)
     } catch (error) {
-      if (error instanceof Refusal) {
-        return json({ error: error.message }, error.status)
+      if (error instanceof ApiError) {
+        const { message, status, code, about } = error
+        return json({ error: message, code, about }, status)
       }
       throw error
     }

@@ -1,11 +1,16 @@
 import {
+  DEFAULT_ALERT_COOLDOWN_HOURS,
   DEFAULT_USER_SETTINGS,
   effectiveValuation,
+  type FiredAlertLine,
+  type LedgerTransaction,
   lexicalFromText,
   MS_PER_DAY,
   type NetWorthFxRate,
   type NetWorthPrice,
   type ResearchStatus,
+  researchAlertsPath,
+  roundTo,
   type ValuationStamp,
 } from '@portfolio/shared'
 import type {
@@ -45,22 +50,8 @@ export interface StoredAlert extends Omit<AlertRow, 'obstacle' | 'paused'> {
   readonly research: number | null
 }
 
-export interface FiredAlert {
-  readonly id: number
-  readonly message: string
-  readonly price: number
-  readonly currency: string
-  readonly firedAt: string
-  readonly manageAt: string
-}
-
-export interface StoredArtifact {
-  readonly id: number
+export interface StoredArtifact extends Omit<ResearchDetailData['artifacts'][number], 'filesize'> {
   readonly research: number
-  readonly type: string
-  readonly year: number | null
-  readonly filename: string
-  readonly notes: string | null
   readonly mimeType: string
   readonly bytes: Uint8Array<ArrayBuffer>
 }
@@ -102,9 +93,9 @@ export interface StoredEvent extends Omit<EventDetailView, 'holdingId' | 'resear
   readonly research: number | null
 }
 
-export interface PastDay {
+export interface DayTotal {
   readonly date: string
-  readonly share: number
+  readonly value: number
 }
 
 export interface DemoStore {
@@ -113,13 +104,12 @@ export interface DemoStore {
   notes: StoredNote[]
   events: StoredEvent[]
   alerts: StoredAlert[]
-  inbox: FiredAlert[]
+  inbox: FiredAlertLine[]
   artifacts: StoredArtifact[]
+  transactions: LedgerTransaction[]
   settings: Settings
   readonly prices: ReadonlyMap<string, NetWorthPrice>
   readonly fxRates: readonly NetWorthFxRate[]
-  /** The total of each earlier day, as a share of what the ledger is worth when it opens. */
-  readonly past: readonly PastDay[]
 }
 
 export const BLANK_NOTE: Omit<StoredNote, 'id' | 'updatedAt'> = {
@@ -175,14 +165,14 @@ const checklist = (checked: readonly boolean[]): ResearchChecklistRow[] =>
     note: null,
   }))
 
-/** A steady rise with small waves in it, ending near today's total. */
-function pastDays(now: Date): PastDay[] {
+/** Earlier totals of a ledger worth `today`: a steady rise with small waves in it. */
+export function pastDays(now: Date, today: number): DayTotal[] {
   return Array.from({ length: PAST_DAYS }, (_, index) => {
     const ago = PAST_DAYS - index
     const wave = Math.sin(ago / 9) * 0.006 + Math.sin(ago / 31) * 0.011
     return {
       date: `${new Date(now.getTime() - ago * MS_PER_DAY).toISOString().slice(0, 10)}T00:00:00.000Z`,
-      share: 1 - ago * 0.000_32 + wave - 0.003,
+      value: roundTo(today * (1 - ago * 0.000_32 + wave - 0.003), 2),
     }
   })
 }
@@ -228,6 +218,23 @@ export function sampleLedger(now: Date): DemoStore {
     const written = { ...BLANK_NOTE, ...fields, id, updatedAt }
     return { ...written, zoneStamp: written.zoneStamp ?? effectiveValuation(written) }
   }
+
+  const entry = (
+    id: number,
+    holdingId: number,
+    daysAgo: number,
+    fields: Pick<LedgerTransaction, 'type' | 'quantity' | 'amount'>,
+  ): LedgerTransaction => ({
+    ...fields,
+    id,
+    holdingId,
+    day: dayAt(-daysAgo),
+    currency: 'EUR',
+    changesHolding: false,
+    notes: null,
+    recordedAt: at(-daysAgo),
+    updatedAt: at(-daysAgo),
+  })
 
   return {
     accounts: [
@@ -403,7 +410,7 @@ export function sampleLedger(now: Date): DemoStore {
         rule: 'enters-buy-zone',
         threshold: null,
         currency: '',
-        cooldownHours: 168,
+        cooldownHours: DEFAULT_ALERT_COOLDOWN_HOURS,
         lastFiredAt: at(-1),
         active: true,
         holding: null,
@@ -414,7 +421,7 @@ export function sampleLedger(now: Date): DemoStore {
         rule: 'crosses-above',
         threshold: 240,
         currency: 'USD',
-        cooldownHours: 168,
+        cooldownHours: DEFAULT_ALERT_COOLDOWN_HOURS,
         lastFiredAt: null,
         active: true,
         holding: 3,
@@ -428,7 +435,8 @@ export function sampleLedger(now: Date): DemoStore {
         price: 64.8,
         currency: 'EUR',
         firedAt: at(-1),
-        manageAt: '/research/1#alerts',
+        ago: '',
+        manageAt: researchAlertsPath(1),
       },
     ],
     artifacts: [
@@ -445,6 +453,13 @@ export function sampleLedger(now: Date): DemoStore {
         ),
       },
     ],
+    transactions: [
+      entry(1, 1, 900, { type: 'buy', quantity: 250, amount: 22_100 }),
+      entry(2, 1, 410, { type: 'buy', quantity: 170, amount: 16_540 }),
+      entry(3, 2, 700, { type: 'buy', quantity: 80, amount: 4080 }),
+      entry(4, 2, 300, { type: 'buy', quantity: 100, amount: 5820 }),
+      entry(5, 2, 110, { type: 'dividend', quantity: null, amount: 216 }),
+    ],
     settings: {
       ...DEFAULT_USER_SETTINGS,
       id: 1,
@@ -458,6 +473,5 @@ export function sampleLedger(now: Date): DemoStore {
       price('GOLD.DEMO', 2310, 'EUR'),
     ]),
     fxRates: [rate('USD', 1.12), rate('RON', 5.08), rate('GBP', 0.86), rate('CHF', 0.94)],
-    past: pastDays(now),
   }
 }

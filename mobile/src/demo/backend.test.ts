@@ -85,6 +85,40 @@ describe('the demo ledger', () => {
     expect(direct?.rows.map((row) => row.name)).toContain('Apartment')
   })
 
+  test('records a trade, and says why one is refused', async () => {
+    const api = open()
+    const before = await api.getHoldingTransactions(2)
+    expect(before.count).toBe(3)
+    expect(before.read.ok).toBe(true)
+    const trade = { holding: 2, currency: 'EUR', date: '2027-01-08T00:00:00.000Z', notes: null }
+    await api.createTransaction({
+      ...trade,
+      type: 'sell',
+      quantity: 80,
+      amount: 5200,
+      changesHolding: true,
+    })
+    const { holdings } = await api.getHoldings('account')
+    expect(holdings.find(({ id }) => id === 2)?.quantity).toBe(100)
+    expect((await api.getHoldingTransactions(2)).read.ok).toBe(true)
+    const tooMany = { ...trade, type: 'sell', quantity: 500, amount: 1, changesHolding: true }
+    await expect(api.createTransaction(tooMany)).rejects.toMatchObject({ code: 'trade-too-many' })
+    const dollars = { ...trade, type: 'buy', quantity: 1, amount: 60, currency: 'USD' }
+    await expect(api.createTransaction({ ...dollars, changesHolding: true })).rejects.toMatchObject(
+      {
+        about: 'EUR',
+        code: 'trade-currency',
+      },
+    )
+    expect((await api.getHoldingTransactions(2)).count).toBe(4)
+  })
+
+  test('confirms a value written by hand', async () => {
+    const api = open()
+    await api.confirmHoldingValue(7, null)
+    expect((await api.getDashboard('30d')).staleCount).toBe(0)
+  })
+
   test('sorts and searches notes, and asks for an outdated buy zone to be confirmed', async () => {
     const api = open()
     const { entries } = await api.getResearch({ sort: '-margin' })
@@ -145,7 +179,7 @@ describe('the demo ledger', () => {
     const python =
       'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); print(z.testzip(), len(z.namelist()))'
     const run = Bun.spawnSync(['python3', '-c', python, path])
-    expect(run.stdout.toString().trim()).toBe('None 6')
+    expect(run.stdout.toString().trim()).toBe('None 7')
   })
 
   test('opens the sample document, and refuses a record that is gone', async () => {
