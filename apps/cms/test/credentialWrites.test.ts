@@ -18,7 +18,9 @@ import { config, HOUR, ID, ledger, NEW, request, SECRET } from './fakes/sessionL
 // Payload writes the whole user row back on every save and treats a failed read as "nobody is
 // signed in". The patch changes both; an upgrade that drops it fails here.
 
-const collection = (): SanitizedCollectionConfig => {
+const FIELD_TYPES: Record<string, string> = { hasPassword: 'checkbox', sessions: 'json' }
+
+const collection = (withHasPassword = true): SanitizedCollectionConfig => {
   const fields = [
     'name',
     'email',
@@ -29,9 +31,10 @@ const collection = (): SanitizedCollectionConfig => {
     'hash',
     'salt',
     'sessions',
+    ...(withHasPassword ? ['hasPassword'] : []),
   ].map((name) => ({
     name,
-    type: name === 'sessions' ? 'json' : 'text',
+    type: FIELD_TYPES[name] ?? 'text',
     hooks: {},
     access: {},
   }))
@@ -49,8 +52,12 @@ const collection = (): SanitizedCollectionConfig => {
   } as unknown as SanitizedCollectionConfig
 }
 
-const preparedRequest = (payload: ReturnType<typeof ledger>['payload'], sid: string) => {
-  const users = collection()
+const preparedRequest = (
+  payload: ReturnType<typeof ledger>['payload'],
+  sid: string,
+  withHasPassword = true,
+) => {
+  const users = collection(withHasPassword)
   Object.assign(payload.collections, { users: { config: users } })
   Object.assign(payload.config, { auth: { passwordHashIterations: 1000 } })
   const req = request(payload, sid)
@@ -205,8 +212,9 @@ const withResetLink = () => {
 const resetFromLink = (
   payload: ReturnType<typeof ledger>['payload'],
   afterOperation: (() => void)[] = [],
+  withHasPassword = true,
 ) => {
-  const { req, users } = preparedRequest(payload, '')
+  const { req, users } = preparedRequest(payload, '', withHasPassword)
   users.hooks.afterOperation = afterOperation
   return resetPasswordOperation({
     collection: { config: users } as never,
@@ -277,6 +285,39 @@ describe('a password reset', () => {
     await expect(resetFromLink(payload)).rejects.toMatchObject({ status: 403 })
     expect(row).toMatchObject({ ...suspension, hash: 'old-hash' })
     expect(sessions()).toEqual([])
+  })
+
+  it('marks a passwordless account as having a password in the same write', async () => {
+    const { payload, row } = withResetLink()
+    row['hasPassword'] = false
+    const result = await resetFromLink(payload)
+    expect(row['hasPassword']).toBe(true)
+    expect((result.user as Record<string, unknown>)['hasPassword']).toBe(true)
+  })
+
+  it('keeps hasPassword true when the password is saved but session creation fails', async () => {
+    const { payload, row, failSessionWritesNumbered } = withResetLink()
+    row['hasPassword'] = false
+    failSessionWritesNumbered(2, 3)
+    await expect(resetFromLink(payload)).rejects.toMatchObject({
+      status: 500,
+      data: { code: PASSWORD_SAVED_CODE },
+    })
+    expect(row['hasPassword']).toBe(true)
+  })
+
+  it('leaves hasPassword untouched when the reset link was spent before the write', async () => {
+    const { payload, row, changeMidway } = withResetLink()
+    row['hasPassword'] = false
+    changeMidway({ resetPasswordToken: null, resetPasswordExpiration: null })
+    await expect(resetFromLink(payload)).rejects.toMatchObject({ status: 403 })
+    expect(row['hasPassword']).toBe(false)
+  })
+
+  it('leaves out hasPassword on an auth collection that does not define that field', async () => {
+    const { payload, row } = withResetLink()
+    await resetFromLink(payload, [], false)
+    expect('hasPassword' in row).toBe(false)
   })
 })
 
