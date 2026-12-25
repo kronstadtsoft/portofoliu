@@ -326,22 +326,20 @@ const refreshWithin = async (
 
   errors.push(...priceStage.errors)
 
-  const failedWatched = priceStage.unresolved.filter((symbol) => !held.has(symbol))
-  const nextBackoff = updateBackoff(priorBackoff, resolvedSymbols, failedWatched, startedAt)
+  if (owner === null) {
+    const failedWatched = priceStage.unresolved.filter((symbol) => !held.has(symbol))
+    const nextBackoff = updateBackoff(priorBackoff, resolvedSymbols, failedWatched, startedAt)
 
-  await Promise.all([
-    keepBackoff(env.OPS, priorBackoff, nextBackoff, errors),
-    ...(owner === null
-      ? [
-          keepScheduleAttempts(
-            env.OPS,
-            priorSchedule,
-            updateScheduleAttempts(priorSchedule, attemptedSymbols, startedAt),
-            errors,
-          ),
-        ]
-      : []),
-  ])
+    await Promise.all([
+      keepBackoff(env.OPS, priorBackoff, nextBackoff, errors),
+      keepScheduleAttempts(
+        env.OPS,
+        priorSchedule,
+        updateScheduleAttempts(priorSchedule, attemptedSymbols, startedAt),
+        errors,
+      ),
+    ])
+  }
 
   const fx = await clock.time('fxMs', () =>
     settleSharedFx(
