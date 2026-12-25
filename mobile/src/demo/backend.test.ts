@@ -26,7 +26,9 @@ import { CURRENCY_CODES } from '@portfolio/shared'
 describe('the demo ledger', () => {
   test('uses an address that no server can have', () => {
     expect(isDemo(DEMO_SESSION.origin)).toBe(true)
+    expect(isDemo(`${DEMO_SESSION.origin}/api/mobile/dashboard`)).toBe(true)
     expect(isDemo('https://portofoliu.app/api/mobile/dashboard')).toBe(false)
+    expect(isDemo(`${DEMO_SESSION.origin}.example.com/api/mobile/dashboard`)).toBe(false)
   })
 
   test('opens with every holding valued and a trend that ends near today', async () => {

@@ -41,7 +41,8 @@ import { zipOf } from './zip'
 /** The reserved `.invalid` domain never resolves, so a demo request cannot reach a server. */
 const DEMO_ORIGIN = 'https://demo.invalid'
 
-export const isDemo = (url: string): boolean => url.startsWith(DEMO_ORIGIN)
+export const isDemo = (url: string): boolean =>
+  url === DEMO_ORIGIN || url.startsWith(`${DEMO_ORIGIN}/`)
 
 /** An `exp` of zero marks a session that is never renewed. */
 export const DEMO_SESSION: AuthSession = {
