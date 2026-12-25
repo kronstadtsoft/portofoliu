@@ -311,6 +311,17 @@ describe('a member signing in again to confirm something', () => {
     expect(locationOf(response)).toBe(`${CONSENT}&social=confirmed`)
   })
 
+  it.each(['server_error', 'temporarily_unavailable'])(
+    'returns there without a new session when the provider answers %s',
+    async (error) => {
+      const response = await finish({ state: again, error })
+
+      expect(locationOf(response)).toBe(`${CONSENT}&social=failed`)
+      expect(cookiesOf(response)).not.toContain('payload-token')
+      expect(cms).not.toHaveBeenCalled()
+    },
+  )
+
   it('returns there without a new session when they cancel or choose another account', async () => {
     const cancelled = await finish({ state: again, error: 'access_denied' })
     providerAnswers(await signer.sign(claims()))
