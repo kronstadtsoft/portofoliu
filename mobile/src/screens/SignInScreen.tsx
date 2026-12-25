@@ -43,6 +43,7 @@ export function SignInScreen() {
     signIn,
     signInWithBrowser,
     signInWithSocial,
+    startDemo,
     openSignUp,
     openForgotPassword,
     notice,
@@ -402,6 +403,13 @@ export function SignInScreen() {
             busy={browserBusy}
             disabled={busy || socialBusy !== null}
             onPress={() => void handleBrowserSignIn()}
+            style={{ width: '100%' }}
+          />
+          <Button
+            label={t.auth.tryDemo}
+            variant="quiet"
+            disabled={anyBusy}
+            onPress={startDemo}
             style={{ width: '100%' }}
           />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: TOUCH }}>
