@@ -500,7 +500,8 @@ door (`requireFrontDoorForRecovery`).
 
 A notice reports something already done, so it is sent after the response and a failure is only
 logged. Members are mailed when their password is changed or reset, when an API key is minted,
-when an assistant is connected, and when the membership is deleted (confirmed addresses only).
+when an assistant is connected, and when the membership is deleted (confirmed addresses only;
+system erasures such as erasure-ledger replay and retention purges send nothing).
 
 ### Suspending
 
