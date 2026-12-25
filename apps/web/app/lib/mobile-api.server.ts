@@ -314,7 +314,7 @@ async function handleRefresh(ctx: AuthedContext): Promise<Response> {
   const user = asUser(body?.['user']) ?? ctx.user
   if (typeof refreshedToken !== 'string' || typeof exp !== 'number') {
     return mobileJson(
-      { code: 'session-ended', error: 'Your session could not be renewed.' },
+      { code: 'unavailable', error: 'Your session could not be renewed.' },
       BAD_GATEWAY,
     )
   }
@@ -677,8 +677,14 @@ async function handleArtifactFileDownload(ctx: AuthedContext, id: string): Promi
   if (fileResponse.status === FORBIDDEN) {
     return mobileJson({ error: 'Forbidden.' }, FORBIDDEN)
   }
-  if (!fileResponse.ok || fileResponse.body === null) {
+  if (fileResponse.status === NOT_FOUND) {
     return mobileJson({ code: 'not-found', error: 'Document not found.' }, NOT_FOUND)
+  }
+  if (!fileResponse.ok || fileResponse.body === null) {
+    return mobileJson(
+      { code: 'unavailable', error: 'The document could not be read. Try again in a moment.' },
+      BAD_GATEWAY,
+    )
   }
   const filename = artifactName(doc, id)
   const ascii = filename.replaceAll(/[^\x20-\x7E]/g, '_').replaceAll(/["\\]/g, '_')

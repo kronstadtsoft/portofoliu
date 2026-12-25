@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useI18n } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { DEFAULT_ORIGIN, isDevRuntime, PRIVACY_URL, TERMS_URL } from '@/lib/config'
-import { errorText } from '@/lib/errors'
+import { errorText, signInErrorText } from '@/lib/errors'
 import { closeKeyboard } from '@/lib/keyboard'
 import { useSession } from '@/lib/session'
 import type { SocialProvidersStatus } from '@/lib/types'
@@ -136,14 +136,8 @@ export function SignInScreen() {
       await signIn(origin, email.trim(), password)
       setPassword('')
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message)
-        if (err.code === 'challenge-required') {
-          setChallengeRequired(true)
-        }
-      } else {
-        setError(errorText(err, t))
-      }
+      setError(errorText(err, t))
+      setChallengeRequired(err instanceof ApiError && err.code === 'challenge-required')
     } finally {
       setBusy(false)
     }
@@ -157,10 +151,7 @@ export function SignInScreen() {
     try {
       await signInWithBrowser(origin)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : ''
-      if (msg !== 'browserCancelled') {
-        setError(msg || t.auth.browserCancelled)
-      }
+      setError(signInErrorText(err, t, t.auth.browserFailed))
     } finally {
       setBrowserBusy(false)
     }
@@ -175,10 +166,7 @@ export function SignInScreen() {
     try {
       await signInWithSocial(origin, provider)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : ''
-      if (msg !== 'browserCancelled') {
-        setError(msg || t.auth.socialFailed)
-      }
+      setError(signInErrorText(err, t, t.auth.socialFailed))
     } finally {
       setSocialBusy(null)
     }

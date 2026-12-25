@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { en, ro } from '@/i18n/messages'
 import { ApiError } from './api'
-import { errorText } from './errors'
+import { CANCELLED, errorText, signInErrorText } from './errors'
 
 const SERVER_TEXT = 'That is more units than the holding has.'
 
@@ -26,5 +26,14 @@ describe('errorText', () => {
   it('keeps the words of the server for a refusal it does not know', () => {
     expect(errorText(new ApiError(SERVER_TEXT, 400, 'newer-than-this-app'), ro)).toBe(SERVER_TEXT)
     expect(errorText(new ApiError(SERVER_TEXT, 400), ro)).toBe(SERVER_TEXT)
+  })
+})
+
+describe('signInErrorText', () => {
+  it('says a refusal in the language of the app, and nothing when the member closed the window', () => {
+    const suspended = new ApiError('Suspended.', 403, 'account-suspended')
+    expect(signInErrorText(suspended, ro, 'otherwise')).toContain('suspendat')
+    expect(signInErrorText(new Error(CANCELLED), ro, 'otherwise')).toBeNull()
+    expect(signInErrorText(new Error('ASAuthorization 1000'), ro, 'otherwise')).toBe('otherwise')
   })
 })

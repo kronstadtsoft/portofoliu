@@ -17,9 +17,10 @@ import {
 import { AppState, Platform } from 'react-native'
 import * as v from 'valibot'
 import { createDemo, DEMO_SESSION, isDemo } from '@/demo/backend'
-import { type ApiClient, createApiClient, type FetchLike } from './api'
+import { type ApiClient, ApiError, createApiClient, type FetchLike } from './api'
 import { clearCache } from './cache'
 import { CALLBACK_URI, DEFAULT_ORIGIN, normalizeOrigin } from './config'
+import { CANCELLED } from './errors'
 import { isFirstStartOfInstall } from './install'
 import { createPkcePair, randomToken } from './pkce'
 import { resetPrivacyPrefs } from './privacy'
@@ -286,20 +287,24 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
         preferEphemeralSession: Platform.OS === 'ios',
       })
       if (result.type !== 'success' || !result.url) {
-        throw new Error('browserCancelled')
+        throw new Error(CANCELLED)
       }
       const parsed = new URL(result.url)
       const returnedState = parsed.searchParams.get('state')
       const error = parsed.searchParams.get('error')
       const code = parsed.searchParams.get('code')
       if (error === 'account_suspended') {
-        throw new Error('This membership is suspended and cannot be used.')
+        throw new ApiError(
+          'This membership is suspended and cannot be used.',
+          403,
+          'account-suspended',
+        )
       }
       if (error === 'registration_full') {
-        throw new Error('Registration is full for now.')
+        throw new ApiError('Registration is full for now.', 409, 'registration-full')
       }
       if (error || !code || returnedState !== state) {
-        throw new Error('browserCancelled')
+        throw new Error(CANCELLED)
       }
       const next = await api.exchangePkce(safeOrigin, code, verifier)
       await establishSession(next)
@@ -341,12 +346,12 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
               err !== null &&
               (err as { code?: unknown }).code === 'ERR_REQUEST_CANCELED'
             ) {
-              throw new Error('browserCancelled')
+              throw new Error(CANCELLED)
             }
             throw err
           }
           if (!credential.identityToken) {
-            throw new Error('Apple did not return an identity token. Try again.')
+            throw new ApiError('Apple did not return an identity token.', 401, 'apple-unverified')
           }
           const fullName = [credential.fullName?.givenName, credential.fullName?.familyName]
             .filter((part): part is string => typeof part === 'string' && part.trim() !== '')

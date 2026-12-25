@@ -17,7 +17,7 @@ import { ApiError } from '@/lib/api'
 import { setThemeChoice, type ThemeChoice, useThemeChoice } from '@/lib/appearance'
 import { shareableFile } from '@/lib/cache'
 import { ASSISTANTS_URL, PRIVACY_URL, TERMS_URL } from '@/lib/config'
-import { errorText } from '@/lib/errors'
+import { errorText, signInErrorText } from '@/lib/errors'
 import { closeKeyboard } from '@/lib/keyboard'
 import { setAppSwitcherShield, useAppSwitcherShield } from '@/lib/privacy'
 import {
@@ -706,9 +706,9 @@ export default function SettingsScreen() {
                       void signInWithSocial(session.origin, prov)
                         .then(() => setFeedback({ tone: 'info', text: t.settings.reverifySuccess }))
                         .catch((err) => {
-                          const msg = err instanceof Error ? err.message : ''
-                          if (msg !== 'browserCancelled') {
-                            setFeedback({ tone: 'alert', text: msg || t.auth.socialFailed })
+                          const text = signInErrorText(err, t, t.auth.socialFailed)
+                          if (text !== null) {
+                            setFeedback({ tone: 'alert', text })
                           }
                         })
                     }
