@@ -119,7 +119,10 @@ export const en = {
   },
   demo: {
     title: 'Sample data',
-    body: 'Everything here is invented. Your changes stay on this phone until you close the app.',
+    body: 'Everything here is invented. Your changes stay on this phone until you close the app. The demo sends no email.',
+    assistantHint:
+      'Members can connect Claude, ChatGPT, or any MCP client. The demo has no address to connect to.',
+    deleteHint: 'The demo needs no password. Type {email} to confirm.',
     leave: 'Leave the demo',
   },
   dashboard: {
@@ -586,7 +589,10 @@ export const ro: Messages = {
   },
   demo: {
     title: 'Date de exemplu',
-    body: 'Totul aici este inventat. Modificările rămân pe acest telefon până închizi aplicația.',
+    body: 'Totul aici este inventat. Modificările rămân pe acest telefon până închizi aplicația. Demonstrația nu trimite e-mailuri.',
+    assistantHint:
+      'Membrii pot conecta Claude, ChatGPT sau alt client MCP. Demonstrația nu are o adresă de conectare.',
+    deleteHint: 'Demonstrația nu cere parolă. Scrie {email} pentru confirmare.',
     leave: 'Ieși din demonstrație',
   },
   dashboard: {

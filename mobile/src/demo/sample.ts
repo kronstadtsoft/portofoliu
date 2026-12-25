@@ -276,7 +276,7 @@ export function sampleLedger(now: Date): DemoStore {
         symbol: 'NWR.DEMO',
         quantity: 180,
         costBasis: { amount: 9900, currency: 'EUR' },
-        notes: 'Bought in three parts.',
+        notes: 'Bought in two parts.',
       }),
       holding(3, {
         name: 'Harbor Software',

@@ -36,4 +36,4 @@ Bundle ID / Android Package: `ro.kronstadtsoft.portofoliu`
 - [ ] Create App Store Connect record `Portofoliu`, set Privacy Policy URL `https://portofoliu.app/privacy`.
 - [ ] Fill App Privacy questionnaire from `mobile/store/privacy-and-data-safety.md` (zero tracking).
 - [ ] Archive locally in Xcode and upload via Organizer / `altool` / `xcrun notarytool`.
-- [ ] Provide reviewer credentials per `mobile/store/REVIEWER-ACCESS.md` and submit for review.
+- [ ] Provide the review notes from `mobile/store/REVIEWER-ACCESS.md` and submit for review.
