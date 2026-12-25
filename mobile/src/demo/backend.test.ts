@@ -4,9 +4,9 @@ import { createDemo, DEMO_SESSION, isDemo } from './backend'
 
 const NOW = new Date('2027-01-10T09:00:00.000Z')
 
-const open = (): ApiClient =>
+const open = (clock = () => NOW): ApiClient =>
   createApiClient({
-    fetchImpl: createDemo(() => NOW),
+    fetchImpl: createDemo(clock),
     getSession: () => DEMO_SESSION,
     onSessionUpdated: () => {
       throw new Error('a demo is never renewed')
@@ -20,6 +20,8 @@ const rowsOf = async (api: ApiClient) => {
   const { shaped } = await api.getHoldings('account')
   return shaped.groups.flatMap((group) => group.rows)
 }
+
+import { CURRENCY_CODES } from '@portfolio/shared'
 
 describe('the demo ledger', () => {
   test('uses an address that no server can have', () => {
@@ -172,6 +174,44 @@ describe('the demo ledger', () => {
     expect(data.history?.points).toHaveLength(0)
   })
 
+  test('values everything in every base currency', async () => {
+    const api = open()
+    for (const baseCurrency of CURRENCY_CODES) {
+      await api.updateSettings({ baseCurrency })
+      expect((await api.getDashboard('30d')).unvaluedCount).toBe(0)
+    }
+  })
+
+  test('a refresh brings old prices up to date', async () => {
+    let now = NOW
+    const api = open(() => now)
+    now = new Date(NOW.getTime() + 3 * 3_600_000)
+    expect((await api.getDashboard('30d')).staleCount).toBeGreaterThan(1)
+    await api.refreshPrices()
+    expect((await api.getDashboard('30d')).staleCount).toBe(1)
+  })
+
+  test('an archived account takes no open holding', async () => {
+    const api = open()
+    await api.updateAccount(2, { archived: true })
+    await expect(api.updateHolding(6, { closedAt: null })).rejects.toThrow('archived')
+  })
+
+  test('deleting a record takes its events and fired alerts with it', async () => {
+    const api = open()
+    await api.deleteHolding(7)
+    await api.deleteResearch(1)
+    const { upcoming } = await api.getCalendar()
+    expect(upcoming.map((event) => event.title)).not.toContain('Update the apartment value')
+    expect((await api.getDashboard('30d')).inbox.rows).toHaveLength(0)
+  })
+
+  test('dates a quick update that names no day', async () => {
+    const api = open()
+    await api.addResearchUpdate(1, { note: 'Quick.' })
+    expect((await api.getResearchDetail(1)).updates[0]?.date).toBe(NOW.toISOString())
+  })
+
   test('exports a ZIP that other programs can open', async () => {
     const { bytes, filename } = await open().downloadExportBytes()
     const path = `${process.env['TMPDIR'] ?? '/tmp'}/${filename}`
@@ -179,7 +219,7 @@ describe('the demo ledger', () => {
     const python =
       'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); print(z.testzip(), len(z.namelist()))'
     const run = Bun.spawnSync(['python3', '-c', python, path])
-    expect(run.stdout.toString().trim()).toBe('None 7')
+    expect(run.stdout.toString().trim()).toBe('None 9')
   })
 
   test('opens the sample document, and refuses a record that is gone', async () => {

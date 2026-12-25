@@ -20,14 +20,16 @@ const le = (value: number, width: 2 | 4): number[] =>
 // The format counts dates from 1980, so this is its first day.
 const UNDATED = [...le(0, 2), ...le(0x21, 2)]
 
-/** A ZIP archive of text files, stored without compression. */
-export function zipOf(files: Readonly<Record<string, string>>): Uint8Array<ArrayBuffer> {
+/** A ZIP archive, stored without compression. */
+export function zipOf(
+  files: Readonly<Record<string, string | Uint8Array>>,
+): Uint8Array<ArrayBuffer> {
   const body: number[] = []
   const directory: number[] = []
   const entries = Object.entries(files)
-  for (const [path, text] of entries) {
+  for (const [path, content] of entries) {
     const name = new TextEncoder().encode(path)
-    const data = new TextEncoder().encode(text)
+    const data = typeof content === 'string' ? new TextEncoder().encode(content) : content
     const shared = [
       ...[...le(20, 2), ...le(0, 2), ...le(0, 2), ...UNDATED],
       ...[...le(crc32(data), 4), ...le(data.length, 4), ...le(data.length, 4)],

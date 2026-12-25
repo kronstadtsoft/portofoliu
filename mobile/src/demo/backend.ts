@@ -2,11 +2,13 @@ import {
   calendarDay,
   DEFAULT_ALERT_COOLDOWN_HOURS,
   effectiveValuation,
+  holdingAlertsPath,
   isPriceAlertRule,
   isTrade,
   type LedgerTransaction,
   MS_PER_DAY,
   positionAfter,
+  researchAlertsPath,
 } from '@portfolio/shared'
 import { File } from 'expo-file-system'
 import { ApiError, type FetchLike } from '@/lib/api'
@@ -266,7 +268,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     const updatedAt = clock().toISOString()
     switch (collection) {
       case 'holdings':
-        store.holdings.push({ ...BLANK_HOLDING, ...holdingFields(body), id, updatedAt })
+        store.holdings.push(placed({ ...BLANK_HOLDING, ...holdingFields(body), id, updatedAt }))
         break
       case 'accounts':
         store.accounts.push({ ...BLANK_ACCOUNT, ...known(BLANK_ACCOUNT, body), id, updatedAt })
@@ -297,7 +299,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     switch (collection) {
       case 'holdings': {
         const next = { ...rowOf(store.holdings, id), ...holdingFields(body), updatedAt }
-        store.holdings = replaced(store.holdings, next)
+        store.holdings = replaced(store.holdings, placed(next))
         break
       }
       case 'accounts': {
@@ -333,12 +335,24 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     }
   }
 
-  /** Drops the alerts on a record that is going, and keeps its events without the link. */
+  /** Removes what belongs to a record that is going. An event on two records keeps the other. */
   function unlink(subject: 'holding' | 'research', id: number): void {
+    const other = subject === 'holding' ? 'research' : 'holding'
+    const page = subject === 'holding' ? holdingAlertsPath(id) : researchAlertsPath(id)
     store.alerts = store.alerts.filter((alert) => alert[subject] !== id)
-    store.events = store.events.map((event) =>
-      event[subject] === id ? { ...event, [subject]: null } : event,
-    )
+    store.inbox = store.inbox.filter((fired) => fired.manageAt !== page)
+    store.events = store.events
+      .filter((event) => event[subject] !== id || event[other] !== null)
+      .map((event) => (event[subject] === id ? { ...event, [subject]: null } : event))
+  }
+
+  /** An archived account holds nothing open, so its total cannot count without it. */
+  function placed(holding: RawHoldingDoc): RawHoldingDoc {
+    const account = store.accounts.find(({ id }) => id === holding.accountId)
+    if (holding.closedAt === null && account?.archived === true) {
+      throw new ApiError('This holding is in an archived account. Unarchive it first.', 400)
+    }
+    return holding
   }
 
   function remove(collection: Collection, id: number): void {
@@ -402,6 +416,10 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
         'alerts.json': text(alerts),
         'transactions.json': text(transactions),
         'settings.json': text(settings),
+        'history.json': text(past),
+        ...Object.fromEntries(
+          store.artifacts.map(({ id, filename, bytes }) => [`files/${id}-${filename}`, bytes]),
+        ),
       }),
       'portofoliu-demo.zip',
       'application/zip',
@@ -468,6 +486,11 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     const [head = '', second, third] = path
     const id = Number(second)
     if (head === 'refresh-prices') {
+      const checkedAt = clock().toISOString()
+      store.prices = new Map(
+        [...store.prices].map(([key, price]) => [key, { ...price, checkedAt }]),
+      )
+      store.fxRates = store.fxRates.map((rate) => ({ ...rate, checkedAt }))
       return json({ state: 'ok', message: 'Sample prices do not change.' })
     }
     if (head === 'export') {
@@ -484,7 +507,8 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     }
     if (head === 'research' && third === 'updates') {
       const { updates } = rowOf(store.notes, id)
-      const { note, date, priceAtUpdate = null } = body
+      const { note, priceAtUpdate = null } = body
+      const date = body['date'] || clock().toISOString()
       change('research', id, {
         updates: [...updates, { id: String(newId()), note, date, priceAtUpdate }],
       })

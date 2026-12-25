@@ -115,7 +115,8 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   const api = useMemo(
     () =>
       createApiClient({
-        fetchImpl: (url, init) => (demoRef.current ?? fetch)(url, init),
+        // Chosen by address, because a request for the member who just left can still be under way.
+        fetchImpl: (url, init) => ((isDemo(url) ? demoRef.current : null) ?? fetch)(url, init),
         getSession: () => sessionRef.current,
         onSessionUpdated: (updated) => {
           sessionRef.current = updated

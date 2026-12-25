@@ -1,4 +1,5 @@
 import {
+  type CurrencyCode,
   DEFAULT_ALERT_COOLDOWN_HOURS,
   DEFAULT_USER_SETTINGS,
   effectiveValuation,
@@ -108,8 +109,8 @@ export interface DemoStore {
   artifacts: StoredArtifact[]
   transactions: LedgerTransaction[]
   settings: Settings
-  readonly prices: ReadonlyMap<string, NetWorthPrice>
-  readonly fxRates: readonly NetWorthFxRate[]
+  prices: ReadonlyMap<string, NetWorthPrice>
+  fxRates: readonly NetWorthFxRate[]
 }
 
 export const BLANK_NOTE: Omit<StoredNote, 'id' | 'updatedAt'> = {
@@ -146,6 +147,23 @@ export const BLANK_HOLDING: Omit<RawHoldingDoc, 'id' | 'updatedAt'> = {
   manualValueAsOf: null,
   closedAt: null,
   notes: null,
+}
+
+/** Rounded, and near enough to real ones that converted totals look sensible. */
+const EUR_RATES: Record<Exclude<CurrencyCode, 'EUR'>, number> = {
+  USD: 1.12,
+  GBP: 0.86,
+  RON: 5.08,
+  CHF: 0.94,
+  JPY: 170,
+  CAD: 1.58,
+  AUD: 1.74,
+  SEK: 11,
+  NOK: 11.6,
+  DKK: 7.46,
+  PLN: 4.26,
+  HUF: 390,
+  CZK: 24.6,
 }
 
 const PAST_DAYS = 420
@@ -472,6 +490,8 @@ export function sampleLedger(now: Date): DemoStore {
       price('MDW.DEMO', 20.9, 'EUR'),
       price('GOLD.DEMO', 2310, 'EUR'),
     ]),
-    fxRates: [rate('USD', 1.12), rate('RON', 5.08), rate('GBP', 0.86), rate('CHF', 0.94)],
+    fxRates: (Object.keys(EUR_RATES) as (keyof typeof EUR_RATES)[]).map((quote) =>
+      rate(quote, EUR_RATES[quote]),
+    ),
   }
 }
