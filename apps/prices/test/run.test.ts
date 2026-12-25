@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { retryKey } from '../src/alertRetry'
+import { BACKOFF_KEY } from '../src/quoteBackoff'
 import { runRefresh } from '../src/run'
 import { createFakeBucket, type FakeBucket } from './fakes/bindings'
 import {
@@ -68,6 +69,7 @@ describe('runRefresh', () => {
 
 interface Ledger {
   readonly holdings: (owner: number) => readonly Row[]
+  readonly research?: (owner: number) => readonly Row[]
   readonly fxRates?: readonly unknown[]
   readonly prices?: readonly unknown[]
   readonly bucket?: FakeBucket
@@ -108,6 +110,14 @@ const recordingEnv = (settings: readonly Row[], ledger: Ledger): Recorded => {
 
         return askedOwners(request).flatMap(ledger.holdings)
       },
+      ...(ledger.research === undefined
+        ? {}
+        : {
+            'GET /api/research': (request) => {
+              const rowsFor = ledger.research
+              return rowsFor === undefined ? [] : askedOwners(request).flatMap(rowsFor)
+            },
+          }),
       [LATEST_MARKET]: () =>
         ledger.failMarket === true
           ? unavailable()
@@ -437,5 +447,59 @@ describe('runRefresh for one member', () => {
     await runRefresh(recorded.env, 'manual')
 
     expect(providers.quoteCalls()).toHaveLength(1)
+  })
+
+  it('leaves fleet quote backoff untouched on a member refresh, while fleet runs still record it', async () => {
+    stubProviders()
+    const watchedMiss = (owner: number) => [
+      { id: 50 + owner, owner, quoteSymbol: 'MISS.DE', status: 'watchlist' },
+    ]
+    const memberBucket = createFakeBucket()
+    const memberRun = recordingEnv(tenants(1), {
+      holdings: () => [],
+      research: watchedMiss,
+      bucket: memberBucket,
+    })
+
+    const memberSummary = await runRefresh(memberRun.env, 'member', 20_000, 1)
+
+    expect(memberSummary.watchedFailed).toBe(1)
+    expect(memberBucket.objects.has(BACKOFF_KEY)).toBe(false)
+
+    const fleetBucket = createFakeBucket()
+    const fleetRun = recordingEnv(tenants(1), {
+      holdings: () => [],
+      research: watchedMiss,
+      bucket: fleetBucket,
+    })
+
+    await runRefresh(fleetRun.env, 'cron')
+
+    expect(fleetBucket.objects.has(BACKOFF_KEY)).toBe(true)
+    expect(JSON.parse(fleetBucket.objects.get(BACKOFF_KEY)?.body ?? '{}')).toMatchObject({
+      'MISS.DE': { consecutiveFailures: 1 },
+    })
+  })
+
+  it('honours existing backoff read-only on a member refresh without clearing resolved entries', async () => {
+    const providers = stubProviders()
+    const retryAfter = new Date(Date.now() + 60 * 60_000).toISOString()
+    const initialBody = JSON.stringify({
+      'MISS.DE': { consecutiveFailures: 3, retryAfter },
+      AAPL: { consecutiveFailures: 3, retryAfter },
+    })
+    const bucket = createFakeBucket([[BACKOFF_KEY, { body: initialBody, uploaded: new Date() }]])
+    const recorded = recordingEnv(tenants(1), {
+      holdings: appleHolding,
+      research: (owner) => [{ id: 50 + owner, owner, quoteSymbol: 'MISS.DE', status: 'watchlist' }],
+      bucket,
+      fxRates: [usdRate],
+    })
+
+    const summary = await runRefresh(recorded.env, 'member', 20_000, 1)
+
+    expect(summary.symbols).toEqual(['AAPL'])
+    expect(providers.quoteCalls()).toHaveLength(1)
+    expect(bucket.objects.get(BACKOFF_KEY)?.body).toBe(initialBody)
   })
 })
