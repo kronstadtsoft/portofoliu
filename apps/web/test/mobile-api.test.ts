@@ -526,6 +526,28 @@ describe('a research note on the phone', () => {
     })
   })
 
+  it('answers 404 when confirming the buy zone of a missing or unreadable note, and 400 when there is no buy zone', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      const missing = await asMember('POST', 'research/99/confirm-zone')
+
+      expect(missing.status).toBe(404)
+      expect(await missing.json()).toEqual({ error: 'Research note not found.' })
+      expect(sent().map(({ method }) => method)).toEqual(['GET'])
+      expect(errorLog).not.toHaveBeenCalled()
+
+      answers['GET /api/research/4'] = () => Response.json({ id: 4, buyZone: null })
+      const noZone = await asMember('POST', 'research/4/confirm-zone')
+
+      expect(noZone.status).toBe(400)
+      expect(await noZone.json()).toEqual({
+        error: 'There is no buy zone on this note to confirm.',
+      })
+    } finally {
+      errorLog.mockRestore()
+    }
+  })
+
   it('takes a document for this note', async () => {
     answers['POST /api/artifacts'] = () => Response.json({ doc: { id: 9 } }, { status: 201 })
     const form = new FormData()
