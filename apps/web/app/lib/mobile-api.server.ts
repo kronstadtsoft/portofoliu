@@ -288,7 +288,10 @@ async function handleAppleNativeLogin(env: Env, request: Request): Promise<Respo
       return mobileJson({ code: 'registration-full', error: outcome.message }, CONFLICT)
     }
     return mobileJson(
-      { error: outcome.message },
+      {
+        code: outcome.kind === 'unavailable' ? 'unavailable' : undefined,
+        error: outcome.message,
+      },
       outcome.kind === 'unavailable' ? BAD_GATEWAY : BAD_REQUEST,
     )
   }

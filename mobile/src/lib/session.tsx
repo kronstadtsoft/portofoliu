@@ -20,7 +20,7 @@ import { createDemo, DEMO_SESSION, isDemo } from '@/demo/backend'
 import { type ApiClient, ApiError, createApiClient, type FetchLike } from './api'
 import { clearCache } from './cache'
 import { CALLBACK_URI, DEFAULT_ORIGIN, normalizeOrigin } from './config'
-import { CANCELLED } from './errors'
+import { CANCELLED, callbackError } from './errors'
 import { isFirstStartOfInstall } from './install'
 import { createPkcePair, randomToken } from './pkce'
 import { resetPrivacyPrefs } from './privacy'
@@ -293,18 +293,8 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       const returnedState = parsed.searchParams.get('state')
       const error = parsed.searchParams.get('error')
       const code = parsed.searchParams.get('code')
-      if (error === 'account_suspended') {
-        throw new ApiError(
-          'This membership is suspended and cannot be used.',
-          403,
-          'account-suspended',
-        )
-      }
-      if (error === 'registration_full') {
-        throw new ApiError('Registration is full for now.', 409, 'registration-full')
-      }
       if (error || !code || returnedState !== state) {
-        throw new Error(CANCELLED)
+        throw callbackError(error)
       }
       const next = await api.exchangePkce(safeOrigin, code, verifier)
       await establishSession(next)

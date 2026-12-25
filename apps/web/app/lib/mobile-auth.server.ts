@@ -37,6 +37,8 @@ const FORBIDDEN = 403
 
 const NOT_FOUND = 404
 
+const SERVER_ERROR = 500
+
 const SERVICE_UNAVAILABLE = 503
 
 const NO_STORE_JSON = { 'Cache-Control': 'private, no-store' } as const
@@ -166,6 +168,13 @@ export interface MobileCmsReader {
   readonly readMaybe: (path: string) => Promise<unknown | null>
 }
 
+const unreadable = (path: string, status: number): MobileApiError =>
+  new MobileApiError(
+    `Could not read ${path} (${status}).`,
+    status,
+    status >= SERVER_ERROR ? 'unavailable' : null,
+  )
+
 export function cmsReaderForToken(env: Env, token: string): MobileCmsReader {
   const cookie = `${CMS_COOKIE}=${token}`
 
@@ -179,6 +188,7 @@ export function cmsReaderForToken(env: Env, token: string): MobileCmsReader {
       throw new MobileApiError(
         `Your ledger did not answer (${describeError(error)}).`,
         SERVICE_UNAVAILABLE,
+        'unavailable',
       )
     }
     if (response.status === UNAUTHORIZED) {
@@ -195,12 +205,16 @@ export function cmsReaderForToken(env: Env, token: string): MobileCmsReader {
         throw new MobileApiError('That request was refused.', FORBIDDEN)
       }
       if (!response.ok) {
-        throw new MobileApiError(`Could not read ${path} (${response.status}).`, response.status)
+        throw unreadable(path, response.status)
       }
       try {
         return await response.json()
       } catch {
-        throw new MobileApiError('The ledger returned an unreadable response.', SERVICE_UNAVAILABLE)
+        throw new MobileApiError(
+          'The ledger returned an unreadable response.',
+          SERVICE_UNAVAILABLE,
+          'unavailable',
+        )
       }
     },
     async readMaybe(path) {
@@ -212,12 +226,16 @@ export function cmsReaderForToken(env: Env, token: string): MobileCmsReader {
         throw new MobileApiError('That request was refused.', FORBIDDEN)
       }
       if (!response.ok) {
-        throw new MobileApiError(`Could not read ${path} (${response.status}).`, response.status)
+        throw unreadable(path, response.status)
       }
       try {
         return await response.json()
       } catch {
-        throw new MobileApiError('The ledger returned an unreadable response.', SERVICE_UNAVAILABLE)
+        throw new MobileApiError(
+          'The ledger returned an unreadable response.',
+          SERVICE_UNAVAILABLE,
+          'unavailable',
+        )
       }
     },
   }

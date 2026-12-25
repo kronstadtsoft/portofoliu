@@ -18,6 +18,22 @@ export function errorText(error: unknown, t: Messages): string {
 /** What a sign-in outside this app ends with when the member closed it. Nothing went wrong then. */
 export const CANCELLED = 'browserCancelled'
 
+/** Why a sign-in page came back to the app without a code, from the name it put in the address. */
+export function callbackError(name: string | null): Error {
+  switch (name) {
+    case 'access_denied':
+      return new Error(CANCELLED)
+    case 'account_suspended':
+      return new ApiError('This membership is suspended.', 403, 'account-suspended')
+    case 'registration_full':
+      return new ApiError('Registration is full for now.', 409, 'registration-full')
+    case 'rate_limited':
+      return new ApiError('Too many attempts.', 429, 'too-many-attempts')
+    default:
+      return new Error(name ?? 'no sign-in code came back')
+  }
+}
+
 /** The same for a sign-in in a browser or with Apple, or null when the member closed it. */
 export function signInErrorText(error: unknown, t: Messages, otherwise: string): string | null {
   if (error instanceof ApiError) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { en, ro } from '@/i18n/messages'
 import { ApiError } from './api'
-import { CANCELLED, errorText, signInErrorText } from './errors'
+import { CANCELLED, callbackError, errorText, signInErrorText } from './errors'
 
 const SERVER_TEXT = 'That is more units than the holding has.'
 
@@ -26,6 +26,17 @@ describe('errorText', () => {
   it('keeps the words of the server for a refusal it does not know', () => {
     expect(errorText(new ApiError(SERVER_TEXT, 400, 'newer-than-this-app'), ro)).toBe(SERVER_TEXT)
     expect(errorText(new ApiError(SERVER_TEXT, 400), ro)).toBe(SERVER_TEXT)
+  })
+})
+
+describe('callbackError', () => {
+  it('is silent only when the member turned back', () => {
+    const said = (name: string | null) => signInErrorText(callbackError(name), ro, 'otherwise')
+    expect(said('access_denied')).toBeNull()
+    expect(said('rate_limited')).toContain('Prea multe încercări')
+    expect(said('registration_full')).toContain('Înscrierile')
+    expect(said('provider_error')).toBe('otherwise')
+    expect(said(null)).toBe('otherwise')
   })
 })
 

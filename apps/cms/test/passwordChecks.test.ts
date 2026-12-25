@@ -114,6 +114,7 @@ describe('guessing the current password', () => {
     expect(response.status).toBe(429)
     expect(response.headers.get('retry-after')).toBe('60')
     expect(await response.json()).toEqual({
+      code: 'too-many-attempts',
       errors: [{ message: TOO_MANY_PASSWORD_CHECKS_MESSAGE }],
     })
   })
