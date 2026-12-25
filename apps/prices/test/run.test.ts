@@ -480,4 +480,26 @@ describe('runRefresh for one member', () => {
       'MISS.DE': { consecutiveFailures: 1 },
     })
   })
+
+  it('honours existing backoff read-only on a member refresh without clearing resolved entries', async () => {
+    const providers = stubProviders()
+    const retryAfter = new Date(Date.now() + 60 * 60_000).toISOString()
+    const initialBody = JSON.stringify({
+      'MISS.DE': { consecutiveFailures: 3, retryAfter },
+      AAPL: { consecutiveFailures: 3, retryAfter },
+    })
+    const bucket = createFakeBucket([[BACKOFF_KEY, { body: initialBody, uploaded: new Date() }]])
+    const recorded = recordingEnv(tenants(1), {
+      holdings: appleHolding,
+      research: (owner) => [{ id: 50 + owner, owner, quoteSymbol: 'MISS.DE', status: 'watchlist' }],
+      bucket,
+      fxRates: [usdRate],
+    })
+
+    const summary = await runRefresh(recorded.env, 'member', 20_000, 1)
+
+    expect(summary.symbols).toEqual(['AAPL'])
+    expect(providers.quoteCalls()).toHaveLength(1)
+    expect(bucket.objects.get(BACKOFF_KEY)?.body).toBe(initialBody)
+  })
 })
