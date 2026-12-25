@@ -194,11 +194,11 @@ index 91853a4f88148c8b77c18d015653dd4db66a9a5b..b08404d83160cfe7bc17729ceb16c2f8
          // /////////////////////////////////////
 -        // Ensure updatedAt date is always updated
 -        user.updatedAt = new Date().toISOString();
-+        // The row read above may be stale by now, so only the password and the link are written,
-+        // and only while the link is still the one this reset was given: a suspension, a new
-+        // address or another password that ended the link meanwhile stands. The sign-out before
-+        // the write spares sessions begun since this reset started: a second submission of the
-+        // same link must not end the session the first one just signed in with.
++        // The row read above may be stale by now, so only the password, hasPassword and the link
++        // are written, and only while the link is still the one this reset was given: a
++        // suspension, a new address or another password that ended the link meanwhile stands. The
++        // sign-out before the write spares sessions begun since this reset started: a second
++        // submission of the same link must not end the session the first one just signed in with.
          if (collectionConfig.auth.useSessions) {
 -            user.sessions = [];
 +            await endSessions({

@@ -6,6 +6,7 @@ import { INVALID_CURRENT_PASSWORD_CODE, unprovenRefusal } from '../src/auth/curr
 import { deleteMembership } from '../src/auth/deleteMembership'
 import { carriesFrontDoorSecret } from '../src/auth/frontDoor'
 import type { User } from '../src/payload-types'
+import { STORED_PASSWORD } from './fakes/password'
 import { realPayload } from './fakes/payloadConfig'
 
 const { payload, sqlite } = await realPayload()
@@ -25,11 +26,11 @@ const seedSocialMember = (
   const inserted = sqlite
     .prepare(
       `INSERT INTO users
-         (name, email, role, status, plan, _verified, has_password,
+         (name, email, role, status, plan, _verified, has_password, hash, salt,
           reset_password_token, reset_password_expiration, created_at, updated_at)
-       VALUES (?, ?, 'member', 'active', 'free', 1, 0, ?, ?, ?, ?)`,
+       VALUES (?, ?, 'member', 'active', 'free', 1, 0, ?, ?, ?, ?, ?, ?)`,
     )
-    .run('Ada', EMAIL, RESET_TOKEN, expiresAt, now, now)
+    .run('Ada', EMAIL, STORED_PASSWORD.hash, STORED_PASSWORD.salt, RESET_TOKEN, expiresAt, now, now)
   const id = Number(inserted.lastInsertRowid)
   sqlite
     .prepare(

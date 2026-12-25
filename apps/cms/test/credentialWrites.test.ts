@@ -290,7 +290,23 @@ describe('a password reset', () => {
   it('marks a passwordless account as having a password in the same write', async () => {
     const { payload, row } = withResetLink()
     row['hasPassword'] = false
+    const writes: Record<string, unknown>[] = []
+    const originalUpdateOne = payload.db.updateOne
+    payload.db.updateOne = (args) => {
+      writes.push(args.data)
+      return originalUpdateOne(args)
+    }
+
     const result = await resetFromLink(payload)
+
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toMatchObject({
+      hash: expect.any(String),
+      salt: expect.any(String),
+      hasPassword: true,
+      resetPasswordToken: null,
+      resetPasswordExpiration: null,
+    })
     expect(row['hasPassword']).toBe(true)
     expect((result.user as Record<string, unknown>)['hasPassword']).toBe(true)
   })
