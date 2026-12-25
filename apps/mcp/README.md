@@ -246,6 +246,8 @@ operation discovering that.
 | `net_worth_history` | `read` | The stored daily series over a window |
 | `list_accounts` | `read` | Paged with `cursor` |
 | `list_holdings` | `read` | Paged; `query`, `kind` and `accountId` narrow it. `gain` is value less recorded cost |
+| `list_transactions` | `read` | Paged; recorded trades, income and fees, narrowed by holding, type and days |
+| `holding_return` | `read` | What one holding earned, or why its records cannot say |
 | `list_fx_rates` | `read` | The stored rates behind converted figures, with the member's staleness threshold |
 | `list_price_log` | `read` | Fetch attempts for the member's symbols |
 | `list_research` | `read` | Paged |
@@ -255,6 +257,7 @@ operation discovering that.
 | `list_alerts` | `read` | Rules, and recent alert events paged separately |
 | `upsert_holding` | `read-write` | Create or update; also switches valuation mode and sets `lifecycle` |
 | `import_holdings` | `read-write` | Up to 100 rows for one account. A first call previews; the `planKey` it returns saves the same rows |
+| `record_transaction` | `read-write` | Create or correct. A new trade says whether it changes its holding |
 | `upsert_account` | `read-write` | Create or update; archiving closes the account's open holdings |
 | `record_research_note` | `read-write` | Create or update |
 | `log_research_update` | `read-write` | Appends one dated entry to a note's log |

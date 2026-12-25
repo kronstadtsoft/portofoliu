@@ -63,5 +63,5 @@ const pendingSplitOf = (
     : undefined
 }
 
-export type { SplitDecision, SplitDecisions }
+export type { SplitCandidate, SplitDecision, SplitDecisions }
 export { isSplitDecisions, pendingSplitOf, SPLIT_DECISIONS_SHAPE, splitDecisionsOf, splitOf }

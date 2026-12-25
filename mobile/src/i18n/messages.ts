@@ -1,3 +1,5 @@
+import type { ReturnGap, TransactionType } from '@portfolio/shared'
+
 /** A phrase with a count in it, which agrees with the number in Romanian. */
 export interface CountMessage {
   readonly one: string
@@ -51,6 +53,23 @@ export const en = {
       network: 'Could not reach Portofoliu. Check your connection.',
       timeout: 'The server took too long to respond. Try again.',
       'stale-write': 'This record changed elsewhere after you opened it. Reload and try again.',
+      'not-a-day': 'That day is not on the calendar. Pick the day it happened.',
+      'trade-debt': 'A debt has no transactions. Change its balance on the holding instead.',
+      'trade-meanwhile':
+        'Not saved: the holding changed while the trade was being recorded. Record it again.',
+      'trade-waiting':
+        'The transaction is in the list, but its holding has not changed yet. Wait a moment and save again. If this message stays, delete the transaction from the list and record it again.',
+      'saved-before':
+        'This form was already saved once, with other details. Correct that transaction from the list, or open a new form to record another one.',
+      'day-ahead': 'That day has not come yet. Record it once it has happened.',
+      'trade-too-many':
+        'That is more units than the holding has. Correct the quantity, or choose “Already counts this”.',
+      'trade-currency':
+        'The cost of this holding is in {about}. Enter the amount in {about}, or choose “Already counts this”.',
+      'trade-closed':
+        'This holding is closed, so a trade cannot change it. Reopen it first, or choose “Already counts this”.',
+      'trade-split':
+        'The symbol of this holding has split. Answer the split on the website first, then record the trade.',
     },
     example: 'e.g. {value}',
     savedCopy: 'Your ledger could not be reached. These are the last saved figures.',
@@ -62,6 +81,7 @@ export const en = {
       required: 'This is needed.',
       number: 'Write a number, such as 1234.56 or 1.234,56.',
       negative: 'This cannot be below zero.',
+      'not-positive': 'This must be greater than zero.',
       'over-100': 'This cannot be above 100%.',
       date: 'Write a day that exists, as YYYY-MM-DD.',
     },
@@ -264,6 +284,57 @@ export const en = {
     notRefreshed: 'Not refreshed',
     empty: 'No research notes match.',
   },
+  transactions: {
+    title: 'Transactions',
+    record: 'Record transaction',
+    edit: 'Edit transaction',
+    empty:
+      'Record what you bought, sold and received. With every purchase and sale recorded, this screen shows the real return, dividends and fees included.',
+    perYear: 'Return per year',
+    whole: 'Return',
+    perYearNote: 'Money-weighted, since {day}.',
+    wholeNote: 'Since {day}. A yearly figure needs a full year.',
+    total: 'Gained in total',
+    invested: 'Paid in',
+    realised: 'On what you sold',
+    unrealised: 'On what you hold',
+    income: 'Income',
+    fees: 'Separate fees',
+    notTax: 'Against the average cost. Not a tax figure.',
+    gap: {
+      'no-trades': 'Record what you bought to see the return, from the first purchase.',
+      currencies: 'No return is shown because the transactions are in more than one currency.',
+      split: 'No return is shown until you answer the stock split on the website.',
+      quantity:
+        'No return is shown because the purchases and sales recorded here do not add up to the quantity of the holding.',
+      outdated:
+        'No return is shown because the value of this holding was written before the last trade. Write the new value on the holding, or confirm the one it has.',
+      value:
+        'No return is shown because the holding has no current value in the currency of its transactions.',
+    } as Record<ReturnGap, string>,
+    confirmValue: 'It is worth {value} now',
+    latest: 'The latest {shown} of {count}. The website shows them all.',
+    type: 'Type',
+    date: 'Date',
+    quantity: 'Quantity',
+    amount: 'Amount',
+    amountHint: {
+      buy: 'The total you paid, with fees.',
+      sell: 'The total you received, after fees.',
+      dividend: 'What reached you, after any tax withheld.',
+      interest: 'What reached you, after any tax withheld.',
+      fee: 'A fee that is not part of a purchase or a sale.',
+    } as Record<TransactionType, string>,
+    holding: 'The holding',
+    changes: 'Change it too',
+    included: 'Already counts this',
+    changesNote: 'Its quantity and cost change with this trade.',
+    includedNote: 'Its quantity and cost stay as they are.',
+    byHandNote: 'It is valued by hand, so its value stays as it is. Update that too.',
+    editNote: 'A correction or a deletion does not change the holding.',
+    deleteTitle: 'Delete this transaction?',
+    deleteConfirm: 'The holding itself does not change.',
+  },
   alerts: {
     title: 'Price alerts',
     lede: 'An alert reads the latest price, and fires when the price crosses the line. You get it on Net worth and by email.',
@@ -449,6 +520,23 @@ export const ro: Messages = {
       timeout: 'Serverul a răspuns prea greu. Încearcă din nou.',
       'stale-write':
         'Înregistrarea a fost modificată în altă parte după ce ai deschis-o. Reîncarc-o și încearcă din nou.',
+      'not-a-day': 'Ziua aceea nu există în calendar. Alege ziua în care a avut loc.',
+      'trade-debt': 'O datorie nu are tranzacții. Modifică soldul ei din deținere.',
+      'trade-meanwhile':
+        'Nu s-a salvat: deținerea s-a schimbat în timp ce înregistrai tranzacția. Înregistreaz-o din nou.',
+      'trade-waiting':
+        'Tranzacția este în listă, dar deținerea nu s-a schimbat încă. Așteaptă puțin și salvează din nou. Dacă mesajul rămâne, șterge tranzacția din listă și înregistreaz-o din nou.',
+      'saved-before':
+        'Formularul a fost deja salvat o dată, cu alte date. Corectează tranzacția din listă sau deschide un formular nou pentru alta.',
+      'day-ahead': 'Ziua aceea nu a venit încă. Înregistreaz-o după ce are loc.',
+      'trade-too-many':
+        'Sunt mai multe unități decât ai în deținere. Corectează cantitatea sau alege „O include deja”.',
+      'trade-currency':
+        'Costul acestei dețineri este în {about}. Scrie suma în {about} sau alege „O include deja”.',
+      'trade-closed':
+        'Deținerea este închisă, deci o tranzacție nu o poate modifica. Redeschide-o sau alege „O include deja”.',
+      'trade-split':
+        'Acțiunea acestei dețineri s-a divizat. Răspunde întâi pe site la divizare, apoi înregistrează tranzacția.',
     },
     example: 'ex. {value}',
     savedCopy: 'Registrul nu a putut fi contactat. Acestea sunt ultimele cifre salvate.',
@@ -460,6 +548,7 @@ export const ro: Messages = {
       required: 'Câmpul este obligatoriu.',
       number: 'Scrie un număr, de exemplu 1234,56 sau 1.234,56.',
       negative: 'Valoarea nu poate fi sub zero.',
+      'not-positive': 'Valoarea trebuie să fie mai mare decât zero.',
       'over-100': 'Valoarea nu poate depăși 100%.',
       date: 'Scrie o zi care există, în forma AAAA-LL-ZZ.',
     },
@@ -661,6 +750,57 @@ export const ro: Messages = {
     scenarioProbability: 'probabilitate (%)',
     notRefreshed: 'Neactualizat',
     empty: 'Nu există note de cercetare care să corespundă.',
+  },
+  transactions: {
+    title: 'Tranzacții',
+    record: 'Înregistrează o tranzacție',
+    edit: 'Modifică tranzacția',
+    empty:
+      'Înregistrează ce ai cumpărat, ce ai vândut și ce ai încasat. Când toate cumpărările și vânzările sunt aici, vezi randamentul real, cu dividende și comisioane.',
+    perYear: 'Randament pe an',
+    whole: 'Randament',
+    perYearNote: 'Ponderat cu sumele investite, din {day}.',
+    wholeNote: 'Din {day}. Pentru o cifră anuală e nevoie de un an întreg.',
+    total: 'Câștig total',
+    invested: 'Sumă investită',
+    realised: 'Din ce ai vândut',
+    unrealised: 'Din ce deții',
+    income: 'Venituri',
+    fees: 'Comisioane separate',
+    notTax: 'Față de costul mediu. Nu este o cifră fiscală.',
+    gap: {
+      'no-trades': 'Înregistrează ce ai cumpărat, de la prima achiziție, ca să vezi randamentul.',
+      currencies: 'Randamentul nu apare, fiindcă tranzacțiile sunt în mai multe monede.',
+      split: 'Randamentul nu apare până nu răspunzi pe site la divizarea acțiunii.',
+      quantity:
+        'Randamentul nu apare, fiindcă cumpărările și vânzările de aici nu dau cantitatea deținută.',
+      outdated:
+        'Randamentul nu apare, fiindcă valoarea deținerii a fost scrisă înainte de ultima tranzacție. Scrie noua valoare sau confirm-o pe cea existentă.',
+      value:
+        'Randamentul nu apare, fiindcă deținerea nu are o valoare curentă în moneda tranzacțiilor.',
+    },
+    confirmValue: 'Acum valorează {value}',
+    latest: 'Ultimele {shown} din {count}. Pe site le vezi pe toate.',
+    type: 'Tip',
+    date: 'Data',
+    quantity: 'Cantitate',
+    amount: 'Sumă',
+    amountHint: {
+      buy: 'Totalul plătit, cu tot cu comisioane.',
+      sell: 'Totalul încasat, după comisioane.',
+      dividend: 'Cât ai primit, după impozitul reținut.',
+      interest: 'Cât ai primit, după impozitul reținut.',
+      fee: 'Un comision care nu ține de o cumpărare sau de o vânzare.',
+    },
+    holding: 'Deținerea',
+    changes: 'Se modifică și ea',
+    included: 'O include deja',
+    changesNote: 'Cantitatea și costul se schimbă odată cu această tranzacție.',
+    includedNote: 'Cantitatea și costul rămân cum sunt.',
+    byHandNote: 'Este evaluată manual, deci valoarea ei rămâne aceeași. Actualizeaz-o și pe ea.',
+    editNote: 'O corectare sau o ștergere nu schimbă deținerea.',
+    deleteTitle: 'Ștergi tranzacția?',
+    deleteConfirm: 'Deținerea nu se schimbă.',
   },
   alerts: {
     title: 'Alerte de preț',

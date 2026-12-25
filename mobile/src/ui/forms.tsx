@@ -25,20 +25,28 @@ export function useRequestId(): string {
   return id
 }
 
+interface Refusal {
+  readonly problems: DraftProblems
+  /** A reason that belongs to no single field. */
+  readonly reason: string | null
+  /** What was refused. The refusal goes once the member changes it. */
+  readonly draft: object
+}
+
+const NOTHING_REFUSED: Refusal = { problems: {}, reason: null, draft: {} }
+
 /** Runs one write at a time and keeps its failure where the form can show it. */
 export function useWrite(draft: object) {
   const { t } = useI18n()
   const invalidate = useInvalidateLedger()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [refused, setRefused] = useState<{
-    readonly problems: DraftProblems
-    readonly draft: object
-  }>({ problems: {}, draft })
+  const [refused, setRefused] = useState<Refusal>(NOTHING_REFUSED)
 
   async function run(write: () => Promise<void>) {
     setBusy(true)
     setError(null)
+    setRefused(NOTHING_REFUSED)
     await closeKeyboard()
     try {
       await write()
@@ -53,7 +61,7 @@ export function useWrite(draft: object) {
 
   /** Writes what an editor read from its fields, or marks the fields that stop it. */
   function save(read: SaveBody, write: (body: Record<string, unknown>) => Promise<void>) {
-    setRefused({ problems: read.ok ? {} : read.problems, draft })
+    setRefused({ problems: read.ok ? {} : read.problems, reason: null, draft })
     if (read.ok) {
       void run(() => write(read.body))
     } else {
@@ -79,10 +87,31 @@ export function useWrite(draft: object) {
     ])
   }
 
-  /** Stops a save for a reason that belongs to no single field. */
-  const refuse = (reason: string) => setError(reason)
+  /** Stops a save for a reason that belongs to no single field, until any field changes. */
+  function refuse(reason: string) {
+    setError(null)
+    setRefused({ problems: {}, reason, draft })
+  }
+  // By value, since an editor may build its draft again on every render.
+  const standing =
+    refused.reason !== null && JSON.stringify(refused.draft) === JSON.stringify(draft)
 
-  return { busy, error, problem, run, save, refuse, confirm }
+  /** Closes a saved editor without waiting for the screens behind it to read the record again. */
+  function leave() {
+    void invalidate()
+    router.back()
+  }
+
+  return {
+    busy,
+    error: error ?? (standing ? refused.reason : null),
+    problem,
+    run,
+    save,
+    refuse,
+    confirm,
+    leave,
+  }
 }
 
 /**

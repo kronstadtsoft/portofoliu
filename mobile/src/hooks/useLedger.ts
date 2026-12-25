@@ -151,6 +151,15 @@ export function useHoldingAlertsQuery(id: number) {
   })
 }
 
+export function useHoldingTransactionsQuery(id: number) {
+  const { api, session } = useSession()
+  return useQuery({
+    queryKey: ['holding-transactions', session?.user.id, id],
+    enabled: session !== null && id > 0,
+    queryFn: () => api.getHoldingTransactions(id),
+  })
+}
+
 export function useCalendarQuery(month?: string, type?: string) {
   const { api, session } = useSession()
   const scope = useScope()
@@ -230,6 +239,7 @@ export function useInvalidateLedger() {
       queryClient.invalidateQueries({ queryKey: ['research'] }),
       queryClient.invalidateQueries({ queryKey: ['research-detail'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-alerts'] }),
+      queryClient.invalidateQueries({ queryKey: ['holding-transactions'] }),
       queryClient.invalidateQueries({ queryKey: ['calendar'] }),
       queryClient.invalidateQueries({ queryKey: ['event'] }),
       queryClient.invalidateQueries({ queryKey: ['accounts'] }),

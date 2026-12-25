@@ -32,7 +32,72 @@ interface Imported {
 
 test.use({ trace: 'off' })
 
-test('an assistant keeps the calendar, the log and the checklist the member sees', async ({
+const FUND = {
+  name: 'Fund',
+  kind: 'etf',
+  valuation: 'manual',
+  quantity: 10,
+  manualValue: { amount: 1200, currency: 'EUR' },
+  costBasis: { amount: 1000, currency: 'EUR' },
+}
+
+/** Records a purchase and a sale, the sale twice, and reads what the holding then says. */
+async function recordTrades(
+  raw: (name: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>,
+  call: (name: string, args: Record<string, unknown>) => Promise<unknown>,
+  tenant: Tenant,
+  stranger: Tenant,
+): Promise<void> {
+  const holdingId = await createDoc(tenant.api, 'holdings', FUND)
+  const theirs = await createDoc(stranger.api, 'holdings', FUND)
+  const bought = {
+    holdingId,
+    type: 'buy',
+    date: '2026-01-12',
+    quantity: 10,
+    amount: 1000,
+    currency: 'EUR',
+  }
+  expect(toolText(await raw('record_transaction', bought))).toContain('Nothing was saved')
+  await call('record_transaction', { ...bought, changesHolding: false })
+  expect(await call('holding_return', { holdingId })).toMatchObject({
+    return: { invested: 1000, unrealised: 200, total: 200 },
+  })
+
+  // The same sale sent twice takes the units off once.
+  const sold = {
+    ...bought,
+    type: 'sell',
+    date: '2026-06-01',
+    quantity: 4,
+    amount: 500,
+    changesHolding: true,
+    requestId: 'e2e-sale-0001',
+  }
+  expect(await call('record_transaction', sold)).toMatchObject({ operation: 'created' })
+  const again = await call('record_transaction', sold)
+  expect(again).toMatchObject({ operation: 'already-created' })
+  expect(again).not.toHaveProperty('warnings')
+  const held = await tenant.api.get(`/api/holdings/${holdingId}?depth=0`)
+  expect(await held.json()).toMatchObject({ quantity: 6, costBasis: { amount: 600 } })
+  expect(await call('holding_return', { holdingId })).toMatchObject({
+    return: null,
+    note: expect.stringContaining('before its last trade'),
+  })
+  expect(await call('list_transactions', { holdingId })).toMatchObject({
+    total: 2,
+    rows: [{ type: 'sell' }, { type: 'buy' }],
+  })
+
+  const reached = { ...sold, holdingId: theirs, requestId: 'e2e-not-mine' }
+  expect(
+    toolFailed(await raw('record_transaction', reached)),
+    'a trade reached another ledger',
+  ).toBe(true)
+  expect(toolText(await raw('holding_return', { holdingId: theirs }))).toContain('no holding')
+}
+
+test('an assistant keeps the calendar, the log, the checklist and the trades the member sees', async ({
   browser,
   playwright,
 }) => {
@@ -146,6 +211,8 @@ test('an assistant keeps the calendar, the log and the checklist the member sees
       expect(toolFailed(refused), `${name} reached another ledger`).toBe(true)
       expect(toolText(refused), 'refused for its shape').not.toContain('validation')
     }
+
+    await recordTrades(raw, call, tenant, stranger)
 
     await page.goto(`/research/${id}`)
     await expect(page.getByText('Orders beat the plan.')).toBeVisible()

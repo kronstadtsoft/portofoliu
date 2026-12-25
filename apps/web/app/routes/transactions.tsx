@@ -1,3 +1,4 @@
+import { factorsTo, type LedgerTransaction } from '@portfolio/shared'
 import { RouteErrorBoundary } from '../components/route-error'
 import { Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
 import { TransactionsTable } from '../components/transactions-table'
@@ -7,16 +8,11 @@ import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { counted } from '../lib/formats'
 import { todayIso } from '../lib/ledger-fields'
-import { type IncomeRow, type IncomeView, incomeOf, type TransactionDoc } from '../lib/transactions'
-import {
-  factorsTo,
-  incomeFilter,
-  latestTransactions,
-  listTransactions,
-} from '../lib/transactions.server'
+import { type IncomeRow, type IncomeView, incomeOf } from '../lib/transactions'
+import { incomeFilter, latestTransactions, listTransactions } from '../lib/transactions.server'
 import type { Route } from './+types/transactions'
 
-const whole = (entries: readonly TransactionDoc[]) => ({ entries, count: entries.length })
+const whole = (entries: readonly LedgerTransaction[]) => ({ entries, count: entries.length })
 
 export function meta() {
   return [{ title: 'Transactions and income — Portofoliu' }]
@@ -40,7 +36,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     shown: latest.entries,
     count: latest.count,
     names,
-    income: incomeOf(received, names, factorsTo(market, baseCurrency), todayIso(timeZone)),
+    income: incomeOf(received, names, factorsTo(market.fxRates, baseCurrency), todayIso(timeZone)),
   }
 }
 

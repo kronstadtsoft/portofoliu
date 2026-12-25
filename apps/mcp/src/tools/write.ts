@@ -20,6 +20,7 @@ import { writeTool } from './metadata'
 import { writeOutput } from './outputs'
 import { registerResearchWriteTool } from './research'
 import { registerResearchLogTools } from './researchLog'
+import { registerRecordTool } from './transactions'
 import {
   currency,
   isoDate,
@@ -333,6 +334,7 @@ const registerAlertTool = (server: McpServer, cms: KeyedCms): void => {
 const registerWriteTools = (server: McpServer, cms: KeyedCms): void => {
   registerHoldingTool(server, cms)
   registerImportTool(server, cms)
+  registerRecordTool(server, cms)
   registerAccountTool(server, cms)
   registerResearchWriteTool(server, cms)
   registerResearchLogTools(server, cms)

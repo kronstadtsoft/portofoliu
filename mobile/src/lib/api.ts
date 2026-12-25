@@ -10,6 +10,7 @@ import type {
   HistoryRange,
   HoldingAlertsData,
   HoldingsResponse,
+  HoldingTransactionsData,
   MobileUser,
   ResearchDetailData,
   ResearchListData,
@@ -25,18 +26,22 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: string | null
   readonly fields: Readonly<Record<string, string>>
+  /** What the words for `code` have to mention, such as a currency. */
+  readonly about: string | null
 
   constructor(
     message: string,
     status: number,
     code: string | null = null,
     fields: Readonly<Record<string, string>> = {},
+    about: string | null = null,
   ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.fields = fields
+    this.about = about
   }
 }
 
@@ -64,7 +69,8 @@ function parseErrorPayload(body: unknown, status: number): ApiError {
         }
       }
     }
-    return new ApiError(msg, status, code, fields)
+    const about = typeof rec['about'] === 'string' ? rec['about'] : null
+    return new ApiError(msg, status, code, fields, about)
   }
   return new ApiError(`Request failed (${status}).`, status)
 }
@@ -333,6 +339,36 @@ export function createApiClient(hooks: ClientHooks) {
 
     getHoldingAlerts(id: number): Promise<HoldingAlertsData> {
       return authedJson(`/api/mobile/holdings/${id}/alerts`)
+    },
+
+    getHoldingTransactions(id: number): Promise<HoldingTransactionsData> {
+      return authedJson(`/api/mobile/holdings/${id}/transactions`)
+    },
+
+    confirmHoldingValue(id: number, expectedUpdatedAt: string | null): Promise<unknown> {
+      return authedJson(`/api/mobile/holdings/${id}/confirm-value`, {
+        method: 'POST',
+        ...jsonBody({}, expectedUpdatedAt),
+      })
+    },
+
+    createTransaction(body: Record<string, unknown>): Promise<unknown> {
+      return authedJson('/api/mobile/transactions', { method: 'POST', ...jsonBody(body) })
+    },
+
+    updateTransaction(
+      id: number,
+      body: Record<string, unknown>,
+      expectedUpdatedAt?: string | null,
+    ): Promise<unknown> {
+      return authedJson(`/api/mobile/transactions/${id}`, {
+        method: 'PATCH',
+        ...jsonBody(body, expectedUpdatedAt),
+      })
+    },
+
+    deleteTransaction(id: number): Promise<unknown> {
+      return authedJson(`/api/mobile/transactions/${id}`, { method: 'DELETE' })
     },
 
     createHolding(body: Record<string, unknown>): Promise<unknown> {

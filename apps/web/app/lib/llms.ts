@@ -36,8 +36,8 @@ Support: ${SUPPORT_ADDRESS} · Privacy: privacy@portofoliu.app
 
 Portofoliu is listed in the official Claude Connectors directory (${CLAUDE_DIRECTORY_URL}) and runs a remote Model Context Protocol server at ${MCP_URL} (Streamable HTTP, OAuth 2.1 with PKCE and dynamic client registration, so there is no key to copy). It works with Claude, ChatGPT, Claude Code, Cursor and other MCP clients that support remote servers with OAuth. The member approves each connection on a Portofoliu screen and can end it at any time in Settings.
 
-- Read access: portfolio summary in the base currency, accounts, holdings with valuations (paged, and searchable by name or symbol), the gain on recorded cost, exchange rates, net worth history, research notes in full, the current methodology, the calendar, price alerts with recent alert events, and the price fetch log.
-- Read and write access adds: create or update holdings and debts, accounts, research notes (including the thesis, bull and bear case, valuation estimates, scenarios and buy zone, dated updates and checklist answers), calendar events and price alerts. The only thing it can delete is a price alert, and only with explicit confirmation.
+- Read access: portfolio summary in the base currency, accounts, holdings with valuations (paged, and searchable by name or symbol), the gain on recorded cost, recorded transactions and the return of a holding, exchange rates, net worth history, research notes in full, the current methodology, the calendar, price alerts with recent alert events, and the price fetch log.
+- Read and write access adds: create or update holdings and debts, purchases, sales and income that already happened, accounts, research notes (including the thesis, bull and bear case, valuation estimates, scenarios and buy zone, dated updates and checklist answers), calendar events and price alerts. The only thing it can delete is a price alert, and only with explicit confirmation.
 - When an assistant asks for read and write access, the member can allow it, allow reading only, or decline.
 - An assistant cannot move money, place trades, reach another member's ledger, or delete the membership.
 

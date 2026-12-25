@@ -59,12 +59,13 @@ export const SCOPE_NOTE =
 export const CAN_LABEL = 'What Claude can do'
 
 export const CAN_READ =
-  'Read your net worth and daily history, accounts, holdings and debts, exchange rates, ' +
+  'Read your net worth and daily history, accounts, holdings and debts, transactions and ' +
+  'returns, exchange rates, ' +
   'research notes in full, your calendar, price alerts and the price fetch log.'
 
 export const CAN_WRITE =
-  'With read and write: create and update accounts, holdings and debts, research notes ' +
-  '(including the thesis, bull and bear case) and price alerts, and delete price alerts ' +
+  'With read and write: create and update accounts, holdings and debts, transactions, ' +
+  'research notes (including the thesis, bull and bear case) and price alerts, and delete price alerts ' +
   'with confirmation.'
 
 export const CANNOT = 'It cannot move money. It cannot reach any other member’s ledger.'
@@ -74,6 +75,7 @@ export const ASK_LABEL = 'Things to ask'
 export const EXAMPLES: readonly string[] = [
   'Record my mortgage: 180,000 EUR owed.',
   'Add 40 shares of ASML in my DEGIRO account.',
+  'I sold 10 VWCE yesterday for 1,250 EUR. What did I earn on it?',
   'Note on ASML: buy below 600 EUR. Alert me when it gets there.',
   'What is my net worth, and which holdings have no price?',
 ]
@@ -95,7 +97,7 @@ export const TESTED_NOTE =
 
 export const ASSISTANT_SECTION_LEDE =
   'Connect Claude, ChatGPT or another MCP assistant to your membership. It records holdings, ' +
-  'debts, accounts, research notes, calendar events and price alerts when you ask.'
+  'debts, transactions, accounts, research notes, calendar events and price alerts when you ask.'
 
 export const ASSISTANT_SECTION_CONNECTED =
   'An AI assistant is connected. The key is listed under API keys below.'

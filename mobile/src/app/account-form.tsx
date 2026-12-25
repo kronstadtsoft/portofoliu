@@ -1,9 +1,8 @@
 import { ACCOUNT_TYPES, type AccountType, type CurrencyCode } from '@portfolio/shared'
 import { useQuery } from '@tanstack/react-query'
-import { router, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
-import { useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { changedFields, type SaveBody } from '@/lib/drafts'
@@ -43,7 +42,6 @@ const readAccount = (draft: AccountDraft, opened: AccountDraft | null): SaveBody
 export default function AccountFormScreen() {
   const { t, locale } = useI18n()
   const { api, session } = useSession()
-  const invalidate = useInvalidateLedger()
   const params = useLocalSearchParams<{ id?: string }>()
   const editId = params.id ? Number(params.id) : null
 
@@ -59,14 +57,8 @@ export default function AccountFormScreen() {
     existing === null ? null : { draft: draftOf(existing), updatedAt: existing.updatedAt ?? null },
     readAccount,
   )
-  const { busy, error, problem, save, confirm } = useWrite(draft)
+  const { busy, error, problem, save, confirm, leave } = useWrite(draft)
   const requestId = useRequestId()
-
-  // The record is saved by now, so the editor closes without waiting for the screens behind it.
-  function leave() {
-    void invalidate()
-    router.back()
-  }
 
   function handleSave() {
     save(read(), async (body) => {
