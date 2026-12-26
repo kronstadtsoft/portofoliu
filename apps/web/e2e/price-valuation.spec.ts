@@ -119,6 +119,16 @@ test.describe('price staleness, valuation warnings, split safety, and symbol tri
         costBasis: { amount: 800, currency: 'EUR' },
       })
 
+      await createDoc(tenant.api, 'transactions', {
+        holding: splitHoldingId,
+        type: 'buy',
+        date: new Date(Date.now() - 100 * 86_400_000).toISOString(),
+        quantity: 10,
+        amount: 800,
+        currency: 'EUR',
+        changesHolding: false,
+      })
+
       // Stamp the split strictly after the holding's createdAt so the split is pending for it.
       const splitHoldingResponse = await tenant.api.get(`/api/holdings/${splitHoldingId}?depth=0`)
       expect(splitHoldingResponse.ok()).toBe(true)
@@ -231,6 +241,10 @@ test.describe('price staleness, valuation warnings, split safety, and symbol tri
     await expect(holdingsRow(page, SPLIT_HOLDING)).toContainText('1,000.00')
     await expect(holdingsRow(page, SPLIT_HOLDING)).toContainText('+25')
     await expect(page.getByRole('button', { name: 'Undo: back to 10' })).toBeVisible()
+
+    // The purchase of ten old shares still explains the twenty, so the return stays.
+    await page.goto(`/holdings/${splitHoldingId}/transactions`)
+    await expect(page.getByRole('region', { name: 'Return' })).toContainText('+25.0%')
 
     // Dashboard should no longer report a pending split once applied.
     await page.goto('/')

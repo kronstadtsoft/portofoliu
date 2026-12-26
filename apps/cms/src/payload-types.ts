@@ -328,6 +328,18 @@ export interface Holding {
     | number
     | boolean
     | null;
+  /**
+   * Shares after each answered split for each share before it, keyed by the split time. Prices forget a split after about a month, and a return still needs its ratio.
+   */
+  splitRatios?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   notes?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -1161,6 +1173,7 @@ export interface HoldingsSelect<T extends boolean = true> {
       };
   closedAt?: T;
   splitDecisions?: T;
+  splitRatios?: T;
   notes?: T;
   updatedAt?: T;
   createdAt?: T;

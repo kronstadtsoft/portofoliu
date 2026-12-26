@@ -4,7 +4,7 @@ import { toCurrencyCode } from './currencies'
 import { asFiniteNumber, asNonEmptyString, asRecord } from './json'
 import type { StockSplit } from './market'
 import type { NetWorthBreakdown } from './networth'
-import { pendingSplitOf, type SplitCandidate } from './splits'
+import { knownSplitsOf, pendingSplitOf, type SplitCandidate, type SplitHistory } from './splits'
 import { utcDay } from './time'
 import { type Held, TRANSACTION_TYPES, type Transaction } from './transactions'
 import type { CurrencyCode } from './types'
@@ -84,7 +84,7 @@ export const factorsTo = (
 /** The last instant a hand-written value covers. One dated by day alone covers that whole day. */
 const coveredUntil = (asOf: string | null): string => (asOf ?? '').replace(MIDNIGHT, DAY_END)
 
-export interface HeldHolding extends SplitCandidate {
+export interface HeldHolding extends SplitCandidate, SplitHistory {
   readonly id: number
   readonly quantity: number
   readonly manualValueAsOf: string | null
@@ -107,6 +107,7 @@ export const heldOf = (
   return {
     quantity: holding.closedAt === null ? holding.quantity : 0,
     splitPending: pendingSplitOf(holding, splits) !== undefined,
+    splits: knownSplitsOf(holding, splits),
     outdated:
       holding.valuation === 'manual' &&
       entries.some(

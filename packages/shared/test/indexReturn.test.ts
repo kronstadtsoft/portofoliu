@@ -21,6 +21,7 @@ const entry = (id: number, over: Partial<Transaction>): Transaction => ({
 const worth = (quantity: number, value: number): Held => ({
   quantity,
   splitPending: false,
+  splits: [],
   outdated: false,
   valueIn: () => value,
 })

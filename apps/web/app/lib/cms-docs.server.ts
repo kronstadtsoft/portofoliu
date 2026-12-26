@@ -17,7 +17,9 @@ import {
   readLatestMarket,
   readTargets,
   type SplitDecisions,
+  type SplitRatios,
   splitDecisionsOf,
+  splitRatiosOf,
   toHoldingLifecycle,
   VALUATION_SOURCES,
   type ValuationSource,
@@ -66,6 +68,7 @@ export interface HoldingDoc {
   readonly createdAt: string | null
   readonly updatedAt: string | null
   readonly splitDecisions: SplitDecisions
+  readonly splitRatios: SplitRatios
 }
 
 export interface AccountDoc {
@@ -150,6 +153,7 @@ export function toHolding(record: Record<string, unknown>): HoldingDoc | null {
     createdAt: asText(record['createdAt']),
     updatedAt: asText(record['updatedAt']),
     splitDecisions: splitDecisionsOf(record['splitDecisions']),
+    splitRatios: splitRatiosOf(record['splitRatios']),
   }
 }
 

@@ -914,6 +914,64 @@ describe('what the phone reads', () => {
     expect((await asMember('POST', 'holdings/99/confirm-value', {})).status).toBe(404)
   })
 
+  it('takes the answer to a split, and says when there is none to answer', async () => {
+    const splitAt = '2026-12-10T14:30:00.000Z'
+    const priced = {
+      ...holding,
+      symbol: 'NVDA',
+      valuation: 'price-feed',
+      quantity: 5,
+      createdAt: '2026-01-02T09:00:00.000Z',
+    }
+    answers['GET /api/holdings/4'] = () => Response.json(priced)
+    answers[`GET ${MARKET_LATEST_PATH}`] = () =>
+      Response.json({
+        prices: [{ symbol: 'NVDA', price: 10, currency: 'USD', splitAt, splitRatio: 10 }],
+        fxRates: [],
+      })
+    answers['PATCH /api/holdings/4'] = () => Response.json({ doc: { id: 4 } })
+    answers['GET /api/holdings'] = page([priced])
+    const waiting = {
+      holdingId: 4,
+      name: 'Cash',
+      symbol: 'NVDA',
+      splitAt,
+      ratio: 10,
+      quantity: 5,
+      adjusted: 50,
+    }
+    for (const screen of ['dashboard', 'holdings']) {
+      expect(await (await asMember('GET', screen)).json()).toMatchObject({ splits: [waiting] })
+    }
+    const answer = (body: unknown) => asMember('POST', 'holdings/4/split', body)
+
+    expect((await answer({ splitAt, quantity: 5, answer: 'applied' })).status).toBe(200)
+    expect(sent().at(-1)?.body).toEqual({
+      quantity: 50,
+      splitDecisions: { [splitAt]: 'applied' },
+      splitRatios: { [splitAt]: 10 },
+    })
+
+    const gone = await answer({
+      splitAt: '2026-11-10T14:30:00.000Z',
+      quantity: 5,
+      answer: 'kept',
+    })
+    expect(gone.status).toBe(400)
+    expect(await gone.json()).toMatchObject({ code: 'split-stale' })
+    // The quantity was edited after the phone drew the question: 50 more would count it twice.
+    const old = await answer({ splitAt, quantity: 0.5, answer: 'applied' })
+    expect(await old.json()).toMatchObject({ code: 'split-stale' })
+    answers['PATCH /api/holdings/4'] = () =>
+      Response.json(
+        { errors: [{ message: 'Newer.', data: { currentUpdatedAt: 'newer' } }] },
+        { status: 409 },
+      )
+    const raced = await answer({ splitAt, quantity: 5, answer: 'applied' })
+    expect(await raced.json()).toMatchObject({ code: 'split-stale' })
+    expect((await answer({ splitAt, quantity: 5, answer: 'undo' })).status).toBe(400)
+  })
+
   it('says why a holding cannot be watched, and hides one that is not the member’s', async () => {
     answers['GET /api/holdings/4'] = () => Response.json(holding)
 

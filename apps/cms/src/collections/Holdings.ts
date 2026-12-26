@@ -5,8 +5,10 @@ import {
   HOLDING_LIFECYCLE_LABELS,
   HOLDING_LIFECYCLES,
   isSplitDecisions,
+  isSplitRatios,
   LIABILITY_SIGN_RULE,
   SPLIT_DECISIONS_SHAPE,
+  SPLIT_RATIOS_SHAPE,
   VALUATION_SOURCE_LABELS,
   VALUATION_SOURCES,
 } from '@portfolio/shared'
@@ -211,6 +213,16 @@ export const Holdings: CollectionConfig = {
         description:
           'What the member chose for each stock split of the symbol, keyed by the split time: ' +
           '"applied" when the quantity was multiplied by the split ratio, "kept" when it was left.',
+      },
+    },
+    {
+      name: 'splitRatios',
+      type: 'json',
+      validate: (value: unknown) => (isSplitRatios(value) ? true : SPLIT_RATIOS_SHAPE),
+      admin: {
+        description:
+          'Shares after each answered split for each share before it, keyed by the split time. ' +
+          'Prices forget a split after about a month, and a return still needs its ratio.',
       },
     },
     {

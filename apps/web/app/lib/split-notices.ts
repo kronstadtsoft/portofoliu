@@ -2,6 +2,7 @@ import {
   pendingSplitOf,
   roundTo,
   type SplitDecision,
+  type SplitRatios,
   type StockSplit,
   splitOf,
 } from '@portfolio/shared'
@@ -9,6 +10,9 @@ import type { HoldingDoc, HoldingVersionRow } from './cms-docs.server'
 import { formatDayOf, formatQuantity } from './formats'
 
 const QUANTITY_PRECISION = 8
+
+const adjustedTo = (quantity: number, { ratio }: StockSplit): number =>
+  roundTo(quantity * ratio, QUANTITY_PRECISION)
 
 export type SplitIntent = 'split-apply' | 'split-keep' | 'split-undo'
 
@@ -118,9 +122,7 @@ export function splitNotices(
       : null
     const undoable = !applied || check?.status === 'safe'
     const before = applied && check?.status === 'safe' ? check.restoreQuantity : holding.quantity
-    const adjusted = applied
-      ? holding.quantity
-      : roundTo(holding.quantity * split.ratio, QUANTITY_PRECISION)
+    const adjusted = applied ? holding.quantity : adjustedTo(holding.quantity, split)
     return [
       {
         holdingId: holding.id,
@@ -138,17 +140,62 @@ export function splitNotices(
   })
 }
 
+/** A split that waits for its answer, as the phone app writes it in its own language. */
+export interface PendingSplit {
+  readonly holdingId: number
+  readonly name: string
+  readonly symbol: string
+  readonly splitAt: string
+  /** Shares after the split for each share before it. */
+  readonly ratio: number
+  readonly quantity: number
+  readonly adjusted: number
+}
+
+export function pendingSplits(
+  holdings: readonly HoldingDoc[],
+  splits: ReadonlyMap<string, StockSplit>,
+): readonly PendingSplit[] {
+  return holdings.flatMap((holding) => {
+    const split = pendingSplitOf(holding, splits)
+    return split === undefined || holding.symbol === null
+      ? []
+      : [
+          {
+            holdingId: holding.id,
+            name: holding.name,
+            symbol: holding.symbol,
+            splitAt: split.at,
+            ratio: split.ratio,
+            quantity: holding.quantity,
+            adjusted: adjustedTo(holding.quantity, split),
+          },
+        ]
+  })
+}
+
 export type SplitAnswerRefusal =
   | 'stale'
   | 'quantity-changed'
   | 'history-unavailable'
   | 'rounds-to-zero'
 
+export const SPLIT_REFUSAL_MESSAGE: Record<SplitAnswerRefusal, string> = {
+  stale: 'That split was already answered, or the holding changed. Nothing was saved.',
+  'quantity-changed':
+    'This holding’s quantity changed after the split was applied, so undoing it automatically would overwrite your later edit. Update the quantity by hand instead.',
+  'history-unavailable':
+    'This holding’s pre-split quantity could not be verified from version history, so automatic undo is unavailable. Edit the holding’s quantity by hand instead.',
+  'rounds-to-zero':
+    'Applying this reverse split would round the holding’s quantity down to 0. Edit the holding’s quantity by hand instead.',
+}
+
 export type SplitAnswerResult =
   | {
       readonly ok: true
       readonly quantity: number
       readonly splitDecisions: Record<string, SplitDecision>
+      readonly splitRatios: SplitRatios
     }
   | { readonly ok: false; readonly reason: SplitAnswerRefusal }
 
@@ -170,6 +217,7 @@ export function resolveSplitAnswer(
   }
   const decision = holding.splitDecisions[splitAt]
   const { [splitAt]: _answered, ...others } = holding.splitDecisions
+  const { [splitAt]: _ratio, ...otherRatios } = holding.splitRatios
   if (intent === 'split-undo') {
     if (decision !== 'applied') {
       return { ok: false, reason: 'stale' }
@@ -182,13 +230,15 @@ export function resolveSplitAnswer(
       ok: true,
       quantity: check.restoreQuantity,
       splitDecisions: others,
+      splitRatios: otherRatios,
     }
   }
   if (decision !== undefined) {
     return { ok: false, reason: 'stale' }
   }
+  const splitRatios = { ...otherRatios, [splitAt]: split.ratio }
   if (intent === 'split-apply') {
-    const adjusted = roundTo(holding.quantity * split.ratio, QUANTITY_PRECISION)
+    const adjusted = adjustedTo(holding.quantity, split)
     if (!Number.isFinite(adjusted) || (holding.quantity > 0 && adjusted <= 0)) {
       return { ok: false, reason: 'rounds-to-zero' }
     }
@@ -196,7 +246,13 @@ export function resolveSplitAnswer(
       ok: true,
       quantity: adjusted,
       splitDecisions: { ...others, [splitAt]: 'applied' },
+      splitRatios,
     }
   }
-  return { ok: true, quantity: holding.quantity, splitDecisions: { ...others, [splitAt]: 'kept' } }
+  return {
+    ok: true,
+    quantity: holding.quantity,
+    splitDecisions: { ...others, [splitAt]: 'kept' },
+    splitRatios,
+  }
 }

@@ -21,7 +21,6 @@ import {
   type HoldingVersionRow,
   listHoldingVersions,
   noteIdsBySymbol,
-  readMarket,
   toHolding,
   wasSymbolUnverified,
 } from '../lib/cms-docs.server'
@@ -36,9 +35,9 @@ import { writeDoc } from '../lib/ledger-write.server'
 import { failureText, WRITE_FALLBACK } from '../lib/payload-errors'
 import { computePortfolio, refreshAfterSave } from '../lib/portfolio.server'
 import { isRowId } from '../lib/row.server'
+import { answerSplit } from '../lib/split-answer.server'
 import {
-  resolveSplitAnswer,
-  type SplitAnswerRefusal,
+  SPLIT_REFUSAL_MESSAGE,
   type SplitIntent,
   type SplitNotice,
   splitNotices,
@@ -167,51 +166,6 @@ async function listVersionsForHoldings(
 
 const SPLIT_INTENTS: ReadonlySet<string> = new Set(['split-apply', 'split-keep', 'split-undo'])
 
-const SPLIT_REFUSAL_MESSAGE: Record<SplitAnswerRefusal, string> = {
-  stale: 'That split was already answered, or the holding changed. Nothing was saved.',
-  'quantity-changed':
-    'This holding’s quantity changed after the split was applied, so undoing it automatically would overwrite your later edit. Update the quantity by hand instead.',
-  'history-unavailable':
-    'This holding’s pre-split quantity could not be verified from version history, so automatic undo is unavailable. Edit the holding’s quantity by hand instead.',
-  'rounds-to-zero':
-    'Applying this reverse split would round the holding’s quantity down to 0. Edit the holding’s quantity by hand instead.',
-}
-
-async function answerSplit(cms: CmsReader, id: string, form: FormData, intent: SplitIntent) {
-  const record = asRecord(await cms.readMaybe(`/api/holdings/${id}?depth=0`))
-  const holding = record === null ? null : toHolding(record)
-  if (holding === null || holding.symbol === null) {
-    return data({ error: SPLIT_REFUSAL_MESSAGE.stale }, { status: 400 })
-  }
-  const [{ splits }, versions] = await Promise.all([
-    readMarket(cms, [holding.symbol], { rates: false }),
-    intent === 'split-undo' ? listHoldingVersions(cms, id) : Promise.resolve(null),
-  ])
-  const answer = resolveSplitAnswer(
-    holding,
-    splits.get(holding.symbol),
-    String(form.get('splitAt') ?? ''),
-    intent,
-    versions,
-  )
-  if (!answer.ok) {
-    return data({ error: SPLIT_REFUSAL_MESSAGE[answer.reason] }, { status: 400 })
-  }
-  const result = await writeDoc(
-    cms,
-    `/api/holdings/${id}`,
-    'PATCH',
-    { quantity: answer.quantity, splitDecisions: answer.splitDecisions },
-    {
-      editedFrom: holding.updatedAt ?? '',
-    },
-  )
-  if (!result.ok) {
-    return data({ error: failureText(result.failure, WRITE_FALLBACK) }, { status: 400 })
-  }
-  throw redirect('/holdings')
-}
-
 export async function action({ request, context }: Route.ActionArgs) {
   const { env, ctx } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
@@ -219,7 +173,17 @@ export async function action({ request, context }: Route.ActionArgs) {
   const id = String(form.get('id') ?? '')
   const intent = String(form.get('intent') ?? '')
   if (isRowId(id) && SPLIT_INTENTS.has(intent)) {
-    return answerSplit(cms, id, form, intent as SplitIntent)
+    const splitAt = String(form.get('splitAt') ?? '')
+    const shown = Number(form.get('quantity') ?? Number.NaN)
+    const answered = await answerSplit(cms, id, splitAt, intent as SplitIntent, shown)
+    if (answered.ok) {
+      throw redirect('/holdings')
+    }
+    const error =
+      'reason' in answered
+        ? SPLIT_REFUSAL_MESSAGE[answered.reason]
+        : failureText(answered.failure, WRITE_FALLBACK)
+    return data({ error }, { status: 400 })
   }
   if (intent !== 'reopen' || !isRowId(id)) {
     return data({ error: 'That holding makes no sense.' }, { status: 400 })
@@ -312,6 +276,7 @@ function SplitAnswer({
     <Form method="post" className="inline">
       <input type="hidden" name="id" value={split.holdingId} />
       <input type="hidden" name="splitAt" value={split.splitAt} />
+      <input type="hidden" name="quantity" value={split.quantity} />
       <Button name="intent" value={intent} variant={intent === 'split-apply' ? 'primary' : 'quiet'}>
         {children}
       </Button>

@@ -29,6 +29,7 @@ const nvda = (over: Record<string, unknown> = {}) => ({
   closedAt: null,
   createdAt: BEFORE_SPLIT,
   splitDecisions: {},
+  splitRatios: {},
   ...over,
 })
 
