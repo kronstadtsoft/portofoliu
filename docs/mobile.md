@@ -25,7 +25,12 @@ or crash-reporting SDKs**.
     `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APPLE_SERVICES_ID`, `APPLE_IOS_BUNDLE_ID`,
     `APPLE_TEAM_ID`, `APPLE_KEY_ID`, and `APPLE_PRIVATE_KEY` (the `.p8` key PEM). Buttons hide
     automatically when unconfigured.
-  - Sign-up, password reset, and busy-address Turnstile challenges open in
+  - After repeated tries on one address the app shows Cloudflare's human check in a sheet
+    (`mobile/src/screens/HumanCheck.tsx`): a web view of `/human-check`, which holds the widget and
+    nothing else. The password stays in the app; only a one-time token leaves the view
+    ([ADR-012](adr/012-human-check-inside-the-app.md)). `apps/web` must be deployed with
+    `/human-check` before a build that needs it is released.
+  - Sign-up and password reset open in
     `ASWebAuthenticationSession` (`preferEphemeralSession: true` on iOS) / Chrome Custom Tab via
     `/mobile-auth`.
   - Session tokens are stored only in `expo-secure-store` (iOS Keychain / Android Keystore);
@@ -68,7 +73,7 @@ or crash-reporting SDKs**.
 
 | Screen | What it does |
 | --- | --- |
-| Sign in / Sign up | Native email/password sign-in, browser PKCE sign-up / Turnstile hand-off, forgot-password link, optional local dev server URL picker (`__DEV__` only), optional Face ID / Biometric app lock gate. |
+| Sign in / Sign up | Native email/password sign-in, in-app human check after repeated tries, browser sign-up, forgot-password link, optional local dev server URL picker (`__DEV__` only), optional Face ID / Biometric app lock gate. |
 | Net worth | Total net worth in serif display + tabular mono, honest stale/unvalued badges, day delta, gross assets vs owed liabilities, alert inbox with acknowledge and a way to the note or holding, category donut + legend, targets per category with the distance from them and their editor, 30d/YTD/1Y/All trend chart, top holdings, pull-to-refresh, and Refresh prices button. |
 | Holdings & Accounts | Grouped by account or category, multi-currency chips, cost basis & gain, add/edit/close/reopen holding, and full account management (create, edit, archive, delete). Price alerts on a holding, from its editor; without a live price the screen says why there are none. Transactions of a holding, from the same editor: record, correct or delete purchases, sales, dividends, interest and fees, with the return they give or the reason there is none. |
 | Research | Status filters and search, Buy Zone badges and margin of safety, rich detail screen (thesis/bull/bear prose, Bear/Base/Bull scenarios with probability normalisation warning, intrinsic value margin gauge, Buy Zone bar + confirm stale zone, interactive checklist, indicators, alerts management, updates log), add/edit note. |

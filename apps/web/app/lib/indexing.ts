@@ -36,6 +36,7 @@ export const DISALLOWED_PREFIXES = [
   '/artifacts',
   '/design',
   '/mobile-auth',
+  '/human-check',
   '/api/mobile',
   '/auth',
 ] as const

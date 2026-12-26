@@ -1,5 +1,5 @@
 import { WEB_ORIGIN } from '@portfolio/shared'
-import { TURNSTILE_FIELD, type TurnstileAction } from './turnstile'
+import type { TurnstileAction } from './turnstile'
 
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 
@@ -77,7 +77,7 @@ async function siteverify(
 export async function verifyTurnstile(
   env: Env,
   request: Request,
-  form: FormData,
+  token: string,
   action: TurnstileAction,
 ): Promise<TurnstileOutcome> {
   const secret = env.TURNSTILE_SECRET ?? ''
@@ -85,7 +85,6 @@ export async function verifyTurnstile(
     return 'unconfigured'
   }
 
-  const token = String(form.get(TURNSTILE_FIELD) ?? '')
   if (token === '') {
     return 'missing'
   }

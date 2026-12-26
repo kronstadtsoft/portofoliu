@@ -232,12 +232,17 @@ export function createApiClient(hooks: ClientHooks) {
   }
 
   return {
-    async login(origin: string, email: string, password: string): Promise<AuthSession> {
+    async login(
+      origin: string,
+      email: string,
+      password: string,
+      humanCheck?: string,
+    ): Promise<AuthSession> {
       const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
       const response = await rawRequest(safeOrigin, '/api/mobile/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, humanCheck }),
       })
       const body = await response.json().catch(() => null)
       if (!response.ok) {

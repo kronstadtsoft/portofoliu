@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigation } from 'react-router'
-import { TURNSTILE_FIELD, type TurnstileAction } from '../lib/turnstile'
+import { TURNSTILE_FIELD, TURNSTILE_SCRIPT_URL, type TurnstileAction } from '../lib/turnstile'
 import { KICKER, Notice } from './ui'
-
-const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
 
 interface RenderOptions {
   readonly sitekey: string
@@ -30,13 +28,15 @@ declare global {
 }
 
 function loadScript(onReady: () => void): void {
-  const existing = document.querySelector<HTMLScriptElement>(`script[src="${SCRIPT_URL}"]`)
+  const existing = document.querySelector<HTMLScriptElement>(
+    `script[src="${TURNSTILE_SCRIPT_URL}"]`,
+  )
   if (existing !== null) {
     existing.addEventListener('load', onReady)
     return
   }
   const script = document.createElement('script')
-  script.src = SCRIPT_URL
+  script.src = TURNSTILE_SCRIPT_URL
   script.async = true
   script.defer = true
   script.addEventListener('load', onReady)

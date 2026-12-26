@@ -62,6 +62,7 @@ import {
   verifyAppleNativeSignIn,
 } from './social-auth.server'
 import { readHoldingTransactions, recordOnce } from './transactions.server'
+import { TURNSTILE_UNCONFIGURED_MESSAGE, verifyTurnstile } from './turnstile.server'
 
 const UNKNOWN_CLIENT = 'unknown'
 
@@ -86,6 +87,8 @@ const TOO_LARGE = 413
 const TOO_MANY_REQUESTS = 429
 
 const BAD_GATEWAY = 502
+
+const SERVICE_UNAVAILABLE = 503
 
 const EPOCH = '1970-01-01T00:00:00.000Z'
 
@@ -143,6 +146,44 @@ async function checkAddressBusy(env: Env, email: string): Promise<boolean> {
   return !within
 }
 
+/** Past the address limit a sign-in needs a token from `/human-check`, spent on this one try. */
+async function humanCheckRefusal(
+  env: Env,
+  request: Request,
+  token: unknown,
+): Promise<Response | null> {
+  const outcome = await verifyTurnstile(
+    env,
+    request,
+    typeof token === 'string' ? token : '',
+    'login',
+  )
+  switch (outcome) {
+    case 'ok':
+      return null
+    case 'missing':
+      // Builds up to 0.1.0 (104) show this text and offer the browser; later ones open the check.
+      return mobileJson(
+        {
+          code: 'challenge-required',
+          error:
+            'This address has been tried several times in the last minute. Complete sign-in in the browser to continue.',
+        },
+        TOO_MANY_REQUESTS,
+      )
+    case 'unconfigured':
+      return mobileJson(
+        { code: 'challenge-unavailable', error: TURNSTILE_UNCONFIGURED_MESSAGE },
+        SERVICE_UNAVAILABLE,
+      )
+    default:
+      return mobileJson(
+        { code: 'challenge-failed', error: 'The human check did not pass. Sign in again.' },
+        FORBIDDEN,
+      )
+  }
+}
+
 // ---- Unauthenticated auth routes -------------------------------------------------------------
 
 async function handleLogin(env: Env, request: Request): Promise<Response> {
@@ -162,14 +203,10 @@ async function handleLogin(env: Env, request: Request): Promise<Response> {
     return mobileJson({ error: 'Enter your email address and password.' }, BAD_REQUEST)
   }
   if (await checkAddressBusy(env, email)) {
-    return mobileJson(
-      {
-        code: 'challenge-required',
-        error:
-          'This address has been tried several times in the last minute. Complete sign-in in the browser to continue.',
-      },
-      TOO_MANY_REQUESTS,
-    )
+    const refused = await humanCheckRefusal(env, request, body?.['humanCheck'])
+    if (refused !== null) {
+      return refused
+    }
   }
   const result = await login(env, email, password)
   if (!result.ok) {
