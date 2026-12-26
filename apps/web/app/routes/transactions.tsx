@@ -2,7 +2,15 @@ import { factorsTo, type LedgerTransaction } from '@portfolio/shared'
 import { RouteErrorBoundary } from '../components/route-error'
 import { Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
 import { TransactionsTable } from '../components/transactions-table'
-import { ButtonLink, Card, EmptyState, KICKER, Money, PageHeading } from '../components/ui'
+import {
+  ButtonLink,
+  Card,
+  EmptyState,
+  KICKER,
+  Money,
+  PageHeading,
+  SavedNotice,
+} from '../components/ui'
 import { getSettings, listHoldings, readMarket } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -10,6 +18,7 @@ import { counted } from '../lib/formats'
 import { todayIso } from '../lib/ledger-fields'
 import { type IncomeRow, type IncomeView, incomeOf } from '../lib/transactions'
 import { incomeFilter, latestTransactions, listTransactions } from '../lib/transactions.server'
+import { importedTradesNotice } from '../lib/transactions-import'
 import type { Route } from './+types/transactions'
 
 const whole = (entries: readonly LedgerTransaction[]) => ({ entries, count: entries.length })
@@ -21,7 +30,8 @@ export function meta() {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
-  const all = new URL(request.url).searchParams.has('all')
+  const { searchParams } = new URL(request.url)
+  const all = searchParams.has('all')
   const [settings, holdings, market, received, latest] = await Promise.all([
     getSettings(cms),
     listHoldings(cms),
@@ -36,6 +46,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     shown: latest.entries,
     count: latest.count,
     names,
+    notice: importedTradesNotice(searchParams),
     income: incomeOf(received, names, factorsTo(market.fxRates, baseCurrency), todayIso(timeZone)),
   }
 }
@@ -108,17 +119,28 @@ function Income({ income, currency }: { income: IncomeView; currency: string }) 
 }
 
 export default function Transactions({ loaderData }: Route.ComponentProps) {
-  const { baseCurrency, shown, count, names, income } = loaderData
+  const { baseCurrency, shown, count, names, income, notice } = loaderData
   return (
     <div className="max-w-3xl space-y-8">
       <PageHeading
         kicker="Holdings"
         title="Transactions and income"
-        aside={<ButtonLink to="/transactions/new">Record transaction</ButtonLink>}
+        aside={
+          <div className="flex flex-wrap gap-3">
+            <ButtonLink to="/transactions/import" variant="quiet">
+              Import
+            </ButtonLink>
+            <ButtonLink to="/transactions/new">Record transaction</ButtonLink>
+          </div>
+        }
       />
+      {notice === null ? null : <SavedNotice to="/transactions">{notice}</SavedNotice>}
       {income === null ? null : <Income income={income} currency={baseCurrency} />}
       {count === 0 ? (
-        <EmptyState title="No transactions yet">
+        <EmptyState
+          title="No transactions yet"
+          action={<ButtonLink to="/transactions/import">Import from a file</ButtonLink>}
+        >
           Record what you bought, sold and received in dividends and interest. Each holding then
           shows its real return, and this page shows your income.
         </EmptyState>

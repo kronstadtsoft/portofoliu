@@ -215,16 +215,26 @@ interface Heading {
   readonly start: RegExp
 }
 
-const headingsOf = (field: ImportField): readonly Heading[] =>
-  HEADINGS[field].map((words) => ({
-    words,
-    start: new RegExp(`^${words}\\b`, 'u'),
+interface HeadingSearch<Field extends string> {
+  readonly field: Field
+  readonly headings: readonly Heading[]
+}
+
+/** The fields in the order they are looked for, each with the headings it goes by. */
+const searchFor = <Field extends string>(
+  order: readonly Field[],
+  headings: Readonly<Record<Field, readonly string[]>>,
+): readonly HeadingSearch<Field>[] =>
+  [...new Set(order)].map((field) => ({
+    field,
+    headings: headings[field].map((words) => ({
+      words,
+      start: new RegExp(`^${words}\\b`, 'u'),
+    })),
   }))
 
 // The costs come first, so that a heading they share a word with is not taken for another field.
-const SEARCH_ORDER: readonly { field: ImportField; headings: readonly Heading[] }[] = [
-  ...new Set<ImportField>(['symbol', 'unitCost', 'totalCost', ...IMPORT_FIELDS]),
-].map((field) => ({ field, headings: headingsOf(field) }))
+const SEARCH_ORDER = searchFor(['symbol', 'unitCost', 'totalCost', ...IMPORT_FIELDS], HEADINGS)
 
 // `Position ID`, `Security type` and `Value %` say something about the field, not the field itself.
 const ABOUT_THE_FIELD =
@@ -233,15 +243,20 @@ const ABOUT_THE_FIELD =
 const PER_UNIT = /\bper\b|\/ ?(?:share|unit)|\bpe (?:unitate|actiune)\b/u
 
 /** The columns a heading row names, each field and each column used once. */
-const guessColumns = (headers: readonly string[]): ImportColumns => {
+const columnsNamed = <Field extends string>(
+  headers: readonly string[],
+  search: readonly HeadingSearch<Field>[],
+  isOther: (field: Field, name: string) => boolean = () => false,
+): Partial<Record<Field, number>> => {
   const names = headers.map(plain)
-  const found: Partial<Record<ImportField, number>> = {}
+  const found: Partial<Record<Field, number>> = {}
   const used = new Set<number>()
-  const claim = (matches: (name: string, heading: Heading, field: ImportField) => boolean) => {
-    for (const { field, headings } of SEARCH_ORDER) {
+  const claim = (matches: (name: string, heading: Heading, field: Field) => boolean) => {
+    for (const { field, headings } of search) {
       for (const heading of found[field] === undefined ? headings : []) {
         const at = names.findIndex(
-          (name, index) => !used.has(index) && matches(name, heading, field),
+          (name, index) =>
+            !used.has(index) && !isOther(field, name) && matches(name, heading, field),
         )
         if (at !== -1) {
           found[field] = at
@@ -260,6 +275,9 @@ const guessColumns = (headers: readonly string[]): ImportColumns => {
   )
   return found
 }
+
+const guessColumns = (headers: readonly string[]): ImportColumns =>
+  columnsNamed(headers, SEARCH_ORDER)
 
 const SIGNS: Readonly<Record<string, string>> = {
   '€': 'EUR',
@@ -342,21 +360,26 @@ const HEADING_ROWS_SEARCHED = 20
 const hasNumber = (row: readonly string[]): boolean =>
   row.some((cell) => parseDecimal(bareFigure(cell)).kind === 'number')
 
+const unnamed = (at: number): string => `Column ${at + 1}`
+
 /** Reads a list pasted or saved as CSV: finds the delimiter and the heading row, if it has one. */
-const readImportTable = (text: string): ImportTable => {
+const readImportTable = (
+  text: string,
+  columnsOf: (headers: readonly string[]) => object = guessColumns,
+): ImportTable => {
   const rows = bestSplit(text.replace(BYTE_ORDER_MARK, ''))
   const named = rows
     .slice(0, HEADING_ROWS_SEARCHED)
-    .map((row) => Object.keys(guessColumns(row)).length)
+    .map((row) => Object.keys(columnsOf(row)).length)
   const most = Math.max(0, ...named)
   const heading = most >= 2 ? named.indexOf(most) : 0
   const first = rows[heading] ?? []
   const width = widthOf(rows.slice(heading))
   if (most < 2 && hasNumber(first)) {
-    return { headers: Array.from({ length: width }, (_, at) => `Column ${at + 1}`), rows }
+    return { headers: Array.from({ length: width }, (_, at) => unnamed(at)), rows }
   }
   return {
-    headers: Array.from({ length: width }, (_, at) => first[at] || `Column ${at + 1}`),
+    headers: Array.from({ length: width }, (_, at) => first[at] || unnamed(at)),
     rows: rows.slice(heading + 1),
   }
 }
@@ -412,8 +435,7 @@ const FIGURES = ['quantity', 'unitCost', 'totalCost', 'value'] as const
  * The mark the figures use before their decimals, from those that can be read one way only. Null
  * when there are only figures such as `1.500`, which is a thousand times more in one reading.
  */
-const guessDecimalMark = (table: ImportTable, columns: ImportColumns): DecimalMark | null => {
-  const mapped = FIGURES.flatMap((field) => columns[field] ?? [])
+const decimalMarkIn = (table: ImportTable, mapped: readonly number[]): DecimalMark | null => {
   const cells = table.rows.flatMap((row) =>
     mapped.length === 0 ? row : mapped.map((column) => row[column] ?? ''),
   )
@@ -440,6 +462,12 @@ const guessDecimalMark = (table: ImportTable, columns: ImportColumns): DecimalMa
   return counts[','] > counts['.'] ? ',' : '.'
 }
 
+const guessDecimalMark = (table: ImportTable, columns: ImportColumns): DecimalMark | null =>
+  decimalMarkIn(
+    table,
+    FIGURES.flatMap((field) => columns[field] ?? []),
+  )
+
 const KIND_WORDS: readonly (readonly [RegExp, HoldingKind])[] = [
   [/\betf|\betp|\betc\b|exchange.traded/u, 'etf'],
   [/fund|fond/u, 'fund'],
@@ -459,6 +487,36 @@ const kindIn = (text: string): HoldingKind | undefined => {
 
 const SIGNIFICANT_DIGITS = 12
 
+/** The figure in a cell, nothing for an empty one, or its text when it cannot be read. */
+const figureIn = (text: string, mark: DecimalMark | null): number | string | undefined => {
+  const read = readCell(text)
+  if (read?.figure === '') {
+    return
+  }
+  const entry = parseDecimal(read === null ? text : read.figure, mark ?? '.')
+  const guessed = entry.kind === 'number' && entry.ambiguous !== null && mark === null
+  return read !== null && entry.kind === 'number' && !guessed ? entry.value : text
+}
+
+interface MoneyCell {
+  readonly text: string
+  readonly heading: string
+  /** What the row writes as its currency, or nothing. */
+  readonly listed: string
+  readonly fallback: CurrencyCode
+}
+
+/** An amount in the currency nearest to it: beside it, over its column, in the row, the default. */
+const moneyFrom = (figure: number, { text, heading, listed: written, fallback }: MoneyCell) => {
+  const listed = written === '' ? null : (currencyNamed(written) ?? written)
+  const named = readCell(text)?.currency ?? currencyInHeading(heading) ?? listed ?? fallback
+  const money = normalizeMinorUnits(
+    figure,
+    named === ANY_DOLLAR ? dollarFor(listed === ANY_DOLLAR ? null : listed, fallback) : named,
+  )
+  return { ...money, amount: Number(money.amount.toPrecision(SIGNIFICANT_DIGITS)) }
+}
+
 /**
  * One row as `readImportRow` takes it. A figure that cannot be read stays as text, so that the
  * row is reported as a problem rather than imported without it.
@@ -470,36 +528,20 @@ const importRowFrom = (
   typedSymbol?: string,
 ): Record<string, unknown> => {
   const cell = (field: ImportField): string => row[columns[field] ?? -1] ?? ''
-  const figureIn = (field: ImportField): number | string | undefined => {
-    const text = cell(field)
-    const read = readCell(text)
-    if (read?.figure === '') {
-      return
-    }
-    const entry = parseDecimal(read === null ? text : read.figure, decimalMark ?? '.')
-    const guessed = entry.kind === 'number' && entry.ambiguous !== null && decimalMark === null
-    return read !== null && entry.kind === 'number' && !guessed ? entry.value : text
-  }
   const moneyIn = (field: ImportField, times = 1): object | undefined => {
-    const figure = figureIn(field)
+    const text = cell(field)
+    const figure = figureIn(text, decimalMark)
     if (typeof figure !== 'number') {
       return figure === undefined ? undefined : { amount: figure }
     }
-    const written = cell('currency')
-    const listed = written === '' ? null : (currencyNamed(written) ?? written)
-    // The nearest one counts: beside the figure, over its column, in the row, then the default.
-    const named =
-      readCell(cell(field))?.currency ??
-      currencyInHeading(headers[columns[field] ?? -1] ?? '') ??
-      listed ??
-      currency
-    const money = normalizeMinorUnits(
-      figure * times,
-      named === ANY_DOLLAR ? dollarFor(listed === ANY_DOLLAR ? null : listed, currency) : named,
-    )
-    return { ...money, amount: Number(money.amount.toPrecision(SIGNIFICANT_DIGITS)) }
+    return moneyFrom(figure * times, {
+      text,
+      heading: headers[columns[field] ?? -1] ?? '',
+      listed: cell('currency'),
+      fallback: currency,
+    })
   }
-  const quantity = figureIn('quantity')
+  const quantity = figureIn(cell('quantity'), decimalMark)
   const perUnit = typeof quantity === 'number' ? moneyIn('unitCost', quantity) : undefined
   const symbol = typedSymbol ?? cell('symbol')
   const kind = kindIn(cell('kind'))
@@ -516,10 +558,19 @@ const importRowFrom = (
 
 export type { ImportColumns, ImportField, ImportReading, ImportTable }
 export {
+  columnsNamed,
+  currencyNamed,
+  decimalMarkIn,
+  figureIn,
   guessColumns,
   guessCurrency,
   guessDecimalMark,
+  HEADINGS,
   IMPORT_FIELDS,
   importRowFrom,
+  moneyFrom,
+  plain,
   readImportTable,
+  searchFor,
+  unnamed,
 }

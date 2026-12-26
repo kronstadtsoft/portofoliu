@@ -16,7 +16,18 @@ export * from './grantErasure'
 export * from './holdingSearch'
 export * from './holdingsImport'
 export * from './http'
-export * from './importTable'
+export {
+  guessColumns,
+  guessCurrency,
+  guessDecimalMark,
+  IMPORT_FIELDS,
+  type ImportColumns,
+  type ImportField,
+  type ImportReading,
+  type ImportTable,
+  importRowFrom,
+  readImportTable,
+} from './importTable'
 export * from './indexReturn'
 export * from './inList'
 export * from './json'
@@ -45,6 +56,7 @@ export * from './surface'
 export * from './targets'
 export * from './textSearch'
 export * from './time'
+export * from './tradeTable'
 export * from './transactions'
 export * from './transport'
 export * from './types'

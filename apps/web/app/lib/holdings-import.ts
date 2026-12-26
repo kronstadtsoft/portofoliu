@@ -22,9 +22,6 @@ import { counted } from './formats'
 import { currencyOf, HELD_DIRECTLY, textOf } from './ledger-fields'
 import type { SelectOption } from './select-options'
 
-/** A list of a hundred positions is a few kilobytes, so this is far above any real one. */
-export const MAX_LIST_BYTES = 262_144
-
 export const FIELD_LABELS: Record<ImportField, string> = {
   name: 'Name',
   symbol: 'Symbol',
@@ -63,11 +60,6 @@ export const PROBLEM_TEXT: Record<ImportProblem, string> = {
 
 export const EMPTY_LIST = 'Choose a file or paste a list with one holding on each row.'
 
-export const TOO_LONG = 'That file is too large for a list of holdings.'
-
-export const NOT_TEXT =
-  'That is not a CSV file. In Excel or Google Sheets, save the sheet as CSV first.'
-
 export const NOTHING_CHOSEN = 'Every row is left out. Tick at least one to import it.'
 
 export function tooManyRows(count: number): string {
@@ -102,7 +94,7 @@ export interface ReadList {
   readonly sent: readonly Record<string, unknown>[]
 }
 
-const NOT_LISTED = ''
+export const NOT_LISTED = ''
 
 const columnName = (field: ImportField): string => `column.${field}`
 
