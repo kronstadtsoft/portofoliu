@@ -50,16 +50,16 @@ describe('signInCodeOf', () => {
     ['error=account_suspended&state=s1', 'account-suspended'],
   ] as const)('tells %s as %s in both languages', (query, told) => {
     for (const t of [en, ro]) {
-      for (const failed of [t.auth.browserFailed, t.auth.socialFailed]) {
-        let text: string | null = 'no error'
-        try {
-          signInCodeOf(callback(query), 's1')
-        } catch (error) {
-          text = signInErrorText(error, t, failed)
-        }
-        const known: Readonly<Record<string, string>> = t.common.failures
-        expect(text).toBe(told === null ? null : told === 'failed' ? failed : (known[told] ?? ''))
+      let text: string | null = 'no error'
+      try {
+        signInCodeOf(callback(query), 's1')
+      } catch (error) {
+        text = signInErrorText(error, t, t.auth.socialFailed)
       }
+      const known: Readonly<Record<string, string>> = t.common.failures
+      expect(text).toBe(
+        told === null ? null : told === 'failed' ? t.auth.socialFailed : (known[told] ?? ''),
+      )
     }
   })
 })

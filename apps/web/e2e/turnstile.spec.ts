@@ -148,4 +148,23 @@ test.describe('the human check', () => {
       await expect(page.getByText('The human check did not pass')).toHaveCount(0)
     })
   }
+
+  test('/human-check hands the mobile app a token, with no cookie', async ({ page, context }) => {
+    test.fail(!configured(), 'no TURNSTILE_SITE_KEY in apps/web/.dev.vars')
+
+    const messages: string[] = []
+    await page.exposeFunction('tellTest', (message: string) => messages.push(message))
+    await page.addInitScript(() => {
+      Object.assign(globalThis, {
+        ReactNativeWebView: {
+          postMessage: (message: string) => Reflect.get(globalThis, 'tellTest')(message),
+        },
+      })
+    })
+    await page.goto('/human-check?theme=dark')
+
+    await expect.poll(() => messages.length, { timeout: 20_000 }).toBeGreaterThan(0)
+    expect(JSON.parse(messages[0] ?? '')).toEqual({ token: expect.stringMatching(/./) })
+    expect(await cookieNames(context)).toEqual([])
+  })
 })

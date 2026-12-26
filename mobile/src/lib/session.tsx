@@ -63,8 +63,13 @@ export interface SessionContextValue {
   readonly biometricEnabled: boolean
   readonly biometricAvailable: boolean
   readonly api: ApiClient
-  readonly signIn: (origin: string, email: string, password: string) => Promise<void>
-  readonly signInWithBrowser: (origin: string) => Promise<void>
+  /** `humanCheck` is the token of a passed human check, needed after `challenge-required`. */
+  readonly signIn: (
+    origin: string,
+    email: string,
+    password: string,
+    humanCheck?: string,
+  ) => Promise<void>
   readonly signInWithSocial: (origin: string, provider: SocialProvider) => Promise<void>
   readonly reauthAppleForDeletion: () => Promise<{
     readonly identityToken: string
@@ -265,8 +270,8 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   }, [openLedger])
 
   const signIn = useCallback(
-    async (origin: string, email: string, password: string) => {
-      const next = await api.login(origin || DEFAULT_ORIGIN, email, password)
+    async (origin: string, email: string, password: string, humanCheck?: string) => {
+      const next = await api.login(origin || DEFAULT_ORIGIN, email, password, humanCheck)
       await establishSession(next)
     },
     [api, establishSession],
@@ -294,13 +299,6 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       await establishSession(next)
     },
     [api, establishSession],
-  )
-
-  const signInWithBrowser = useCallback(
-    async (origin: string) => {
-      await completeBrowserPkce(origin, '/mobile-auth')
-    },
-    [completeBrowserPkce],
   )
 
   const signInWithSocial = useCallback(
@@ -454,7 +452,6 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       biometricAvailable,
       api,
       signIn,
-      signInWithBrowser,
       signInWithSocial,
       reauthAppleForDeletion,
       startDemo,
@@ -474,7 +471,6 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       biometricAvailable,
       api,
       signIn,
-      signInWithBrowser,
       signInWithSocial,
       reauthAppleForDeletion,
       startDemo,

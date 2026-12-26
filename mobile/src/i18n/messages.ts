@@ -54,8 +54,6 @@ export const en = {
       timeout: 'The server took too long to respond. Try again.',
       'stale-write': 'This record changed elsewhere after you opened it. Reload and try again.',
       'too-many-attempts': 'Too many attempts from this connection. Wait a minute and try again.',
-      'challenge-required':
-        'This address has been tried several times in the last minute. Complete sign-in in the browser to continue.',
       'registration-full': 'Registration is full for now.',
       'wrong-credentials': 'Wrong email or password.',
       unavailable: 'The ledger service could not be reached. Try again in a moment.',
@@ -88,6 +86,8 @@ export const en = {
         'This holding is closed, so a trade cannot change it. Reopen it first, or choose “Already counts this”.',
       'trade-split':
         'The symbol of this holding has split. Answer the split on the website first, then record the trade.',
+      'challenge-failed': 'The check did not pass. Try signing in again.',
+      'challenge-unavailable': 'Sign-in is paused for this address. Wait a minute and try again.',
     },
     example: 'e.g. {value}',
     savedCopy: 'Your ledger could not be reached. These are the last saved figures.',
@@ -119,7 +119,10 @@ export const en = {
     continueWithGoogle: 'Continue with Google',
     orEmail: 'or',
     socialFailed: 'Could not sign in with that provider. Try again.',
-    continueInBrowser: 'Continue in browser',
+    humanCheckTitle: 'Quick check',
+    humanCheckBody:
+      'This email address was tried several times in the last minute. Confirm that you are a person to continue.',
+    humanCheckFailed: 'The check could not finish. Try signing in again.',
     signUpPrompt: 'Not a member yet?',
     signUpLink: 'Sign up free',
     forgotPassword: 'Forgotten your password?',
@@ -132,7 +135,6 @@ export const en = {
     lockedLede: 'Unlock with biometrics to view your ledger.',
     unlockButton: 'Unlock',
     signOutInstead: 'Sign out',
-    browserFailed: 'The browser sign-in did not finish. Try again.',
     tryDemo: 'Try it with sample data',
   },
   demo: {
@@ -552,8 +554,6 @@ export const ro: Messages = {
         'Înregistrarea a fost modificată în altă parte după ce ai deschis-o. Reîncarc-o și încearcă din nou.',
       'too-many-attempts':
         'Prea multe încercări de pe această conexiune. Așteaptă un minut și încearcă din nou.',
-      'challenge-required':
-        'Adresa a fost încercată de mai multe ori în ultimul minut. Continuă autentificarea în browser.',
       'registration-full': 'Înscrierile sunt închise deocamdată, nu mai sunt locuri.',
       'wrong-credentials': 'Adresa de e-mail sau parola este greșită.',
       unavailable: 'Registrul nu a putut fi accesat. Încearcă din nou peste câteva momente.',
@@ -586,6 +586,9 @@ export const ro: Messages = {
         'Deținerea este închisă, deci o tranzacție nu o poate modifica. Redeschide-o sau alege „O include deja”.',
       'trade-split':
         'Acțiunea acestei dețineri s-a divizat. Răspunde întâi pe site la divizare, apoi înregistrează tranzacția.',
+      'challenge-failed': 'Verificarea nu a reușit. Încearcă din nou să te autentifici.',
+      'challenge-unavailable':
+        'Autentificarea este oprită temporar pentru această adresă. Așteaptă un minut și încearcă din nou.',
     },
     example: 'ex. {value}',
     savedCopy: 'Registrul nu a putut fi contactat. Acestea sunt ultimele cifre salvate.',
@@ -617,7 +620,10 @@ export const ro: Messages = {
     continueWithGoogle: 'Continuă cu Google',
     orEmail: 'sau',
     socialFailed: 'Autentificarea cu acest furnizor a eșuat. Încearcă din nou.',
-    continueInBrowser: 'Continuă în browser',
+    humanCheckTitle: 'O verificare rapidă',
+    humanCheckBody:
+      'Adresa de e-mail a fost încercată de mai multe ori în ultimul minut. Confirmă că ești o persoană ca să continui.',
+    humanCheckFailed: 'Verificarea nu s-a putut încheia. Încearcă din nou să te autentifici.',
     signUpPrompt: 'Nu ai încă un cont?',
     signUpLink: 'Creează cont gratuit',
     forgotPassword: 'Ai uitat parola?',
@@ -630,7 +636,6 @@ export const ro: Messages = {
     lockedLede: 'Deblochează biometric pentru a vedea registrul.',
     unlockButton: 'Deblochează',
     signOutInstead: 'Deconectează-te',
-    browserFailed: 'Autentificarea din browser nu s-a încheiat. Încearcă din nou.',
     tryDemo: 'Încearcă aplicația cu date de exemplu',
   },
   demo: {

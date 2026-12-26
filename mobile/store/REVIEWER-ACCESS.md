@@ -11,10 +11,11 @@ Instructions for Apple App Review and Google Play Review.
 
 ## How a reviewer sees the whole app
 
-**Try it with sample data** on the sign-in screen opens a ledger of invented accounts, holdings,
-research notes, alerts and calendar events. It needs no account and no password, and it runs on the
-phone: `mobile/src/demo/` answers the requests that the server answers for a member, so adding,
-editing, deleting, exporting and the account deletion flow all work. Nothing in it is sent or kept.
+**Try it with sample data**, the small link at the bottom of the sign-in screen, opens a ledger of
+invented accounts, holdings, research notes, alerts and calendar events. It needs no account and no
+password, and it runs on the phone: `mobile/src/demo/` answers the requests that the server answers
+for a member, so adding, editing, deleting, exporting and the account deletion flow all work.
+Nothing in it is sent or kept.
 
 A new screen that calls a new `/api/mobile` route needs an answer in `mobile/src/demo/backend.ts` too.
 

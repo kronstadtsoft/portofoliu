@@ -154,14 +154,84 @@ describe('signing in on the phone', () => {
     expect((await post('auth/login', credentials)).status).toBe(401)
   })
 
-  it('asks for the browser when the address has been tried too often', async () => {
-    addressLimit.mockResolvedValue({ success: false })
+  describe('once the address has been tried too often', () => {
+    const guarded = env({ TURNSTILE_SITE_KEY: 'site-key', TURNSTILE_SECRET: 'turnstile-secret' })
+    const verdict = (result: Record<string, unknown>) => {
+      const siteverify = vi.fn((_url: string, _init: RequestInit) =>
+        Promise.resolve(Response.json(result)),
+      )
+      vi.stubGlobal('fetch', siteverify)
+      return siteverify
+    }
 
-    const response = await post('auth/login', credentials)
+    beforeEach(() => {
+      addressLimit.mockResolvedValue({ success: false })
+      answers['POST /api/users/login'] = () =>
+        Response.json({ token: 'session-jwt', exp: EXP, user: ACTIVE_USER })
+    })
 
-    expect(response.status).toBe(429)
-    expect(await response.json()).toMatchObject({ code: 'challenge-required' })
-    expect(calls).toEqual([])
+    it('signs in with a passed human check, and keeps its token from the CMS', async () => {
+      const siteverify = verdict({
+        success: true,
+        action: 'login',
+        hostname: 'portofoliu.app',
+      })
+
+      const response = await post('auth/login', { ...credentials, humanCheck: 'one-time' }, guarded)
+
+      expect(response.status).toBe(200)
+      expect(String(siteverify.mock.calls[0]?.[1].body)).toContain('response=one-time')
+      expect(sent()).toEqual([{ method: 'POST', path: '/api/users/login', body: credentials }])
+    })
+
+    it.each([
+      ['Cloudflare refuses it', { success: false }],
+      [
+        'it was made for another form',
+        { success: true, action: 'signup', hostname: 'portofoliu.app' },
+      ],
+      [
+        'it was made on another site',
+        { success: true, action: 'login', hostname: 'example.invalid' },
+      ],
+    ])('never tries the password when %s', async (_why, result) => {
+      verdict(result)
+
+      const response = await post('auth/login', { ...credentials, humanCheck: 'one-time' }, guarded)
+
+      expect(response.status).toBe(403)
+      expect(await response.json()).toMatchObject({ code: 'challenge-failed' })
+      expect(calls).toEqual([])
+    })
+
+    it('asks for the check when the token is missing or is not text', async () => {
+      const siteverify = verdict({ success: true })
+
+      for (const humanCheck of [undefined, '', 7, { token: 'x' }]) {
+        const response = await post('auth/login', { ...credentials, humanCheck }, guarded)
+        expect(response.status).toBe(429)
+        expect(await response.json()).toMatchObject({ code: 'challenge-required' })
+      }
+      expect(siteverify).not.toHaveBeenCalled()
+      expect(calls).toEqual([])
+    })
+
+    it('stays shut when the check is not configured', async () => {
+      const response = await post('auth/login', { ...credentials, humanCheck: 'one-time' })
+
+      expect(response.status).toBe(503)
+      expect(calls).toEqual([])
+    })
+
+    it('still counts a passed check against the limit of the connection', async () => {
+      loginLimit.mockResolvedValue({ success: false })
+      const siteverify = verdict({ success: true })
+
+      const response = await post('auth/login', { ...credentials, humanCheck: 'one-time' }, guarded)
+
+      expect(response.status).toBe(429)
+      expect(siteverify).not.toHaveBeenCalled()
+    })
   })
 
   it('exchanges a PKCE-verified code for a session token', async () => {

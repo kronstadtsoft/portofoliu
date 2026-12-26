@@ -21,6 +21,7 @@ export default [
   route('dev-login', 'routes/dev-login.ts'),
   route('version', 'routes/version.ts'),
   route('feed.ics', 'routes/feed.ts'),
+  route('human-check', 'routes/human-check.ts'),
   route('mobile-auth', 'routes/mobile-auth.tsx'),
   route('auth/google', 'routes/auth.google.ts'),
   route('auth/google/callback', 'routes/auth.google.callback.ts'),

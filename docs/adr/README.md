@@ -42,6 +42,7 @@ data is handled today, read the published privacy notice (`/privacy`, source in
 | [006](006-isolate-the-nightly-backup-in-its-own-worker.md) | Run the nightly backup in its own worker | Accepted (18 Dec 2026) |
 | [007](007-payload-on-workers-with-d1-and-r2.md) | One CMS worker on Payload, D1 and R2 holds the ledger | Accepted (18 Dec 2026) |
 | [008](008-five-hosts-and-the-registry-listing.md) | Five hosts on `portofoliu.app`, and the registry listing in `server.json` | Accepted (18 Dec 2026) |
-| [009](009-native-mobile-app-in-expo.md) | Native iOS and Android app in Expo (`mobile/`) over `apps/web`'s mobile API | Accepted (20 Dec 2026) |
+| [009](009-native-mobile-app-in-expo.md) | Native iOS and Android app in Expo (`mobile/`) over `apps/web`'s mobile API | Accepted (20 Dec 2026), challenged sign-in changed by ADR-012 |
 | [010](010-transactions-beside-the-holding.md) | Record transactions beside the holding, which stays the source of what is owned | Accepted (24 Dec 2026) |
 | [011](011-the-same-money-in-an-index.md) | Compare a holding with the same money in an index | Accepted (24 Dec 2026) |
+| [012](012-human-check-inside-the-app.md) | Show the sign-in human check inside the app; replaces the browser hand-off in ADR-009 | Accepted (26 Dec 2026) |
