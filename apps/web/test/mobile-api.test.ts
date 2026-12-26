@@ -602,7 +602,10 @@ describe('a research note on the phone', () => {
       const missing = await asMember('POST', 'research/99/confirm-zone')
 
       expect(missing.status).toBe(404)
-      expect(await missing.json()).toMatchObject({ error: 'Research note not found.' })
+      expect(await missing.json()).toEqual({
+        code: 'not-found',
+        error: 'Research note not found.',
+      })
       expect(sent().map(({ method }) => method)).toEqual(['GET'])
       expect(errorLog).not.toHaveBeenCalled()
     } finally {

@@ -1105,7 +1105,7 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
       if (third === 'confirm-zone' && method === 'POST') {
         const doc = asRecord(await ctx.cms.readMaybe(`/api/research/${second}?depth=0`))
         if (doc === null) {
-          return mobileJson({ error: 'Research note not found.' }, NOT_FOUND)
+          return mobileJson({ code: 'not-found', error: 'Research note not found.' }, NOT_FOUND)
         }
         const refused = await confirmBuyZoneDoc(ctx.cms, second, doc)
         return refused === null
