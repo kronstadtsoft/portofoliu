@@ -591,12 +591,14 @@ async function handleHoldingAlerts(ctx: AuthedContext, id: string): Promise<Resp
     return mobileJson({ code: 'not-found', error: 'Holding not found.' }, NOT_FOUND)
   }
   const { board, currency, price } = await readHoldingAlerts(ctx.cms, id, doc)
+  const unwatched = holdingUnwatched(doc)
   return mobileJson({
     name: asText(doc['name']) ?? '',
     alerts: {
       rows: board.rows,
       hasZone: false,
-      unwatched: holdingUnwatched(doc),
+      // The installed apps have no words for a delisted holding.
+      unwatched: unwatched === 'delisted' ? 'no-feed' : unwatched,
       currency: currency ?? settings.baseCurrency,
       price,
     },

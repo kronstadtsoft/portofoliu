@@ -238,7 +238,7 @@ function ReadingFields({ list }: { list: ReadList }) {
     <fieldset className="space-y-4">
       <input type="hidden" name="guessedMark" value={list.guessedMark ?? ''} />
       <legend className={`mb-3 ${KICKER}`}>How the list is read</legend>
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 items-end gap-4 lg:grid-cols-4">
         {columnSelects(list.draft).map(({ name, label, value }) => (
           <SelectField
             key={name}

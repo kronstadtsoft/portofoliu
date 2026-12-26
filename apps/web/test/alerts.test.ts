@@ -295,6 +295,11 @@ describe('wholeCooldownHours', () => {
 })
 
 describe('holdingWatchBlockedBecause', () => {
+  it('refuses a delisted holding before the form is filled in', () => {
+    const delisted = { valuation: 'price-feed', symbol: 'ASML.AS', lifecycle: 'delisted' }
+    expect(holdingWatchBlockedBecause(delisted)).toContain('marked delisted')
+  })
+
   it('lets a priced, open holding carry alerts', () => {
     expect(
       holdingWatchBlockedBecause({ valuation: 'price-feed', symbol: 'ASML.AS', closedAt: null }),

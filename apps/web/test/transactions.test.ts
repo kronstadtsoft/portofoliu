@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import type { HoldingDoc } from '../app/lib/cms-docs.server'
 import {
   correctionIn,
+  distinctNames,
   holdingChoices,
   incomeOf,
   newEntryIn,
@@ -152,8 +153,28 @@ describe('income', () => {
     })
   })
 
+  it('waits for the day that income is dated', () => {
+    const early = [entry('dividend', '2026-12-24', 5), entry('dividend', '2026-12-25', 9)]
+    expect(incomeOf(early, names, factorOf, '2026-12-24')).toMatchObject({ lastYear: 5 })
+  })
+
   it('is absent when nothing was received', () => {
     expect(incomeOf([entry('buy', '2026-02-01', 9)], names, factorOf, '2026-12-24')).toBeNull()
+  })
+})
+
+describe('distinctNames', () => {
+  it('adds the account only where two holdings share a name', () => {
+    const rows = [
+      { id: 1, name: 'World ETF', accountId: 3 },
+      { id: 2, name: 'World ETF', accountId: null },
+      { id: 3, name: 'Savings', accountId: 3 },
+    ]
+    expect([...distinctNames(rows, [{ id: 3, name: 'Broker' }]).values()]).toEqual([
+      'World ETF (Broker)',
+      'World ETF (Held directly)',
+      'Savings',
+    ])
   })
 })
 
@@ -177,10 +198,11 @@ describe('the holdings a transaction can belong to', () => {
         holding({ id: 2, kind: 'liability' }),
         holding({ id: 3, name: 'B', costBasis: { amount: 1, currency: 'RON' } }),
       ],
+      new Map([[3, 'B (Broker)']]),
       () => 'USD',
     )
     expect(choices).toEqual([
-      { value: '3', label: 'B', currency: 'RON', byHand: false },
+      { value: '3', label: 'B (Broker)', currency: 'RON', byHand: false },
       { value: '1', label: 'A (closed)', currency: 'USD', byHand: false },
     ])
   })

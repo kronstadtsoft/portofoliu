@@ -22,6 +22,7 @@ import {
   editedFromOf,
   FieldProblem,
   type FormRead,
+  HELD_DIRECTLY_LABEL,
   idOf,
   numberOf,
   orNull,
@@ -162,23 +163,45 @@ export const entryCurrencyOf = (
 /** Every holding a transaction can belong to: open ones first, and no debts. */
 export function holdingChoices(
   holdings: readonly HoldingDoc[],
+  names: ReadonlyMap<number, string>,
   priceCurrency: (holding: HoldingDoc) => CurrencyCode | null,
 ): readonly HoldingChoice[] {
   return holdings
     .filter((holding) => holding.kind !== LIABILITY_KIND)
     .sort((left, right) => Number(left.closedAt !== null) - Number(right.closedAt !== null))
-    .map((holding) => ({
-      value: String(holding.id),
-      label: holding.closedAt === null ? holding.name : `${holding.name} (closed)`,
-      currency: entryCurrencyOf(holding, priceCurrency(holding)),
-      byHand: holding.valuation === 'manual',
-    }))
+    .map((holding) => {
+      const name = names.get(holding.id) ?? holding.name
+      return {
+        value: String(holding.id),
+        label: holding.closedAt === null ? name : `${name} (closed)`,
+        currency: entryCurrencyOf(holding, priceCurrency(holding)),
+        byHand: holding.valuation === 'manual',
+      }
+    })
 }
 
 export interface IncomeRow {
   readonly key: string
   readonly label: string
   readonly amount: number
+}
+
+/** The name of each holding, with its account where two holdings share the name. */
+export function distinctNames(
+  holdings: readonly Pick<HoldingDoc, 'id' | 'name' | 'accountId'>[],
+  accounts: readonly { readonly id: number; readonly name: string }[],
+): ReadonlyMap<number, string> {
+  const times = new Map<string, number>()
+  for (const { name } of holdings) {
+    times.set(name, (times.get(name) ?? 0) + 1)
+  }
+  const accountNames = new Map(accounts.map(({ id, name }) => [id, name]))
+  return new Map(
+    holdings.map(({ id, name, accountId }) => {
+      const account = accountId === null ? HELD_DIRECTLY_LABEL : accountNames.get(accountId)
+      return [id, times.get(name) === 1 || account === undefined ? name : `${name} (${account})`]
+    }),
+  )
 }
 
 export interface IncomeView {
@@ -209,7 +232,8 @@ export function incomeOf(
   factorOf: (currency: CurrencyCode) => number | null,
   today: string,
 ): IncomeView | null {
-  const received = transactions.filter(({ type }) => isIncome(type))
+  // An entry can be dated tomorrow, for a member whose day has already begun.
+  const received = transactions.filter(({ type, day }) => isIncome(type) && day <= today)
   if (received.length === 0) {
     return null
   }

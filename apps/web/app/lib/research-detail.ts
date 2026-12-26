@@ -101,6 +101,9 @@ export function savedNoticeFor(
   if (saved.kind === 'removed') {
     return `Deleted a document from ${company}.`
   }
+  if (saved.kind === 'attached') {
+    return `Attached the document to ${company}.`
+  }
   return saved.kind === 'logged' ? `Logged an update to ${company}.` : null
 }
 
