@@ -53,6 +53,8 @@ const holdingOf = (seed: Seed): HoldingDoc => ({
   updatedAt: null,
   splitDecisions: {},
   splitRatios: {},
+  sectors: null,
+  countries: null,
 })
 
 const toNetWorth = (seed: Seed): NetWorthHolding => ({
@@ -194,6 +196,8 @@ const QUOTED: HoldingDoc = {
   updatedAt: null,
   splitDecisions: {},
   splitRatios: {},
+  sectors: null,
+  countries: null,
 }
 
 const quotedRow = (checkedAt: string) => {
@@ -425,6 +429,8 @@ const gainView = (bought: readonly Bought[], splits: Portfolio['splits'] = new M
           updatedAt: null,
           splitDecisions: {},
           splitRatios: {},
+          sectors: null,
+          countries: null,
           lifecycle: 'active',
         })),
         prices: bought.map((entry) => ({

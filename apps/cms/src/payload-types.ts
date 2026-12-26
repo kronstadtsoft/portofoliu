@@ -340,6 +340,30 @@ export interface Holding {
     | number
     | boolean
     | null;
+  /**
+   * Percent of the holding in each sector, by the names the app uses.
+   */
+  sectors?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Percent of the holding in each country, by its two-letter code.
+   */
+  countries?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   notes?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -1174,6 +1198,8 @@ export interface HoldingsSelect<T extends boolean = true> {
   closedAt?: T;
   splitDecisions?: T;
   splitRatios?: T;
+  sectors?: T;
+  countries?: T;
   notes?: T;
   updatedAt?: T;
   createdAt?: T;

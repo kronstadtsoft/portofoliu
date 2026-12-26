@@ -31,6 +31,7 @@ export const DISALLOWED_PREFIXES = [
   '/targets',
   '/transactions',
   '/return',
+  '/exposure',
   '/settings',
   '/assistant',
   '/connect',

@@ -1,5 +1,6 @@
 import {
   closeDateProblem,
+  hasExposure,
   holdingAlertsPath,
   LIABILITY_KIND,
   plainDecimal,
@@ -12,7 +13,7 @@ import { HoldingFields } from '../components/holding-form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { Button, ButtonLink, PageHeading } from '../components/ui'
 import { applyAlertIntent, isAlertIntent, readHoldingAlerts } from '../lib/alerts.server'
-import { accountOptions, getSettings, listAccounts } from '../lib/cms-docs.server'
+import { accountOptions, asKind, getSettings, listAccounts } from '../lib/cms-docs.server'
 import { asNumber, asRecord, asRelationId, asText } from '../lib/cms-json'
 import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -87,6 +88,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     id,
     name: asText(doc['name']) ?? `Holding ${id}`,
     draft: toDraft(doc),
+    kind: asKind(doc['kind']),
     accounts: accountOptions(accounts),
     baseCurrency: settings.baseCurrency,
     closedOn: dateInputValue(asText(doc['closedAt'])),
@@ -236,9 +238,16 @@ export default function EditHolding({ loaderData, actionData }: Route.ComponentP
           title={loaderData.name}
           aside={
             loaderData.draft['kind'] === LIABILITY_KIND ? undefined : (
-              <ButtonLink to={`/holdings/${loaderData.id}/transactions`} variant="quiet">
-                Transactions
-              </ButtonLink>
+              <>
+                {hasExposure(loaderData.kind) ? (
+                  <ButtonLink to={`/holdings/${loaderData.id}/exposure`} variant="quiet">
+                    Sectors and countries
+                  </ButtonLink>
+                ) : null}
+                <ButtonLink to={`/holdings/${loaderData.id}/transactions`} variant="quiet">
+                  Transactions
+                </ButtonLink>
+              </>
             )
           }
         />

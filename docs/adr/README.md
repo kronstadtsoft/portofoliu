@@ -48,3 +48,4 @@ data is handled today, read the published privacy notice (`/privacy`, source in
 | [012](012-human-check-inside-the-app.md) | Show the sign-in human check inside the app; replaces the browser hand-off in ADR-009 | Accepted (26 Dec 2026) |
 | [013](013-returns-across-a-stock-split.md) | Keep the return of a holding across a stock split; replaces that consequence in ADR-010 | Accepted (26 Dec 2026) |
 | [014](014-a-return-for-the-whole-portfolio.md) | State one return for all holdings that explain themselves, with the same money in an index; replaces that consequence in ADR-011 | Accepted (26 Dec 2026) |
+| [015](015-sectors-and-countries-from-the-member.md) | Take the sectors and countries of a holding from the member, not from a price source | Accepted (27 Dec 2026) |

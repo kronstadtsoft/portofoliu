@@ -1,0 +1,96 @@
+import {
+  EXPOSURE_FIELDS,
+  type ExposureField,
+  type ExposureReading,
+  type ExposureShares,
+  exposureKeysByLabel,
+  exposureText,
+  readExposureText,
+  sameShares,
+} from '@portfolio/shared'
+import { textOf } from './ledger-fields'
+import type { FormFailure } from './payload-errors'
+import type { SelectOption } from './select-options'
+
+const WHOLE = 100
+
+export const NOT_KNOWN = 'Not known'
+
+export const EXPOSURE_WORDS: Record<
+  ExposureField,
+  { readonly one: string; readonly heading: string }
+> = {
+  sectors: { one: 'sector', heading: 'Sectors' },
+  countries: { one: 'country', heading: 'Countries' },
+}
+
+export const exposureOptions = (field: ExposureField): readonly SelectOption[] => [
+  { value: '', label: NOT_KNOWN },
+  ...exposureKeysByLabel(field).map(({ key, label }) => ({ value: key, label })),
+]
+
+/** One company sits in one sector and one country, unless the member wrote it otherwise. */
+export const isWhole = (shares: ExposureShares | null): boolean => {
+  const all = Object.values(shares ?? {})
+  return all.length === 0 || (all.length === 1 && all[0] === WHOLE)
+}
+
+/** What the form starts with: the key for a pick from a list, or one share on each line. */
+export const exposureDraft = (
+  field: ExposureField,
+  shares: ExposureShares | null,
+  picks: boolean,
+): string => {
+  const [only = ''] = Object.keys(shares ?? {})
+  return picks ? only : exposureText(field, shares)
+}
+
+function problemOf(field: ExposureField, reading: ExposureReading & { ok: false }): string {
+  const { one } = EXPOSURE_WORDS[field]
+  switch (reading.reason) {
+    case 'name':
+      return `No ${one} is known by the name in “${reading.line}”.`
+    case 'share':
+      return `“${reading.line}” needs a percentage between 0 and 100.`
+    case 'numbers':
+      return `“${reading.line}” has more than one number. Keep only its percentage.`
+    case 'repeated':
+      return `“${reading.line}” is there twice.`
+    default:
+      return `These add up to ${reading.sum}%, which is more than the whole.`
+  }
+}
+
+type ExposureBody = Partial<Record<ExposureField, ExposureShares | null>>
+
+/** The hidden entry with the list that another holding of the same symbol lent to the form. */
+export const lentName = (field: ExposureField): string => `lent-${field}`
+
+/** Whether the list still says what was lent, so that it stays lent and follows later edits. */
+function isStillLent(form: FormData, field: ExposureField, shares: ExposureShares | null): boolean {
+  const lent = textOf(form, lentName(field))
+  const reading = lent === '' ? null : readExposureText(field, lent)
+  return reading?.ok === true && sameShares(reading.shares, shares)
+}
+
+export function exposureIn(
+  form: FormData,
+):
+  | { readonly ok: true; readonly value: ExposureBody }
+  | { readonly ok: false; readonly failure: FormFailure } {
+  const fields: Record<string, string> = {}
+  const body: ExposureBody = {}
+  for (const field of EXPOSURE_FIELDS) {
+    const reading = readExposureText(field, textOf(form, field))
+    if (!reading.ok) {
+      fields[field] = problemOf(field, reading)
+    } else if (reading.shares === null && textOf(form, lentName(field)) !== '') {
+      fields[field] = 'Another holding of this symbol has this list. Clear it there.'
+    } else if (!isStillLent(form, field, reading.shares)) {
+      body[field] = reading.shares
+    }
+  }
+  return Object.keys(fields).length === 0
+    ? { ok: true, value: body }
+    : { ok: false, failure: { message: null, fields } }
+}

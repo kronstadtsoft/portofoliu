@@ -6,7 +6,11 @@ import { FOOTER_LINK } from './ui'
 
 const NAV = [
   { to: '/', label: 'Net worth' },
-  { to: '/holdings', label: 'Holdings', also: ['/accounts', '/transactions', '/return'] },
+  {
+    to: '/holdings',
+    label: 'Holdings',
+    also: ['/accounts', '/transactions', '/return', '/exposure'],
+  },
   { to: '/research', label: 'Research' },
   { to: '/policy', label: 'Methodology' },
   { to: '/calendar', label: 'Calendar' },

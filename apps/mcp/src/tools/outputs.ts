@@ -119,6 +119,30 @@ const portfolioReturnOutput = z.looseObject({
   ),
 })
 
+const exposureSide = z.looseObject({
+  parts: z.array(
+    z.looseObject({ key: z.string(), name: z.string(), value: z.number(), sharePct: z.number() }),
+  ),
+  unknown: z.looseObject({ value: z.number(), sharePct: z.number() }),
+})
+
+const exposureOutput = z.looseObject({
+  baseCurrency: z.string(),
+  total: z.number(),
+  sectors: exposureSide,
+  countries: exposureSide,
+  notDescribed: z.array(
+    z.looseObject({
+      holdingId: z.number().int(),
+      name: z.string(),
+      value: z.number(),
+      lacks: z.array(z.string()),
+    }),
+  ),
+  holdingsNotDescribed: z.number().int(),
+  holdingsWithoutValue: z.number().int(),
+})
+
 const writeOutput = z.looseObject({
   saved: z.literal(true),
   operation: z.enum(['created', 'already-created', 'updated']),
@@ -155,6 +179,7 @@ const deleteOutput = z.looseObject({
 export {
   alertsOutput,
   deleteOutput,
+  exposureOutput,
   fxOutput,
   historyOutput,
   holdingsOutput,

@@ -27,6 +27,8 @@ const holding = (overrides: Partial<HoldingDoc> = {}): HoldingDoc => ({
   updatedAt: '2026-01-02T09:00:00.000Z',
   splitDecisions: {},
   splitRatios: {},
+  sectors: null,
+  countries: null,
   ...overrides,
 })
 

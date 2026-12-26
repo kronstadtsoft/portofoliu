@@ -249,6 +249,7 @@ operation discovering that.
 | `list_transactions` | `read` | Paged; recorded trades, income and fees, narrowed by holding, type and days |
 | `holding_return` | `read` | What one holding earned, or why its records cannot say |
 | `portfolio_return` | `read` | What all holdings earned together, what each added, and which could not be counted |
+| `portfolio_exposure` | `read` | Which sectors and countries the stocks and funds are in, and how much nobody described |
 | `list_fx_rates` | `read` | The stored rates behind converted figures, with the member's staleness threshold |
 | `list_price_log` | `read` | Fetch attempts for the member's symbols |
 | `list_research` | `read` | Paged |
