@@ -67,8 +67,9 @@ registration. The flow:
    signups cannot close registration.
 3. **The link sets the password.** See the next section.
 4. **The owners hear of each new membership.** The save that completes signup runs
-   `announceNewAccount` (`hooks/newAccountNotice.ts`), which mails every owner. An account an
-   owner creates, or a suspended account made active again, sends no notice.
+   `announceNewAccount` (`hooks/newAccountNotice.ts`), which mails every active owner (up to 10).
+   Suspended owners receive nothing. An account an owner creates, or a suspended account made
+   active again, sends no notice.
 5. **Provisioning follows usability.** `provisionWhenUsable` in `Users.ts` seeds the settings
    row, the methodology document and the starter checklists the first time an account is
    verified, active and not an agent: by the signup link, or when an owner creates an account

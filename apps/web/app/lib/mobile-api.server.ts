@@ -11,7 +11,12 @@ import {
   withinRateLimit,
 } from '@portfolio/shared'
 import { holdingUnwatched, watchBlockedBecause } from './alerts'
-import { confirmBuyZone, readAlertBoard, readAlertInbox, readHoldingAlerts } from './alerts.server'
+import {
+  confirmBuyZoneDoc,
+  readAlertBoard,
+  readAlertInbox,
+  readHoldingAlerts,
+} from './alerts.server'
 import { apiKeySection, apiKeyUsageQuery } from './api-keys'
 import { parseMonth, parseType, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
 import { asUser, type CmsUser, cmsFetch, cmsOrigin, firstError } from './cms.server'
@@ -1061,7 +1066,11 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
         return handleResearchDetail(ctx, second)
       }
       if (third === 'confirm-zone' && method === 'POST') {
-        const refused = await confirmBuyZone(ctx.cms, second)
+        const doc = asRecord(await ctx.cms.readMaybe(`/api/research/${second}?depth=0`))
+        if (doc === null) {
+          return mobileJson({ error: 'Research note not found.' }, NOT_FOUND)
+        }
+        const refused = await confirmBuyZoneDoc(ctx.cms, second, doc)
         return refused === null
           ? mobileJson({ ok: true }, OK)
           : mobileJson({ error: refused }, BAD_REQUEST)

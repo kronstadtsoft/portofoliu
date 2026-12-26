@@ -199,8 +199,9 @@ account, and each account's summary carries the error.
 accounts, ordered by oldest per-symbol attempt so neither a busy account nor a repeatedly
 failing symbol starves others, up to 100 held and 50 watched per account and 500 per run. Held
 symbols beyond the cap are counted as `deferredHeldCount` (which marks the run degraded) and
-wait for a later run. A watched symbol that fails three runs in a row backs off exponentially,
-up to a day; a held symbol never backs off. Quote fetches and CMS writes run under bounded
+wait for a later run. A watched symbol that fails three fleet runs in a row backs off
+exponentially, up to a day (member refreshes read the backoff but never write it); a held symbol
+never backs off. Quote fetches and CMS writes run under bounded
 concurrency pools with stagger and one retry on transient failures.
 
 **Accounts run in a pool of three** (`TENANT_CONCURRENCY`). A Worker invocation has six
