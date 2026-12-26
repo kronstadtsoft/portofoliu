@@ -319,5 +319,34 @@ describe('storePrices', () => {
     const row = await written(newer, daysAgo(60))
     expect(row).toMatchObject({ dividendDay: daysAgo(1) })
     expect(row).not.toHaveProperty('dividendAmount')
+
+    const split = quoted('KO', 35.5, TODAY, 'USD', 'yahoo', [
+      { at: `${daysAgo(1).slice(0, 10)}T13:30:00.000Z`, ratio: 2 },
+    ])
+    const afterSplit = await written(split, daysAgo(60))
+    expect(afterSplit).toMatchObject({ dividendDay: daysAgo(60), splitRatio: 2 })
+    expect(afterSplit).not.toHaveProperty('dividendAmount')
+  })
+
+  it('drops the amount of a kept dividend when the price changes its currency', async () => {
+    const cms = fakeCms()
+    const rate = {
+      base: 'EUR',
+      quote: 'USD',
+      rate: 1.1,
+      fetchedAt: TODAY,
+      checkedAt: TODAY,
+    } as const
+    const dividendDay = `${YESTERDAY.slice(0, 10)}T00:00:00.000Z`
+    await store(
+      cms,
+      [quoted('KO', 100, TODAY, 'EUR')],
+      [{ ...known('KO', 110, YESTERDAY, 'USD'), dividendDay, dividendAmount: 2 }],
+      undefined,
+      [rate],
+    )
+
+    expect(cms.prices[0]).toMatchObject({ currency: 'EUR', dividendDay })
+    expect(cms.prices[0]).not.toHaveProperty('dividendAmount')
   })
 })

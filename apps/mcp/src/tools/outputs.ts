@@ -149,7 +149,7 @@ const dividendsOutput = z.looseObject({
       holdingId: z.number().int(),
       name: z.string(),
       exDividendDay: z.string(),
-      units: z.number(),
+      units: z.number().nullable(),
       perUnit: z.number().nullable(),
       amountBeforeTax: z.number().nullable(),
       currency: z.string(),

@@ -2,7 +2,7 @@ import { normalizeMinorUnits, toCurrencyCode } from '../currencies'
 import { fetchText, parseJson } from '../http'
 import type { DaySeries } from '../indexReturn'
 import { asArray, asFiniteNumber, asNonEmptyString, asRecord } from '../json'
-import { utcDay } from '../time'
+import { MS_PER_DAY, utcDay } from '../time'
 import type { CurrencyCode } from '../types'
 import {
   QUOTE_TIMEOUT_MS,
@@ -74,9 +74,12 @@ const dividendOf = (
   result: Record<string, unknown> | undefined,
   rawPrice: number,
   isMinorUnit: boolean,
+  now: Date,
 ): QuoteDividend | undefined => {
   const meta = asRecord(result?.['meta'])
   const offset = asFiniteNumber(meta?.['gmtoffset']) ?? 0
+  // A date by mistake far ahead would hide every real dividend until it passed.
+  const latest = now.getTime() + MS_PER_DAY
 
   return Object.values(asRecord(asRecord(result?.['events'])?.['dividends']) ?? {})
     .flatMap((raw) => {
@@ -85,7 +88,7 @@ const dividendOf = (
       const at = seconds === undefined ? undefined : validEpochDate(seconds + offset)
       const amount = asFiniteNumber(dividend?.['amount'])
 
-      if (at === undefined || amount === undefined || amount <= 0) {
+      if (at === undefined || at.getTime() > latest || amount === undefined || amount <= 0) {
         return []
       }
 
@@ -202,7 +205,7 @@ const parseYahooChart = (symbol: string, payload: unknown, now: Date): QuoteResu
   }
 
   const splits = splitsOf(result)
-  const dividend = dividendOf(result, rawPrice, normalized.amount !== rawPrice)
+  const dividend = dividendOf(result, rawPrice, normalized.amount !== rawPrice, now)
 
   return quoteOk({
     symbol: canonicalSymbol,

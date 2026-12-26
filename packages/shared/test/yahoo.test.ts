@@ -52,7 +52,7 @@ describe('yahooChartUrl', () => {
       'https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=1mo&events=div%7Csplit',
     )
     expect(yahooChartUrl('a/b?c=1#d')).toBe(
-      'https://query1.finance.yahoo.com/v8/finance/chart/a%2Fb%3Fc%3D1%23d?interval=1d&range=1mo&events=split',
+      'https://query1.finance.yahoo.com/v8/finance/chart/a%2Fb%3Fc%3D1%23d?interval=1d&range=1mo&events=div%7Csplit',
     )
   })
 })
@@ -211,7 +211,7 @@ describe('parseYahooChart dividends', () => {
           error: null,
         },
       },
-      new Date(),
+      new Date('2026-06-02T00:00:00Z'),
     )
     return result.ok ? result.quote.dividend : result
   }

@@ -112,6 +112,7 @@ describe('dividends nobody recorded', () => {
     const answered = holding({ splitDecisions: { [at]: 'applied' }, splitRatios: { [at]: 2 } })
     expect(unrecordedDividends([answered], [], split, TODAY)[0]).toMatchObject({
       perUnit: null,
+      units: null,
       amount: null,
     })
   })

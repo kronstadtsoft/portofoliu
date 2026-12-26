@@ -17,10 +17,9 @@ import {
 import { getSettings, listAccounts, listHoldings, readMarket } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { dividendsToRecord } from '../lib/dividends.server'
+import { dividendsToRecord, skipDividend } from '../lib/dividends.server'
 import { counted } from '../lib/formats'
-import { dayToIso, textOf, todayIso } from '../lib/ledger-fields'
-import { writeDoc } from '../lib/ledger-write.server'
+import { textOf, todayIso } from '../lib/ledger-fields'
 import { NO_FAILURE } from '../lib/payload-errors'
 import { requireRowId } from '../lib/row.server'
 import { distinctNames, type IncomeRow, type IncomeView, incomeOf } from '../lib/transactions'
@@ -71,14 +70,13 @@ export async function action({ request, context }: Route.ActionArgs) {
   const { env } = context.get(cloudflareContext)
   const form = await request.formData()
   const id = requireRowId(textOf(form, 'holding'))
-  const dividendSkipped = dayToIso(textOf(form, 'day'))
-  const saved = await writeDoc(cmsReader(env, request), `/api/holdings/${id}`, 'PATCH', {
-    dividendSkipped,
-  })
-  if (!saved.ok) {
-    return data({ failure: saved.failure }, { status: 400 })
+  const failure = await skipDividend(cmsReader(env, request), id, textOf(form, 'day'))
+  if (failure !== null) {
+    return data({ failure }, { status: 400 })
   }
-  throw redirect('/transactions')
+  throw redirect(
+    textOf(form, 'from') === 'holding' ? `/holdings/${id}/transactions` : '/transactions',
+  )
 }
 
 export const ErrorBoundary = RouteErrorBoundary

@@ -29,9 +29,10 @@ export interface UnrecordedDividend {
   readonly name: string
   /** The first day on which a buyer no longer got it, as YYYY-MM-DD. */
   readonly day: string
+  /** Null, all three, when the source gives no amount that can be trusted for the units held. */
   readonly perUnit: number | null
-  readonly units: number
-  /** Before tax. Null when the source gives no amount that can be trusted. */
+  readonly units: number | null
+  /** Before tax. */
   readonly amount: number | null
   readonly currency: CurrencyCode
 }
@@ -108,7 +109,7 @@ export const unrecordedDividends = (
           name: holding.name,
           day: paid.day,
           perUnit,
-          units,
+          units: perUnit === null ? null : units,
           amount:
             perUnit === null
               ? null

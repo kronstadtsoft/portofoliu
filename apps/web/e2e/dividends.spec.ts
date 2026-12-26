@@ -70,6 +70,11 @@ test('a member records one dividend from its estimate and skips another', async 
     await expect(toRecord).toContainText('when you held 10 at 1.25 EUR each')
     await expect(toRecord).toContainText('The amount is not known.')
 
+    await page.getByRole('button', { name: 'Hide amounts' }).click()
+    await expect(toRecord).toContainText('at 1.25 EUR each')
+    await expect(toRecord).not.toContainText('held 10')
+    await page.getByRole('button', { name: 'Show amounts' }).click()
+
     await toRecord.getByRole('button', { name: 'Skip the dividend of Miner' }).click()
     await expect(toRecord.getByRole('listitem')).toHaveCount(1)
 

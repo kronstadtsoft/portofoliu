@@ -1,6 +1,7 @@
 import type { UnrecordedDividend } from '@portfolio/shared'
 import { Form } from 'react-router'
 import { formatDay, formatQuantity } from '../lib/formats'
+import { Quantity } from './holdings-ledger'
 import { Button, ButtonLink, Card, KICKER, Money } from './ui'
 
 export const dividendHref = ({ holdingId, day }: UnrecordedDividend): string =>
@@ -11,21 +12,27 @@ export function DividendFacts({ dividend }: { dividend: UnrecordedDividend }) {
   const { day, units, perUnit, amount, currency } = dividend
   return (
     <>
-      Ex-dividend {formatDay(day)}, when you held {formatQuantity(units)}
-      {perUnit === null || amount === null ? (
+      Ex-dividend {formatDay(day)}
+      {perUnit === null || units === null || amount === null ? (
         '. The amount is not known.'
       ) : (
         <>
-          {' '}
-          at {formatQuantity(perUnit)} {currency} each: about{' '}
-          <Money amount={amount} currency={currency} /> before tax.
+          , when you held <Quantity quantity={units} /> at {formatQuantity(perUnit)} {currency}{' '}
+          each: about <Money amount={amount} currency={currency} /> before tax.
         </>
       )}
     </>
   )
 }
 
-export function UnrecordedDividends({ dividends }: { dividends: readonly UnrecordedDividend[] }) {
+export function UnrecordedDividends({
+  dividends,
+  onHolding = false,
+}: {
+  dividends: readonly UnrecordedDividend[]
+  /** On the page of the holding, where a skip leads back. */
+  onHolding?: boolean
+}) {
   if (dividends.length === 0) {
     return null
   }
@@ -48,6 +55,7 @@ export function UnrecordedDividends({ dividends }: { dividends: readonly Unrecor
               <div className="flex flex-wrap gap-2">
                 <Form method="post" action="/transactions">
                   <input type="hidden" name="holding" value={dividend.holdingId} />
+                  {onHolding ? <input type="hidden" name="from" value="holding" /> : null}
                   <input type="hidden" name="day" value={dividend.day} />
                   <Button
                     type="submit"

@@ -32,7 +32,7 @@ key and a paid plan, or terms that ADR-004 already lists as a risk for the fallb
 
 - For a price in pence, Yahoo gives some dividends in pence and some in pounds. Those are shown
   without an amount. So is a dividend in another currency than the price, one above half the price,
-  and one from before a later split.
+  one from before a later split, and one whose price has since changed currency.
 - Only the latest dividend of each symbol is kept. A holding that pays each month shows one at a
   time, and a late payment of an earlier month hides the next one.
 - A holding whose price came from another source while the dividend was in Yahoo's month never shows

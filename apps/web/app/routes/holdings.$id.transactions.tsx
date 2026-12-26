@@ -160,7 +160,7 @@ export default function HoldingTransactions({ loaderData, actionData }: Route.Co
       {notice === null ? null : (
         <SavedNotice to={`/holdings/${id}/transactions`}>{notice}</SavedNotice>
       )}
-      <UnrecordedDividends dividends={dividends} />
+      <UnrecordedDividends dividends={dividends} onHolding={true} />
       {count === 0 ? (
         <EmptyState title="No transactions yet">
           Record what you bought, sold and received. With every purchase and sale recorded, this
