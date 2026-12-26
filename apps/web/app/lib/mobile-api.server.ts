@@ -38,6 +38,7 @@ import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-j
 import { CMS_COOKIE } from './cookies.server'
 import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
 import { historyOf, historyRangeOf, rangeStart, readFrom } from './history'
+import { importHistoryData } from './history-import.server'
 import { groupModeOf, shapeHoldings } from './holdings-data'
 import { lastConfirmedAt } from './last-confirmed'
 import { todayIso } from './ledger-fields'
@@ -781,6 +782,22 @@ async function handleResearchArtifactUpload(ctx: AuthedContext, id: string): Pro
   return mobileJson({ ok: true }, CREATED)
 }
 
+async function handleHistoryImport(ctx: AuthedContext): Promise<Response> {
+  if (oversizeRequest(ctx.request)) {
+    return mobileJson({ code: 'import-too-large', error: OVERSIZE }, TOO_LARGE)
+  }
+  let form: FormData
+  try {
+    form = await ctx.request.formData()
+  } catch {
+    return mobileJson({ error: 'Invalid multipart upload.' }, BAD_REQUEST)
+  }
+  const answer = await importHistoryData(ctx.cms, form)
+  return 'state' in answer
+    ? mobileJson(answer)
+    : mobileJson({ code: answer.code, error: answer.message }, BAD_REQUEST)
+}
+
 function artifactFilePath(doc: Record<string, unknown>, origin: string): string | null {
   const url = asText(doc['url'])
   if (url !== null) {
@@ -1266,6 +1283,9 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   }
   if (head === 'alerts') {
     return handleCollection(ctx, 'alerts', second)
+  }
+  if (head === 'transactions' && second === 'import' && method === 'POST') {
+    return handleHistoryImport(ctx)
   }
   if (head === 'transactions') {
     return handleCollection(ctx, 'transactions', second)

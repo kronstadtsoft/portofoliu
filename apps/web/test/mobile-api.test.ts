@@ -4,6 +4,9 @@ import {
   CURRENT_UPDATED_AT,
   EXPECTED_UPDATED_AT_HEADER,
   FRONT_DOOR_HEADER,
+  type HistoryReview,
+  historyAnswersOf,
+  historyFields,
   MARKET_LATEST_PATH,
   MEMBER_SURFACE,
   sha256Hex,
@@ -947,6 +950,81 @@ describe('what the phone reads', () => {
       error: message,
       fields: { quantity: message },
     })
+  })
+
+  it('imports a list the member checked, and refuses one it cannot read', async () => {
+    const recorded: unknown[] = []
+    answers['GET /api/transactions'] = page([])
+    answers['GET /api/holdings'] = page([
+      { id: 4, name: 'Vanguard', symbol: 'VWCE.DE', kind: 'etf', quantity: 5, valuation: 'market' },
+    ])
+    answers['POST /api/transactions/import'] = () => {
+      const { body } = calls.at(-1) as CmsCall
+      const { entries } = body as { entries: { requestId: string }[] }
+      recorded.push(...entries)
+      return Response.json({ outcomes: entries.map(({ requestId }) => ({ requestId })) })
+    }
+    const sendForm = (fields: readonly (readonly [string, string])[]) => {
+      const form = new FormData()
+      for (const [name, value] of fields) {
+        form.append(name, value)
+      }
+      return asMember('POST', 'transactions/import', form)
+    }
+    const text = [
+      'Date;Type;Symbol;Quantity;Total;Currency',
+      '2025-03-14;Buy;VWCE;3;300,50;EUR',
+      '2025-04-15;Buy;VWCE;2;210,25;EUR',
+      '2025-05-16;Buy;ZZZZ;2;50,25;EUR',
+    ].join('\n')
+
+    const first = (await (
+      await sendForm([
+        ['intent', 'check'],
+        ['text', text],
+      ])
+    ).json()) as {
+      state: string
+      review: HistoryReview
+    }
+    expect(first.state).toBe('review')
+    expect(first.review.rows.map(({ state }) => state)).toEqual(['new', 'new', 'no-holding'])
+    expect(first.review.instruments.map(({ holdingId }) => holdingId)).toEqual([4, null])
+
+    const answersOf = { ...historyAnswersOf(first.review), leftOut: [1] }
+    const saved = await sendForm(historyFields(first.review, answersOf, 'save'))
+    expect(await saved.json()).toEqual({ state: 'saved', count: 1 })
+    expect(recorded).toMatchObject([
+      {
+        holding: 4,
+        type: 'buy',
+        quantity: 3,
+        amount: 300.5,
+        requestId: `${first.review.importId}:0`,
+      },
+    ])
+
+    // The other name was picked after the check, so the rows are shown again before a save.
+    const picked = { ...answersOf, holdings: { ...answersOf.holdings, zzzz: 4 } }
+    const again = (await (await sendForm(historyFields(first.review, picked, 'save'))).json()) as {
+      notice: unknown
+      review: HistoryReview
+    }
+    expect(again.notice).toEqual({ code: 'read-again' })
+    expect(again.review.rows.map(({ state }) => state)).toEqual(['new', 'left-out', 'new'])
+    expect(recorded).toHaveLength(1)
+
+    const none = { ...historyAnswersOf(first.review), leftOut: [0, 1] }
+    expect(await (await sendForm(historyFields(first.review, none, 'save'))).json()).toMatchObject({
+      notice: { code: 'import-nothing' },
+    })
+
+    const refused = await sendForm([
+      ['intent', 'check'],
+      ['text', ' '],
+    ])
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toMatchObject({ code: 'import-empty' })
   })
 
   it('has no transactions to show for a debt', async () => {

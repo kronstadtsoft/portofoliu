@@ -9,6 +9,10 @@ import {
   guessSigns,
   guessTradeColumns,
   guessTradeMark,
+  type HistoryInstrument,
+  type HistoryRowState,
+  historyColumnField,
+  historyHoldingField,
   type LedgerTransaction,
   LIABILITY_KIND,
   MS_PER_DAY,
@@ -60,6 +64,8 @@ export const READ_AGAIN =
 
 export const NOTHING_TO_SAVE = 'Every row is left out. Tick at least one to import it.'
 
+export const ALL_RECORDED = 'There is nothing new to save in this list.'
+
 export function tooManyTrades(count: number): string {
   return `That list has ${count} rows, and one import takes ${MAX_TRADE_ROWS}. Split it into smaller files, the oldest first.`
 }
@@ -74,14 +80,6 @@ const ORDER_OPTIONS: readonly SelectOption[] = [
 
 export function orderOptions(order: DayOrder | null): readonly SelectOption[] {
   return order === null ? [{ value: '', label: 'Pick one' }, ...ORDER_OPTIONS] : ORDER_OPTIONS
-}
-
-/** Something the list names, by its symbol or else its name, and the holding it stands for. */
-export interface Instrument {
-  readonly key: string
-  readonly label: string
-  readonly rows: number
-  readonly holdingId: number | null
 }
 
 export interface HistoryRow extends TradeRow {
@@ -100,13 +98,9 @@ export interface ReadHistory {
   readonly headers: readonly string[]
   /** Columns of fees or taxes that may be missing from the amounts. */
   readonly feesNotAdded: readonly string[]
-  readonly instruments: readonly Instrument[]
+  readonly instruments: readonly HistoryInstrument[]
   readonly rows: readonly HistoryRow[]
 }
-
-const columnName = (field: TradeField): string => `column.${field}`
-
-export const holdingName = (place: number): string => `holding.${place}`
 
 /** The columns the rows and their holdings were read from, so that other ones start over. */
 export const readFrom = ({ type, date, name, symbol }: TradeColumns): string =>
@@ -115,7 +109,7 @@ export const readFrom = ({ type, date, name, symbol }: TradeColumns): string =>
 function columnsIn(form: FormData): TradeColumns {
   const columns: Partial<Record<TradeField, number>> = {}
   for (const field of TRADE_FIELDS) {
-    const picked = textOf(form, columnName(field))
+    const picked = textOf(form, historyColumnField(field))
     if (/^\d+$/u.test(picked)) {
       columns[field] = Number(picked)
     }
@@ -188,7 +182,7 @@ function holdingFor(holdings: readonly HoldingDoc[], row: TradeRow): number | nu
 function instrumentsIn(
   rows: readonly TradeRow[],
   holdings: readonly HoldingDoc[],
-): readonly Instrument[] {
+): readonly HistoryInstrument[] {
   const named = new Map<string, TradeRow[]>()
   for (const row of rows) {
     const key = keyOf(row)
@@ -252,7 +246,7 @@ export function readHistory(
     if (place === -1) {
       return instrument
     }
-    const id = Number(textOf(form, holdingName(place)))
+    const id = Number(textOf(form, historyHoldingField(place)))
     return { ...instrument, holdingId: holdings.find((holding) => holding.id === id)?.id ?? null }
   })
   const held = new Map(instruments.map(({ key, holdingId }) => [key, holdingId]))
@@ -280,16 +274,14 @@ export function readHistory(
 
 export function historySelects({ reading }: ReadHistory): readonly ColumnSelect[] {
   return TRADE_FIELDS.map((field) => ({
-    name: columnName(field),
+    name: historyColumnField(field),
     label: FIELD_LABELS[field],
     value: String(reading.columns[field] ?? NOT_LISTED),
   }))
 }
 
-export type RowState = 'new' | 'recorded' | 'left-out' | 'no-holding' | TradeRowProblem
-
 export interface PlannedRow extends HistoryRow {
-  readonly state: RowState
+  readonly state: HistoryRowState
 }
 
 export interface NewEntry extends ReadTrade {
@@ -342,7 +334,7 @@ export function planHistory(
       recordedAt.add(at)
     }
   }
-  const stateOf = ({ at, read, holdingId, included }: HistoryRow): RowState => {
+  const stateOf = ({ at, read, holdingId, included }: HistoryRow): HistoryRowState => {
     if (typeof read === 'string') {
       return read
     }
@@ -372,7 +364,7 @@ export const readingKey = (rows: readonly HistoryRow[]): Promise<string> =>
   sha256Hex(JSON.stringify(rows.map(({ holdingId, read }) => [holdingId, read])))
 
 export function historySummary(rows: readonly PlannedRow[]): string {
-  const count = (...states: readonly RowState[]) =>
+  const count = (...states: readonly HistoryRowState[]) =>
     rows.filter(({ state }) => states.includes(state)).length
   const parts = [
     [count('new'), 'new transaction', 'new transactions'],

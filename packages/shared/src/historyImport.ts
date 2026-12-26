@@ -1,0 +1,149 @@
+import type { DecimalMark } from './decimal'
+import {
+  type DayOrder,
+  TRADE_FIELDS,
+  type TradeColumns,
+  type TradeField,
+  type TradeRowProblem,
+} from './tradeTable'
+import type { ReturnGap, TransactionType } from './transactions'
+import type { CurrencyCode } from './types'
+
+/** Five hundred trades with long names come to about half of this. */
+export const MAX_LIST_BYTES = 262_144
+
+export type HistoryRowState = 'new' | 'recorded' | 'left-out' | 'no-holding' | TradeRowProblem
+
+/** Something a list names, and the holding it stands for. */
+export interface HistoryInstrument {
+  readonly key: string
+  readonly label: string
+  readonly rows: number
+  readonly holdingId: number | null
+}
+
+export interface HistoryReviewRow {
+  /** The place of the row in the list, from 0. */
+  readonly at: number
+  readonly label: string
+  readonly state: HistoryRowState
+  readonly trade: {
+    readonly type: TransactionType
+    readonly day: string
+    readonly quantity: number | null
+    readonly amount: number
+    readonly currency: CurrencyCode
+  } | null
+  /** Why a save left the row out. */
+  readonly failure: string | null
+}
+
+/** What the trades of one holding say once the list is saved. */
+export interface HistoryOutlook {
+  readonly holdingId: number
+  readonly name: string
+  readonly added: number
+  readonly gap: ReturnGap | null
+  readonly rate: number | null
+  readonly yearly: boolean
+}
+
+/** A list of past trades as the server read it, for the phone to show and to answer. */
+export interface HistoryReview {
+  readonly text: string
+  readonly importId: string
+  readonly readingKey: string
+  readonly readFrom: string
+  readonly headers: readonly string[]
+  readonly columns: TradeColumns
+  readonly dayOrder: DayOrder | null
+  readonly guessedOrder: DayOrder | null
+  readonly decimalMark: DecimalMark | null
+  readonly guessedMark: DecimalMark | null
+  readonly currency: CurrencyCode
+  readonly feesNotAdded: readonly string[]
+  readonly instruments: readonly HistoryInstrument[]
+  readonly choices: readonly {
+    readonly id: number
+    readonly name: string
+    readonly closed: boolean
+  }[]
+  readonly rows: readonly HistoryReviewRow[]
+  readonly outlooks: readonly HistoryOutlook[]
+}
+
+export type HistoryNotice =
+  | { readonly code: 'read-again' | 'import-nothing' | 'import-recorded' }
+  | { readonly code: 'partly-saved'; readonly saved: number; readonly of: number }
+
+export type HistoryImportAnswer =
+  | { readonly state: 'saved'; readonly count: number }
+  | {
+      readonly state: 'review'
+      readonly review: HistoryReview
+      readonly notice: HistoryNotice | null
+    }
+
+/** What the member may change about a review. */
+export interface HistoryAnswers {
+  readonly columns: TradeColumns
+  readonly dayOrder: DayOrder | null
+  readonly decimalMark: DecimalMark | null
+  readonly currency: CurrencyCode
+  /** The holding of each instrument, by its key. */
+  readonly holdings: Readonly<Record<string, number | null>>
+  readonly leftOut: readonly number[]
+}
+
+export const historyColumnField = (field: TradeField): string => `column.${field}`
+
+export const historyHoldingField = (place: number): string => `holding.${place}`
+
+export function historyAnswersOf(review: HistoryReview): HistoryAnswers {
+  const { columns, dayOrder, decimalMark, currency, instruments, rows } = review
+  return {
+    columns,
+    dayOrder,
+    decimalMark,
+    currency,
+    holdings: Object.fromEntries(instruments.map(({ key, holdingId }) => [key, holdingId])),
+    leftOut: rows.flatMap(({ at, state }) => (state === 'left-out' ? [at] : [])),
+  }
+}
+
+/** The rows a member can tick: those that can be saved and are not recorded yet. */
+export const offeredRows = ({ rows }: HistoryReview): readonly HistoryReviewRow[] =>
+  rows.filter(({ state }) => state === 'new' || state === 'left-out')
+
+/** The fields the import form of the website sends, for an app that has no such form. */
+export function historyFields(
+  review: HistoryReview,
+  answers: HistoryAnswers,
+  intent: 'check' | 'save',
+): readonly (readonly [name: string, value: string])[] {
+  const { text, importId, readingKey, readFrom, guessedMark, guessedOrder } = review
+  const offered = offeredRows(review)
+  return [
+    ['intent', intent],
+    ['text', text],
+    ['importId', importId],
+    ['readingKey', readingKey],
+    ['readFrom', readFrom],
+    ['guessedMark', guessedMark ?? ''],
+    ['guessedOrder', guessedOrder ?? ''],
+    ['decimalMark', answers.decimalMark ?? ''],
+    ['dayOrder', answers.dayOrder ?? ''],
+    ['currency', answers.currency],
+    ...TRADE_FIELDS.map(
+      (field) => [historyColumnField(field), String(answers.columns[field] ?? '')] as const,
+    ),
+    ...review.instruments.flatMap(({ key }, place) => [
+      ['instrument', key] as const,
+      [historyHoldingField(place), String(answers.holdings[key] ?? '')] as const,
+    ]),
+    ...offered.map(({ at }) => ['offered', String(at)] as const),
+    ...offered
+      .filter(({ at }) => !answers.leftOut.includes(at))
+      .map(({ at }) => ['include', String(at)] as const),
+  ]
+}

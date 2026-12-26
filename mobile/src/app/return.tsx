@@ -4,7 +4,7 @@ import { Pressable, Text } from 'react-native'
 import { useWholeReturnQuery } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
 import { formatIsoDay, formatSignedPct } from '@/lib/format'
-import { Card, Kicker, Notice } from '@/ui/primitives'
+import { Button, Card, Kicker, Notice } from '@/ui/primitives'
 import { Figure, IndexCard, RATE_DIGITS, useMoney, useTone } from '@/ui/returns'
 import { SheetScreen } from '@/ui/SheetScreen'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
@@ -123,6 +123,17 @@ function LeftOut({ rows }: { readonly rows: PortfolioReturn['leftOut'] }) {
   )
 }
 
+function ImportButton() {
+  const { t } = useI18n()
+  return (
+    <Button
+      label={t.history.open}
+      variant="quiet"
+      onPress={() => router.push('/transactions-import')}
+    />
+  )
+}
+
 function Return({ data }: { readonly data: PortfolioReturn }) {
   const { t } = useI18n()
   const { whole, currency, counted: rows, leftOut, indexes } = data
@@ -130,6 +141,7 @@ function Return({ data }: { readonly data: PortfolioReturn }) {
     return (
       <>
         <Notice>{t.wholeReturn.empty}</Notice>
+        <ImportButton />
         <LeftOut rows={leftOut} />
       </>
     )
@@ -157,6 +169,7 @@ function Return({ data }: { readonly data: PortfolioReturn }) {
       )}
       <ByHolding rows={rows} currency={currency} />
       <LeftOut rows={leftOut} />
+      <ImportButton />
     </>
   )
 }

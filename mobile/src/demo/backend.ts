@@ -557,6 +557,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       await attach(Number(second), body as FormData)
       return json({ ok: true }, 201)
     }
+    if (head === 'transactions' && second === 'import') {
+      throw new ApiError('The sample cannot read files.', 400, 'import-sample')
+    }
     const fields = typeof body === 'string' ? (JSON.parse(body) as Body) : {}
     if (method === 'POST') {
       return act(path, fields)

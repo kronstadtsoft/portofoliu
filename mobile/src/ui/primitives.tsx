@@ -241,10 +241,13 @@ export function Button({
 
 export function Chip({
   label,
+  accessibilityLabel = label,
   selected,
   onPress,
 }: {
   readonly label: string
+  /** For a chip that says too little without the name of its group. */
+  readonly accessibilityLabel?: string
   readonly selected: boolean
   readonly onPress: () => void
 }) {
@@ -252,7 +255,7 @@ export function Chip({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected }}
       hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
       onPress={() => {

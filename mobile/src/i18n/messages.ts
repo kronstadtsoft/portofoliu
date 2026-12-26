@@ -1,4 +1,12 @@
-import type { AlertRule, LeftOutGap, ReturnGap, TransactionType } from '@portfolio/shared'
+import type {
+  AlertRule,
+  HistoryNotice,
+  HistoryRowState,
+  LeftOutGap,
+  ReturnGap,
+  TradeField,
+  TransactionType,
+} from '@portfolio/shared'
 
 /** A phrase with a count in it, which agrees with the number in Romanian. */
 export interface CountMessage {
@@ -56,6 +64,13 @@ export const en = {
       'refresh-timeout':
         'The refresh took too long. Prices may still arrive: look again in a minute.',
       'refresh-failed': 'Prices could not be refreshed. Try again later.',
+      'import-empty': 'Choose a file or paste a list with one transaction on each row.',
+      'import-too-large': 'That file is too large.',
+      'import-not-text':
+        'That is not a CSV file. In Excel or Google Sheets, save the sheet as CSV first.',
+      'import-too-many':
+        'That list has more than 500 rows. Split it into smaller files, the oldest first.',
+      'import-sample': 'The sample cannot read files. Sign in to import your own list.',
       'stale-write': 'This record changed elsewhere after you opened it. Reload and try again.',
       'too-many-attempts': 'Too many attempts from this connection. Wait a minute and try again.',
       'registration-full': 'Registration is full for now.',
@@ -343,6 +358,83 @@ export const en = {
     notRefreshed: 'Not refreshed',
     empty: 'No research notes match.',
   },
+  history: {
+    title: 'Import transactions',
+    open: 'Import past transactions',
+    lede: 'Bring in what you bought, sold and received in the past, from a CSV file of your broker. Your holdings stay as they are. You see every row before anything is saved.',
+    pick: 'Choose a CSV file',
+    paste: 'Or paste the list',
+    pasteHint: 'Include the row with the headings. Up to 500 rows.',
+    check: 'Check the list',
+    again: 'Check again',
+    checking: 'Checking…',
+    restart: 'Start over',
+    reading: 'How the list is read',
+    showReading: 'Show how the list is read',
+    hideReading: 'Hide how the list is read',
+    field: {
+      date: 'Date',
+      type: 'Type',
+      name: 'Name',
+      symbol: 'Symbol',
+      quantity: 'Quantity',
+      price: 'Price per unit',
+      amount: 'Total amount',
+      fee: 'Fee to add',
+      currency: 'Currency',
+    } as Record<TradeField, string>,
+    notListed: 'Not in the list',
+    dates: 'Dates look like',
+    order: { 'day-first': 'Day first: 31/12/2025', 'month-first': 'Month first: 12/31/2025' },
+    numbers: 'Numbers look like',
+    fallback: 'Currency if not written',
+    totalNote:
+      'The total is what a purchase cost with its fees, or what a sale brought after them. Pick a fee only when the total leaves it out.',
+    feesNotAdded:
+      'Not added to the amounts: {columns}. That is right when the total already includes them.',
+    pickOrder:
+      'Some dates can be read two ways: 03/04/2025 is in April or in March. Pick how dates look in this list, then check again.',
+    pickMark:
+      'Some figures can be read two ways: 1.500 is a thousand and a half, or one and a half. Pick how numbers look in this list, then check again.',
+    holdings: 'Which holding each one is',
+    leaveOut: 'Leave out',
+    unnamed: 'Rows without a name',
+    closed: '{name} (closed)',
+    missing:
+      'Transactions belong to a holding. If one is missing here, add it in Holdings first, then import the list.',
+    after: 'After the import',
+    addsUp: 'The trades add up.',
+    addsUpRate: 'The trades add up. Return {rate}.',
+    addsUpYearly: 'The trades add up. Return {rate} a year.',
+    rows: 'Rows in the list',
+    row: 'Row {n}',
+    rowCount: { one: '{n} row', other: '{n} rows' } as CountMessage,
+    showAll: { one: 'Show {n} more row', other: 'Show {n} more rows' } as CountMessage,
+    state: {
+      new: 'New',
+      recorded: 'Already recorded',
+      'left-out': 'Left out',
+      'no-holding': 'No holding picked',
+      type: 'Not a purchase, sale, dividend, interest or fee.',
+      date: 'The date could not be read, or has not come yet.',
+      quantity: 'The quantity is missing or could not be read.',
+      amount: 'The amount is missing or could not be read.',
+      currency: 'The currency is not supported, or the fee is in another one.',
+    } as Record<HistoryRowState, string>,
+    save: { one: 'Save {n} transaction', other: 'Save {n} transactions' } as CountMessage,
+    changed: 'Check the list again to see it with your changes.',
+    notice: {
+      'read-again':
+        'Nothing was saved yet, because the list is read in another way since the last check. These are the rows as they are now.',
+      'import-nothing': 'Every row is left out. Tick at least one to import it.',
+      'import-recorded': 'There is nothing new to save in this list.',
+      'partly-saved': 'Saved {saved} of {of}. Save again for the rest.',
+    } as Record<HistoryNotice['code'], string>,
+    saved: {
+      one: 'Imported {n} transaction. Your holdings were not changed.',
+      other: 'Imported {n} transactions. Your holdings were not changed.',
+    } as CountMessage,
+  },
   wholeReturn: {
     title: 'Return',
     open: 'See what your investments returned',
@@ -628,6 +720,13 @@ export const ro: Messages = {
       'refresh-timeout':
         'Actualizarea a durat prea mult. Prețurile pot sosi totuși: verifică peste un minut.',
       'refresh-failed': 'Prețurile nu au putut fi actualizate. Încearcă din nou mai târziu.',
+      'import-empty': 'Alege un fișier sau lipește o listă cu câte o tranzacție pe rând.',
+      'import-too-large': 'Fișierul este prea mare.',
+      'import-not-text':
+        'Acesta nu este un fișier CSV. În Excel sau Google Sheets, salvează întâi foaia ca CSV.',
+      'import-too-many':
+        'Lista are peste 500 de rânduri. Împarte-o în fișiere mai mici, începând cu cel mai vechi.',
+      'import-sample': 'Exemplul nu poate citi fișiere. Autentifică-te ca să imporți lista ta.',
       'stale-write':
         'Înregistrarea a fost modificată în altă parte după ce ai deschis-o. Reîncarc-o și încearcă din nou.',
       'too-many-attempts':
@@ -920,6 +1019,91 @@ export const ro: Messages = {
     scenarioProbability: 'probabilitate (%)',
     notRefreshed: 'Neactualizat',
     empty: 'Nu există note de cercetare care să corespundă.',
+  },
+  history: {
+    title: 'Importă tranzacții',
+    open: 'Importă tranzacțiile din trecut',
+    lede: 'Adu ce ai cumpărat, vândut și încasat în trecut, dintr-un fișier CSV de la broker. Deținerile rămân cum sunt. Vezi fiecare rând înainte să se salveze ceva.',
+    pick: 'Alege un fișier CSV',
+    paste: 'Sau lipește lista',
+    pasteHint: 'Include și rândul cu titlurile coloanelor. Cel mult 500 de rânduri.',
+    check: 'Verifică lista',
+    again: 'Verifică din nou',
+    checking: 'Se verifică…',
+    restart: 'Ia-o de la capăt',
+    reading: 'Cum este citită lista',
+    showReading: 'Arată cum este citită lista',
+    hideReading: 'Ascunde cum este citită lista',
+    field: {
+      date: 'Data',
+      type: 'Tip',
+      name: 'Nume',
+      symbol: 'Simbol',
+      quantity: 'Cantitate',
+      price: 'Preț pe unitate',
+      amount: 'Suma totală',
+      fee: 'Comision de adăugat',
+      currency: 'Monedă',
+    },
+    notListed: 'Nu este în listă',
+    dates: 'Cum arată datele',
+    order: { 'day-first': 'Întâi ziua: 31/12/2025', 'month-first': 'Întâi luna: 12/31/2025' },
+    numbers: 'Cum arată numerele',
+    fallback: 'Moneda, dacă nu este scrisă',
+    totalNote:
+      'Totalul este cât a costat o cumpărare cu comisioane sau cât a adus o vânzare după ele. Alege un comision doar când totalul nu îl cuprinde.',
+    feesNotAdded: 'Neadăugate la sume: {columns}. Este corect când totalul le cuprinde deja.',
+    pickOrder:
+      'Unele date pot fi citite în două feluri: 03/04/2025 este în aprilie sau în martie. Alege cum arată datele din listă, apoi verifică din nou.',
+    pickMark:
+      'Unele cifre pot fi citite în două feluri: 1.500 este o mie cinci sute sau unu și jumătate. Alege cum arată numerele din listă, apoi verifică din nou.',
+    holdings: 'Ce deținere este fiecare',
+    leaveOut: 'Lasă deoparte',
+    unnamed: 'Rânduri fără nume',
+    closed: '{name} (închisă)',
+    missing:
+      'Tranzacțiile țin de o deținere. Dacă lipsește una aici, adaug-o întâi la Dețineri, apoi importă lista.',
+    after: 'După import',
+    addsUp: 'Tranzacțiile se potrivesc.',
+    addsUpRate: 'Tranzacțiile se potrivesc. Randament {rate}.',
+    addsUpYearly: 'Tranzacțiile se potrivesc. Randament {rate} pe an.',
+    rows: 'Rândurile din listă',
+    row: 'Rândul {n}',
+    rowCount: { one: '{n} rând', other: '{n} rânduri', many: '{n} de rânduri' },
+    showAll: {
+      one: 'Arată încă {n} rând',
+      other: 'Arată încă {n} rânduri',
+      many: 'Arată încă {n} de rânduri',
+    },
+    state: {
+      new: 'Nouă',
+      recorded: 'Deja înregistrată',
+      'left-out': 'Lăsată deoparte',
+      'no-holding': 'Nicio deținere aleasă',
+      type: 'Nu este o cumpărare, o vânzare, un dividend, o dobândă sau un comision.',
+      date: 'Data nu a putut fi citită sau este în viitor.',
+      quantity: 'Cantitatea lipsește sau nu a putut fi citită.',
+      amount: 'Suma lipsește sau nu a putut fi citită.',
+      currency: 'Moneda nu este acceptată sau comisionul este în altă monedă.',
+    },
+    save: {
+      one: 'Salvează {n} tranzacție',
+      other: 'Salvează {n} tranzacții',
+      many: 'Salvează {n} de tranzacții',
+    },
+    changed: 'Verifică din nou lista ca să o vezi cu modificările tale.',
+    notice: {
+      'read-again':
+        'Nu s-a salvat nimic încă, fiindcă lista este citită altfel decât la ultima verificare. Acestea sunt rândurile de acum.',
+      'import-nothing': 'Toate rândurile sunt lăsate deoparte. Bifează cel puțin unul.',
+      'import-recorded': 'Nu este nimic nou de salvat în această listă.',
+      'partly-saved': 'S-au salvat {saved} din {of}. Salvează din nou pentru rest.',
+    },
+    saved: {
+      one: 'S-a importat {n} tranzacție. Deținerile nu s-au schimbat.',
+      other: 'S-au importat {n} tranzacții. Deținerile nu s-au schimbat.',
+      many: 'S-au importat {n} de tranzacții. Deținerile nu s-au schimbat.',
+    },
   },
   wholeReturn: {
     title: 'Randament',

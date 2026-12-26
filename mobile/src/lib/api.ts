@@ -1,5 +1,6 @@
 import {
   EXPECTED_UPDATED_AT_HEADER,
+  type HistoryImportAnswer,
   type PortfolioReturn,
   SESSION_SECONDS,
 } from '@portfolio/shared'
@@ -26,6 +27,16 @@ import type {
 const CLIENT_HEADER = `mobile/0.1.0 ${Platform.OS}`
 const REQUEST_TIMEOUT_MS = 20_000
 const EXPORT_TIMEOUT_MS = 60_000
+
+export interface PickedFile {
+  readonly uri: string
+  readonly name: string
+  readonly mimeType: string
+}
+
+/** React Native's FormData accepts `{ uri, name, type }` objects for native file uploads. */
+const filePart = ({ uri, name, mimeType }: PickedFile): Blob =>
+  ({ uri, name, type: mimeType }) as unknown as Blob
 
 export class ApiError extends Error {
   readonly status: number
@@ -505,9 +516,33 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson(`/api/mobile/alerts/${id}`, { method: 'DELETE' })
     },
 
+    /** One step of the import of past transactions: a file or a list to read, or its answers. */
+    async importHistory(
+      fields: readonly (readonly [name: string, value: string])[],
+      file: PickedFile | null = null,
+    ): Promise<HistoryImportAnswer> {
+      const form = new FormData()
+      for (const [name, value] of fields) {
+        form.append(name, value)
+      }
+      if (file !== null) {
+        form.append('file', filePart(file))
+      }
+      const response = await authedFetch(
+        '/api/mobile/transactions/import',
+        { method: 'POST', body: form },
+        EXPORT_TIMEOUT_MS,
+      )
+      const body = await response.json().catch(() => null)
+      if (!response.ok || body === null) {
+        throw parseErrorPayload(body, response.status)
+      }
+      return body as HistoryImportAnswer
+    },
+
     async uploadResearchArtifact(
       researchId: string,
-      file: { readonly uri: string; readonly name: string; readonly mimeType: string },
+      file: PickedFile,
       type: string,
       notes?: string,
     ): Promise<unknown> {
@@ -516,12 +551,7 @@ export function createApiClient(hooks: ClientHooks) {
       if (notes && notes.trim() !== '') {
         form.append('notes', notes.trim())
       }
-      // React Native FormData accepts `{ uri, name, type }` objects for native file uploads.
-      form.append('file', {
-        uri: file.uri,
-        name: file.name,
-        type: file.mimeType,
-      } as unknown as Blob)
+      form.append('file', filePart(file))
       const response = await authedFetch(
         `/api/mobile/research/${encodeURIComponent(researchId)}/artifacts`,
         { method: 'POST', body: form },

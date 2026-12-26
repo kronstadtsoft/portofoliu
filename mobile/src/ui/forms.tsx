@@ -124,6 +124,8 @@ export function EditorScreen({
   busy,
   ready = true,
   onSave,
+  saveLabel,
+  busyLabel,
   children,
   actions,
 }: {
@@ -133,6 +135,8 @@ export function EditorScreen({
   /** False until the record being edited has loaded, so a save cannot replace it with blanks. */
   readonly ready?: boolean
   readonly onSave: () => void
+  readonly saveLabel?: string
+  readonly busyLabel?: string
   readonly children: ReactNode
   readonly actions?: ReactNode
 }) {
@@ -166,7 +170,7 @@ export function EditorScreen({
         {children}
         {error === null ? null : <Notice tone="alert">{error}</Notice>}
         <Button
-          label={busy ? t.common.saving : t.common.save}
+          label={busy ? (busyLabel ?? t.common.saving) : (saveLabel ?? t.common.save)}
           busy={busy}
           disabled={!ready}
           onPress={onSave}
