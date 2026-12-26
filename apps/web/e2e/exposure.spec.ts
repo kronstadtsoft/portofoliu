@@ -45,7 +45,9 @@ test('a member describes a fund and a stock, and sees what the money is in', asy
     await page.getByLabel('Sectors (%)').fill('Information Technology 30%\nEnergy 10%')
     await page.getByLabel('Countries (%)').fill('United States 60\nWakanda 5')
     await page.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByRole('alert')).toContainText('No country is known by the name in “Wakanda 5”.')
+    await expect(page.getByRole('alert')).toContainText(
+      'No country is known by the name in “Wakanda 5”.',
+    )
     await expect(page.getByLabel('Sectors (%)')).toHaveValue(/Information Technology 30%/u)
     await page.getByLabel('Countries (%)').fill('United States 60\nJapan 5')
     await page.getByRole('button', { name: 'Save' }).click()
@@ -54,6 +56,7 @@ test('a member describes a fund and a stock, and sees what the money is in', asy
     await page.getByLabel('Sector', { exact: true }).selectOption('Energy')
     await page.getByLabel('Country', { exact: true }).selectOption('Romania')
     await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Updated Oil company.')).toBeVisible()
     await expect(toDescribe).toHaveCount(0)
 
     const sectors = page.getByRole('table', { name: 'Your stocks and funds, by sector' })
@@ -62,6 +65,28 @@ test('a member describes a fund and a stock, and sees what the money is in', asy
     await expect(sectors.getByRole('row', { name: /Not known/u })).toContainText('54.0%')
     const countries = page.getByRole('table', { name: 'Your stocks and funds, by country' })
     await expect(countries.getByRole('row', { name: /Romania/u })).toContainText('10.0%')
+
+    // A second holding of one symbol keeps what the first one lends, until its own list differs.
+    const twins: number[] = []
+    for (const name of ['First', 'Second']) {
+      twins.push(
+        await createDoc(tenant.api, 'holdings', {
+          name,
+          kind: 'fund',
+          valuation: 'price-feed',
+          symbol: 'ASML.AS',
+          quantity: 1,
+          ...(name === 'First' ? { sectors: { energy: 40 }, countries: { JP: 90 } } : {}),
+        }),
+      )
+    }
+    await page.goto(`/holdings/${twins[1]}/exposure`)
+    await expect(page.getByText(/for the same symbol in another holding/u)).toBeVisible()
+    await page.getByLabel('Countries (%)').fill('France 80')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Updated Second.')).toBeVisible()
+    const second = await (await tenant.api.get(`/api/holdings/${twins[1]}`)).json()
+    expect(second).toMatchObject({ sectors: null, countries: { FR: 80 } })
 
     await page.goto(`/holdings/${ids['Savings']}/exposure`)
     await expect(page.getByRole('heading', { name: /not found/iu })).toBeVisible()

@@ -42,10 +42,63 @@ describe('a list copied from a fund', () => {
     ['Wakanda 5', { reason: 'name', line: 'Wakanda 5' }],
     ['Japan\nFrance 5', { reason: 'share', line: 'Japan' }],
     ['Japan 120', { reason: 'share', line: 'Japan 120' }],
-    ['Japan 10\nJP 5', { reason: 'repeated', line: 'JP 5' }],
+    ['Japan 10\njapan 5', { reason: 'repeated', line: 'japan 5' }],
+    ['Japan -0.05%', { reason: 'share', line: 'Japan -0.05%' }],
+    ['Japan 320 6.2', { reason: 'numbers', line: 'Japan 320 6.2' }],
+    ['Japan 6 France 5', { reason: 'share', line: 'Japan 6 France 5' }],
+    ['5 Japan', { reason: 'name', line: '5 Japan' }],
     ['Japan 70\nFrance 40', { reason: 'sum', sum: 110 }],
   ])('refuses %j', (text, refusal) => {
     expect(readExposureText('countries', text)).toEqual({ ok: false, ...refusal })
+  })
+
+  it.each([
+    [
+      'a table with headings and a total',
+      'Country\tWeight (%)\nJapan\t6.2\nTotal\t100.02',
+      { JP: 6.2 },
+    ],
+    ['the number under the name', 'Japan\n\n6.2%\nFrance\n2,5%\n', { JP: 6.2, FR: 2.5 }],
+    [
+      'the weight of the index beside it',
+      'Japan 6.2% 5.9%\nFrance\t320\t2.5 %',
+      { JP: 6.2, FR: 2.5 },
+    ],
+    [
+      'ranks, brackets and commas',
+      '1. Japan (6.2%)\n2) France,2.5\n• Italy – 1',
+      { JP: 6.2, FR: 2.5, IT: 1 },
+    ],
+    ['three decimals', 'United States 62,105\nJapan 5.432%', { US: 62.105, JP: 5.432 }],
+    ['cash below zero', 'Japan 6.2\nCash and/or Derivatives -0.05%', { JP: 6.2 }],
+    ['two names of one country', 'Japan 6.2\nJP 0.1', { JP: 6.3 }],
+    [
+      'other spellings',
+      'Korea (South) 1\nU.S.A. 2\nThe Netherlands 3\nCôte d’Ivoire 4\nChina mainland 5\nMacau 6',
+      { KR: 1, US: 2, NL: 3, CI: 4, CN: 5, MO: 6 },
+    ],
+  ])('reads %s', (_, text, shares) => {
+    expect(readExposureText('countries', text)).toEqual({ ok: true, shares })
+  })
+
+  it('reads sectors with a comma in the name', () => {
+    expect(
+      readExposureText(
+        'sectors',
+        'Consumer, Cyclical 9\nConsumer, Non-cyclical 6\nTelecom 3\nCommunication Services 4',
+      ),
+    ).toEqual({
+      ok: true,
+      shares: { 'consumer-cyclical': 9, 'consumer-staples': 6, communication: 7 },
+    })
+  })
+
+  it('answers a very long line at once', () => {
+    const started = performance.now()
+    for (const part of ['a', ' ', '- ', '1', 'a1']) {
+      expect(readExposureText('countries', `a${part.repeat(200_000)}!`).ok).toBe(false)
+    }
+    expect(performance.now() - started).toBeLessThan(2000)
   })
 
   it('writes back what it can read again', () => {

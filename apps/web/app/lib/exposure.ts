@@ -4,7 +4,6 @@ import {
   type ExposureReading,
   type ExposureShares,
   exposureKeysByLabel,
-  exposureLabel,
   exposureText,
   readExposureText,
 } from '@portfolio/shared'
@@ -26,7 +25,7 @@ export const EXPOSURE_WORDS: Record<
 
 export const exposureOptions = (field: ExposureField): readonly SelectOption[] => [
   { value: '', label: NOT_KNOWN },
-  ...exposureKeysByLabel(field).map(({ label }) => ({ value: label, label })),
+  ...exposureKeysByLabel(field).map(({ key, label }) => ({ value: key, label })),
 ]
 
 /** One company sits in one sector and one country, unless the member wrote it otherwise. */
@@ -35,14 +34,14 @@ export const isWhole = (shares: ExposureShares | null): boolean => {
   return all.length === 0 || (all.length === 1 && all[0] === WHOLE)
 }
 
-/** What the form starts with: a name alone for a pick from a list, or one share on each line. */
+/** What the form starts with: the key for a pick from a list, or one share on each line. */
 export const exposureDraft = (
   field: ExposureField,
   shares: ExposureShares | null,
   picks: boolean,
 ): string => {
   const [only = ''] = Object.keys(shares ?? {})
-  return picks ? (only === '' ? '' : exposureLabel(field, only)) : exposureText(field, shares)
+  return picks ? only : exposureText(field, shares)
 }
 
 function problemOf(field: ExposureField, reading: ExposureReading & { ok: false }): string {
@@ -52,6 +51,8 @@ function problemOf(field: ExposureField, reading: ExposureReading & { ok: false 
       return `No ${one} is known by the name in “${reading.line}”.`
     case 'share':
       return `“${reading.line}” needs a percentage between 0 and 100.`
+    case 'numbers':
+      return `“${reading.line}” has more than one number. Keep only its percentage.`
     case 'repeated':
       return `“${reading.line}” is there twice.`
     default:

@@ -21,7 +21,8 @@ for each house.
   connected assistant can write them too, through `upsert_holding`.
 - Count stocks, ETFs and funds, by their value today. Show the part that nobody described as its
   own row, and name the holdings behind it.
-- A symbol held in two places needs to be described once.
+- A symbol held in two places needs to be described once. The second holding borrows the lists until
+  the member writes a different one for it.
 
 ## Why
 
@@ -38,6 +39,8 @@ share listed in Amsterdam can be a company from anywhere.
 
 - The page is empty until the member describes a holding, and says so.
 - The weights of a fund drift, and nothing refreshes them. The app does not say how old they are.
+- A new symbol on the same holding keeps the lists, since most such edits correct a symbol and
+  deleting what the member wrote would cost more. The member changes them when the fund changed.
 - A source can fill the same fields later without a change to what is stored.
 - Sector names are the app's own eleven. Lists that split sectors another way have to be mapped by
   the member.

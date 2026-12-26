@@ -182,7 +182,7 @@ describe('inverse and triangulated cross rates match valuation parity', () => {
     expect(rowFor(answer, 'RON')).toEqual({
       base: 'EUR',
       quote: 'RON',
-      rate: 5.005_77,
+      rate: 5.00577,
       kind: 'cross',
       via: 'USD',
       fetchedAt: NOW,

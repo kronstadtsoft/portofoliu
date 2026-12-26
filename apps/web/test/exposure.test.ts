@@ -33,7 +33,7 @@ describe('the sectors and countries form', () => {
     expect(isWhole(null)).toBe(true)
     expect(isWhole({ US: 100 })).toBe(true)
     expect(isWhole({ US: 60 })).toBe(false)
-    expect(exposureDraft('countries', { US: 100 }, true)).toBe('United States')
+    expect(exposureDraft('countries', { US: 100 }, true)).toBe('US')
     expect(exposureDraft('countries', { US: 60, JP: 6 }, false)).toBe('United States 60\nJapan 6')
   })
 })

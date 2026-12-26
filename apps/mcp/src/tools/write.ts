@@ -2,12 +2,12 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import {
   ACCOUNT_TYPES,
   ALERT_RULES,
+  addShares,
   DEFAULT_ALERT_COOLDOWN_HOURS,
   type ExposureShares,
   HOLDING_KINDS,
   HOLDING_LIFECYCLES,
   MIN_ALERT_COOLDOWN_HOURS,
-  roundTo,
   SECTOR_KEYS,
   VALUATION_SOURCES,
 } from '@portfolio/shared'
@@ -40,8 +40,6 @@ const MIN_UNIT_MULTIPLIER = 0.000_001
 
 const MAX_ALERT_COOLDOWN_HOURS = 8760
 
-const SHARE_DIGITS = 6
-
 const MAX_SHARES = 250
 
 const sharesArg = <Key extends z.ZodType<string>>(key: Key) =>
@@ -65,7 +63,7 @@ const sharesOf = (
   }
   const shares: Record<string, number> = {}
   for (const { key, pct } of rows) {
-    shares[key] = roundTo((shares[key] ?? 0) + pct, SHARE_DIGITS)
+    shares[key] = addShares(shares[key], pct)
   }
   return shares
 }

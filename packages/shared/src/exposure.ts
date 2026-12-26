@@ -79,6 +79,14 @@ export const isExposure = (field: ExposureField, value: unknown): value is Expos
 export const exposureOf = (field: ExposureField, value: unknown): ExposureShares | null =>
   isExposure(field, value) && Object.keys(value).length > 0 ? value : null
 
+export const sameShares = (one: ExposureShares | null, other: ExposureShares | null): boolean => {
+  const shares = Object.entries(one ?? {})
+  return (
+    shares.length === Object.keys(other ?? {}).length &&
+    shares.every(([key, share]) => other?.[key] === share)
+  )
+}
+
 /** The kinds that are businesses, or funds of them. A bond or a house has no sector to compare. */
 const EXPOSED_KINDS: ReadonlySet<HoldingKind> = new Set<HoldingKind>(['stock', 'etf', 'fund'])
 
