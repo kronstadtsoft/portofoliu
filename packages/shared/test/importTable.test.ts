@@ -53,6 +53,17 @@ describe('reading a list', () => {
     ])
   })
 
+  it('knows a debt by its Romanian and English names', () => {
+    const { rows } = read(
+      'Denumire;Tip;Valoare\nA;Datorii;1\nB;Împrumut;1\nC;Credit ipotecar;1\nD;Ipotecă;1\n' +
+        'E;Datorie;1\nF;Leasing auto;1\nG;Overdraft;1\nH;Obligațiuni;1\n',
+    )
+    expect(rows.map((row) => row['kind'])).toEqual([
+      ...Array.from({ length: 7 }, () => 'liability'),
+      'bond',
+    ])
+  })
+
   it('keeps the first row of a list without headings', () => {
     const { table } = read('AAPL\t10\nMSFT\t5')
     expect(table).toEqual({

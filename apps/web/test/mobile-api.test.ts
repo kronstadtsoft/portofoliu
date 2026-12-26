@@ -74,11 +74,18 @@ const env = (overrides: Record<string, unknown> = {}): Env =>
     ...overrides,
   }) as unknown as Env
 
+const background: Promise<unknown>[] = []
+
+const execution = {
+  waitUntil: (work: Promise<unknown>) => background.push(work),
+} as unknown as ExecutionContext
+
 const send = (splat: string, init: RequestInit = {}, configured = env()): Promise<Response> =>
   handleMobileApi(
     configured,
     new Request(`https://portofoliu.app/api/mobile/${splat}`, init),
     splat.split('?')[0] ?? '',
+    execution,
   )
 
 const post = (splat: string, body: unknown, configured = env()): Promise<Response> =>
@@ -116,6 +123,7 @@ beforeEach(() => {
     limit.mockResolvedValue({ success: true })
   }
   calls = []
+  background.length = 0
   answers = {
     'GET /api/users/me': () => Response.json({ user: ACTIVE_USER }),
     'GET /api/user-settings/mine': () =>
@@ -500,6 +508,39 @@ describe('writes from the phone', () => {
       path: '/api/user-settings/31',
       body: { baseCurrency: 'RON' },
     })
+  })
+
+  it('refresh prices when a save brings a symbol or a currency without a price', async () => {
+    const saved = () => Response.json({ doc: { id: 12 } })
+    answers['POST /api/holdings'] = saved
+    answers['PATCH /api/holdings/12'] = saved
+    answers['PATCH /api/research/3'] = saved
+    answers['PATCH /api/user-settings/31'] = saved
+    const refreshes = async (method: string, path: string, body: unknown) => {
+      background.length = 0
+      expect((await asMember(method, path, body)).ok).toBe(true)
+      return background.length
+    }
+
+    expect(await refreshes('POST', 'holdings', { valuation: 'price-feed', symbol: 'TLV.RO' })).toBe(
+      1,
+    )
+    expect(await refreshes('PATCH', 'holdings/12', { symbol: 'VWCE.DE' })).toBe(1)
+    expect(await refreshes('PATCH', 'holdings/12', { closedAt: null })).toBe(1)
+    expect(await refreshes('PATCH', 'research/3', { quoteSymbol: 'AAPL' })).toBe(1)
+    expect(await refreshes('PATCH', 'settings', { baseCurrency: 'RON' })).toBe(1)
+
+    expect(await refreshes('PATCH', 'holdings/12', { quantity: 3 })).toBe(0)
+    expect(await refreshes('PATCH', 'holdings/12', { valuation: 'manual', symbol: null })).toBe(0)
+    expect(await refreshes('PATCH', 'settings', { baseCurrency: 'EUR' })).toBe(0)
+    expect(refreshLimit).toHaveBeenCalledWith({ key: 'refresh-auto:7' })
+  })
+
+  it('leave prices alone when the save was refused', async () => {
+    answers['POST /api/holdings'] = () => Response.json({ errors: [] }, { status: 400 })
+
+    expect((await asMember('POST', 'holdings', { symbol: 'TLV.RO' })).status).toBe(400)
+    expect(background).toEqual([])
   })
 })
 

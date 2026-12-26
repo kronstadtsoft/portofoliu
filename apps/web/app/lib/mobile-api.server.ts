@@ -49,7 +49,7 @@ import {
   verifyMobileUser,
 } from './mobile-auth.server'
 import { type FormFailure, failureText, readFailure, WRITE_FALLBACK } from './payload-errors'
-import { computePortfolio, refreshPrices } from './portfolio.server'
+import { computePortfolio, refreshAfterSave, refreshPrices } from './portfolio.server'
 import { artifactName, shapeResearchDetail } from './research-detail'
 import { quoteSymbolsOf, shapeResearchList } from './research-list'
 import { readResearchList } from './research-list.server'
@@ -107,6 +107,8 @@ interface AuthedContext {
   readonly user: CmsUser
   readonly cms: MobileCmsReader
   readonly url: URL
+  /** Keeps the worker running for work that the answer does not wait for. */
+  readonly background: ExecutionContext
 }
 
 async function readJsonBody(request: Request): Promise<Record<string, unknown> | null> {
@@ -847,7 +849,9 @@ async function handleSettingsPatch(ctx: AuthedContext): Promise<Response> {
   if (current.id === null) {
     return mobileJson({ error: 'Valuation settings are not provisioned yet.' }, BAD_REQUEST)
   }
-  return forwardWrite(ctx, `/api/user-settings/${current.id}`, 'PATCH', body)
+  const saved = await forwardWrite(ctx, `/api/user-settings/${current.id}`, 'PATCH', body)
+  const currency = body['baseCurrency']
+  return refreshedAfter(ctx, saved, currency !== undefined && currency !== current.baseCurrency)
 }
 
 async function handleExport(ctx: AuthedContext): Promise<Response> {
@@ -1004,6 +1008,26 @@ async function createOnce(
   return response.ok ? response : ((await overEarlier().catch(() => null)) ?? response)
 }
 
+/**
+ * Whether a save can leave a symbol without a price. The phone sends the changed fields of a
+ * record it opened, so a symbol here is a new one, and a holding without a closing day reopened.
+ */
+const needsPrices = (slug: string, body: Record<string, unknown>): boolean =>
+  slug === 'research'
+    ? asText(body['quoteSymbol']) !== null
+    : slug === 'holdings' &&
+      (asText(body['symbol']) !== null ||
+        body['valuation'] === 'price-feed' ||
+        body['closedAt'] === null)
+
+/** The answer to a save, with a price refresh behind it when the save calls for one. */
+function refreshedAfter(ctx: AuthedContext, saved: Response, needed: boolean): Response {
+  if (saved.ok && needed) {
+    ctx.background.waitUntil(refreshAfterSave(ctx.env, ctx.user.id))
+  }
+  return saved
+}
+
 async function handleCollection(
   ctx: AuthedContext,
   slug: 'accounts' | 'holdings' | 'research' | 'events' | 'alerts' | 'transactions' | 'api-keys',
@@ -1019,7 +1043,9 @@ async function handleCollection(
       if (body === null) {
         return mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
       }
-      return slug === 'transactions' ? recordTransaction(ctx, body) : createOnce(ctx, slug, body)
+      return slug === 'transactions'
+        ? recordTransaction(ctx, body)
+        : refreshedAfter(ctx, await createOnce(ctx, slug, body), needsPrices(slug, body))
     }
     return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
   }
@@ -1028,7 +1054,8 @@ async function handleCollection(
     if (body === null) {
       return mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
     }
-    return forwardWrite(ctx, `/api/${slug}/${id}`, 'PATCH', body)
+    const saved = await forwardWrite(ctx, `/api/${slug}/${id}`, 'PATCH', body)
+    return refreshedAfter(ctx, saved, needsPrices(slug, body))
   }
   if (method === 'DELETE') {
     return forwardWrite(ctx, `/api/${slug}/${id}`, 'DELETE')
@@ -1170,6 +1197,7 @@ export async function handleMobileApi(
   env: Env,
   request: Request,
   splat: string,
+  background: ExecutionContext,
 ): Promise<Response> {
   const segments = splat.split('/').filter(Boolean)
   if (segments[0] === 'auth' && segments.length === 2) {
@@ -1202,6 +1230,7 @@ export async function handleMobileApi(
         env,
         request,
         token,
+        background,
         user: state.user,
         cms: cmsReaderForToken(env, token),
         url: new URL(request.url),

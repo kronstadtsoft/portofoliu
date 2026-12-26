@@ -4,6 +4,9 @@ import {
   guessColumns,
   guessCurrency,
   guessDecimalMark,
+  HOLDING_KIND_LABELS,
+  HOLDING_KINDS,
+  type HoldingKind,
   IMPORT_FIELDS,
   type ImportColumns,
   type ImportField,
@@ -82,6 +85,10 @@ export interface ImportRowDraft {
   readonly at: number
   readonly name: string
   readonly symbol: string
+  /** Null when the list does not say, or says it in words that were not recognised. */
+  readonly kind: HoldingKind | null
+  /** The same before the member picked another, to tell a pick from a reading that was shown. */
+  readonly readKind: HoldingKind | null
   readonly included: boolean
 }
 
@@ -101,6 +108,15 @@ const columnName = (field: ImportField): string => `column.${field}`
 
 export const symbolName = (at: number): string => `symbol.${at}`
 
+export const kindName = (at: number): string => `kind.${at}`
+
+export const readKindName = (at: number): string => `readKind.${at}`
+
+export const IMPORT_KIND_OPTIONS: readonly SelectOption[] = [
+  { value: NOT_LISTED, label: 'Kind not given' },
+  ...HOLDING_KINDS.map((kind) => ({ value: kind, label: HOLDING_KIND_LABELS[kind] })),
+]
+
 function columnsIn(form: FormData): ImportColumns {
   const columns: Partial<Record<ImportField, number>> = {}
   for (const field of IMPORT_FIELDS) {
@@ -112,25 +128,40 @@ function columnsIn(form: FormData): ImportColumns {
   return columns
 }
 
+const kindOf = (value: unknown): HoldingKind | null =>
+  HOLDING_KINDS.find((kind) => kind === value) ?? null
+
 const TOTAL_ROW = /^(?:grand |sub)?total\b/iu
 
 function readRows(form: FormData, table: ImportTable, draft: ImportDraft, checked: boolean) {
   const included = new Set(form.getAll('include').map(String))
-  // The symbols on the page belong to the column they were read from. Another column starts over.
-  const typed = checked && textOf(form, 'symbolColumn') === String(draft.columns.symbol ?? '')
+  // What is on the page belongs to the column it was read from. Another column starts over.
+  const sameColumn = (field: 'symbol' | 'kind') =>
+    checked && textOf(form, `${field}Column`) === String(draft.columns[field] ?? '')
+  const symbolsTyped = sameColumn('symbol')
+  const kindsPicked = sameColumn('kind')
   return table.rows.map((row, at) => {
-    const symbol = typed ? textOf(form, symbolName(at)) : undefined
-    const read = importRowFrom(row, table.headers, draft, symbol)
-    const name = String(read['name'] || read['symbol'])
+    const symbol = symbolsTyped ? textOf(form, symbolName(at)) : undefined
+    const listed = importRowFrom(row, table.headers, draft, symbol)
+    const readKind = kindOf(listed['kind'])
+    // Only a pick stays: what the page showed is read again, since it depends on the symbol.
+    const picked =
+      kindsPicked && textOf(form, kindName(at)) !== textOf(form, readKindName(at))
+        ? kindOf(textOf(form, kindName(at)))
+        : readKind
+    const read = { ...listed, kind: picked }
+    const name = String(listed['name'] || listed['symbol'])
     return {
       read,
       row: {
         at,
         name,
-        symbol: String(read['symbol']),
+        symbol: String(listed['symbol']),
+        kind: picked,
+        readKind,
         included: checked
           ? included.has(String(at))
-          : read['symbol'] !== '' || !TOTAL_ROW.test(name),
+          : listed['symbol'] !== '' || !TOTAL_ROW.test(name),
       },
     }
   })

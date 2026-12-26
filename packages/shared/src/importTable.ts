@@ -448,7 +448,7 @@ const KIND_WORDS: readonly (readonly [RegExp, HoldingKind])[] = [
   [/crypto|cripto|coin/u, 'crypto'],
   [/cash|numerar|deposit|depozit/u, 'cash'],
   [/gold|\baur\b/u, 'gold'],
-  [/loan|debt|liabilit|mortgage|credit|datorie/u, 'liability'],
+  [/loan|debt|liabilit|mortgage|overdraft|credit|datori|imprumut|ipotec|leasing/u, 'liability'],
   [/real estate|property|imobil/u, 'real-estate'],
 ]
 

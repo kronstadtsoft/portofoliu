@@ -39,6 +39,9 @@ import {
   columnOptions,
   columnSelects,
   EMPTY_LIST,
+  IMPORT_KIND_OPTIONS,
+  type ImportRowDraft,
+  kindName,
   MAX_LIST_BYTES,
   markOptions,
   NOT_TEXT,
@@ -47,6 +50,7 @@ import {
   PROBLEM_TEXT,
   planSummary,
   type ReadList,
+  readKindName,
   readList,
   savesIn,
   symbolName,
@@ -381,6 +385,26 @@ function Verdict({ line, failure }: { line: ImportLine | undefined; failure: str
   }
 }
 
+function KindField({ at, name, kind, readKind }: Omit<ImportRowDraft, 'symbol' | 'included'>) {
+  return (
+    <>
+      <input type="hidden" name={readKindName(at)} value={readKind ?? ''} />
+      <select
+        name={kindName(at)}
+        defaultValue={kind ?? ''}
+        aria-label={`Kind of ${name}`}
+        className={`${controlClass(false)} mt-2 min-w-24 text-xs`}
+      >
+        {IMPORT_KIND_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </>
+  )
+}
+
 function RowsTable({
   list,
   lines,
@@ -397,7 +421,7 @@ function RowsTable({
         <LedgerHead>
           <Th>Import</Th>
           <Th>Holding</Th>
-          <Th>Symbol</Th>
+          <Th>Symbol and kind</Th>
           <Th align="right" collapse="lg">
             Figures
           </Th>
@@ -406,7 +430,7 @@ function RowsTable({
           </Th>
         </LedgerHead>
         <LedgerBody>
-          {list.rows.map(({ at, name, symbol, included }) => {
+          {list.rows.map(({ at, name, symbol, kind, readKind, included }) => {
             const line = lines.get(at)
             const failure = failures[sent.indexOf(at) + 1]
             const figures =
@@ -443,6 +467,10 @@ function RowsTable({
                     spellCheck={false}
                     className={`${controlClass(line?.action === 'problem' && line.problem === 'symbol')} min-w-24 font-mono`}
                   />
+                  {/* An import never changes the kind of a holding that is already there. */}
+                  {line?.action === 'update' || line?.action === 'unchanged' ? null : (
+                    <KindField at={at} name={name} kind={kind} readKind={readKind} />
+                  )}
                 </Td>
                 <Td align="right" collapse="lg" className="whitespace-nowrap">
                   {figures ?? <Dash />}
@@ -485,6 +513,7 @@ function ReviewStep({
     <div key={planKey} className="space-y-6">
       <input type="hidden" name="text" value={list.draft.text} />
       <input type="hidden" name="symbolColumn" value={list.draft.columns.symbol ?? ''} />
+      <input type="hidden" name="kindColumn" value={list.draft.columns.kind ?? ''} />
       <input type="hidden" name="planKey" value={planKey} />
       <div className="max-w-xl">
         <AccountField account={list.draft.account} accounts={accounts} />

@@ -95,6 +95,46 @@ test('a member imports a list from a file, fixes a row and sees it in Holdings',
   }
 })
 
+test('a member corrects the kind of a row, and a debt is taken for one', async ({
+  browser,
+  playwright,
+}) => {
+  const owner = await ownerContext(playwright)
+  let tenant: Tenant | undefined
+  try {
+    tenant = await createTenant(playwright, owner, 'kinds', String(Date.now()))
+    const page = await tenantPage(browser, tenant)
+    await page.goto('/holdings/import')
+    await page
+      .getByLabel('Or paste the list')
+      .fill('Denumire;Tip;Valoare\nCasa;Împrumut;90000,50\nTeren;Altceva;1000,50')
+    await page.getByRole('button', { name: 'Check the list' }).click()
+    const kindOf = (name: string) => page.getByRole('combobox', { name: `Kind of ${name}` })
+    await expect(kindOf('Casa')).toHaveValue('liability')
+    await expect(row(page, 'Casa')).toContainText('New · Liability')
+    await expect(kindOf('Teren')).toHaveValue('')
+
+    await kindOf('Teren').selectOption('Real estate')
+    await page.getByRole('button', { name: 'Check again' }).click()
+    await expect(row(page, 'Teren')).toContainText('New · Real estate')
+    await page.getByRole('button', { name: 'Save 2 holdings' }).click()
+    await expect(page).toHaveURL('/holdings?imported=2')
+    const held = await tenant.api.get('/api/holdings?depth=0&sort=name')
+    expect(await held.json()).toMatchObject({
+      docs: [
+        { name: 'Casa', kind: 'liability' },
+        { name: 'Teren', kind: 'real-estate' },
+      ],
+    })
+    await page.context().close()
+  } finally {
+    if (tenant !== undefined) {
+      await destroyTenant(owner, tenant)
+    }
+    await owner.dispose()
+  }
+})
+
 test('a pasted list asks for a symbol the price sources know, column by column', async ({
   browser,
   playwright,
