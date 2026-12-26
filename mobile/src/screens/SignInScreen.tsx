@@ -405,13 +405,6 @@ export function SignInScreen() {
             onPress={() => void handleBrowserSignIn()}
             style={{ width: '100%' }}
           />
-          <Button
-            label={t.auth.tryDemo}
-            variant="quiet"
-            disabled={anyBusy}
-            onPress={startDemo}
-            style={{ width: '100%' }}
-          />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: TOUCH }}>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 14, color: c.inkSoft }}>
               {t.auth.signUpPrompt}
@@ -430,37 +423,49 @@ export function SignInScreen() {
             </Pressable>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Pressable
-              accessibilityRole="link"
+            <FooterLink
+              label={t.auth.privacy}
               onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_URL)}
-              style={{ minHeight: TOUCH, justifyContent: 'center' }}
-            >
-              <Text
-                maxFontSizeMultiplier={MAX_FONT_SCALE}
-                style={{ fontSize: 13, color: c.inkFaint }}
-              >
-                {t.auth.privacy}
-              </Text>
-            </Pressable>
+            />
             <Text style={{ color: c.inkFaint }}>·</Text>
-            <Pressable
-              accessibilityRole="link"
+            <FooterLink
+              label={t.auth.terms}
               onPress={() => void WebBrowser.openBrowserAsync(TERMS_URL)}
-              style={{ minHeight: TOUCH, justifyContent: 'center' }}
-            >
-              <Text
-                maxFontSizeMultiplier={MAX_FONT_SCALE}
-                style={{ fontSize: 13, color: c.inkFaint }}
-              >
-                {t.auth.terms}
-              </Text>
-            </Pressable>
+            />
           </View>
+          {/* Kept quiet for members, but visible: App Review signs in through it, by this label. */}
+          <FooterLink role="button" label={t.auth.tryDemo} disabled={anyBusy} onPress={startDemo} />
         </View>
 
         <Disclaimer text={t.disclaimer} />
       </ScreenScroll>
     </SafeAreaView>
+  )
+}
+
+function FooterLink({
+  label,
+  onPress,
+  role = 'link',
+  disabled = false,
+}: {
+  readonly label: string
+  readonly onPress: () => void
+  readonly role?: 'link' | 'button'
+  readonly disabled?: boolean
+}) {
+  const c = useColors()
+  return (
+    <Pressable
+      accessibilityRole={role}
+      disabled={disabled}
+      onPress={onPress}
+      style={{ minHeight: TOUCH, justifyContent: 'center' }}
+    >
+      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 13, color: c.inkFaint }}>
+        {label}
+      </Text>
+    </Pressable>
   )
 }
 
