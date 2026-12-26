@@ -64,6 +64,8 @@ const methodologyOutput = z.looseObject({
   note: z.string().optional(),
 })
 
+const rateBasis = z.enum(['money-weighted-per-year', 'total-since-first-transaction'])
+
 const returnOutput = z.looseObject({
   holdingId: z.number().int(),
   name: z.string(),
@@ -74,7 +76,7 @@ const returnOutput = z.looseObject({
       invested: z.number(),
       total: z.number(),
       ratePct: nullableNumber,
-      rateBasis: z.enum(['money-weighted-per-year', 'total-since-first-transaction']),
+      rateBasis,
       since: z.string(),
     })
     .nullable(),
@@ -82,6 +84,39 @@ const returnOutput = z.looseObject({
     .array(z.looseObject({ name: z.string(), total: z.number(), ratePct: nullableNumber }))
     .optional(),
   note: z.string().optional(),
+})
+
+const portfolioReturnOutput = z.looseObject({
+  currency: z.string(),
+  return: z
+    .looseObject({
+      invested: z.number(),
+      value: z.number(),
+      total: z.number(),
+      ratePct: nullableNumber,
+      rateBasis,
+      since: z.string(),
+    })
+    .nullable(),
+  holdings: z.array(
+    z.looseObject({
+      holdingId: z.number().int(),
+      name: z.string(),
+      total: z.number(),
+      ratePct: nullableNumber,
+      rateBasis,
+    }),
+  ),
+  holdingsCounted: z.number().int(),
+  staleHoldings: z.number().int(),
+  notCounted: z.array(
+    z.looseObject({ holdingId: z.number().int(), name: z.string(), reason: z.string() }),
+  ),
+  holdingsNotCounted: z.number().int(),
+  reasons: z.record(z.string(), z.string()),
+  sameMoneyInIndex: z.array(
+    z.looseObject({ name: z.string(), total: z.number(), ratePct: nullableNumber }),
+  ),
 })
 
 const writeOutput = z.looseObject({
@@ -125,6 +160,7 @@ export {
   holdingsOutput,
   importOutput,
   methodologyOutput,
+  portfolioReturnOutput,
   researchNoteOutput,
   returnOutput,
   rowPage,

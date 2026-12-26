@@ -397,6 +397,10 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
         ·{' '}
         <Link to="/transactions" className={QUIET_LINK}>
           Transactions and income
+        </Link>{' '}
+        ·{' '}
+        <Link to="/return" className={QUIET_LINK}>
+          Return
         </Link>
       </p>
 

@@ -4,6 +4,7 @@ import {
   isRequestId,
   isTrade,
   type LedgerTransaction,
+  type LeftOutGap,
   LIABILITY_KIND,
   plainDecimal,
   type ReturnGap,
@@ -51,6 +52,17 @@ export const GAP_LINES: Record<ReturnGap, string> = {
     'No return is shown because the value of this holding was written before the last trade. Edit the holding and enter what it is worth now, or confirm the value it has.',
   value:
     'No return is shown because the holding has no current value in the currency of its transactions.',
+}
+
+/** The same reasons, short enough to stand beside the name of a holding. */
+export const LEFT_OUT_LINES: Record<LeftOutGap, string> = {
+  'no-trades': 'No purchase recorded',
+  currencies: 'Transactions in more than one currency',
+  split: 'A stock split waits for your answer on the Holdings page',
+  quantity: 'Purchases and sales do not add up to its quantity',
+  outdated: 'Its value was written before the last trade',
+  value: 'No current value',
+  rate: 'No exchange rate for today or for one of its days',
 }
 
 /** What the paid amount means for each type, as the form words it. */

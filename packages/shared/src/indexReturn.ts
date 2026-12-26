@@ -48,24 +48,39 @@ export type DaySeries = Readonly<Record<string, number>>
 
 export const currencySeries = (currency: CurrencyCode): string => `${PIVOT}-${currency}`
 
-/** The stored series that a comparison in `currency` reads. */
-export const seriesFor = (currency: CurrencyCode): readonly string[] => [
+/** The stored series that a comparison in these currencies reads. */
+export const seriesFor = (...currencies: readonly CurrencyCode[]): readonly string[] => [
   ...new Set([
     ...COMPARED_INDEXES.map(({ series }) => series),
-    ...[currency, ...COMPARED_INDEXES.map((index) => index.currency)]
+    ...[...currencies, ...COMPARED_INDEXES.map((index) => index.currency)]
       .filter((code) => code !== PIVOT)
       .map(currencySeries),
   ]),
 ]
 
-/** The query that reads those rows from the CMS. */
-const marketHistoryPath = (currency: CurrencyCode): string => {
-  const series = seriesFor(currency)
-  return `/api/market-history?${new URLSearchParams({
+type StoredSeries = ReadonlyMap<string | undefined, Readonly<Record<string, unknown>>>
+
+const seriesIn = (rows: readonly unknown[]): StoredSeries =>
+  new Map(
+    rows.map((raw) => {
+      const row = asRecord(raw)
+      return [asNonEmptyString(row?.['series']), asRecord(row?.['days']) ?? {}]
+    }),
+  )
+
+/** The rows of `market-history` that these currencies need, from the CMS. */
+export const readMarketHistory = async (
+  read: (path: string) => Promise<unknown>,
+  currencies: readonly CurrencyCode[],
+): Promise<readonly unknown[]> => {
+  const series = seriesFor(...currencies)
+  const query = new URLSearchParams({
     depth: '0',
     limit: String(series.length),
     'where[series][in]': series.join(','),
-  }).toString()}`
+  })
+  const answer = await read(`/api/market-history?${query.toString()}`)
+  return asArray(asRecord(answer)?.['docs']) ?? []
 }
 
 /** The last value on or before a day, or null when the market had been closed too long. */
@@ -86,6 +101,31 @@ export const valueOn = (
   }
   return null
 }
+
+/** What one unit of a currency was worth in another on a day, or null when no rate is stored. */
+export type FactorOn = (
+  from: CurrencyCode,
+  to: CurrencyCode,
+  day: string,
+  longest?: number,
+) => number | null
+
+const factorIn =
+  (stored: StoredSeries): FactorOn =>
+  (from, to, day, longest) => {
+    const rateOf = (currency: CurrencyCode): number | null =>
+      currency === PIVOT ? 1 : valueOn(stored.get(currencySeries(currency)) ?? {}, day, longest)
+    if (from === to) {
+      return 1
+    }
+    const [sold, bought] = [rateOf(from), rateOf(to)]
+    return sold === null || bought === null ? null : bought / sold
+  }
+
+export const factorOnDay = (rows: readonly unknown[]): FactorOn => factorIn(seriesIn(rows))
+
+/** The part of a return that the same money in an index is measured by. */
+export type Measured = Pick<Performance, 'currency' | 'invested' | 'until' | 'yearly' | 'soldOn'>
 
 export interface IndexReturn {
   readonly series: ComparedIndex['series']
@@ -109,7 +149,7 @@ const paidInFirst = (entries: readonly Transaction[]): readonly Transaction[] =>
  */
 const inIndex = (
   entries: readonly Transaction[],
-  performance: Performance,
+  performance: Measured,
   priceOn: (day: string, longest?: number) => number | null,
 ): Pick<IndexReturn, 'total' | 'rate'> | null => {
   const end = performance.soldOn ?? performance.until
@@ -138,27 +178,20 @@ const inIndex = (
   }
 }
 
-/** The holding's own money in each index, from the rows of `market-history`. */
+/** The same money in each index, from the rows of `market-history`. */
 export const indexReturns = (
   rows: readonly unknown[],
   entries: readonly Transaction[],
-  performance: Performance,
+  performance: Measured,
 ): readonly IndexReturn[] => {
-  const stored = new Map(
-    rows.map((raw) => {
-      const row = asRecord(raw)
-      return [asNonEmptyString(row?.['series']), asRecord(row?.['days']) ?? {}]
-    }),
-  )
-  const rateOn = (currency: CurrencyCode, day: string, longest?: number): number | null =>
-    currency === PIVOT ? 1 : valueOn(stored.get(currencySeries(currency)) ?? {}, day, longest)
+  const stored = seriesIn(rows)
+  const factorOn = factorIn(stored)
   return COMPARED_INDEXES.flatMap(({ series, name, currency }) => {
     const closes = stored.get(series) ?? {}
     const made = inIndex(entries, performance, (day, longest) => {
       const close = valueOn(closes, day, longest)
-      const from = rateOn(currency, day, longest)
-      const to = rateOn(performance.currency, day, longest)
-      return close === null || from === null || to === null ? null : (close / from) * to
+      const factor = factorOn(currency, performance.currency, day, longest)
+      return close === null || factor === null ? null : close * factor
     })
     return made === null ? [] : [{ series, name, ...made }]
   })
@@ -168,8 +201,8 @@ export const indexReturns = (
 export const readIndexReturns = async (
   read: (path: string) => Promise<unknown>,
   entries: readonly Transaction[],
-  performance: Performance,
+  performance: Measured,
 ): Promise<readonly IndexReturn[]> => {
-  const answer = await read(marketHistoryPath(performance.currency)).catch(() => undefined)
-  return indexReturns(asArray(asRecord(answer)?.['docs']) ?? [], entries, performance)
+  const rows = await readMarketHistory(read, [performance.currency]).catch(() => [])
+  return indexReturns(rows, entries, performance)
 }

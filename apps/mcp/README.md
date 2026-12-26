@@ -248,6 +248,7 @@ operation discovering that.
 | `list_holdings` | `read` | Paged; `query`, `kind` and `accountId` narrow it. `gain` is value less recorded cost |
 | `list_transactions` | `read` | Paged; recorded trades, income and fees, narrowed by holding, type and days |
 | `holding_return` | `read` | What one holding earned, or why its records cannot say |
+| `portfolio_return` | `read` | What all holdings earned together, what each added, and which could not be counted |
 | `list_fx_rates` | `read` | The stored rates behind converted figures, with the member's staleness threshold |
 | `list_price_log` | `read` | Fetch attempts for the member's symbols |
 | `list_research` | `read` | Paged |

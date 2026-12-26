@@ -2,21 +2,24 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import {
   dayIn,
   heldOf,
+  type IndexReturn,
   isTrade,
   type LedgerTransaction,
+  type LeftOutGap,
   LIABILITY_KIND,
   ledgerTransactionOf,
   performanceOf,
-  type ReturnGap,
+  type ReturnFigures,
   reachedHolding,
   readIndexReturns,
+  readPortfolioReturn,
   roundTo,
   TRANSACTION_TYPES,
   type TransactionType,
 } from '@portfolio/shared'
 import { z } from 'zod'
 import type { KeyedCms } from '../cms'
-import { listed, listedAll, listHoldings } from '../docs'
+import { listAllHoldings, listed, listedAll, listHoldings } from '../docs'
 import { asRecord, asText, startOfDay } from '../json'
 import { readPortfolio } from '../portfolio'
 import {
@@ -25,13 +28,14 @@ import {
   compact,
   cursorArg,
   limitArg,
+  MAX_LIMIT,
   pagedFrom,
   pageParams,
   WRITING,
   windowOf,
 } from '../shape'
 import { readTool, writeTool } from './metadata'
-import { returnOutput, rowPage, writeOutput } from './outputs'
+import { portfolioReturnOutput, returnOutput, rowPage, writeOutput } from './outputs'
 import { currency, MAX_NOTE_LENGTH, moneyAmount, recordId } from './values'
 import { requestIdArg, write } from './writing'
 
@@ -41,7 +45,7 @@ const RATE_PRECISION = 2
 
 const LATEST_FIRST = '-date,-id'
 
-const GAP_NOTES: Record<ReturnGap, string> = {
+const GAP_NOTES: Record<LeftOutGap, string> = {
   'no-trades': 'No purchase is recorded. A return needs every purchase and sale from the first.',
   currencies: 'The transactions are in more than one currency.',
   split: 'A stock split waits for an answer from the member, so the quantity counts old units.',
@@ -52,6 +56,7 @@ const GAP_NOTES: Record<ReturnGap, string> = {
     'The value of this holding was entered before its last trade was recorded. Ask the member ' +
     'what it is worth now.',
   value: 'The holding has no current value in the currency of its transactions.',
+  rate: 'No exchange rate is stored for today or for the day of one of the transactions.',
 }
 
 const NOT_ON_HOLDING =
@@ -126,6 +131,18 @@ const registerListTool = (server: McpServer, cms: KeyedCms): void => {
   )
 }
 
+const rateOf = ({ rate, yearly }: { readonly rate: number | null; readonly yearly: boolean }) => ({
+  ratePct: rate === null ? null : roundTo(rate, RATE_PRECISION),
+  rateBasis: yearly ? 'money-weighted-per-year' : 'total-since-first-transaction',
+})
+
+const indexRows = (indexes: readonly IndexReturn[]) =>
+  indexes.map(({ name, total, rate }) => ({
+    name,
+    total,
+    ratePct: rate === null ? null : roundTo(rate, RATE_PRECISION),
+  }))
+
 const returnOf = async (cms: KeyedCms, holdingId: number): Promise<unknown> => {
   const only = { 'where[id][equals]': String(holdingId) }
   const [portfolio, entries] = await Promise.all([
@@ -169,15 +186,79 @@ const returnOf = async (cms: KeyedCms, holdingId: number): Promise<unknown> => {
     ...about,
     return: {
       ...figures,
-      ratePct: rate === null ? null : roundTo(rate, RATE_PRECISION),
-      rateBasis: yearly ? 'money-weighted-per-year' : 'total-since-first-transaction',
+      ...rateOf({ rate, yearly }),
     },
-    sameMoneyInIndex: indexes.map((index) => ({
-      name: index.name,
-      total: index.total,
-      ratePct: index.rate === null ? null : roundTo(index.rate, RATE_PRECISION),
-    })),
+    sameMoneyInIndex: indexRows(indexes),
   }
+}
+
+const figuresWith = ({ rate, yearly, ...figures }: ReturnFigures) => ({
+  ...figures,
+  ...rateOf({ rate, yearly }),
+})
+
+const wholeReturn = async (cms: KeyedCms): Promise<unknown> => {
+  const [portfolio, entries] = await Promise.all([
+    readPortfolio(cms, listAllHoldings(cms)),
+    listedAll(cms, '/api/transactions', { sort: LATEST_FIRST }, toEntry),
+  ])
+  const { whole, counted, leftOut, indexes } = await readPortfolioReturn(
+    (path) => cms.read(path),
+    portfolio.holdings.rows.map((holding) => ({
+      ...holding,
+      manualValueAsOf: holding.manualValue?.asOf ?? null,
+    })),
+    entries.rows,
+    portfolio,
+    dayIn(new Date(), portfolio.settings.timeZone),
+  )
+  const reasons = [...new Set(leftOut.map(({ gap }) => gap))]
+
+  return {
+    currency: portfolio.settings.baseCurrency,
+    return: whole === null ? null : figuresWith(whole),
+    holdings: counted.slice(0, MAX_LIMIT).map(({ holdingId, name, total, stale, ...rest }) => ({
+      holdingId,
+      name,
+      total,
+      stale,
+      ...rateOf(rest),
+    })),
+    holdingsCounted: counted.length,
+    staleHoldings: counted.filter(({ stale }) => stale).length,
+    notCounted: leftOut
+      .slice(0, MAX_LIMIT)
+      .map(({ holdingId, name, gap }) => ({ holdingId, name, reason: gap })),
+    holdingsNotCounted: leftOut.length,
+    reasons: Object.fromEntries(reasons.map((gap) => [gap, GAP_NOTES[gap]])),
+    sameMoneyInIndex: indexRows(indexes),
+  }
+}
+
+const registerPortfolioReturnTool = (server: McpServer, cms: KeyedCms): void => {
+  server.registerTool(
+    'portfolio_return',
+    {
+      ...readTool('Return of the whole portfolio'),
+      description:
+        'Read what all the investments earned together, sold ones included, in the base ' +
+        'currency, and what each holding added. Each amount is converted at the exchange rate of ' +
+        'its own day, so currency moves are part of the return. `invested` is everything bought, ' +
+        'also with the money of earlier sales. `ratePct` is money-weighted per year from one ' +
+        'year on, and a plain total before that; `rateBasis` says which. Always report ' +
+        '`holdingsNotCounted` and why: `notCounted` lists holdings whose records cannot support ' +
+        'a figure, and `reasons` explains each reason. Debts, and cash ' +
+        'without a recorded purchase, are not counted. `stale` marks a holding with an old price, ' +
+        'value or exchange rate, or suspended trading: report `staleHoldings`. `return` ' +
+        'is null when no holding could be counted: do not estimate one. `sameMoneyInIndex` puts ' +
+        'the same amounts, on the same days, into each index with dividends reinvested; an index without prices for those days, or ' +
+        'that had less than was taken out, is left out, so the list can be empty. It ' +
+        'describes the past and is not advice. These are not tax figures.',
+      outputSchema: portfolioReturnOutput,
+      inputSchema: z.strictObject({}),
+    },
+    async () => answering(() => wholeReturn(cms)),
+  )
 }
 
 const registerReturnTool = (server: McpServer, cms: KeyedCms): void => {
@@ -308,6 +389,7 @@ const registerRecordTool = (server: McpServer, cms: KeyedCms): void => {
 const registerTransactionReadTools = (server: McpServer, cms: KeyedCms): void => {
   registerListTool(server, cms)
   registerReturnTool(server, cms)
+  registerPortfolioReturnTool(server, cms)
 }
 
 export { registerRecordTool, registerTransactionReadTools }

@@ -42,7 +42,7 @@ const PAID = { ...BOUGHT, id: 10, type: 'dividend', quantity: null, amount: 20 }
 
 const ledger =
   (holding: Record<string, unknown> | null, entries: readonly Record<string, unknown>[]): Answer =>
-  ({ method, path }) => {
+  ({ method, path, search }) => {
     if (method !== 'GET') {
       return written(BOUGHT)
     }
@@ -53,7 +53,8 @@ const ledger =
       return page([{ series: 'world', days: { '2026-05-29': 100, '2026-12-23': 110 } }])
     }
     if (path === '/api/holdings') {
-      return page(holding === null ? [] : [holding])
+      const openOnly = search.get('where[closedAt][exists]') === 'false'
+      return page(holding === null || (openOnly && holding['closedAt'] !== null) ? [] : [holding])
     }
     if (path === '/api/holdings/4') {
       return { body: holding }
@@ -129,6 +130,44 @@ describe('holding_return', () => {
     expect(textOf(debt.result)).toContain('is a debt')
     const none = await ask('holding_return', { holdingId: 4 }, null)
     expect(textOf(none.result)).toContain('no holding 4')
+  })
+})
+
+describe('portfolio_return', () => {
+  it('adds up the holdings and says what each one added', async () => {
+    const { result } = await ask('portfolio_return', {})
+    expect(jsonOf(result)).toMatchObject({
+      currency: 'EUR',
+      return: {
+        invested: 500,
+        income: 20,
+        value: 600,
+        total: 120,
+        ratePct: 24,
+        rateBasis: 'total-since-first-transaction',
+      },
+      holdings: [{ holdingId: 4, name: 'World fund', total: 120, ratePct: 24 }],
+      holdingsCounted: 1,
+      holdingsNotCounted: 0,
+      sameMoneyInIndex: [{ name: 'MSCI World', total: 48, ratePct: 9.6 }],
+    })
+  })
+
+  it('counts a holding that was sold', async () => {
+    const sold = { ...FUND, closedAt: '2026-10-01T00:00:00.000Z' }
+    const sale = { ...BOUGHT, id: 11, type: 'sell', date: '2026-10-01T00:00:00.000Z', amount: 650 }
+    const { result } = await ask('portfolio_return', {}, sold, [BOUGHT, sale])
+    expect(jsonOf(result)).toMatchObject({ return: { value: 0, total: 150 }, holdingsCounted: 1 })
+  })
+
+  it('names the holdings it could not count and explains why', async () => {
+    const { result } = await ask('portfolio_return', {}, { ...FUND, quantity: 7 })
+    expect(jsonOf(result)).toMatchObject({
+      return: null,
+      holdingsNotCounted: 1,
+      notCounted: [{ holdingId: 4, name: 'World fund', reason: 'quantity' }],
+      reasons: { quantity: expect.stringContaining('do not add up') },
+    })
   })
 })
 
