@@ -38,6 +38,9 @@ function withinSocialLimit(env: Env, request: Request, action: string): Promise<
   })
 }
 
+/** What Google and Apple answer when the member turned back. Any other error is a failure. */
+const CANCELLATIONS: readonly string[] = ['access_denied', 'user_cancelled_authorize']
+
 function withSocialReason(next: string, reason: SocialReason): string {
   const url = new URL(next, 'https://next.invalid')
   url.searchParams.set('social', reason)
@@ -198,7 +201,12 @@ export async function finishSocialOAuth(
     return failRedirect('rate-limited', 'rate_limited')
   }
   if (params.errorParam) {
-    return failRedirect('cancelled', 'access_denied')
+    if (CANCELLATIONS.includes(params.errorParam)) {
+      return failRedirect('cancelled', 'access_denied')
+    }
+    // The value itself comes from the browser, so it stays out of the log.
+    log('warn', 'a sign-in provider answered with an error', { provider })
+    return failRedirect('failed', 'provider_error')
   }
   if (state === null || !params.code) {
     return failRedirect('failed', 'invalid_state')

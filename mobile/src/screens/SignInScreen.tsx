@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useI18n } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { DEFAULT_ORIGIN, isDevRuntime, PRIVACY_URL, TERMS_URL } from '@/lib/config'
-import { errorText } from '@/lib/errors'
+import { errorText, signInErrorText } from '@/lib/errors'
 import { closeKeyboard } from '@/lib/keyboard'
 import { useSession } from '@/lib/session'
 import type { SocialProvidersStatus } from '@/lib/types'
@@ -153,10 +153,7 @@ export function SignInScreen() {
     try {
       await signInWithSocial(origin, provider)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : ''
-      if (msg !== 'browserCancelled') {
-        setError(msg || t.auth.socialFailed)
-      }
+      setError(signInErrorText(err, t, t.auth.socialFailed))
     } finally {
       setSocialBusy(null)
     }

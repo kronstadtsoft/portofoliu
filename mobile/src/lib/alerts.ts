@@ -1,4 +1,4 @@
-import { type AlertRule, isPriceAlertRule } from '@portfolio/shared'
+import { type AlertRule, isPriceAlertRule, readFiredSentence } from '@portfolio/shared'
 import { counted, fill } from '@/i18n'
 import type { Messages } from '@/i18n/messages'
 import { formatQuantity, formatStamp, type LocaleCode } from './format'
@@ -25,6 +25,21 @@ export function alertSentence(alert: AlertRow, t: Messages, locale: LocaleCode):
         ? priceText(alert.threshold, alert.currency, locale)
         : amountText(alert.threshold, locale)
   return fill(t.alerts.sentence[alert.rule], { value })
+}
+
+/** What a fired alert said, in the language of the app. */
+export function firedText(message: string, t: Messages, locale: LocaleCode): string {
+  const fired = readFiredSentence(message)
+  if (fired === null) {
+    return message
+  }
+  const value = Number(fired.value ?? 0)
+  const amount = amountText(value, locale)
+  return fill(t.alerts.firedSentence[fired.rule], {
+    symbol: fired.symbol,
+    price: priceText(Number(fired.price), fired.currency, locale),
+    value: fired.rule === 'day-move-exceeds-pct' && value > 0 ? `+${amount}` : amount,
+  })
 }
 
 function cooldownText(hours: number, t: Messages): string {
