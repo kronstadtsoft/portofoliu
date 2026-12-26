@@ -47,3 +47,4 @@ data is handled today, read the published privacy notice (`/privacy`, source in
 | [011](011-the-same-money-in-an-index.md) | Compare a holding with the same money in an index | Accepted (24 Dec 2026) |
 | [012](012-human-check-inside-the-app.md) | Show the sign-in human check inside the app; replaces the browser hand-off in ADR-009 | Accepted (26 Dec 2026) |
 | [013](013-returns-across-a-stock-split.md) | Keep the return of a holding across a stock split; replaces that consequence in ADR-010 | Accepted (26 Dec 2026) |
+| [014](014-a-return-for-the-whole-portfolio.md) | State one return for all holdings that explain themselves, with the same money in an index; replaces that consequence in ADR-011 | Accepted (26 Dec 2026) |

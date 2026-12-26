@@ -250,8 +250,10 @@ const walk = (entries: readonly Transaction[], slack = QUANTITY_SLACK): Walked |
   return waiting.length === 0 ? { held, cost, realised } : null
 }
 
-const sumOf = (entries: readonly Transaction[], wanted: (type: TransactionType) => boolean) =>
-  entries.reduce((sum, { type, amount }) => sum + (wanted(type) ? amount : 0), 0)
+export const sumOf = (
+  entries: readonly Transaction[],
+  wanted: (type: TransactionType) => boolean,
+) => entries.reduce((sum, { type, amount }) => sum + (wanted(type) ? amount : 0), 0)
 
 const closeTo = (left: number, right: number, slack: number): boolean =>
   Math.abs(left - right) <= slack * Math.max(1, Math.abs(right))
@@ -297,6 +299,10 @@ const explain = (
   }
   return explained
 }
+
+/** Whether a return over these days is stated per year. */
+export const spansYear = (since: string, until: string): boolean =>
+  dayNumber(until) - dayNumber(since) >= DAYS_PER_YEAR
 
 /**
  * The rate that the entries and a last value make, in percent: money-weighted per year when it is
@@ -371,7 +377,7 @@ export const performanceOf = (
   const total = walked.realised + unrealised + income - fees
   const last = entries.at(-1)?.day ?? since
   const until = nothingLeft || last > today ? last : today
-  const yearly = dayNumber(until) - dayNumber(since) >= DAYS_PER_YEAR
+  const yearly = spansYear(since, until)
   return {
     ok: true,
     performance: {

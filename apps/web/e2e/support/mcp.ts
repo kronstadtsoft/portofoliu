@@ -18,6 +18,7 @@ export const READ_TOOLS = [
   'list_holdings',
   'list_transactions',
   'holding_return',
+  'portfolio_return',
   'list_fx_rates',
   'list_price_log',
   'list_research',

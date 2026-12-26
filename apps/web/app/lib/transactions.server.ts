@@ -9,6 +9,7 @@ import {
   performanceOf,
   reachedHolding,
   readIndexReturns,
+  readPortfolioReturn,
   TRANSACTION_TYPES,
 } from '@portfolio/shared'
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
@@ -62,6 +63,18 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
       ? await readIndexReturns((path) => cms.read(path), entries, read.performance)
       : [],
   }
+}
+
+/** What all the holdings earned together, closed ones included. */
+export async function readWholeReturn(cms: CmsReader) {
+  const [portfolio, entries] = await Promise.all([computePortfolio(cms), listTransactions(cms)])
+  return await readPortfolioReturn(
+    (path) => cms.read(path),
+    portfolio.holdings,
+    entries,
+    portfolio,
+    todayIso(portfolio.timeZone),
+  )
 }
 
 export const incomeFilter = { 'where[type][in]': TRANSACTION_TYPES.filter(isIncome).join(',') }

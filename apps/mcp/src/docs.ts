@@ -221,18 +221,20 @@ const listHoldings = (
 ): Promise<Listed<HoldingDoc>> =>
   listed(cms, '/api/holdings', { ...where, ...pageParams(window), sort: 'name,id' }, toHolding)
 
+const listAllHoldings = (
+  cms: KeyedCms,
+  where: Record<string, string> = {},
+): Promise<Listed<HoldingDoc>> =>
+  listedAll(cms, '/api/holdings', { ...where, sort: 'name,id' }, toHolding)
+
 const listOpenHoldings = (cms: KeyedCms): Promise<Listed<HoldingDoc>> =>
-  listedAll(
-    cms,
-    '/api/holdings',
-    { 'where[closedAt][exists]': 'false', sort: 'name,id' },
-    toHolding,
-  )
+  listAllHoldings(cms, { 'where[closedAt][exists]': 'false' })
 
 export type { HoldingDoc, Listed, Money, SettingsDoc }
 export {
   asCurrency,
   listAccounts,
+  listAllHoldings,
   listed,
   listedAll,
   listHoldings,

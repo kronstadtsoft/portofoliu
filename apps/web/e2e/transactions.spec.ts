@@ -55,6 +55,26 @@ test('a member records trades and income and sees the return', async ({ browser,
     await expect(indexes.getByRole('row', { name: /FTSE All-World/u })).toContainText('+500.00')
     await expect(indexes.getByRole('row')).toHaveCount(3)
 
+    // The same for the whole portfolio, which names what it could not count.
+    await createDoc(tenant.api, 'holdings', {
+      name: 'Old bond',
+      kind: 'bond',
+      valuation: 'manual',
+      quantity: 1,
+      manualValue: { amount: 400, currency: 'EUR' },
+    })
+    await page.goto('/')
+    await page.getByRole('link', { name: 'See what your investments returned' }).click()
+    await expect(page.getByText('1 holding counted')).toBeVisible()
+    await expect(result).toContainText('+20.0%')
+    await expect(indexes.getByRole('row', { name: /Your investments/u })).toContainText('+200.00')
+    await expect(indexes.getByRole('row', { name: /FTSE All-World/u })).toContainText('+500.00')
+    await expect(page.getByRole('region', { name: 'Not counted' })).toContainText(
+      'Old bondNo purchase recorded',
+    )
+    await page.getByRole('table', { name: 'Return by holding' }).getByRole('link').click()
+    await expect(page).toHaveURL(new RegExp(`/holdings/${fund}/transactions$`, 'u'))
+
     // A sale of more than is held is refused, and the typed figures stay.
     await page.getByRole('link', { name: 'Record transaction' }).click()
     await page.getByLabel('Type').selectOption('sell')
@@ -101,7 +121,12 @@ test('a member records trades and income and sees the return', async ({ browser,
     await expect(page.getByText('do not add up to the quantity')).toBeVisible()
 
     await page.setViewportSize({ width: 375, height: 800 })
-    for (const path of [`/holdings/${fund}/transactions`, '/transactions', '/transactions/new']) {
+    for (const path of [
+      `/holdings/${fund}/transactions`,
+      '/return',
+      '/transactions',
+      '/transactions/new',
+    ]) {
       await page.goto(path)
       const spill = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
