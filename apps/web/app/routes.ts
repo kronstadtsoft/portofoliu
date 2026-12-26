@@ -39,6 +39,7 @@ export default [
     route('holdings/:id/edit', 'routes/holdings.$id.edit.tsx'),
     route('holdings/:id/transactions', 'routes/holdings.$id.transactions.tsx'),
     route('transactions', 'routes/transactions.tsx'),
+    route('transactions/import', 'routes/transactions.import.tsx'),
     route('transactions/new', 'routes/transactions.new.tsx'),
     route('transactions/:id/edit', 'routes/transactions.$id.edit.tsx'),
     route('research', 'routes/research.tsx'),

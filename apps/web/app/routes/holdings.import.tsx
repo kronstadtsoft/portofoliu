@@ -42,9 +42,7 @@ import {
   IMPORT_KIND_OPTIONS,
   type ImportRowDraft,
   kindName,
-  MAX_LIST_BYTES,
   markOptions,
-  NOT_TEXT,
   NOTHING_CHOSEN,
   PICK_A_MARK,
   PROBLEM_TEXT,
@@ -54,10 +52,10 @@ import {
   readList,
   savesIn,
   symbolName,
-  TOO_LONG,
   tooManyRows,
 } from '../lib/holdings-import'
 import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL, textOf } from '../lib/ledger-fields'
+import { listIn, rawText, refused } from '../lib/list-upload.server'
 import { type FormFailure, NO_FAILURE, readFailure } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
 import { CURRENCY_OPTIONS } from '../lib/select-options'
@@ -83,40 +81,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const wanted = new URL(request.url).searchParams.get('account')
   const first = accounts.find((account) => account.value === wanted) ?? accounts[0]
   return { accounts, account: first?.value ?? HELD_DIRECTLY }
-}
-
-const refused = (message: string): FormFailure => ({ message, fields: {} })
-
-const UTF_16_MARKS = ['fffe', 'feff']
-
-/** Reads a file as the text it holds: most lists are UTF-8, and older Excel writes others. */
-function decoded(bytes: Uint8Array): string {
-  const mark = [...bytes.slice(0, 2)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-  if (UTF_16_MARKS.includes(mark)) {
-    return new TextDecoder(mark === 'fffe' ? 'utf-16le' : 'utf-16be').decode(bytes)
-  }
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    // The byte that is `Ł` here is `£` in the Western files, and `Ł` never stands alone.
-    return new TextDecoder('windows-1250').decode(bytes).replace(/(?<!\p{L})Ł(?!\p{L})/gu, '£')
-  }
-}
-
-// Not trimmed: a list may start with an empty heading, which is a tab and nothing before it.
-const rawText = (form: FormData): string => String(form.get('text') ?? '')
-
-async function listIn(form: FormData): Promise<string | FormFailure> {
-  const file = form.get('file')
-  const chosen = file instanceof File && file.size > 0 ? file : null
-  if ((chosen?.size ?? rawText(form).length) > MAX_LIST_BYTES) {
-    return refused(TOO_LONG)
-  }
-  const text = chosen === null ? rawText(form) : decoded(await chosen.bytes())
-  if (text.includes('\0')) {
-    return refused(NOT_TEXT)
-  }
-  return text.trim() === '' ? refused(EMPTY_LIST) : text
 }
 
 type Asked =
@@ -167,7 +131,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     data(shown(text, { failure, list }), { status: 400 })
 
   return keepingDraft(async () => {
-    const text = await listIn(form)
+    const text = await listIn(form, EMPTY_LIST)
     if (typeof text !== 'string') {
       return refuse(text)
     }

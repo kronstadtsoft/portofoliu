@@ -24,6 +24,18 @@ export interface LedgerTransaction extends Transaction {
   readonly updatedAt: string | null
 }
 
+/**
+ * How many entries of a history the CMS records in one call. Each takes several queries, and a
+ * Worker may make a thousand of them for one request.
+ */
+export const MAX_ENTRIES_PER_CALL = 50
+
+/** What became of one entry of a history: saved, now or before, unless there is a failure. */
+export interface RecordedEntry {
+  readonly requestId: string
+  readonly failure?: string
+}
+
 const relationOf = (value: unknown): number | undefined =>
   asFiniteNumber(value) ?? asFiniteNumber(asRecord(value)?.['id'])
 

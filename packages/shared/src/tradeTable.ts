@@ -1,0 +1,541 @@
+import { calendarDay } from './closeDate'
+import { toCurrencyCode } from './currencies'
+import type { DecimalMark } from './decimal'
+import {
+  columnsNamed,
+  currencyNamed,
+  decimalMarkIn,
+  figureIn,
+  HEADINGS,
+  type ImportTable,
+  moneyFrom,
+  plain,
+  readImportTable,
+  searchFor,
+  unnamed,
+} from './importTable'
+import { utcDay } from './time'
+import { isIncome, isTrade, type TransactionType } from './transactions'
+import type { CurrencyCode } from './types'
+
+/** What a column of a broker's history can say about a trade or a payment. */
+const TRADE_FIELDS = [
+  'date',
+  'type',
+  'name',
+  'symbol',
+  'quantity',
+  'price',
+  'amount',
+  'fee',
+  'currency',
+] as const
+
+type TradeField = (typeof TRADE_FIELDS)[number]
+
+type TradeColumns = Readonly<Partial<Record<TradeField, number>>>
+
+/** Whether 03/04/2025 is a day in April or in March. */
+type DayOrder = 'day-first' | 'month-first'
+
+/** What the figures of the whole list say about the sign of one of them. */
+interface ListSigns {
+  /** Sales are written as fewer units. */
+  readonly quantity: boolean
+  /** What was paid is below zero, so that a fee above it came back. */
+  readonly amount: boolean
+  /** The sign of a charge in the column of fees: 1, -1, or 0 when it cannot be told. */
+  readonly fee: number
+}
+
+interface TradeReading {
+  readonly columns: TradeColumns
+  /** Null when the list has figures such as `1.500` and nothing in it says how to read them. */
+  readonly decimalMark: DecimalMark | null
+  /** Null when the list has dates such as 03/04/2025 and none that can be read one way only. */
+  readonly dayOrder: DayOrder | null
+  /** The currency of an amount that the list writes without one. */
+  readonly currency: CurrencyCode
+  readonly signs: ListSigns
+}
+
+type TradeRowProblem = 'type' | 'date' | 'quantity' | 'amount' | 'currency'
+
+interface ReadTrade {
+  readonly type: TransactionType
+  readonly day: string
+  readonly quantity: number | null
+  readonly amount: number
+  readonly currency: CurrencyCode
+}
+
+interface TradeRow {
+  readonly name: string
+  readonly symbol: string
+  readonly read: ReadTrade | TradeRowProblem
+}
+
+// In some lists of positions these mean the number of units. In a history they are money.
+const NOT_UNITS: ReadonlySet<string> = new Set(['amount', 'position'])
+
+// In English and Romanian, lower case and without accents. The first entries are the surest.
+const TRADE_HEADINGS: Readonly<Record<TradeField, readonly string[]>> = {
+  date: [
+    'data tranzactionarii',
+    'trade date',
+    'tradedate',
+    'transaction date',
+    'execution date',
+    'run date',
+    'activity date',
+    'date/time',
+    'datetime',
+    'date',
+    'time',
+    'data tranzactiei',
+    'data tranzactie',
+    'data executiei',
+    'data',
+  ],
+  type: [
+    'buy/sell',
+    'b/s',
+    'trade type',
+    'order side',
+    'side',
+    'action',
+    'transaction type',
+    'transactiontype',
+    'activity type',
+    'trans code',
+    'direction',
+    'type',
+    'operation',
+    'transaction',
+    'tip tranzactie',
+    'tip operatiune',
+    'cumparare/vanzare',
+    'tip',
+    'sens',
+    'operatiune',
+    'tranzactie',
+  ],
+  name: HEADINGS.name,
+  symbol: HEADINGS.symbol,
+  quantity: HEADINGS.quantity.filter((words) => !NOT_UNITS.has(words)),
+  price: [
+    'price/share',
+    'price per share',
+    'price per unit',
+    'tradeprice',
+    'execution price',
+    'share price',
+    'unit price',
+    't. price',
+    'price',
+    'pret unitar',
+    'pret executie',
+    'pret',
+  ],
+  amount: [
+    'net amount',
+    'netcash',
+    'net cash',
+    'total amount',
+    'total',
+    'amount',
+    'valoare neta',
+    'valoare totala',
+    'suma totala',
+    'suma',
+    'proceeds',
+    'gross amount',
+    'trade value',
+    'value',
+    'valoare',
+  ],
+  fee: [
+    'total fees',
+    'total commission',
+    'commission',
+    'commissions',
+    'ibcommission',
+    'comm/fee',
+    'fees & comm',
+    'transaction and/or third',
+    'transaction fees',
+    'fees',
+    'fee',
+    'comision',
+    'comisioane',
+  ],
+  currency: HEADINGS.currency,
+}
+
+const SEARCH_ORDER = searchFor(
+  ['symbol', 'price', 'fee', 'amount', ...TRADE_FIELDS],
+  TRADE_HEADINGS,
+)
+
+// An amount under one of these has no fees in it yet. Any other one is taken as the final sum.
+const BEFORE_FEES = /^(?:proceeds|gross|trade value|value|valoare)\b(?! (?:neta|totala))/u
+
+const CURRENCY_WORDS = /\b(?:currency|moneda|valuta)\b/u
+
+const FEE_WORDS = /\b(?:fees?|commissions?|tax(?:es)?|charges?|comision|comisioane|taxe?)\b/u
+
+// `Total shares` is not an amount, and the day a trade settles is not the day it happened.
+const NOT_THE_FIELD: Readonly<Partial<Record<TradeField, RegExp>>> = {
+  amount: new RegExp(
+    `${FEE_WORDS.source}|\\b(?:quantity|shares?|units?|cantitate|actiuni)\\b`,
+    'u',
+  ),
+  date: /settle|decontar/u,
+}
+
+const spaced = /\s*\/\s*/gu
+
+const namedIn = (headers: readonly string[]): TradeColumns => {
+  const found: TradeColumns = columnsNamed(
+    headers.map((header) => header.replace(spaced, '/')),
+    SEARCH_ORDER,
+    (field, name) => NOT_THE_FIELD[field]?.test(name) ?? false,
+  )
+  if (found.currency !== undefined) {
+    return found
+  }
+  // `Trade currency` names it too. The currency of the price is not always that of the total.
+  const currency = headers.findIndex((header) => {
+    const name = plain(header)
+    return (
+      CURRENCY_WORDS.test(name) &&
+      !FEE_WORDS.test(name) &&
+      (found.amount === undefined || !/price|share|pret/u.test(name))
+    )
+  })
+  return currency === -1 ? found : { ...found, currency }
+}
+
+const HALF_A_CENT = 0.005
+
+/**
+ * Whether the amounts are the units times the price, before any fee, by the rows that have a fee.
+ * Null when they do not say, such as when the amount is in another currency than the price.
+ */
+const leavesFeesOut = (table: ImportTable, columns: TradeColumns): boolean | null => {
+  const mark = guessTradeMark(table, columns)
+  const votes = new Set(
+    table.rows.flatMap((row): boolean[] => {
+      const [quantity, price, amount, fee] = (['quantity', 'price', 'amount', 'fee'] as const).map(
+        (field) => {
+          const figure = figureIn(row[columns[field] ?? -1] ?? '', mark)
+          return typeof figure === 'number' ? Math.abs(figure) : 0
+        },
+      )
+      if (!(quantity && price && amount && fee)) {
+        return []
+      }
+      const apart = Math.abs(amount - quantity * price)
+      const slack = Math.min(fee / 2, HALF_A_CENT + amount * 1e-6)
+      return apart <= slack ? [true] : Math.abs(apart - fee) <= slack ? [false] : []
+    }),
+  )
+  return votes.size === 1 ? votes.has(true) : null
+}
+
+/** The columns a history names. A column of fees counts only when the amount leaves them out. */
+const guessTradeColumns = (table: ImportTable): TradeColumns => {
+  const { headers } = table
+  const { fee, ...columns } = namedIn(headers)
+  const amount = columns.amount === undefined ? '' : (headers[columns.amount] ?? '')
+  if (fee === undefined) {
+    return columns
+  }
+  const withFee = { ...columns, fee }
+  const added = amount === '' || (leavesFeesOut(table, withFee) ?? BEFORE_FEES.test(plain(amount)))
+  return added ? withFee : columns
+}
+
+/**
+ * Columns of fees or taxes that no amount takes in: another one is added, or the rows do not show
+ * that the amount already has them.
+ */
+const feesNotAdded = (table: ImportTable, columns: TradeColumns): readonly string[] => {
+  const fee = columns.fee ?? namedIn(table.headers).fee
+  const included =
+    columns.fee === undefined &&
+    fee !== undefined &&
+    leavesFeesOut(table, { ...columns, fee }) === false
+  return table.headers.filter((header, at) => {
+    const name = plain(header)
+    return (
+      at !== columns.fee &&
+      !(included && at === fee) &&
+      FEE_WORDS.test(name) &&
+      !CURRENCY_WORDS.test(name)
+    )
+  })
+}
+
+const readTradeTable = (text: string): ImportTable => readImportTable(text, namedIn)
+
+const guessSigns = (
+  table: ImportTable,
+  columns: TradeColumns,
+  mark: DecimalMark | null,
+): ListSigns => {
+  const figuresIn = (field: TradeField): readonly number[] =>
+    table.rows.flatMap((row) => {
+      const figure = figureIn(row[columns[field] ?? -1] ?? '', mark)
+      return typeof figure === 'number' ? [figure] : []
+    })
+  const below = (field: TradeField) => figuresIn(field).filter((figure) => figure < 0).length
+  const charges = figuresIn('fee').filter((figure) => figure !== 0).length - below('fee') * 2
+  return {
+    quantity: below('quantity') > 0,
+    amount: below('amount') > 0,
+    // A rebate is rarer than a charge, so the sign that most fees have is the one of a charge.
+    fee: Math.sign(charges),
+  }
+}
+
+const guessTradeMark = (table: ImportTable, columns: TradeColumns): DecimalMark | null =>
+  decimalMarkIn(
+    table,
+    (['quantity', 'price', 'amount', 'fee'] as const).flatMap((field) => columns[field] ?? []),
+  )
+
+const SHORT_DATE = /^(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/u
+
+const guessDayOrder = (table: ImportTable, { date }: TradeColumns): DayOrder | null => {
+  const found = new Set(
+    table.rows.flatMap((row): (DayOrder | null)[] => {
+      const [, first, mark, second] = SHORT_DATE.exec(row[date ?? -1] ?? '') ?? []
+      if (mark === undefined || first === second) {
+        return []
+      }
+      if (mark === '.' || Number(first) > MONTHS) {
+        return ['day-first']
+      }
+      return [Number(second) > MONTHS ? 'month-first' : null]
+    }),
+  )
+  // A list with both has dates from two places, so neither order can be trusted for the rest.
+  const [known, other] = [...found].filter((order) => order !== null)
+  return other === undefined ? (known ?? (found.has(null) ? null : 'day-first')) : null
+}
+
+const MONTHS = 12
+
+const CENTURY = 2000
+
+// The first three letters of each month, in English and in Romanian.
+const MONTH_NAMES: Readonly<Record<string, number>> = {
+  jan: 1,
+  ian: 1,
+  feb: 2,
+  mar: 3,
+  apr: 4,
+  may: 5,
+  mai: 5,
+  jun: 6,
+  iun: 6,
+  jul: 7,
+  iul: 7,
+  aug: 8,
+  sep: 9,
+  oct: 10,
+  nov: 11,
+  noi: 11,
+  dec: 12,
+}
+
+const dayOf = (year: number, month: number, day: number): string | null => {
+  const at = calendarDay(
+    `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+  )
+  return at === null ? null : utcDay(at)
+}
+
+const yearOf = (text: string): number => (text.length === 2 ? CENTURY + Number(text) : Number(text))
+
+/** The day a cell starts with, as it is written there: a time after it changes nothing. */
+const readDay = (text: string, order: DayOrder | null): string | null => {
+  const iso = /^(\d{4})([-/.]?)(\d{2})\2(\d{2})(?!\d)/u.exec(text)
+  if (iso !== null) {
+    return dayOf(Number(iso[1]), Number(iso[3]), Number(iso[4]))
+  }
+  const [, first, mark, second, year = ''] = SHORT_DATE.exec(text) ?? []
+  if (first !== undefined && second !== undefined) {
+    const read = mark === '.' || first === second ? 'day-first' : order
+    if (read === null) {
+      return null
+    }
+    const [day, month] = read === 'day-first' ? [first, second] : [second, first]
+    return dayOf(yearOf(year), Number(month), Number(day))
+  }
+  const words = plain(text)
+  const named =
+    /^(?<day>\d{1,2})[ -](?<month>[a-z]{3})[a-z]*\.?,?[ -](?<year>\d{4}|\d{2})(?!\d)/u.exec(
+      words,
+    ) ?? /^(?<month>[a-z]{3})[a-z]*\.? (?<day>\d{1,2}),? (?<year>\d{4})(?!\d)/u.exec(words)
+  const month = MONTH_NAMES[named?.groups?.['month'] ?? '']
+  return month === undefined
+    ? null
+    : dayOf(yearOf(named?.groups?.['year'] ?? ''), month, Number(named?.groups?.['day']))
+}
+
+// A trade that was undone or never done, money that came back, or a balance.
+const NO_TRADE =
+  /cancel|anula|storn|revers|correct|corecti|reject|respins|expir|fail|esuat|pending|refund|rebate|ramburs|\(ca\.?\)|\bsold (?:initial|final|precedent|anterior|curent|disponibil)/u
+
+// Interactive Brokers repeats under a sale each lot that it closed.
+const LOT_ROW = /^(?:closed.?lot|wash sale)s?$/u
+
+// What a dividend says about its tax does not make it one.
+const ON_ITS_TAX =
+  /\b(?:tax.exempt(?:ed)?|tax.free|(?:net|after|before) (?:of )?tax|non.?taxable|scutit)\b/u
+
+// The first match counts, so a tax on a dividend is not income and a reinvested one is a purchase.
+// `You sold` comes before the name of what was sold, which can have any other word in it.
+const BEFORE_VERB = '^(?:(?:you|market|limit|stop) )*'
+
+const NOT_ITS_FEE = '(?! (?:fee|commission|tax|comision))'
+
+const TYPE_WORDS: readonly (readonly [RegExp, TransactionType])[] = [
+  [new RegExp(`${BEFORE_VERB}(?:buy|bought|cumpar\\w*|achizit\\w*)\\b${NOT_ITS_FEE}`, 'u'), 'buy'],
+  [new RegExp(`${BEFORE_VERB}(?:sell|sold|vanzare|vandut)\\b${NOT_ITS_FEE}`, 'u'), 'sell'],
+  [/\btax|withh|impozit|\bfees?\b|commission|comision/u, 'fee'],
+  [/reinvest|^drip$/u, 'buy'],
+  [/divid|distribution/u, 'dividend'],
+  [/\binterest\b|dobanda|dobanzi|coupon|cupon/u, 'interest'],
+  [/rascumpar|redemption/u, 'sell'],
+  [/^[bc]$|\bbuy\b|bought|purchase|cumpar|achizit/u, 'buy'],
+  [/^[sv]$|\bsell\b|\bsold\b|\bsale\b|vanzare|vandut|vanz/u, 'sell'],
+]
+
+/** What happened, by the words for it, or by the sign of the units in a list without words. */
+const typeIn = (
+  text: string | null,
+  quantity: number | string | undefined,
+): TransactionType | null => {
+  if (text === null) {
+    return typeof quantity !== 'number' || quantity === 0 ? null : quantity > 0 ? 'buy' : 'sell'
+  }
+  const words = plain(text).replace(ON_ITS_TAX, '')
+  return NO_TRADE.test(words)
+    ? null
+    : (TYPE_WORDS.find(([pattern]) => pattern.test(words))?.[1] ?? null)
+}
+
+const NO_NAME = /^(?:[-–—]+|#?n\/a)$/iu
+
+const STATUS = /\b(?:status|state|stare)\b/u
+
+/** One row of a history, or the first thing in it that could not be read. */
+const tradeRowFrom = (
+  row: readonly string[],
+  headers: readonly string[],
+  { columns, decimalMark, dayOrder, currency, signs }: TradeReading,
+): TradeRow => {
+  const cell = (field: TradeField): string => row[columns[field] ?? -1] ?? ''
+  /** The currency of one column: some lists give each amount its own, beside or named after it. */
+  const listedFor = (field: TradeField): string => {
+    const at = columns[field] ?? -1
+    const heading = plain(headers[at] ?? '')
+    const own = headers.findIndex((header) =>
+      [`currency (${heading})`, `${heading} currency`].includes(plain(header)),
+    )
+    const beside = headers[at + 1] === unnamed(at + 1) ? (row[at + 1] ?? '') : ''
+    return row[own] || (currencyNamed(beside) === null ? '' : beside) || cell('currency')
+  }
+  const moneyIn = (field: TradeField, times = 1) => {
+    const text = cell(field)
+    const figure = figureIn(text, decimalMark)
+    return typeof figure === 'number'
+      ? moneyFrom(figure * times, {
+          text,
+          heading: headers[columns[field] ?? -1] ?? '',
+          listed: listedFor(field),
+          fallback: currency,
+        })
+      : figure
+  }
+  const read = (): ReadTrade | TradeRowProblem => {
+    const units = figureIn(cell('quantity'), decimalMark)
+    // Without a sale among them, units alone do not say that the others are purchases.
+    const type =
+      columns.type === undefined && !signs.quantity
+        ? null
+        : typeIn(columns.type === undefined ? null : cell('type'), units)
+    const undone = row.some(
+      (text, at) =>
+        LOT_ROW.test(plain(text)) ||
+        (STATUS.test(plain(headers[at] ?? '')) && NO_TRADE.test(plain(text))),
+    )
+    if (type === null || undone) {
+      return 'type'
+    }
+    const day = readDay(cell('date'), dayOrder)
+    if (day === null) {
+      return 'date'
+    }
+    const quantity = isTrade(type) ? Math.abs(typeof units === 'number' ? units : 0) : null
+    if (quantity === 0 || (type === 'buy' && Number(units) < 0)) {
+      return 'quantity'
+    }
+    // The price beside a dividend is for one unit, so only a trade can go without its total.
+    const total =
+      columns.amount === undefined && quantity !== null
+        ? moneyIn('price', quantity)
+        : moneyIn('amount')
+    const fee = isTrade(type) ? moneyIn('fee') : undefined
+    // Income below zero and a fee above it take back an earlier entry, which has no type here.
+    if (
+      typeof total !== 'object' ||
+      typeof fee === 'string' ||
+      (isIncome(type) && total.amount < 0) ||
+      (type === 'fee' && total.amount > 0 && signs.amount) ||
+      (fee !== undefined && fee.amount !== 0 && signs.fee === 0) ||
+      (quantity === null && total.amount === 0)
+    ) {
+      return 'amount'
+    }
+    const paidIn = toCurrencyCode(total.currency)
+    if (
+      paidIn === undefined ||
+      (fee !== undefined && fee.amount !== 0 && fee.currency !== paidIn)
+    ) {
+      return 'currency'
+    }
+    const cost = (fee?.amount ?? 0) * signs.fee
+    const charged = type === 'sell' ? -cost : cost
+    const amount = Number((Math.abs(total.amount) + charged).toFixed(AMOUNT_DIGITS))
+    return amount < 0 ? 'amount' : { type, day, quantity, amount, currency: paidIn }
+  }
+  const named = (field: TradeField) => cell(field).replace(NO_NAME, '')
+  return { name: named('name'), symbol: named('symbol'), read: read() }
+}
+
+const AMOUNT_DIGITS = 6
+
+export type {
+  DayOrder,
+  ListSigns,
+  ReadTrade,
+  TradeColumns,
+  TradeField,
+  TradeReading,
+  TradeRow,
+  TradeRowProblem,
+}
+export {
+  feesNotAdded,
+  guessDayOrder,
+  guessSigns,
+  guessTradeColumns,
+  guessTradeMark,
+  readTradeTable,
+  TRADE_FIELDS,
+  tradeRowFrom,
+}
