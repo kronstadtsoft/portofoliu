@@ -2,6 +2,8 @@ import { TURNSTILE_SCRIPT_URL, type TurnstileAction } from './turnstile'
 
 const ACTION: TurnstileAction = 'login'
 
+const MAX_FAULTS = 3
+
 /**
  * A page with the Turnstile widget and nothing else, written by hand so that it opens fast and
  * carries no site chrome. It hands the token to the app through `ReactNativeWebView`, the only
@@ -34,12 +36,27 @@ const failed = () => tell({ failed: true })
 const script = document.createElement('script')
 script.src = '${TURNSTILE_SCRIPT_URL}'
 script.onerror = failed
-script.onload = () => window.turnstile.render('#check', {
+// The widget retries a passing fault by itself, so only a lasting one is reported. Codes that
+// begin with 1 or 4 are configuration faults, which no retry mends.
+let faults = 0
+const faulted = (code) => {
+  faults += 1
+  if (faults >= ${MAX_FAULTS} || /^[14]/.test(String(code))) failed()
+}
+const draw = () => window.turnstile.render('#check', {
   ...${options.replaceAll('<', '\\u003c')},
   'response-field': false,
   callback: (token) => tell({ token }),
-  'error-callback': failed,
+  'error-callback': faulted,
+  'unsupported-callback': failed,
 })
+script.onload = () => {
+  try {
+    draw()
+  } catch {
+    failed()
+  }
+}
 document.head.append(script)
 </script>
 </body>

@@ -28,10 +28,17 @@ describe('the human check inside the app', () => {
     }
   })
 
-  test('takes a token or a failure from the check page only', () => {
+  test('takes a token or a failure from the server only', () => {
     expect(readHumanCheck('{"token":"abc"}', PAGE, PAGE)).toEqual({ kind: 'passed', token: 'abc' })
     expect(readHumanCheck('{"failed":true}', PAGE, PAGE)).toEqual({ kind: 'failed' })
-    expect(readHumanCheck('{"token":"abc"}', 'https://example.invalid/', PAGE)).toBeNull()
+    // Android gives the sender's origin, not its address.
+    expect(readHumanCheck('{"token":"abc"}', 'https://portofoliu.app', PAGE)).toEqual({
+      kind: 'passed',
+      token: 'abc',
+    })
+    for (const sender of ['https://example.invalid/', 'https://challenges.cloudflare.com', '']) {
+      expect(readHumanCheck('{"token":"abc"}', sender, PAGE)).toBeNull()
+    }
     for (const noise of ['', 'null', '{}', '{"token":""}', '{"token":7}']) {
       expect(readHumanCheck(noise, PAGE, PAGE)).toBeNull()
     }

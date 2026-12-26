@@ -25,16 +25,20 @@ export type HumanCheckResult =
   | { readonly kind: 'passed'; readonly token: string }
   | { readonly kind: 'failed' }
 
-/** What the page reported, or null for a message that did not come from it. */
+/**
+ * What the page reported, or null for a message from another site. Android names the sender by
+ * its origin alone, so the origin is what both platforms can be held to; `mayLoadInCheck` keeps
+ * every other page of that origin out of the view.
+ */
 export function readHumanCheck(
   data: string,
   sender: string,
   checkUrl: string,
 ): HumanCheckResult | null {
-  if (!isCheckPage(sender, checkUrl)) {
-    return null
-  }
   try {
+    if (new URL(sender).origin !== new URL(checkUrl).origin) {
+      return null
+    }
     const message = JSON.parse(data) as { token?: unknown; failed?: unknown } | null
     if (typeof message?.token === 'string' && message.token !== '') {
       return { kind: 'passed', token: message.token }
