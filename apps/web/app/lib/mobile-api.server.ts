@@ -171,15 +171,15 @@ async function humanCheckRefusal(
         },
         TOO_MANY_REQUESTS,
       )
-    case 'failed':
-      return mobileJson(
-        { code: 'challenge-failed', error: 'The human check did not pass. Sign in again.' },
-        FORBIDDEN,
-      )
     case 'unconfigured':
       return mobileJson(
         { code: 'challenge-unavailable', error: TURNSTILE_UNCONFIGURED_MESSAGE },
         SERVICE_UNAVAILABLE,
+      )
+    default:
+      return mobileJson(
+        { code: 'challenge-failed', error: 'The human check did not pass. Sign in again.' },
+        FORBIDDEN,
       )
   }
 }
