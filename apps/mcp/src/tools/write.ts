@@ -3,9 +3,12 @@ import {
   ACCOUNT_TYPES,
   ALERT_RULES,
   DEFAULT_ALERT_COOLDOWN_HOURS,
+  type ExposureShares,
   HOLDING_KINDS,
   HOLDING_LIFECYCLES,
   MIN_ALERT_COOLDOWN_HOURS,
+  roundTo,
+  SECTOR_KEYS,
   VALUATION_SOURCES,
 } from '@portfolio/shared'
 import { z } from 'zod'
@@ -36,6 +39,36 @@ import { type Extra, requestIdArg, write } from './writing'
 const MIN_UNIT_MULTIPLIER = 0.000_001
 
 const MAX_ALERT_COOLDOWN_HOURS = 8760
+
+const SHARE_DIGITS = 6
+
+const MAX_SHARES = 250
+
+const sharesArg = <Key extends z.ZodType<string>>(key: Key) =>
+  z
+    .array(
+      z.strictObject({
+        key,
+        pct: z.number().positive().max(100).describe('Percent of the holding.'),
+      }),
+    )
+    .max(MAX_SHARES)
+    .nullable()
+    .optional()
+
+/** Rows that name the same place are parts of it, as when a list splits a sector in two. */
+const sharesOf = (
+  rows: readonly { readonly key: string; readonly pct: number }[] | null | undefined,
+): ExposureShares | null | undefined => {
+  if (rows === null || rows === undefined) {
+    return rows
+  }
+  const shares: Record<string, number> = {}
+  for (const { key, pct } of rows) {
+    shares[key] = roundTo((shares[key] ?? 0) + pct, SHARE_DIGITS)
+  }
+  return shares
+}
 
 const archiveNote = (closed: number): string =>
   `Archiving closed ${closed} open holding${closed === 1 ? '' : 's'} in this account, each ` +
@@ -170,10 +203,22 @@ const registerHoldingTool = (server: McpServer, cms: KeyedCms): void => {
             'ISO 8601 date or timestamp with time zone. Set to close the position. It stays for history ' +
               'and leaves the current totals. Null reopens it.',
           ),
+        sectors: sharesArg(z.enum(SECTOR_KEYS).describe('Sector name.')).describe(
+          'For a stock, ETF or fund: percent of it in each sector, such as [{"key": "technology", ' +
+            '"pct": 25.3}], or one row of 100 for one company. Take it from the fund or the ' +
+            'member, never from memory. Leave out what is not known. Replaces the stored list. ' +
+            'Null clears it.',
+        ),
+        countries: sharesArg(
+          z
+            .string()
+            .regex(/^[A-Z]{2}$/u)
+            .describe('Two-letter ISO country code.'),
+        ).describe('The same by country, such as [{"key": "US", "pct": 62.1}].'),
         notes: z.string().max(MAX_NOTE_LENGTH).optional().describe('Notes about this holding.'),
       }),
     },
-    ({ id, requestId, expectedQuantity, accountId, ...rest }) => {
+    ({ id, requestId, expectedQuantity, accountId, sectors, countries, ...rest }) => {
       const symbol = typeof rest.symbol === 'string' ? rest.symbol.trim() : rest.symbol
 
       return answering(
@@ -181,7 +226,13 @@ const registerHoldingTool = (server: McpServer, cms: KeyedCms): void => {
           write(cms, {
             slug: 'holdings',
             id,
-            fields: { ...rest, symbol, account: accountId },
+            fields: {
+              ...rest,
+              symbol,
+              account: accountId,
+              sectors: sharesOf(sectors),
+              countries: sharesOf(countries),
+            },
             read: toHolding,
             requestId,
             expectedQuantity,

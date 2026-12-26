@@ -37,6 +37,7 @@ import * as migration_20261224_171132_transactions from './20261224_171132_trans
 import * as migration_20261224_172500_calendar_links_owner from './20261224_172500_calendar_links_owner';
 import * as migration_20261224_181818_market_history from './20261224_181818_market_history';
 import * as migration_20261226_210345_split_ratios from './20261226_210345_split_ratios';
+import * as migration_20261226_224444_exposure from './20261226_224444_exposure';
 
 export const migrations = [
   {
@@ -232,6 +233,11 @@ export const migrations = [
   {
     up: migration_20261226_210345_split_ratios.up,
     down: migration_20261226_210345_split_ratios.down,
-    name: '20261226_210345_split_ratios'
+    name: '20261226_210345_split_ratios',
+  },
+  {
+    up: migration_20261226_224444_exposure.up,
+    down: migration_20261226_224444_exposure.down,
+    name: '20261226_224444_exposure'
   },
 ];

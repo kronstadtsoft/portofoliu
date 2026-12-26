@@ -6,6 +6,8 @@ import {
   type CurrencyCode,
   canonicalTimeZone,
   DEFAULT_USER_SETTINGS,
+  type ExposureShares,
+  exposureOf,
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
@@ -85,6 +87,8 @@ interface HoldingDoc {
   readonly createdAt: string | null
   readonly splitDecisions: SplitDecisions
   readonly splitRatios: SplitRatios
+  readonly sectors: ExposureShares | null
+  readonly countries: ExposureShares | null
 }
 
 const asCurrency = (value: unknown): CurrencyCode | null =>
@@ -154,6 +158,8 @@ const toHolding = (record: Record<string, unknown>): readonly HoldingDoc[] => {
           createdAt: asIsoDate(record['createdAt']),
           splitDecisions: splitDecisionsOf(record['splitDecisions']),
           splitRatios: splitRatiosOf(record['splitRatios']),
+          sectors: exposureOf('sectors', record['sectors']),
+          countries: exposureOf('countries', record['countries']),
         },
       ]
 }

@@ -5,6 +5,8 @@ import {
   type CurrencyCode,
   coverageOf,
   DEFAULT_USER_SETTINGS,
+  type ExposureShares,
+  exposureOf,
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
@@ -69,6 +71,8 @@ export interface HoldingDoc {
   readonly updatedAt: string | null
   readonly splitDecisions: SplitDecisions
   readonly splitRatios: SplitRatios
+  readonly sectors: ExposureShares | null
+  readonly countries: ExposureShares | null
 }
 
 export interface AccountDoc {
@@ -94,7 +98,7 @@ function asCurrency(value: unknown): CurrencyCode | null {
   return CURRENCY_CODES.includes(value as CurrencyCode) ? (value as CurrencyCode) : null
 }
 
-function asKind(value: unknown): HoldingKind {
+export function asKind(value: unknown): HoldingKind {
   return HOLDING_KINDS.includes(value as HoldingKind) ? (value as HoldingKind) : 'other'
 }
 
@@ -154,6 +158,8 @@ export function toHolding(record: Record<string, unknown>): HoldingDoc | null {
     updatedAt: asText(record['updatedAt']),
     splitDecisions: splitDecisionsOf(record['splitDecisions']),
     splitRatios: splitRatiosOf(record['splitRatios']),
+    sectors: exposureOf('sectors', record['sectors']),
+    countries: exposureOf('countries', record['countries']),
   }
 }
 

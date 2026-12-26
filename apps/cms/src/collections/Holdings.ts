@@ -1,9 +1,12 @@
 import {
   closeDateProblem,
+  EXPOSURE_SHAPES,
+  type ExposureField,
   HOLDING_KIND_LABELS,
   HOLDING_KINDS,
   HOLDING_LIFECYCLE_LABELS,
   HOLDING_LIFECYCLES,
+  isExposure,
   isSplitDecisions,
   isSplitRatios,
   LIABILITY_SIGN_RULE,
@@ -12,7 +15,7 @@ import {
   VALUATION_SOURCE_LABELS,
   VALUATION_SOURCES,
 } from '@portfolio/shared'
-import type { CollectionConfig } from 'payload'
+import type { CollectionConfig, JSONField } from 'payload'
 import { tenantAccess } from '../access/tenant'
 import { importHoldings } from '../auth/importHoldings'
 import { moneyField } from '../fields/money'
@@ -45,6 +48,15 @@ const shownFor =
   (source: Holding['valuation']) =>
   (data: Partial<Holding>): boolean =>
     data.valuation === source
+
+/** Written by the member or their assistant. What is missing from 100 is not known. */
+const exposureField = (name: ExposureField, description: string): JSONField => ({
+  name,
+  type: 'json',
+  validate: (value: unknown) =>
+    value === null || value === undefined || isExposure(name, value) ? true : EXPOSURE_SHAPES[name],
+  admin: { description },
+})
 
 export const Holdings: CollectionConfig = {
   slug: 'holdings',
@@ -225,6 +237,8 @@ export const Holdings: CollectionConfig = {
           'Prices forget a split after about a month, and a return still needs its ratio.',
       },
     },
+    exposureField('sectors', 'Percent of the holding in each sector, by the names the app uses.'),
+    exposureField('countries', 'Percent of the holding in each country, by its two-letter code.'),
     {
       name: 'notes',
       type: 'textarea',

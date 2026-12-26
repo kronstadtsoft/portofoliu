@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest'
+import {
+  COUNTRY_CODES,
+  type ExposedHolding,
+  exposureLabel,
+  exposureOf,
+  exposureSplit,
+  exposureText,
+  isExposure,
+  readExposureText,
+} from '../src/index'
+
+const holding = (id: number, over: Partial<ExposedHolding> = {}): ExposedHolding => ({
+  id,
+  name: `Holding ${id}`,
+  kind: 'etf',
+  symbol: null,
+  sectors: null,
+  countries: null,
+  ...over,
+})
+
+describe('a list copied from a fund', () => {
+  it('reads names in both languages, with either decimal mark', () => {
+    expect(
+      readExposureText(
+        'countries',
+        'United States\t62,1%\nJaponia: 6.2\nUK 3.4 %\nHong Kong SAR China 1\nBosnia & Herzegovina 0,1\nOther 5',
+      ),
+    ).toEqual({ ok: true, shares: { US: 62.1, JP: 6.2, GB: 3.4, HK: 1, BA: 0.1 } })
+    expect(
+      readExposureText('sectors', 'Information Technology 25.3\nFinancials - 15\nSănătate; 9,5\n'),
+    ).toEqual({ ok: true, shares: { technology: 25.3, financials: 15, 'health-care': 9.5 } })
+  })
+
+  it('takes one name alone for the whole, and nothing for not known', () => {
+    expect(readExposureText('sectors', ' Energy ')).toEqual({ ok: true, shares: { energy: 100 } })
+    expect(readExposureText('countries', ' \n ')).toEqual({ ok: true, shares: null })
+  })
+
+  it.each([
+    ['Wakanda 5', { reason: 'name', line: 'Wakanda 5' }],
+    ['Japan\nFrance 5', { reason: 'share', line: 'Japan' }],
+    ['Japan 120', { reason: 'share', line: 'Japan 120' }],
+    ['Japan 10\nJP 5', { reason: 'repeated', line: 'JP 5' }],
+    ['Japan 70\nFrance 40', { reason: 'sum', sum: 110 }],
+  ])('refuses %j', (text, refusal) => {
+    expect(readExposureText('countries', text)).toEqual({ ok: false, ...refusal })
+  })
+
+  it('writes back what it can read again', () => {
+    const shares = Object.fromEntries(COUNTRY_CODES.map((code) => [code, 0.25]))
+    expect(readExposureText('countries', exposureText('countries', shares))).toEqual({
+      ok: true,
+      shares,
+    })
+    expect(exposureText('sectors', { energy: 10, 'real-estate': 30.5 })).toBe(
+      'Real estate 30.5\nEnergy 10',
+    )
+  })
+})
+
+describe('stored shares', () => {
+  it('keeps only known names with shares that fit in the whole', () => {
+    expect(isExposure('sectors', { energy: 40, technology: 60.4 })).toBe(true)
+    expect(isExposure('sectors', { energy: 40, technology: 62 })).toBe(false)
+    expect(isExposure('sectors', { US: 40 })).toBe(false)
+    expect(isExposure('countries', { US: 0 })).toBe(false)
+    expect(isExposure('countries', [])).toBe(false)
+    expect(exposureOf('countries', {})).toBeNull()
+    expect(exposureOf('countries', { RO: 100 })).toEqual({ RO: 100 })
+  })
+
+  it('names every country', () => {
+    expect(COUNTRY_CODES).toHaveLength(249)
+    expect(COUNTRY_CODES.filter((code) => exposureLabel('countries', code) === code)).toEqual([])
+  })
+})
+
+describe('what the stocks and funds are in', () => {
+  it('weighs each holding by its value and says what is not known', () => {
+    const split = exposureSplit(
+      [
+        holding(1, { sectors: { technology: 50, energy: 20 }, countries: { US: 100 } }),
+        holding(2, { kind: 'stock', sectors: { energy: 100 } }),
+        holding(3, { kind: 'cash' }),
+        holding(4),
+        holding(5, { kind: 'liability' }),
+      ],
+      new Map([
+        [1, 1000],
+        [2, 500],
+        [3, 900],
+        [4, null],
+        [5, 300],
+      ]),
+    )
+    expect(split.total).toBe(1500)
+    expect(split.sectors).toEqual({
+      parts: [
+        { key: 'energy', value: 700 },
+        { key: 'technology', value: 500 },
+      ],
+      unknown: 300,
+    })
+    expect(split.countries).toEqual({ parts: [{ key: 'US', value: 1000 }], unknown: 500 })
+    expect(split.missing).toEqual([{ id: 2, name: 'Holding 2', value: 500, lacks: ['countries'] }])
+    expect(split.unvalued).toBe(1)
+  })
+
+  it('reads one symbol once, wherever it is described', () => {
+    const split = exposureSplit(
+      [
+        holding(1, { symbol: 'VWCE.DE' }),
+        holding(2, { symbol: 'vwce.de', sectors: { energy: 100 }, countries: { US: 100 } }),
+      ],
+      // The second one is closed, so it has no value in the ledger of today.
+      new Map([[1, 100]]),
+    )
+    expect(split.sectors.parts).toEqual([{ key: 'energy', value: 100 }])
+    expect(split.missing).toEqual([])
+  })
+
+  it('never counts more than a holding is worth', () => {
+    const split = exposureSplit(
+      [holding(1, { sectors: { energy: 50.5, technology: 50.5 } })],
+      new Map([[1, 200]]),
+    )
+    expect(split.sectors).toEqual({
+      parts: [
+        { key: 'energy', value: 100 },
+        { key: 'technology', value: 100 },
+      ],
+      unknown: 0,
+    })
+  })
+})

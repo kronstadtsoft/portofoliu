@@ -693,6 +693,11 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
                 <AccentLink to="/targets">Set a target for each category</AccentLink>
               </p>
             ) : null}
+            {slices.some(({ key }) => key === 'equities') ? (
+              <p className="mt-2 text-sm" data-print="hide">
+                <AccentLink to="/exposure">See its sectors and countries</AccentLink>
+              </p>
+            ) : null}
             {liabilities > 0 ? (
               <p className="mt-5 border-t border-hairline pt-4 text-xs text-ink-soft">
                 The categories are what you own:{' '}

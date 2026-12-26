@@ -401,6 +401,10 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
         ·{' '}
         <Link to="/return" className={QUIET_LINK}>
           Return
+        </Link>{' '}
+        ·{' '}
+        <Link to="/exposure" className={QUIET_LINK}>
+          Sectors and countries
         </Link>
       </p>
 
