@@ -1,5 +1,6 @@
 import { LIABILITY_KIND, type Performance } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
+import { UnrecordedDividends } from '../components/dividends'
 import { FailureNotice } from '../components/form'
 import { Gained, IndexPanel } from '../components/returns'
 import { RouteErrorBoundary } from '../components/route-error'
@@ -41,7 +42,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   if (found === null) {
     throw notFound()
   }
-  const { holding, entries, baseCurrency, read, indexes } = found
+  const { holding, entries, dividends, baseCurrency, read, indexes } = found
   if (holding.kind === LIABILITY_KIND) {
     throw redirect(`/holdings/${id}/edit`)
   }
@@ -50,6 +51,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   return {
     id,
     name: holding.name,
+    dividends,
     shown: searchParams.has('all') ? entries : entries.slice(0, ENTRIES_SHOWN),
     count: entries.length,
     baseCurrency,
@@ -136,8 +138,9 @@ function PerformancePanel({ performance }: { performance: Performance }) {
 }
 
 export default function HoldingTransactions({ loaderData, actionData }: Route.ComponentProps) {
-  const { id, name, shown, count, value, updatedAt, baseCurrency, read, indexes, notice } =
+  const { id, name, dividends, shown, count, value, updatedAt, baseCurrency, read, indexes } =
     loaderData
+  const { notice } = loaderData
   const add = `/transactions/new?holding=${id}`
   return (
     <div className="max-w-3xl space-y-8">
@@ -157,6 +160,7 @@ export default function HoldingTransactions({ loaderData, actionData }: Route.Co
       {notice === null ? null : (
         <SavedNotice to={`/holdings/${id}/transactions`}>{notice}</SavedNotice>
       )}
+      <UnrecordedDividends dividends={dividends} />
       {count === 0 ? (
         <EmptyState title="No transactions yet">
           Record what you bought, sold and received. With every purchase and sale recorded, this

@@ -341,6 +341,10 @@ export interface Holding {
     | boolean
     | null;
   /**
+   * The latest ex-dividend day the member said not to record. Earlier ones stay quiet too.
+   */
+  dividendSkipped?: string | null;
+  /**
    * Percent of the holding in each sector, by the names the app uses.
    */
   sectors?:
@@ -437,6 +441,14 @@ export interface Price {
    * Shares after that split for each share before it.
    */
   splitRatio?: number | null;
+  /**
+   * The latest ex-dividend day the source reported, kept for about three months: a dividend often arrives weeks after it.
+   */
+  dividendDay?: string | null;
+  /**
+   * For one unit, in the currency of the price, before tax. Empty when its unit is in doubt.
+   */
+  dividendAmount?: number | null;
   /**
    * The last refresh that confirmed this price, which is what staleness is measured against.
    */
@@ -1198,6 +1210,7 @@ export interface HoldingsSelect<T extends boolean = true> {
   closedAt?: T;
   splitDecisions?: T;
   splitRatios?: T;
+  dividendSkipped?: T;
   sectors?: T;
   countries?: T;
   notes?: T;
@@ -1231,6 +1244,8 @@ export interface PricesSelect<T extends boolean = true> {
   fetchedAt?: T;
   splitAt?: T;
   splitRatio?: T;
+  dividendDay?: T;
+  dividendAmount?: T;
   checkedAt?: T;
   updatedAt?: T;
   createdAt?: T;

@@ -6,6 +6,7 @@ import { utcDay } from '../time'
 import type { CurrencyCode } from '../types'
 import {
   QUOTE_TIMEOUT_MS,
+  type QuoteDividend,
   type QuoteResult,
   type QuoteSource,
   type QuoteSplit,
@@ -15,7 +16,7 @@ import {
 
 const YAHOO_CHART_ENDPOINT = 'https://query1.finance.yahoo.com/v8/finance/chart/'
 
-const YAHOO_CHART_QUERY = '?interval=1d&range=1mo&events=split'
+const YAHOO_CHART_QUERY = '?interval=1d&range=1mo&events=div%7Csplit'
 
 const SAFE_SYMBOL_SHAPE = /^[A-Za-z0-9.=^_-]{1,24}$/
 
@@ -61,6 +62,42 @@ const splitsOf = (result: Record<string, unknown> | undefined): readonly QuoteSp
       return [{ at: splitDate.toISOString(), ratio: numerator / denominator }]
     })
     .sort((left, right) => left.at.localeCompare(right.at))
+
+// A payout above this part of the price is more likely a wrong unit than a dividend.
+const LARGEST_PAYOUT = 0.5
+
+/**
+ * The latest dividend, by the exchange's own day. For a price in pence Yahoo gives some amounts in
+ * pence and some in pounds, so those stay without an amount.
+ */
+const dividendOf = (
+  result: Record<string, unknown> | undefined,
+  rawPrice: number,
+  isMinorUnit: boolean,
+): QuoteDividend | undefined => {
+  const meta = asRecord(result?.['meta'])
+  const offset = asFiniteNumber(meta?.['gmtoffset']) ?? 0
+
+  return Object.values(asRecord(asRecord(result?.['events'])?.['dividends']) ?? {})
+    .flatMap((raw) => {
+      const dividend = asRecord(raw)
+      const seconds = asFiniteNumber(dividend?.['date'])
+      const at = seconds === undefined ? undefined : validEpochDate(seconds + offset)
+      const amount = asFiniteNumber(dividend?.['amount'])
+
+      if (at === undefined || amount === undefined || amount <= 0) {
+        return []
+      }
+
+      const paidIn = asNonEmptyString(dividend?.['currency']) ?? meta?.['currency']
+      const isDoubtful =
+        isMinorUnit || paidIn !== meta?.['currency'] || amount > rawPrice * LARGEST_PAYOUT
+
+      return [{ day: utcDay(at), amount: isDoubtful ? null : amount }]
+    })
+    .sort((left, right) => left.day.localeCompare(right.day))
+    .at(-1)
+}
 
 /** The closes of each day with later dividends and splits taken out, by the exchange's own day. */
 const parseYahooCloses = (payload: unknown, currency: CurrencyCode): DaySeries | null => {
@@ -165,6 +202,7 @@ const parseYahooChart = (symbol: string, payload: unknown, now: Date): QuoteResu
   }
 
   const splits = splitsOf(result)
+  const dividend = dividendOf(result, rawPrice, normalized.amount !== rawPrice)
 
   return quoteOk({
     symbol: canonicalSymbol,
@@ -172,6 +210,7 @@ const parseYahooChart = (symbol: string, payload: unknown, now: Date): QuoteResu
     currency,
     at: marketTimeToIso(asFiniteNumber(metaRecord['regularMarketTime']), now),
     ...(splits.length === 0 ? {} : { splits }),
+    ...(dividend === undefined ? {} : { dividend }),
   })
 }
 

@@ -29,6 +29,7 @@ const holding = (overrides: Partial<HoldingDoc> = {}): HoldingDoc => ({
   splitRatios: {},
   sectors: null,
   countries: null,
+  dividendSkipped: null,
   ...overrides,
 })
 

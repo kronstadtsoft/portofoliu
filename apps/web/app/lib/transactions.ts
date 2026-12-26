@@ -11,6 +11,7 @@ import {
   TRANSACTION_TYPE_LABELS,
   TRANSACTION_TYPES,
   type TransactionType,
+  type UnrecordedDividend,
 } from '@portfolio/shared'
 import type { HoldingDoc } from './cms-docs.server'
 import { asNumber, asText } from './cms-json'
@@ -134,6 +135,15 @@ export function newEntryIn(form: FormData): FormRead<Record<string, unknown>> {
       ...(isRequestId(requestId) ? { requestId } : {}),
     }
   })
+}
+
+/** What a dividend opens the form with. The member replaces the amount, which is before tax. */
+export function dividendDraft({ amount, currency }: UnrecordedDividend): Draft {
+  return {
+    type: 'dividend',
+    'paid.amount': amount === null ? '' : plainDecimal(amount),
+    'paid.currency': currency,
+  }
 }
 
 export function transactionDraft(doc: Record<string, unknown>): Draft {

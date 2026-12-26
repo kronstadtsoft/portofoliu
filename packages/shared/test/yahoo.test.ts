@@ -43,13 +43,13 @@ describe('isSafeQuoteSymbol', () => {
 describe('yahooChartUrl', () => {
   it('URL-encodes the symbol path segment', () => {
     expect(yahooChartUrl('AAPL')).toBe(
-      'https://query1.finance.yahoo.com/v8/finance/chart/AAPL?interval=1d&range=1mo&events=split',
+      'https://query1.finance.yahoo.com/v8/finance/chart/AAPL?interval=1d&range=1mo&events=div%7Csplit',
     )
     expect(yahooChartUrl('GC=F')).toBe(
-      'https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?interval=1d&range=1mo&events=split',
+      'https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?interval=1d&range=1mo&events=div%7Csplit',
     )
     expect(yahooChartUrl('^GSPC')).toBe(
-      'https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=1mo&events=split',
+      'https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=1mo&events=div%7Csplit',
     )
     expect(yahooChartUrl('a/b?c=1#d')).toBe(
       'https://query1.finance.yahoo.com/v8/finance/chart/a%2Fb%3Fc%3D1%23d?interval=1d&range=1mo&events=split',
@@ -187,6 +187,70 @@ describe('parseYahooChart guards', () => {
     expect(matched.ok).toBe(true)
     if (matched.ok) {
       expect(matched.quote.symbol).toBe('aapl')
+    }
+  })
+})
+
+describe('parseYahooChart dividends', () => {
+  const dividendIn = (dividends: unknown, meta: Record<string, unknown> = {}) => {
+    const result = parseYahooChart(
+      'KO',
+      {
+        chart: {
+          result: [
+            {
+              meta: {
+                regularMarketPrice: 70,
+                currency: 'USD',
+                regularMarketTime: 1_781_000_000,
+                ...meta,
+              },
+              events: { dividends },
+            },
+          ],
+          error: null,
+        },
+      },
+      new Date(),
+    )
+    return result.ok ? result.quote.dividend : result
+  }
+  const seconds = (at: string): number => Date.parse(at) / 1000
+
+  it('carries the latest one, by the day of the exchange', () => {
+    expect(
+      dividendIn({
+        '2': { date: seconds('2026-06-01T13:30:00Z'), amount: 0.51 },
+        '1': { date: seconds('2026-05-28T13:30:00Z'), amount: 0.5 },
+      }),
+    ).toEqual({ day: '2026-06-01', amount: 0.51 })
+    expect(
+      dividendIn(
+        { '1': { date: seconds('2026-05-31T23:00:00Z'), amount: 0.5 } },
+        { gmtoffset: 36_000, currency: 'AUD' },
+      ),
+    ).toEqual({ day: '2026-06-01', amount: 0.5 })
+  })
+
+  it('gives no amount where its unit is in doubt', () => {
+    const date = seconds('2026-06-01T13:30:00Z')
+    const day = '2026-06-01'
+    expect(dividendIn({ '1': { date, amount: 4 } }, { currency: 'GBp' })).toEqual({
+      day,
+      amount: null,
+    })
+    expect(dividendIn({ '1': { date, amount: 50 } })).toEqual({ day, amount: null })
+    expect(dividendIn({ '1': { date, amount: 1, currency: 'EUR' } })).toEqual({ day, amount: null })
+  })
+
+  it('leaves out nonsense', () => {
+    for (const dividends of [
+      undefined,
+      {},
+      { '1': { date: 1 } },
+      { '1': { date: 0, amount: 1 } },
+    ]) {
+      expect(dividendIn(dividends)).toBeUndefined()
     }
   })
 })

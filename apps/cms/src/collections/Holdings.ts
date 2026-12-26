@@ -237,6 +237,14 @@ export const Holdings: CollectionConfig = {
           'Prices forget a split after about a month, and a return still needs its ratio.',
       },
     },
+    {
+      name: 'dividendSkipped',
+      type: 'date',
+      admin: {
+        description:
+          'The latest ex-dividend day the member said not to record. Earlier ones stay quiet too.',
+      },
+    },
     exposureField('sectors', 'Percent of the holding in each sector, by the names the app uses.'),
     exposureField('countries', 'Percent of the holding in each country, by its two-letter code.'),
     {

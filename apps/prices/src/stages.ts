@@ -4,7 +4,12 @@ import {
   type NetWorthFxRate,
   type NetWorthPrice,
 } from '@portfolio/shared'
-import { type ChainOutcome, describeAttempts, type QuoteSplit } from '@portfolio/shared/quotes'
+import {
+  type ChainOutcome,
+  describeAttempts,
+  type QuoteDividend,
+  type QuoteSplit,
+} from '@portfolio/shared/quotes'
 import { decidePriceObservation, type ObservationDecision } from './admission'
 import type { CmsClient } from './cms'
 import type { FetchLogInput, PriceInput } from './cmsInputs'
@@ -107,6 +112,35 @@ const splitFields = (
     : { splitAt: storedAt }
 }
 
+const DIVIDEND_CARRY_WINDOW_MS = 100 * 24 * 60 * 60 * 1000
+
+/** The dividend of this quote, or the stored one while the member may still be waiting for it. */
+const dividendFields = (
+  dividend: QuoteDividend | undefined,
+  known: PriceDoc | undefined,
+  quoteAt: string,
+): Pick<PriceInput, 'dividendDay' | 'dividendAmount'> => {
+  const storedDay = known?.dividendDay?.slice(0, 10)
+  const stored =
+    storedDay === undefined ? undefined : { day: storedDay, amount: known?.dividendAmount ?? null }
+  const latest =
+    stored === undefined || (dividend !== undefined && dividend.day >= stored.day)
+      ? dividend
+      : stored
+
+  if (
+    latest === undefined ||
+    Date.parse(quoteAt) - Date.parse(latest.day) > DIVIDEND_CARRY_WINDOW_MS
+  ) {
+    return {}
+  }
+
+  return {
+    dividendDay: `${latest.day}T00:00:00.000Z`,
+    ...(latest.amount === null ? {} : { dividendAmount: latest.amount }),
+  }
+}
+
 const applyPriceDecision = async (
   cms: CmsClient,
   outcome: ChainOutcome,
@@ -184,6 +218,7 @@ const applyPriceDecision = async (
           fetchedAt: decision.quote.at,
           checkedAt: at.toISOString(),
           ...carriedSplit,
+          ...dividendFields(decision.quote.dividend, known, decision.quote.at),
         })
 
         return {

@@ -298,16 +298,20 @@ export function ButtonLink({
   to,
   variant = 'primary',
   reloadDocument = false,
+  label,
   children,
 }: {
   to: string
   variant?: ButtonVariant
   reloadDocument?: boolean
+  /** The spoken name, where several links on a page read the same. */
+  label?: string
   children: ReactNode
 }) {
   return (
     <Link
       to={to}
+      aria-label={label}
       reloadDocument={reloadDocument}
       className={`inline-block ${BUTTON_BASE} ${BUTTON_TONES[variant]}`}
     >

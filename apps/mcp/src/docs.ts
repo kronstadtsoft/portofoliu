@@ -87,6 +87,7 @@ interface HoldingDoc {
   readonly createdAt: string | null
   readonly splitDecisions: SplitDecisions
   readonly splitRatios: SplitRatios
+  readonly dividendSkipped: string | null
   readonly sectors: ExposureShares | null
   readonly countries: ExposureShares | null
 }
@@ -158,6 +159,7 @@ const toHolding = (record: Record<string, unknown>): readonly HoldingDoc[] => {
           createdAt: asIsoDate(record['createdAt']),
           splitDecisions: splitDecisionsOf(record['splitDecisions']),
           splitRatios: splitRatiosOf(record['splitRatios']),
+          dividendSkipped: asIsoDate(record['dividendSkipped']),
           sectors: exposureOf('sectors', record['sectors']),
           countries: exposureOf('countries', record['countries']),
         },

@@ -289,4 +289,35 @@ describe('storePrices', () => {
       splitRatio: 10,
     })
   })
+
+  it('keeps a dividend for the weeks until it is paid, and takes a newer one', async () => {
+    const stored = (dividendDay: string) => ({
+      ...known('KO', 70, YESTERDAY, 'USD'),
+      dividendDay,
+      dividendAmount: 0.51,
+    })
+    const plain = quoted('KO', 71, TODAY, 'USD')
+    const written = async (quote: typeof plain, dividendDay: string) => {
+      const cms = fakeCms()
+      await store(cms, [quote], [stored(dividendDay)])
+      return cms.prices[0]
+    }
+    const daysAgo = (days: number): string =>
+      `${new Date(Date.parse(TODAY) - days * 86_400_000).toISOString().slice(0, 10)}T00:00:00.000Z`
+
+    expect(await written(plain, daysAgo(60))).toMatchObject({
+      dividendDay: daysAgo(60),
+      dividendAmount: 0.51,
+    })
+    expect(await written(plain, daysAgo(110))).not.toHaveProperty('dividendDay')
+
+    const day = daysAgo(1).slice(0, 10)
+    const newer = {
+      ...plain,
+      quote: plain.quote === null ? null : { ...plain.quote, dividend: { day, amount: null } },
+    }
+    const row = await written(newer, daysAgo(60))
+    expect(row).toMatchObject({ dividendDay: daysAgo(1) })
+    expect(row).not.toHaveProperty('dividendAmount')
+  })
 })

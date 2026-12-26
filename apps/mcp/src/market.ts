@@ -4,6 +4,7 @@ import {
   coverageOf,
   type NetWorthFxRate,
   type NetWorthPrice,
+  type PaidDividend,
   parseMarket,
   readLatestMarket,
   type StockSplit,
@@ -18,6 +19,7 @@ interface Market {
   readonly prices: readonly NetWorthPrice[]
   readonly fxRates: readonly NetWorthFxRate[]
   readonly splits: ReadonlyMap<string, StockSplit>
+  readonly dividends: ReadonlyMap<string, PaidDividend>
 }
 
 interface SnapshotPoint {
@@ -67,7 +69,7 @@ const toSnapshot = (record: Record<string, unknown>): readonly SnapshotPoint[] =
 const readMarket = async (cms: KeyedCms, symbols: readonly string[] | 'mine'): Promise<Market> => {
   const market = parseMarket(await readLatestMarket(cms.read, symbols))
 
-  return { prices: [...market.prices.values()], fxRates: market.fxRates, splits: market.splits }
+  return { ...market, prices: [...market.prices.values()] }
 }
 
 const listSnapshots = (

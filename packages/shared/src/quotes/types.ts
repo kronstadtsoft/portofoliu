@@ -16,6 +16,13 @@ interface QuoteSplit {
   readonly ratio: number
 }
 
+/** A dividend the source reported, by the first day on which a buyer no longer gets it. */
+interface QuoteDividend {
+  readonly day: string
+  /** For one unit, in the currency of the quote. Null when the source leaves its unit in doubt. */
+  readonly amount: number | null
+}
+
 interface Quote {
   readonly symbol: string
   readonly price: number
@@ -23,6 +30,8 @@ interface Quote {
   readonly at: string
   /** Splits in the month before the quote, from a source that reports them; absent otherwise. */
   readonly splits?: readonly QuoteSplit[]
+  /** The latest dividend in the month before the quote; absent where none is reported. */
+  readonly dividend?: QuoteDividend
 }
 
 interface QuoteFailure {
@@ -52,5 +61,13 @@ const quoteFailed = (
   failure: { kind, message, status },
 })
 
-export type { Quote, QuoteFailure, QuoteFailureKind, QuoteResult, QuoteSource, QuoteSplit }
+export type {
+  Quote,
+  QuoteDividend,
+  QuoteFailure,
+  QuoteFailureKind,
+  QuoteResult,
+  QuoteSource,
+  QuoteSplit,
+}
 export { QUOTE_TIMEOUT_MS, quoteFailed, quoteOk }

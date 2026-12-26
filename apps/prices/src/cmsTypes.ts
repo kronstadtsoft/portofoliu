@@ -57,6 +57,8 @@ interface PriceDoc {
   readonly checkedAt: string
   readonly splitAt?: string | null
   readonly splitRatio?: number | null
+  readonly dividendDay?: string | null
+  readonly dividendAmount?: number | null
 }
 
 interface FxRateDoc {
@@ -210,6 +212,8 @@ const toPrice = (value: unknown): PriceDoc | null => {
   }
 
   const splitAt = asValidTimestamp(record['splitAt'])
+  const dividendDay = asValidTimestamp(record['dividendDay'])
+  const dividendAmount = asFiniteNumber(record['dividendAmount'])
   const rawSplitRatio = asFiniteNumber(record['splitRatio'])
   const splitRatio = rawSplitRatio !== undefined && rawSplitRatio > 0 ? rawSplitRatio : null
 
@@ -223,6 +227,8 @@ const toPrice = (value: unknown): PriceDoc | null => {
     checkedAt,
     ...(splitAt === null ? {} : { splitAt }),
     ...(splitAt === null || splitRatio === null ? {} : { splitRatio }),
+    ...(dividendDay === null ? {} : { dividendDay }),
+    ...(dividendDay === null || dividendAmount === undefined ? {} : { dividendAmount }),
   }
 }
 

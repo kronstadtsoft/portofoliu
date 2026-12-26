@@ -203,6 +203,7 @@ const TOOL_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   holding_return: { holdingId: 1 },
   portfolio_return: {},
   portfolio_exposure: {},
+  dividends_to_record: {},
   list_fx_rates: {},
   list_price_log: {},
   list_research: {},

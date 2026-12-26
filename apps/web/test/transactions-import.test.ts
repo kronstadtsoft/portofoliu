@@ -32,6 +32,7 @@ const holding = (id: number, over: Partial<HoldingDoc>): HoldingDoc => ({
   splitRatios: {},
   sectors: null,
   countries: null,
+  dividendSkipped: null,
   ...over,
 })
 
