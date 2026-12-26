@@ -602,7 +602,10 @@ describe('a research note on the phone', () => {
       const missing = await asMember('POST', 'research/99/confirm-zone')
 
       expect(missing.status).toBe(404)
-      expect(await missing.json()).toMatchObject({ error: 'Research note not found.' })
+      expect(await missing.json()).toEqual({
+        code: 'not-found',
+        error: 'Research note not found.',
+      })
       expect(sent().map(({ method }) => method)).toEqual(['GET'])
       expect(errorLog).not.toHaveBeenCalled()
     } finally {
@@ -653,6 +656,11 @@ describe('a research note on the phone', () => {
     expect(response.headers.get('Content-Type')).toBe('application/pdf')
     expect(response.headers.get('Content-Disposition')).toContain('filename="asml-2026.pdf"')
     expect(await response.text()).toBe('%PDF-1.4 sample')
+
+    answers['GET /api/artifacts/file/rand-9.pdf'] = () => new Response('busy', { status: 503 })
+    const busy = await asMember('GET', 'artifacts/9/file')
+    expect(busy.status).toBe(502)
+    expect(await busy.json()).toMatchObject({ code: 'unavailable' })
   })
 
   it('deletes the document that was asked for', async () => {

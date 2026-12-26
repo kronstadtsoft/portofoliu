@@ -84,7 +84,7 @@ function fileResponse(bytes: Uint8Array<ArrayBuffer>, filename: string, type: st
 function rowOf<T extends Row>(rows: readonly T[], id: number): T {
   const row = rows.find((candidate) => candidate.id === id)
   if (row === undefined) {
-    throw new ApiError('That record is no longer here.', 404)
+    throw new ApiError('That record is no longer here.', 404, 'not-found')
   }
   return row
 }
@@ -480,7 +480,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
         mcpUrl: '',
       })
     }
-    throw new ApiError('Not found.', 404)
+    throw new ApiError('Not found.', 404, 'not-found')
   }
 
   function act(path: readonly string[], body: Body): Response {
@@ -517,7 +517,11 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     }
     if (head === 'delete-membership') {
       if (String(body['confirmEmail']).toLowerCase() !== DEMO_USER.email) {
-        throw new ApiError('Type the email address you sign in with to confirm.', 400)
+        throw new ApiError(
+          'Type the email address you sign in with to confirm.',
+          400,
+          'confirm-email',
+        )
       }
       return json({ ok: true })
     }
@@ -533,7 +537,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     if (head === 'auth' && second === 'logout') {
       return json({ ok: true })
     }
-    throw new ApiError('Not found.', 404)
+    throw new ApiError('Not found.', 404, 'not-found')
   }
 
   async function answer(url: URL, { method = 'GET', body }: RequestInit): Promise<Response> {
@@ -559,7 +563,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     } else if (method === 'DELETE' && isCollection(head)) {
       remove(head, Number(second))
     } else {
-      throw new ApiError('Not found.', 404)
+      throw new ApiError('Not found.', 404, 'not-found')
     }
     return json({ ok: true })
   }

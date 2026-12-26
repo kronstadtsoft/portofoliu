@@ -311,6 +311,17 @@ describe('a member signing in again to confirm something', () => {
     expect(locationOf(response)).toBe(`${CONSENT}&social=confirmed`)
   })
 
+  it.each(['server_error', 'temporarily_unavailable'])(
+    'returns there without a new session when the provider answers %s',
+    async (error) => {
+      const response = await finish({ state: again, error })
+
+      expect(locationOf(response)).toBe(`${CONSENT}&social=failed`)
+      expect(cookiesOf(response)).not.toContain('payload-token')
+      expect(cms).not.toHaveBeenCalled()
+    },
+  )
+
   it('returns there without a new session when they cancel or choose another account', async () => {
     const cancelled = await finish({ state: again, error: 'access_denied' })
     providerAnswers(await signer.sign(claims()))
@@ -444,11 +455,18 @@ describe('finishing a social sign-in on the web', () => {
     expect(cms).not.toHaveBeenCalled()
   })
 
-  it('says the member cancelled when the provider reports an error', async () => {
-    const response = await finish({ error: 'access_denied' })
+  it.each([
+    ['google', 'access_denied', 'cancelled'],
+    ['apple', 'user_cancelled_authorize', 'cancelled'],
+    ['google', 'server_error', 'failed'],
+    ['google', 'temporarily_unavailable', 'failed'],
+    ['apple', 'invalid_request', 'failed'],
+  ] as const)('opens no session when %s answers %s, and says %s', async (name, error, said) => {
+    const response = await finish({ name, state: { ...WEB_STATE, provider: name }, error })
 
-    expect(locationOf(response)).toBe('/login?social=cancelled')
+    expect(locationOf(response)).toBe(`/login?social=${said}`)
     expect(provider).not.toHaveBeenCalled()
+    expect(cookiesOf(response)).not.toContain('payload-token')
   })
 
   it('turns a caller over the limit away before it reads the state', async () => {
@@ -500,6 +518,21 @@ describe('finishing a social sign-in for the app', () => {
     })
     expect(await openMobileAuthCode(SECRET, code, `${MOBILE_VERIFIER}x`)).toBeNull()
     expect(response.headers.getSetCookie()).toEqual([CLEARED_CSRF])
+  })
+
+  it.each([
+    ['access_denied', 'access_denied'],
+    ['user_cancelled_authorize', 'access_denied'],
+    ['server_error', 'provider_error'],
+    ['temporarily_unavailable', 'provider_error'],
+  ])('tells the app %s from the provider as %s, without a session', async (error, told) => {
+    const response = await finish({ cookie: null, state: await mobileState(), error })
+
+    expect(locationOf(response)).toBe(
+      `portofoliu://auth-callback?error=${told}&state=${MOBILE_STATE}`,
+    )
+    expect(response.headers.getSetCookie()).toEqual([CLEARED_CSRF])
+    expect(cms).not.toHaveBeenCalled()
   })
 
   it.each([

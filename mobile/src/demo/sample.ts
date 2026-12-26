@@ -4,6 +4,7 @@ import {
   DEFAULT_USER_SETTINGS,
   effectiveValuation,
   type FiredAlertLine,
+  firedSentence,
   type LedgerTransaction,
   lexicalFromText,
   MS_PER_DAY,
@@ -449,7 +450,12 @@ export function sampleLedger(now: Date): DemoStore {
     inbox: [
       {
         id: 1,
-        message: 'Northwind Rail entered its buy zone.',
+        message: firedSentence({
+          rule: 'enters-buy-zone',
+          symbol: 'NWR.DEMO',
+          price: '64.80',
+          currency: 'EUR',
+        }),
         price: 64.8,
         currency: 'EUR',
         firedAt: at(-1),

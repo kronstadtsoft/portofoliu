@@ -1,4 +1,4 @@
-import type { ReturnGap, TransactionType } from '@portfolio/shared'
+import type { AlertRule, ReturnGap, TransactionType } from '@portfolio/shared'
 
 /** A phrase with a count in it, which agrees with the number in Romanian. */
 export interface CountMessage {
@@ -53,6 +53,22 @@ export const en = {
       network: 'Could not reach Portofoliu. Check your connection.',
       timeout: 'The server took too long to respond. Try again.',
       'stale-write': 'This record changed elsewhere after you opened it. Reload and try again.',
+      'too-many-attempts': 'Too many attempts from this connection. Wait a minute and try again.',
+      'registration-full': 'Registration is full for now.',
+      'wrong-credentials': 'Wrong email or password.',
+      unavailable: 'The ledger service could not be reached. Try again in a moment.',
+      'sign-in-expired': 'That sign-in has expired. Start again.',
+      'apple-unverified': 'Apple could not confirm the sign-in. Try again.',
+      'session-ended': 'Your session ended. Sign in again.',
+      'account-suspended': 'This membership is suspended and cannot be used.',
+      'export-busy': 'One export at a time. Wait a minute and try again.',
+      'export-failed': 'The export could not be built. Try again later.',
+      'not-found': 'This record was not found.',
+      'confirm-email': 'Type the email address you sign in with to confirm.',
+      INVALID_CURRENT_PASSWORD: 'That is not your current password.',
+      'reauth-required': 'Sign in again with Apple or Google to confirm.',
+      'confirm-password': 'Type your current password to confirm.',
+      'server-error': 'Something went wrong on our side. Try again.',
       'not-a-day': 'That day is not on the calendar. Pick the day it happened.',
       'trade-debt': 'A debt has no transactions. Change its balance on the holding instead.',
       'trade-meanwhile':
@@ -358,6 +374,12 @@ export const en = {
     paused: 'Paused',
     badThreshold: 'Write a threshold above zero.',
     duplicate: 'That alert is already here.',
+    firedSentence: {
+      'enters-buy-zone': '{symbol} entered the buy zone, at {price}',
+      'crosses-above': '{symbol} crossed above {value}, at {price}',
+      'crosses-below': '{symbol} crossed below {value}, at {price}',
+      'day-move-exceeds-pct': '{symbol} moved {value}% from the previous close, at {price}',
+    } as Record<AlertRule, string>,
     sentence: {
       'crosses-below': 'Falls below {value}',
       'crosses-above': 'Rises above {value}',
@@ -530,6 +552,23 @@ export const ro: Messages = {
       timeout: 'Serverul a răspuns prea greu. Încearcă din nou.',
       'stale-write':
         'Înregistrarea a fost modificată în altă parte după ce ai deschis-o. Reîncarc-o și încearcă din nou.',
+      'too-many-attempts':
+        'Prea multe încercări de pe această conexiune. Așteaptă un minut și încearcă din nou.',
+      'registration-full': 'Înscrierile sunt închise deocamdată, nu mai sunt locuri.',
+      'wrong-credentials': 'Adresa de e-mail sau parola este greșită.',
+      unavailable: 'Registrul nu a putut fi accesat. Încearcă din nou peste câteva momente.',
+      'sign-in-expired': 'Autentificarea a expirat. Ia-o de la capăt.',
+      'apple-unverified': 'Apple nu a putut confirma autentificarea. Încearcă din nou.',
+      'session-ended': 'Sesiunea s-a încheiat. Autentifică-te din nou.',
+      'account-suspended': 'Acest cont este suspendat și nu poate fi folosit.',
+      'export-busy': 'Un singur export pe rând. Așteaptă un minut și încearcă din nou.',
+      'export-failed': 'Exportul nu a putut fi creat. Încearcă mai târziu.',
+      'not-found': 'Înregistrarea nu a fost găsită.',
+      'confirm-email': 'Scrie adresa de e-mail cu care te autentifici, pentru confirmare.',
+      INVALID_CURRENT_PASSWORD: 'Parola actuală nu este corectă.',
+      'reauth-required': 'Autentifică-te din nou cu Apple sau Google, pentru confirmare.',
+      'confirm-password': 'Scrie parola actuală, pentru confirmare.',
+      'server-error': 'A apărut o problemă la noi. Încearcă din nou.',
       'not-a-day': 'Ziua aceea nu există în calendar. Alege ziua în care a avut loc.',
       'trade-debt': 'O datorie nu are tranzacții. Modifică soldul ei din deținere.',
       'trade-meanwhile':
@@ -836,6 +875,13 @@ export const ro: Messages = {
     paused: 'În pauză',
     badThreshold: 'Scrie un prag mai mare decât zero.',
     duplicate: 'Această alertă există deja.',
+    firedSentence: {
+      'enters-buy-zone': '{symbol} a intrat în zona de cumpărare, la {price}',
+      'crosses-above': '{symbol} a urcat peste {value}, la {price}',
+      'crosses-below': '{symbol} a scăzut sub {value}, la {price}',
+      'day-move-exceeds-pct':
+        '{symbol} s-a mișcat cu {value}% față de închiderea precedentă, la {price}',
+    },
     sentence: {
       'crosses-below': 'Scade sub {value}',
       'crosses-above': 'Urcă peste {value}',

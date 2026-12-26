@@ -52,7 +52,7 @@ const withinPasswordChecks = (holder: Holder): Promise<boolean> =>
 
 const tooManyPasswordChecks = (): Response =>
   Response.json(
-    { errors: [{ message: TOO_MANY_PASSWORD_CHECKS_MESSAGE }] },
+    { errors: [{ message: TOO_MANY_PASSWORD_CHECKS_MESSAGE }], code: 'too-many-attempts' },
     {
       headers: { ...NO_STORE, 'Retry-After': String(RETRY_AFTER_SECONDS) },
       status: TOO_MANY_REQUESTS,

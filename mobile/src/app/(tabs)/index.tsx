@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { isDemo } from '@/demo/backend'
 import { useDashboardQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { counted, useI18n } from '@/i18n'
-import { alertScreen } from '@/lib/alerts'
+import { alertScreen, firedText } from '@/lib/alerts'
 import { errorText } from '@/lib/errors'
 import {
   formatIsoDay,
@@ -369,7 +369,7 @@ export default function NetWorthScreen() {
                         maxFontSizeMultiplier={MAX_FONT_SCALE}
                         style={{ fontSize: 14, color: c.ink }}
                       >
-                        {alert.message}
+                        {firedText(alert.message, t, locale)}
                       </Text>
                       {alert.firedAt ? (
                         <Text

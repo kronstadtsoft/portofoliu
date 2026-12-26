@@ -1,4 +1,4 @@
-import type { AlertRule, CurrencyCode } from '@portfolio/shared'
+import { type AlertRule, type CurrencyCode, firedSentence } from '@portfolio/shared'
 import { HOUR_MS } from './alertPolicy'
 import type { BuyZone } from './cmsTypes'
 
@@ -36,8 +36,23 @@ interface Firing {
 
 const amount = (value: number): string => value.toFixed(PRICE_DECIMALS)
 
-const signedPct = (value: number): string =>
-  `${value > 0 ? '+' : ''}${value.toFixed(PCT_DECIMALS)}%`
+const signedPct = (value: number): string => `${value > 0 ? '+' : ''}${value.toFixed(PCT_DECIMALS)}`
+
+const firingOf = (
+  rule: AlertRule,
+  { symbol, price, currency }: Reading,
+  value?: string,
+): Firing => ({
+  message: firedSentence({
+    rule,
+    symbol,
+    price: amount(price),
+    currency,
+    ...(value === undefined ? {} : { value }),
+  }),
+  price,
+  currency,
+})
 
 const comparable = (reading: Reading, point: PricePoint | null): number | null =>
   point === null || point.currency !== reading.currency ? null : point.price
@@ -67,11 +82,7 @@ const enteredZone = (reading: Reading): Firing | null => {
     return null
   }
 
-  return {
-    message: `${reading.symbol} entered the buy zone at ${amount(reading.price)} ${reading.currency}`,
-    price: reading.price,
-    currency: reading.currency,
-  }
+  return firingOf('enters-buy-zone', reading)
 }
 
 const crossed = (alert: AlertInput, reading: Reading, above: boolean): Firing | null => {
@@ -90,11 +101,7 @@ const crossed = (alert: AlertInput, reading: Reading, above: boolean): Firing | 
     return null
   }
 
-  return {
-    message: `${reading.symbol} crossed ${above ? 'above' : 'below'} ${amount(threshold)} at ${amount(reading.price)} ${reading.currency}`,
-    price: reading.price,
-    currency: reading.currency,
-  }
+  return firingOf(above ? 'crosses-above' : 'crosses-below', reading, amount(threshold))
 }
 
 const movedFromClose = (alert: AlertInput, reading: Reading): Firing | null => {
@@ -114,11 +121,7 @@ const movedFromClose = (alert: AlertInput, reading: Reading): Firing | null => {
     return null
   }
 
-  return {
-    message: `${reading.symbol} moved ${signedPct(move)} from the previous close, at ${amount(reading.price)} ${reading.currency}`,
-    price: reading.price,
-    currency: reading.currency,
-  }
+  return firingOf('day-move-exceeds-pct', reading, signedPct(move))
 }
 
 const evaluateAlert = (alert: AlertInput, reading: Reading, now: Date): Firing | null => {
