@@ -100,7 +100,12 @@ async function challengeRefusal(
   action: TurnstileAction,
   missing: string,
 ): Promise<Refusal | null> {
-  const outcome = await verifyTurnstile(env, request, form, action)
+  const outcome = await verifyTurnstile(
+    env,
+    request,
+    String(form.get(TURNSTILE_FIELD) ?? ''),
+    action,
+  )
   if (outcome === 'unconfigured') {
     return refusal(TURNSTILE_UNCONFIGURED_MESSAGE, UNCONFIGURED, true)
   }

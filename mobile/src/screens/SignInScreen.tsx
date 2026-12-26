@@ -33,6 +33,7 @@ import {
   Wordmark,
 } from '@/ui/primitives'
 import { fonts, MAX_FONT_SCALE, radius, space, TOUCH, useColors } from '@/ui/theme'
+import { HumanCheck } from './HumanCheck'
 
 export function SignInScreen() {
   const c = useColors()
@@ -41,7 +42,6 @@ export function SignInScreen() {
   const {
     api,
     signIn,
-    signInWithBrowser,
     signInWithSocial,
     startDemo,
     openSignUp,
@@ -54,7 +54,6 @@ export function SignInScreen() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
-  const [browserBusy, setBrowserBusy] = useState(false)
   const [socialBusy, setSocialBusy] = useState<SocialProvider | null>(null)
   const [providers, setProviders] = useState<SocialProvidersStatus>({
     google: false,
@@ -63,7 +62,7 @@ export function SignInScreen() {
   })
   const [appleNativeAvailable, setAppleNativeAvailable] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [challengeRequired, setChallengeRequired] = useState(false)
+  const [checkingHuman, setCheckingHuman] = useState(false)
 
   const emailRef = useRef<TextInputHandle>(null)
   const passwordRef = useRef<TextInputHandle>(null)
@@ -111,7 +110,7 @@ export function SignInScreen() {
   const showWebApple = !showNativeApple && providers.appleWeb
   const showApple = showNativeApple || showWebApple
   const showGoogle = providers.google
-  const anyBusy = busy || browserBusy || socialBusy !== null
+  const anyBusy = busy || socialBusy !== null
 
   const noticeText =
     notice === 'suspended'
@@ -120,10 +119,9 @@ export function SignInScreen() {
         ? t.auth.sessionEnded
         : null
 
-  async function handleSignIn() {
+  async function handleSignIn(humanCheck?: string) {
     clearNotice()
     setError(null)
-    setChallengeRequired(false)
     if (!email.trim() || !password) {
       setError(t.auth.missingCredentials)
       // The message is at the top, out of sight while the keyboard is up.
@@ -133,36 +131,16 @@ export function SignInScreen() {
     setBusy(true)
     await closeKeyboard(emailRef.current, passwordRef.current)
     try {
-      await signIn(origin, email.trim(), password)
+      await signIn(origin, email.trim(), password, humanCheck)
       setPassword('')
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message)
-        if (err.code === 'challenge-required') {
-          setChallengeRequired(true)
-        }
+      if (err instanceof ApiError && err.code === 'challenge-required') {
+        setCheckingHuman(true)
       } else {
         setError(errorText(err, t))
       }
     } finally {
       setBusy(false)
-    }
-  }
-
-  async function handleBrowserSignIn() {
-    clearNotice()
-    setError(null)
-    setBrowserBusy(true)
-    await closeKeyboard(emailRef.current, passwordRef.current)
-    try {
-      await signInWithBrowser(origin)
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : ''
-      if (msg !== 'browserCancelled') {
-        setError(msg || t.auth.browserCancelled)
-      }
-    } finally {
-      setBrowserBusy(false)
     }
   }
 
@@ -368,19 +346,10 @@ export function SignInScreen() {
           <Button
             label={busy ? t.auth.signingIn : t.auth.signInButton}
             busy={busy}
-            disabled={browserBusy || socialBusy !== null}
+            disabled={socialBusy !== null}
             onPress={() => void handleSignIn()}
             ref={submitRef}
           />
-
-          {challengeRequired ? (
-            <Button
-              label={t.auth.continueInBrowser}
-              variant="quiet"
-              busy={browserBusy}
-              onPress={() => void handleBrowserSignIn()}
-            />
-          ) : null}
 
           <Pressable
             accessibilityRole="link"
@@ -397,14 +366,6 @@ export function SignInScreen() {
         </Card>
 
         <View style={{ gap: space.sm, alignItems: 'center' }}>
-          <Button
-            label={t.auth.continueInBrowser}
-            variant="quiet"
-            busy={browserBusy}
-            disabled={busy || socialBusy !== null}
-            onPress={() => void handleBrowserSignIn()}
-            style={{ width: '100%' }}
-          />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: TOUCH }}>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 14, color: c.inkSoft }}>
               {t.auth.signUpPrompt}
@@ -439,6 +400,20 @@ export function SignInScreen() {
 
         <Disclaimer text={t.disclaimer} />
       </ScreenScroll>
+      {checkingHuman ? (
+        <HumanCheck
+          origin={origin}
+          onPassed={(token) => {
+            setCheckingHuman(false)
+            void handleSignIn(token)
+          }}
+          onFailed={() => {
+            setCheckingHuman(false)
+            setError(t.auth.humanCheckFailed)
+          }}
+          onCancel={() => setCheckingHuman(false)}
+        />
+      ) : null}
     </SafeAreaView>
   )
 }
