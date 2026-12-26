@@ -36,8 +36,7 @@ const SPLIT_RATIOS_SHAPE = 'Use an object from split times to ratios above zero.
 const isSplitRatios = (value: unknown): value is SplitRatios | null | undefined =>
   value === null ||
   value === undefined ||
-  (!Array.isArray(value) &&
-    asRecord(value) !== undefined &&
+  (asRecord(value) !== undefined &&
     Object.entries(value).every(
       ([at, ratio]) => !Number.isNaN(Date.parse(at)) && (asFiniteNumber(ratio) ?? 0) > 0,
     ))

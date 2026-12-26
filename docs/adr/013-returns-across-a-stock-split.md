@@ -29,8 +29,14 @@ after a split, and a member who copies those would get no return.
 
 ## Consequences
 
+- When a split is never answered and a later one replaces it in the market data, the quantity is
+  already wrong. The trades can then agree with it, so the return is wrong too, where it used to be
+  withheld.
+- The day of a split is its UTC day. For a market that opens before midnight UTC, a trade on the day
+  before the split counts as after it, and the return is withheld.
 - A holding recorded after its split is never asked about, so its ratio comes from the market data
-  too, and is lost with it.
+  only. Its return is withheld again once that drops the split. The older rows of `prices` still hold
+  the ratio, so it can be read from there later.
 - A split answered before this decision has no stored ratio. The market data fills it for as long as
   it keeps the split; after that the return stays withheld.
 - A list that mixes old and restated units from before one split fits no reading, so no return
