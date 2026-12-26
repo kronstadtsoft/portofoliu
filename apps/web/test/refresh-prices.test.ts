@@ -77,6 +77,7 @@ describe('refreshPrices', () => {
     )
     expect(await refreshPrices(env, 7)).toEqual({
       state: 'failed',
+      code: 'refresh-timeout',
       message:
         'The price refresh timed out. Prices may still arrive — reload in a minute to check.',
     })
@@ -86,6 +87,7 @@ describe('refreshPrices', () => {
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('network down')))
     expect(await refreshPrices(env, 7)).toEqual({
       state: 'failed',
+      code: 'refresh-failed',
       message: 'The price refresh could not be reached. Nothing was refreshed.',
     })
   })

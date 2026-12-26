@@ -36,7 +36,8 @@ configureLocalNotifications()
 function ReminderSync() {
   const { locale } = useI18n()
   const prefs = useReminderPrefs()
-  const upcoming = useCalendarQuery().data?.upcoming
+  const calendar = useCalendarQuery().data
+  const upcoming = calendar?.reminders ?? calendar?.upcoming
   const staleCount = useDashboardQuery('30d').data?.staleCount
 
   useEffect(() => {

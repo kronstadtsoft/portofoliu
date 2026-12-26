@@ -231,6 +231,10 @@ function readCost(draft: HoldingDraft, read: Problems) {
   return amount === null ? NO_MONEY : { amount, currency: draft.costCurrency }
 }
 
+/** One when nothing is written. Zero would value the holding at nothing, so it is refused. */
+const multiplierIn = ({ unitMultiplier }: HoldingDraft, read: Problems): number | null =>
+  unitMultiplier.trim() === '' ? 1 : read.positiveNumber('unitMultiplier', unitMultiplier)
+
 function readHolding(draft: HoldingDraft, mark: DecimalMark): FormRead {
   const read = new Problems(mark)
   const valuation = valuationOf(draft)
@@ -248,7 +252,7 @@ function readHolding(draft: HoldingDraft, mark: DecimalMark): FormRead {
       ? {
           symbol: read.text('symbol', draft.symbol).toUpperCase(),
           quantity: read.requiredNumber('quantity', draft.quantity),
-          unitMultiplier: read.number('unitMultiplier', draft.unitMultiplier, 'not-negative') || 1,
+          unitMultiplier: multiplierIn(draft, read),
           manualValue: NO_MONEY,
         }
       : {

@@ -52,6 +52,10 @@ export const en = {
     failures: {
       network: 'Could not reach Portofoliu. Check your connection.',
       timeout: 'The server took too long to respond. Try again.',
+      'refresh-busy': 'Wait a minute before you refresh prices again.',
+      'refresh-timeout':
+        'The refresh took too long. Prices may still arrive: look again in a minute.',
+      'refresh-failed': 'Prices could not be refreshed. Try again later.',
       'stale-write': 'This record changed elsewhere after you opened it. Reload and try again.',
       'too-many-attempts': 'Too many attempts from this connection. Wait a minute and try again.',
       'registration-full': 'Registration is full for now.',
@@ -137,6 +141,8 @@ export const en = {
     lockedTitle: 'Portofoliu is locked',
     lockedLede: 'Unlock with biometrics to view your ledger.',
     unlockButton: 'Unlock',
+    unlockPrompt: 'Unlock Portofoliu',
+    lockPrompt: 'Turn on biometric lock for Portofoliu',
     signOutInstead: 'Sign out',
     tryDemo: 'Try it with sample data',
   },
@@ -152,6 +158,12 @@ export const en = {
     title: 'Net worth',
     refreshPrices: 'Refresh prices',
     refreshing: 'Refreshing…',
+    refreshed: {
+      ok: 'Prices refreshed.',
+      partial: 'Some prices could not be refreshed. The others are up to date.',
+      skipped: 'Prices are being refreshed right now. Look again in a minute.',
+      sample: 'Sample prices do not change.',
+    },
     valuedAt: 'Valued',
     day: 'Day',
     grossAssets: 'Gross assets',
@@ -166,6 +178,10 @@ export const en = {
     clearAlert: 'Clear',
     emptyTitle: 'Your ledger starts empty',
     emptyLede: 'Add a holding or an account to begin tracking what you own and owe.',
+    trendMissing: {
+      one: '{n} day has no total in your base currency and is not on the graph.',
+      other: '{n} days have no total in your base currency and are not on the graph.',
+    } as CountMessage,
     trendFailed: 'The trend could not be loaded. Pull down to try again.',
     noMove: {
       'no-earlier-day': 'no earlier day to compare with yet',
@@ -188,7 +204,7 @@ export const en = {
     privacyActive: 'Amounts hidden',
     ranges: { '30d': '30d', ytd: 'YTD', '1y': '1Y', all: 'All' },
     categories: {
-      equities: 'Equities',
+      equities: 'Stocks and funds',
       property: 'Property',
       bonds: 'Bonds',
       gold: 'Gold',
@@ -570,6 +586,10 @@ export const ro: Messages = {
     failures: {
       network: 'Portofoliu nu a putut fi contactat. Verifică conexiunea.',
       timeout: 'Serverul a răspuns prea greu. Încearcă din nou.',
+      'refresh-busy': 'Așteaptă un minut înainte să actualizezi din nou prețurile.',
+      'refresh-timeout':
+        'Actualizarea a durat prea mult. Prețurile pot sosi totuși: verifică peste un minut.',
+      'refresh-failed': 'Prețurile nu au putut fi actualizate. Încearcă din nou mai târziu.',
       'stale-write':
         'Înregistrarea a fost modificată în altă parte după ce ai deschis-o. Reîncarc-o și încearcă din nou.',
       'too-many-attempts':
@@ -659,6 +679,8 @@ export const ro: Messages = {
     lockedTitle: 'Portofoliu este blocat',
     lockedLede: 'Deblochează biometric pentru a vedea registrul.',
     unlockButton: 'Deblochează',
+    unlockPrompt: 'Deblochează Portofoliu',
+    lockPrompt: 'Activează blocarea biometrică pentru Portofoliu',
     signOutInstead: 'Deconectează-te',
     tryDemo: 'Încearcă aplicația cu date de exemplu',
   },
@@ -674,6 +696,12 @@ export const ro: Messages = {
     title: 'Avere netă',
     refreshPrices: 'Actualizează prețuri',
     refreshing: 'Se actualizează…',
+    refreshed: {
+      ok: 'Prețurile sunt actualizate.',
+      partial: 'Unele prețuri nu au putut fi actualizate. Celelalte sunt la zi.',
+      skipped: 'Prețurile se actualizează chiar acum. Verifică din nou peste un minut.',
+      sample: 'Prețurile din exemplu nu se schimbă.',
+    },
     valuedAt: 'Evaluat',
     day: 'Zi',
     grossAssets: 'Active brute',
@@ -688,6 +716,11 @@ export const ro: Messages = {
     clearAlert: 'Confirmă',
     emptyTitle: 'Registrul începe gol',
     emptyLede: 'Adaugă o deținere sau un cont pentru a începe evidența averii.',
+    trendMissing: {
+      one: '{n} zi nu are un total în moneda de bază și lipsește din grafic.',
+      other: '{n} zile nu au un total în moneda de bază și lipsesc din grafic.',
+      many: '{n} de zile nu au un total în moneda de bază și lipsesc din grafic.',
+    },
     trendFailed: 'Graficul nu a putut fi încărcat. Trage în jos ca să încerci din nou.',
     noMove: {
       'no-earlier-day': 'nu există încă o zi anterioară de comparat',
@@ -710,7 +743,7 @@ export const ro: Messages = {
     privacyActive: 'Sume ascunse',
     ranges: { '30d': '30z', ytd: 'Anul curent', '1y': '1A', all: 'Tot' },
     categories: {
-      equities: 'Acțiuni & ETF',
+      equities: 'Acțiuni și fonduri',
       property: 'Proprietăți',
       bonds: 'Obligațiuni',
       gold: 'Aur',

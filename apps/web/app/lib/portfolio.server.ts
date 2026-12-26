@@ -61,6 +61,8 @@ export type RefreshState = 'ok' | 'partial' | 'failed' | 'skipped'
 export interface RefreshResult {
   readonly state: RefreshState
   readonly message: string
+  /** Why it failed, for a client that has its own words for it. */
+  readonly code?: 'refresh-busy' | 'refresh-timeout' | 'refresh-failed'
 }
 
 function toNetWorthHolding(holding: HoldingDoc): NetWorthHolding {
@@ -234,6 +236,7 @@ async function summarize(response: Response, owner: number): Promise<RefreshResu
   }
   return {
     state: 'failed',
+    code: 'refresh-failed',
     message: `The price refresh was refused (${response.status}). Nothing was refreshed.`,
   }
 }
@@ -254,7 +257,11 @@ export async function refreshPrices(
     log,
   })
   if (!allowed) {
-    return { state: 'failed', message: 'Please wait a minute before refreshing prices again.' }
+    return {
+      state: 'failed',
+      code: 'refresh-busy',
+      message: 'Please wait a minute before refreshing prices again.',
+    }
   }
   const devOrigin = import.meta.env.DEV ? devRefreshOrigin(env) : null
   if (import.meta.env.DEV && devOrigin === null) {
@@ -268,6 +275,7 @@ export async function refreshPrices(
   if (token === undefined || token === '') {
     return {
       state: 'failed',
+      code: 'refresh-failed',
       message: 'The price refresh is not set up on this server. Nothing was refreshed.',
     }
   }
@@ -287,12 +295,14 @@ export async function refreshPrices(
     if (isTimeoutError(error)) {
       return {
         state: 'failed',
+        code: 'refresh-timeout',
         message:
           'The price refresh timed out. Prices may still arrive — reload in a minute to check.',
       }
     }
     return {
       state: 'failed',
+      code: 'refresh-failed',
       message: 'The price refresh could not be reached. Nothing was refreshed.',
     }
   }

@@ -138,14 +138,18 @@ export function MonoText({
   children,
   style,
   numberOfLines,
+  selectable = false,
 }: {
   readonly children: ReactNode
   readonly style?: StyleProp<TextStyle>
   readonly numberOfLines?: number
+  /** Lets a long press copy the text. */
+  readonly selectable?: boolean
 }) {
   const c = useColors()
   return (
     <Text
+      selectable={selectable}
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       numberOfLines={numberOfLines}
       style={[

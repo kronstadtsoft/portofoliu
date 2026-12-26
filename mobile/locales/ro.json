@@ -1,7 +1,7 @@
 {
   "ios": {
-    "NSFaceIDUsageDescription": "Portofoliu folosește Face ID pentru a vă debloca registrul când activați blocarea biometrică din Setări.",
-    "NSCalendarsFullAccessUsageDescription": "Portofoliu adaugă în calendar reperele investiționale și datele ex-dividend când apăsați Adaugă în Calendar.",
-    "NSCalendarsUsageDescription": "Portofoliu adaugă în calendar reperele investiționale și datele ex-dividend când apăsați Adaugă în Calendar."
+    "NSFaceIDUsageDescription": "Portofoliu folosește Face ID ca să îți deblochezi registrul când activezi blocarea biometrică din Setări.",
+    "NSCalendarsFullAccessUsageDescription": "Portofoliu adaugă în calendar reperele investiționale și datele ex-dividend când apeși Adaugă în Calendar.",
+    "NSCalendarsUsageDescription": "Portofoliu adaugă în calendar reperele investiționale și datele ex-dividend când apeși Adaugă în Calendar."
   }
 }

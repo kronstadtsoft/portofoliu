@@ -634,6 +634,7 @@ export function calendarOf(store: DemoStore, params: URLSearchParams, now: Date)
       }
     }),
     upcoming: events.filter(({ iso }) => (iso ?? '') >= today).slice(0, UPCOMING_LIMIT),
+    reminders: events.filter(({ iso, done }) => !done && (iso ?? '') >= today),
     subjects: {
       holdings: store.holdings
         .filter(({ closedAt }) => closedAt === null)

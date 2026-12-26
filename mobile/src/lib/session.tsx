@@ -56,6 +56,12 @@ const BiometricSchema = v.boolean()
 
 export type SessionStatus = 'booting' | 'signed-out' | 'locked' | 'signed-in'
 
+/** The words on the system's own prompt, in the language of the app. */
+export interface BiometricPrompt {
+  readonly promptMessage: string
+  readonly cancelLabel: string
+}
+
 export interface SessionContextValue {
   readonly status: SessionStatus
   readonly session: AuthSession | null
@@ -80,8 +86,8 @@ export interface SessionContextValue {
   readonly openSignUp: (origin: string) => Promise<void>
   readonly openForgotPassword: (origin: string) => Promise<void>
   readonly signOut: (notice?: string | null) => Promise<void>
-  readonly setBiometricEnabled: (enabled: boolean) => Promise<boolean>
-  readonly unlockWithBiometrics: () => Promise<boolean>
+  readonly setBiometricEnabled: (enabled: boolean, prompt: BiometricPrompt) => Promise<boolean>
+  readonly unlockWithBiometrics: (prompt: BiometricPrompt) => Promise<boolean>
   readonly clearNotice: () => void
   readonly updateUser: (user: MobileUser) => void
 }
@@ -403,26 +409,23 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     [api, purgeLocal],
   )
 
-  const setBiometricEnabled = useCallback(async (enabled: boolean): Promise<boolean> => {
-    if (enabled) {
-      const auth = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Enable biometric lock for Portofoliu',
-        cancelLabel: 'Cancel',
-      })
-      if (!auth.success) {
-        return false
+  const setBiometricEnabled = useCallback(
+    async (enabled: boolean, prompt: BiometricPrompt): Promise<boolean> => {
+      if (enabled) {
+        const auth = await LocalAuthentication.authenticateAsync(prompt)
+        if (!auth.success) {
+          return false
+        }
       }
-    }
-    setBiometricEnabledState(enabled)
-    await writeSecureJson(BIOMETRIC_KEY, enabled)
-    return true
-  }, [])
+      setBiometricEnabledState(enabled)
+      await writeSecureJson(BIOMETRIC_KEY, enabled)
+      return true
+    },
+    [],
+  )
 
-  const unlockWithBiometrics = useCallback(async (): Promise<boolean> => {
-    const auth = await LocalAuthentication.authenticateAsync({
-      promptMessage: 'Unlock Portofoliu',
-      cancelLabel: 'Cancel',
-    })
+  const unlockWithBiometrics = useCallback(async (prompt: BiometricPrompt): Promise<boolean> => {
+    const auth = await LocalAuthentication.authenticateAsync(prompt)
     if (auth.success) {
       setStatus('signed-in')
       return true

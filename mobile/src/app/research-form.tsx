@@ -78,6 +78,8 @@ export default function ResearchFormScreen() {
     })
   }
 
+  const zoneWritten = draft.buyZoneLow.trim() !== '' || draft.buyZoneHigh.trim() !== ''
+
   return (
     <EditorScreen
       title={editId ? t.research.editNote : t.research.newNote}
@@ -172,7 +174,10 @@ export default function ResearchFormScreen() {
         />
         <CurrencyChips
           value={draft.currency}
-          onChange={(currency) => update({ currency, zoneCurrency: currency })}
+          onChange={(currency) =>
+            // A buy zone that is written keeps the currency its prices were written in.
+            update(zoneWritten ? { currency } : { currency, zoneCurrency: currency })
+          }
         />
         <DecimalField
           label={`${t.research.buyZoneLow} (${draft.zoneCurrency})`}
@@ -188,6 +193,12 @@ export default function ResearchFormScreen() {
           error={problem('buyZoneHigh')}
           placeholder={t.common.optional}
         />
+        {zoneWritten ? (
+          <CurrencyChips
+            value={draft.zoneCurrency}
+            onChange={(zoneCurrency) => update({ zoneCurrency })}
+          />
+        ) : null}
         {editId ? (
           <Field
             label={t.research.revisionReason}

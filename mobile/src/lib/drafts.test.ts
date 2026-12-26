@@ -77,6 +77,18 @@ describe('editing a holding', () => {
     expect(bodyOf(editHolding(APARTMENT, { name: 'Flat ' }))).toEqual({ name: 'Flat' })
   })
 
+  test('refuses a price multiplier of zero, and reads an empty one as one', () => {
+    expect(editHolding(SHARES, { unitMultiplier: '0' })).toMatchObject({
+      ok: false,
+      problems: { unitMultiplier: 'not-positive' },
+    })
+    expect(
+      bodyOf(editHolding({ ...SHARES, unitMultiplier: 0.01 }, { unitMultiplier: '' })),
+    ).toEqual({
+      unitMultiplier: 1,
+    })
+  })
+
   test('dates a new value today', () => {
     expect(bodyOf(editHolding(APARTMENT, { manualAmount: '130,000' }))).toEqual({
       manualValue: { amount: 130_000, currency: 'EUR', asOf: TODAY },

@@ -66,11 +66,13 @@ export default function NetWorthScreen() {
   async function handleRefreshPrices() {
     setRefreshingPrices(true)
     setRefreshMsg(null)
+    const refreshTexts: Readonly<Record<string, string>> = t.dashboard.refreshed
     try {
       const res = await api.refreshPrices()
       setRefreshMsg({
-        tone: res.state === 'ok' ? 'info' : res.state === 'skipped' ? 'warn' : 'alert',
-        text: res.message,
+        tone: res.state === 'ok' || res.state === 'sample' ? 'info' : 'warn',
+        // The server names the symbols, but only in English.
+        text: locale === 'en' ? res.message : (refreshTexts[res.state] ?? res.message),
       })
       await invalidate()
     } catch (err) {
@@ -87,8 +89,8 @@ export default function NetWorthScreen() {
     try {
       await api.acknowledgeAlert(id)
       await invalidate()
-    } catch {
-      // Refetch will restore accurate inbox state.
+    } catch (error) {
+      setRefreshMsg({ tone: 'alert', text: errorText(error, t) })
     }
   }
 
@@ -104,10 +106,22 @@ export default function NetWorthScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
         <ErrorState query={query} />
+        {range === '30d' ? null : (
+          <View style={{ paddingHorizontal: space.lg }}>
+            <Button
+              label={t.dashboard.ranges['30d']}
+              variant="quiet"
+              onPress={() => setRange('30d')}
+            />
+          </View>
+        )}
       </SafeAreaView>
     )
   }
 
+  const history = data?.history ?? null
+  /** Days of the period with no point on the graph, whatever the reason. */
+  const left = history === null ? 0 : history.missing + history.incomplete + history.excluded
   const splitSymbols = [...new Set((data?.splits ?? []).map(({ symbol }) => symbol))]
   const empty = !data || data.holdings.length === 0
 
@@ -493,7 +507,14 @@ export default function NetWorthScreen() {
                 </View>
               </View>
 
-              {data.history && data.history.points.length >= 2 ? (
+              {query.isPlaceholderData ? (
+                <Text
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
+                >
+                  {t.common.loading}
+                </Text>
+              ) : data.history && data.history.points.length >= 2 ? (
                 <>
                   <TrendChart
                     points={data.history.points}
@@ -531,6 +552,14 @@ export default function NetWorthScreen() {
                   style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
                 >
                   {data.history === null ? t.dashboard.trendFailed : t.dashboard.noTrendYet}
+                </Text>
+              )}
+              {left === 0 || query.isPlaceholderData ? null : (
+                <Text
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  style={{ fontSize: 12, lineHeight: 17, color: c.inkSoft }}
+                >
+                  {counted(t.dashboard.trendMissing, left)}
                 </Text>
               )}
             </Card>

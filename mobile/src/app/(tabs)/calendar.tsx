@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useCalendarQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
 import { LABELS, labelOf } from '@/i18n/labels'
+import { errorText } from '@/lib/errors'
 import { formatIsoDay } from '@/lib/format'
 import { addEventToDeviceCalendar } from '@/lib/reminders'
 import { useSession } from '@/lib/session'
@@ -53,9 +54,10 @@ export default function CalendarScreen() {
 
   const [month, setMonth] = useState<string | undefined>(undefined)
   const [type, setType] = useState<string>('')
-  const [calendarMsg, setCalendarMsg] = useState<{ tone: 'info' | 'warn'; text: string } | null>(
-    null,
-  )
+  const [calendarMsg, setCalendarMsg] = useState<{
+    tone: 'info' | 'warn' | 'alert'
+    text: string
+  } | null>(null)
 
   const query = useCalendarQuery(month, type || undefined)
   const data = query.data
@@ -78,11 +80,12 @@ export default function CalendarScreen() {
 
   async function toggleDone(ev: CalendarEventView) {
     void Haptics.selectionAsync()
+    setCalendarMsg(null)
     try {
       await api.updateEvent(ev.id, { done: !ev.done })
       await invalidate()
-    } catch {
-      // Refetch restores ground truth.
+    } catch (error) {
+      setCalendarMsg({ tone: 'alert', text: errorText(error, t) })
     }
   }
 

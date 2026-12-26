@@ -409,7 +409,12 @@ export default function SettingsScreen() {
               value={biometricEnabled}
               disabled={!biometricAvailable}
               trackColor={{ false: c.hairline, true: c.accent }}
-              onValueChange={(val) => void setBiometricEnabled(val)}
+              onValueChange={(val) =>
+                void setBiometricEnabled(val, {
+                  promptMessage: t.auth.lockPrompt,
+                  cancelLabel: t.common.cancel,
+                })
+              }
             />
           </View>
 
@@ -568,7 +573,9 @@ export default function SettingsScreen() {
               {inDemo ? t.demo.assistantHint : t.settings.assistantHint}
             </Text>
             {inDemo ? null : (
-              <MonoText style={{ fontSize: 12, color: c.accent }}>{data.mcpUrl}</MonoText>
+              <MonoText selectable={true} style={{ fontSize: 12, color: c.accent }}>
+                {data.mcpUrl}
+              </MonoText>
             )}
             <Button
               label={t.settings.setupGuide}

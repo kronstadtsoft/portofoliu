@@ -492,7 +492,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
         [...store.prices].map(([key, price]) => [key, { ...price, checkedAt }]),
       )
       store.fxRates = store.fxRates.map((rate) => ({ ...rate, checkedAt }))
-      return json({ state: 'ok', message: 'Sample prices do not change.' })
+      return json({ state: 'sample', message: 'Sample prices do not change.' })
     }
     if (head === 'export') {
       return exported()

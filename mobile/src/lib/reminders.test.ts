@@ -39,6 +39,19 @@ describe('on-device reminder planner', () => {
     expect(plan[2]?.triggerAt.getDate()).toBe(1)
   })
 
+  it('keeps the check-in of today when the app opens early on the 1st', () => {
+    const checkIn = (hour: number) =>
+      buildReminderPlan(
+        [],
+        1,
+        { enabled: true, daysBefore: 1, staleCheckIn: true },
+        new Date(2026, 11, 1, hour, 0, 0),
+        'en',
+      )[0]?.triggerAt
+    expect(checkIn(8)).toEqual(new Date(2026, 11, 1, 9, 30, 0, 0))
+    expect(checkIn(10)).toEqual(new Date(2027, 0, 1, 9, 30, 0, 0))
+  })
+
   it('formats morning-of reminders in Romanian', () => {
     const plan = buildReminderPlan(
       [{ title: 'ASML Q4', dateIso: '2026-12-22', typeLabel: 'Earnings', done: false }],

@@ -357,6 +357,7 @@ export default function HoldingsScreen() {
                         shaped.gain.amount > 0 ? c.up : shaped.gain.amount < 0 ? c.down : c.inkSoft,
                     }}
                   >
+                    {!hideAmounts && shaped.gain.amount >= 0.5 ? '+' : ''}
                     {maskMoney(
                       formatMoney(shaped.gain.amount, shaped.baseCurrency, { whole: true, locale }),
                       hideAmounts,

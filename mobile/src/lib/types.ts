@@ -448,6 +448,8 @@ export interface CalendarData {
   readonly totalCount: number
   readonly days: readonly CalendarDayView[]
   readonly upcoming: readonly CalendarEventView[]
+  /** What to remind of. Absent from an answer cached before the server sent it. */
+  readonly reminders?: readonly CalendarEventView[]
   readonly subjects: {
     readonly holdings: readonly { readonly value: string; readonly label: string }[]
     readonly research: readonly { readonly value: string; readonly label: string }[]

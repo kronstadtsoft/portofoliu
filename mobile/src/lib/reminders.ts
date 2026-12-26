@@ -217,8 +217,10 @@ export function buildReminderPlan(
   }
 
   if (prefs.staleCheckIn && staleCount > 0) {
-    // Calm monthly check-in on the 1st of next month at 09:30 local time.
-    const nextFirst = new Date(now.getFullYear(), now.getMonth() + 1, 1, 9, 30, 0, 0)
+    // Calm monthly check-in on the 1st at 09:30 local time. Early on the 1st, that is today.
+    const firstOf = (month: number) => new Date(now.getFullYear(), month, 1, 9, 30, 0, 0)
+    const thisFirst = firstOf(now.getMonth())
+    const nextFirst = thisFirst > now ? thisFirst : firstOf(now.getMonth() + 1)
     planned.push({
       title: locale === 'ro' ? 'Verificare valori Portofoliu' : 'Portofoliu valuation check-in',
       body:

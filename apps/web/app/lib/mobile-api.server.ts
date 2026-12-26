@@ -22,7 +22,7 @@ import {
   readHoldingAlerts,
 } from './alerts.server'
 import { apiKeySection, apiKeyUsageQuery } from './api-keys'
-import { parseMonth, parseType, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
+import { parseMonth, parseType, readEvents, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
 import { asUser, type CmsUser, cmsFetch, cmsOrigin, firstError } from './cms.server'
 import { finishSecondStep, login } from './cms-auth.server'
 import {
@@ -841,6 +841,9 @@ async function handleArtifactFileDownload(ctx: AuthedContext, id: string): Promi
   return new Response(fileResponse.body, { status: OK, headers })
 }
 
+/** More than a phone schedules at once, so that it always has enough. */
+const REMINDER_LIMIT = 30
+
 async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
   const settings = await getSettings(ctx.cms)
   const now = new Date(startOfDayIn(new Date(), settings.timeZone))
@@ -850,7 +853,7 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
   const end = new Date(Date.UTC(ref.year, ref.month + 1, 1)).toISOString()
   const typed = type === null ? {} : { 'where[type][equals]': type }
 
-  const [gridBody, upcomingBody, countBody, subjects] = await Promise.all([
+  const [gridBody, upcomingBody, openBody, countBody, subjects] = await Promise.all([
     ctx.cms.read(
       `/api/events?${query({
         depth: '1',
@@ -870,6 +873,15 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
         ...typed,
       })}`,
     ),
+    ctx.cms.read(
+      `/api/events?${query({
+        depth: '1',
+        sort: 'date',
+        limit: String(REMINDER_LIMIT),
+        'where[date][greater_than_equal]': now.toISOString(),
+        'where[done][not_equals]': 'true',
+      })}`,
+    ),
     ctx.cms.read(`/api/events?${query({ depth: '0', limit: '1' })}`),
     eventSubjects(ctx.cms),
   ])
@@ -885,6 +897,8 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
   return mobileJson({
     ...shaped,
     monthEvents: docsOf(gridBody),
+    // Every event the phone can remind of, where `upcoming` is only the first few to show.
+    reminders: readEvents(openBody),
     subjects,
     timeZone: settings.timeZone,
   })

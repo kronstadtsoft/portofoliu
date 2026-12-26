@@ -54,6 +54,8 @@ export function useDraft<T extends object>(
       const now = readDraft(draft, opened?.draft ?? null)
       if (now.ok) {
         setSent((earlier) => [...earlier, draft])
+        // A second try has to send the same record, so the blank can no longer change it.
+        setTyped(draft)
       }
       return now
     },
