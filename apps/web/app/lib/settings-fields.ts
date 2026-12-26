@@ -70,6 +70,7 @@ export const UPSIDE_BASIS_HINT =
 
 export interface LedgerSettings {
   readonly id: number | null
+  readonly updatedAt: string | null
   readonly baseCurrency: CurrencyCode
   readonly priceStaleAfterMinutes: number
   readonly fxStaleAfterHours: number
@@ -124,6 +125,7 @@ export function readSettings(body: unknown): LedgerSettings {
     asNumber(record?.[field]) ?? DEFAULT_USER_SETTINGS[field]
   return {
     id: asNumber(record?.['id']),
+    updatedAt: asText(record?.['updatedAt']),
     baseCurrency: asCurrency(record?.['baseCurrency']) ?? DEFAULT_USER_SETTINGS.baseCurrency,
     priceStaleAfterMinutes: number('priceStaleAfterMinutes'),
     fxStaleAfterHours: number('fxStaleAfterHours'),
