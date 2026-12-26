@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   COUNTRY_CODES,
+  EXPOSURE_FIELDS,
   type ExposedHolding,
+  exposureKeysByLabel,
   exposureLabel,
   exposureOf,
   exposureSplit,
   exposureText,
   isExposure,
   readExposureText,
+  sameShares,
 } from '../src/index'
 
 const holding = (id: number, over: Partial<ExposedHolding> = {}): ExposedHolding => ({
@@ -46,6 +49,9 @@ describe('a list copied from a fund', () => {
     ['Japan -0.05%', { reason: 'share', line: 'Japan -0.05%' }],
     ['Japan 320 6.2', { reason: 'numbers', line: 'Japan 320 6.2' }],
     ['Japan 6 France 5', { reason: 'share', line: 'Japan 6 France 5' }],
+    ['Japan 6.2 +0.3%', { reason: 'numbers', line: 'Japan 6.2 +0.3%' }],
+    ['Japan,5,4', { reason: 'numbers', line: 'Japan,5,4' }],
+    ['Japan (–0.5%)', { reason: 'share', line: 'Japan (–0.5%)' }],
     ['5 Japan', { reason: 'name', line: '5 Japan' }],
     ['Japan 70\nFrance 40', { reason: 'sum', sum: 110 }],
   ])('refuses %j', (text, refusal) => {
@@ -70,6 +76,12 @@ describe('a list copied from a fund', () => {
       { JP: 6.2, FR: 2.5, IT: 1 },
     ],
     ['three decimals', 'United States 62,105\nJapan 5.432%', { US: 62.105, JP: 5.432 }],
+    [
+      'no zero before the point',
+      'Japan .52%\nFrance ,5\nItaly\t.25',
+      { JP: 0.52, FR: 0.5, IT: 0.25 },
+    ],
+    ['countries that are words of a heading', 'IN 3\nBY 1', { IN: 3, BY: 1 }],
     ['cash below zero', 'Japan 6.2\nCash and/or Derivatives -0.05%', { JP: 6.2 }],
     ['two names of one country', 'Japan 6.2\nJP 0.1', { JP: 6.3 }],
     [
@@ -93,10 +105,26 @@ describe('a list copied from a fund', () => {
     })
   })
 
-  it('answers a very long line at once', () => {
+  it.each(EXPOSURE_FIELDS)('reads each key of %s alone', (field) => {
+    for (const { key } of exposureKeysByLabel(field)) {
+      expect(readExposureText(field, key)).toEqual({ ok: true, shares: { [key]: 100 } })
+    }
+  })
+
+  it('tells the same shares from others', () => {
+    expect(sameShares({ US: 60, JP: 5 }, { JP: 5, US: 60 })).toBe(true)
+    expect(sameShares({ US: 60 }, { US: 61 })).toBe(false)
+    expect(sameShares({ US: 60 }, { US: 60, JP: 5 })).toBe(false)
+    expect(sameShares(null, null)).toBe(true)
+    expect(sameShares({ US: 60 }, null)).toBe(false)
+  })
+
+  it('answers long text at once', () => {
     const started = performance.now()
     for (const part of ['a', ' ', '- ', '1', 'a1']) {
       expect(readExposureText('countries', `a${part.repeat(200_000)}!`).ok).toBe(false)
+      const line = `Japan ${part.repeat(180).slice(0, 180)}!`
+      expect(readExposureText('countries', `${line}\n`.repeat(2000)).ok).toBe(false)
     }
     expect(performance.now() - started).toBeLessThan(2000)
   })

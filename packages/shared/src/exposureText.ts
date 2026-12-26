@@ -184,10 +184,12 @@ export type ExposureReading =
 const LETTER = /\p{L}/u
 const DIGIT = /\d/u
 const RANK = /^\d{1,3}[.)]\s/u
-const MINUS = /[-−]/u
+const MINUS = /[-−–]/u
 /** What stands between a name and its number, or before a name as a bullet. */
 const SEPARATORS = new Set(' \t\u00a0:;,|–—-−(•*')
-const FIGURES = /\d[\d.,]*/gu
+const FIGURES = /[.,]?\d[\d.,]*/gu
+/** "Japan,5,4" can be two columns or a decimal comma. */
+const COMMA_COLUMNS = /^,\d+,\d/u
 const PERCENT_NEXT = /^\s?%/u
 const LONGEST_LINE = 200
 
@@ -232,10 +234,16 @@ function rowsOf(text: string): readonly string[] {
       }
     }
   }
-  return rows.filter((row) => !isHeading(row))
+  return rows
 }
 
 type Share = number | 'none' | 'numbers' | 'wrong'
+
+function shareOf(figure: string): number | 'wrong' {
+  // No share reaches 1,000, so a comma can only be the decimal mark.
+  const entry = parseDecimal(figure, figure.includes(',') ? ',' : '.')
+  return entry.kind === 'number' && entry.value <= WHOLE ? entry.value : 'wrong'
+}
 
 function shareIn(text: string): Share {
   if (LETTER.test(text)) {
@@ -243,25 +251,27 @@ function shareIn(text: string): Share {
   }
   const figures = [...text.matchAll(FIGURES)]
   // A fund prints its own weight before the one of its index.
-  const percentage = figures.find(({ 0: digits, index }) =>
+  const marked = figures.findIndex(({ 0: digits, index }) =>
     PERCENT_NEXT.test(text.slice(index + digits.length)),
   )
-  if (percentage === undefined && figures.length > 1) {
+  // A number before it that could be a share too leaves a doubt about which one is meant.
+  const doubted = figures.slice(0, marked === -1 ? figures.length - 1 : marked)
+  if (doubted.some(([digits]) => marked === -1 || shareOf(digits) !== 'wrong')) {
     return 'numbers'
   }
-  const figure = (percentage ?? figures[0])?.[0]
-  if (figure === undefined) {
-    return 'none'
-  }
-  // No share reaches 1,000, so a comma can only be the decimal mark.
-  const entry = parseDecimal(figure, figure.includes(',') ? ',' : '.')
-  return entry.kind === 'number' && entry.value <= WHOLE ? entry.value : 'wrong'
+  const figure = figures.at(marked)?.[0]
+  return figure === undefined ? 'none' : shareOf(figure)
 }
 
 function rowIn(line: string): { readonly name: string; readonly share: Share } {
   const row = line.replace(RANK, '')
   const digit = row.search(DIGIT)
-  const at = digit === -1 ? row.length : digit
+  // ".5" starts at its point, while the comma of "Japan,5" only stands between the two.
+  const pointed = /^[\s(-][.,]$/u.test(row.slice(Math.max(0, digit - 2), Math.max(0, digit)))
+  const at = digit === -1 ? row.length : digit - (pointed ? 1 : 0)
+  if (COMMA_COLUMNS.test(row.slice(Math.max(0, at - 1)))) {
+    return { name: trimmedName(row.slice(0, at)), share: 'numbers' }
+  }
   // "Japan -0.05" is below zero, while the dash of "Japan - 5" only stands between the two.
   const negative = MINUS.test(row.charAt(at - 1)) && /[\s:;(]/u.test(row.charAt(at - 2))
   return { name: trimmedName(row.slice(0, at)), share: negative ? 'wrong' : shareIn(row.slice(at)) }
@@ -272,8 +282,9 @@ function rowIn(line: string): { readonly name: string; readonly share: Share } {
  * alone stands for all of the holding, as for the share of one company.
  */
 export function readExposureText(field: ExposureField, text: string): ExposureReading {
-  const rows = rowsOf(text)
   const lookup = lookupOf(field)
+  // "IN" is India before it is a word of a heading.
+  const rows = rowsOf(text).filter((row) => lookup.has(plain(row)) || !isHeading(row))
   const shares: Record<string, number> = {}
   const seen = new Set<string>()
   for (const line of rows) {

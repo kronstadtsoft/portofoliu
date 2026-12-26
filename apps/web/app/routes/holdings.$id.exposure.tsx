@@ -3,7 +3,6 @@ import {
   type ExposureField,
   exposureKeysByLabel,
   hasExposure,
-  sameShares,
   sharesFor,
 } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
@@ -17,7 +16,7 @@ import {
 import { RouteErrorBoundary } from '../components/route-error'
 import { ButtonLink, PageHeading } from '../components/ui'
 import { listHoldings } from '../lib/cms-docs.server'
-import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
+import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import {
   EXPOSURE_WORDS,
@@ -25,6 +24,7 @@ import {
   exposureIn,
   exposureOptions,
   isWhole,
+  lentName,
 } from '../lib/exposure'
 import { EDITED_FROM } from '../lib/ledger-fields'
 import { draftAfter, saveEdited } from '../lib/ledger-write.server'
@@ -38,19 +38,14 @@ export function meta() {
   return [{ title: 'Sectors and countries — Portofoliu' }]
 }
 
-async function described(cms: CmsReader, id: number) {
-  const holdings = await listHoldings(cms)
+export async function loader({ request, params, context }: Route.LoaderArgs) {
+  const { env } = context.get(cloudflareContext)
+  const id = Number(requireRowId(params.id))
+  const holdings = await listHoldings(cmsReader(env, request))
   const holding = holdings.find((one) => one.id === id && hasExposure(one.kind))
   if (holding === undefined) {
     throw notFound()
   }
-  return { holding, holdings }
-}
-
-export async function loader({ request, params, context }: Route.LoaderArgs) {
-  const { env } = context.get(cloudflareContext)
-  const id = Number(requireRowId(params.id))
-  const { holding, holdings } = await described(cmsReader(env, request), id)
   const written = EXPOSURE_FIELDS.map((field) => {
     // Shown as written for the same symbol elsewhere, since the totals already count it so.
     const shares = sharesFor(field, holding, holdings)
@@ -83,16 +78,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     if (!read.ok) {
       return refuse(read.failure)
     }
-    const cms = cmsReader(env, request)
-    const { holding, holdings } = await described(cms, Number(id))
-    // What another holding of the same symbol lends stays lent, so an edit there still reaches here.
-    const own = EXPOSURE_FIELDS.filter(
-      (field) =>
-        holding[field] !== null ||
-        !sameShares(read.value[field], sharesFor(field, holding, holdings)),
-    )
-    const body = Object.fromEntries(own.map((field) => [field, read.value[field]]))
-    const saved = await saveEdited(cms, `/api/holdings/${id}`, body, form)
+    const saved = await saveEdited(cmsReader(env, request), `/api/holdings/${id}`, read.value, form)
     if (!saved.ok) {
       return refuse(saved.failure, draftAfter(form, saved))
     }
@@ -141,6 +127,16 @@ export default function HoldingExposure({ loaderData, actionData }: Route.Compon
       <Form method="post" className="space-y-5">
         <FailureNotice failure={failure} />
         <EditedFrom opened={loaderData[EDITED_FROM]} refused={draft} />
+        {loaderData.written.map(({ field, borrowed, text }) =>
+          borrowed ? (
+            <input
+              key={field}
+              type="hidden"
+              name={lentName(field)}
+              value={draft?.[lentName(field)] ?? text}
+            />
+          ) : null,
+        )}
         {loaderData.written.map(({ field, options, text }) => {
           const props = {
             label:

@@ -80,7 +80,8 @@ test('a member describes a fund and a stock, and sees what the money is in', asy
         }),
       )
     }
-    await page.goto(`/holdings/${twins[1]}/exposure`)
+    // Typing over a filled box while the page starts up can leave the old text behind the new.
+    await page.goto(`/holdings/${twins[1]}/exposure`, { waitUntil: 'networkidle' })
     await expect(page.getByText(/for the same symbol in another holding/u)).toBeVisible()
     await page.getByLabel('Countries (%)').fill('France 80')
     await page.getByRole('button', { name: 'Save' }).click()
