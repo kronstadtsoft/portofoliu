@@ -193,11 +193,16 @@ const NOT_THE_FIELD: Readonly<Partial<Record<TradeField, RegExp>>> = {
   date: /settle|decontar/u,
 }
 
-const spaced = /\s*\/\s*/gu
+/** `Date / time` as `Date/time`. A pattern for this would run slowly on a long run of spaces. */
+const tightSlashes = (header: string): string =>
+  header
+    .split('/')
+    .map((part) => part.trim())
+    .join('/')
 
 const namedIn = (headers: readonly string[]): TradeColumns => {
   const found: TradeColumns = columnsNamed(
-    headers.map((header) => header.replace(spaced, '/')),
+    headers.map(tightSlashes),
     SEARCH_ORDER,
     (field, name) => NOT_THE_FIELD[field]?.test(name) ?? false,
   )
