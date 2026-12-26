@@ -18,7 +18,7 @@ import { dateInputValue, dayToIso, type FormRead, todayIso } from './ledger-fiel
 import { writeDoc } from './ledger-write.server'
 import { readFailure } from './payload-errors'
 import { computePortfolio } from './portfolio.server'
-import { ENTRIES_SHOWN, entryCurrencyOf, transactionTypeOf } from './transactions'
+import { distinctNames, ENTRIES_SHOWN, entryCurrencyOf, transactionTypeOf } from './transactions'
 import type { NewEntry } from './transactions-import'
 
 const LATEST_FIRST = { depth: '0', sort: '-date,-id' }
@@ -68,9 +68,10 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
 /** What all the holdings earned together, closed ones included. */
 export async function readWholeReturn(cms: CmsReader) {
   const [portfolio, entries] = await Promise.all([computePortfolio(cms), listTransactions(cms)])
+  const names = distinctNames(portfolio.holdings, portfolio.accounts)
   return await readPortfolioReturn(
     (path) => cms.read(path),
-    portfolio.holdings,
+    portfolio.holdings.map((row) => ({ ...row, name: names.get(row.id) ?? row.name })),
     entries,
     portfolio,
     todayIso(portfolio.timeZone),

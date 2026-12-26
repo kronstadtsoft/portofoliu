@@ -218,7 +218,7 @@ async function act({ request, params, context }: Route.ActionArgs, form: FormDat
   if (attached !== null) {
     return data({ ...NO_ERRORS, error: attached.message }, { status: attached.status })
   }
-  return NO_ERRORS
+  throw redirect(`/research/${id}?saved=attached`)
 }
 
 export const ErrorBoundary = RouteErrorBoundary

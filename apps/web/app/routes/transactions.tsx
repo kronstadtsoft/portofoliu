@@ -11,12 +11,12 @@ import {
   PageHeading,
   SavedNotice,
 } from '../components/ui'
-import { getSettings, listHoldings, readMarket } from '../lib/cms-docs.server'
+import { getSettings, listAccounts, listHoldings, readMarket } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { counted } from '../lib/formats'
 import { todayIso } from '../lib/ledger-fields'
-import { type IncomeRow, type IncomeView, incomeOf } from '../lib/transactions'
+import { distinctNames, type IncomeRow, type IncomeView, incomeOf } from '../lib/transactions'
 import { incomeFilter, latestTransactions, listTransactions } from '../lib/transactions.server'
 import { importedTradesNotice } from '../lib/transactions-import'
 import type { Route } from './+types/transactions'
@@ -32,15 +32,16 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const cms = cmsReader(env, request)
   const { searchParams } = new URL(request.url)
   const all = searchParams.has('all')
-  const [settings, holdings, market, received, latest] = await Promise.all([
+  const [settings, holdings, accounts, market, received, latest] = await Promise.all([
     getSettings(cms),
     listHoldings(cms),
+    listAccounts(cms),
     readMarket(cms, 'mine'),
     listTransactions(cms, incomeFilter),
     all ? listTransactions(cms).then(whole) : latestTransactions(cms),
   ])
   const { baseCurrency, timeZone } = settings
-  const names = new Map(holdings.map(({ id, name }) => [id, name]))
+  const names = distinctNames(holdings, accounts)
   return {
     baseCurrency,
     shown: latest.entries,

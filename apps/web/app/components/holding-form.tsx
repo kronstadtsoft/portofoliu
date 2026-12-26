@@ -3,6 +3,7 @@ import {
   HOLDING_KINDS,
   HOLDING_LIFECYCLE_LABELS,
   HOLDING_LIFECYCLES,
+  type HoldingKind,
   LIABILITY_KIND,
 } from '@portfolio/shared'
 import { type ReactNode, useState } from 'react'
@@ -29,6 +30,9 @@ import { KICKER } from './ui'
 const KIND_OPTIONS = optionsFrom(HOLDING_KINDS, HOLDING_KIND_LABELS)
 
 const LIFECYCLE_OPTIONS = optionsFrom(HOLDING_LIFECYCLES, HOLDING_LIFECYCLE_LABELS)
+
+/** Kinds with no market that could suspend or delist them. */
+const NEVER_TRADED: ReadonlySet<string> = new Set<HoldingKind>(['cash', 'real-estate', 'liability'])
 
 const LIFECYCLE_HINT =
   'Delisted stops the last price counting toward net worth. Switch to valued by hand, zero included, to record what it ended up worth. Suspended keeps valuing it. Leave it trading normally if you are unsure.'
@@ -114,6 +118,8 @@ export function HoldingFields({
   const [kind, setKind] = useState(initialKind)
   const [valuation, setValuation] = useState(draft['valuation'] ?? defaultValuationFor(initialKind))
   const [pickedAccount, setPickedAccount] = useState(draft['account'])
+  const savedLifecycle = draft['lifecycle'] ?? 'active'
+  const [lifecycle, setLifecycle] = useState(savedLifecycle)
   const hydrated = useHydrated()
 
   const owed = kind === LIABILITY_KIND
@@ -152,14 +158,17 @@ export function HoldingFields({
         }}
       />
 
-      <SelectField
-        label="Status"
-        name="lifecycle"
-        options={LIFECYCLE_OPTIONS}
-        defaultValue={draft['lifecycle'] ?? 'active'}
-        hint={LIFECYCLE_HINT}
-        error={errors['lifecycle']}
-      />
+      {NEVER_TRADED.has(kind) && savedLifecycle === 'active' ? null : (
+        <SelectField
+          label="Status"
+          name="lifecycle"
+          options={LIFECYCLE_OPTIONS}
+          value={lifecycle}
+          onPick={setLifecycle}
+          hint={LIFECYCLE_HINT}
+          error={errors['lifecycle']}
+        />
+      )}
 
       {owed ? (
         <p className="text-xs text-ink-soft">

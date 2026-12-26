@@ -30,7 +30,7 @@ import { listIn, rawText, refused } from '../lib/list-upload.server'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { computePortfolio, type Portfolio } from '../lib/portfolio.server'
 import { CURRENCY_OPTIONS, type SelectOption } from '../lib/select-options'
-import { holdingChoices } from '../lib/transactions'
+import { distinctNames, holdingChoices } from '../lib/transactions'
 import { listTransactions, recordHistory } from '../lib/transactions.server'
 import {
   EMPTY_HISTORY,
@@ -107,6 +107,7 @@ async function reviewOf(
   const added = newEntriesIn(rows)
   const last = Math.max(0, ...recorded.map(({ id }) => id))
   const today = todayIso(portfolio.timeZone)
+  const names = distinctNames(portfolio.holdings, portfolio.accounts)
   const outlooks = portfolio.holdings.flatMap((holding): Outlook[] => {
     const own = added.filter(({ holdingId }) => holdingId === holding.id)
     if (own.length === 0) {
@@ -127,7 +128,7 @@ async function reviewOf(
     return [
       {
         holdingId: holding.id,
-        name: holding.name,
+        name: names.get(holding.id) ?? holding.name,
         added: own.length,
         quantity: held.quantity,
         read: performanceOf(entries, held, today),
@@ -138,7 +139,7 @@ async function reviewOf(
     list,
     rows,
     outlooks,
-    choices: holdingChoices(portfolio.holdings, () => null),
+    choices: holdingChoices(portfolio.holdings, names, () => null),
     importId,
     readingKey: await readingKey(list.rows),
   }

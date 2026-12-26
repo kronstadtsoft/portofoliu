@@ -113,8 +113,10 @@ test('the figures on the dashboard agree with each other', async ({ page }) => {
     }
 
     if (staleCount > 0) {
-      await expect(netWorthStat(page).footnote).toContainText('not refreshed since')
-      await expect(netWorthStat(page).footnote.locator(`[title^="${STALE_TITLE}"]`)).toHaveCount(1)
+      await expect(netWorthStat(page).footnote).toContainText('out of date, oldest from')
+      await expect(netWorthStat(page).footnote.getByTitle('at an old price')).toContainText(
+        `${staleCount} holding`,
+      )
     }
   })
 })

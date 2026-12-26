@@ -237,19 +237,31 @@ export const NO_FEED_TO_WATCH =
 export const CLOSED_HOLDING =
   'This holding is closed, so its alerts no longer run. Reopen it to watch the price again.'
 
+export const DELISTED_HOLDING =
+  'This holding is marked delisted, so no new price comes in. Change its status to watch the price again.'
+
 export function watchBlockedBecause(hasSymbol: boolean): string | null {
   return hasSymbol ? null : NO_SYMBOL_TO_WATCH
 }
 
 /** Why no alert can watch a holding, or null when one can. */
-export function holdingUnwatched(doc: Record<string, unknown>): 'closed' | 'no-feed' | null {
+export function holdingUnwatched(
+  doc: Record<string, unknown>,
+): 'closed' | 'delisted' | 'no-feed' | null {
   if (asText(doc['closedAt']) !== null) {
     return 'closed'
   }
-  return doc['valuation'] === 'price-feed' && asText(doc['symbol']) !== null ? null : 'no-feed'
+  if (doc['valuation'] !== 'price-feed' || asText(doc['symbol']) === null) {
+    return 'no-feed'
+  }
+  return doc['lifecycle'] === 'delisted' ? 'delisted' : null
 }
 
-const UNWATCHED_TEXT = { closed: CLOSED_HOLDING, 'no-feed': NO_FEED_TO_WATCH }
+const UNWATCHED_TEXT = {
+  closed: CLOSED_HOLDING,
+  delisted: DELISTED_HOLDING,
+  'no-feed': NO_FEED_TO_WATCH,
+}
 
 export function holdingWatchBlockedBecause(doc: Record<string, unknown>): string | null {
   const unwatched = holdingUnwatched(doc)

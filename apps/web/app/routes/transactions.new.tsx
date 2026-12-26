@@ -3,12 +3,12 @@ import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { TransactionFields } from '../components/transaction-form'
 import { ButtonLink, EmptyState, PageHeading } from '../components/ui'
-import { getSettings, listHoldings, readMarket } from '../lib/cms-docs.server'
+import { getSettings, listAccounts, listHoldings, readMarket } from '../lib/cms-docs.server'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { type Draft, todayIso } from '../lib/ledger-fields'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
-import { holdingChoices, newEntryIn, onForm } from '../lib/transactions'
+import { distinctNames, holdingChoices, newEntryIn, onForm } from '../lib/transactions'
 import { recordOnce } from '../lib/transactions.server'
 import type { Route } from './+types/transactions.new'
 
@@ -19,12 +19,13 @@ export function meta() {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
-  const [settings, holdings, { prices }] = await Promise.all([
+  const [settings, holdings, accounts, { prices }] = await Promise.all([
     getSettings(cms),
     listHoldings(cms),
+    listAccounts(cms),
     readMarket(cms, 'mine', { rates: false }),
   ])
-  const choices = holdingChoices(holdings, ({ symbol }) =>
+  const choices = holdingChoices(holdings, distinctNames(holdings, accounts), ({ symbol }) =>
     symbol === null ? null : (prices.get(symbol)?.currency ?? null),
   )
   const asked = new URL(request.url).searchParams.get('holding')

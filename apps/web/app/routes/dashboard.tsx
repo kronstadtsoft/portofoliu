@@ -636,7 +636,14 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
           />
         </p>
         <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-ink-soft">
-          {staleSince === null ? <span>valued {asOf}</span> : <StaleFlag since={staleSince} />}
+          <span>valued {asOf}</span>
+          {staleSince === null ? null : (
+            <StaleFlag
+              since={staleSince}
+              label={`${holdingCount(staleCount)} out of date, oldest from`}
+              title={`Counted at an old price, value or exchange rate. The oldest is from ${staleSince.stamp}.`}
+            />
+          )}
           {unvaluedCount === 0 ? null : (
             <span className="text-flag">{holdingCount(unvaluedCount)} unvalued</span>
           )}

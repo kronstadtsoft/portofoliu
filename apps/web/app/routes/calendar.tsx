@@ -151,7 +151,7 @@ function DoneToggle({ event }: { event: UpcomingEventView }) {
         type="submit"
         aria-pressed={event.done}
         aria-label={`Done — ${event.title}`}
-        className={`grid size-4 place-items-center rounded-[4px] border text-[10px] leading-none transition-colors ${
+        className={`relative grid size-5 place-items-center rounded-[4px] border text-xs after:absolute after:-inset-2.5 after:content-[''] leading-none transition-colors ${
           event.done
             ? 'border-accent bg-accent text-on-accent'
             : 'border-hairline text-transparent hover:border-accent'
