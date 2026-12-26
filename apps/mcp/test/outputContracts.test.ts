@@ -93,6 +93,7 @@ const populatedCms: Answer = (call: Call): Reply => {
         closedAt: null,
         createdAt: '2026-01-01T00:00:00.000Z',
         splitDecisions: {},
+        splitRatios: {},
       },
     ])
   }

@@ -159,7 +159,12 @@ const valued = (
   baseCurrency: string,
 ) => {
   const pendingSplit = pendingSplitFor(holding, splits)
-  const { createdAt: _createdAt, splitDecisions: _splitDecisions, ...row } = holding
+  const {
+    createdAt: _createdAt,
+    splitDecisions: _splitDecisions,
+    splitRatios: _splitRatios,
+    ...row
+  } = holding
 
   return compact({
     ...row,

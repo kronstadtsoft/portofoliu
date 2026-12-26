@@ -666,7 +666,7 @@ export function transactionsOf(
     ({ holdingId }) => holdingId === holding.id,
   )?.nativeCurrency
   const held = heldOf(
-    { ...holding, createdAt: null, splitDecisions: {} },
+    { ...holding, createdAt: null, splitDecisions: {}, splitRatios: {} },
     { breakdown, fxRates: store.fxRates, splits: new Map() },
     entries,
   )

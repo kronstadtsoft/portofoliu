@@ -61,6 +61,8 @@ import {
   socialProvidersOf,
   verifyAppleNativeSignIn,
 } from './social-auth.server'
+import { answerSplit } from './split-answer.server'
+import { pendingSplits, SPLIT_REFUSAL_MESSAGE } from './split-notices'
 import { readHoldingTransactions, recordOnce } from './transactions.server'
 import { TURNSTILE_UNCONFIGURED_MESSAGE, verifyTurnstile } from './turnstile.server'
 
@@ -485,6 +487,7 @@ async function handleDashboard(ctx: AuthedContext): Promise<Response> {
       staleSince: formatSince(lastConfirmedAt(holding, manualAsOf), timeZone),
     })),
     accounts: portfolio.accounts,
+    splits: pendingSplits(portfolio.holdings, portfolio.splits),
   })
 }
 
@@ -498,6 +501,7 @@ async function handleHoldingsGet(ctx: AuthedContext): Promise<Response> {
   return mobileJson({
     shaped,
     holdings: portfolio.holdings,
+    splits: pendingSplits(portfolio.holdings, portfolio.splits),
     accounts: portfolio.accounts,
     baseCurrency: portfolio.breakdown.baseCurrency,
     timeZone: portfolio.timeZone,
@@ -643,6 +647,33 @@ async function recordTransaction(
   return saved.ok
     ? mobileJson({ doc: saved.value }, CREATED)
     : mobileJson(refusalBody(saved.failure), BAD_REQUEST)
+}
+
+const SPLIT_ANSWERS = { applied: 'split-apply', kept: 'split-keep' } as const
+
+/** What the member says about a stock split. Taking an answer back needs the website. */
+async function handleSplitAnswer(ctx: AuthedContext, id: string): Promise<Response> {
+  const { splitAt, answer, quantity } = (await readJsonBody(ctx.request)) ?? {}
+  if (
+    typeof splitAt !== 'string' ||
+    typeof quantity !== 'number' ||
+    (answer !== 'applied' && answer !== 'kept')
+  ) {
+    return mobileJson(
+      { error: 'Send the time of the split, the quantity shown and an answer.' },
+      BAD_REQUEST,
+    )
+  }
+  const answered = await answerSplit(ctx.cms, id, splitAt, SPLIT_ANSWERS[answer], quantity)
+  if (answered.ok) {
+    return mobileJson({ ok: true }, OK)
+  }
+  return 'reason' in answered
+    ? mobileJson(
+        { code: `split-${answered.reason}`, error: SPLIT_REFUSAL_MESSAGE[answered.reason] },
+        BAD_REQUEST,
+      )
+    : mobileJson(refusalBody(answered.failure), BAD_REQUEST)
 }
 
 async function handleResearchUpdateLog(ctx: AuthedContext, id: string): Promise<Response> {
@@ -1111,6 +1142,9 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
       }
       if (third === 'confirm-value' && method === 'POST') {
         return handleValueConfirm(ctx, second)
+      }
+      if (third === 'split' && method === 'POST') {
+        return handleSplitAnswer(ctx, second)
       }
     }
     return handleCollection(ctx, 'holdings', second)

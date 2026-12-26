@@ -26,6 +26,7 @@ const holding = (overrides: Partial<HoldingDoc> = {}): HoldingDoc => ({
   createdAt: '2026-01-02T09:00:00.000Z',
   updatedAt: '2026-01-02T09:00:00.000Z',
   splitDecisions: {},
+  splitRatios: {},
   ...overrides,
 })
 
@@ -196,6 +197,7 @@ describe('resolveSplitAnswer', () => {
       ok: true,
       quantity: 50,
       splitDecisions: { [SPLIT_AT]: 'applied' },
+      splitRatios: { [SPLIT_AT]: 10 },
     })
 
     const adjusted = holding({ quantity: 50, splitDecisions: { [SPLIT_AT]: 'applied' } })
@@ -207,6 +209,7 @@ describe('resolveSplitAnswer', () => {
       ok: true,
       quantity: 5,
       splitDecisions: {},
+      splitRatios: {},
     })
   })
 
@@ -222,6 +225,7 @@ describe('resolveSplitAnswer', () => {
       ok: true,
       quantity: 2.1,
       splitDecisions: { [SPLIT_AT]: 'applied' },
+      splitRatios: { [SPLIT_AT]: 0.3 },
     })
 
     const versions: readonly HoldingVersionRow[] = [
@@ -235,7 +239,7 @@ describe('resolveSplitAnswer', () => {
       'split-undo',
       versions,
     )
-    expect(undone).toEqual({ ok: true, quantity: 7, splitDecisions: {} })
+    expect(undone).toEqual({ ok: true, quantity: 7, splitDecisions: {}, splitRatios: {} })
   })
 
   it('refuses reverse split apply when a positive quantity would round down to 0', () => {
@@ -291,6 +295,7 @@ describe('resolveSplitAnswer', () => {
       ok: true,
       quantity: 5,
       splitDecisions: { [SPLIT_AT]: 'kept' },
+      splitRatios: { [SPLIT_AT]: 10 },
     })
   })
 
