@@ -170,6 +170,7 @@ const valued = (
     createdAt: _createdAt,
     splitDecisions: _splitDecisions,
     splitRatios: _splitRatios,
+    dividendSkipped: _dividendSkipped,
     ...row
   } = holding
 

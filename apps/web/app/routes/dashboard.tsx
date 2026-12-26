@@ -38,7 +38,9 @@ import { categorySlices } from '../lib/categories'
 import { listSnapshotsSince } from '../lib/cms-docs.server'
 import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
+import { dividendsToRecord } from '../lib/dividends.server'
 import {
+  counted,
   formatDay,
   formatNumber,
   formatShortDay,
@@ -62,7 +64,7 @@ import {
   type StoredTotal,
 } from '../lib/history'
 import { lastConfirmedAt } from '../lib/last-confirmed'
-import { HELD_DIRECTLY_LABEL, textOf } from '../lib/ledger-fields'
+import { HELD_DIRECTLY_LABEL, textOf, todayIso } from '../lib/ledger-fields'
 import { log } from '../lib/log.server'
 import {
   computePortfolio,
@@ -280,9 +282,20 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     (split) => !split.applied,
   )
 
+  const dividends = await dividendsToRecord(
+    cms,
+    portfolio.holdings,
+    portfolio,
+    todayIso(timeZone),
+  ).catch((error: unknown) => {
+    log('warn', 'dividends to record could not be read', { error: String(error) })
+    return []
+  })
+
   return {
     empty: false as const,
     inbox,
+    dividendCount: dividends.length,
     pendingSplits,
     baseCurrency: breakdown.baseCurrency,
     totalValue: total,
@@ -588,6 +601,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
   const {
     inbox,
     pendingSplits,
+    dividendCount,
     baseCurrency,
     totalValue,
     grossAssets,
@@ -624,6 +638,13 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
       <ActionNotice actionData={actionData} />
 
       <PendingSplitsNotice splits={pendingSplits} />
+      {dividendCount === 0 ? null : (
+        <p className="text-sm" data-print="hide">
+          <AccentLink to="/transactions">
+            {counted(dividendCount, 'dividend', 'dividends')} to record
+          </AccentLink>
+        </p>
+      )}
 
       <section aria-label="Net worth">
         <p className="flex flex-wrap items-baseline gap-x-2">

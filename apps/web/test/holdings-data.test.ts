@@ -55,6 +55,7 @@ const holdingOf = (seed: Seed): HoldingDoc => ({
   splitRatios: {},
   sectors: null,
   countries: null,
+  dividendSkipped: null,
 })
 
 const toNetWorth = (seed: Seed): NetWorthHolding => ({
@@ -77,6 +78,7 @@ const portfolioOf = (seeds: readonly Seed[]): Portfolio => ({
   snapshots: [],
   timeZone: 'UTC',
   splits: new Map(),
+  dividends: new Map(),
   targets: null,
   previousClose: null,
   fxRates: [],
@@ -198,6 +200,7 @@ const QUOTED: HoldingDoc = {
   splitRatios: {},
   sectors: null,
   countries: null,
+  dividendSkipped: null,
 }
 
 const quotedRow = (checkedAt: string) => {
@@ -207,6 +210,7 @@ const quotedRow = (checkedAt: string) => {
     snapshots: [],
     timeZone: 'UTC',
     splits: new Map(),
+    dividends: new Map(),
     targets: null,
     previousClose: null,
     fxRates: [],
@@ -274,6 +278,7 @@ describe('the stale flag on the holdings page', () => {
       snapshots: [],
       timeZone: 'UTC',
       splits: new Map(),
+      dividends: new Map(),
       targets: null,
       previousClose: null,
       fxRates: [],
@@ -342,6 +347,7 @@ describe('the stale flag on the holdings page', () => {
       snapshots: [],
       timeZone: 'UTC',
       splits: new Map(),
+      dividends: new Map(),
       targets: null,
       previousClose: null,
       fxRates: [],
@@ -409,6 +415,7 @@ const gainView = (bought: readonly Bought[], splits: Portfolio['splits'] = new M
       snapshots: [],
       timeZone: 'UTC',
       splits,
+      dividends: new Map(),
       targets: null,
       previousClose: null,
       fxRates: [],
@@ -431,6 +438,7 @@ const gainView = (bought: readonly Bought[], splits: Portfolio['splits'] = new M
           splitRatios: {},
           sectors: null,
           countries: null,
+          dividendSkipped: null,
           lifecycle: 'active',
         })),
         prices: bought.map((entry) => ({
@@ -567,6 +575,7 @@ describe('gain on cost', () => {
       snapshots: [],
       timeZone: 'UTC',
       splits: new Map(),
+      dividends: new Map(),
       targets: null,
       previousClose: null,
       fxRates: [],

@@ -143,6 +143,21 @@ const exposureOutput = z.looseObject({
   holdingsWithoutValue: z.number().int(),
 })
 
+const dividendsOutput = z.looseObject({
+  dividends: z.array(
+    z.looseObject({
+      holdingId: z.number().int(),
+      name: z.string(),
+      exDividendDay: z.string(),
+      units: z.number().nullable(),
+      perUnit: z.number().nullable(),
+      amountBeforeTax: z.number().nullable(),
+      currency: z.string(),
+    }),
+  ),
+  total: z.number().int(),
+})
+
 const writeOutput = z.looseObject({
   saved: z.literal(true),
   operation: z.enum(['created', 'already-created', 'updated']),
@@ -179,6 +194,7 @@ const deleteOutput = z.looseObject({
 export {
   alertsOutput,
   deleteOutput,
+  dividendsOutput,
   exposureOutput,
   fxOutput,
   historyOutput,

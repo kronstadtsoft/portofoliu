@@ -71,6 +71,7 @@ export interface HoldingDoc {
   readonly updatedAt: string | null
   readonly splitDecisions: SplitDecisions
   readonly splitRatios: SplitRatios
+  readonly dividendSkipped: string | null
   readonly sectors: ExposureShares | null
   readonly countries: ExposureShares | null
 }
@@ -158,6 +159,7 @@ export function toHolding(record: Record<string, unknown>): HoldingDoc | null {
     updatedAt: asText(record['updatedAt']),
     splitDecisions: splitDecisionsOf(record['splitDecisions']),
     splitRatios: splitRatiosOf(record['splitRatios']),
+    dividendSkipped: asText(record['dividendSkipped']),
     sectors: exposureOf('sectors', record['sectors']),
     countries: exposureOf('countries', record['countries']),
   }

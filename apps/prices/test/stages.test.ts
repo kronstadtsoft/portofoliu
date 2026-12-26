@@ -289,4 +289,64 @@ describe('storePrices', () => {
       splitRatio: 10,
     })
   })
+
+  it('keeps a dividend for the weeks until it is paid, and takes a newer one', async () => {
+    const stored = (dividendDay: string) => ({
+      ...known('KO', 70, YESTERDAY, 'USD'),
+      dividendDay,
+      dividendAmount: 0.51,
+    })
+    const plain = quoted('KO', 71, TODAY, 'USD')
+    const written = async (quote: typeof plain, dividendDay: string) => {
+      const cms = fakeCms()
+      await store(cms, [quote], [stored(dividendDay)])
+      return cms.prices[0]
+    }
+    const daysAgo = (days: number): string =>
+      `${new Date(Date.parse(TODAY) - days * 86_400_000).toISOString().slice(0, 10)}T00:00:00.000Z`
+
+    expect(await written(plain, daysAgo(60))).toMatchObject({
+      dividendDay: daysAgo(60),
+      dividendAmount: 0.51,
+    })
+    expect(await written(plain, daysAgo(110))).not.toHaveProperty('dividendDay')
+
+    const day = daysAgo(1).slice(0, 10)
+    const newer = {
+      ...plain,
+      quote: plain.quote === null ? null : { ...plain.quote, dividend: { day, amount: null } },
+    }
+    const row = await written(newer, daysAgo(60))
+    expect(row).toMatchObject({ dividendDay: daysAgo(1) })
+    expect(row).not.toHaveProperty('dividendAmount')
+
+    const split = quoted('KO', 35.5, TODAY, 'USD', 'yahoo', [
+      { at: `${daysAgo(1).slice(0, 10)}T13:30:00.000Z`, ratio: 2 },
+    ])
+    const afterSplit = await written(split, daysAgo(60))
+    expect(afterSplit).toMatchObject({ dividendDay: daysAgo(60), splitRatio: 2 })
+    expect(afterSplit).not.toHaveProperty('dividendAmount')
+  })
+
+  it('drops the amount of a kept dividend when the price changes its currency', async () => {
+    const cms = fakeCms()
+    const rate = {
+      base: 'EUR',
+      quote: 'USD',
+      rate: 1.1,
+      fetchedAt: TODAY,
+      checkedAt: TODAY,
+    } as const
+    const dividendDay = `${YESTERDAY.slice(0, 10)}T00:00:00.000Z`
+    await store(
+      cms,
+      [quoted('KO', 100, TODAY, 'EUR')],
+      [{ ...known('KO', 110, YESTERDAY, 'USD'), dividendDay, dividendAmount: 2 }],
+      undefined,
+      [rate],
+    )
+
+    expect(cms.prices[0]).toMatchObject({ currency: 'EUR', dividendDay })
+    expect(cms.prices[0]).not.toHaveProperty('dividendAmount')
+  })
 })

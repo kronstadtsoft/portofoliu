@@ -31,10 +31,18 @@ interface StockSplit {
   readonly ratio: number
 }
 
+/** The latest dividend the newest price of a symbol carries, for one unit. */
+interface PaidDividend {
+  readonly day: string
+  readonly amount: number | null
+  readonly currency: CurrencyCode
+}
+
 interface LatestMarket {
   readonly prices: ReadonlyMap<string, NetWorthPrice>
   readonly fxRates: readonly NetWorthFxRate[]
   readonly splits: ReadonlyMap<string, StockSplit>
+  readonly dividends: ReadonlyMap<string, PaidDividend>
 }
 
 const rowsOf = (value: unknown): readonly Row[] =>
@@ -176,6 +184,19 @@ const marketSplitOf = (row: Row): readonly [string, StockSplit] | null => {
     : [symbol, { at, ratio }]
 }
 
+const marketDividendOf = (row: Row): readonly [string, PaidDividend] | null => {
+  const symbol = asNonEmptyString(row['symbol'])
+  const at = isoOf(row['dividendDay'])
+  const amount = asFiniteNumber(row['dividendAmount']) ?? null
+  const currency = currencyOf(row['currency'])
+  return symbol === undefined || at === null || currency === null
+    ? null
+    : [
+        symbol,
+        { day: at.slice(0, 10), amount: amount !== null && amount > 0 ? amount : null, currency },
+      ]
+}
+
 const present = <T>(value: T | null): readonly T[] => (value === null ? [] : [value])
 
 /** The rows of /market/latest as the valuation reads them. */
@@ -185,9 +206,10 @@ const parseMarket = (rows: MarketRows): LatestMarket => ({
   ),
   fxRates: rows.fxRates.flatMap((row) => present(marketFxRateOf(row))),
   splits: new Map(rows.prices.flatMap((row) => present(marketSplitOf(row)))),
+  dividends: new Map(rows.prices.flatMap((row) => present(marketDividendOf(row)))),
 })
 
-export type { LatestMarket, MarketReadOptions, MarketRows, StockSplit }
+export type { LatestMarket, MarketReadOptions, MarketRows, PaidDividend, StockSplit }
 export {
   MARKET_LATEST_PATH,
   MARKET_SYMBOLS_MAX_QUERY_BYTES,

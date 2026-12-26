@@ -171,6 +171,48 @@ describe('portfolio_return', () => {
   })
 })
 
+describe('dividends_to_record', () => {
+  it('states an estimate for the units held, and is quiet once it is recorded', async () => {
+    const share = { ...FUND, valuation: 'price-feed', symbol: 'KO', manualValue: null }
+    const price = {
+      symbol: 'KO',
+      price: 70,
+      currency: 'USD',
+      fetchedAt: NOW,
+      checkedAt: NOW,
+      dividendDay: '2026-12-01T00:00:00.000Z',
+      dividendAmount: 0.51,
+    }
+    const read = async (entries: readonly Record<string, unknown>[]) => {
+      const answer = ledger(share, entries)
+      const { tools } = toolsAnswering((call) =>
+        call.path === MARKET_LATEST_PATH
+          ? { body: { prices: [price], fxRates: [] } }
+          : answer(call),
+      )
+      return jsonOf(await called(tools, 'dividends_to_record', {}))
+    }
+
+    expect(await read([BOUGHT, PAID])).toEqual({
+      dividends: [
+        {
+          holdingId: 4,
+          name: 'World fund',
+          exDividendDay: '2026-12-01',
+          units: 5,
+          perUnit: 0.51,
+          amountBeforeTax: 2.55,
+          currency: 'USD',
+        },
+      ],
+      total: 1,
+    })
+    expect(await read([BOUGHT, { ...PAID, date: '2026-12-20T00:00:00.000Z' }])).toMatchObject({
+      total: 0,
+    })
+  })
+})
+
 describe('record_transaction', () => {
   const buy = {
     holdingId: 4,

@@ -12,7 +12,7 @@ const CAROL = 5
 const SCHEMA = `
 CREATE TABLE prices (id integer PRIMARY KEY, symbol text NOT NULL, price numeric NOT NULL,
   currency text NOT NULL, source text, fetched_at text NOT NULL, checked_at text,
-  split_at text, split_ratio numeric);
+  split_at text, split_ratio numeric, dividend_day text, dividend_amount numeric);
 CREATE UNIQUE INDEX symbol_fetchedAt_idx ON prices (symbol, fetched_at);
 CREATE TABLE fx_rates (id integer PRIMARY KEY, base text NOT NULL, quote text NOT NULL,
   rate numeric NOT NULL, source text, fetched_at text NOT NULL, checked_at text);

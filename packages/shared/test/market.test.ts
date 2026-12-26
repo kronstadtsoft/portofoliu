@@ -101,6 +101,8 @@ describe('parseMarket', () => {
           checkedAt: '2026-12-01T01:00:00.000Z',
           splitAt: '2026-11-30T00:00:00.000Z',
           splitRatio: 4,
+          dividendDay: '2026-11-20T00:00:00.000Z',
+          dividendAmount: 0.26,
         },
         { symbol: 'BAD', price: 'x', currency: 'USD' },
       ],
@@ -119,6 +121,11 @@ describe('parseMarket', () => {
     expect([...market.prices.keys()]).toEqual(['AAPL'])
     expect(market.fxRates).toHaveLength(1)
     expect(market.splits.get('AAPL')).toEqual({ at: '2026-11-30T00:00:00.000Z', ratio: 4 })
+    expect(market.dividends.get('AAPL')).toEqual({
+      day: '2026-11-20',
+      amount: 0.26,
+      currency: 'USD',
+    })
   })
 
   it('rejects non-positive and non-finite prices and fx rates', () => {

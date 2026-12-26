@@ -11,6 +11,7 @@ import {
   readIndexReturns,
   readPortfolioReturn,
   TRANSACTION_TYPES,
+  unrecordedDividends,
 } from '@portfolio/shared'
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
@@ -55,6 +56,7 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
   return {
     holding,
     entries,
+    dividends: unrecordedDividends([holding], entries, portfolio, today),
     baseCurrency: breakdown.baseCurrency,
     currency: entryCurrencyOf(holding, quoted?.nativeCurrency ?? null) ?? breakdown.baseCurrency,
     today,
