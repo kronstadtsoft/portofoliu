@@ -1,5 +1,6 @@
 import type {
   AlertRule,
+  HistoryCounts,
   HistoryNotice,
   HistoryRowState,
   LeftOutGap,
@@ -64,6 +65,9 @@ export const en = {
       'refresh-timeout':
         'The refresh took too long. Prices may still arrive: look again in a minute.',
       'refresh-failed': 'Prices could not be refreshed. Try again later.',
+      'row-not-saved': 'This row could not be saved. Save again to try once more.',
+      'row-out-of-time': 'Not saved yet: the ledger did not get to it. Save again to finish.',
+      'file-unreadable': 'That file could not be opened. Choose it again, or another one.',
       'import-empty': 'Choose a file or paste a list with one transaction on each row.',
       'import-too-large': 'That file is too large.',
       'import-not-text':
@@ -407,6 +411,15 @@ export const en = {
     addsUpRate: 'The trades add up. Return {rate}.',
     addsUpYearly: 'The trades add up. Return {rate} a year.',
     rows: 'Rows in the list',
+    counts: {
+      fresh: { one: '{n} new transaction', other: '{n} new transactions' },
+      recorded: { one: '{n} already recorded', other: '{n} already recorded' },
+      noHolding: { one: '{n} row without a holding', other: '{n} rows without a holding' },
+      unreadable: { one: '{n} row that is not imported', other: '{n} rows that are not imported' },
+      leftOut: { one: '{n} row left out', other: '{n} rows left out' },
+    } as Record<keyof HistoryCounts, CountMessage>,
+    change: 'Change',
+    changeFor: '{label}: pick another holding',
     row: 'Row {n}',
     rowCount: { one: '{n} row', other: '{n} rows' } as CountMessage,
     showAll: { one: 'Show {n} more row', other: 'Show {n} more rows' } as CountMessage,
@@ -720,6 +733,10 @@ export const ro: Messages = {
       'refresh-timeout':
         'Actualizarea a durat prea mult. Prețurile pot sosi totuși: verifică peste un minut.',
       'refresh-failed': 'Prețurile nu au putut fi actualizate. Încearcă din nou mai târziu.',
+      'row-not-saved': 'Rândul nu a putut fi salvat. Salvează din nou ca să mai încerci.',
+      'row-out-of-time':
+        'Nesalvat încă: registrul nu a ajuns la el. Salvează din nou ca să termini.',
+      'file-unreadable': 'Fișierul nu a putut fi deschis. Alege-l din nou sau alege altul.',
       'import-empty': 'Alege un fișier sau lipește o listă cu câte o tranzacție pe rând.',
       'import-too-large': 'Fișierul este prea mare.',
       'import-not-text':
@@ -1068,6 +1085,31 @@ export const ro: Messages = {
     addsUpRate: 'Tranzacțiile se potrivesc. Randament {rate}.',
     addsUpYearly: 'Tranzacțiile se potrivesc. Randament {rate} pe an.',
     rows: 'Rândurile din listă',
+    counts: {
+      fresh: {
+        one: '{n} tranzacție nouă',
+        other: '{n} tranzacții noi',
+        many: '{n} de tranzacții noi',
+      },
+      recorded: { one: '{n} deja înregistrată', other: '{n} deja înregistrate' },
+      noHolding: {
+        one: '{n} rând fără deținere',
+        other: '{n} rânduri fără deținere',
+        many: '{n} de rânduri fără deținere',
+      },
+      unreadable: {
+        one: '{n} rând care nu se importă',
+        other: '{n} rânduri care nu se importă',
+        many: '{n} de rânduri care nu se importă',
+      },
+      leftOut: {
+        one: '{n} rând lăsat deoparte',
+        other: '{n} rânduri lăsate deoparte',
+        many: '{n} de rânduri lăsate deoparte',
+      },
+    },
+    change: 'Schimbă',
+    changeFor: '{label}: alege altă deținere',
     row: 'Rândul {n}',
     rowCount: { one: '{n} rând', other: '{n} rânduri', many: '{n} de rânduri' },
     showAll: {
@@ -1097,7 +1139,7 @@ export const ro: Messages = {
         'Nu s-a salvat nimic încă, fiindcă lista este citită altfel decât la ultima verificare. Acestea sunt rândurile de acum.',
       'import-nothing': 'Toate rândurile sunt lăsate deoparte. Bifează cel puțin unul.',
       'import-recorded': 'Nu este nimic nou de salvat în această listă.',
-      'partly-saved': 'S-au salvat {saved} din {of}. Salvează din nou pentru rest.',
+      'partly-saved': 'Salvate: {saved} din {of}. Salvează din nou pentru rest.',
     },
     saved: {
       one: 'S-a importat {n} tranzacție. Deținerile nu s-au schimbat.',

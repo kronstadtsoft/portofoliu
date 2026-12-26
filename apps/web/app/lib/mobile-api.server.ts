@@ -765,6 +765,15 @@ async function handleResearchUpdateLog(ctx: AuthedContext, id: string): Promise<
   return append(LOG_ATTEMPTS)
 }
 
+/** The phone sends the name of a file percent-encoded: `raport%20anual.pdf`. */
+function sentName(name: string): string {
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return name
+  }
+}
+
 async function handleResearchArtifactUpload(ctx: AuthedContext, id: string): Promise<Response> {
   if (oversizeRequest(ctx.request)) {
     return mobileJson({ error: OVERSIZE }, TOO_LARGE)
@@ -774,6 +783,10 @@ async function handleResearchArtifactUpload(ctx: AuthedContext, id: string): Pro
     form = await ctx.request.formData()
   } catch {
     return mobileJson({ error: 'Invalid multipart upload.' }, BAD_REQUEST)
+  }
+  const file = form.get('file')
+  if (file instanceof File) {
+    form.set('file', file, sentName(file.name))
   }
   const refusal = await attachArtifact(ctx.cms, id, form)
   if (refusal !== null) {
@@ -792,7 +805,21 @@ async function handleHistoryImport(ctx: AuthedContext): Promise<Response> {
   } catch {
     return mobileJson({ error: 'Invalid multipart upload.' }, BAD_REQUEST)
   }
-  const answer = await importHistoryData(ctx.cms, form)
+  // A save goes in parts. One that gets no answer must not hide that the parts before it were saved.
+  const cms = {
+    ...ctx.cms,
+    fetch: async (path: string, init?: RequestInit) => {
+      try {
+        return await ctx.cms.fetch(path, init)
+      } catch (error) {
+        if (error instanceof MobileApiError && error.code === 'unavailable') {
+          return new Response(null, { status: error.status })
+        }
+        throw error
+      }
+    },
+  }
+  const answer = await importHistoryData(cms, form)
   return 'state' in answer
     ? mobileJson(answer)
     : mobileJson({ code: answer.code, error: answer.message }, BAD_REQUEST)

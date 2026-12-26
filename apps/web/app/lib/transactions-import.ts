@@ -12,6 +12,7 @@ import {
   type HistoryInstrument,
   type HistoryRowState,
   historyColumnField,
+  historyCounts,
   historyHoldingField,
   type LedgerTransaction,
   LIABILITY_KIND,
@@ -364,18 +365,13 @@ export const readingKey = (rows: readonly HistoryRow[]): Promise<string> =>
   sha256Hex(JSON.stringify(rows.map(({ holdingId, read }) => [holdingId, read])))
 
 export function historySummary(rows: readonly PlannedRow[]): string {
-  const count = (...states: readonly HistoryRowState[]) =>
-    rows.filter(({ state }) => states.includes(state)).length
+  const counts = historyCounts(rows)
   const parts = [
-    [count('new'), 'new transaction', 'new transactions'],
-    [count('recorded'), 'already recorded', 'already recorded'],
-    [count('no-holding'), 'row without a holding', 'rows without a holding'],
-    [
-      count('type', 'date', 'quantity', 'amount', 'currency'),
-      'row that is not imported',
-      'rows that are not imported',
-    ],
-    [count('left-out'), 'row left out', 'rows left out'],
+    [counts.fresh, 'new transaction', 'new transactions'],
+    [counts.recorded, 'already recorded', 'already recorded'],
+    [counts.noHolding, 'row without a holding', 'rows without a holding'],
+    [counts.unreadable, 'row that is not imported', 'rows that are not imported'],
+    [counts.leftOut, 'row left out', 'rows left out'],
   ] as const
   return parts
     .filter(([total]) => total > 0)

@@ -87,6 +87,9 @@ export function useWrite(draft: object) {
     ])
   }
 
+  /** Takes back what the last attempt said, for an editor that starts over. */
+  const clear = () => setError(null)
+
   /** Stops a save for a reason that belongs to no single field, until any field changes. */
   function refuse(reason: string) {
     setError(null)
@@ -109,6 +112,7 @@ export function useWrite(draft: object) {
     run,
     save,
     refuse,
+    clear,
     confirm,
     leave,
   }

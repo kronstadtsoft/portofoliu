@@ -7,6 +7,7 @@ import {
   type HistoryReview,
   type HistoryReviewRow,
   historyAnswersOf,
+  historyCounts,
   historyFields,
   MAX_LIST_BYTES,
   offeredRows,
@@ -15,12 +16,13 @@ import {
 import * as DocumentPicker from 'expo-document-picker'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
-import { type ReactNode, useMemo, useState } from 'react'
+import { memo, type ReactNode, useCallback, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { ApiError, type PickedFile } from '@/lib/api'
+import { errorText } from '@/lib/errors'
 import { formatIsoDay, formatQuantity, formatSignedPct } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
@@ -40,6 +42,18 @@ function Note({ children }: { readonly children: ReactNode }) {
     <Text
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
+    >
+      {children}
+    </Text>
+  )
+}
+
+function Label({ children }: { readonly children: string }) {
+  const c = useColors()
+  return (
+    <Text
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
+      style={{ fontSize: 15, fontWeight: '600', color: c.ink }}
     >
       {children}
     </Text>
@@ -77,13 +91,15 @@ function Choice<Value extends string | number | null>({
   )
 }
 
-function ReadingPart({
+const ReadingPart = memo(function ReadingFields({
   review,
-  answers,
+  columns: picked,
+  dayOrder,
+  decimalMark,
+  currency,
   change,
-}: {
+}: Pick<HistoryAnswers, 'columns' | 'currency' | 'dayOrder' | 'decimalMark'> & {
   readonly review: HistoryReview
-  readonly answers: HistoryAnswers
   readonly change: Change
 }) {
   const { t } = useI18n()
@@ -113,54 +129,91 @@ function ReadingPart({
           <Kicker>{words.reading}</Kicker>
           <Choice
             label={words.dates}
-            value={answers.dayOrder}
+            value={dayOrder}
             options={(['day-first', 'month-first'] as const).map((value) => ({
               value,
               label: words.order[value],
             }))}
-            onChange={(dayOrder) => change({ dayOrder })}
+            onChange={(order) => change({ dayOrder: order })}
           />
           <Choice
             label={words.numbers}
-            value={answers.decimalMark}
+            value={decimalMark}
             options={[
               { value: ',', label: '1.234,56' },
               { value: '.', label: '1,234.56' },
             ]}
-            onChange={(decimalMark) => change({ decimalMark })}
+            onChange={(mark) => change({ decimalMark: mark })}
           />
           {TRADE_FIELDS.map((field) => (
             <Choice
               key={field}
               label={words.field[field]}
-              value={answers.columns[field] ?? null}
+              value={picked[field] ?? null}
               options={columns}
               onChange={(column) => {
-                const { [field]: _before, ...others } = answers.columns
+                const { [field]: _before, ...others } = picked
                 change({ columns: column === null ? others : { ...others, [field]: column } })
               }}
             />
           ))}
           <Choice
             label={words.fallback}
-            value={answers.currency}
+            value={currency}
             options={CURRENCY_CODES.map((code) => ({ value: code, label: code }))}
-            onChange={(currency) => change({ currency })}
+            onChange={(code) => change({ currency: code })}
           />
           <Note>{words.totalNote}</Note>
         </Card>
       ) : null}
     </>
   )
+})
+
+function HoldingChoice({
+  label,
+  note,
+  value,
+  options,
+  onChange,
+}: {
+  readonly label: string
+  readonly note: string
+  readonly value: number | null
+  readonly options: readonly { readonly value: number | null; readonly label: string }[]
+  readonly onChange: (value: number | null) => void
+}) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const picked = options.find((option) => option.value === value)
+  if (open) {
+    return <Choice label={label} note={note} value={value} options={options} onChange={onChange} />
+  }
+  // A list can name fifty things and a member hold as many, too much to draw all at once.
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Note>{`${label} · ${note}`}</Note>
+        <Label>{picked?.label ?? t.history.leaveOut}</Label>
+      </View>
+      <Button
+        label={t.history.change}
+        accessibilityLabel={fill(t.history.changeFor, { label })}
+        variant="quiet"
+        compact={true}
+        onPress={() => setOpen(true)}
+      />
+    </View>
+  )
 }
 
-function HoldingsPart({
+const HoldingsPart = memo(function HoldingsFields({
   review,
-  answers,
+  holdings,
   change,
 }: {
   readonly review: HistoryReview
-  readonly answers: HistoryAnswers
+  readonly holdings: HistoryAnswers['holdings']
   readonly change: Change
 }) {
   const { t } = useI18n()
@@ -169,26 +222,24 @@ function HoldingsPart({
   if (instruments.length === 0) {
     return null
   }
-  const optionOf = ({ id, name, closed }: HistoryReview['choices'][number]) => ({
-    value: id,
-    label: closed ? fill(words.closed, { name }) : name,
-  })
+  const options = [
+    { value: null, label: words.leaveOut },
+    ...choices.map(({ id, name, closed }) => ({
+      value: id,
+      label: closed ? fill(words.closed, { name }) : name,
+    })),
+  ]
   return (
     <Card style={{ gap: space.md }}>
       <Kicker>{words.holdings}</Kicker>
-      {instruments.map(({ key, label, rows, holdingId }) => (
-        <Choice
+      {instruments.map(({ key, label, rows }) => (
+        <HoldingChoice
           key={key}
           label={key === '' ? words.unnamed : label}
           note={counted(words.rowCount, rows)}
-          value={answers.holdings[key] ?? null}
-          // The one it was read as comes first, since the row scrolls and would hide it.
-          options={[
-            ...choices.filter(({ id }) => id === holdingId).map(optionOf),
-            { value: null, label: words.leaveOut },
-            ...choices.filter(({ id }) => id !== holdingId).map(optionOf),
-          ]}
-          onChange={(picked) => change({ holdings: { ...answers.holdings, [key]: picked } })}
+          value={holdings[key] ?? null}
+          options={options}
+          onChange={(picked) => change({ holdings: { ...holdings, [key]: picked } })}
         />
       ))}
       {instruments.every(({ holdingId }) => holdingId !== null) ? null : (
@@ -196,7 +247,7 @@ function HoldingsPart({
       )}
     </Card>
   )
-}
+})
 
 function OutlookPart({ outlooks }: { readonly outlooks: readonly HistoryOutlook[] }) {
   const { t, locale } = useI18n()
@@ -221,15 +272,17 @@ function OutlookPart({ outlooks }: { readonly outlooks: readonly HistoryOutlook[
   )
 }
 
-function TradeRow({
+const TradeRow = memo(function TradeLine({
   row,
   leftOut,
+  offered,
   onToggle,
 }: {
   readonly row: HistoryReviewRow
   readonly leftOut: boolean
-  /** Missing for a row that is not the member's to tick. */
-  readonly onToggle: (() => void) | null
+  /** Whether the row is the member's to tick. */
+  readonly offered: boolean
+  readonly onToggle: (at: number) => void
 }) {
   const c = useColors()
   const { t, locale } = useI18n()
@@ -245,15 +298,15 @@ function TradeRow({
     trade === null
       ? fill(t.history.row, { n: String(at + 1) })
       : `${LABELS[locale].transactionType[trade.type]}, ${formatIsoDay(trade.day, locale)}`
-  const shownState = onToggle === null ? state : leftOut ? 'left-out' : 'new'
+  const shownState = offered ? (leftOut ? 'left-out' : 'new') : state
   return (
     <Pressable
-      accessibilityRole={onToggle === null ? 'text' : 'checkbox'}
-      accessibilityState={onToggle === null ? {} : { checked: !leftOut }}
-      disabled={onToggle === null}
+      accessibilityRole={offered ? 'checkbox' : 'text'}
+      accessibilityState={offered ? { checked: !leftOut } : {}}
+      disabled={!offered}
       onPress={() => {
         void Haptics.selectionAsync()
-        onToggle?.()
+        onToggle(at)
       }}
       style={[styles.row, { borderTopColor: c.hairline }]}
     >
@@ -263,21 +316,18 @@ function TradeRow({
         accessibilityElementsHidden={true}
         style={{ width: 20, fontSize: 17, color: leftOut ? c.inkFaint : c.accent }}
       >
-        {onToggle === null ? '' : leftOut ? '○' : '✓'}
+        {offered ? (leftOut ? '○' : '✓') : ''}
       </Text>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text
-          maxFontSizeMultiplier={MAX_FONT_SCALE}
-          style={{ fontSize: 15, fontWeight: '600', color: c.ink }}
-        >
-          {title}
-        </Text>
+        <Label>{title}</Label>
         <Note>{[label, ...units].filter(Boolean).join(' · ')}</Note>
         <Text
           maxFontSizeMultiplier={MAX_FONT_SCALE}
           style={{ fontSize: 12, color: failure === null ? c.inkSoft : c.down }}
         >
-          {failure ?? t.history.state[shownState]}
+          {failure === null
+            ? t.history.state[shownState]
+            : errorText(new ApiError(failure.message, 0, failure.code), t)}
         </Text>
       </View>
       {trade === null ? null : (
@@ -287,47 +337,50 @@ function TradeRow({
       )}
     </Pressable>
   )
-}
+})
+
+/** A row past the first ones that the member should not have to look for. */
+const wantsNotice = ({ failure, state }: HistoryReviewRow): boolean =>
+  failure !== null || !['new', 'recorded', 'left-out'].includes(state)
+
+type Ticks = HistoryAnswers['leftOut']
 
 function RowsPart({
   review,
-  answers,
+  leftOut,
   change,
 }: {
   readonly review: HistoryReview
-  readonly answers: HistoryAnswers
-  readonly change: Change
+  readonly leftOut: Ticks
+  readonly change: (next: (before: Ticks) => Ticks) => void
 }) {
   const { t } = useI18n()
   const [all, setAll] = useState(false)
   const { rows } = review
-  const { leftOut } = answers
   const offered = useMemo(() => new Set(offeredRows(review).map(({ at }) => at)), [review])
-  const hiddenRows = all ? 0 : Math.max(0, rows.length - FIRST_ROWS)
+  const shown = all ? rows : rows.filter((row, at) => at < FIRST_ROWS || wantsNotice(row))
+  const toggle = useCallback(
+    (at: number) =>
+      change((before) =>
+        before.includes(at) ? before.filter((one) => one !== at) : [...before, at],
+      ),
+    [change],
+  )
   return (
     <Card style={{ paddingBottom: space.sm }}>
       <Kicker>{t.history.rows}</Kicker>
-      {rows.slice(0, rows.length - hiddenRows).map((row) => {
-        const out = leftOut.includes(row.at)
-        return (
-          <TradeRow
-            key={row.at}
-            row={row}
-            leftOut={out}
-            onToggle={
-              offered.has(row.at)
-                ? () =>
-                    change({
-                      leftOut: out ? leftOut.filter((at) => at !== row.at) : [...leftOut, row.at],
-                    })
-                : null
-            }
-          />
-        )
-      })}
-      {hiddenRows === 0 ? null : (
+      {shown.map((row) => (
+        <TradeRow
+          key={row.at}
+          row={row}
+          leftOut={leftOut.includes(row.at)}
+          offered={offered.has(row.at)}
+          onToggle={toggle}
+        />
+      ))}
+      {shown.length === rows.length ? null : (
         <Button
-          label={counted(t.history.showAll, hiddenRows)}
+          label={counted(t.history.showAll, rows.length - shown.length)}
           variant="quiet"
           onPress={() => setAll(true)}
         />
@@ -335,6 +388,8 @@ function RowsPart({
     </Card>
   )
 }
+
+const COUNTED = ['fresh', 'recorded', 'noHolding', 'unreadable', 'leftOut'] as const
 
 const readingOf = ({ leftOut: _ticks, ...reading }: HistoryAnswers): string =>
   JSON.stringify([
@@ -369,11 +424,24 @@ function ReviewStep({
   const { review, notice } = answer
   const read = useMemo(() => historyAnswersOf(review), [review])
   const [answers, setAnswers] = useState(read)
-  const change: Change = (next) => setAnswers({ ...answers, ...next })
+  const change = useCallback<Change>((next) => setAnswers((now) => ({ ...now, ...next })), [])
+  const changeTicks = useCallback(
+    (next: (before: Ticks) => Ticks) =>
+      setAnswers((now) => ({ ...now, leftOut: next(now.leftOut) })),
+    [],
+  )
   const changed = readingOf(answers) !== readingOf(read)
   const saves = offeredRows(review).filter(({ at }) => !answers.leftOut.includes(at)).length
   const check = () => send(historyFields(review, answers, 'check'))
-  const parts = { review, answers, change }
+  const { leftOut, holdings, columns, dayOrder, decimalMark, currency } = answers
+  const ticked = {
+    ...historyCounts(review.rows),
+    fresh: saves,
+    leftOut: offeredRows(review).length - saves,
+  }
+  const summary = COUNTED.filter((state) => ticked[state] > 0)
+    .map((state) => counted(words.counts[state], ticked[state]))
+    .join(', ')
   return (
     <EditorScreen
       title={words.title}
@@ -386,11 +454,18 @@ function ReviewStep({
       actions={<Button label={words.restart} variant="quiet" disabled={busy} onPress={restart} />}
     >
       {notice === null ? null : <Notice tone="warn">{noticeText(notice, words.notice)}</Notice>}
-      <ReadingPart {...parts} />
-      <HoldingsPart {...parts} />
+      <ReadingPart
+        review={review}
+        columns={columns}
+        dayOrder={dayOrder}
+        decimalMark={decimalMark}
+        currency={currency}
+        change={change}
+      />
+      <HoldingsPart review={review} holdings={holdings} change={change} />
       {changed ? null : <OutlookPart outlooks={review.outlooks} />}
-      <RowsPart {...parts} />
-      {changed ? <Note>{words.changed}</Note> : null}
+      <RowsPart review={review} leftOut={leftOut} change={changeTicks} />
+      <Note>{changed ? words.changed : `${summary}.`}</Note>
     </EditorScreen>
   )
 }
@@ -404,7 +479,7 @@ export default function TransactionsImportScreen() {
   const [answer, setAnswer] = useState<HistoryImportAnswer | null>(null)
   // Each answer starts the review again, so that every choice stands as the list was read.
   const [step, setStep] = useState(0)
-  const { busy, error, run } = useWrite({ text })
+  const { busy, error, run, refuse, clear } = useWrite({ text })
 
   const send = (
     fields: readonly (readonly [string, string])[],
@@ -414,27 +489,32 @@ export default function TransactionsImportScreen() {
       const next = await api.importHistory(fields, file)
       setAnswer(next)
       setStep((before) => before + 1)
-      const saved = next.state === 'saved' || next.notice?.code === 'partly-saved'
+      const saved =
+        next.state === 'saved' || (next.notice?.code === 'partly-saved' && next.notice.saved > 0)
       if (saved) {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      }
+      // Also after a save that found nothing new: an earlier one may have lost its answer.
+      if (fields.some(([name, value]) => name === 'intent' && value === 'save')) {
         await invalidate()
       }
     })
 
   async function pick() {
-    // Android names a CSV file in many ways, so any file can be chosen and the server judges it.
-    const picked = await DocumentPicker.getDocumentAsync({
-      type: '*/*',
-      copyToCacheDirectory: true,
-    })
+    let picked: DocumentPicker.DocumentPickerResult
+    try {
+      // Android names a CSV file in many ways, so any file can be chosen and the server judges it.
+      picked = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true })
+    } catch {
+      refuse(t.common.failures['file-unreadable'])
+      return
+    }
     const asset = picked.canceled ? undefined : picked.assets[0]
     if (asset === undefined) {
       return
     }
     if ((asset.size ?? 0) > MAX_LIST_BYTES) {
-      await run(() =>
-        Promise.reject(new ApiError('That file is too large.', 413, 'import-too-large')),
-      )
+      refuse(t.common.failures['import-too-large'])
       return
     }
     await send([['intent', 'check']], {
@@ -465,7 +545,10 @@ export default function TransactionsImportScreen() {
         busy={busy}
         error={error}
         send={(fields) => void send(fields)}
-        restart={() => setAnswer(null)}
+        restart={() => {
+          clear()
+          setAnswer(null)
+        }}
       />
     )
   }

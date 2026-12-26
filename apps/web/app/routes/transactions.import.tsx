@@ -24,6 +24,7 @@ import { columnOptions, markOptions, PICK_A_MARK } from '../lib/holdings-import'
 import { rawText } from '../lib/list-upload.server'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { CURRENCY_OPTIONS } from '../lib/select-options'
+import type { RowFailure } from '../lib/transactions.server'
 import {
   historySelects,
   historySummary,
@@ -54,7 +55,7 @@ interface Shown {
   readonly review: Review | null
   readonly notice: string | null
   /** Why a row was not saved, by its place in the list. */
-  readonly failures: ReadonlyMap<number, string>
+  readonly failures: ReadonlyMap<number, RowFailure>
 }
 
 const shown = (text: string, over: Partial<Shown>): Shown => ({
@@ -298,7 +299,7 @@ function RowsTable({ rows, failures }: Pick<Review, 'rows'> & Pick<Shown, 'failu
             const { at, name, symbol, read, included, state } = row
             const label = symbol || name
             const trade = typeof read === 'object' ? read : null
-            const verdict = <Verdict row={row} failure={failures.get(at)} />
+            const verdict = <Verdict row={row} failure={failures.get(at)?.message} />
             return (
               <Row key={at}>
                 <Td>

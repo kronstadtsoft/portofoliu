@@ -34,8 +34,8 @@ export interface HistoryReviewRow {
     readonly amount: number
     readonly currency: CurrencyCode
   } | null
-  /** Why a save left the row out. */
-  readonly failure: string | null
+  /** Why it was not saved. `code` is null when the ledger said it in words of its own. */
+  readonly failure: { readonly code: string | null; readonly message: string } | null
 }
 
 /** What the trades of one holding say once the list is saved. */
@@ -114,6 +114,26 @@ export function historyAnswersOf(review: HistoryReview): HistoryAnswers {
 /** The rows a member can tick: those that can be saved and are not recorded yet. */
 export const offeredRows = ({ rows }: HistoryReview): readonly HistoryReviewRow[] =>
   rows.filter(({ state }) => state === 'new' || state === 'left-out')
+
+export interface HistoryCounts {
+  readonly fresh: number
+  readonly recorded: number
+  readonly noHolding: number
+  readonly unreadable: number
+  readonly leftOut: number
+}
+
+export function historyCounts(rows: readonly { readonly state: HistoryRowState }[]): HistoryCounts {
+  const count = (...states: readonly HistoryRowState[]) =>
+    rows.filter(({ state }) => states.includes(state)).length
+  return {
+    fresh: count('new'),
+    recorded: count('recorded'),
+    noHolding: count('no-holding'),
+    unreadable: count('type', 'date', 'quantity', 'amount', 'currency'),
+    leftOut: count('left-out'),
+  }
+}
 
 /** The fields the import form of the website sends, for an app that has no such form. */
 export function historyFields(

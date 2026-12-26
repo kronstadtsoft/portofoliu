@@ -1019,12 +1019,51 @@ describe('what the phone reads', () => {
       notice: { code: 'import-nothing' },
     })
 
+    // The answer to that save was lost: its row is there now, though another one is still left out.
+    answers['GET /api/transactions'] = page([
+      {
+        id: 1,
+        holding: 4,
+        type: 'buy',
+        date: '2025-03-14T00:00:00.000Z',
+        quantity: 3,
+        amount: 300.5,
+        currency: 'EUR',
+      },
+    ])
+    expect(
+      await (await sendForm(historyFields(first.review, answersOf, 'save'))).json(),
+    ).toMatchObject({ notice: { code: 'import-recorded' } })
+
+    // A ledger that stops answering leaves the rows to save again, and says which.
+    answers['GET /api/transactions'] = page([])
+    answers['POST /api/transactions/import'] = () => {
+      throw new Error('no answer')
+    }
+    const unsaved = (await (
+      await sendForm(historyFields(first.review, answersOf, 'save'))
+    ).json()) as { notice: unknown; review: HistoryReview }
+    expect(unsaved.notice).toEqual({ code: 'partly-saved', saved: 0, of: 1 })
+    expect(unsaved.review.rows[0]?.failure?.code).toBe('row-not-saved')
+    expect(unsaved.review.importId).toBe(first.review.importId)
+
     const refused = await sendForm([
       ['intent', 'check'],
       ['text', ' '],
     ])
     expect(refused.status).toBe(400)
     expect(await refused.json()).toMatchObject({ code: 'import-empty' })
+  })
+
+  it('names an attached document as it was called on the phone', async () => {
+    answers['POST /api/artifacts'] = () => Response.json({ doc: { id: 9 } }, { status: 201 })
+    const form = new FormData()
+    form.append('type', 'other')
+    form.append('file', new File(['x'], 'raport%20anual.pdf', { type: 'application/pdf' }))
+
+    expect((await asMember('POST', 'research/3/artifacts', form)).status).toBe(201)
+    const { body } = calls.at(-1) as CmsCall
+    expect(((body as FormData).get('file') as File).name).toBe('raport anual.pdf')
   })
 
   it('has no transactions to show for a debt', async () => {

@@ -2,7 +2,9 @@ import {
   type HistoryImportAnswer,
   type HistoryNotice,
   type HistoryReview,
+  type HistoryReviewRow,
   heldOf,
+  historyCounts,
   type PerformanceRead,
   performanceOf,
 } from '@portfolio/shared'
@@ -12,7 +14,7 @@ import { listIn, refused } from './list-upload.server'
 import type { FormFailure } from './payload-errors'
 import { computePortfolio, type Portfolio } from './portfolio.server'
 import { distinctNames, type HoldingChoice, holdingChoices } from './transactions'
-import { listTransactions, recordHistory } from './transactions.server'
+import { listTransactions, type RowFailure, recordHistory } from './transactions.server'
 import {
   ALL_RECORDED,
   EMPTY_HISTORY,
@@ -109,7 +111,7 @@ export type HistoryAnswer =
       readonly review: Review
       readonly notice: HistoryNotice | null
       /** Why a row was not saved, by its place in the list. */
-      readonly failures: ReadonlyMap<number, string>
+      readonly failures: ReadonlyMap<number, RowFailure>
     }
   | { readonly kind: 'saved'; readonly count: number }
 
@@ -150,9 +152,9 @@ export async function importHistory(cms: CmsReader, form: FormData): Promise<His
   const entries = newEntriesIn(review.rows)
   if (entries.length === 0) {
     // A save whose answer was lost comes back to rows that it has already recorded.
-    const leftOut = review.rows.some(({ state }) => state === 'left-out')
+    const { recorded, leftOut } = historyCounts(review.rows)
     return refuse(
-      leftOut
+      recorded === 0 && leftOut > 0
         ? refused(NOTHING_TO_SAVE, 'import-nothing')
         : refused(ALL_RECORDED, 'import-recorded'),
       { text, review },
@@ -171,10 +173,13 @@ export async function importHistory(cms: CmsReader, form: FormData): Promise<His
       }
 }
 
+const failureData = (unsaved: RowFailure | undefined): HistoryReviewRow['failure'] =>
+  unsaved === undefined ? null : { code: unsaved.code ?? null, message: unsaved.message }
+
 /** The same review for the phone, which has no form to read it from. */
 function reviewData(
   { list, rows, outlooks, choices, importId, readingKey: key }: Review,
-  failures: ReadonlyMap<number, string>,
+  failures: ReadonlyMap<number, RowFailure>,
 ): HistoryReview {
   const { reading } = list
   return {
@@ -197,7 +202,7 @@ function reviewData(
       label: symbol || name,
       state,
       trade: typeof read === 'object' ? read : null,
-      failure: failures.get(at) ?? null,
+      failure: failureData(failures.get(at)),
     })),
     outlooks: outlooks.map(({ holdingId, name, added, read }) => ({
       holdingId,

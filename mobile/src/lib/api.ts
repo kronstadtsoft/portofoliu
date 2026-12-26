@@ -4,6 +4,7 @@ import {
   type PortfolioReturn,
   SESSION_SECONDS,
 } from '@portfolio/shared'
+import { File } from 'expo-file-system'
 import { Platform } from 'react-native'
 import { normalizeOrigin } from './config'
 import type {
@@ -34,9 +35,17 @@ export interface PickedFile {
   readonly mimeType: string
 }
 
-/** React Native's FormData accepts `{ uri, name, type }` objects for native file uploads. */
+/**
+ * Expo's `fetch` sends a part by its bytes, and refuses React Native's `{ uri, name, type }`. The
+ * demo reads the file from `uri` itself.
+ */
 const filePart = ({ uri, name, mimeType }: PickedFile): Blob =>
-  ({ uri, name, type: mimeType }) as unknown as Blob
+  ({
+    uri,
+    name,
+    type: mimeType,
+    bytes: () => new File(uri).bytes(),
+  }) as unknown as Blob
 
 export class ApiError extends Error {
   readonly status: number
