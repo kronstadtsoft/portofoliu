@@ -3,7 +3,7 @@ import { router, Stack } from 'expo-router'
 import type { ReactNode } from 'react'
 import { Pressable, Text } from 'react-native'
 import { useI18n } from '@/i18n'
-import { ErrorState, LoadingState, ScreenScroll } from './primitives'
+import { ErrorState, LoadingState, SavedCopy, ScreenScroll } from './primitives'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from './theme'
 
 /** The frame of a screen that slides up to show one record: a title, a way out, and its data. */
@@ -48,6 +48,7 @@ export function SheetScreen<T>({
         )
       ) : (
         <ScreenScroll keyboardAware={true} onRefresh={() => query.refetch()}>
+          <SavedCopy query={query} />
           {children(data)}
         </ScreenScroll>
       )}

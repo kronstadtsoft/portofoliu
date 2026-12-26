@@ -67,7 +67,7 @@ import {
 } from './social-auth.server'
 import { answerSplit } from './split-answer.server'
 import { pendingSplits, SPLIT_REFUSAL_MESSAGE } from './split-notices'
-import { readHoldingTransactions, recordOnce } from './transactions.server'
+import { readHoldingTransactions, readWholeReturn, recordOnce } from './transactions.server'
 import { TURNSTILE_UNCONFIGURED_MESSAGE, verifyTurnstile } from './turnstile.server'
 
 const UNKNOWN_CLIENT = 'unknown'
@@ -1183,6 +1183,9 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
 
   if (head === 'dashboard' && second === undefined && method === 'GET') {
     return handleDashboard(ctx)
+  }
+  if (head === 'return' && second === undefined && method === 'GET') {
+    return mobileJson(await readWholeReturn(ctx.cms))
   }
   if (head === 'refresh-prices' && second === undefined && method === 'POST') {
     const result = await refreshPrices(ctx.env, ctx.user.id)

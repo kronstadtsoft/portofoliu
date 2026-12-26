@@ -1,4 +1,8 @@
-import { EXPECTED_UPDATED_AT_HEADER, SESSION_SECONDS } from '@portfolio/shared'
+import {
+  EXPECTED_UPDATED_AT_HEADER,
+  type PortfolioReturn,
+  SESSION_SECONDS,
+} from '@portfolio/shared'
 import { Platform } from 'react-native'
 import { normalizeOrigin } from './config'
 import type {
@@ -349,6 +353,10 @@ export function createApiClient(hooks: ClientHooks) {
 
     getHoldingTransactions(id: number): Promise<HoldingTransactionsData> {
       return authedJson(`/api/mobile/holdings/${id}/transactions`)
+    },
+
+    getWholeReturn(): Promise<PortfolioReturn> {
+      return authedJson('/api/mobile/return')
     },
 
     confirmHoldingValue(id: number, expectedUpdatedAt: string | null): Promise<unknown> {

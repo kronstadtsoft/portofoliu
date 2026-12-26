@@ -1,4 +1,4 @@
-import type { AlertRule, ReturnGap, TransactionType } from '@portfolio/shared'
+import type { AlertRule, LeftOutGap, ReturnGap, TransactionType } from '@portfolio/shared'
 
 /** A phrase with a count in it, which agrees with the number in Romanian. */
 export interface CountMessage {
@@ -342,6 +342,44 @@ export const en = {
     scenarioProbability: 'probability (%)',
     notRefreshed: 'Not refreshed',
     empty: 'No research notes match.',
+  },
+  wholeReturn: {
+    title: 'Return',
+    open: 'See what your investments returned',
+    empty:
+      'Record what you bought and sold, from the first purchase. This screen then shows what your investments returned together.',
+    countedRows: {
+      one: '{n} holding counted.',
+      other: '{n} holdings counted, sold ones included.',
+    } as CountMessage,
+    leftOutRows: {
+      one: '{n} holding is not counted: see why below.',
+      other: '{n} holdings are not counted: see why below.',
+    } as CountMessage,
+    basis:
+      'Debts, and cash without a recorded purchase, are left out. Amounts in another currency are converted at the rate of their day, so exchange rates are part of the return.',
+    worth: 'Worth today',
+    stale: {
+      one: '{n} holding has an old price, value or exchange rate.',
+      other: '{n} holdings have an old price, value or exchange rate.',
+    } as CountMessage,
+    bought: 'Bought in total',
+    boughtNote: 'Also with money from earlier sales.',
+    noIndex:
+      'No comparison with an index is shown. It needs index prices for every day you bought or sold, and an index that could have paid what you took out.',
+    byHolding: 'By holding',
+    perYear: 'per year',
+    inTotal: 'in total',
+    notCounted: 'Not counted',
+    gap: {
+      'no-trades': 'No purchase recorded',
+      currencies: 'Transactions in more than one currency',
+      split: 'A stock split waits for your answer in Holdings',
+      quantity: 'Purchases and sales do not add up to its quantity',
+      outdated: 'Its value was written before the last trade',
+      value: 'No current value',
+      rate: 'No exchange rate for today or for one of its days',
+    } as Record<LeftOutGap, string>,
   },
   transactions: {
     title: 'Transactions',
@@ -882,6 +920,47 @@ export const ro: Messages = {
     scenarioProbability: 'probabilitate (%)',
     notRefreshed: 'Neactualizat',
     empty: 'Nu există note de cercetare care să corespundă.',
+  },
+  wholeReturn: {
+    title: 'Randament',
+    open: 'Vezi randamentul investițiilor',
+    empty:
+      'Înregistrează ce ai cumpărat și ce ai vândut, de la prima achiziție. Aici apare apoi randamentul tuturor investițiilor la un loc.',
+    countedRows: {
+      one: 'Calculat din {n} deținere.',
+      other: 'Calculat din {n} dețineri, inclusiv cele vândute.',
+      many: 'Calculat din {n} de dețineri, inclusiv cele vândute.',
+    },
+    leftOutRows: {
+      one: '{n} deținere nu este inclusă: vezi mai jos de ce.',
+      other: '{n} dețineri nu sunt incluse: vezi mai jos de ce.',
+      many: '{n} de dețineri nu sunt incluse: vezi mai jos de ce.',
+    },
+    basis:
+      'Datoriile și numerarul fără o achiziție înregistrată nu intră în calcul. Sumele în altă monedă sunt convertite la cursul din ziua lor, deci și cursul face parte din randament.',
+    worth: 'Valoare azi',
+    stale: {
+      one: '{n} deținere are un preț, o valoare sau un curs vechi.',
+      other: '{n} dețineri au un preț, o valoare sau un curs vechi.',
+      many: '{n} de dețineri au un preț, o valoare sau un curs vechi.',
+    },
+    bought: 'Total cumpărat',
+    boughtNote: 'Inclusiv cu bani din vânzări anterioare.',
+    noIndex:
+      'Nu apare o comparație cu un indice. Ea are nevoie de prețurile indicelui în fiecare zi în care ai cumpărat sau ai vândut și de un indice care ar fi putut plăti cât ai retras.',
+    byHolding: 'Pe dețineri',
+    perYear: 'pe an',
+    inTotal: 'în total',
+    notCounted: 'Neincluse',
+    gap: {
+      'no-trades': 'Nicio achiziție înregistrată',
+      currencies: 'Tranzacții în mai multe monede',
+      split: 'O divizare de acțiuni așteaptă răspunsul tău în Dețineri',
+      quantity: 'Cumpărările și vânzările nu dau cantitatea deținută',
+      outdated: 'Valoarea a fost scrisă înainte de ultima tranzacție',
+      value: 'Nicio valoare curentă',
+      rate: 'Lipsește cursul de azi sau cel dintr-una dintre zile',
+    },
   },
   transactions: {
     title: 'Tranzacții',

@@ -35,6 +35,7 @@ import {
   researchListOf,
   transactionsOf,
   valued,
+  wholeReturnOf,
 } from './shape'
 import { zipOf } from './zip'
 
@@ -450,6 +451,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
           ? transactionsOf(store, holding, clock())
           : holdingAlertsOf(store, holding),
       )
+    }
+    if (head === 'return') {
+      return json(wholeReturnOf(store, clock()))
     }
     if (head === 'accounts') {
       return json({ accounts: store.accounts })

@@ -1084,6 +1084,15 @@ describe('what the phone reads', () => {
     )
   })
 
+  it('answers the return of the whole portfolio', async () => {
+    answers['GET /api/holdings'] = page([])
+    answers['GET /api/transactions'] = page([])
+    answers['GET /api/market-history'] = page([])
+    const response = await asMember('GET', 'return')
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ whole: null, counted: [], leftOut: [] })
+  })
+
   it('sends every open event for reminders, whatever the screen shows', async () => {
     answers['GET /api/events'] = page([
       { id: 14, title: 'Results', date: '2027-10-21T00:00:00.000Z', type: 'earnings' },

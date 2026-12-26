@@ -564,6 +564,12 @@ export default function NetWorthScreen() {
               )}
             </Card>
 
+            <Button
+              label={t.wholeReturn.open}
+              variant="quiet"
+              onPress={() => router.push('/return')}
+            />
+
             {/* Largest holdings */}
             <Card style={{ gap: space.sm }}>
               <View style={styles.topBar}>
