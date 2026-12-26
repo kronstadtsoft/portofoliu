@@ -1,17 +1,21 @@
 import { describe, expect, test } from 'bun:test'
 import { lexicalFromText } from '@portfolio/shared'
 import {
+  BLANK_SETTINGS_DRAFT,
   formattedProse,
   holdingDraftOf,
   holdingSave,
   holdsSent,
   isCalendarDay,
-  NEW_RESEARCH_DRAFT,
   newHoldingDraft,
+  newResearchDraft,
   newTransactionDraft,
   numberText,
+  type OpenedDraft,
   researchDraftOf,
   researchSave,
+  type SettingsDraft,
+  settingsSave,
   shouldFollow,
   transactionDraftOf,
   transactionSave,
@@ -220,7 +224,7 @@ describe('editing a research note', () => {
   })
 
   test('a new note leaves out the suggested scenarios nobody valued', () => {
-    const draft = { ...NEW_RESEARCH_DRAFT, company: 'New' }
+    const draft = { ...newResearchDraft('EUR'), company: 'New' }
     expect(bodyOf(researchSave(draft, null, '.', NOW))).toMatchObject({
       company: 'New',
       scenarios: [],
@@ -238,6 +242,49 @@ describe('a record that refreshes behind its editor', () => {
     expect(shouldFollow(v2, v1, { name: 'A' })).toBe(true)
     expect(shouldFollow(v2, v1, { name: 'Mine' })).toBe(false)
     expect(shouldFollow(v1, v1, { name: 'A' })).toBe(false)
+  })
+})
+
+describe('the valuation settings', () => {
+  const opened: SettingsDraft = {
+    baseCurrency: 'EUR',
+    upsideBasis: 'point',
+    priceStale: '120',
+    fxStale: '36',
+    manualStale: '180',
+  }
+
+  test('send only what changed, so a change made on the web meanwhile stays', () => {
+    expect(settingsSave({ ...opened, fxStale: '48' }, opened)).toEqual({
+      ok: true,
+      body: { fxStaleAfterHours: 48 },
+    })
+    expect(settingsSave(opened, opened)).toEqual({ ok: true, body: {} })
+  })
+
+  test('follow the server again once saved, with a change from the web beside its own', () => {
+    const sent = { ...opened, fxStale: '48' }
+    const onServer: OpenedDraft<SettingsDraft> = {
+      draft: { ...sent, baseCurrency: 'RON' },
+      updatedAt: 'v3',
+    }
+
+    expect(shouldFollow(onServer, { draft: opened, updatedAt: 'v1' }, sent)).toBe(false)
+    expect(shouldFollow(onServer, { draft: sent, updatedAt: 'v1' }, sent)).toBe(true)
+    // Until it arrives, the version from before the save must not put the old values back.
+    const before = { draft: opened, updatedAt: 'v1' }
+    expect(shouldFollow(before, { draft: sent, updatedAt: 'v1' }, sent, 'v1')).toBe(false)
+    expect(shouldFollow(onServer, { draft: sent, updatedAt: 'v1' }, sent, 'v1')).toBe(true)
+  })
+
+  test('refuse anything but a whole number, one or more', () => {
+    for (const priceStale of ['', '0', '1.5', '12h', '-3']) {
+      expect(settingsSave({ ...opened, priceStale }, opened)).toEqual({
+        ok: false,
+        problems: { priceStale: 'number' },
+      })
+    }
+    expect(settingsSave(BLANK_SETTINGS_DRAFT, null).ok).toBe(false)
   })
 })
 

@@ -293,6 +293,7 @@ export function holdingsOf(
       closedCount: closed.length,
     },
     holdings: store.holdings,
+    splits: [],
     accounts: store.accounts,
     baseCurrency: breakdown.baseCurrency,
     timeZone: store.settings.timeZone,

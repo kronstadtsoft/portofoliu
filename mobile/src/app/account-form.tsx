@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
+import { useSettingsQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { changedFields, type SaveBody } from '@/lib/drafts'
@@ -52,8 +53,10 @@ export default function AccountFormScreen() {
   })
   const existing =
     editId === null ? null : (accountsQuery.data?.accounts.find((a) => a.id === editId) ?? null)
+  const settings = useSettingsQuery()
+  const baseCurrency = settings.data?.settings.baseCurrency
   const { draft, opened, update, read } = useDraft(
-    BLANK,
+    { ...BLANK, currency: baseCurrency ?? BLANK.currency },
     existing === null ? null : { draft: draftOf(existing), updatedAt: existing.updatedAt ?? null },
     readAccount,
   )
@@ -76,7 +79,7 @@ export default function AccountFormScreen() {
       title={editId === null ? t.holdings.newAccount : t.holdings.editAccount}
       error={error}
       busy={busy}
-      ready={editId === null || opened !== null}
+      ready={editId === null ? baseCurrency !== undefined || settings.isError : opened !== null}
       onSave={handleSave}
       actions={
         editId !== null && existing ? (

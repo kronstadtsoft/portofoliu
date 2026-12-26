@@ -84,8 +84,11 @@ export const en = {
         'The cost of this holding is in {about}. Enter the amount in {about}, or choose “Already counts this”.',
       'trade-closed':
         'This holding is closed, so a trade cannot change it. Reopen it first, or choose “Already counts this”.',
+      'split-stale': 'That split was already answered, or the holding changed. Nothing was saved.',
+      'split-rounds-to-zero':
+        'Applying this split would round the quantity down to 0. Edit the quantity by hand instead.',
       'trade-split':
-        'The symbol of this holding has split. Answer the split on the website first, then record the trade.',
+        'The symbol of this holding has split. Answer the split in Holdings first, then record the trade.',
       'challenge-failed': 'The check did not pass. Try signing in again.',
       'challenge-unavailable': 'Sign-in is paused for this address. Wait a minute and try again.',
     },
@@ -253,6 +256,23 @@ export const en = {
     unarchiveConfirm: 'Reopen this account? Closed holdings stay closed.',
     deleteAccountConfirm: 'Deleting releases its holdings to Held directly.',
   },
+  splits: {
+    waiting: 'Stock split to answer',
+    waitingBody:
+      '{symbols}: until you say whether the quantity counts the new shares, net worth can be wrong.',
+    open: 'Open Holdings',
+    title: '{symbol} has split',
+    forward: 'On {day}, each share became {count}.',
+    reverse: {
+      one: 'On {day}, every {count} share became one.',
+      other: 'On {day}, every {count} shares became one.',
+    } as CountMessage,
+    question: 'Does the quantity of {name} still count the shares from before?',
+    apply: 'Yes, update it',
+    applyTo: 'Yes, make it {quantity}',
+    keep: 'No, keep it',
+    keepAt: 'No, keep {quantity}',
+  },
   research: {
     title: 'Research',
     newNote: 'New note',
@@ -330,7 +350,7 @@ export const en = {
     gap: {
       'no-trades': 'Record what you bought to see the return, from the first purchase.',
       currencies: 'No return is shown because the transactions are in more than one currency.',
-      split: 'No return is shown until you answer the stock split on the website.',
+      split: 'No return is shown until you answer the stock split in Holdings.',
       quantity:
         'No return is shown because the purchases and sales recorded here do not add up to the quantity of the holding.',
       outdated:
@@ -584,8 +604,12 @@ export const ro: Messages = {
         'Costul acestei dețineri este în {about}. Scrie suma în {about} sau alege „O include deja”.',
       'trade-closed':
         'Deținerea este închisă, deci o tranzacție nu o poate modifica. Redeschide-o sau alege „O include deja”.',
+      'split-stale':
+        'Ai răspuns deja la această divizare sau deținerea s-a schimbat. Nu s-a salvat nimic.',
+      'split-rounds-to-zero':
+        'Aplicată, divizarea ar rotunji cantitatea la 0. Modifică tu cantitatea.',
       'trade-split':
-        'Acțiunea acestei dețineri s-a divizat. Răspunde întâi pe site la divizare, apoi înregistrează tranzacția.',
+        'Acțiunea acestei dețineri s-a divizat. Răspunde întâi la divizare, în Dețineri, apoi înregistrează tranzacția.',
       'challenge-failed': 'Verificarea nu a reușit. Încearcă din nou să te autentifici.',
       'challenge-unavailable':
         'Autentificarea este oprită temporar pentru această adresă. Așteaptă un minut și încearcă din nou.',
@@ -754,6 +778,24 @@ export const ro: Messages = {
     unarchiveConfirm: 'Redeschizi acest cont? Deținerile închise rămân închise.',
     deleteAccountConfirm: 'Ștergerea mută deținerile la Deținut direct.',
   },
+  splits: {
+    waiting: 'Divizare de acțiuni fără răspuns',
+    waitingBody:
+      '{symbols}: până nu spui dacă numărul de acțiuni este cel nou, averea netă poate fi greșită.',
+    open: 'Deschide Dețineri',
+    title: '{symbol} s-a divizat',
+    forward: 'Pe {day}, fiecare acțiune a devenit {count}.',
+    reverse: {
+      one: 'Pe {day}, câte {count} acțiune a devenit una.',
+      other: 'Pe {day}, câte {count} acțiuni au devenit una.',
+      many: 'Pe {day}, câte {count} de acțiuni au devenit una.',
+    },
+    question: 'Cantitatea din {name} este tot cea de dinainte?',
+    apply: 'Da, actualizeaz-o',
+    applyTo: 'Da, treci {quantity}',
+    keep: 'Nu, las-o așa',
+    keepAt: 'Nu, rămâne {quantity}',
+  },
   research: {
     title: 'Cercetare',
     newNote: 'Notă nouă',
@@ -831,7 +873,7 @@ export const ro: Messages = {
     gap: {
       'no-trades': 'Înregistrează ce ai cumpărat, de la prima achiziție, ca să vezi randamentul.',
       currencies: 'Randamentul nu apare, fiindcă tranzacțiile sunt în mai multe monede.',
-      split: 'Randamentul nu apare până nu răspunzi pe site la divizarea acțiunii.',
+      split: 'Randamentul nu apare până nu răspunzi la divizarea acțiunii, în Dețineri.',
       quantity:
         'Randamentul nu apare, fiindcă cumpărările și vânzările de aici nu dau cantitatea deținută.',
       outdated:

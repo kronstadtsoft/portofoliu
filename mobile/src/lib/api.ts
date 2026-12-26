@@ -12,6 +12,7 @@ import type {
   HoldingsResponse,
   HoldingTransactionsData,
   MobileUser,
+  PendingSplit,
   ResearchDetailData,
   ResearchListData,
   SettingsData,
@@ -354,6 +355,16 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson(`/api/mobile/holdings/${id}/confirm-value`, {
         method: 'POST',
         ...jsonBody({}, expectedUpdatedAt),
+      })
+    },
+
+    answerSplit(
+      { holdingId, splitAt, quantity }: PendingSplit,
+      answer: 'applied' | 'kept',
+    ): Promise<unknown> {
+      return authedJson(`/api/mobile/holdings/${holdingId}/split`, {
+        method: 'POST',
+        ...jsonBody({ splitAt, quantity, answer }),
       })
     },
 

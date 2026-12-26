@@ -69,7 +69,7 @@ export default function HoldingFormScreen() {
       title={editId === null ? t.holdings.newHolding : t.holdings.editHolding}
       error={error}
       busy={busy}
-      ready={editId === null || opened !== null}
+      ready={editId === null ? holdingsQuery.data !== undefined : opened !== null}
       onSave={handleSave}
       actions={
         editId !== null && existing ? (

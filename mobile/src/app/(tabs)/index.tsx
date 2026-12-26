@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { isDemo } from '@/demo/backend'
 import { useDashboardQuery, useInvalidateLedger } from '@/hooks/useLedger'
-import { counted, useI18n } from '@/i18n'
+import { counted, fill, useI18n } from '@/i18n'
 import { alertScreen, firedText } from '@/lib/alerts'
 import { errorText } from '@/lib/errors'
 import {
@@ -108,6 +108,7 @@ export default function NetWorthScreen() {
     )
   }
 
+  const splitSymbols = [...new Set((data?.splits ?? []).map(({ symbol }) => symbol))]
   const empty = !data || data.holdings.length === 0
 
   const slices: DonutSlice[] = data
@@ -199,6 +200,19 @@ export default function NetWorthScreen() {
         ) : null}
 
         {refreshMsg ? <Notice tone={refreshMsg.tone}>{refreshMsg.text}</Notice> : null}
+
+        {splitSymbols.length > 0 ? (
+          <View style={{ gap: space.sm }}>
+            <Notice title={t.splits.waiting} tone="warn">
+              {fill(t.splits.waitingBody, { symbols: splitSymbols.join(', ') })}
+            </Notice>
+            <Button
+              label={t.splits.open}
+              variant="quiet"
+              onPress={() => router.push('/holdings')}
+            />
+          </View>
+        ) : null}
 
         {empty ? (
           <Card style={{ gap: space.md }}>

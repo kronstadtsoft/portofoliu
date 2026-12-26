@@ -531,6 +531,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       store.holdings = replaced(store.holdings, holding)
       return json({ ok: true })
     }
+    if (head === 'holdings' && third === 'split') {
+      throw new ApiError('That split was already answered.', 400, 'split-stale')
+    }
     if (isCollection(head) && second === undefined) {
       return json(create(head, body), 201)
     }
@@ -555,7 +558,11 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       return act(path, fields)
     }
     if (method === 'PATCH' && head === 'settings') {
-      store.settings = { ...store.settings, ...settingsFields(fields) }
+      store.settings = {
+        ...store.settings,
+        ...settingsFields(fields),
+        updatedAt: clock().toISOString(),
+      }
     } else if (method === 'PATCH' && isCollection(head)) {
       change(head, Number(second), fields)
     } else if (method === 'DELETE' && head === 'artifacts') {

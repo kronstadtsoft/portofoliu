@@ -11,6 +11,7 @@ import { formatMoney, formatQuantity, formatSignedPct, formatWeight, sinceDay } 
 import { closedDay, inLanguage, rowFlags } from '@/lib/holdingsView'
 import { maskMoney, toggleHideAmounts, useHideAmounts } from '@/lib/privacy'
 import type { HoldingGroupView } from '@/lib/types'
+import { SplitCard } from '@/screens/SplitCard'
 import {
   Button,
   Card,
@@ -276,6 +277,10 @@ export default function HoldingsScreen() {
             </>
           }
         />
+
+        {(data?.splits ?? []).map((split) => (
+          <SplitCard key={`${split.holdingId}:${split.splitAt}`} split={split} />
+        ))}
 
         <View style={styles.filterRow}>
           <Chip
