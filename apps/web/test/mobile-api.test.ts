@@ -1195,7 +1195,11 @@ describe('what the phone reads', () => {
         written: { text: string; options: unknown[] }[]
       }
       expect(company.written[1]?.text).toBe('DE')
-      expect(company.written[1]?.options).toContainEqual({ value: 'DE', label: 'Germania' })
+      expect(company.written[1]?.options).toContainEqual({
+        value: 'DE',
+        label: 'Germania',
+        also: ['DE'],
+      })
       expect((await asMember('GET', 'holdings/6/exposure')).status).toBe(404)
     })
 

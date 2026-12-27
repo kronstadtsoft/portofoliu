@@ -146,6 +146,7 @@ export interface DashboardData {
   readonly holdings: readonly DashboardHolding[]
   /** Absent from an answer cached before the server sent it. */
   readonly dividendCount?: number
+  /** Absent likewise. */
   readonly splits?: readonly PendingSplit[]
   readonly accounts: readonly AccountItem[]
 }
@@ -223,6 +224,7 @@ export interface HoldingsResponse {
   readonly holdings: readonly RawHoldingDoc[]
   /** Absent from an answer cached before the server sent it. */
   readonly dividends?: readonly UnrecordedDividend[]
+  /** Absent likewise. */
   readonly splits?: readonly PendingSplit[]
   readonly accounts: readonly AccountItem[]
   readonly baseCurrency: CurrencyCode
@@ -324,6 +326,13 @@ export interface ExposureData extends Omit<ExposureSplit, ExposureField> {
   readonly countries: ExposureSideView
 }
 
+export interface Choice {
+  readonly value: string
+  readonly label: string
+  /** Other names that a search finds it by. */
+  readonly also: readonly string[]
+}
+
 export interface HoldingExposureData {
   readonly id: number
   readonly name: string
@@ -335,7 +344,7 @@ export interface HoldingExposureData {
     readonly text: string
     /** Written for the same symbol in another holding. */
     readonly borrowed: boolean
-    readonly options: readonly { readonly value: string; readonly label: string }[] | null
+    readonly options: readonly Choice[] | null
   }[]
 }
 

@@ -1,38 +1,57 @@
-import { EXPOSURE_FIELDS, type ExposureField } from '@portfolio/shared'
+import { EXPOSURE_FIELDS, folded, lentName, matchesSearch } from '@portfolio/shared'
 import type { SaveBody } from './drafts'
-import type { HoldingExposureData } from './types'
+import type { Choice, HoldingExposureData } from './types'
 
-export type ExposureDraft = Record<ExposureField, string>
+/**
+ * Both lists as text, each with the list that another holding of the same symbol lent, or nothing.
+ * The lent one stays as it was when the editor opened, so that a list left alone stays lent.
+ */
+export interface ExposureDraft {
+  readonly sectors: string
+  readonly countries: string
+  readonly 'lent-sectors': string
+  readonly 'lent-countries': string
+}
 
-type Written = HoldingExposureData['written']
+export const BLANK_EXPOSURE: ExposureDraft = {
+  sectors: '',
+  countries: '',
+  'lent-sectors': '',
+  'lent-countries': '',
+}
 
-const writtenIn = (written: Written, field: ExposureField) =>
-  written.find((one) => one.field === field)
-
-export const exposureDraftOf = (written: Written): ExposureDraft => ({
-  sectors: writtenIn(written, 'sectors')?.text ?? '',
-  countries: writtenIn(written, 'countries')?.text ?? '',
+export const exposureDraftOf = (written: HoldingExposureData['written']): ExposureDraft => ({
+  ...BLANK_EXPOSURE,
+  ...Object.fromEntries(
+    written.flatMap(({ field, text, borrowed }) => [
+      [field, text],
+      [lentName(field), borrowed ? text : ''],
+    ]),
+  ),
 })
 
 /**
- * Both lists as they stand, or nothing when neither changed. The server reads them, since only it
- * knows the names of the countries. A list lent by another holding goes along as it was opened, so
- * that one left alone stays lent.
+ * The whole draft, or nothing when neither list changed. The server reads the lists, since only it
+ * knows the names of the countries.
  */
-export function exposureSave(
-  draft: ExposureDraft,
-  opened: ExposureDraft | null,
-  written: Written,
-): SaveBody {
-  if (opened === null || EXPOSURE_FIELDS.every((field) => draft[field] === opened[field])) {
-    return { ok: true, body: {} }
+export const exposureSave = (draft: ExposureDraft, opened: ExposureDraft | null): SaveBody => ({
+  ok: true,
+  body:
+    opened === null || EXPOSURE_FIELDS.every((field) => draft[field] === opened[field])
+      ? {}
+      : { ...draft },
+})
+
+/** What a search finds: an exact name or code first, then names that start with it. */
+export function choicesFor(query: string, options: readonly Choice[]): readonly Choice[] {
+  const wanted = folded(query).trim()
+  const rank = ({ label, also }: Choice): number => {
+    const names = [label, ...also].map(folded)
+    return names.includes(wanted) ? 0 : names.some((name) => name.startsWith(wanted)) ? 1 : 2
   }
-  const lent = EXPOSURE_FIELDS.filter((field) => writtenIn(written, field)?.borrowed === true)
-  return {
-    ok: true,
-    body: {
-      ...draft,
-      ...Object.fromEntries(lent.map((field) => [`lent-${field}`, opened[field]])),
-    },
-  }
+  return options
+    .filter(({ label, also }) => [label, ...also].some((name) => matchesSearch(query, name)))
+    .map((option) => ({ option, at: rank(option) }))
+    .sort((one, other) => one.at - other.at)
+    .map(({ option }) => option)
 }

@@ -7,11 +7,12 @@ import {
   EMAIL_UNCONFIRMED_CODE,
   EXPECTED_UPDATED_AT_HEADER,
   EXPOSURE_FIELDS,
-  type ExposureField,
   exposureLabel,
   type LabelLocale,
   LIABILITY_KIND,
+  lentName,
   MCP_URL,
+  namedSplit,
   oldestOf,
   TWO_STEP_EXPIRED_CODE,
   TWO_STEP_REQUIRED_CODE,
@@ -42,7 +43,7 @@ import {
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { CMS_COOKIE } from './cookies.server'
 import { dividendsIfRead, skipDividend } from './dividends.server'
-import { exposureIn, lentName } from './exposure'
+import { exposureIn } from './exposure'
 import { readExposure, readHoldingExposure } from './exposure.server'
 import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
 import { historyOf, historyRangeOf, rangeStart, readFrom } from './history'
@@ -566,19 +567,8 @@ const labelLocaleOf = ({ url }: AuthedContext): LabelLocale =>
 async function handleExposure(ctx: AuthedContext): Promise<Response> {
   const locale = labelLocaleOf(ctx)
   const { currency, split } = await readExposure(ctx.cms)
-  const named = (field: ExposureField) => ({
-    ...split[field],
-    parts: split[field].parts.map((part) => ({
-      ...part,
-      label: exposureLabel(field, part.key, locale),
-    })),
-  })
-  return mobileJson({
-    ...split,
-    currency,
-    sectors: named('sectors'),
-    countries: named('countries'),
-  })
+  const named = namedSplit(split, (field, key) => exposureLabel(field, key, locale))
+  return mobileJson({ ...named, currency })
 }
 
 async function handleHoldingExposure(ctx: AuthedContext, id: string): Promise<Response> {

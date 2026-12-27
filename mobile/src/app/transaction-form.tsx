@@ -1,6 +1,6 @@
 import { isTrade, TRANSACTION_TYPES } from '@portfolio/shared'
 import { useLocalSearchParams } from 'expo-router'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
 import { useHoldingTransactionsQuery } from '@/hooks/useLedger'
@@ -13,6 +13,7 @@ import {
   transactionDraftOf,
   transactionSave,
 } from '@/lib/drafts'
+import { useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import { useDividendFacts } from '@/screens/DividendsCard'
 import {
@@ -23,7 +24,7 @@ import {
   useRequestId,
   useWrite,
 } from '@/ui/forms'
-import { Button, Chip, Field, Kicker, Note } from '@/ui/primitives'
+import { Button, Chip, Field, Kicker, Note, Notice } from '@/ui/primitives'
 import { MAX_FONT_SCALE, useColors } from '@/ui/theme'
 
 export default function TransactionFormScreen() {
@@ -45,7 +46,15 @@ export default function TransactionFormScreen() {
         : { draft: transactionDraftOf(existing, mark), updatedAt: existing.updatedAt },
     [existing, mark],
   )
-  const dividend = data?.dividends?.find(({ day }) => day === params.dividend)
+  const listed = data?.dividends?.find(({ day }) => day === params.dividend)
+  // Kept once found, so that a list read again cannot change the currency under a typed amount.
+  const [found, setFound] = useState(listed)
+  if (found === undefined && listed !== undefined) {
+    setFound(listed)
+  }
+  const dividend = found ?? listed
+  const isGone = params.dividend !== undefined && data !== undefined && listed === undefined
+  const hidden = useHideAmounts()
   const facts = useDividendFacts()
   const { draft, opened, update, read } = useDraft(
     {
@@ -53,7 +62,7 @@ export default function TransactionFormScreen() {
         data?.today ?? new Date().toISOString().slice(0, 10),
         data?.currency ?? 'EUR',
       ),
-      ...(params.dividend === undefined ? {} : dividendDraft(dividend, mark)),
+      ...(params.dividend === undefined ? {} : dividendDraft(dividend, mark, hidden)),
     },
     stored,
     (sent, from) => transactionSave(sent, from, mark),
@@ -99,6 +108,7 @@ export default function TransactionFormScreen() {
         ) : null
       }
     >
+      {isGone ? <Notice tone="warn">{t.dividends.gone}</Notice> : null}
       {dividend === undefined ? null : <Note>{`${facts(dividend)} ${t.dividends.received}`}</Note>}
       <View style={{ gap: 8 }}>
         <Kicker>{t.transactions.type}</Kicker>

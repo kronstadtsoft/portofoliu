@@ -317,11 +317,12 @@ export const newTransactionDraft = (day: string, currency: CurrencyCode): Transa
 export const dividendDraft = (
   dividend: Pick<UnrecordedDividend, 'amount' | 'currency'> | undefined,
   mark: DecimalMark,
+  isHidden: boolean,
 ): Partial<TransactionDraft> => ({
   type: 'dividend',
   ...(dividend === undefined
     ? {}
-    : { amount: totalText(dividend.amount, mark), currency: dividend.currency }),
+    : { amount: isHidden ? '' : totalText(dividend.amount, mark), currency: dividend.currency }),
 })
 
 export const transactionDraftOf = (

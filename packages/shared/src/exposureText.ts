@@ -18,26 +18,24 @@ const SHARE_DIGITS = 6
 export const addShares = (one: number | undefined, other: number): number =>
   roundTo((one ?? 0) + other, SHARE_DIGITS)
 
-/** Other names that funds print, in English and Romanian. */
+/** Other names that funds print, beside the labels of `SECTOR_LABELS`. */
 const SECTOR_NAMES: Record<Sector, readonly string[]> = {
-  technology: ['information technology', 'tech', 'it', 'tehnologie', 'tehnologia informatiei'],
-  financials: ['financial services', 'financial', 'finance', 'financiar', 'servicii financiare'],
-  'health-care': ['healthcare', 'health', 'sanatate', 'asistenta medicala'],
+  technology: ['information technology', 'tech', 'it', 'tehnologia informatiei'],
+  financials: ['financial services', 'financial', 'finance', 'financiar'],
+  'health-care': ['healthcare', 'health', 'asistenta medicala'],
   'consumer-cyclical': [
     'consumer discretionary',
     'consumer cyclicals',
     'bunuri de consum ciclice',
     'consum discretionar',
-    'consum ciclic',
   ],
   'consumer-staples': [
     'consumer defensive',
     'consumer non-cyclical',
     'consumer non-cyclicals',
     'bunuri de consum de baza',
-    'consum de baza',
   ],
-  industrials: ['industrial', 'industrie'],
+  industrials: ['industrial'],
   communication: [
     'communication',
     'communications',
@@ -47,14 +45,13 @@ const SECTOR_NAMES: Record<Sector, readonly string[]> = {
     'telecom',
     'comunicatii',
     'telecomunicatii',
-    'servicii de comunicatii',
     'servicii de comunicare',
     'servicii de telecomunicatii',
   ],
-  energy: ['energie'],
-  materials: ['basic materials', 'materiale', 'materiale de baza'],
-  utilities: ['utility', 'utilitati'],
-  'real-estate': ['property', 'imobiliare', 'imobiliar', 'bunuri imobiliare'],
+  energy: [],
+  materials: ['basic materials', 'materiale de baza'],
+  utilities: ['utility'],
+  'real-estate': ['property', 'imobiliar', 'bunuri imobiliare'],
 }
 
 const COUNTRY_NAMES: Readonly<Record<string, string>> = {
@@ -156,6 +153,12 @@ export const exposureKeysByLabel = (
   (field === 'sectors' ? SECTOR_KEYS : COUNTRY_CODES)
     .map((key) => ({ key, label: exposureLabel(field, key, locale) }))
     .sort((one, other) => one.label.localeCompare(other.label, locale))
+
+/** What else a country is called: its two letters, and the names a member may search for. */
+export const countryAliases = (code: string): readonly string[] => [
+  code,
+  ...Object.entries(COUNTRY_NAMES).flatMap(([name, named]) => (named === code ? [name] : [])),
+]
 
 const plain = (name: string): string =>
   folded(name)
@@ -340,6 +343,9 @@ export function readExposureText(field: ExposureField, text: string): ExposureRe
     : { ok: false, reason: 'sum', sum: sumOfShares(shares) }
 }
 
+const shareText = (share: number, locale: LabelLocale): string =>
+  locale === 'ro' ? plainDecimal(share).replace('.', ',') : plainDecimal(share)
+
 /** The stored shares as the text a member edits, largest first. */
 export const exposureText = (
   field: ExposureField,
@@ -348,5 +354,5 @@ export const exposureText = (
 ): string =>
   Object.entries(shares ?? {})
     .sort(([, one], [, other]) => other - one)
-    .map(([key, share]) => `${exposureLabel(field, key, locale)} ${plainDecimal(share)}`)
+    .map(([key, share]) => `${exposureLabel(field, key, locale)} ${shareText(share, locale)}`)
     .join('\n')

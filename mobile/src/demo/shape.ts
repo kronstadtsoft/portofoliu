@@ -22,6 +22,7 @@ import {
   matchesSearch,
   type NetWorthBreakdown,
   type NetWorthPrice,
+  namedSplit,
   oldestOf,
   type PortfolioReturn,
   performanceOf,
@@ -177,19 +178,8 @@ export function exposureOf(store: DemoStore, locale: LabelLocale, now: Date): Ex
     exposedOf(store),
     new Map(holdings.map(({ holdingId, value }) => [holdingId, value])),
   )
-  const named = (field: ExposureField) => ({
-    ...split[field],
-    parts: split[field].parts.map((part) => ({
-      ...part,
-      label: labelsOf(field, locale)[part.key] ?? part.key,
-    })),
-  })
-  return {
-    ...split,
-    currency: baseCurrency,
-    sectors: named('sectors'),
-    countries: named('countries'),
-  }
+  const named = namedSplit(split, (field, key) => labelsOf(field, locale)[key] ?? key)
+  return { ...named, currency: baseCurrency }
 }
 
 export function holdingExposureOf(
@@ -216,7 +206,7 @@ export function holdingExposureOf(
           : rows.map(([key, share]) => `${labels[key] ?? key} ${share}`).join('\n'),
         borrowed: own?.[field] === null && shares !== null,
         options: isStock
-          ? Object.entries(labels).map(([value, label]) => ({ value, label }))
+          ? Object.entries(labels).map(([value, label]) => ({ value, label, also: [] }))
           : null,
       }
     }),

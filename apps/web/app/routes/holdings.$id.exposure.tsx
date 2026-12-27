@@ -1,4 +1,4 @@
-import { type ExposureField, exposureKeysByLabel } from '@portfolio/shared'
+import { type ExposureField, exposureKeysByLabel, lentName } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import {
   EditedFrom,
@@ -11,7 +11,7 @@ import { RouteErrorBoundary } from '../components/route-error'
 import { ButtonLink, PageHeading } from '../components/ui'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { EXPOSURE_WORDS, exposureIn, lentName, NOT_KNOWN } from '../lib/exposure'
+import { EXPOSURE_WORDS, exposureIn, NOT_KNOWN } from '../lib/exposure'
 import { readHoldingExposure } from '../lib/exposure.server'
 import { EDITED_FROM } from '../lib/ledger-fields'
 import { draftAfter, saveEdited } from '../lib/ledger-write.server'

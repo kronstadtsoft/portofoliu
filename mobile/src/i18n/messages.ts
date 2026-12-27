@@ -542,7 +542,8 @@ export const en = {
       countries: 'One on each line, such as “United States 62.1”. Two-letter codes work too.',
     },
     search: 'Search for a country',
-    noMatch: 'No country has that name.',
+    noMatch: 'No country found. Try another name for it.',
+    more: 'More countries match. Type more of the name.',
   },
   dividends: {
     title: 'Dividends to record',
@@ -555,6 +556,7 @@ export const en = {
     unknown: 'Ex-dividend {day}. The amount is not known.',
     facts:
       'Ex-dividend {day}, when you held {units} at {perUnit} {currency} each: about {amount} before tax.',
+    gone: 'This dividend is no longer in the list. It may be recorded already.',
     received: 'Enter what reached you, and the day it did.',
     record: 'Record',
     skip: 'Skip',
@@ -1324,7 +1326,8 @@ export const ro: Messages = {
         'Câte una pe rând, de exemplu „Statele Unite 62,1”. Merg și codurile din două litere.',
     },
     search: 'Caută o țară',
-    noMatch: 'Nicio țară nu are numele acesta.',
+    noMatch: 'Nu am găsit nicio țară. Încearcă alt nume.',
+    more: 'Sunt mai multe țări potrivite. Scrie mai mult din nume.',
   },
   dividends: {
     title: 'Dividende de înregistrat',
@@ -1337,7 +1340,8 @@ export const ro: Messages = {
     day: 'Ex-dividend pe {day}.',
     unknown: 'Ex-dividend pe {day}. Suma nu este cunoscută.',
     facts:
-      'Ex-dividend pe {day}, când aveai {units} unități, cu {perUnit} {currency} de unitate: aproximativ {amount} înainte de impozit.',
+      'Ex-dividend pe {day}, cu {perUnit} {currency} pe unitate. Pentru cantitatea de atunci ({units}): aproximativ {amount} înainte de impozit.',
+    gone: 'Dividendul nu mai este în listă. Poate a fost deja înregistrat.',
     received: 'Scrie suma primită și ziua în care a ajuns.',
     record: 'Înregistrează',
     skip: 'Sari peste',

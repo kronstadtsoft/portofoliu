@@ -1,5 +1,6 @@
+import { lentName } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
-import { exposureDraft, exposureIn, isWhole, lentName } from '../app/lib/exposure'
+import { exposureDraft, exposureIn, isWhole } from '../app/lib/exposure'
 
 const form = (sectors: string, countries: string): FormData => {
   const data = new FormData()

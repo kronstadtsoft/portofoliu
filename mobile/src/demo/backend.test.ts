@@ -144,7 +144,7 @@ describe('the demo ledger', () => {
     const fund = await api.getHoldingExposure(1, 'en')
     expect(fund.written[0]).toMatchObject({ options: null, borrowed: false })
     expect(fund.written[0]?.text).toStartWith('Technology 26\n')
-    expect(api.saveHoldingExposure(1, { sectors: '', countries: '' })).rejects.toMatchObject({
+    await expect(api.saveHoldingExposure(1, { sectors: '', countries: '' })).rejects.toMatchObject({
       code: 'exposure-sample',
     })
   })

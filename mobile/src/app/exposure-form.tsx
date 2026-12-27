@@ -4,13 +4,11 @@ import { useMemo } from 'react'
 import { useDraft } from '@/hooks/useDraft'
 import { useHoldingExposureQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
-import { type ExposureDraft, exposureDraftOf, exposureSave } from '@/lib/exposure'
+import { BLANK_EXPOSURE, exposureDraftOf, exposureSave } from '@/lib/exposure'
 import { useSession } from '@/lib/session'
 import { ChoiceField } from '@/ui/ChoiceField'
 import { EditorScreen, useWrite } from '@/ui/forms'
 import { DisplayHeading, ErrorState, Field, LoadingState, Note } from '@/ui/primitives'
-
-const BLANK: ExposureDraft = { sectors: '', countries: '' }
 
 export default function ExposureFormScreen() {
   const { t, locale } = useI18n()
@@ -27,9 +25,7 @@ export default function ExposureFormScreen() {
         : { draft: exposureDraftOf(data.written), updatedAt: data.updatedAt },
     [data],
   )
-  const { draft, opened, update, read } = useDraft(BLANK, stored, (sent, from) =>
-    exposureSave(sent, from, written),
-  )
+  const { draft, opened, update, read } = useDraft(BLANK_EXPOSURE, stored, exposureSave)
   const { busy, error, save, leave } = useWrite(draft)
   const words = t.exposure
 
@@ -87,6 +83,7 @@ export default function ExposureFormScreen() {
                 onChange={(value) => update({ [field]: value })}
                 search={words.search}
                 noMatch={words.noMatch}
+                more={words.more}
               />
             ),
           )}
