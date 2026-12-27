@@ -289,6 +289,15 @@ describe('the demo ledger', () => {
     await expect(api.getResearchDetail(1)).rejects.toThrow('no longer here')
   })
 
+  test('finds a few listings by name or ISIN, without the internet', async () => {
+    const api = open()
+    const symbols = async (typed: string) =>
+      (await api.findInstruments(typed)).matches.map(({ symbol }) => symbol)
+    expect(await symbols('transilvania')).toEqual(['TLV.RO'])
+    expect(await symbols('IE00B5BMR087')).toEqual(['SXR8.DE', 'CSPX.L'])
+    expect(await symbols('nothing like it')).toEqual([])
+  })
+
   test('deletes the membership only for the address on screen', async () => {
     const api = open()
     await expect(api.deleteMembership('someone@example.com', '')).rejects.toThrow('sign in with')

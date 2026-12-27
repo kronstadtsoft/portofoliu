@@ -7,6 +7,7 @@ import {
   TWO_STEP_REQUIRED_CODE,
   type UnrecordedDividend,
 } from '@portfolio/shared'
+import type { InstrumentMatch } from '@portfolio/shared/quotes'
 import { File } from 'expo-file-system'
 import { Platform } from 'react-native'
 import { attachmentName } from './attachmentName'
@@ -386,6 +387,10 @@ export function createApiClient(hooks: ClientHooks) {
 
     getWholeReturn(): Promise<PortfolioReturn> {
       return authedJson('/api/mobile/return')
+    },
+
+    findInstruments(typed: string): Promise<{ readonly matches: readonly InstrumentMatch[] }> {
+      return authedJson(`/api/mobile/instruments?${new URLSearchParams({ q: typed })}`)
     },
 
     getExposure(lang: LabelLocale): Promise<ExposureData> {

@@ -9,6 +9,7 @@ import { LABELS } from '@/i18n/labels'
 import { deviceDecimalMark } from '@/lib/decimalMark'
 import { holdingDraftOf, holdingSave, newHoldingDraft, valuationOf } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
+import { InstrumentFinder } from '@/screens/InstrumentFinder'
 import {
   ChipRow,
   ChipWrap,
@@ -143,6 +144,13 @@ function HoldingFormScreen() {
         ) : null
       }
     >
+      {editId === null ? (
+        <InstrumentFinder
+          onPick={({ name, kind, symbol }) =>
+            update({ name, kind, symbol, valuation: 'price-feed' })
+          }
+        />
+      ) : null}
       <Field
         label={t.holdings.name}
         value={draft.name}
