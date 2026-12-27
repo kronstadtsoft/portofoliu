@@ -186,10 +186,11 @@ export default function Privacy() {
         <LegalProse>
           <LegalTerm>Price providers</LegalTerm> — Yahoo Finance, CNBC, the Bucharest Stock
           Exchange, a gold-price service, and two exchange-rate services — receive only symbols and
-          currency codes, so that public prices can be fetched. Those requests are made by the
-          server — on a schedule, when you save a holding or research note that carries a symbol,
-          and when you press Refresh prices — never by your browser, and they carry no membership,
-          no name, and no way to tell whose holding a symbol prices.
+          currency codes, so that public prices can be fetched. If you use “Find a share or fund”,
+          Yahoo Finance also receives the words you type there. These requests are made by the
+          server — when you search, on a schedule, when you save a holding or research note that
+          carries a symbol, and when you press Refresh prices — never by your browser, and they
+          carry no membership, no name, and no way to tell whose holding a symbol prices.
         </LegalProse>
         <LegalProse>
           <LegalTerm>An application you connect yourself.</LegalTerm> If you connect an AI assistant

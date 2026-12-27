@@ -6,6 +6,7 @@ import {
   type HoldingKind,
   LIABILITY_KIND,
 } from '@portfolio/shared'
+import type { InstrumentMatch } from '@portfolio/shared/instruments'
 import { type ReactNode, useState } from 'react'
 import { phrase, said, t } from '../i18n/text'
 import {
@@ -26,6 +27,7 @@ import {
   TextField,
   useHydrated,
 } from './form'
+import { InstrumentFinder } from './instrument-finder'
 import { KICKER } from './ui'
 
 const KIND_OPTIONS = optionsFrom(HOLDING_KINDS, HOLDING_KIND_LABELS)
@@ -114,11 +116,14 @@ export function HoldingFields({
   errors,
   accounts,
   baseCurrency,
+  findable = false,
 }: {
   draft: Draft
   errors: FieldErrors
   accounts: readonly AccountOption[]
   baseCurrency: string
+  /** Offers the search that fills in the name, kind and symbol. */
+  findable?: boolean
 }) {
   const initialKind = draft['kind'] ?? 'stock'
   const [kind, setKind] = useState(initialKind)
@@ -126,6 +131,9 @@ export function HoldingFields({
   const [pickedAccount, setPickedAccount] = useState(draft['account'])
   const savedLifecycle = draft['lifecycle'] ?? 'active'
   const [lifecycle, setLifecycle] = useState(savedLifecycle)
+  const [found, setFound] = useState<InstrumentMatch | null>(null)
+  // Counted, so that picking the same listing again fills the fields again.
+  const [picks, setPicks] = useState(0)
   const hydrated = useHydrated()
 
   const owed = kind === LIABILITY_KIND
@@ -137,6 +145,16 @@ export function HoldingFields({
 
   return (
     <>
+      {findable ? (
+        <InstrumentFinder
+          onPick={(match) => {
+            setFound(match)
+            setPicks(picks + 1)
+            setKind(match.kind)
+            setValuation('price-feed')
+          }}
+        />
+      ) : null}
       <SelectField
         label={t('Account')}
         name="account"
@@ -146,17 +164,19 @@ export function HoldingFields({
         error={errors['account']}
       />
       <TextField
+        key={`name-${picks}`}
         label={t('Name')}
         name="name"
         required={true}
-        defaultValue={draft['name']}
+        defaultValue={found?.name ?? draft['name']}
         error={errors['name']}
       />
       <SelectField
+        key={`kind-${picks}`}
         label={t('Kind')}
         name="kind"
         options={KIND_OPTIONS}
-        defaultValue={initialKind}
+        defaultValue={found?.kind ?? initialKind}
         error={errors['kind']}
         onPick={(next) => {
           setKind(next)
@@ -200,10 +220,11 @@ export function HoldingFields({
 
       <Branch shown={feed}>
         <TextField
+          key={`symbol-${picks}`}
           label={t('Symbol')}
           name="symbol"
           mono={true}
-          defaultValue={draft['symbol']}
+          defaultValue={found?.symbol ?? draft['symbol']}
           hint={t(
             'As the price feed knows it, e.g. VWRA.L. Checked against the price sources on save.',
           )}

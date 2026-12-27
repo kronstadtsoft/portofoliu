@@ -11,6 +11,7 @@ import { holdingBody, readForm } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
+import { showsSample } from '../lib/sample/session.server'
 import type { Route } from './+types/holdings.new'
 
 const NO_MANUAL_VALUE = { amount: null, asOf: null }
@@ -28,6 +29,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   return {
     accounts: accountOptions(accounts),
     baseCurrency: settings.baseCurrency,
+    // A visitor of the sample has not agreed to anything, so nothing they type leaves it.
+    findable: !showsSample(request),
     draft: prefill === undefined ? {} : { account: String(prefill.id) },
   }
 }
@@ -74,6 +77,7 @@ export default function NewHolding({ loaderData, actionData }: Route.ComponentPr
           errors={failure.fields}
           accounts={loaderData.accounts}
           baseCurrency={loaderData.baseCurrency}
+          findable={loaderData.findable}
         />
         <SubmitRow label={t('Add holding')} busyLabel={t('Adding…')} cancelTo="/holdings" />
       </Form>

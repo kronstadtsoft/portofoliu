@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { isSafeQuoteSymbol, parseYahooChart, yahooChartUrl, yahooSource } from '../src/quotes/yahoo'
+import { isSafeQuoteSymbol } from '../src/quotes/symbol'
+import { parseYahooChart, yahooChartUrl, yahooSource } from '../src/quotes/yahoo'
 
 describe('isSafeQuoteSymbol', () => {
   it('accepts standard equity, exchange, index, futures and 24-character symbols', () => {

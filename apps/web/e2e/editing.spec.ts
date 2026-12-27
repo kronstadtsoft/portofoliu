@@ -95,6 +95,39 @@ test.describe('editing the ledger in the app', () => {
     await expect(page.getByRole('link', { name: 'Vanguard FTSE All-World' })).toBeVisible()
   })
 
+  test('a listing found by its ISIN fills in the form', async () => {
+    const page = here()
+    const asked: string[] = []
+    await page.route('**/holdings/find?*', async (route) => {
+      asked.push(new URL(route.request().url()).searchParams.get('q') ?? '')
+      await route.fulfill({
+        json: {
+          matches: [
+            { symbol: 'SXR8.DE', name: 'iShares Core S&P 500', kind: 'etf', exchange: 'XETRA' },
+            { symbol: 'CSPX.L', name: 'iShares Core S&P 500', kind: 'etf', exchange: 'London' },
+          ],
+        },
+      })
+    })
+    await page.goto('/holdings/new')
+    await page.getByLabel('Kind').selectOption('cash')
+    const search = page.getByLabel('Find a share or fund')
+    await search.fill('IE00B5BMR087')
+    await search.press('Enter')
+    await expect(page).toHaveURL('/holdings/new')
+    await page.getByRole('button', { name: /London.*CSPX\.L/ }).click()
+
+    expect(asked).toEqual(['IE00B5BMR087'])
+    await expect(search).toBeFocused()
+    await expect(page.getByLabel('Name')).toHaveValue('iShares Core S&P 500')
+    await expect(page.getByLabel('Kind')).toHaveValue('etf')
+    await expect(page.getByRole('radio', { name: 'Priced by feed' })).toBeChecked()
+    await expect(page.getByLabel('Symbol')).toHaveValue('CSPX.L')
+    await page.locator('#feedQuantity').fill('3')
+    await page.getByRole('button', { name: 'Add holding' }).click()
+    await expect(page.getByText('Added iShares Core S&P 500.')).toBeVisible()
+  })
+
   test('the manual branch stores a figure entered by hand', async () => {
     const page = here()
     await page.goto('/holdings/new')

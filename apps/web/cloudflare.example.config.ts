@@ -55,6 +55,10 @@ export default defineConfig(({ mode }) => {
           namespace: '1007',
           simple: { limit: 2, period: 60 },
         }),
+        SEARCH_LIMITER: bindings.rateLimit({
+          namespace: '1008',
+          simple: { limit: 20, period: 60 },
+        }),
         // All data goes through the CMS worker; `PRICES` only asks the price engine to run.
         CMS: bindings.worker({ worker: 'portfolio-cms' }),
         PRICES: bindings.worker({ worker: 'portfolio-prices' }),

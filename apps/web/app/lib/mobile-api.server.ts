@@ -50,6 +50,7 @@ import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
 import { historyOf, historyRangeOf, rangeStart, readFrom } from './history'
 import { importHistoryData } from './history-import.server'
 import { groupModeOf, shapeHoldings } from './holdings-data'
+import { searchInstruments } from './instruments.server'
 import { lastConfirmedAt } from './last-confirmed'
 import { todayIso } from './ledger-fields'
 import { log } from './log.server'
@@ -1296,6 +1297,16 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   }
   if (head === 'exposure' && second === undefined && method === 'GET') {
     return handleExposure(ctx)
+  }
+  if (head === 'instruments' && second === undefined && method === 'GET') {
+    const typed = ctx.url.searchParams.get('q') ?? ''
+    const { status, body } = await searchInstruments(
+      ctx.env,
+      ctx.user.id,
+      typed,
+      ctx.request.signal,
+    )
+    return mobileJson(body, status)
   }
   if (head === 'refresh-prices' && second === undefined && method === 'POST') {
     const result = await refreshPrices(ctx.env, ctx.user.id)

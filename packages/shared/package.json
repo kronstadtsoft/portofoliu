@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./consent-signing": "./src/mcpGrantSigning.ts",
+    "./instruments": "./src/quotes/search.ts",
     "./quotes": "./src/quotes/index.ts"
   },
   "scripts": {

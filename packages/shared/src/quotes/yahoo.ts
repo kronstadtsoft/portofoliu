@@ -5,6 +5,7 @@ import type { DaySeries } from '../indexReturn'
 import { asArray, asFiniteNumber, asNonEmptyString, asRecord } from '../json'
 import { MS_PER_DAY, utcDay } from '../time'
 import type { CurrencyCode } from '../types'
+import { isSafeQuoteSymbol } from './symbol'
 import {
   QUOTE_TIMEOUT_MS,
   type QuoteDividend,
@@ -19,14 +20,9 @@ const YAHOO_CHART_ENDPOINT = 'https://query1.finance.yahoo.com/v8/finance/chart/
 
 const YAHOO_CHART_QUERY = '?interval=1d&range=1mo&events=div%7Csplit'
 
-const SAFE_SYMBOL_SHAPE = /^[A-Za-z0-9.=^_-]{1,24}$/
-
 const TOO_MANY_REQUESTS = 429
 
 const MILLISECONDS_PER_SECOND = 1000
-
-const isSafeQuoteSymbol = (symbol: string): boolean =>
-  SAFE_SYMBOL_SHAPE.test(symbol) && !symbol.includes('..')
 
 const yahooChartUrl = (symbol: string): string =>
   `${YAHOO_CHART_ENDPOINT}${encodeURIComponent(symbol)}${YAHOO_CHART_QUERY}`
@@ -327,7 +323,6 @@ export type { QuoteHistory }
 export {
   fetchYahooCloses,
   fetchYahooHistory,
-  isSafeQuoteSymbol,
   parseYahooChart,
   parseYahooCloses,
   parseYahooHistory,
