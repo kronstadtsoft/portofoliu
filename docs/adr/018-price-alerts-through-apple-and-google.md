@@ -15,7 +15,8 @@ something outside the phone has to send it. Alexandru chose real push on 27 Dece
 - The price worker sends each fired alert to the member's phones, beside the email and never instead
   of it. It speaks to Apple's push service and to Firebase Cloud Messaging directly.
 - It is off until a member turns it on, on each phone. Signing out, a new password and deleting the
-  membership turn it off.
+  membership turn it off. A phone that signs out without a network gives its address up as soon as it
+  has one again, at the next start of the app.
 - `push-devices` holds the owner, the platform, the language and the address that Apple or Google
   gave the phone. Only the price worker can read the address. An address belongs to one member at a
   time: whoever signed in on that phone last.

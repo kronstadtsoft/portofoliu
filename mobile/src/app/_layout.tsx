@@ -21,7 +21,7 @@ import { loadLangChoice, useI18n } from '@/i18n'
 import { alertScreen } from '@/lib/alerts'
 import { loadThemeChoice, useThemeLoaded } from '@/lib/appearance'
 import { loadPrivacyPrefs } from '@/lib/privacy'
-import { pushedLink, renewPushAlerts, usePushAlertsOn } from '@/lib/pushAlerts'
+import { pushedLink, renewPushAlerts, settlePushAlerts, usePushAlertsOn } from '@/lib/pushAlerts'
 import {
   configureLocalNotifications,
   loadReminderPrefs,
@@ -62,10 +62,11 @@ function ReminderSync() {
 /** Keeps the server's address of this phone current, and opens what a tapped alert is about. */
 function PushAlerts() {
   const { locale } = useI18n()
-  const { api } = useSession()
+  const { api, session } = useSession()
   const router = useRouter()
   const invalidate = useInvalidateLedger()
-  const on = usePushAlertsOn()
+  const on = usePushAlertsOn(session?.user.id)
+  const [active, setActive] = useState(AppState.currentState === 'active')
   const tapped = Notifications.useLastNotificationResponse()
 
   useEffect(() => {
@@ -73,6 +74,13 @@ function PushAlerts() {
       void renewPushAlerts(api, locale)
     }
   }, [api, locale, on])
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) =>
+      setActive(state === 'active'),
+    )
+    return () => subscription.remove()
+  }, [])
 
   // An alert that arrives while the app is open also belongs in the inbox on screen.
   useEffect(() => {
@@ -86,14 +94,15 @@ function PushAlerts() {
 
   useEffect(() => {
     const link = pushedLink(tapped?.notification.request.content.data)
-    if (link === null) {
+    // Until the app is in front, the biometric lock may still close what would open here.
+    if (link === null || !active) {
       return
     }
     // Forgotten once used, or the next sign-in would open it again.
     Notifications.clearLastNotificationResponse()
     void invalidate()
     router.navigate(alertScreen(link) ?? '/')
-  }, [tapped, invalidate, router])
+  }, [tapped, active, invalidate, router])
 
   return null
 }
@@ -214,8 +223,13 @@ export default function RootLayout() {
   )
 
   useEffect(() => {
+    const settle = () => void settlePushAlerts().catch(() => undefined)
+    settle()
     const sub = AppState.addEventListener('change', (state) => {
       focusManager.setFocused(state === 'active')
+      if (state === 'active') {
+        settle()
+      }
     })
     return () => sub.remove()
   }, [])

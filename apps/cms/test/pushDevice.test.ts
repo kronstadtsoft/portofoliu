@@ -79,7 +79,7 @@ describe('a phone that receives price alerts', () => {
     for (let n = 1; n <= DEVICES_KEPT + 1; n += 1) {
       await register(n, ana)
       sqlite
-        .prepare('UPDATE push_devices SET created_at = ? WHERE token = ?')
+        .prepare('UPDATE push_devices SET updated_at = ? WHERE token = ?')
         .run(new Date(n * 1000).toISOString(), tokenOf(n))
     }
 

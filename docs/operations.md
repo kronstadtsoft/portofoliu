@@ -509,15 +509,17 @@ Phone alerts ship turned off. Each platform is turned on by itself, in this orde
 
 1. **Update the privacy notice.** Name Apple or Google, what passes through them and until when a
    phone is kept. The notice promises members an email about a change of substance.
-2. **Install the keys** on `portfolio-prices`. Apple: a key with the Apple Push Notifications service,
+2. **Correct the store declarations** in App Store Connect and Google Play, from the last section of
+   [`mobile/store/privacy-and-data-safety.md`](../mobile/store/privacy-and-data-safety.md).
+3. **Install the keys** on `portfolio-prices`. Apple: a key with the Apple Push Notifications service,
    for production and sandbox (`APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`). Google: a Firebase project
    with the app `ro.kronstadtsoft.portofoliu`, and a service account that may only send messages
    (`FCM_SERVICE_ACCOUNT`).
-3. **Publish an app build that can receive them.** iOS: check `aps-environment` is `production` in the
+4. **Publish an app build that can receive them.** iOS: check `aps-environment` is `production` in the
    IPA before the upload. Android: build with `PORTOFOLIU_GOOGLE_SERVICES` set to the path of
    Firebase's `google-services.json`.
-4. **Show the setting:** set the var `PUSH_PLATFORMS` of `portfolio-web` to `ios`, `android` or
-   `ios,android`.
+5. **Show the setting:** add `"vars": { "PUSH_PLATFORMS": "ios,android" }`, or one of the two, to
+   `apps/web/wrangler.jsonc`. A value set in the Cloudflare dashboard is lost at the next deploy.
 
 `alertsPushed` in a run's summary counts the phones that got the alerts. To stop at once, delete the
 platform's secrets and take it out of `PUSH_PLATFORMS`.

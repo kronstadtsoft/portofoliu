@@ -82,7 +82,7 @@ export default function SettingsScreen() {
   const { draft, update } = valuation
 
   const [savingSettings, setSavingSettings] = useState(false)
-  const pushOn = usePushAlertsOn()
+  const pushOn = usePushAlertsOn(session?.user.id)
   const [switchingPush, setSwitchingPush] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -128,13 +128,16 @@ export default function SettingsScreen() {
   }
 
   async function handlePushAlerts(on: boolean) {
+    if (session === null) {
+      return
+    }
     void Haptics.selectionAsync()
     setFeedback(null)
     setSwitchingPush(true)
     try {
       if (!on) {
         await turnPushAlertsOff(api)
-      } else if (!(await turnPushAlertsOn(api, locale, t.settings.pushAlerts))) {
+      } else if (!(await turnPushAlertsOn(api, session.user.id, locale, t.settings.pushAlerts))) {
         setFeedback({ tone: 'alert', text: t.settings.remindersDenied })
       }
     } catch {
@@ -474,7 +477,7 @@ export default function SettingsScreen() {
           </View>
         </Card>
 
-        {data?.pushPlatforms?.some((platform) => platform === Platform.OS) ? (
+        {pushOn || data?.pushPlatforms?.some((platform) => platform === Platform.OS) ? (
           <Card style={{ gap: space.md }}>
             <Kicker>{t.settings.pushAlerts}</Kicker>
             <View style={styles.switchRow}>

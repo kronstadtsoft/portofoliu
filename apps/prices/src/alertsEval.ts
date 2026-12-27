@@ -466,7 +466,15 @@ const push = async (
     const outcome = await pushFirings(env, await cms.listPushDevices(owner), firings, now)
 
     errors.push(...outcome.errors)
-    await Promise.all(outcome.gone.map((id) => cms.deletePushDevice(id)))
+
+    const removals = await Promise.allSettled(outcome.gone.map((id) => cms.deletePushDevice(id)))
+
+    for (const removal of removals) {
+      // The member may have removed the phone in the meantime.
+      if (removal.status === 'rejected' && !refused(removal.reason)) {
+        errors.push(`removing a phone: ${describeError(removal.reason)}`)
+      }
+    }
 
     return outcome.pushed
   } catch (error) {

@@ -1052,7 +1052,10 @@ async function handleEventGet(ctx: AuthedContext, id: string): Promise<Response>
 
 /** The platforms whose keys the price worker holds. Elsewhere the app offers no phone alerts. */
 const pushPlatformsOf = (env: Env): readonly PushPlatform[] =>
-  (env.PUSH_PLATFORMS ?? '').split(',').filter(isPushPlatform)
+  (env.PUSH_PLATFORMS ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(isPushPlatform)
 
 async function handlePushDevice(ctx: AuthedContext, action?: string): Promise<Response> {
   const body = await readJsonBody(ctx.request)

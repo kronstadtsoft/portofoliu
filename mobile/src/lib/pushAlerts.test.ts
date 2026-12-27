@@ -3,7 +3,8 @@ import { beforeEach, expect, mock, test } from 'bun:test'
 let token = 'first'
 let granted = true
 let unregistered = 0
-let stored: string | null = null
+let offline = false
+const secure = new Map<string, string>()
 
 mock.module('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 3 },
@@ -12,27 +13,41 @@ mock.module('expo-notifications', () => ({
   requestPermissionsAsync: async () => ({ granted }),
   setNotificationHandler: () => undefined,
   unregisterForNotificationsAsync: () => {
+    if (offline) {
+      return Promise.reject(new Error('offline'))
+    }
     unregistered += 1
     return Promise.resolve()
   },
 }))
 mock.module('expo-secure-store', () => ({
-  deleteItemAsync: () => {
-    stored = null
+  deleteItemAsync: (key: string) => {
+    secure.delete(key)
     return Promise.resolve()
   },
-  getItemAsync: () => Promise.resolve(stored),
-  setItemAsync: (_key: string, value: string) => {
-    stored = value
+  getItemAsync: (key: string) => Promise.resolve(secure.get(key) ?? null),
+  setItemAsync: (key: string, value: string) => {
+    secure.set(key, value)
     return Promise.resolve()
   },
 }))
 
-const { dropPushAlerts, pushedLink, renewPushAlerts, turnPushAlertsOff, turnPushAlertsOn } =
-  await import('./pushAlerts')
+const {
+  dropPushAlerts,
+  loadPushAlerts,
+  PUSH_KEY,
+  pushedLink,
+  renewPushAlerts,
+  settlePushAlerts,
+  turnPushAlertsOff,
+  turnPushAlertsOn,
+} = await import('./pushAlerts')
+
+const MEMBER = 7
+
+const stored = () => secure.get(PUSH_KEY) ?? null
 
 let sent: unknown[] = []
-let offline = false
 
 const answer = (call: unknown) => {
   if (offline) {
@@ -52,46 +67,80 @@ beforeEach(async () => {
   granted = true
   token = 'first'
   await dropPushAlerts()
+  await settlePushAlerts()
+  secure.clear()
   sent = []
   unregistered = 0
 })
 
 test('turning alerts on tells the server where the phone is, and remembers it', async () => {
-  expect(await turnPushAlertsOn(api, 'ro', 'Alerte')).toBe(true)
+  expect(await turnPushAlertsOn(api, MEMBER, 'ro', 'Alerte')).toBe(true)
   expect(sent).toEqual([{ platform: 'ios', token: 'first', locale: 'ro' }])
-  expect(stored).toBe('{"token":"first"}')
+  expect(stored()).toBe('{"member":7,"token":"first"}')
 })
 
 test('alerts stay off when the member refuses, or the server cannot be told', async () => {
   granted = false
-  expect(await turnPushAlertsOn(api, 'en', 'Alerts')).toBe(false)
+  expect(await turnPushAlertsOn(api, MEMBER, 'en', 'Alerts')).toBe(false)
   granted = true
   offline = true
-  await expect(turnPushAlertsOn(api, 'en', 'Alerts')).rejects.toThrow('offline')
-  expect(stored).toBeNull()
+  await expect(turnPushAlertsOn(api, MEMBER, 'en', 'Alerts')).rejects.toThrow('offline')
+  expect(stored()).toBeNull()
   expect(sent).toEqual([])
 })
 
 test('a start sends the address again, and keeps a new one', async () => {
   await renewPushAlerts(api, 'en')
   expect(sent).toEqual([])
-  await turnPushAlertsOn(api, 'en', 'Alerts')
+  await turnPushAlertsOn(api, MEMBER, 'en', 'Alerts')
   token = 'second'
   await renewPushAlerts(api, 'en')
   expect(sent.at(-1)).toEqual({ platform: 'ios', token: 'second', locale: 'en' })
-  expect(stored).toBe('{"token":"second"}')
+  expect(stored()).toBe('{"member":7,"token":"second"}')
 })
 
-test('turning alerts off works without a network', async () => {
-  await turnPushAlertsOn(api, 'en', 'Alerts')
+test('an address that could not be given up without a network is given up later', async () => {
+  await turnPushAlertsOn(api, MEMBER, 'en', 'Alerts')
   offline = true
   await turnPushAlertsOff(api)
-  expect(stored).toBeNull()
+  expect(stored()).toBeNull()
+  await expect(settlePushAlerts()).rejects.toThrow('offline')
+  expect(unregistered).toBe(0)
+
+  offline = false
+  await settlePushAlerts()
+  await settlePushAlerts()
   expect(unregistered).toBe(1)
 })
 
+test('a sign-out while the server is being told leaves alerts off', async () => {
+  const slow = {
+    ...api,
+    registerPushDevice: async (device: unknown) => {
+      await answer(device)
+      await dropPushAlerts()
+    },
+  }
+  await turnPushAlertsOn(slow, MEMBER, 'en', 'Alerts')
+  await settlePushAlerts()
+  expect(stored()).toBeNull()
+  expect(unregistered).toBe(1)
+})
+
+test('a start brings the setting back, unless the member has left by then', async () => {
+  secure.set(PUSH_KEY, '{"member":7,"token":"first"}')
+  await Promise.all([loadPushAlerts(), dropPushAlerts()])
+  await renewPushAlerts(api, 'en')
+  expect(sent).toEqual([])
+
+  secure.set(PUSH_KEY, '{"member":7,"token":"first"}')
+  await loadPushAlerts()
+  await renewPushAlerts(api, 'en')
+  expect(sent).toHaveLength(1)
+})
+
 test('signing out hands over the address once', async () => {
-  await turnPushAlertsOn(api, 'en', 'Alerts')
+  await turnPushAlertsOn(api, MEMBER, 'en', 'Alerts')
   expect(await dropPushAlerts()).toBe('first')
   expect(await dropPushAlerts()).toBeNull()
 })

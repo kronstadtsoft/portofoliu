@@ -73,6 +73,7 @@ mock.module('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 3 },
   SchedulableTriggerInputTypes: { DATE: 'date', TIME_INTERVAL: 'timeInterval' },
   cancelScheduledNotificationAsync: async () => undefined,
+  dismissAllNotificationsAsync: async () => undefined,
   getAllScheduledNotificationsAsync: async () => [],
   getPermissionsAsync: async () => ({ granted: false }),
   requestPermissionsAsync: async () => ({ granted: false }),
