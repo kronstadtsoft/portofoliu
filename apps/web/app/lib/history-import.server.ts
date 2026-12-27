@@ -51,12 +51,17 @@ export interface Review {
 }
 
 async function reviewOf(
-  cms: CmsReader,
   list: ReadHistory,
-  portfolio: Portfolio,
-  importId: string,
+  {
+    portfolio,
+    recorded,
+    importId,
+  }: {
+    readonly portfolio: Portfolio
+    readonly recorded: Awaited<ReturnType<typeof listTransactions>>
+    readonly importId: string
+  },
 ): Promise<Review> {
-  const recorded = await listTransactions(cms)
   const rows = planHistory(list.rows, recorded)
   const added = newEntriesIn(rows)
   const last = Math.max(0, ...recorded.map(({ id }) => id))
@@ -128,7 +133,7 @@ export async function importHistory(cms: CmsReader, form: FormData): Promise<His
   if (typeof text !== 'string') {
     return refuse(text)
   }
-  const portfolio = await computePortfolio(cms)
+  const [portfolio, recorded] = await Promise.all([computePortfolio(cms), listTransactions(cms)])
   const list = readHistory(form, text, portfolio.breakdown.baseCurrency, portfolio.holdings)
   if (list.rows.length === 0) {
     return refuse(refused(EMPTY_HISTORY, 'import-empty'), { text })
@@ -138,7 +143,7 @@ export async function importHistory(cms: CmsReader, form: FormData): Promise<His
   }
   const sentId = textOf(form, 'importId')
   const importId = IMPORT_ID.test(sentId) ? sentId : crypto.randomUUID()
-  const review = await reviewOf(cms, list, portfolio, importId)
+  const review = await reviewOf(list, { portfolio, recorded, importId })
   const saving = textOf(form, 'intent') === 'save'
   if (!saving || textOf(form, 'readingKey') !== review.readingKey) {
     return {
@@ -152,9 +157,9 @@ export async function importHistory(cms: CmsReader, form: FormData): Promise<His
   const entries = newEntriesIn(review.rows)
   if (entries.length === 0) {
     // A save whose answer was lost comes back to rows that it has already recorded.
-    const { recorded, leftOut } = historyCounts(review.rows)
+    const { recorded: known, leftOut } = historyCounts(review.rows)
     return refuse(
-      recorded === 0 && leftOut > 0
+      known === 0 && leftOut > 0
         ? refused(NOTHING_TO_SAVE, 'import-nothing')
         : refused(ALL_RECORDED, 'import-recorded'),
       { text, review },
@@ -167,7 +172,11 @@ export async function importHistory(cms: CmsReader, form: FormData): Promise<His
     : {
         kind: 'review',
         // By the same name, so that a row that is still being saved is not saved again.
-        review: await reviewOf(cms, list, portfolio, importId),
+        review: await reviewOf(list, {
+          portfolio,
+          recorded: await listTransactions(cms),
+          importId,
+        }),
         notice: { code: 'partly-saved', saved: count, of: entries.length },
         failures,
       }
@@ -204,10 +213,9 @@ function reviewData(
       trade: typeof read === 'object' ? read : null,
       failure: failureData(failures.get(at)),
     })),
-    outlooks: outlooks.map(({ holdingId, name, added, read }) => ({
+    outlooks: outlooks.map(({ holdingId, name, read }) => ({
       holdingId,
       name,
-      added,
       gap: read.ok ? null : read.gap,
       rate: read.ok ? read.performance.rate : null,
       yearly: read.ok && read.performance.yearly,

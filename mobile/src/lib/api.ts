@@ -3,6 +3,7 @@ import {
   type HistoryImportAnswer,
   type PortfolioReturn,
   SESSION_SECONDS,
+  TWO_STEP_REQUIRED_CODE,
 } from '@portfolio/shared'
 import { File } from 'expo-file-system'
 import { Platform } from 'react-native'
@@ -75,7 +76,7 @@ export class TwoStepRequired extends ApiError {
   readonly challenge: string
 
   constructor(message: string, status: number, challenge: string) {
-    super(message, status, 'two-step-required')
+    super(message, status, TWO_STEP_REQUIRED_CODE)
     this.name = 'TwoStepRequired'
     this.challenge = challenge
   }
@@ -97,7 +98,7 @@ function parseErrorPayload(body: unknown, status: number): ApiError {
     const msg = typeof rec['error'] === 'string' ? rec['error'] : `Request failed (${status}).`
     const code = typeof rec['code'] === 'string' ? rec['code'] : null
     const challenge = rec['challenge']
-    if (code === 'two-step-required' && typeof challenge === 'string') {
+    if (code === TWO_STEP_REQUIRED_CODE && typeof challenge === 'string') {
       return new TwoStepRequired(msg, status, challenge)
     }
     const rawFields = rec['fields']
@@ -263,6 +264,22 @@ export function createApiClient(hooks: ClientHooks) {
     return body as T
   }
 
+  /** Every way of signing in answers the same session. */
+  async function openSession(origin: string, path: string, payload: object): Promise<AuthSession> {
+    const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
+    const response = await rawRequest(safeOrigin, path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const body = await response.json().catch(() => null)
+    if (!response.ok) {
+      throw parseErrorPayload(body, response.status)
+    }
+    const data = body as { token: string; exp: number; user: MobileUser }
+    return { origin: safeOrigin, token: data.token, exp: data.exp, user: data.user }
+  }
+
   function jsonBody(body: Record<string, unknown>, expectedUpdatedAt?: string | null): RequestInit {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (expectedUpdatedAt) {
@@ -272,55 +289,22 @@ export function createApiClient(hooks: ClientHooks) {
   }
 
   return {
-    async login(
+    login(
       origin: string,
       email: string,
       password: string,
       humanCheck?: string,
     ): Promise<AuthSession> {
-      const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
-      const response = await rawRequest(safeOrigin, '/api/mobile/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, humanCheck }),
-      })
-      const body = await response.json().catch(() => null)
-      if (!response.ok) {
-        throw parseErrorPayload(body, response.status)
-      }
-      const data = body as { token: string; exp: number; user: MobileUser }
-      return { origin: safeOrigin, token: data.token, exp: data.exp, user: data.user }
+      return openSession(origin, '/api/mobile/auth/login', { email, password, humanCheck })
     },
 
-    async exchangePkce(origin: string, code: string, codeVerifier: string): Promise<AuthSession> {
-      const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
-      const response = await rawRequest(safeOrigin, '/api/mobile/auth/exchange', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, codeVerifier }),
-      })
-      const body = await response.json().catch(() => null)
-      if (!response.ok) {
-        throw parseErrorPayload(body, response.status)
-      }
-      const data = body as { token: string; exp: number; user: MobileUser }
-      return { origin: safeOrigin, token: data.token, exp: data.exp, user: data.user }
+    exchangePkce(origin: string, code: string, codeVerifier: string): Promise<AuthSession> {
+      return openSession(origin, '/api/mobile/auth/exchange', { code, codeVerifier })
     },
 
     /** Ends a sign-in that threw `TwoStepRequired`, with a code from the app or a recovery code. */
-    async finishTwoStep(origin: string, challenge: string, code: string): Promise<AuthSession> {
-      const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
-      const response = await rawRequest(safeOrigin, '/api/mobile/auth/two-step', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ challenge, code }),
-      })
-      const body = await response.json().catch(() => null)
-      if (!response.ok) {
-        throw parseErrorPayload(body, response.status)
-      }
-      const data = body as { token: string; exp: number; user: MobileUser }
-      return { origin: safeOrigin, token: data.token, exp: data.exp, user: data.user }
+    finishTwoStep(origin: string, challenge: string, code: string): Promise<AuthSession> {
+      return openSession(origin, '/api/mobile/auth/two-step', { challenge, code })
     },
 
     async getAuthProviders(origin: string): Promise<SocialProvidersStatus> {
@@ -341,7 +325,7 @@ export function createApiClient(hooks: ClientHooks) {
       }
     },
 
-    async loginWithAppleNative(
+    loginWithAppleNative(
       origin: string,
       payload: {
         readonly identityToken: string
@@ -350,18 +334,7 @@ export function createApiClient(hooks: ClientHooks) {
         readonly fullName?: string | null
       },
     ): Promise<AuthSession> {
-      const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
-      const response = await rawRequest(safeOrigin, '/api/mobile/auth/apple', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      const body = await response.json().catch(() => null)
-      if (!response.ok) {
-        throw parseErrorPayload(body, response.status)
-      }
-      const data = body as { token: string; exp: number; user: MobileUser }
-      return { origin: safeOrigin, token: data.token, exp: data.exp, user: data.user }
+      return openSession(origin, '/api/mobile/auth/apple', payload)
     },
 
     async revokeSession(session: AuthSession): Promise<void> {
@@ -592,16 +565,11 @@ export function createApiClient(hooks: ClientHooks) {
         form.append('notes', notes.trim())
       }
       form.append('file', filePart(file))
-      const response = await authedFetch(
+      return await authedJson(
         `/api/mobile/research/${encodeURIComponent(researchId)}/artifacts`,
         { method: 'POST', body: form },
         EXPORT_TIMEOUT_MS,
       )
-      const body = await response.json().catch(() => null)
-      if (!response.ok) {
-        throw parseErrorPayload(body, response.status)
-      }
-      return body
     },
 
     async downloadArtifactBytes(

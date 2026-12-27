@@ -16,7 +16,7 @@ import {
 import * as DocumentPicker from 'expo-document-picker'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
-import { memo, type ReactNode, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
@@ -27,26 +27,14 @@ import { formatIsoDay, formatQuantity, formatSignedPct } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import { ChipRow, EditorScreen, useWrite } from '@/ui/forms'
-import { Button, Card, Chip, Field, Kicker, MonoText, Notice } from '@/ui/primitives'
+import { Button, Card, Chip, Field, Kicker, MonoText, Note, Notice } from '@/ui/primitives'
 import { useMoney } from '@/ui/returns'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
 
-/** How many rows are drawn before the member asks for the rest. */
+/** How many rows, and as many later ones with a problem, are drawn before the member asks for all. */
 const FIRST_ROWS = 40
 
 type Change = (next: Partial<HistoryAnswers>) => void
-
-function Note({ children }: { readonly children: ReactNode }) {
-  const c = useColors()
-  return (
-    <Text
-      maxFontSizeMultiplier={MAX_FONT_SCALE}
-      style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
-    >
-      {children}
-    </Text>
-  )
-}
 
 function Label({ children }: { readonly children: string }) {
   const c = useColors()
@@ -358,7 +346,8 @@ function RowsPart({
   const [all, setAll] = useState(false)
   const { rows } = review
   const offered = useMemo(() => new Set(offeredRows(review).map(({ at }) => at)), [review])
-  const shown = all ? rows : rows.filter((row, at) => at < FIRST_ROWS || wantsNotice(row))
+  const later = rows.slice(FIRST_ROWS).filter(wantsNotice).slice(0, FIRST_ROWS)
+  const shown = all ? rows : [...rows.slice(0, FIRST_ROWS), ...later]
   const toggle = useCallback(
     (at: number) =>
       change((before) =>
@@ -484,21 +473,26 @@ export default function TransactionsImportScreen() {
   const send = (
     fields: readonly (readonly [string, string])[],
     file: PickedFile | null = null,
-  ): Promise<void> =>
-    run(async () => {
-      const next = await api.importHistory(fields, file)
-      setAnswer(next)
-      setStep((before) => before + 1)
-      const saved =
-        next.state === 'saved' || (next.notice?.code === 'partly-saved' && next.notice.saved > 0)
-      if (saved) {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-      }
-      // Also after a save that found nothing new: an earlier one may have lost its answer.
-      if (fields.some(([name, value]) => name === 'intent' && value === 'save')) {
-        await invalidate()
-      }
-    })
+  ): Promise<void> => {
+    const saving = fields.some(([name, value]) => name === 'intent' && value === 'save')
+    return run(
+      async () => {
+        const next = await api.importHistory(fields, file)
+        setAnswer(next)
+        setStep((before) => before + 1)
+        const saved =
+          next.state === 'saved' || (next.notice?.code === 'partly-saved' && next.notice.saved > 0)
+        if (saved) {
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        }
+        // Also after a save that found nothing new: an earlier one may have lost its answer.
+        if (saving) {
+          void invalidate()
+        }
+      },
+      { writes: saving },
+    )
+  }
 
   async function pick() {
     let picked: DocumentPicker.DocumentPickerResult

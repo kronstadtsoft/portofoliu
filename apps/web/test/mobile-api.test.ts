@@ -1210,17 +1210,21 @@ describe('what the phone reads', () => {
     expect(await response.json()).toMatchObject({ whole: null, counted: [], leftOut: [] })
   })
 
-  it('sends every open event for reminders, whatever the screen shows', async () => {
+  it('sends every open event for reminders with the view the phone opens with, and no other', async () => {
     answers['GET /api/events'] = page([
       { id: 14, title: 'Results', date: '2027-10-21T00:00:00.000Z', type: 'earnings' },
     ])
 
-    const response = await asMember('GET', 'calendar?type=earnings')
+    const response = await asMember('GET', 'calendar')
 
     expect(await response.json()).toMatchObject({ reminders: [{ id: 14 }] })
     const open = calls.find(({ search }) => 'where[done][not_equals]' in search)?.search
     expect(open).toMatchObject({ limit: '30', sort: 'date' })
-    expect(open).not.toHaveProperty('where[type][equals]')
+
+    for (const view of ['type=earnings', 'month=2027-10']) {
+      const other = await asMember('GET', `calendar?${view}`)
+      expect(await other.json()).not.toHaveProperty('reminders')
+    }
   })
 
   it('opens one event with the holding and note it belongs to', async () => {

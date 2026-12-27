@@ -42,7 +42,6 @@ export interface HistoryReviewRow {
 export interface HistoryOutlook {
   readonly holdingId: number
   readonly name: string
-  readonly added: number
   readonly gap: ReturnGap | null
   readonly rate: number | null
   readonly yearly: boolean

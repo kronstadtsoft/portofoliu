@@ -1,3 +1,8 @@
+import {
+  ACCOUNT_SUSPENDED_CODE,
+  TWO_STEP_EXPIRED_CODE,
+  TWO_STEP_WRONG_CODE,
+} from '@portfolio/shared'
 import { useEffect, useRef, useState } from 'react'
 import { BackHandler, Pressable, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -62,12 +67,12 @@ export function CodeStep({
       const reason = errorText(err, t)
       if (
         err instanceof ApiError &&
-        (err.code === 'two-step-expired' || err.code === 'account-suspended')
+        (err.code === TWO_STEP_EXPIRED_CODE || err.code === ACCOUNT_SUSPENDED_CODE)
       ) {
         onRestart(reason)
         return
       }
-      if (err instanceof ApiError && err.code === 'two-step-wrong-code') {
+      if (err instanceof ApiError && err.code === TWO_STEP_WRONG_CODE) {
         setCode('')
       }
       setError(reason)

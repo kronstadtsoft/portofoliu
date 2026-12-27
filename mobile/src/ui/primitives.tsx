@@ -108,6 +108,19 @@ export function DisplayHeading({
   )
 }
 
+/** Secondary text: what a figure means, or what to know about it. */
+export function Note({ children }: { readonly children: ReactNode }) {
+  const c = useColors()
+  return (
+    <Text
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
+      style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
+    >
+      {children}
+    </Text>
+  )
+}
+
 export function Card({
   children,
   style,

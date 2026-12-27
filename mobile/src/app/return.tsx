@@ -1,25 +1,13 @@
 import type { PortfolioReturn, ReturnFigures } from '@portfolio/shared'
 import { router } from 'expo-router'
-import { Pressable, Text } from 'react-native'
+import { Pressable } from 'react-native'
 import { useWholeReturnQuery } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
 import { formatIsoDay, formatSignedPct } from '@/lib/format'
-import { Button, Card, Kicker, Notice } from '@/ui/primitives'
+import { Button, Card, Kicker, Note, Notice } from '@/ui/primitives'
 import { Figure, IndexCard, RATE_DIGITS, useMoney, useTone } from '@/ui/returns'
 import { SheetScreen } from '@/ui/SheetScreen'
-import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
-
-function Note({ children }: { readonly children: string }) {
-  const c = useColors()
-  return (
-    <Text
-      maxFontSizeMultiplier={MAX_FONT_SCALE}
-      style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
-    >
-      {children}
-    </Text>
-  )
-}
+import { space, TOUCH } from '@/ui/theme'
 
 const ROW = { minHeight: TOUCH, justifyContent: 'center' } as const
 

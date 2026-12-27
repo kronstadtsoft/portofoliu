@@ -43,7 +43,8 @@ export function useWrite(draft: object) {
   const [error, setError] = useState<string | null>(null)
   const [refused, setRefused] = useState<Refusal>(NOTHING_REFUSED)
 
-  async function run(write: () => Promise<void>) {
+  /** `writes` is false for a question that cannot have changed the ledger, whatever it answers. */
+  async function run(write: () => Promise<void>, { writes = true } = {}) {
     setBusy(true)
     setError(null)
     setRefused(NOTHING_REFUSED)
@@ -53,7 +54,9 @@ export function useWrite(draft: object) {
     } catch (err) {
       setError(errorText(err, t))
       // The write may have reached the record all the same, or met a newer version of it.
-      void invalidate()
+      if (writes) {
+        void invalidate()
+      }
     } finally {
       setBusy(false)
     }

@@ -897,6 +897,9 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
   const end = new Date(Date.UTC(ref.year, ref.month + 1, 1)).toISOString()
   const typed = type === null ? {} : { 'where[type][equals]': type }
 
+  // The phone keeps its reminders from the view it opens with, not from a month or a type.
+  const remind = !(ctx.url.searchParams.has('month') || ctx.url.searchParams.has('type'))
+
   const [gridBody, upcomingBody, openBody, countBody, subjects] = await Promise.all([
     ctx.cms.read(
       `/api/events?${query({
@@ -917,15 +920,17 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
         ...typed,
       })}`,
     ),
-    ctx.cms.read(
-      `/api/events?${query({
-        depth: '1',
-        sort: 'date',
-        limit: String(REMINDER_LIMIT),
-        'where[date][greater_than_equal]': now.toISOString(),
-        'where[done][not_equals]': 'true',
-      })}`,
-    ),
+    remind
+      ? ctx.cms.read(
+          `/api/events?${query({
+            depth: '1',
+            sort: 'date',
+            limit: String(REMINDER_LIMIT),
+            'where[date][greater_than_equal]': now.toISOString(),
+            'where[done][not_equals]': 'true',
+          })}`,
+        )
+      : null,
     ctx.cms.read(`/api/events?${query({ depth: '0', limit: '1' })}`),
     eventSubjects(ctx.cms),
   ])
@@ -942,7 +947,7 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
     ...shaped,
     monthEvents: docsOf(gridBody),
     // Every event the phone can remind of, where `upcoming` is only the first few to show.
-    reminders: readEvents(openBody),
+    ...(remind ? { reminders: readEvents(openBody) } : {}),
     subjects,
     timeZone: settings.timeZone,
   })

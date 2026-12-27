@@ -35,6 +35,7 @@ import {
   Kicker,
   LoadingState,
   MonoText,
+  Note,
   Notice,
   SavedCopy,
   ScreenScroll,
@@ -508,12 +509,7 @@ export default function NetWorthScreen() {
               </View>
 
               {query.isPlaceholderData ? (
-                <Text
-                  maxFontSizeMultiplier={MAX_FONT_SCALE}
-                  style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
-                >
-                  {t.common.loading}
-                </Text>
+                <Note>{t.common.loading}</Note>
               ) : data.history && data.history.points.length >= 2 ? (
                 <>
                   <TrendChart
