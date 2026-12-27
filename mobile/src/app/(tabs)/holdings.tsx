@@ -346,7 +346,7 @@ export default function HoldingsScreen() {
                 </MonoText>
               </View>
               {shaped.gain && !searching ? (
-                <View style={{ alignItems: 'flex-end' }}>
+                <View>
                   <Kicker>{t.holdings.gain}</Kicker>
                   <MonoText
                     style={{

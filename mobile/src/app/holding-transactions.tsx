@@ -8,8 +8,9 @@ import { formatIsoDay, formatQuantity, formatSignedPct } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import type { HoldingTransactionsData } from '@/lib/types'
+import { splitLine } from '@/screens/SplitCard'
 import { useWrite } from '@/ui/forms'
-import { Button, Card, DisplayHeading, MonoText, Notice } from '@/ui/primitives'
+import { Button, Card, DisplayHeading, MonoText, Note, Notice } from '@/ui/primitives'
 import { Figure, IndexCard, RATE_DIGITS, useMoney, useTone } from '@/ui/returns'
 import { SheetScreen } from '@/ui/SheetScreen'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
@@ -28,6 +29,7 @@ function ReturnCard({ performance }: { readonly performance: Performance }) {
   return (
     <Card style={{ gap: space.sm, paddingTop: space.sm }}>
       <Figure
+        first={true}
         label={yearly ? words.perYear : words.whole}
         note={fill(yearly ? words.perYearNote : words.wholeNote, { day })}
         value={rate === null ? '—' : formatSignedPct(rate, 1, locale)}
@@ -82,7 +84,13 @@ function ReturnPart({ id, data }: { readonly id: number; readonly data: HoldingT
   )
 }
 
-function EntryRow({ entry }: { readonly entry: LedgerTransaction }) {
+function EntryRow({
+  entry,
+  first,
+}: {
+  readonly entry: LedgerTransaction
+  readonly first: boolean
+}) {
   const c = useColors()
   const { t, locale } = useI18n()
   const money = useMoney()
@@ -101,6 +109,7 @@ function EntryRow({ entry }: { readonly entry: LedgerTransaction }) {
       style={({ pressed }) => [
         styles.entry,
         { borderTopColor: c.hairline, opacity: pressed ? 0.7 : 1 },
+        first && styles.first,
       ]}
     >
       <View style={{ flex: 1, gap: 2 }}>
@@ -132,8 +141,8 @@ function EntryRow({ entry }: { readonly entry: LedgerTransaction }) {
 
 function Ledger({ id, data }: { readonly id: number; readonly data: HoldingTransactionsData }) {
   const c = useColors()
-  const { t } = useI18n()
-  const { entries, count } = data
+  const { t, locale } = useI18n()
+  const { entries, count, splits = [] } = data
   return (
     <>
       <DisplayHeading title={data.name} />
@@ -144,11 +153,14 @@ function Ledger({ id, data }: { readonly id: number; readonly data: HoldingTrans
       />
       {count === 0 ? null : (
         <Card style={{ paddingVertical: 0 }}>
-          {entries.map((entry) => (
-            <EntryRow key={entry.id} entry={entry} />
+          {entries.map((entry, index) => (
+            <EntryRow key={entry.id} entry={entry} first={index === 0} />
           ))}
         </Card>
       )}
+      {splits.map((split) => (
+        <Note key={split.at}>{`${splitLine(split, t, locale)} ${t.splits.asRecorded}`}</Note>
+      ))}
       {entries.length === count ? null : (
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 13, color: c.inkSoft }}>
           {fill(t.transactions.latest, { shown: String(entries.length), count: String(count) })}
@@ -171,6 +183,7 @@ export default function HoldingTransactionsScreen() {
 }
 
 const styles = StyleSheet.create({
+  first: { borderTopWidth: 0 },
   entry: {
     flexDirection: 'row',
     alignItems: 'center',

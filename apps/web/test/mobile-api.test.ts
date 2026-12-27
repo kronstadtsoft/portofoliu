@@ -928,6 +928,34 @@ describe('what the phone reads', () => {
     expect((await asMember('GET', 'holdings/99/transactions')).status).toBe(404)
   })
 
+  it('lists the splits since the first entry, and none from before it', async () => {
+    const splitAt = '2026-08-10T14:30:00.000Z'
+    answers['GET /api/holdings'] = page([
+      { ...holding, splitRatios: { '2020-08-31T14:30:00.000Z': 4, [splitAt]: 10 } },
+    ])
+    const [first, second] = ['2026-06-01', '2026-09-01'].map((day, at) => ({
+      id: at + 1,
+      holding: 4,
+      type: 'buy',
+      date: `${day}T00:00:00.000Z`,
+      quantity: 1,
+      amount: 80,
+      currency: 'EUR',
+      changesHolding: false,
+    }))
+    const splitsWith = async (entries: unknown[]) => {
+      answers['GET /api/transactions'] = page(entries)
+      const body = (await (await asMember('GET', 'holdings/4/transactions')).json()) as {
+        splits: unknown
+      }
+      return body.splits
+    }
+
+    expect(await splitsWith([second, first])).toEqual([{ at: splitAt, ratio: 10 }])
+    expect(await splitsWith([second])).toEqual([])
+    expect(await splitsWith([])).toEqual([])
+  })
+
   it('names why a trade was refused, so that the phone can say it in Romanian', async () => {
     const message = 'That is more units than the holding has.'
     answers['POST /api/transactions'] = () =>

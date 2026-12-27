@@ -444,6 +444,7 @@ function useKeepInSight(
   multiline: boolean,
   length: number,
   keepWith: RefObject<ViewHandle | null> | undefined,
+  hint: string | undefined,
 ): Pick<TextInputProps, 'onFocus' | 'onContentSizeChange' | 'onSelectionChange'> {
   const reveal = useContext(RevealContext)
   const height = useRef<number | null>(null)
@@ -457,6 +458,13 @@ function useKeepInSight(
     },
     [field, keepWith, reveal],
   )
+
+  // A hint can appear, or grow, under a field that is already in use.
+  useEffect(() => {
+    if (hint !== undefined) {
+      show(0)
+    }
+  }, [hint, show])
 
   const followed = multiline || keepWith !== undefined
   useEffect(() => {
@@ -500,11 +508,16 @@ export function Field({ label, hint, error, inputRef, keepWith, ...inputProps }:
   const c = useColors()
   const ownRef = useRef<TextInputHandle>(null)
   const fieldRef = inputRef ?? ownRef
+  const hintRef = useRef<ViewHandle>(null)
+  const multiline = inputProps.multiline === true
+  // iOS shows the line being typed, and leaves what the field says about it under the keyboard.
+  const shownHint = multiline || error ? undefined : hint
   const keepInSight = useKeepInSight(
     fieldRef,
-    inputProps.multiline === true,
+    multiline,
     inputProps.value?.length ?? 0,
-    keepWith,
+    keepWith ?? (shownHint === undefined ? undefined : hintRef),
+    shownHint,
   )
   return (
     <View style={{ gap: 6 }}>
@@ -539,6 +552,7 @@ export function Field({ label, hint, error, inputRef, keepWith, ...inputProps }:
       />
       {hint && !error ? (
         <Text
+          ref={hintRef}
           maxFontSizeMultiplier={MAX_FONT_SCALE}
           style={{ fontSize: 12, lineHeight: 17, color: c.inkFaint }}
         >

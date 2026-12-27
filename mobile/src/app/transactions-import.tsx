@@ -27,7 +27,7 @@ import { errorText } from '@/lib/errors'
 import { formatIsoDay, formatQuantity, formatSignedPct } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
-import { ChipRow, EditorScreen, useWrite } from '@/ui/forms'
+import { ChipWrap, EditorScreen, useWrite } from '@/ui/forms'
 import { Button, Card, Chip, Field, Kicker, MonoText, Note, Notice } from '@/ui/primitives'
 import { useMoney } from '@/ui/returns'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
@@ -65,7 +65,7 @@ function Choice<Value extends string | number | null>({
   return (
     <View style={{ gap: space.xs }}>
       <Note>{note === undefined ? label : `${label} · ${note}`}</Note>
-      <ChipRow>
+      <ChipWrap>
         {options.map((option) => (
           <Chip
             key={String(option.value)}
@@ -75,7 +75,7 @@ function Choice<Value extends string | number | null>({
             onPress={() => onChange(option.value)}
           />
         ))}
-      </ChipRow>
+      </ChipWrap>
     </View>
   )
 }
@@ -83,18 +83,19 @@ function Choice<Value extends string | number | null>({
 const ReadingPart = memo(function ReadingFields({
   review,
   columns: picked,
+  startOpen,
   dayOrder,
   decimalMark,
   currency,
   change,
 }: Pick<HistoryAnswers, 'columns' | 'currency' | 'dayOrder' | 'decimalMark'> & {
   readonly review: HistoryReview
+  readonly startOpen: boolean
   readonly change: Change
 }) {
   const { t } = useI18n()
   const words = t.history
-  const unsure = review.dayOrder === null || review.decimalMark === null
-  const [open, setOpen] = useState(unsure || offeredRows(review).length === 0)
+  const [open, setOpen] = useState(startOpen)
   const columns = [
     { value: null, label: words.notListed },
     ...review.headers.map((label, value) => ({ value, label })),
@@ -263,11 +264,13 @@ function OutlookPart({ outlooks }: { readonly outlooks: readonly HistoryOutlook[
 
 const TradeRow = memo(function TradeLine({
   row,
+  first,
   leftOut,
   offered,
   onToggle,
 }: {
   readonly row: HistoryReviewRow
+  readonly first: boolean
   readonly leftOut: boolean
   /** Whether the row is the member's to tick. */
   readonly offered: boolean
@@ -297,7 +300,7 @@ const TradeRow = memo(function TradeLine({
         void Haptics.selectionAsync()
         onToggle(at)
       }}
-      style={[styles.row, { borderTopColor: c.hairline }]}
+      style={[styles.row, { borderTopColor: c.hairline }, first && styles.first]}
     >
       <Text
         maxFontSizeMultiplier={MAX_FONT_SCALE}
@@ -359,10 +362,11 @@ function RowsPart({
   return (
     <Card style={{ paddingBottom: space.sm }}>
       <Kicker>{t.history.rows}</Kicker>
-      {shown.map((row) => (
+      {shown.map((row, index) => (
         <TradeRow
           key={row.at}
           row={row}
+          first={index === 0}
           leftOut={leftOut.includes(row.at)}
           offered={offered.has(row.at)}
           onToggle={toggle}
@@ -421,6 +425,13 @@ function ReviewStep({
     [],
   )
   const changed = readingOf(answers) !== readingOf(read)
+  // The figures after the import count the rows as they were ticked when the server read them.
+  const sameTicks =
+    answers.leftOut.length === read.leftOut.length &&
+    answers.leftOut.every((at) => read.leftOut.includes(at))
+  const nothingNew =
+    !changed && review.rows.length > 0 && review.rows.every(({ state }) => state === 'recorded')
+  const unsure = review.dayOrder === null || review.decimalMark === null
   const saves = offeredRows(review).filter(({ at }) => !answers.leftOut.includes(at)).length
   const check = () => send(historyFields(review, answers, 'check'))
   const { leftOut, holdings, columns, dayOrder, decimalMark, currency } = answers
@@ -437,15 +448,26 @@ function ReviewStep({
       title={words.title}
       error={error}
       busy={busy}
-      ready={changed || saves > 0}
-      onSave={changed ? check : () => send(historyFields(review, answers, 'save'))}
-      saveLabel={changed ? words.again : counted(words.save, saves)}
+      ready={changed || nothingNew || saves > 0}
+      onSave={
+        changed
+          ? check
+          : nothingNew
+            ? () => router.back()
+            : () => send(historyFields(review, answers, 'save'))
+      }
+      saveLabel={changed ? words.again : nothingNew ? t.common.done : counted(words.save, saves)}
       {...(changed ? { busyLabel: words.checking } : {})}
       actions={<Button label={words.restart} variant="quiet" disabled={busy} onPress={restart} />}
     >
-      {notice === null ? null : <Notice tone="warn">{noticeText(notice, words.notice)}</Notice>}
+      {nothingNew ? (
+        <Notice>{words.notice['import-recorded']}</Notice>
+      ) : notice === null ? null : (
+        <Notice tone="warn">{noticeText(notice, words.notice)}</Notice>
+      )}
       <ReadingPart
         review={review}
+        startOpen={unsure || (offeredRows(review).length === 0 && !nothingNew)}
         columns={columns}
         dayOrder={dayOrder}
         decimalMark={decimalMark}
@@ -453,7 +475,7 @@ function ReviewStep({
         change={change}
       />
       <HoldingsPart review={review} holdings={holdings} change={change} />
-      {changed ? null : <OutlookPart outlooks={review.outlooks} />}
+      {changed || !sameTicks ? null : <OutlookPart outlooks={review.outlooks} />}
       <RowsPart review={review} leftOut={leftOut} change={changeTicks} />
       <Note>{changed ? words.changed : `${summary}.`}</Note>
     </EditorScreen>
@@ -593,6 +615,7 @@ export default function TransactionsImportScreen() {
 }
 
 const styles = StyleSheet.create({
+  first: { borderTopWidth: 0 },
   row: {
     minHeight: TOUCH,
     flexDirection: 'row',

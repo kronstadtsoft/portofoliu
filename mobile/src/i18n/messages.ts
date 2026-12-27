@@ -304,7 +304,7 @@ export const en = {
     deleteAccountConfirm: 'Deleting releases its holdings to Held directly.',
   },
   splits: {
-    waiting: 'Stock split to answer',
+    waiting: { one: 'Stock split to answer', other: 'Stock splits to answer' } as CountMessage,
     waitingBody:
       '{symbols}: until you say whether the quantity counts the new shares, net worth can be wrong.',
     open: 'Open Holdings',
@@ -319,6 +319,7 @@ export const en = {
     applyTo: 'Yes, make it {quantity}',
     keep: 'No, keep it',
     keepAt: 'No, keep {quantity}',
+    asRecorded: 'Each quantity is shown as it was recorded.',
   },
   research: {
     title: 'Research',
@@ -772,7 +773,7 @@ export const ro: Messages = {
         'Au fost încercate prea multe coduri. Așteaptă 15 minute, apoi încearcă din nou.',
       'two-step-expired': 'A durat prea mult. Autentifică-te din nou.',
       'email-unconfirmed':
-        'Confirmă mai întâi adresa de email. Pentru un link nou, alege „Ai uitat parola?” și scrie adresa.',
+        'Confirmă mai întâi adresa de e-mail. Pentru un link nou, alege „Ai uitat parola?” și scrie adresa.',
       'account-suspended': 'Acest cont este suspendat și nu poate fi folosit.',
       'export-busy': 'Un singur export pe rând. Așteaptă un minut și încearcă din nou.',
       'export-failed': 'Exportul nu a putut fi creat. Încearcă mai târziu.',
@@ -991,7 +992,10 @@ export const ro: Messages = {
     deleteAccountConfirm: 'Ștergerea mută deținerile la Deținut direct.',
   },
   splits: {
-    waiting: 'Divizare de acțiuni fără răspuns',
+    waiting: {
+      one: 'Divizare de acțiuni fără răspuns',
+      other: 'Divizări de acțiuni fără răspuns',
+    },
     waitingBody:
       '{symbols}: până nu spui dacă numărul de acțiuni este cel nou, averea netă poate fi greșită.',
     open: 'Deschide Dețineri',
@@ -1007,6 +1011,7 @@ export const ro: Messages = {
     applyTo: 'Da, treci {quantity}',
     keep: 'Nu, las-o așa',
     keepAt: 'Nu, rămâne {quantity}',
+    asRecorded: 'Fiecare cantitate apare așa cum a fost înregistrată.',
   },
   research: {
     title: 'Cercetare',

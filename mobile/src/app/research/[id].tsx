@@ -2,7 +2,6 @@ import { ARTIFACT_TYPES, type ArtifactType, textFromLexical } from '@portfolio/s
 import * as DocumentPicker from 'expo-document-picker'
 import * as Haptics from 'expo-haptics'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
-import * as Sharing from 'expo-sharing'
 import { useState } from 'react'
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useInvalidateLedger, useResearchDetailQuery } from '@/hooks/useLedger'
@@ -12,6 +11,7 @@ import { shareableFile } from '@/lib/cache'
 import { errorText } from '@/lib/errors'
 import { formatIsoDay, formatMoney, formatNumber, formatSignedPct } from '@/lib/format'
 import { closeKeyboard } from '@/lib/keyboard'
+import { openFile } from '@/lib/openFile'
 import { useSession } from '@/lib/session'
 import { AlertsCard } from '@/ui/AlertsCard'
 import { BuyZoneBar, MarginGauge } from '@/ui/Charts'
@@ -45,6 +45,8 @@ export default function ResearchDetailScreen() {
 
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  // The documents sit far below the top of the note, so what they answer is shown beside them.
+  const [documentError, setDocumentError] = useState<string | null>(null)
   const [actionInfo, setActionInfo] = useState<string | null>(null)
   const [updateText, setUpdateText] = useState('')
   const [artifactType, setArtifactType] = useState<ArtifactType>('annual-report')
@@ -134,7 +136,7 @@ export default function ResearchDetailScreen() {
   }
 
   async function handleAttachDocument() {
-    setActionError(null)
+    setDocumentError(null)
     setActionInfo(null)
     const picked = await DocumentPicker.getDocumentAsync({
       type: [
@@ -167,14 +169,14 @@ export default function ResearchDetailScreen() {
       setActionInfo(t.research.documentAttached)
       await invalidate()
     } catch (err) {
-      fail(err)
+      setDocumentError(errorText(err, t))
     } finally {
       setUploadingArtifact(false)
     }
   }
 
   async function handleOpenArtifact(artifactId: number, filename: string) {
-    setActionError(null)
+    setDocumentError(null)
     setOpeningArtifactId(artifactId)
     try {
       const {
@@ -184,14 +186,9 @@ export default function ResearchDetailScreen() {
       } = await api.downloadArtifactBytes(artifactId, filename)
       const safeName = resolvedName.replaceAll(/[^a-zA-Z0-9._-]/g, '_')
       const localFile = shareableFile(safeName, bytes)
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(localFile.uri, {
-          mimeType,
-          dialogTitle: resolvedName,
-        })
-      }
+      await openFile(localFile, mimeType, resolvedName)
     } catch (err) {
-      fail(err)
+      setDocumentError(errorText(err, t))
     } finally {
       setOpeningArtifactId(null)
     }
@@ -205,13 +202,13 @@ export default function ResearchDetailScreen() {
         style: 'destructive',
         onPress: () => {
           void (async () => {
-            setActionError(null)
+            setDocumentError(null)
             try {
               await api.deleteArtifact(artifactId)
               setActionInfo(t.research.documentDeleted)
               await invalidate()
             } catch (err) {
-              fail(err)
+              setDocumentError(errorText(err, t))
             }
           })()
         },
@@ -241,7 +238,6 @@ export default function ResearchDetailScreen() {
         />
 
         {actionError ? <Notice tone="alert">{actionError}</Notice> : null}
-        {actionInfo ? <Notice tone="info">{actionInfo}</Notice> : null}
 
         {note.description ? (
           <Text
@@ -555,6 +551,8 @@ export default function ResearchDetailScreen() {
             busy={uploadingArtifact}
             onPress={() => void handleAttachDocument()}
           />
+          {actionInfo ? <Notice tone="info">{actionInfo}</Notice> : null}
+          {documentError ? <Notice tone="alert">{documentError}</Notice> : null}
           {note.artifacts.length === 0 ? (
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 13, color: c.inkSoft }}>
               {t.research.noDocuments}

@@ -23,18 +23,24 @@ export function Figure({
   value,
   note,
   color,
+  first = false,
   spoken = true,
 }: {
   readonly label: string
   readonly value: string
   readonly note?: string
   readonly color?: string
+  /** Leaves out the line that parts it from a row above. */
+  readonly first?: boolean
   /** False inside a button, which reads its whole content out itself. */
   readonly spoken?: boolean
 }) {
   const c = useColors()
   return (
-    <View accessible={spoken} style={[styles.figure, { borderTopColor: c.hairline }]}>
+    <View
+      accessible={spoken}
+      style={[styles.figure, { borderTopColor: c.hairline }, first && styles.first]}
+    >
       <View style={{ flexShrink: 1, gap: 2 }}>
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 14, color: c.ink }}>
           {label}
@@ -100,6 +106,7 @@ export function IndexCard({
 }
 
 const styles = StyleSheet.create({
+  first: { borderTopWidth: 0 },
   figure: {
     flexDirection: 'row',
     alignItems: 'center',

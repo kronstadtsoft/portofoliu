@@ -1,13 +1,24 @@
+import type { StockSplit } from '@portfolio/shared'
 import { Text, View } from 'react-native'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
-import { formatIsoDay, formatQuantity } from '@/lib/format'
+import type { Messages } from '@/i18n/messages'
+import { formatIsoDay, formatQuantity, type LocaleCode } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import type { PendingSplit } from '@/lib/types'
 import { useWrite } from '@/ui/forms'
 import { Button, Card, Notice } from '@/ui/primitives'
 import { MAX_FONT_SCALE, space, useColors } from '@/ui/theme'
+
+/** What a split did to each share, in one sentence. */
+export function splitLine({ at, ratio }: StockSplit, t: Messages, locale: LocaleCode): string {
+  const shares = Number((ratio >= 1 ? ratio : 1 / ratio).toFixed(6))
+  return fill(ratio >= 1 ? t.splits.forward : counted(t.splits.reverse, shares), {
+    day: formatIsoDay(at, locale),
+    count: formatQuantity(shares, locale),
+  })
+}
 
 /** Asks what the recorded quantity counts. Only the member knows, so nothing changes before. */
 export function SplitCard({ split }: { readonly split: PendingSplit }) {
@@ -18,7 +29,6 @@ export function SplitCard({ split }: { readonly split: PendingSplit }) {
   const hidden = useHideAmounts()
   const { busy, error, run } = useWrite(split)
   const { name, symbol, splitAt, ratio, quantity, adjusted } = split
-  const shares = Number((ratio >= 1 ? ratio : 1 / ratio).toFixed(6))
   const count = (value: number) => formatQuantity(value, locale)
 
   function answer(given: 'applied' | 'kept') {
@@ -41,11 +51,7 @@ export function SplitCard({ split }: { readonly split: PendingSplit }) {
         maxFontSizeMultiplier={MAX_FONT_SCALE}
         style={{ fontSize: 14, lineHeight: 20, color: c.inkSoft }}
       >
-        {fill(ratio >= 1 ? t.splits.forward : counted(t.splits.reverse, shares), {
-          day: formatIsoDay(splitAt, locale),
-          count: count(shares),
-        })}{' '}
-        {fill(t.splits.question, { name })}
+        {splitLine({ at: splitAt, ratio }, t, locale)} {fill(t.splits.question, { name })}
       </Text>
       {error ? <Notice tone="alert">{error}</Notice> : null}
       <View style={{ gap: space.sm }}>

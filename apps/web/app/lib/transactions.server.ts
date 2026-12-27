@@ -52,7 +52,9 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
   const { breakdown, timeZone } = portfolio
   const today = todayIso(timeZone)
   const quoted = breakdown.holdings.find(({ holdingId }) => holdingId === holding.id)
-  const read = performanceOf(entries, heldOf(holding, portfolio, entries), today)
+  const held = heldOf(holding, portfolio, entries)
+  const read = performanceOf(entries, held, today)
+  const firstDay = entries.at(-1)?.day
   return {
     holding,
     entries,
@@ -60,7 +62,13 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
     baseCurrency: breakdown.baseCurrency,
     currency: entryCurrencyOf(holding, quoted?.nativeCurrency ?? null) ?? breakdown.baseCurrency,
     today,
+    timeZone,
     read,
+    /** What its quantities went through since the first entry, once the member has said so. */
+    splits:
+      held.splitPending || firstDay === undefined
+        ? []
+        : held.splits.filter(({ at }) => at.slice(0, 10) >= firstDay),
     indexes: read.ok
       ? await readIndexReturns((path) => cms.read(path), entries, read.performance)
       : [],

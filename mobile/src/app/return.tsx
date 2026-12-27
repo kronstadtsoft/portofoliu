@@ -30,6 +30,7 @@ function WholeCard({
   return (
     <Card style={{ gap: space.sm, paddingTop: space.sm }}>
       <Figure
+        first={true}
         label={yearly ? words.perYear : words.whole}
         note={fill(yearly ? words.perYearNote : words.wholeNote, {
           day: formatIsoDay(whole.since, locale),

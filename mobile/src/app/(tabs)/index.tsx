@@ -218,7 +218,7 @@ export default function NetWorthScreen() {
 
         {splitSymbols.length > 0 ? (
           <View style={{ gap: space.sm }}>
-            <Notice title={t.splits.waiting} tone="warn">
+            <Notice title={counted(t.splits.waiting, splitSymbols.length)} tone="warn">
               {fill(t.splits.waitingBody, { symbols: splitSymbols.join(', ') })}
             </Notice>
             <Button

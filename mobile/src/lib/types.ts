@@ -15,6 +15,7 @@ import type {
   PerformanceRead,
   ResearchStatus,
   SocialProvider,
+  StockSplit,
   TargetRow,
   UserRole,
   UserStatus,
@@ -317,6 +318,8 @@ export interface HoldingTransactionsData {
   readonly read: PerformanceRead
   /** The same money in each index; absent from a server older than the app. */
   readonly indexes?: readonly IndexReturn[]
+  /** The splits since the first entry; absent from a server older than the app. */
+  readonly splits?: readonly StockSplit[]
   /** The latest entries; `count` says how many there are in all. */
   readonly entries: readonly LedgerTransaction[]
   readonly count: number
