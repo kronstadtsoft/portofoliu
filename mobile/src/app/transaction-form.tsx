@@ -7,8 +7,14 @@ import { useHoldingTransactionsQuery } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { deviceDecimalMark } from '@/lib/decimalMark'
-import { newTransactionDraft, transactionDraftOf, transactionSave } from '@/lib/drafts'
+import {
+  dividendDraft,
+  newTransactionDraft,
+  transactionDraftOf,
+  transactionSave,
+} from '@/lib/drafts'
 import { useSession } from '@/lib/session'
+import { useDividendFacts } from '@/screens/DividendsCard'
 import {
   ChipWrap,
   CurrencyChips,
@@ -17,14 +23,14 @@ import {
   useRequestId,
   useWrite,
 } from '@/ui/forms'
-import { Button, Chip, Field, Kicker } from '@/ui/primitives'
+import { Button, Chip, Field, Kicker, Note } from '@/ui/primitives'
 import { MAX_FONT_SCALE, useColors } from '@/ui/theme'
 
 export default function TransactionFormScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
   const { api } = useSession()
-  const params = useLocalSearchParams<{ holding?: string; id?: string }>()
+  const params = useLocalSearchParams<{ holding?: string; id?: string; dividend?: string }>()
   const holding = Number(params.holding ?? 0)
   const editId = params.id ? Number(params.id) : null
   const mark = deviceDecimalMark()
@@ -39,11 +45,16 @@ export default function TransactionFormScreen() {
         : { draft: transactionDraftOf(existing, mark), updatedAt: existing.updatedAt },
     [existing, mark],
   )
+  const dividend = data?.dividends?.find(({ day }) => day === params.dividend)
+  const facts = useDividendFacts()
   const { draft, opened, update, read } = useDraft(
-    newTransactionDraft(
-      data?.today ?? new Date().toISOString().slice(0, 10),
-      data?.currency ?? 'EUR',
-    ),
+    {
+      ...newTransactionDraft(
+        data?.today ?? new Date().toISOString().slice(0, 10),
+        data?.currency ?? 'EUR',
+      ),
+      ...(params.dividend === undefined ? {} : dividendDraft(dividend, mark)),
+    },
     stored,
     (sent, from) => transactionSave(sent, from, mark),
   )
@@ -88,6 +99,7 @@ export default function TransactionFormScreen() {
         ) : null
       }
     >
+      {dividend === undefined ? null : <Note>{`${facts(dividend)} ${t.dividends.received}`}</Note>}
       <View style={{ gap: 8 }}>
         <Kicker>{t.transactions.type}</Kicker>
         <ChipWrap>

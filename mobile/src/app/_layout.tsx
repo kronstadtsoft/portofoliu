@@ -133,6 +133,8 @@ function AppGate() {
           />
           <Stack.Screen name="transactions-import" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="return" options={{ presentation: 'modal', title: '' }} />
+          <Stack.Screen name="exposure" options={{ presentation: 'modal', title: '' }} />
+          <Stack.Screen name="exposure-form" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="transaction-form" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="targets-form" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="accounts" options={{ title: 'Accounts' }} />

@@ -8,6 +8,7 @@ import { formatIsoDay, formatQuantity, formatSignedPct } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import type { HoldingTransactionsData } from '@/lib/types'
+import { DividendsCard } from '@/screens/DividendsCard'
 import { splitLine } from '@/screens/SplitCard'
 import { useWrite } from '@/ui/forms'
 import { Button, Card, DisplayHeading, MonoText, Note, Notice } from '@/ui/primitives'
@@ -147,6 +148,7 @@ function Ledger({ id, data }: { readonly id: number; readonly data: HoldingTrans
     <>
       <DisplayHeading title={data.name} />
       {count === 0 ? <Notice>{t.transactions.empty}</Notice> : <ReturnPart id={id} data={data} />}
+      <DividendsCard dividends={data.dividends} />
       <Button
         label={t.transactions.record}
         onPress={() => router.push(`/transaction-form?holding=${id}`)}

@@ -1137,6 +1137,151 @@ describe('what the phone reads', () => {
     expect((await asMember('POST', 'holdings/99/confirm-value', {})).status).toBe(404)
   })
 
+  describe('sectors and countries', () => {
+    const fund = {
+      id: 4,
+      name: 'World',
+      kind: 'etf',
+      symbol: 'VWCE.DE',
+      quantity: 1,
+      valuation: 'manual',
+      manualValue: { amount: 1000, currency: 'EUR', asOf: '2026-12-14T00:00:00.000Z' },
+      sectors: { technology: 25 },
+      countries: null,
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    }
+    const stock = { ...fund, id: 5, name: 'Siemens', kind: 'stock', symbol: 'SIE.DE' }
+
+    beforeEach(() => {
+      answers['GET /api/holdings'] = page([
+        fund,
+        { ...stock, sectors: null, countries: { DE: 100 } },
+        { ...stock, id: 6, name: 'Bond', kind: 'bond', symbol: null },
+      ])
+      answers['GET /api/accounts'] = page([])
+      answers[`GET ${MARKET_LATEST_PATH}`] = () => Response.json(MARKET)
+      answers['PATCH /api/holdings/4'] = () => Response.json({ doc: { id: 4 } })
+    })
+
+    it('names the parts in the language of the phone', async () => {
+      const body = await (await asMember('GET', 'exposure?lang=ro')).json()
+      expect(body).toMatchObject({
+        currency: 'EUR',
+        total: 2000,
+        sectors: {
+          parts: [{ key: 'technology', value: 250, label: 'Tehnologie' }],
+          unknown: 1750,
+        },
+        countries: { parts: [{ key: 'DE', value: 1000, label: 'Germania' }], unknown: 1000 },
+        missing: [
+          { id: 4, name: 'World', value: 1000, lacks: ['countries'] },
+          { id: 5, name: 'Siemens', value: 1000, lacks: ['sectors'] },
+        ],
+      })
+    })
+
+    it('opens a fund as a list and a company as a choice', async () => {
+      expect(await (await asMember('GET', 'holdings/4/exposure')).json()).toEqual({
+        id: 4,
+        name: 'World',
+        isStock: false,
+        updatedAt: fund.updatedAt,
+        written: [
+          { field: 'sectors', text: 'Technology 25', borrowed: false, options: null },
+          { field: 'countries', text: '', borrowed: false, options: null },
+        ],
+      })
+      const company = (await (await asMember('GET', 'holdings/5/exposure?lang=ro')).json()) as {
+        written: { text: string; options: unknown[] }[]
+      }
+      expect(company.written[1]?.text).toBe('DE')
+      expect(company.written[1]?.options).toContainEqual({ value: 'DE', label: 'Germania' })
+      expect((await asMember('GET', 'holdings/6/exposure')).status).toBe(404)
+    })
+
+    it('saves what was written on the version it was opened on', async () => {
+      const saved = await asMember(
+        'POST',
+        'holdings/4/exposure',
+        { sectors: 'Tehnologie 25,5', countries: '' },
+        { [EXPECTED_UPDATED_AT_HEADER]: fund.updatedAt },
+      )
+      expect(saved.status).toBe(200)
+      const last = calls.at(-1)
+      expect(last?.body).toEqual({ sectors: { technology: 25.5 }, countries: null })
+      expect(last?.headers.get(EXPECTED_UPDATED_AT_HEADER)).toBe(fund.updatedAt)
+    })
+
+    it('leaves a list lent by another holding where it is', async () => {
+      const lent = { 'lent-sectors': 'Tehnologie 25', countries: 'Japonia 5' }
+      await asMember('POST', 'holdings/4/exposure', { ...lent, sectors: 'Tehnologie 25' })
+      expect(calls.at(-1)?.body).toEqual({ countries: { JP: 5 } })
+      const cleared = await asMember('POST', 'holdings/4/exposure', { ...lent, sectors: '' })
+      expect(await cleared.json()).toMatchObject({ code: 'exposure-lent' })
+    })
+
+    it.each([
+      ['Narnia 5', 'exposure-name', 'Narnia 5'],
+      ['Japan 500', 'exposure-share', 'Japan 500'],
+      ['Japan 5 6', 'exposure-numbers', 'Japan 5 6'],
+      ['Japan 5\nJapan 6', 'exposure-repeated', 'Japan 6'],
+      ['Japan 60\nChina 70', 'exposure-sum-countries', '130'],
+    ])('says why it cannot read %j', async (countries, code, about) => {
+      const refused = await asMember('POST', 'holdings/4/exposure', { sectors: '', countries })
+      expect(refused.status).toBe(400)
+      expect(await refused.json()).toMatchObject({ code, about })
+    })
+
+    it('never takes a missing list for an empty one', async () => {
+      const refused = await asMember('POST', 'holdings/4/exposure', { sectors: 'Energy 5' })
+      expect(refused.status).toBe(400)
+      expect(sent()).toEqual([])
+    })
+  })
+
+  it('lists the dividends to record, and skips the one the member names', async () => {
+    const paying = {
+      ...holding,
+      kind: 'stock',
+      symbol: 'KO',
+      valuation: 'price-feed',
+      quantity: 10,
+      createdAt: '2026-01-02T09:00:00.000Z',
+    }
+    answers['GET /api/holdings/4'] = () => Response.json(paying)
+    answers['GET /api/holdings'] = page([paying])
+    answers['GET /api/transactions'] = page([])
+    answers['PATCH /api/holdings/4'] = () => Response.json({ doc: { id: 4 } })
+    answers[`GET ${MARKET_LATEST_PATH}`] = () =>
+      Response.json({
+        prices: [
+          {
+            symbol: 'KO',
+            price: 60,
+            currency: 'USD',
+            dividendDay: '2026-12-01T00:00:00.000Z',
+            dividendAmount: 0.5,
+          },
+        ],
+        fxRates: [],
+      })
+    const due = { holdingId: 4, day: '2026-12-01', perUnit: 0.5, units: 10, amount: 5 }
+    for (const screen of ['holdings', 'holdings/4/transactions']) {
+      expect(await (await asMember('GET', screen)).json()).toMatchObject({ dividends: [due] })
+    }
+    expect(await (await asMember('GET', 'dashboard')).json()).toMatchObject({ dividendCount: 1 })
+
+    const skip = (day: unknown) => asMember('POST', 'holdings/4/skip-dividend', { day })
+    expect((await skip('2026-12-01')).status).toBe(200)
+    expect(calls.at(-1)?.body).toEqual({ dividendSkipped: '2026-12-01T00:00:00.000Z' })
+    const other = await skip('2026-11-01')
+    expect(await other.json()).toMatchObject({ code: 'dividend-not-listed' })
+    expect((await skip(5)).status).toBe(400)
+
+    answers['GET /api/transactions'] = () => new Response('down', { status: 500 })
+    expect(await (await asMember('GET', 'holdings')).json()).toMatchObject({ dividends: [] })
+  })
+
   it('takes the answer to a split, and says when there is none to answer', async () => {
     const splitAt = '2026-12-10T14:30:00.000Z'
     const priced = {

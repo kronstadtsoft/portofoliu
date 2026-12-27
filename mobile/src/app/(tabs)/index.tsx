@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { categoryValue, currencySplit, isLiabilityKind } from '@portfolio/shared'
+import { categoryValue, currencySplit, hasExposure, isLiabilityKind } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { useState } from 'react'
@@ -124,6 +124,7 @@ export default function NetWorthScreen() {
   /** Days of the period with no point on the graph, whatever the reason. */
   const left = history === null ? 0 : history.missing + history.incomplete + history.excluded
   const splitSymbols = [...new Set((data?.splits ?? []).map(({ symbol }) => symbol))]
+  const dividendCount = data?.dividendCount ?? 0
   const empty = !data || data.holdings.length === 0
 
   const slices: DonutSlice[] = data
@@ -220,6 +221,19 @@ export default function NetWorthScreen() {
           <View style={{ gap: space.sm }}>
             <Notice title={counted(t.splits.waiting, splitSymbols.length)} tone="warn">
               {fill(t.splits.waitingBody, { symbols: splitSymbols.join(', ') })}
+            </Notice>
+            <Button
+              label={t.splits.open}
+              variant="quiet"
+              onPress={() => router.push('/holdings')}
+            />
+          </View>
+        ) : null}
+
+        {dividendCount > 0 ? (
+          <View style={{ gap: space.sm }}>
+            <Notice title={counted(t.dividends.waiting, dividendCount)}>
+              {t.dividends.waitingBody}
             </Notice>
             <Button
               label={t.splits.open}
@@ -565,6 +579,13 @@ export default function NetWorthScreen() {
               variant="quiet"
               onPress={() => router.push('/return')}
             />
+            {data?.byKind.some(({ kind, value }) => hasExposure(kind) && value > 0) ? (
+              <Button
+                label={t.exposure.open}
+                variant="quiet"
+                onPress={() => router.push('/exposure')}
+              />
+            ) : null}
 
             {/* Largest holdings */}
             <Card style={{ gap: space.sm }}>

@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
+import { useI18n } from '@/i18n'
 import { type CacheScope, cacheEpoch, readCacheSync, writeCache } from '@/lib/cache'
 import { useSession } from '@/lib/session'
 import type {
@@ -169,6 +170,26 @@ export function useWholeReturnQuery() {
   })
 }
 
+export function useExposureQuery() {
+  const { api, session } = useSession()
+  const { locale } = useI18n()
+  return useQuery({
+    queryKey: ['exposure', session?.user.id, locale],
+    enabled: session !== null,
+    queryFn: () => api.getExposure(locale),
+  })
+}
+
+export function useHoldingExposureQuery(id: number) {
+  const { api, session } = useSession()
+  const { locale } = useI18n()
+  return useQuery({
+    queryKey: ['holding-exposure', session?.user.id, id, locale],
+    enabled: session !== null && id > 0,
+    queryFn: () => api.getHoldingExposure(id, locale),
+  })
+}
+
 export function useCalendarQuery(month?: string, type?: string) {
   const { api, session } = useSession()
   const scope = useScope()
@@ -250,6 +271,8 @@ export function useInvalidateLedger() {
       queryClient.invalidateQueries({ queryKey: ['holding-alerts'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-transactions'] }),
       queryClient.invalidateQueries({ queryKey: ['whole-return'] }),
+      queryClient.invalidateQueries({ queryKey: ['exposure'] }),
+      queryClient.invalidateQueries({ queryKey: ['holding-exposure'] }),
       queryClient.invalidateQueries({ queryKey: ['calendar'] }),
       queryClient.invalidateQueries({ queryKey: ['event'] }),
       queryClient.invalidateQueries({ queryKey: ['accounts'] }),

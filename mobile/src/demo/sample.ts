@@ -2,9 +2,12 @@ import {
   type CurrencyCode,
   DEFAULT_ALERT_COOLDOWN_HOURS,
   DEFAULT_USER_SETTINGS,
+  type ExposedHolding,
+  type ExposureField,
   effectiveValuation,
   type FiredAlertLine,
   firedSentence,
+  type LatestMarket,
   type LedgerTransaction,
   lexicalFromText,
   MS_PER_DAY,
@@ -100,6 +103,8 @@ export interface DayTotal {
   readonly value: number
 }
 
+export type Exposure = Pick<ExposedHolding, ExposureField>
+
 export interface DemoStore {
   accounts: AccountItem[]
   holdings: RawHoldingDoc[]
@@ -109,6 +114,12 @@ export interface DemoStore {
   inbox: FiredAlertLine[]
   artifacts: StoredArtifact[]
   transactions: LedgerTransaction[]
+  /** What the member wrote for a holding, by its id. */
+  exposure: ReadonlyMap<number, Exposure>
+  /** The latest dividend of a symbol. */
+  dividends: LatestMarket['dividends']
+  /** The latest day the member said not to record, by holding. */
+  skipped: ReadonlyMap<number, string>
   settings: Settings
   prices: ReadonlyMap<string, NetWorthPrice>
   fxRates: readonly NetWorthFxRate[]
@@ -484,6 +495,30 @@ export function sampleLedger(now: Date): DemoStore {
       entry(4, 2, 300, { type: 'buy', quantity: 100, amount: 5820 }),
       entry(5, 2, 110, { type: 'dividend', quantity: null, amount: 216 }),
     ],
+    exposure: new Map<number, Exposure>([
+      [
+        1,
+        {
+          sectors: {
+            technology: 26,
+            financials: 17,
+            industrials: 11,
+            'consumer-cyclical': 10,
+            'health-care': 9,
+            communication: 8,
+            'consumer-staples': 6,
+            energy: 4,
+            materials: 3,
+            utilities: 3,
+            'real-estate': 2,
+          },
+          countries: { US: 64, JP: 6, GB: 4, CA: 3, FR: 3, CH: 2, DE: 2 },
+        },
+      ],
+      [2, { sectors: { industrials: 100 }, countries: { DE: 100 } }],
+    ]),
+    dividends: new Map([['NWR.DEMO', { day: dayAt(-12), amount: 1.25, currency: 'EUR' }]]),
+    skipped: new Map(),
     settings: {
       ...DEFAULT_USER_SETTINGS,
       id: 1,

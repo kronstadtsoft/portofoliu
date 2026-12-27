@@ -118,6 +118,15 @@ export const en = {
         'Applying this split would round the quantity down to 0. Edit the quantity by hand instead.',
       'trade-split':
         'The symbol of this holding has split. Answer the split in Holdings first, then record the trade.',
+      'dividend-not-listed': 'That dividend is no longer in the list. Nothing was changed.',
+      'exposure-name': 'No sector or country is known by the name in “{about}”.',
+      'exposure-share': '“{about}” needs a percentage between 0 and 100.',
+      'exposure-numbers': '“{about}” has more than one number. Keep only its percentage.',
+      'exposure-repeated': '“{about}” is there twice.',
+      'exposure-sum-sectors': 'The sectors add up to {about}%, which is more than the whole.',
+      'exposure-sum-countries': 'The countries add up to {about}%, which is more than the whole.',
+      'exposure-lent': 'Another holding of this symbol has this list. Clear it there.',
+      'exposure-sample': 'The sample cannot read lists. Sign in to write your own.',
       'challenge-failed': 'The check did not pass. Try signing in again.',
       'challenge-unavailable': 'Sign-in is paused for this address. Wait a minute and try again.',
     },
@@ -499,6 +508,59 @@ export const en = {
       rate: 'No exchange rate for today or for one of its days',
     } as Record<LeftOutGap, string>,
   },
+  exposure: {
+    title: 'Sectors and countries',
+    open: 'See your sectors and countries',
+    empty:
+      'No stock or fund has a value yet. Add one, and this screen shows which sectors and countries your money is in.',
+    basis:
+      '{total} in stocks and funds, by the shares you wrote for each. Property, bonds, cash and the rest are left out.',
+    unvalued: {
+      one: '{n} holding has no value today and is not counted.',
+      other: '{n} holdings have no value today and are not counted.',
+    } as CountMessage,
+    fields: { sectors: 'Sectors', countries: 'Countries' },
+    pick: { sectors: 'Sector', countries: 'Country' },
+    without: {
+      sectors: 'Without sectors',
+      countries: 'Without countries',
+      both: 'Without sectors and countries',
+    },
+    notKnown: 'Not known',
+    missing: 'To describe',
+    missingNote:
+      'The page of a fund lists its sectors and countries, and you can paste them. A connected assistant can do it for you too.',
+    ledeFund:
+      'Paste the lists from the page of the fund, with a percentage beside each name. Anything that is missing from 100% counts as not known.',
+    ledeStock:
+      'Write a percentage beside each name. Anything that is missing from 100% counts as not known.',
+    borrowed:
+      'You wrote these for the same symbol in another holding. What you change here counts for this holding only.',
+    share: '{field} (%)',
+    hints: {
+      sectors: 'One on each line, such as “Technology 25.3”. Known: {known}.',
+      countries: 'One on each line, such as “United States 62.1”. Two-letter codes work too.',
+    },
+    search: 'Search for a country',
+    noMatch: 'No country has that name.',
+  },
+  dividends: {
+    title: 'Dividends to record',
+    waiting: {
+      one: '{n} dividend to record',
+      other: '{n} dividends to record',
+    } as CountMessage,
+    waitingBody: 'Record what reached you, so that your returns count it.',
+    day: 'Ex-dividend {day}.',
+    unknown: 'Ex-dividend {day}. The amount is not known.',
+    facts:
+      'Ex-dividend {day}, when you held {units} at {perUnit} {currency} each: about {amount} before tax.',
+    received: 'Enter what reached you, and the day it did.',
+    record: 'Record',
+    skip: 'Skip',
+    recordNamed: 'Record the dividend of {name}',
+    skipNamed: 'Skip the dividend of {name}',
+  },
   transactions: {
     title: 'Transactions',
     record: 'Record transaction',
@@ -804,6 +866,15 @@ export const ro: Messages = {
         'Aplicată, divizarea ar rotunji cantitatea la 0. Modifică tu cantitatea.',
       'trade-split':
         'Acțiunea acestei dețineri s-a divizat. Răspunde întâi la divizare, în Dețineri, apoi înregistrează tranzacția.',
+      'dividend-not-listed': 'Dividendul nu mai este în listă. Nu s-a schimbat nimic.',
+      'exposure-name': 'Niciun sector și nicio țară nu are numele din „{about}”.',
+      'exposure-share': '„{about}” are nevoie de un procent între 0 și 100.',
+      'exposure-numbers': '„{about}” are mai multe numere. Păstrează doar procentul.',
+      'exposure-repeated': '„{about}” apare de două ori.',
+      'exposure-sum-sectors': 'Sectoarele însumează {about}%, mai mult decât întregul.',
+      'exposure-sum-countries': 'Țările însumează {about}%, mai mult decât întregul.',
+      'exposure-lent': 'Lista aparține altei dețineri cu același simbol. Șterge-o acolo.',
+      'exposure-sample': 'Exemplul nu poate citi liste. Autentifică-te ca să le scrii pe ale tale.',
       'challenge-failed': 'Verificarea nu a reușit. Încearcă din nou să te autentifici.',
       'challenge-unavailable':
         'Autentificarea este oprită temporar pentru această adresă. Așteaptă un minut și încearcă din nou.',
@@ -1217,6 +1288,61 @@ export const ro: Messages = {
       value: 'Nicio valoare curentă',
       rate: 'Lipsește cursul de azi sau cel dintr-una dintre zile',
     },
+  },
+  exposure: {
+    title: 'Sectoare și țări',
+    open: 'Vezi sectoarele și țările',
+    empty:
+      'Nicio acțiune și niciun fond nu are încă o valoare. Adaugă una, iar aici apar sectoarele și țările în care sunt banii tăi.',
+    basis:
+      '{total} în acțiuni și fonduri, după procentele scrise de tine la fiecare. Imobiliarele, obligațiunile, numerarul și restul nu intră în calcul.',
+    unvalued: {
+      one: '{n} deținere nu are valoare azi și nu intră în calcul.',
+      other: '{n} dețineri nu au valoare azi și nu intră în calcul.',
+      many: '{n} de dețineri nu au valoare azi și nu intră în calcul.',
+    },
+    fields: { sectors: 'Sectoare', countries: 'Țări' },
+    pick: { sectors: 'Sector', countries: 'Țară' },
+    without: {
+      sectors: 'Fără sectoare',
+      countries: 'Fără țări',
+      both: 'Fără sectoare și țări',
+    },
+    notKnown: 'Necunoscut',
+    missing: 'De completat',
+    missingNote:
+      'Pagina unui fond îi arată sectoarele și țările, iar tu le poți lipi aici. O poate face și un asistent conectat.',
+    ledeFund:
+      'Lipește listele de pe pagina fondului, cu un procent lângă fiecare nume. Ce lipsește până la 100% rămâne necunoscut.',
+    ledeStock: 'Scrie un procent lângă fiecare nume. Ce lipsește până la 100% rămâne necunoscut.',
+    borrowed:
+      'Le-ai scris pentru același simbol, la altă deținere. Ce modifici aici contează doar pentru deținerea aceasta.',
+    share: '{field} (%)',
+    hints: {
+      sectors: 'Câte unul pe rând, de exemplu „Tehnologie 25,3”. Cunoscute: {known}.',
+      countries:
+        'Câte una pe rând, de exemplu „Statele Unite 62,1”. Merg și codurile din două litere.',
+    },
+    search: 'Caută o țară',
+    noMatch: 'Nicio țară nu are numele acesta.',
+  },
+  dividends: {
+    title: 'Dividende de înregistrat',
+    waiting: {
+      one: '{n} dividend de înregistrat',
+      other: '{n} dividende de înregistrat',
+      many: '{n} de dividende de înregistrat',
+    },
+    waitingBody: 'Înregistrează ce ai primit, ca să intre în randament.',
+    day: 'Ex-dividend pe {day}.',
+    unknown: 'Ex-dividend pe {day}. Suma nu este cunoscută.',
+    facts:
+      'Ex-dividend pe {day}, când aveai {units} unități, cu {perUnit} {currency} de unitate: aproximativ {amount} înainte de impozit.',
+    received: 'Scrie suma primită și ziua în care a ajuns.',
+    record: 'Înregistrează',
+    skip: 'Sari peste',
+    recordNamed: 'Înregistrează dividendul de la {name}',
+    skipNamed: 'Sari peste dividendul de la {name}',
   },
   transactions: {
     title: 'Tranzacții',

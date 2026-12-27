@@ -5,6 +5,9 @@ import type {
   ApiPlan,
   CurrencyCode,
   EventType,
+  ExposureField,
+  ExposurePart,
+  ExposureSplit,
   FiredAlertLine,
   HoldingKind,
   HoldingLifecycle,
@@ -17,6 +20,7 @@ import type {
   SocialProvider,
   StockSplit,
   TargetRow,
+  UnrecordedDividend,
   UserRole,
   UserStatus,
   ValuationIssue,
@@ -141,6 +145,7 @@ export interface DashboardData {
   }
   readonly holdings: readonly DashboardHolding[]
   /** Absent from an answer cached before the server sent it. */
+  readonly dividendCount?: number
   readonly splits?: readonly PendingSplit[]
   readonly accounts: readonly AccountItem[]
 }
@@ -217,6 +222,7 @@ export interface HoldingsResponse {
   }
   readonly holdings: readonly RawHoldingDoc[]
   /** Absent from an answer cached before the server sent it. */
+  readonly dividends?: readonly UnrecordedDividend[]
   readonly splits?: readonly PendingSplit[]
   readonly accounts: readonly AccountItem[]
   readonly baseCurrency: CurrencyCode
@@ -306,6 +312,33 @@ export interface HoldingAlertsData {
   readonly timeZone: string
 }
 
+export interface ExposureSideView {
+  /** Largest first, named by the server in the language of the app. */
+  readonly parts: readonly (ExposurePart & { readonly label: string })[]
+  readonly unknown: number
+}
+
+export interface ExposureData extends Omit<ExposureSplit, ExposureField> {
+  readonly currency: CurrencyCode
+  readonly sectors: ExposureSideView
+  readonly countries: ExposureSideView
+}
+
+export interface HoldingExposureData {
+  readonly id: number
+  readonly name: string
+  readonly isStock: boolean
+  readonly updatedAt: string | null
+  readonly written: readonly {
+    readonly field: ExposureField
+    /** A list to edit, or the key of the one choice when there are options. */
+    readonly text: string
+    /** Written for the same symbol in another holding. */
+    readonly borrowed: boolean
+    readonly options: readonly { readonly value: string; readonly label: string }[] | null
+  }[]
+}
+
 export interface HoldingTransactionsData {
   readonly name: string
   /** The currency a new entry starts in: the one the holding was paid in. */
@@ -313,6 +346,8 @@ export interface HoldingTransactionsData {
   readonly byHand: boolean
   readonly value: { readonly amount: number; readonly currency: CurrencyCode | null } | null
   readonly updatedAt: string | null
+  /** Absent from a server older than the app. */
+  readonly dividends?: readonly UnrecordedDividend[]
   /** The day it is for the member, whatever zone the phone is in. */
   readonly today: string
   readonly read: PerformanceRead

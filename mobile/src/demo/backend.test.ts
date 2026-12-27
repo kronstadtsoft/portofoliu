@@ -125,6 +125,54 @@ describe('the demo ledger', () => {
     expect(whole?.total).toBeCloseTo(sum, 1)
   })
 
+  test('splits stocks and funds by sector and country, in the language of the app', async () => {
+    const api = open()
+    const before = await api.getExposure('ro')
+    expect(before.sectors.parts.map(({ label }) => label)).toContain('Tehnologie')
+    expect(before.countries.parts[0]?.label).toBe('Statele Unite ale Americii')
+    const written = before.countries.parts.reduce((sum, { value }) => sum + value, 0)
+    expect(written + before.countries.unknown).toBeCloseTo(before.total, 2)
+    const [todo] = before.missing
+    expect(todo?.lacks).toEqual(['sectors', 'countries'])
+    const id = todo?.id ?? 0
+
+    await api.saveHoldingExposure(id, { sectors: 'technology', countries: 'US' })
+    const after = await api.getExposure('en')
+    expect(after.missing.map((row) => row.id)).not.toContain(id)
+    const { written: fields } = await api.getHoldingExposure(id, 'en')
+    expect(fields.map(({ text }) => text)).toEqual(['technology', 'US'])
+    const fund = await api.getHoldingExposure(1, 'en')
+    expect(fund.written[0]).toMatchObject({ options: null, borrowed: false })
+    expect(fund.written[0]?.text).toStartWith('Technology 26\n')
+    expect(api.saveHoldingExposure(1, { sectors: '', countries: '' })).rejects.toMatchObject({
+      code: 'exposure-sample',
+    })
+  })
+
+  test('offers a dividend until it is recorded or skipped', async () => {
+    for (const settle of ['record', 'skip'] as const) {
+      const api = open()
+      expect((await api.getDashboard('30d')).dividendCount).toBe(1)
+      const [due] = (await api.getHoldings('account')).dividends ?? []
+      if (due === undefined) {
+        throw new Error('no dividend is offered')
+      }
+      expect(due).toMatchObject({ holdingId: 2, units: 180, amount: 225 })
+      expect((await api.getHoldingTransactions(2)).dividends).toEqual([due])
+      await (settle === 'skip'
+        ? api.skipDividend(due)
+        : api.createTransaction({
+            holding: due.holdingId,
+            type: 'dividend',
+            date: `${due.day}T00:00:00.000Z`,
+            amount: 200,
+            currency: 'EUR',
+          }))
+      expect((await api.getHoldings('account')).dividends).toEqual([])
+      expect((await api.getDashboard('30d')).dividendCount).toBe(0)
+    }
+  })
+
   test('confirms a value written by hand', async () => {
     const api = open()
     await api.confirmHoldingValue(7, null)

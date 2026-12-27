@@ -10,6 +10,7 @@ import {
   exposureText,
   isExposure,
   readExposureText,
+  SECTOR_KEYS,
   sameShares,
 } from '../src/index'
 
@@ -155,6 +156,23 @@ describe('stored shares', () => {
   it('names every country', () => {
     expect(COUNTRY_CODES).toHaveLength(249)
     expect(COUNTRY_CODES.filter((code) => exposureLabel('countries', code) === code)).toEqual([])
+  })
+
+  it('reads back every name it writes, in both languages', () => {
+    for (const locale of ['en', 'ro'] as const) {
+      for (const [field, keys] of [
+        ['sectors', SECTOR_KEYS],
+        ['countries', COUNTRY_CODES],
+      ] as const) {
+        const unread = keys.filter((key) => {
+          const reading = readExposureText(field, exposureText(field, { [key]: 12.5 }, locale))
+          return !(reading.ok && reading.shares?.[key] === 12.5)
+        })
+        expect(unread).toEqual([])
+      }
+    }
+    expect(exposureLabel('countries', 'DE', 'ro')).toBe('Germania')
+    expect(exposureKeysByLabel('sectors', 'ro').at(-1)?.label).toBe('Utilități')
   })
 })
 

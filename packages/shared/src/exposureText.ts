@@ -114,27 +114,48 @@ const REST = new Set([
   'lichiditati',
 ])
 
-const nameIn = (locale: string) => {
-  const names = new Intl.DisplayNames([locale], { type: 'region' })
-  return (code: string): string => names.of(code) ?? code
+export type LabelLocale = 'en' | 'ro'
+
+export const SECTOR_LABELS: Record<LabelLocale, Readonly<Record<Sector, string>>> = {
+  en: SECTORS,
+  ro: {
+    technology: 'Tehnologie',
+    financials: 'Servicii financiare',
+    'health-care': 'Sănătate',
+    'consumer-cyclical': 'Consum ciclic',
+    'consumer-staples': 'Consum de bază',
+    industrials: 'Industrie',
+    communication: 'Servicii de comunicații',
+    energy: 'Energie',
+    materials: 'Materiale',
+    utilities: 'Utilități',
+    'real-estate': 'Imobiliare',
+  },
 }
 
-let english: ((code: string) => string) | null = null
+const regions = new Map<LabelLocale, Intl.DisplayNames>()
 
-export function exposureLabel(field: ExposureField, key: string): string {
-  if (field === 'sectors') {
-    return SECTORS[key as Sector] ?? key
-  }
-  english ??= nameIn('en')
-  return english(key)
+function countryLabel(code: string, locale: LabelLocale): string {
+  const names = regions.get(locale) ?? new Intl.DisplayNames([locale], { type: 'region' })
+  regions.set(locale, names)
+  return names.of(code) ?? code
 }
+
+/** Countries need `Intl.DisplayNames`, which the engine of the phone app lacks. */
+export const exposureLabel = (
+  field: ExposureField,
+  key: string,
+  locale: LabelLocale = 'en',
+): string =>
+  field === 'sectors' ? (SECTOR_LABELS[locale][key as Sector] ?? key) : countryLabel(key, locale)
 
 export const exposureKeysByLabel = (
   field: ExposureField,
+  locale: LabelLocale = 'en',
 ): readonly { readonly key: string; readonly label: string }[] =>
   (field === 'sectors' ? SECTOR_KEYS : COUNTRY_CODES)
-    .map((key) => ({ key, label: exposureLabel(field, key) }))
-    .sort((one, other) => one.label.localeCompare(other.label, 'en'))
+    .map((key) => ({ key, label: exposureLabel(field, key, locale) }))
+    .sort((one, other) => one.label.localeCompare(other.label, locale))
 
 const plain = (name: string): string =>
   folded(name)
@@ -153,15 +174,16 @@ function lookupOf(field: ExposureField): ReadonlyMap<string, string> {
   if (known !== undefined) {
     return known
   }
-  const romanian = nameIn('ro')
   const names =
     field === 'sectors'
       ? SECTOR_KEYS.flatMap((key) =>
-          [key, SECTORS[key], ...SECTOR_NAMES[key]].map((name) => [plain(name), key] as const),
+          [key, SECTORS[key], SECTOR_LABELS.ro[key], ...SECTOR_NAMES[key]].map(
+            (name) => [plain(name), key] as const,
+          ),
         )
       : [
           ...COUNTRY_CODES.flatMap((code) =>
-            [code, exposureLabel(field, code), romanian(code)].map(
+            [code, exposureLabel(field, code), exposureLabel(field, code, 'ro')].map(
               (name) => [plain(name), code] as const,
             ),
           ),
@@ -319,8 +341,12 @@ export function readExposureText(field: ExposureField, text: string): ExposureRe
 }
 
 /** The stored shares as the text a member edits, largest first. */
-export const exposureText = (field: ExposureField, shares: ExposureShares | null): string =>
+export const exposureText = (
+  field: ExposureField,
+  shares: ExposureShares | null,
+  locale: LabelLocale = 'en',
+): string =>
   Object.entries(shares ?? {})
     .sort(([, one], [, other]) => other - one)
-    .map(([key, share]) => `${exposureLabel(field, key)} ${plainDecimal(share)}`)
+    .map(([key, share]) => `${exposureLabel(field, key, locale)} ${plainDecimal(share)}`)
     .join('\n')

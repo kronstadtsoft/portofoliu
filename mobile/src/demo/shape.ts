@@ -5,8 +5,11 @@ import {
   dayIn,
   distanceFromTargets,
   EVENT_TYPES,
+  EXPOSURE_FIELDS,
+  type ExposureField,
   effectiveValuation,
   expectedScenarioValue,
+  exposureSplit,
   factorsTo,
   gainOnCost,
   groupTotals,
@@ -14,6 +17,7 @@ import {
   heldOf,
   isLiabilityKind,
   isPriceAlertRule,
+  type LabelLocale,
   MS_PER_DAY,
   matchesSearch,
   type NetWorthBreakdown,
@@ -22,6 +26,9 @@ import {
   type PortfolioReturn,
   performanceOf,
   portfolioReturnOf,
+  SECTOR_LABELS,
+  sharesFor,
+  unrecordedDividends,
 } from '@portfolio/shared'
 import type {
   AlertBoard,
@@ -30,8 +37,10 @@ import type {
   CalendarEventView,
   DashboardData,
   EventDetailView,
+  ExposureData,
   HistoryRange,
   HoldingAlertsData,
+  HoldingExposureData,
   HoldingGroupView,
   HoldingRowView,
   HoldingsResponse,
@@ -46,6 +55,7 @@ import {
   type DayTotal,
   DEMO_USER,
   type DemoStore,
+  type Exposure,
   type StoredAlert,
   type StoredEvent,
   type StoredNote,
@@ -114,6 +124,105 @@ function daysIn(range: HistoryRange, past: readonly DayTotal[], now: Date): read
   return past.filter(({ date }) => date >= from)
 }
 
+const NO_SPLITS = { splitDecisions: {}, splitRatios: {} }
+
+export const dividendsOf = (store: DemoStore, now: Date) =>
+  unrecordedDividends(
+    store.holdings.map((holding) => ({
+      ...holding,
+      ...NO_SPLITS,
+      createdAt: null,
+      dividendSkipped: store.skipped.get(holding.id) ?? null,
+    })),
+    store.transactions,
+    { dividends: store.dividends, splits: new Map() },
+    dayIn(now, store.settings.timeZone),
+  )
+
+/** The few countries of the sample, since the engine of the app cannot name them. */
+const COUNTRIES: Record<LabelLocale, Readonly<Record<string, string>>> = {
+  en: {
+    CA: 'Canada',
+    CH: 'Switzerland',
+    DE: 'Germany',
+    FR: 'France',
+    GB: 'United Kingdom',
+    JP: 'Japan',
+    RO: 'Romania',
+    US: 'United States',
+  },
+  ro: {
+    CA: 'Canada',
+    CH: 'Elveția',
+    DE: 'Germania',
+    FR: 'Franța',
+    GB: 'Regatul Unit',
+    JP: 'Japonia',
+    RO: 'România',
+    US: 'Statele Unite ale Americii',
+  },
+}
+
+const labelsOf = (field: ExposureField, locale: LabelLocale): Readonly<Record<string, string>> =>
+  field === 'sectors' ? SECTOR_LABELS[locale] : COUNTRIES[locale]
+
+const NOTHING_WRITTEN: Exposure = { sectors: null, countries: null }
+
+const exposedOf = ({ holdings, exposure }: DemoStore) =>
+  holdings.map((holding) => ({ ...holding, ...(exposure.get(holding.id) ?? NOTHING_WRITTEN) }))
+
+export function exposureOf(store: DemoStore, locale: LabelLocale, now: Date): ExposureData {
+  const { baseCurrency, holdings } = valued(store, now)
+  const split = exposureSplit(
+    exposedOf(store),
+    new Map(holdings.map(({ holdingId, value }) => [holdingId, value])),
+  )
+  const named = (field: ExposureField) => ({
+    ...split[field],
+    parts: split[field].parts.map((part) => ({
+      ...part,
+      label: labelsOf(field, locale)[part.key] ?? part.key,
+    })),
+  })
+  return {
+    ...split,
+    currency: baseCurrency,
+    sectors: named('sectors'),
+    countries: named('countries'),
+  }
+}
+
+export function holdingExposureOf(
+  store: DemoStore,
+  { id, name, kind, updatedAt }: RawHoldingDoc,
+  locale: LabelLocale,
+): HoldingExposureData {
+  const all = exposedOf(store)
+  const own = all.find((holding) => holding.id === id)
+  const isStock = kind === 'stock'
+  return {
+    id,
+    name,
+    isStock,
+    updatedAt,
+    written: EXPOSURE_FIELDS.map((field) => {
+      const shares = own === undefined ? null : sharesFor(field, own, all)
+      const labels = labelsOf(field, locale)
+      const rows = Object.entries(shares ?? {}).sort(([, one], [, other]) => other - one)
+      return {
+        field,
+        text: isStock
+          ? (rows[0]?.[0] ?? '')
+          : rows.map(([key, share]) => `${labels[key] ?? key} ${share}`).join('\n'),
+        borrowed: own?.[field] === null && shares !== null,
+        options: isStock
+          ? Object.entries(labels).map(([value, label]) => ({ value, label }))
+          : null,
+      }
+    }),
+  }
+}
+
 export function dashboardOf(
   store: DemoStore,
   past: readonly DayTotal[],
@@ -180,6 +289,7 @@ export function dashboardOf(
       staleSince: sinceOf(confirmed[index] ?? null),
     })),
     accounts,
+    dividendCount: dividendsOf(store, now).length,
   }
 }
 
@@ -296,6 +406,7 @@ export function holdingsOf(
       closedGroups: groupsOf(closed, mode),
       closedCount: closed.length,
     },
+    dividends: dividendsOf(store, now),
     holdings: store.holdings,
     splits: [],
     accounts: store.accounts,
@@ -672,7 +783,7 @@ export function transactionsOf(
     ({ holdingId }) => holdingId === holding.id,
   )?.nativeCurrency
   const held = heldOf(
-    { ...holding, createdAt: null, splitDecisions: {}, splitRatios: {} },
+    { ...holding, ...NO_SPLITS, createdAt: null },
     { breakdown, fxRates: store.fxRates, splits: new Map() },
     entries,
   )
@@ -686,6 +797,7 @@ export function transactionsOf(
     byHand: holding.valuation === 'manual',
     value: holding.manualValue,
     updatedAt: holding.updatedAt,
+    dividends: dividendsOf(store, now).filter(({ holdingId }) => holdingId === holding.id),
     today,
     read: performanceOf(entries, held, today),
     entries: entries.slice(0, TRANSACTIONS_SHOWN),
@@ -710,9 +822,8 @@ export function wholeReturnOf(store: DemoStore, now: Date): PortfolioReturn {
   return portfolioReturnOf(
     store.holdings.map((holding) => ({
       ...holding,
+      ...NO_SPLITS,
       createdAt: null,
-      splitDecisions: {},
-      splitRatios: {},
     })),
     store.transactions,
     { breakdown, fxRates: store.fxRates, splits: new Map() },

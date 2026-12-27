@@ -5,6 +5,7 @@ import {
   type ExposureShares,
   exposureKeysByLabel,
   exposureText,
+  type LabelLocale,
   readExposureText,
   sameShares,
 } from '@portfolio/shared'
@@ -24,10 +25,11 @@ export const EXPOSURE_WORDS: Record<
   countries: { one: 'country', heading: 'Countries' },
 }
 
-export const exposureOptions = (field: ExposureField): readonly SelectOption[] => [
-  { value: '', label: NOT_KNOWN },
-  ...exposureKeysByLabel(field).map(({ key, label }) => ({ value: key, label })),
-]
+export const exposureOptions = (
+  field: ExposureField,
+  locale: LabelLocale = 'en',
+): readonly SelectOption[] =>
+  exposureKeysByLabel(field, locale).map(({ key, label }) => ({ value: key, label }))
 
 /** One company sits in one sector and one country, unless the member wrote it otherwise. */
 export const isWhole = (shares: ExposureShares | null): boolean => {
@@ -40,9 +42,10 @@ export const exposureDraft = (
   field: ExposureField,
   shares: ExposureShares | null,
   picks: boolean,
+  locale: LabelLocale = 'en',
 ): string => {
   const [only = ''] = Object.keys(shares ?? {})
-  return picks ? only : exposureText(field, shares)
+  return picks ? only : exposureText(field, shares, locale)
 }
 
 function problemOf(field: ExposureField, reading: ExposureReading & { ok: false }): string {
@@ -80,17 +83,24 @@ export function exposureIn(
   | { readonly ok: false; readonly failure: FormFailure } {
   const fields: Record<string, string> = {}
   const body: ExposureBody = {}
+  const refusals: Pick<FormFailure, 'code' | 'about'>[] = []
   for (const field of EXPOSURE_FIELDS) {
     const reading = readExposureText(field, textOf(form, field))
     if (!reading.ok) {
       fields[field] = problemOf(field, reading)
+      refusals.push(
+        reading.reason === 'sum'
+          ? { code: `exposure-sum-${field}`, about: String(reading.sum) }
+          : { code: `exposure-${reading.reason}`, about: reading.line },
+      )
     } else if (reading.shares === null && textOf(form, lentName(field)) !== '') {
       fields[field] = 'Another holding of this symbol has this list. Clear it there.'
+      refusals.push({ code: 'exposure-lent' })
     } else if (!isStillLent(form, field, reading.shares)) {
       body[field] = reading.shares
     }
   }
   return Object.keys(fields).length === 0
     ? { ok: true, value: body }
-    : { ok: false, failure: { message: null, fields } }
+    : { ok: false, failure: { ...refusals[0], message: null, fields } }
 }

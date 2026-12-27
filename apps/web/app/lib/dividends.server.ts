@@ -8,7 +8,9 @@ import { asRecord, asText } from './cms-json'
 import type { CmsReader } from './cms-read.server'
 import { dayToIso, todayIso } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
+import { log } from './log.server'
 import type { FormFailure } from './payload-errors'
+import type { Portfolio } from './portfolio.server'
 import { listTransactions } from './transactions.server'
 
 /** The dividends the member probably received and has not recorded. */
@@ -19,6 +21,18 @@ export const dividendsToRecord = (
   today: string,
 ): Promise<readonly UnrecordedDividend[]> =>
   readUnrecordedDividends((filter) => listTransactions(cms, filter), holdings, market, today)
+
+/** The same for a page that is about more than dividends, which is worth showing without them. */
+export const dividendsIfRead = (
+  cms: CmsReader,
+  portfolio: Pick<Portfolio, 'holdings' | 'dividends' | 'splits' | 'timeZone'>,
+): Promise<readonly UnrecordedDividend[]> =>
+  dividendsToRecord(cms, portfolio.holdings, portfolio, todayIso(portfolio.timeZone)).catch(
+    (error: unknown) => {
+      log('warn', 'dividends to record could not be read', { error: String(error) })
+      return []
+    },
+  )
 
 const NOT_LISTED = 'That dividend is no longer in the list. Nothing was changed.'
 
@@ -41,7 +55,7 @@ export async function skipDividend(
       ? []
       : await dividendsToRecord(cms, [holding], market, todayIso(settings.timeZone))
   if (!listed.some((one) => one.day === day)) {
-    return { message: NOT_LISTED, fields: {} }
+    return { code: 'dividend-not-listed', message: NOT_LISTED, fields: {} }
   }
   const saved = await writeDoc(
     cms,
