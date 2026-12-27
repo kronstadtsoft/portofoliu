@@ -111,8 +111,15 @@ export function historyAnswersOf(review: HistoryReview): HistoryAnswers {
 }
 
 /** The rows a member can tick: those that can be saved and are not recorded yet. */
-export const offeredRows = ({ rows }: HistoryReview): readonly HistoryReviewRow[] =>
+export const offeredRows = ({ rows }: Pick<HistoryReview, 'rows'>): readonly HistoryReviewRow[] =>
   rows.filter(({ state }) => state === 'new' || state === 'left-out')
+
+/**
+ * Whether a list was imported before and leaves nothing to save. A row of something the member does
+ * not hold stays in such a list for good, so it does not count against it.
+ */
+export const nothingNewIn = (review: Pick<HistoryReview, 'rows'>): boolean =>
+  offeredRows(review).length === 0 && review.rows.some(({ state }) => state === 'recorded')
 
 export interface HistoryCounts {
   readonly fresh: number

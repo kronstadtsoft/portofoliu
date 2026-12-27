@@ -10,6 +10,7 @@ import {
   historyCounts,
   historyFields,
   MAX_LIST_BYTES,
+  nothingNewIn,
   offeredRows,
   TRADE_FIELDS,
 } from '@portfolio/shared'
@@ -429,8 +430,7 @@ function ReviewStep({
   const sameTicks =
     answers.leftOut.length === read.leftOut.length &&
     answers.leftOut.every((at) => read.leftOut.includes(at))
-  const nothingNew =
-    !changed && review.rows.length > 0 && review.rows.every(({ state }) => state === 'recorded')
+  const nothingNew = !changed && nothingNewIn(review)
   const unsure = review.dayOrder === null || review.decimalMark === null
   const saves = offeredRows(review).filter(({ at }) => !answers.leftOut.includes(at)).length
   const check = () => send(historyFields(review, answers, 'check'))
@@ -475,8 +475,9 @@ function ReviewStep({
         change={change}
       />
       <HoldingsPart review={review} holdings={holdings} change={change} />
-      {changed || !sameTicks ? null : <OutlookPart outlooks={review.outlooks} />}
       <RowsPart review={review} leftOut={leftOut} change={changeTicks} />
+      {/* Below the rows, which would move under the finger as it goes. */}
+      {changed || !sameTicks ? null : <OutlookPart outlooks={review.outlooks} />}
       <Note>{changed ? words.changed : `${summary}.`}</Note>
     </EditorScreen>
   )
