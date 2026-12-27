@@ -29,6 +29,7 @@ import { Research } from './collections/Research'
 import { Snapshots } from './collections/Snapshots'
 import { Tags } from './collections/Tags'
 import { Transactions } from './collections/Transactions'
+import { TwoStep } from './collections/TwoStep'
 import { UserSettings } from './collections/UserSettings'
 import { Users } from './collections/Users'
 import { cloudflareEmailAdapter } from './email/cloudflare'
@@ -181,6 +182,7 @@ export default buildConfig({
     ApiKeys,
     ApiKeyUsage,
     CalendarLinks,
+    TwoStep,
     Transactions,
     Users,
   ].map(withAdminPageCap),

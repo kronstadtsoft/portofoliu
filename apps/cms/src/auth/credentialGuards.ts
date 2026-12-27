@@ -13,8 +13,9 @@ import { frontDoorSecret } from '../env'
 import type { User } from '../payload-types'
 import { carriesFrontDoorSecret } from './frontDoor'
 import { spendOneHash } from './passwordCheck'
-import { CHANGING_PASSWORD, RESETTING_PASSWORD } from './passwordContext'
+import { CHANGING_PASSWORD, RESETTING_PASSWORD, TWO_STEP_CODE } from './passwordContext'
 import { PUBLIC_REFUSAL_MESSAGE } from './publicApi'
+import { twoStepStatus } from './twoStepStore'
 
 const UNVERIFIED_RESET_MESSAGE =
   'Confirm your email address first, using the link in the message we sent when you signed up. ' +
@@ -135,6 +136,23 @@ const loginPassword = (data: unknown): string => {
   return typeof password === 'string' ? password : ''
 }
 
+const CODE_AFTER_PASSWORD = /^(.+?)\s?(\d{6})$/su
+
+// The admin's sign-in form has no field for a code, so an owner who uses two-step sign-in types it
+// right after the password. Payload checks the password and the session store the code.
+const withCodeApart = <Args extends { data?: unknown }>(
+  req: PayloadRequest,
+  args: Args,
+  typed: string,
+): Args => {
+  const [, password, code] = CODE_AFTER_PASSWORD.exec(typed) ?? []
+  if (password === undefined || code === undefined) {
+    return args
+  }
+  req.context[TWO_STEP_CODE] = code
+  return { ...args, data: { ...(args.data as object), password } }
+}
+
 // The public POST /api/users/login serves the owner's admin and nothing else: members sign in
 // through apps/web, which carries the front-door secret. Payload answers an unknown address before
 // it hashes anything, so every address that is refused here, on either door, costs the same hash
@@ -161,8 +179,13 @@ const refusePublicMemberLogin: CollectionBeforeOperationHook = async (hookArgs) 
           req,
           where: { email: { equals: email } },
         })) as User | null)
-  if (holder !== null && (frontDoor || isOwner(holder))) {
+  if (holder !== null && frontDoor) {
     return args
+  }
+  if (holder !== null && isOwner(holder)) {
+    return (await twoStepStatus(req.payload, holder.id)).on
+      ? withCodeApart(req, args, password)
+      : args
   }
   await spendOneHash(password)
   throw new AuthenticationError(req.t)

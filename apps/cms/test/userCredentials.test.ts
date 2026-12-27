@@ -206,6 +206,12 @@ describe('account recovery over HTTP', () => {
 
 type LoginArgs = Parameters<CollectionBeforeOperationHook>[0]
 
+// Answers that this owner has no second step.
+const noTwoStep = {
+  prepare: () => ({ bind: () => ({}) }),
+  batch: () => Promise.resolve([{ meta: { changes: 0 }, results: [] }]),
+}
+
 const publicLogin = (
   data: Record<string, unknown>,
   stored: unknown,
@@ -224,6 +230,7 @@ const publicLogin = (
         headers,
         payload: {
           db: {
+            client: noTwoStep,
             findOne: (query: unknown) => {
               lookups.push(query)
               return Promise.resolve(stored)

@@ -50,3 +50,4 @@ data is handled today, read the published privacy notice (`/privacy`, source in
 | [014](014-a-return-for-the-whole-portfolio.md) | State one return for all holdings that explain themselves, with the same money in an index; replaces that consequence in ADR-011 | Accepted (26 Dec 2026) |
 | [015](015-sectors-and-countries-from-the-member.md) | Take the sectors and countries of a holding from the member, not from a price source | Accepted (27 Dec 2026) |
 | [016](016-dividends-the-member-confirms.md) | Remind the member of a dividend with an estimate, and record only what they confirm | Accepted (27 Dec 2026) |
+| [017](017-a-code-at-the-session-store.md) | Optional two-step sign-in, checked where every session is made | Proposed (27 Dec 2026) |

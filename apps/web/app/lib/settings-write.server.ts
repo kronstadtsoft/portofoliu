@@ -135,7 +135,7 @@ async function readMinted(response: Response): Promise<MintedKey | null> {
   }
 }
 
-async function refusedCurrentPassword(response: Response): Promise<boolean> {
+export async function refusedCurrentPassword(response: Response): Promise<boolean> {
   if (response.status !== 400) {
     return false
   }
@@ -148,7 +148,7 @@ async function refusedCurrentPassword(response: Response): Promise<boolean> {
   return body?.['code'] === INVALID_CURRENT_PASSWORD
 }
 
-const WRONG_CURRENT: FormFailure = {
+export const WRONG_CURRENT: FormFailure = {
   message: null,
   fields: { currentPassword: WRONG_CURRENT_PASSWORD },
 }

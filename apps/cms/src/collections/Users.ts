@@ -33,7 +33,7 @@ import {
 } from '../auth/credentialGuards'
 import { deleteMembership, farewell, ownerOrConfirmedSelf } from '../auth/deleteMembership'
 import { exportAccount } from '../auth/exportAccount'
-import { oauthLogin } from '../auth/oauthLogin'
+import { oauthLogin, twoStepLogin } from '../auth/oauthLogin'
 import {
   endAccessOnReset,
   endResetLink,
@@ -204,6 +204,7 @@ export const Users: CollectionConfig = {
     changePassword,
     deleteMembership,
     oauthLogin,
+    twoStepLogin,
   ],
   hooks: {
     afterChange: [provisionWhenUsable, endSessionsOnSuspension, announceNewAccount, noticeOfChange],

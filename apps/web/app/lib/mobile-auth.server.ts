@@ -258,6 +258,12 @@ export function parseMobileAuthParams(params: URLSearchParams): MobileAuthReques
   return { challenge, state }
 }
 
+/** The page that hands a browser's session to the app that asked for it. */
+export function mobileAuthPath(challenge: string, state: string): string {
+  const params = { code_challenge: challenge, code_challenge_method: 'S256', state }
+  return `/mobile-auth?${new URLSearchParams(params).toString()}`
+}
+
 export function mobileCallbackUrl(params: Record<string, string>): string {
   return `${MOBILE_CALLBACK_BASE}?${new URLSearchParams(params).toString()}`
 }

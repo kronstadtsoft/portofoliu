@@ -449,6 +449,8 @@ always pass. `turnstile.server.ts` accepts a testing-key result only under
 
 **Rotation.** Rotating `PAYLOAD_SECRET` invalidates every session and every Payload API key,
 because the stored keys are encrypted with it; re-issue `AGENT_API_KEY` in the same window.
+It also ends the codes of every authenticator app set up for two-step sign-in. A member's recovery
+codes still work; for a member without one, delete their row in the admin's `two-step` list.
 A secret shared by two workers is rotated on both, back to back; between the two `put`s, the
 calls that depend on it fail.
 

@@ -136,6 +136,11 @@ const SUBJECTS = {
   keyCreated: 'A new API key was created for your Portofoliu membership',
   calendarLinkMade: 'A calendar link was made for your Portofoliu membership',
   assistantConnected: 'An assistant was connected to your Portofoliu membership',
+  twoStepOn: 'Two-step sign-in was turned on for your Portofoliu membership',
+  twoStepOff: 'Two-step sign-in was turned off for your Portofoliu membership',
+  recoveryUsed: 'A recovery code was used to sign in to Portofoliu',
+  recoveryReplaced: 'New recovery codes were made for your Portofoliu membership',
+  wrongCodes: 'Someone could not finish signing in to your Portofoliu membership',
   deleted: 'Your Portofoliu membership was deleted',
 } as const
 
@@ -149,6 +154,11 @@ const TEMPLATE_NAMES: Readonly<Record<string, string>> = {
   [SUBJECTS.keyCreated]: 'key-created',
   [SUBJECTS.calendarLinkMade]: 'calendar-link-made',
   [SUBJECTS.assistantConnected]: 'assistant-connected',
+  [SUBJECTS.twoStepOn]: 'two-step-on',
+  [SUBJECTS.twoStepOff]: 'two-step-off',
+  [SUBJECTS.recoveryUsed]: 'recovery-code-used',
+  [SUBJECTS.recoveryReplaced]: 'recovery-codes-replaced',
+  [SUBJECTS.wrongCodes]: 'two-step-wrong-codes',
   [SUBJECTS.deleted]: 'membership-deleted',
 }
 
@@ -315,6 +325,94 @@ export const calendarLinkEmail = ({ user, at = new Date() }: { user: unknown; at
     footer:
       'If you did this, no action is needed. If you did not, turn it off in Settings and change ' +
       'your password.',
+  })
+
+interface TwoStepNotice {
+  readonly user: unknown
+  readonly at?: Date
+}
+
+const TWO_STEP_LINK = { href: `${WEB_ORIGIN}/settings/two-step`, label: 'Review it in Settings' }
+
+const NOT_YOU = `If you did not do this, reset your password at once and write to ${SUPPORT_ADDRESS}.`
+
+export const twoStepOnEmail = ({ user, at = new Date() }: TwoStepNotice): Email =>
+  render({
+    subject: SUBJECTS.twoStepOn,
+    preheader: 'Signing in now also asks for a code from your app.',
+    heading: 'Two-step sign-in is on',
+    greeting: greetingFor(user),
+    paragraphs: [
+      `Two-step sign-in was turned on for your membership on ${stampOf(at)}. Signing in now also ` +
+        'asks for a code from your authenticator app. Every other device was signed out.',
+      'Keep your recovery codes somewhere other than your phone. Without the phone and without a ' +
+        'code, you cannot sign in.',
+    ],
+    action: TWO_STEP_LINK,
+    footer: `If you did this, no action is needed. ${NOT_YOU}`,
+  })
+
+export const twoStepOffEmail = ({ user, at = new Date() }: TwoStepNotice): Email =>
+  render({
+    subject: SUBJECTS.twoStepOff,
+    preheader: 'If this was not you, reset your password now.',
+    heading: 'Two-step sign-in is off',
+    greeting: greetingFor(user),
+    paragraphs: [
+      `Two-step sign-in was turned off for your membership on ${stampOf(at)}. Signing in no longer ` +
+        'asks for a code.',
+    ],
+    action: TWO_STEP_LINK,
+    footer: `If you did this, no action is needed. ${NOT_YOU}`,
+  })
+
+export const recoveryUsedEmail = ({
+  user,
+  left,
+  at = new Date(),
+}: TwoStepNotice & { readonly left: number }): Email =>
+  render({
+    subject: SUBJECTS.recoveryUsed,
+    preheader: 'If this was not you, reset your password now.',
+    heading: 'A recovery code was used',
+    greeting: greetingFor(user),
+    paragraphs: [
+      `Someone signed in to your membership with a recovery code on ${stampOf(at)}. That code no ` +
+        `longer works. You have ${left} left.`,
+      'If you have a new phone, turn two-step sign-in off in Settings, then on again with it.',
+    ],
+    action: TWO_STEP_LINK,
+    footer: `If you did this, no action is needed. ${NOT_YOU}`,
+  })
+
+export const recoveryReplacedEmail = ({ user, at = new Date() }: TwoStepNotice): Email =>
+  render({
+    subject: SUBJECTS.recoveryReplaced,
+    preheader: 'The recovery codes you had before no longer work.',
+    heading: 'New recovery codes were made',
+    greeting: greetingFor(user),
+    paragraphs: [
+      `New recovery codes were made for your membership on ${stampOf(at)}. The ones before them no ` +
+        'longer work.',
+    ],
+    action: TWO_STEP_LINK,
+    footer: `If you did this, no action is needed. ${NOT_YOU}`,
+  })
+
+export const wrongCodesEmail = ({ user, at = new Date() }: TwoStepNotice): Email =>
+  render({
+    subject: SUBJECTS.wrongCodes,
+    preheader: 'If this was not you, someone knows your password.',
+    heading: 'Too many wrong codes',
+    greeting: greetingFor(user),
+    paragraphs: [
+      `Someone passed the first step of signing in to your membership, then typed ten wrong codes, on ${stampOf(at)}. ` +
+        'They did not get in. No code is accepted for the next 15 minutes.',
+      'If it was not you, that person may know your password, or have your Apple or Google account. ' +
+        'Change the password there and here.',
+    ],
+    action: { href: `${WEB_ORIGIN}/forgot-password`, label: 'Reset your password' },
+    footer: 'If it was you, wait 15 minutes, then try again. A recovery code works too.',
   })
 
 export const membershipDeletedEmail = ({ at = new Date() }: { at?: Date } = {}): Email =>

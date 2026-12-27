@@ -8,6 +8,7 @@ import {
   REGISTRATION_FULL_CODE,
   SESSION_SECONDS,
   type SocialProvider,
+  sha256Hex,
 } from '@portfolio/shared'
 import {
   addDataAndFileToRequest,
@@ -22,9 +23,11 @@ import type { User } from '../payload-types'
 import { answer } from './changePassword'
 import { carriesFrontDoorSecret } from './frontDoor'
 import { BAD_REQUEST, CONFLICT, FORBIDDEN, NOT_ALLOWED, refusal } from './mintKey'
-import { CHANGING_PASSWORD, COMPLETING_SIGNUP } from './passwordContext'
+import { CHANGING_PASSWORD, COMPLETING_SIGNUP, TWO_STEP_CODE } from './passwordContext'
 import { usersSessionStore } from './sessionStore'
 import { findUserIdByIdentity, readUserIdentities, upsertIdentity } from './socialIdentities'
+import { accountSuspended } from './suspended'
+import { challengeExpired, openChallenge } from './twoStepChallenge'
 
 const PASSWORD_BYTES = 32
 const MAX_SUBJECT_LENGTH = 255
@@ -256,7 +259,8 @@ const mintSessionForUser = async (
 
   await usersSessionStore.add({
     payload: req.payload,
-    user: { id: user.id, hash: user.hash ?? null, status: user.status },
+    req,
+    user: { ...user, hash: user.hash ?? null },
     session: { id: sid, createdAt: now, expiresAt },
   })
 
@@ -271,6 +275,29 @@ const mintSessionForUser = async (
     secret: req.payload.secret,
     tokenExpiration,
   })
+}
+
+const signedInAnswer = async (req: PayloadRequest, user: User): Promise<Response> => {
+  const { token, exp } = await mintSessionForUser(req, user)
+  const identities = await readUserIdentities(req.payload, user.id)
+  return answer(
+    {
+      token,
+      exp,
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name ?? null,
+        role: user.role,
+        status: user.status,
+        _verified: user._verified === true,
+        plan: user.plan,
+        hasPassword: user.hasPassword !== false,
+        identities,
+      },
+    },
+    200,
+  )
 }
 
 const oauthLogin: Endpoint = {
@@ -289,27 +316,34 @@ const oauthLogin: Endpoint = {
     if (resolved instanceof Response) {
       return resolved
     }
-    const { token, exp } = await mintSessionForUser(req, resolved)
-    const identities = await readUserIdentities(req.payload, resolved.id)
-    return answer(
-      {
-        token,
-        exp,
-        user: {
-          id: resolved.id,
-          email: resolved.email,
-          name: resolved.name ?? null,
-          role: resolved.role,
-          status: resolved.status,
-          _verified: resolved._verified === true,
-          plan: resolved.plan,
-          hasPassword: resolved.hasPassword !== false,
-          identities,
-        },
-      },
-      200,
-    )
+    return signedInAnswer(req, resolved)
   },
 }
 
-export { oauthLogin }
+/**
+ * The second step of a sign-in whose first step, of whichever kind, was right. The session store
+ * checks the code, as it does for every sign-in; the challenge only says whose code it is.
+ */
+const twoStepLogin: Endpoint = {
+  path: '/two-step-login',
+  method: 'post',
+  handler: async (req) => {
+    if (!(await carriesFrontDoorSecret(req.headers))) {
+      return refusal(NOT_ALLOWED, FORBIDDEN)
+    }
+    await addDataAndFileToRequest(req)
+    const data = req.data as Record<string, unknown> | undefined
+    const challenge = await openChallenge(req.payload, textField(data, 'challenge'))
+    const user = challenge === null ? null : await findUserById(req, challenge.userId)
+    if (user === null || (await sha256Hex(user.hash ?? '')) !== challenge?.hashDigest) {
+      throw challengeExpired()
+    }
+    if (user.status === 'suspended') {
+      throw accountSuspended()
+    }
+    req.context[TWO_STEP_CODE] = textField(data, 'code')
+    return signedInAnswer(req, user)
+  },
+}
+
+export { oauthLogin, twoStepLogin }

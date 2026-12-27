@@ -86,6 +86,7 @@ export interface Config {
     'api-keys': ApiKey;
     'api-key-usage': ApiKeyUsage;
     'calendar-links': CalendarLink;
+    'two-step': TwoStep;
     transactions: Transaction;
     users: User;
     'payload-kv': PayloadKv;
@@ -117,6 +118,7 @@ export interface Config {
     'api-keys': ApiKeysSelect<false> | ApiKeysSelect<true>;
     'api-key-usage': ApiKeyUsageSelect<false> | ApiKeyUsageSelect<true>;
     'calendar-links': CalendarLinksSelect<false> | CalendarLinksSelect<true>;
+    'two-step': TwoStepSelect<false> | TwoStepSelect<true>;
     transactions: TransactionsSelect<false> | TransactionsSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -1076,6 +1078,30 @@ export interface CalendarLink {
   createdAt: string;
 }
 /**
+ * Members who sign in with a code from an app as well. Deleting a row turns it off for that member.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "two-step".
+ */
+export interface TwoStep {
+  id: number;
+  /**
+   * The account that signs in with a second step.
+   */
+  owner: number | User;
+  /**
+   * When it was turned on. Empty while it is being set up.
+   */
+  confirmedAt?: string | null;
+  secret: string;
+  recoveryCodes?: string | null;
+  lastStep: number;
+  attempts: number;
+  windowStartedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "transactions".
  */
@@ -1548,6 +1574,21 @@ export interface ApiKeyUsageSelect<T extends boolean = true> {
 export interface CalendarLinksSelect<T extends boolean = true> {
   owner?: T;
   tokenHash?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "two-step_select".
+ */
+export interface TwoStepSelect<T extends boolean = true> {
+  owner?: T;
+  confirmedAt?: T;
+  secret?: T;
+  recoveryCodes?: T;
+  lastStep?: T;
+  attempts?: T;
+  windowStartedAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }

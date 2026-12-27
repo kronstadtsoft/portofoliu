@@ -5,9 +5,14 @@ import {
   MEMBER_SURFACE,
   OTHER_MEMBER_CODE,
   REGISTRATION_FULL_CODE,
+  TWO_STEP_REQUIRED_CODE,
 } from '@portfolio/shared'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openMobileAuthCode, pkceChallengeOf } from '../app/lib/mobile-auth.server'
+import {
+  openMobileAuthCode,
+  parseMobileAuthParams,
+  pkceChallengeOf,
+} from '../app/lib/mobile-auth.server'
 import {
   clearJwksCache,
   openAppleRevocationToken,
@@ -490,6 +495,57 @@ describe('finishing a social sign-in on the web', () => {
 
     expect(locationOf(response)).toBe(location)
     expect(response.headers.getSetCookie()).toEqual([CLEARED_CSRF])
+  })
+})
+
+const asksForACode = () =>
+  cms.mockResolvedValue(
+    Response.json(
+      {
+        errors: [
+          { message: 'A code.', data: { code: TWO_STEP_REQUIRED_CODE, challenge: 'sealed' } },
+        ],
+      },
+      { status: 401 },
+    ),
+  )
+
+const CHALLENGE = '__Host-two-step=sealed; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600'
+
+describe('finishing a social sign-in of a member with two-step sign-in', () => {
+  it('goes to the code page with the first step remembered, and no session', async () => {
+    providerAnswers(await signer.sign(claims()))
+    asksForACode()
+    const response = await finish({ state: { ...WEB_STATE, next: '/holdings?kind=etf' } })
+
+    expect(locationOf(response)).toBe('/login/code?next=%2Fholdings%3Fkind%3Detf')
+    expect(response.headers.getSetCookie()).toEqual([CLEARED_CSRF, CHALLENGE])
+  })
+
+  it('goes on, for the app, to the page that hands the session over', async () => {
+    providerAnswers(await signer.sign(claims()))
+    asksForACode()
+    const mobileChallenge = await pkceChallengeOf(MOBILE_VERIFIER)
+    const response = await finish({
+      cookie: null,
+      state: {
+        ...WEB_STATE,
+        mode: 'mobile',
+        csrf: null,
+        mobileChallenge,
+        mobileState: MOBILE_STATE,
+      },
+    })
+
+    const target = new URL(locationOf(response), ORIGIN)
+    expect(target.pathname).toBe('/login/code')
+    const next = new URL(target.searchParams.get('next') ?? '', ORIGIN)
+    expect(next.pathname).toBe('/mobile-auth')
+    expect(parseMobileAuthParams(next.searchParams)).toEqual({
+      challenge: mobileChallenge,
+      state: MOBILE_STATE,
+    })
+    expect(response.headers.getSetCookie()).toEqual([CLEARED_CSRF, CHALLENGE])
   })
 })
 

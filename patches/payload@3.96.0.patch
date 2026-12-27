@@ -314,7 +314,7 @@ diff --git a/dist/auth/sessions.js b/dist/auth/sessions.js
 index 820887e76b0c50d9be729da289394a843f564249..fd4ab882b84c7f51a4f134b45a13b9bcff4cb708 100644
 --- a/dist/auth/sessions.js
 +++ b/dist/auth/sessions.js
-@@ -8,39 +8,42 @@ import { v4 as uuid } from 'uuid';
+@@ -8,39 +8,43 @@ import { v4 as uuid } from 'uuid';
          return expiry > now;
      });
  };
@@ -332,8 +332,7 @@ index 820887e76b0c50d9be729da289394a843f564249..fd4ab882b84c7f51a4f134b45a13b9bc
  /**
   * Adds a session to the user and removes expired sessions
   * @returns The session ID (sid) if sessions are used
-- */ export const addSessionToUser = async ({ collectionConfig, payload, req, user })=>{
-+ */ export const addSessionToUser = async ({ collectionConfig, payload, user })=>{
+  */ export const addSessionToUser = async ({ collectionConfig, payload, req, user })=>{
      let sid;
      if (collectionConfig.auth.useSessions) {
 -        // Add session to user
@@ -367,6 +366,7 @@ index 820887e76b0c50d9be729da289394a843f564249..fd4ab882b84c7f51a4f134b45a13b9bc
 +        // `user`, and throws otherwise: a password changed since the check ends this sign-in.
 +        await sessionStore(collectionConfig).add({
 +            payload,
++            req,
 +            session,
 +            user
          });
@@ -377,7 +377,7 @@ index 820887e76b0c50d9be729da289394a843f564249..fd4ab882b84c7f51a4f134b45a13b9bc
          user.collection = collectionConfig.slug;
          user._strategy = 'local-jwt';
      }
-@@ -48,16 +51,37 @@ import { v4 as uuid } from 'uuid';
+@@ -48,16 +52,37 @@ import { v4 as uuid } from 'uuid';
          sid
      };
  };
