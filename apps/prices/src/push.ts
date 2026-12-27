@@ -36,10 +36,13 @@ const GONE = 410
 
 const UNKNOWN_HERE = 'BadDeviceToken'
 
-/** Answers that will not change for this phone, unlike a fault of the service or of our keys. */
-const DEAD_AT_APPLE = [UNKNOWN_HERE, 'DeviceTokenNotForTopic', 'Unregistered']
+/**
+ * Answers about this phone alone. A key of another app or Firebase project is refused for every
+ * phone (DeviceTokenNotForTopic, SENDER_ID_MISMATCH), so that is a fault to report.
+ */
+const DEAD_AT_APPLE = [UNKNOWN_HERE, 'Unregistered']
 
-const DEAD_AT_GOOGLE = ['UNREGISTERED', 'SENDER_ID_MISMATCH', 'not a valid FCM registration token']
+const DEAD_AT_GOOGLE = ['UNREGISTERED', 'not a valid FCM registration token']
 
 /** A price alert nobody saw for a day is history; the inbox and the email still hold it. */
 const TTL_SECONDS = 86_400
@@ -123,21 +126,16 @@ const refusal = async (service: string, response: Response): Promise<Error> =>
     `${service} answered ${response.status}: ${(await response.text()).slice(0, ERROR_EXCERPT)}`,
   )
 
-interface Delivery {
-  readonly sent: boolean
-  readonly why: string
-}
-
-/** Whether it was sent, or the phone is gone. Any other answer is a fault to report. */
+/** Null when it was sent, or why the phone is gone. Any other answer is a fault to report. */
 const outcomeOf = async (
   service: string,
   response: Response,
   dead: readonly string[],
-): Promise<Delivery> => {
+): Promise<string | null> => {
   if (response.ok) {
     await response.body?.cancel()
 
-    return { sent: true, why: '' }
+    return null
   }
 
   const refused = await refusal(service, response)
@@ -146,21 +144,21 @@ const outcomeOf = async (
     throw refused
   }
 
-  return { sent: false, why: refused.message }
+  return refused.message
 }
 
-const apnsSender = (env: Env, now: Date): Sender => {
+const apnsSender = async (env: Env, now: Date): Promise<Sender> => {
   const pem = requireSecret(env.APNS_KEY, 'APNS_KEY')
   const kid = requireSecret(env.APNS_KEY_ID, 'APNS_KEY_ID')
   const iss = requireSecret(env.APNS_TEAM_ID, 'APNS_TEAM_ID')
   const seconds = Math.floor(now.getTime() / 1000)
   const iat = seconds - (seconds % APNS_TOKEN_SECONDS)
+  const bearer = await reused(`apns:${kid}`, now.getTime(), async () => ({
+    value: await signedToken(pem, EC, { alg: 'ES256', kid }, { iss, iat }),
+    until: (iat + APNS_TOKEN_SECONDS) * 1000,
+  }))
 
   return async (token, note) => {
-    const bearer = await reused(`apns:${kid}`, now.getTime(), async () => ({
-      value: await signedToken(pem, EC, { alg: 'ES256', kid }, { iss, iat }),
-      until: (iat + APNS_TOKEN_SECONDS) * 1000,
-    }))
     const send = (host: string): Promise<Response> =>
       post(
         `${host}/3/device/${token}`,
@@ -179,9 +177,11 @@ const apnsSender = (env: Env, now: Date): Sender => {
     const first = await outcomeOf('APNs', await send(APNS_HOST), DEAD_AT_APPLE)
 
     // A build signed for development has a token that only Apple's test service knows.
-    return first.sent || !first.why.includes(UNKNOWN_HERE)
-      ? first.sent
-      : (await outcomeOf('APNs sandbox', await send(APNS_SANDBOX_HOST), DEAD_AT_APPLE)).sent
+    const last = first?.includes(UNKNOWN_HERE)
+      ? await outcomeOf('APNs sandbox', await send(APNS_SANDBOX_HOST), DEAD_AT_APPLE)
+      : first
+
+    return last === null
   }
 }
 
@@ -237,13 +237,13 @@ const googleToken = async ({ email, key }: ServiceAccount, now: Date): Promise<K
   return { value, until: now.getTime() + lifetime * 1000 - EXPIRY_MARGIN_MS }
 }
 
-const fcmSender = (env: Env, now: Date): Sender => {
+const fcmSender = async (env: Env, now: Date): Promise<Sender> => {
   const account = serviceAccount(requireSecret(env.FCM_SERVICE_ACCOUNT, 'FCM_SERVICE_ACCOUNT'))
+  const bearer = await reused(`fcm:${account.email}`, now.getTime(), () =>
+    googleToken(account, now),
+  )
 
   return async (token, note) => {
-    const bearer = await reused(`fcm:${account.email}`, now.getTime(), () =>
-      googleToken(account, now),
-    )
     const response = await post(
       `https://fcm.googleapis.com/v1/projects/${account.project}/messages:send`,
       { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
@@ -263,7 +263,7 @@ const fcmSender = (env: Env, now: Date): Sender => {
       }),
     )
 
-    return (await outcomeOf('FCM', response, DEAD_AT_GOOGLE)).sent
+    return (await outcomeOf('FCM', response, DEAD_AT_GOOGLE)) === null
   }
 }
 
@@ -273,7 +273,7 @@ const SECRETS: Record<PushPlatform, readonly (keyof Env)[]> = {
   android: ['FCM_SERVICE_ACCOUNT'],
 }
 
-const SENDERS: Record<PushPlatform, (env: Env, now: Date) => Sender> = {
+const SENDERS: Record<PushPlatform, (env: Env, now: Date) => Promise<Sender>> = {
   ios: apnsSender,
   android: fcmSender,
 }
@@ -319,23 +319,19 @@ const pushFirings = async (
   let pushed = 0
 
   const sendTo = async (send: Sender, { id, platform, token, locale }: PushDeviceDoc) => {
-    let reached = false
+    const sent = await Promise.all(
+      notesFor(firings, locale).map((note) =>
+        send(token, note).catch((error: unknown) => {
+          errors.add(`alert push to ${platform}: ${describeError(error)}`)
+        }),
+      ),
+    )
 
-    for (const note of notesFor(firings, locale)) {
-      try {
-        if (!(await send(token, note))) {
-          gone.push(id)
-
-          return
-        }
-
-        reached = true
-      } catch (error) {
-        errors.add(`alert push to ${platform}: ${describeError(error)}`)
-      }
+    if (sent.includes(false)) {
+      gone.push(id)
+    } else if (sent.includes(true)) {
+      pushed += 1
     }
-
-    pushed += reached ? 1 : 0
   }
 
   await Promise.all(
@@ -347,7 +343,8 @@ const pushFirings = async (
       }
 
       try {
-        const send = SENDERS[platform](env, now)
+        // Once for all its phones, so that a sign-in that fails is tried once.
+        const send = await SENDERS[platform](env, now)
 
         await Promise.all(phones.map((phone) => sendTo(send, phone)))
       } catch (error) {
@@ -359,7 +356,8 @@ const pushFirings = async (
   return { pushed, gone, errors: [...errors] }
 }
 
-const pushConfigured = (env: Env): boolean => pushesTo(env, 'ios') || pushesTo(env, 'android')
+const pushConfigured = (env: Env): boolean =>
+  PUSH_PLATFORMS.some((platform) => pushesTo(env, platform))
 
 export type { PushOutcome }
 export { pushConfigured, pushFirings }

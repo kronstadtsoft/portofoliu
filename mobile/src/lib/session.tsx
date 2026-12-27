@@ -197,6 +197,8 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
         // A demo that was open when the app closed leaves its saved figures and reminders behind.
         clearCache()
         void cancelAllPortofoliuReminders()
+        // So does a sign-out that the closing of the app cut short.
+        void dropPushAlerts()
         setStatus('signed-out')
         return
       }

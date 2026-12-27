@@ -12,7 +12,7 @@ export const PUSH_KEY = 'portofoliu.push'
 
 const OWED_KEY = 'portofoliu.push.owed'
 
-const TOKEN_TIMEOUT_MS = 15_000
+const ANSWER_TIMEOUT_MS = 15_000
 
 const PushSchema = v.object({ member: v.number(), token: v.string() })
 
@@ -24,6 +24,8 @@ type Registration = v.InferOutput<typeof PushSchema>
 
 let current: Registration | null = null
 let endings = 0
+/** What the server was last told since the app started, so that an unlock does not repeat it. */
+let told: string | null = null
 const listeners = new Set<() => void>()
 
 function subscribe(listener: () => void): () => void {
@@ -33,19 +35,23 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
-async function keep(next: Registration | null): Promise<void> {
+function show(next: Registration | null): void {
   current = next
   for (const listener of listeners) {
     listener()
   }
-  await (next === null ? deleteSecureKey(PUSH_KEY) : writeSecureJson(PUSH_KEY, next))
+}
+
+async function keep(next: Registration): Promise<void> {
+  show(next)
+  await writeSecureJson(PUSH_KEY, next)
 }
 
 export async function loadPushAlerts(): Promise<void> {
   const before = endings
   const stored = await readSecureJson(PUSH_KEY, PushSchema)
   if (stored !== null && endings === before) {
-    await keep(stored)
+    show(stored)
   }
 }
 
@@ -55,34 +61,44 @@ export function usePushAlertsOn(member: number | undefined): boolean {
 
 type PushApi = Pick<ApiClient, 'registerPushDevice' | 'forgetPushDevice'>
 
-/** Apple never answers without a network, so the wait for an address has an end. */
-async function deviceToken(): Promise<string> {
+/** Apple and Google may never answer without a network, so a wait for them has an end. */
+async function inTime<T>(answer: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const { data } = await Promise.race([
-      Notifications.getDevicePushTokenAsync(),
+    return await Promise.race([
+      answer,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('no push token in time')), TOKEN_TIMEOUT_MS)
+        timer = setTimeout(() => reject(new Error('no answer in time')), ANSWER_TIMEOUT_MS)
       }),
     ])
-    return String(data)
   } finally {
     clearTimeout(timer)
   }
 }
 
-async function register(api: PushApi, locale: LocaleCode): Promise<string> {
+/** Tells the server where this phone is, unless the member signs out meanwhile. */
+async function register(api: PushApi, member: number, locale: LocaleCode): Promise<void> {
+  const before = endings
   await settlePushAlerts()
-  const token = await deviceToken()
-  await api.registerPushDevice({
-    platform: Platform.OS === 'ios' ? 'ios' : 'android',
-    token,
-    locale,
-  })
-  return token
+  const token = String((await inTime(Notifications.getDevicePushTokenAsync())).data)
+  const telling = JSON.stringify([member, token, locale])
+  if (endings === before && telling !== told) {
+    await api.registerPushDevice({
+      platform: Platform.OS === 'ios' ? 'ios' : 'android',
+      token,
+      locale,
+    })
+  }
+  if (endings === before) {
+    told = telling
+    await keep({ member, token })
+  } else if (current === null) {
+    // Whoever turned alerts on since then has the address now.
+    await giveUpAddress()
+  }
 }
 
-let settling: Promise<void> | null = null
+let settling: Promise<void> = Promise.resolve()
 
 /**
  * Gives up an address that still has to be given up. Android needs a network for it, so a phone
@@ -90,14 +106,15 @@ let settling: Promise<void> | null = null
  * it cannot be done.
  */
 export function settlePushAlerts(): Promise<void> {
-  settling ??= (async () => {
-    if ((await readSecureJson(OWED_KEY, v.boolean())) === true) {
-      await Notifications.unregisterForNotificationsAsync()
-      await deleteSecureKey(OWED_KEY)
-    }
-  })().finally(() => {
-    settling = null
-  })
+  // One after another, so that an address owed since the last look is not missed.
+  settling = settling
+    .catch(() => undefined)
+    .then(async () => {
+      if ((await readSecureJson(OWED_KEY, v.boolean())) === true) {
+        await inTime(Notifications.unregisterForNotificationsAsync())
+        await deleteSecureKey(OWED_KEY)
+      }
+    })
   return settling
 }
 
@@ -124,31 +141,18 @@ export async function turnPushAlertsOn(
   if (!(await requestNotificationPermission())) {
     return false
   }
-  const before = endings
-  const token = await register(api, locale)
-  if (endings !== before) {
-    // The member signed out while the server was being told.
-    await giveUpAddress()
-    return true
-  }
-  await keep({ member, token })
+  await register(api, member, locale)
   return true
 }
 
 /** Tells the server again where this phone is, because Apple and Google may move it. */
 export async function renewPushAlerts(api: PushApi, locale: LocaleCode): Promise<void> {
   const held = current
-  const before = endings
   if (held === null) {
     return
   }
   try {
-    const token = await register(api, locale)
-    if (endings !== before) {
-      await giveUpAddress()
-    } else if (token !== held.token) {
-      await keep({ ...held, token })
-    }
+    await register(api, held.member, locale)
   } catch {
     // The next start tries again. The server still has the address it had.
   }
@@ -156,13 +160,18 @@ export async function renewPushAlerts(api: PushApi, locale: LocaleCode): Promise
 
 /** Turns alerts off here, and answers the address the server should forget. */
 export async function dropPushAlerts(): Promise<string | null> {
-  const held = current
+  const shown = current
   endings += 1
-  await keep(null)
+  told = null
+  show(null)
+  // A sign-out can come before the setting was read, as at a start with a session that ended.
+  const held = shown ?? (await readSecureJson(PUSH_KEY, PushSchema))
   if (held === null) {
     return null
   }
+  // The debt first: an app closed between the two would otherwise never give the address up.
   await giveUpAddress()
+  await deleteSecureKey(PUSH_KEY)
   return held.token
 }
 
