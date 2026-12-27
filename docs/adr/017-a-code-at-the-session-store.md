@@ -1,6 +1,6 @@
 # 017. Optional two-step sign-in, checked where every session is made
 
-**Status:** Proposed (27 Dec 2026). Alexandru decides on it with the pull request.
+**Status:** Accepted (27 Dec 2026)
 **Context owners:** Alexandru Adam
 
 ## Context
