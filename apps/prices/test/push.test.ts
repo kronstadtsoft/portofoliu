@@ -138,7 +138,7 @@ describe('sending price alerts to phones', () => {
   it('sends to an Android phone in its own language, with one sign-in for all', async () => {
     const second = { ...ANDROID, id: 3, token: 'fcm-token-of-another:APA91' }
     const env = envOf()
-    await pushFirings(env, [ANDROID], [firing()], NOW)
+    await pushFirings(env, [ANDROID, second], [firing(), firing({ alert: 12 })], NOW)
     await pushFirings(env, [second], [firing()], NOW)
 
     expect(to('oauth2')).toHaveLength(1)
@@ -158,6 +158,32 @@ describe('sending price alerts to phones', () => {
       source: 'portofoliu-price-alert',
       link: '/research/3',
     })
+  })
+
+  it('tries a sign-in that fails once, for all phones', async () => {
+    answers['oauth2.googleapis.com'] = () => new Response('', { status: 503 })
+    const second = { ...ANDROID, id: 3 }
+
+    const outcome = await pushFirings(
+      envOf(),
+      [ANDROID, second],
+      [firing(), firing({ alert: 12 })],
+      NOW,
+    )
+    expect(calls).toHaveLength(1)
+    expect(outcome).toMatchObject({ pushed: 0, gone: [] })
+    expect(outcome.errors).toEqual([expect.stringContaining('Google sign-in answered 503')])
+  })
+
+  it('keeps every phone when the keys belong to another app', async () => {
+    answers['fcm.googleapis.com'] = () =>
+      Response.json({ error: { details: [{ errorCode: 'SENDER_ID_MISMATCH' }] } }, { status: 403 })
+    answers['api.push.apple.com'] = () =>
+      Response.json({ reason: 'DeviceTokenNotForTopic' }, { status: 400 })
+
+    const outcome = await pushFirings(envOf(), [IOS, ANDROID], [firing()], NOW)
+    expect(outcome).toMatchObject({ pushed: 0, gone: [] })
+    expect(outcome.errors).toHaveLength(2)
   })
 
   it('counts many alerts in one notification', async () => {

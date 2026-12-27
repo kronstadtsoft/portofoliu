@@ -95,6 +95,8 @@ test('a start sends the address again, and keeps a new one', async () => {
   await turnPushAlertsOn(api, MEMBER, 'en', 'Alerts')
   token = 'second'
   await renewPushAlerts(api, 'en')
+  await renewPushAlerts(api, 'en')
+  expect(sent).toHaveLength(2)
   expect(sent.at(-1)).toEqual({ platform: 'ios', token: 'second', locale: 'en' })
   expect(stored()).toBe('{"member":7,"token":"second"}')
 })
@@ -127,11 +129,36 @@ test('a sign-out while the server is being told leaves alerts off', async () => 
   expect(unregistered).toBe(1)
 })
 
+test('a late answer for the member before leaves the next one their alerts', async () => {
+  let arrive: () => void = () => undefined
+  const slow = {
+    ...api,
+    registerPushDevice: () =>
+      new Promise<void>((resolve) => {
+        arrive = () => {
+          resolve()
+        }
+      }),
+  }
+  const before = turnPushAlertsOn(slow, MEMBER, 'en', 'Alerts')
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await dropPushAlerts()
+  await turnPushAlertsOn(api, 8, 'en', 'Alerts')
+  arrive()
+  await before
+  await settlePushAlerts()
+  expect(stored()).toBe('{"member":8,"token":"first"}')
+  expect(unregistered).toBe(0)
+})
+
 test('a start brings the setting back, unless the member has left by then', async () => {
   secure.set(PUSH_KEY, '{"member":7,"token":"first"}')
   await Promise.all([loadPushAlerts(), dropPushAlerts()])
   await renewPushAlerts(api, 'en')
+  await settlePushAlerts()
   expect(sent).toEqual([])
+  expect(stored()).toBeNull()
+  expect(unregistered).toBe(1)
 
   secure.set(PUSH_KEY, '{"member":7,"token":"first"}')
   await loadPushAlerts()
