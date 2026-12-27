@@ -18,10 +18,13 @@ import {
   useRequestId,
   useWrite,
 } from '@/ui/forms'
+import { perRecord } from '@/ui/perRecord'
 import { Button, Chip, Field, Kicker } from '@/ui/primitives'
 import { MAX_FONT_SCALE, useColors } from '@/ui/theme'
 
-export default function HoldingFormScreen() {
+export default perRecord(HoldingFormScreen)
+
+function HoldingFormScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
   const { api } = useSession()
@@ -128,7 +131,7 @@ export default function HoldingFormScreen() {
               onPress={() =>
                 confirm(
                   t.common.delete,
-                  fill(t.common.deleteNamed, { name: existing.name }),
+                  fill(t.common.deleteHolding, { name: existing.name }),
                   async () => {
                     await api.deleteHolding(editId)
                     leave()

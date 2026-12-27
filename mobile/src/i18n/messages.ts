@@ -145,6 +145,10 @@ export const en = {
       date: 'Write a day that exists, as YYYY-MM-DD.',
     },
     deleteNamed: 'Delete "{name}"?',
+    deleteHolding:
+      'Delete “{name}” for good? Its transactions, price alerts and own calendar entries go too. If you sold it, close it instead.',
+    deleteResearch:
+      'Delete “{name}” for good? Its documents, history, price alerts and own calendar entries go too.',
   },
   auth: {
     signInTitle: 'Sign in',
@@ -241,6 +245,8 @@ export const en = {
     since: 'since',
     hideAmounts: 'Hide amounts',
     showAmounts: 'Show amounts',
+    amountHidden: 'amount hidden',
+    staleValues: { one: '{n} old value', other: '{n} old values' } as CountMessage,
     privacyActive: 'Amounts hidden',
     ranges: { '30d': '30d', ytd: 'YTD', '1y': '1Y', all: 'All' },
     categories: {
@@ -581,8 +587,9 @@ export const en = {
     fees: 'Separate fees',
     notTax: 'Against the average cost. Not a tax figure.',
     sameMoney: 'The same money in an index',
+    fromFund: 'Read from a fund, with its costs: {names}.',
     sameMoneyNote:
-      'Each amount goes in or out of the index on the same day, dividends reinvested. FTSE All-World, MSCI World and BET are read from a fund, with its costs. An index is left out when it has no prices for those days, or could not have paid what you took out. A comparison with the past, not advice.',
+      'Each amount goes in or out of the index on the same day, dividends reinvested. An index is left out when it has no prices for those days, or could not have paid what you took out. A comparison with the past, not advice.',
     gap: {
       'no-trades': 'Record what you bought to see the return, from the first purchase.',
       currencies: 'No return is shown because the transactions are in more than one currency.',
@@ -896,6 +903,10 @@ export const ro: Messages = {
       date: 'Scrie o zi care există, în forma AAAA-LL-ZZ.',
     },
     deleteNamed: 'Ștergi „{name}”?',
+    deleteHolding:
+      'Ștergi definitiv „{name}”? Se șterg și tranzacțiile, alertele de preț și evenimentele ei din calendar. Dacă ai vândut-o, mai bine închide-o.',
+    deleteResearch:
+      'Ștergi definitiv „{name}”? Se șterg și documentele, istoricul, alertele de preț și evenimentele ei din calendar.',
   },
   auth: {
     signInTitle: 'Autentificare',
@@ -993,6 +1004,12 @@ export const ro: Messages = {
     since: 'din',
     hideAmounts: 'Ascunde sumele',
     showAmounts: 'Arată sumele',
+    amountHidden: 'sumă ascunsă',
+    staleValues: {
+      one: '{n} valoare veche',
+      other: '{n} valori vechi',
+      many: '{n} de valori vechi',
+    },
     privacyActive: 'Sume ascunse',
     ranges: { '30d': '30z', ytd: 'Anul curent', '1y': '1A', all: 'Tot' },
     categories: {
@@ -1366,8 +1383,9 @@ export const ro: Messages = {
     fees: 'Comisioane separate',
     notTax: 'Față de costul mediu. Nu este o cifră fiscală.',
     sameMoney: 'Aceiași bani într-un indice',
+    fromFund: 'Citite dintr-un fond, cu costurile lui: {names}.',
     sameMoneyNote:
-      'Fiecare sumă intră sau iese din indice în aceeași zi, cu dividendele reinvestite. FTSE All-World, MSCI World și BET sunt citite dintr-un fond, cu costurile lui. Un indice lipsește când nu are prețuri pentru acele zile sau când nu ar fi putut plăti cât ai retras. O comparație cu trecutul, nu o recomandare.',
+      'Fiecare sumă intră sau iese din indice în aceeași zi, cu dividendele reinvestite. Un indice lipsește când nu are prețuri pentru acele zile sau când nu ar fi putut plăti cât ai retras. O comparație cu trecutul, nu o recomandare.',
     gap: {
       'no-trades': 'Înregistrează ce ai cumpărat, de la prima achiziție, ca să vezi randamentul.',
       currencies: 'Randamentul nu apare, fiindcă tranzacțiile sunt în mai multe monede.',

@@ -72,6 +72,13 @@ export function useAppSwitcherShield(): boolean {
   return useSyncExternalStore(subscribe, () => current.appSwitcherShield)
 }
 
+const MASK = '•••••'
+
+/** For a screen reader, which would read the dots one by one. */
+export function spokenMask(text: string, words: string): string {
+  return text.replace(MASK, words)
+}
+
 /**
  * Masks a formatted monetary figure while optionally keeping its currency code readable,
  * so percentage shares, deltas, and allocations remain usable in public spaces.
@@ -81,7 +88,7 @@ export function maskMoney(formatted: string, hidden: boolean, currency?: string)
     return formatted
   }
   if (currency && currency.trim() !== '') {
-    return `•••••\u00A0${currency}`
+    return `${MASK}\u00A0${currency}`
   }
-  return '•••••'
+  return MASK
 }

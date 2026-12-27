@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications'
 import { useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
 import * as v from 'valibot'
+import { counted } from '@/i18n'
 import { LABELS, labelOf } from '@/i18n/labels'
 import type { LocaleCode } from './format'
 import { deleteSecureKey, readSecureJson, writeSecureJson } from './storage'
@@ -167,6 +168,17 @@ export interface PlannedReminder {
   readonly kind: 'event' | 'stale'
 }
 
+const STALE_EN = {
+  one: 'One valuation in your ledger is due for a quiet review.',
+  other: '{n} valuations in your ledger are due for a quiet review.',
+}
+
+const STALE_RO = {
+  one: 'O evaluare din registrul tău are nevoie de o actualizare.',
+  other: '{n} evaluări din registrul tău au nevoie de o actualizare.',
+  many: '{n} de evaluări din registrul tău au nevoie de o actualizare.',
+}
+
 export function buildReminderPlan(
   events: readonly {
     readonly title: string
@@ -223,10 +235,7 @@ export function buildReminderPlan(
     const nextFirst = thisFirst > now ? thisFirst : firstOf(now.getMonth() + 1)
     planned.push({
       title: locale === 'ro' ? 'Verificare valori Portofoliu' : 'Portofoliu valuation check-in',
-      body:
-        locale === 'ro'
-          ? `${staleCount} evaluări din registrul tău au nevoie de o actualizare.`
-          : `${staleCount} valuation(s) in your ledger are due for a quiet review.`,
+      body: locale === 'ro' ? counted(STALE_RO, staleCount) : counted(STALE_EN, staleCount),
       triggerAt: nextFirst,
       kind: 'stale',
     })

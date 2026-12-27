@@ -15,6 +15,7 @@ import { openFile } from '@/lib/openFile'
 import { useSession } from '@/lib/session'
 import { AlertsCard } from '@/ui/AlertsCard'
 import { BuyZoneBar, MarginGauge } from '@/ui/Charts'
+import { perRecord } from '@/ui/perRecord'
 import {
   Button,
   Card,
@@ -32,7 +33,9 @@ import {
 } from '@/ui/primitives'
 import { fonts, MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
 
-export default function ResearchDetailScreen() {
+export default perRecord(ResearchDetailScreen)
+
+function ResearchDetailScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
   const { api } = useSession()
@@ -185,7 +188,7 @@ export default function ResearchDetailScreen() {
         filename: resolvedName,
         mimeType,
       } = await api.downloadArtifactBytes(artifactId, filename)
-      const safeName = resolvedName.replaceAll(/[^a-zA-Z0-9._-]/g, '_')
+      const safeName = resolvedName.normalize('NFC').replaceAll(/[^\p{L}\p{N}._-]/gu, '_')
       const localFile = shareableFile(safeName, bytes)
       await openFile(localFile, mimeType, resolvedName)
     } catch (err) {
@@ -276,7 +279,7 @@ export default function ResearchDetailScreen() {
               <View style={{ alignItems: 'flex-end' }}>
                 <Kicker>{t.research.latestPrice}</Kicker>
                 <MonoText style={{ fontSize: 16, fontWeight: '600', marginTop: 2 }}>
-                  {formatMoney(note.quote.price, note.quote.currency, { locale })}
+                  {formatMoney(note.quote.price, note.quote.currency, { price: true, locale })}
                 </MonoText>
                 {note.quote.stale ? (
                   <StatusBadge
@@ -301,7 +304,7 @@ export default function ResearchDetailScreen() {
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 14, color: c.inkSoft }}>
               {valueLabel}:{' '}
               <MonoText style={{ fontSize: 14, fontWeight: '600' }}>
-                {formatMoney(note.upside.value, valueCurrency, { locale })}
+                {formatMoney(note.upside.value, valueCurrency, { price: true, locale })}
               </MonoText>
             </Text>
           )}
@@ -375,7 +378,10 @@ export default function ResearchDetailScreen() {
                   }}
                 >
                   {t.research.expectedValue}{' '}
-                  {formatMoney(note.scenarios.expectedValue, valueCurrency, { locale })}
+                  {formatMoney(note.scenarios.expectedValue, valueCurrency, {
+                    price: true,
+                    locale,
+                  })}
                 </MonoText>
               )}
             </View>
@@ -404,7 +410,7 @@ export default function ResearchDetailScreen() {
                   <MonoText style={{ fontSize: 15, fontWeight: '600' }}>
                     {sc.valuePerShare === null
                       ? '—'
-                      : formatMoney(sc.valuePerShare, valueCurrency, { locale })}
+                      : formatMoney(sc.valuePerShare, valueCurrency, { price: true, locale })}
                   </MonoText>
                   <MonoText style={{ fontSize: 12, color: c.inkFaint }}>
                     {sc.probabilityPct === null ? '—' : `${sc.probabilityPct}%`}

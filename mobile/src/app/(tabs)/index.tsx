@@ -47,6 +47,9 @@ import { CATEGORIES, fonts, MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui
 
 const RANGES: readonly HistoryRange[] = ['30d', 'ytd', '1y', 'all']
 
+/** The largest five by colour. The rest share the last one, as the smallest slices do. */
+const CURRENCY_TOKENS = ['cat1', 'cat2', 'cat3', 'cat4', 'cat5'] as const
+
 export default function NetWorthScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
@@ -150,6 +153,47 @@ export default function NetWorthScreen() {
         .slice(0, 10)
     : []
 
+  // Shown with no holdings too: an alert on a research note needs none.
+  const alertInbox =
+    data !== undefined && data.inbox.rows.length > 0 ? (
+      <Card style={{ gap: space.sm }}>
+        <Kicker>{t.dashboard.alerts}</Kicker>
+        {data.inbox.rows.map((alert) => (
+          <View key={alert.id} style={[styles.alertRow, { borderTopColor: c.hairline }]}>
+            <Pressable
+              accessibilityRole="link"
+              disabled={alertScreen(alert.manageAt) === null}
+              onPress={() => {
+                const screen = alertScreen(alert.manageAt)
+                if (screen !== null) {
+                  router.push(screen)
+                }
+              }}
+              style={{ flex: 1, gap: 2 }}
+            >
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 14, color: c.ink }}>
+                {firedText(alert.message, t, locale)}
+              </Text>
+              {alert.firedAt ? (
+                <Text
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  style={{ fontSize: 12, color: c.inkFaint }}
+                >
+                  {formatStamp(alert.firedAt, data.timeZone, locale)}
+                </Text>
+              ) : null}
+            </Pressable>
+            <Button
+              label={t.dashboard.clearAlert}
+              variant="quiet"
+              compact={true}
+              onPress={() => void handleAckAlert(alert.id)}
+            />
+          </View>
+        ))}
+      </Card>
+    ) : null
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
       <ScreenScroll
@@ -243,6 +287,8 @@ export default function NetWorthScreen() {
           </View>
         ) : null}
 
+        {empty ? alertInbox : null}
+
         {empty ? (
           <Card style={{ gap: space.md }}>
             <Text
@@ -274,6 +320,7 @@ export default function NetWorthScreen() {
                 <Text
                   maxFontSizeMultiplier={MAX_FONT_SCALE}
                   accessibilityRole="header"
+                  accessibilityLabel={hideAmounts ? t.dashboard.amountHidden : undefined}
                   style={{
                     fontFamily: fonts.display,
                     fontSize: 40,
@@ -296,7 +343,7 @@ export default function NetWorthScreen() {
                 {data.staleSince ? (
                   <StatusBadge
                     tone="flag"
-                    label={`${t.common.stale} · ${sinceDay(data.staleSince, data.timeZone, locale)}`}
+                    label={`${counted(t.dashboard.staleValues, Math.max(1, data.staleCount))} · ${sinceDay(data.staleSince, data.timeZone, locale)}`}
                   />
                 ) : (
                   <Text
@@ -391,48 +438,7 @@ export default function NetWorthScreen() {
               ) : null}
             </View>
 
-            {/* Alert inbox */}
-            {data.inbox.rows.length > 0 ? (
-              <Card style={{ gap: space.sm }}>
-                <Kicker>{t.dashboard.alerts}</Kicker>
-                {data.inbox.rows.map((alert) => (
-                  <View key={alert.id} style={[styles.alertRow, { borderTopColor: c.hairline }]}>
-                    <Pressable
-                      accessibilityRole="link"
-                      disabled={alertScreen(alert.manageAt) === null}
-                      onPress={() => {
-                        const screen = alertScreen(alert.manageAt)
-                        if (screen !== null) {
-                          router.push(screen)
-                        }
-                      }}
-                      style={{ flex: 1, gap: 2 }}
-                    >
-                      <Text
-                        maxFontSizeMultiplier={MAX_FONT_SCALE}
-                        style={{ fontSize: 14, color: c.ink }}
-                      >
-                        {firedText(alert.message, t, locale)}
-                      </Text>
-                      {alert.firedAt ? (
-                        <Text
-                          maxFontSizeMultiplier={MAX_FONT_SCALE}
-                          style={{ fontSize: 12, color: c.inkFaint }}
-                        >
-                          {formatStamp(alert.firedAt, data.timeZone, locale)}
-                        </Text>
-                      ) : null}
-                    </Pressable>
-                    <Button
-                      label={t.dashboard.clearAlert}
-                      variant="quiet"
-                      compact={true}
-                      onPress={() => void handleAckAlert(alert.id)}
-                    />
-                  </View>
-                ))}
-              </Card>
-            ) : null}
+            {alertInbox}
 
             {/* Category Donut */}
             {slices.length > 0 ? (
@@ -486,10 +492,10 @@ export default function NetWorthScreen() {
               <Card style={{ gap: space.md }}>
                 <Kicker>{t.dashboard.byCurrency}</Kicker>
                 <DonutLegend
-                  slices={currencies.map((share) => ({
+                  slices={currencies.map((share, at) => ({
                     key: share.currency,
                     label: share.currency,
-                    color: c.accent,
+                    color: c[CURRENCY_TOKENS[at] ?? 'cat6'],
                     value: share.value,
                   }))}
                   grossAssets={data.grossAssets}

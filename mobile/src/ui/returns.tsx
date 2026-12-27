@@ -1,6 +1,6 @@
-import type { IndexReturn, Performance } from '@portfolio/shared'
+import { type IndexReturn, type Performance, readFromFund } from '@portfolio/shared'
 import { StyleSheet, Text, View } from 'react-native'
-import { useI18n } from '@/i18n'
+import { fill, useI18n } from '@/i18n'
 import { formatMoney, formatSignedPct, rounded } from '@/lib/format'
 import { maskMoney, useHideAmounts } from '@/lib/privacy'
 import { Card, Kicker, MonoText } from './primitives'
@@ -80,6 +80,7 @@ export function IndexCard({
   const c = useColors()
   const { t, locale } = useI18n()
   const money = useMoney()
+  const funds = readFromFund(indexes)
   const words = t.transactions
   return (
     <Card style={{ gap: space.sm }}>
@@ -99,6 +100,7 @@ export function IndexCard({
         maxFontSizeMultiplier={MAX_FONT_SCALE}
         style={{ fontSize: 12, lineHeight: 17, color: c.inkFaint }}
       >
+        {funds.length === 0 ? '' : `${fill(words.fromFund, { names: funds.join(', ') })} `}
         {words.sameMoneyNote}
       </Text>
     </Card>
