@@ -6,6 +6,7 @@ import {
   type LedgerTransaction,
   ledgerTransactionOf,
   MAX_ENTRIES_PER_CALL,
+  type NewEntry,
   performanceOf,
   reachedHolding,
   readIndexReturns,
@@ -21,7 +22,6 @@ import { writeDoc } from './ledger-write.server'
 import { readFailure } from './payload-errors'
 import { computePortfolio } from './portfolio.server'
 import { distinctNames, ENTRIES_SHOWN, entryCurrencyOf, transactionTypeOf } from './transactions'
-import type { NewEntry } from './transactions-import'
 
 const LATEST_FIRST = { depth: '0', sort: '-date,-id' }
 

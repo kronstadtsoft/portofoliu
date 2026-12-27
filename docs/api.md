@@ -525,6 +525,7 @@ the number that surprises people, so it is stated first and with the actual figu
 | `upsert_holding`, `record_transaction`, `upsert_account`, `record_research_note`, `manage_alert`, `upsert_calendar_event` | **1** for the write. **+1** when a create carries a `requestId` (the read for an earlier attempt), and **+1** more if that create then fails. **+1** when `upsert_holding` carries `expectedQuantity` (the read it checks against). **+1** when a repeated `record_transaction` changes its holding (the read that confirms the holding took it). **+1** when the write names a symbol (the price-fetch-log read behind the unverified-symbol warning) |
 | `set_allocation_targets` | **2** — settings, then the write |
 | `import_holdings` | 1 for the preview and 1 for the save, however many rows |
+| `import_transactions` | **4+** for the preview: settings, the holdings, the market read and the recorded transactions, more when these take several pages. The save reads them again and adds **1** per 50 new transactions |
 | `delete_alert` | 1 |
 
 A member on `free` has 1,000 operations a day. An assistant that opens every conversation

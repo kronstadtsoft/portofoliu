@@ -217,6 +217,9 @@ const TOOL_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   list_alerts: {},
   upsert_holding: { name: 'Apple', valuation: 'price-feed', symbol: 'AAPL' },
   import_holdings: { rows: [{ symbol: 'AAPL', quantity: 10 }] },
+  import_transactions: {
+    rows: [{ holdingId: 1, type: 'dividend', date: '2026-07-01', amount: 12, currency: 'USD' }],
+  },
   record_transaction: {
     holdingId: 1,
     type: 'buy',

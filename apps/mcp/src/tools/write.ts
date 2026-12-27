@@ -19,6 +19,7 @@ import { toAlert } from '../notes'
 import { answering, WRITING } from '../shape'
 import { registerCalendarWriteTool } from './calendar'
 import { registerImportTool } from './importHoldings'
+import { registerImportTransactionsTool } from './importTransactions'
 import { writeTool } from './metadata'
 import { writeOutput } from './outputs'
 import { registerResearchWriteTool } from './research'
@@ -385,6 +386,7 @@ const registerWriteTools = (server: McpServer, cms: KeyedCms): void => {
   registerHoldingTool(server, cms)
   registerImportTool(server, cms)
   registerRecordTool(server, cms)
+  registerImportTransactionsTool(server, cms)
   registerAccountTool(server, cms)
   registerResearchWriteTool(server, cms)
   registerResearchLogTools(server, cms)

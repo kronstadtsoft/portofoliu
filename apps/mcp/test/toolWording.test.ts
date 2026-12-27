@@ -30,6 +30,13 @@ const TOOL_PHRASES: Readonly<Record<string, readonly string[]>> = {
     'Quantities are totals, never changes',
     'left as they are',
   ],
+  import_transactions: [
+    'Call it first without `planKey`',
+    'nothing is saved',
+    'only once they agree',
+    'quantities and costs do not change',
+    'use record_transaction',
+  ],
   set_allocation_targets: [
     'must come from the member',
     'replaces the whole earlier set',

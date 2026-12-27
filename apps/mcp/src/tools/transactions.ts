@@ -442,4 +442,4 @@ const registerTransactionReadTools = (server: McpServer, cms: KeyedCms): void =>
   registerDividendsTool(server, cms)
 }
 
-export { registerRecordTool, registerTransactionReadTools }
+export { GAP_NOTES, registerRecordTool, registerTransactionReadTools, toEntry }
