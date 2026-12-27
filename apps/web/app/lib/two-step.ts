@@ -12,4 +12,6 @@ export interface TwoStepState {
   readonly on: boolean
   readonly since: string | null
   readonly recoveryLeft: number
+  /** False for a while after signing in with a recovery code, which may have been the last one. */
+  readonly codeNeeded: boolean
 }

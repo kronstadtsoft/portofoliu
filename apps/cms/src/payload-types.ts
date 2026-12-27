@@ -1078,7 +1078,7 @@ export interface CalendarLink {
   createdAt: string;
 }
 /**
- * Members who sign in with a code from an app as well. Deleting a row turns it off for that member.
+ * Members who sign in with a code from an app as well, or began to set it up. Deleting a row turns it off for that member.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "two-step".
@@ -1096,6 +1096,7 @@ export interface TwoStep {
   secret: string;
   recoveryCodes?: string | null;
   lastStep: number;
+  recoveredSession?: string | null;
   attempts: number;
   windowStartedAt?: string | null;
   updatedAt: string;
@@ -1587,6 +1588,7 @@ export interface TwoStepSelect<T extends boolean = true> {
   secret?: T;
   recoveryCodes?: T;
   lastStep?: T;
+  recoveredSession?: T;
   attempts?: T;
   windowStartedAt?: T;
   updatedAt?: T;

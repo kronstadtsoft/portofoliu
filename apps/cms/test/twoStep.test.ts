@@ -204,6 +204,34 @@ describe('turning on two-step sign-in', () => {
     expect(sessionsOf(id)).toEqual([mine])
   })
 
+  it('is not on, and ends no session, when the other sessions could not be ended', async () => {
+    const id = seed(EMAIL, 'member')
+    await login()
+    await login()
+    const holder = await holderOf(id)
+    const { body } = await post(start, { currentPassword: HELD_PASSWORD }, holder)
+    const code = await totpAt(String(body['secret']), new Date())
+    sqlite.exec(`CREATE TRIGGER no_revoke BEFORE DELETE ON users_sessions
+      BEGIN SELECT RAISE(ABORT, 'D1 is unavailable'); END`)
+    try {
+      await expect(post(confirm, { code }, holder)).rejects.toThrow()
+    } finally {
+      sqlite.exec('DROP TRIGGER no_revoke')
+    }
+
+    expect((await post(status, {}, holder)).body).toMatchObject({ on: false })
+    expect(sessionsOf(id)).toHaveLength(2)
+  })
+
+  it('says to start again when the setup it belongs to is gone', async () => {
+    const id = seed(EMAIL, 'member')
+    await login()
+
+    const late = await post(confirm, { code: '000000' }, await holderOf(id))
+    expect(late.status).toBe(409)
+    expect(JSON.stringify(late.body)).toContain('Start again')
+  })
+
   it('stores neither the secret nor a recovery code as it is', async () => {
     const { id, secret, recoveryCodes } = await turnOn()
     const row = JSON.stringify(sqlite.prepare('SELECT * FROM two_step WHERE owner_id = ?').get(id))
@@ -388,9 +416,11 @@ describe('the other ways in, once it is on', () => {
     await expect(onAdmin(`${HELD_PASSWORD}000000`)).rejects.toMatchObject({
       data: { code: TWO_STEP_WRONG_CODE },
     })
-    await expect(onAdmin(`not the password${await nextCode()}`)).rejects.toMatchObject({
-      status: 401,
-    })
+    const wrongPassword = await onAdmin(`not the password${await nextCode()}`).catch(
+      (error: unknown) => error as { status: number; data?: { code?: unknown } | null },
+    )
+    expect(wrongPassword).toMatchObject({ status: 401 })
+    expect((wrongPassword as { data?: { code?: unknown } | null }).data?.code).toBeUndefined()
     expect((await onAdmin(`${HELD_PASSWORD}${await nextCode()}`)).token).toBeTruthy()
   })
 })
@@ -413,7 +443,78 @@ describe('a member who lost the phone and every recovery code', () => {
   })
 })
 
+describe('a member who signed in with the last recovery code', () => {
+  const signedInByRecovery = async (first: () => Promise<unknown>) => {
+    const { id, recoveryCodes, holder } = await turnOn()
+    const [code = ''] = recoveryCodes
+    must(await finish(await first(), code), { status: 200 })
+    const sid = sessionsOf(id).find((session) => session !== holder._sid) ?? ''
+    return { id, other: holder, holder: { ...(await holderOf(id)), _sid: sid } as Holder }
+  }
+
+  it('makes new codes in that session without another code, but not without the password', async () => {
+    const { holder, other } = await signedInByRecovery(challengeFrom)
+
+    expect((await post(status, {}, holder)).body).toMatchObject({ codeNeeded: false })
+    expect((await post(renewRecoveryCodes, { currentPassword: 'not it' }, holder)).status).toBe(400)
+    const renewed = await post(renewRecoveryCodes, { currentPassword: HELD_PASSWORD }, holder)
+    expect(renewed.body['recoveryCodes']).toHaveLength(10)
+
+    // Another session of the same member still needs one.
+    expect((await post(status, {}, other)).body).toMatchObject({ codeNeeded: true })
+    expect((await post(stop, { currentPassword: HELD_PASSWORD }, other)).code).toBe(
+      TWO_STEP_WRONG_CODE,
+    )
+  })
+
+  it('needs a code again after 15 minutes', async () => {
+    const { holder } = await signedInByRecovery(challengeFrom)
+    vi.setSystemTime(Date.now() + 16 * 60_000)
+
+    expect((await post(stop, { currentPassword: HELD_PASSWORD }, holder)).code).toBe(
+      TWO_STEP_WRONG_CODE,
+    )
+  })
+
+  it('can turn it off without a password after Apple or Google', async () => {
+    const { id, holder } = await signedInByRecovery(async () => {
+      const first = await post(
+        oauthLogin,
+        { provider: 'apple', subject: SUBJECT, email: EMAIL, emailVerified: true },
+        null,
+        fromWeb,
+      )
+      return first.body['challenge']
+    })
+    sqlite.prepare('UPDATE users SET has_password = 0 WHERE id = ?').run(id)
+
+    expect((await post(stop, {}, { ...holder, hasPassword: false })).status).toBe(200)
+    expect((await login()).status).toBe(200)
+  })
+})
+
+describe('an unfinished setup', () => {
+  it('is deleted by the owner without a notice that anything was turned off', async () => {
+    const id = seed(EMAIL, 'member')
+    await login()
+    await post(start, { currentPassword: HELD_PASSWORD }, await holderOf(id))
+
+    await payload.delete({ collection: 'two-step', where: {}, overrideAccess: true })
+
+    expect(subjects()).toEqual([])
+  })
+})
+
 describe('turning it off, and new recovery codes', () => {
+  it('tells the member when ten wrong codes were typed in Settings', async () => {
+    const { holder } = await turnOn()
+    for (let guess = 0; guess < ATTEMPTS; guess += 1) {
+      await post(stop, { currentPassword: HELD_PASSWORD, code: '000000' }, holder)
+    }
+
+    expect(subjects().filter((subject) => subject.startsWith('Wrong codes'))).toHaveLength(1)
+  })
+
   it('needs the password and a code, then asks for neither code nor app again', async () => {
     const { holder, nextCode } = await turnOn()
 

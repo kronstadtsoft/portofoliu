@@ -50,6 +50,7 @@ const d1Like = (db: DatabaseSync): SqlClient => ({
 const TWO_STEP_TABLE = `CREATE TABLE two_step (
   id integer PRIMARY KEY NOT NULL, owner_id integer NOT NULL UNIQUE, confirmed_at text,
   secret text NOT NULL, recovery_codes text, last_step numeric DEFAULT 0 NOT NULL,
+  recovered_session text,
   attempts numeric DEFAULT 0 NOT NULL, window_started_at text)`
 
 interface SessionRow {

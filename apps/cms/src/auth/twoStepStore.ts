@@ -19,6 +19,10 @@ const ATTEMPTS = 10
 
 const WINDOW_MS = 15 * 60 * 1000
 
+// How long a session that began with a recovery code can repair the setup without another code. The
+// code that began it may have been the last one.
+const REPAIR_MS = 15 * 60 * 1000
+
 interface Statement {
   bind: (...values: unknown[]) => Statement
 }
@@ -33,8 +37,11 @@ interface SqlClient {
   batch: (statements: Statement[]) => Promise<Answer[]>
 }
 
+const clientOf = (payload: Payload): SqlClient =>
+  (payload.db as unknown as { client: SqlClient }).client
+
 const run = async (payload: Payload, query: string, ...values: unknown[]): Promise<Answer> => {
-  const { client } = payload.db as unknown as { client: SqlClient }
+  const client = clientOf(payload)
   const [answer] = await client.batch([client.prepare(query).bind(...values)])
   return answer ?? { meta: { changes: 0 } }
 }
@@ -64,11 +71,20 @@ WHERE owner_id = ?1 AND recovery_codes = ?3`
 const CONFIRM = `UPDATE two_step SET confirmed_at = ?2, recovery_codes = ?3
 WHERE owner_id = ?1 AND secret = ?4 AND confirmed_at IS NULL`
 
+// In one batch with the statement above, and only when that one took effect: a session that began
+// without the second step, on another device, never outlives the moment it is turned on.
+const END_OTHERS = `DELETE FROM users_sessions WHERE _parent_id = ?1 AND id <> ?2
+AND EXISTS (SELECT 1 FROM two_step WHERE owner_id = ?1 AND recovery_codes = ?3)`
+
 const REPLACE_RECOVERY = `UPDATE two_step SET recovery_codes = ?2
 WHERE owner_id = ?1 AND confirmed_at IS NOT NULL`
 
-const STATUS = `SELECT confirmed_at, recovery_codes FROM two_step
-WHERE owner_id = ?1 AND confirmed_at IS NOT NULL`
+const STATUS = `SELECT confirmed_at, recovery_codes, EXISTS (
+SELECT 1 FROM users_sessions WHERE _parent_id = ?1 AND id = ?2 AND created_at > ?3
+AND id = two_step.recovered_session) AS recovered
+FROM two_step WHERE owner_id = ?1 AND confirmed_at IS NOT NULL`
+
+const FIND = 'SELECT 1 FROM two_step WHERE owner_id = ?1 AND (confirmed_at IS NOT NULL) = ?2'
 
 const STOP = 'DELETE FROM two_step WHERE owner_id = ?1'
 
@@ -85,14 +101,29 @@ export interface TwoStepStatus {
   readonly on: boolean
   readonly since: string | null
   readonly recoveryLeft: number
+  /** False for a while in a session that began with a recovery code. */
+  readonly codeNeeded: boolean
 }
 
-const twoStepStatus = async (payload: Payload, owner: number): Promise<TwoStepStatus> => {
-  const { results } = await run(payload, STATUS, owner)
-  const row = results?.[0] as { confirmed_at: string; recovery_codes: unknown } | undefined
+const twoStepStatus = async (
+  payload: Payload,
+  owner: number,
+  sid = '',
+  now: Date = new Date(),
+): Promise<TwoStepStatus> => {
+  const since = new Date(now.getTime() - REPAIR_MS).toISOString()
+  const { results } = await run(payload, STATUS, owner, sid, since)
+  const row = results?.[0] as
+    | { confirmed_at: string; recovery_codes: unknown; recovered: number }
+    | undefined
   return row === undefined
-    ? { on: false, since: null, recoveryLeft: 0 }
-    : { on: true, since: row.confirmed_at, recoveryLeft: listOf(row.recovery_codes).length }
+    ? { on: false, since: null, recoveryLeft: 0, codeNeeded: false }
+    : {
+        on: true,
+        since: row.confirmed_at,
+        recoveryLeft: listOf(row.recovery_codes).length,
+        codeNeeded: row.recovered === 0,
+      }
 }
 
 /** Keeps a new secret, not yet in use. False when two-step sign-in is already on. */
@@ -109,6 +140,8 @@ export type CodeOutcome =
     }
   | { readonly kind: 'wrong'; readonly last: boolean }
   | { readonly kind: 'too-many' }
+  /** Turned off, or the setup finished, since the caller looked. */
+  | { readonly kind: 'gone' }
 
 interface Attempted {
   readonly secret: string
@@ -167,7 +200,8 @@ const checkCode = async (
   )
   const row = results?.[0] as Attempted | undefined
   if (row === undefined) {
-    return { kind: 'too-many' }
+    const found = await run(payload, FIND, owner, pending ? 0 : 1)
+    return { kind: (found.results?.length ?? 0) > 0 ? 'too-many' : 'gone' }
   }
   const code = readTwoStepCode(typed)
   if (code === null || !(await spendCode(payload, owner, row, code, now))) {
@@ -190,15 +224,26 @@ const mintRecoveryCodes = async (): Promise<{
   return { codes, stored: JSON.stringify(await Promise.all(codes.map(sha256Hex))) }
 }
 
-/** Turns it on for the secret that was just checked, and answers the codes shown only once. */
+/**
+ * Turns it on for the secret that was just checked, ends every session but `sid`, and answers the
+ * codes shown only once.
+ */
 const confirmTwoStep = async (
   payload: Payload,
   owner: number,
-  sealed: string,
-  now: Date = new Date(),
+  {
+    sealed,
+    sid,
+    now = new Date(),
+  }: { readonly sealed: string; readonly sid: string; readonly now?: Date },
 ): Promise<readonly string[] | null> => {
   const { codes, stored } = await mintRecoveryCodes()
-  return (await changed(payload, CONFIRM, owner, now.toISOString(), stored, sealed)) ? codes : null
+  const client = clientOf(payload)
+  const [confirmed] = await client.batch([
+    client.prepare(CONFIRM).bind(owner, now.toISOString(), stored, sealed),
+    client.prepare(END_OTHERS).bind(owner, sid, stored),
+  ])
+  return (confirmed?.meta.changes ?? 0) > 0 ? codes : null
 }
 
 const replaceRecoveryCodes = async (

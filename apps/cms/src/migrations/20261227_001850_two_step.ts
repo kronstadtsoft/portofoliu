@@ -9,6 +9,7 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   	\`secret\` text NOT NULL,
   	\`recovery_codes\` text,
   	\`last_step\` numeric DEFAULT 0 NOT NULL,
+  	\`recovered_session\` text,
   	\`attempts\` numeric DEFAULT 0 NOT NULL,
   	\`window_started_at\` text,
   	\`updated_at\` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,

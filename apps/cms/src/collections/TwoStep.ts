@@ -15,7 +15,9 @@ const ownerForOthers: Access = ({ req }) =>
   isOwner(req.user) ? { owner: { not_equals: req.user?.id ?? 0 } } : false
 
 const tellTheMember: CollectionAfterDeleteHook = async ({ doc, req }) => {
-  const id = ownerIdOf((doc as { owner?: unknown }).owner)
+  const { confirmedAt, owner } = doc as { confirmedAt?: string | null; owner?: unknown }
+  // A setup nobody finished was never on.
+  const id = confirmedAt ? ownerIdOf(owner) : null
   const user =
     id === null
       ? null
@@ -46,7 +48,7 @@ export const TwoStep: CollectionConfig = {
     defaultColumns: ['owner', 'confirmedAt'],
     group: 'System',
     description:
-      'Members who sign in with a code from an app as well. Deleting a row turns it off for that member.',
+      'Members who sign in with a code from an app as well, or began to set it up. Deleting a row turns it off for that member.',
   },
   endpoints: [status, start, confirm, stop, renewRecoveryCodes],
   hooks: {
@@ -85,6 +87,12 @@ export const TwoStep: CollectionConfig = {
       type: 'number',
       required: true,
       defaultValue: 0,
+      access: secretField,
+      admin: { hidden: true },
+    },
+    {
+      name: 'recoveredSession',
+      type: 'text',
       access: secretField,
       admin: { hidden: true },
     },

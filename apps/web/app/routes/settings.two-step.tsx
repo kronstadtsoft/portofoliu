@@ -226,11 +226,13 @@ function TurnOn({ proof, failure }: { proof: Proof; failure: FormFailure }) {
 function WhileOn({
   since,
   recoveryLeft,
+  codeNeeded,
   proof,
   failure,
 }: {
   since: string | null
   recoveryLeft: number
+  codeNeeded: boolean
   proof: Proof
   failure: FormFailure
 }) {
@@ -245,6 +247,12 @@ function WhileOn({
           Without your phone and without a recovery code, you cannot sign in. Make new codes now.
         </Notice>
       )}
+      {codeNeeded ? null : (
+        <Notice>
+          You signed in with a recovery code, so this page needs no other code for the first 15
+          minutes.
+        </Notice>
+      )}
       <p className="max-w-lg text-sm leading-relaxed text-ink-soft">
         New phone? Turn it off, then on again with the new one. New recovery codes replace all the
         old ones.
@@ -257,15 +265,17 @@ function WhileOn({
           next={TWO_STEP_PATH}
           error={failure.fields['currentPassword']}
         />
-        <TextField
-          label="Code"
-          name="code"
-          required={true}
-          mono={true}
-          autoComplete="one-time-code"
-          hint="From your app, one you have not used yet, or a recovery code."
-          error={failure.fields['code']}
-        />
+        {codeNeeded ? (
+          <TextField
+            label="Code"
+            name="code"
+            required={true}
+            mono={true}
+            autoComplete="one-time-code"
+            hint="From your app, one you have not used yet, or a recovery code."
+            error={failure.fields['code']}
+          />
+        ) : null}
         <div className="flex flex-wrap gap-3">
           <Button name="intent" value="renew" disabled={renewing || stopping}>
             {renewing ? 'Making…' : 'Make new recovery codes'}
@@ -297,6 +307,7 @@ export default function TwoStep({ loaderData, actionData }: Route.ComponentProps
           <WhileOn
             since={loaderData.since}
             recoveryLeft={loaderData.recoveryLeft}
+            codeNeeded={loaderData.codeNeeded}
             proof={proof}
             failure={state.failure}
           />

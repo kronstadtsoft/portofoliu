@@ -1,14 +1,22 @@
 import type { PayloadRequest } from 'payload'
 import { sendNotice } from '../email/send'
-import { recoveryUsedEmail, wrongCodesEmail } from '../email/templates'
+import { recoveryUsedEmail, wrongCodesEmail, wrongCodesInSettingsEmail } from '../email/templates'
 
 interface Holder {
   readonly email?: string
 }
 
-const noticeOfWrongCodes = (req: PayloadRequest, user: Holder): void => {
+const noticeOfWrongCodes = (
+  req: PayloadRequest,
+  user: Holder,
+  at: 'sign-in' | 'settings',
+): void => {
   if (user.email !== undefined) {
-    sendNotice(req, user.email, wrongCodesEmail({ user }))
+    sendNotice(
+      req,
+      user.email,
+      at === 'sign-in' ? wrongCodesEmail({ user }) : wrongCodesInSettingsEmail({ user }),
+    )
   }
 }
 

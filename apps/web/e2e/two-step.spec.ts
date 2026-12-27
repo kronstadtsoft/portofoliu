@@ -14,6 +14,8 @@ const NOBODY = { cookies: [], origins: [] }
 
 const STEP_SECONDS = 30
 
+const NEW_PASSWORD = 'a second quiet ledger by the harbour'
+
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 
 // An authenticator app of its own, so that the test does not check our code with our code.
@@ -45,6 +47,8 @@ let recovery: string[] = []
 
 let used = 0
 
+let password = TENANT_PASSWORD
+
 const world = (): World => {
   if (built === undefined) {
     throw new Error('the scratch tenant was never created')
@@ -65,7 +69,7 @@ async function freshCode(page: Page): Promise<string> {
 async function signIn(page: Page, path = '/login'): Promise<void> {
   await page.goto(path)
   await page.getByLabel('Email').fill(world().tenant.email)
-  await page.getByLabel('Password', { exact: true }).fill(TENANT_PASSWORD)
+  await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
 
@@ -157,6 +161,14 @@ test.describe('two-step sign-in', () => {
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page).not.toHaveURL(/\/login/)
 
+    // That code may have been the last one, so this session can make new ones without another.
+    await page.goto('/settings/two-step')
+    await expect(page.getByText('You signed in with a recovery code')).toBeVisible()
+    await expect(page.getByLabel('Code')).toBeHidden()
+    await page.getByLabel('Current password', { exact: true }).fill(TENANT_PASSWORD)
+    await page.getByRole('button', { name: 'Make new recovery codes' }).click()
+    await expect(page.getByRole('heading', { name: 'Save your recovery codes' })).toBeVisible()
+
     await context.clearCookies()
     await signIn(page)
     await page.getByLabel('Code').fill(code)
@@ -173,10 +185,25 @@ test.describe('two-step sign-in', () => {
     await context.close()
   })
 
+  test('asks for a code after a password change, and comes back to Settings', async () => {
+    const { page } = world()
+    await page.goto('/settings')
+    const form = page.locator('form').filter({ has: page.getByLabel('Repeat the new password') })
+    await form.getByLabel('Current password', { exact: true }).fill(TENANT_PASSWORD)
+    await form.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD)
+    await form.getByLabel('Repeat the new password', { exact: true }).fill(NEW_PASSWORD)
+    await form.getByRole('button', { name: 'Change password' }).click()
+    password = NEW_PASSWORD
+    await expect(page.getByRole('heading', { name: 'Enter your code' })).toBeVisible()
+    await page.getByLabel('Code').fill(await freshCode(page))
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await expect(page).toHaveURL(/\/settings\?saved=/)
+  })
+
   test('is turned off with the password and a code', async ({ browser }) => {
     const { page } = world()
     await page.goto('/settings/two-step')
-    await page.getByLabel('Current password', { exact: true }).fill(TENANT_PASSWORD)
+    await page.getByLabel('Current password', { exact: true }).fill(password)
     await page.getByLabel('Code').fill(await freshCode(page))
     await page.getByRole('button', { name: 'Turn it off' }).click()
     await expect(page.getByText('Two-step sign-in is off.')).toBeVisible()

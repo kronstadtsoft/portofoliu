@@ -82,6 +82,9 @@ const AWAITS_CODE = `SELECT 1 FROM users JOIN two_step ON two_step.owner_id = us
 WHERE users.id = ?1 AND users.hash = ?2 AND users.status <> 'suspended'
 AND two_step.confirmed_at IS NOT NULL`
 
+// Lets the session a recovery code began repair the setup, since that code may have been the last.
+const RECOVERED = 'UPDATE two_step SET recovered_session = ?2 WHERE owner_id = ?1'
+
 const CAP = `strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+${SESSION_CAP_DAYS} days')`
 
 const EXTEND = `UPDATE users_sessions SET expires_at = min(?3, ${CAP})
@@ -101,9 +104,11 @@ const clientOf = (payload: Payload): SqlClient =>
 
 type Added = Parameters<SessionStore['add']>[0]
 
+type SecondStep = 'none' | 'totp' | 'recovery'
+
 const insertSession = async (
   { payload, user, session }: Added,
-  secondStepDone: boolean,
+  secondStep: SecondStep,
 ): Promise<boolean> => {
   const client = clientOf(payload)
   const now = session.createdAt.toISOString()
@@ -117,8 +122,9 @@ const insertSession = async (
         now,
         session.expiresAt.toISOString(),
         user.hash ?? null,
-        secondStepDone ? 1 : 0,
+        secondStep === 'none' ? 0 : 1,
       ),
+    ...(secondStep === 'recovery' ? [client.prepare(RECOVERED).bind(user.id, session.id)] : []),
   ])
   return added !== undefined && added.meta.changes > 0
 }
@@ -129,7 +135,7 @@ const awaitsCode = async ({ payload, user }: Added): Promise<boolean> => {
   return (found?.results?.length ?? 0) > 0
 }
 
-const requireCode = async ({ payload, req, user }: Added): Promise<void> => {
+const requireCode = async ({ payload, req, user }: Added): Promise<SecondStep> => {
   const typed = req?.context[TWO_STEP_CODE]
   if (req === undefined || typeof typed !== 'string') {
     // A reset cannot go on to the second step: Payload answers that the password was saved, and
@@ -139,30 +145,31 @@ const requireCode = async ({ payload, req, user }: Added): Promise<void> => {
     )
   }
   const outcome = await checkCode(payload, Number(user.id), typed)
+  if (outcome.kind === 'gone') {
+    return 'none'
+  }
   if (outcome.kind === 'too-many') {
     throw tooManyCodes()
   }
   if (outcome.kind === 'wrong') {
     if (outcome.last) {
-      noticeOfWrongCodes(req, user)
+      noticeOfWrongCodes(req, user, 'sign-in')
     }
     throw wrongCode()
   }
   if (outcome.used === 'recovery') {
     noticeOfRecovery(req, user, outcome.recoveryLeft)
   }
+  return outcome.used
 }
 
 const usersSessionStore: SessionStore = {
   async add(args) {
-    if (await insertSession(args, false)) {
+    if (await insertSession(args, 'none')) {
       return
     }
-    if (await awaitsCode(args)) {
-      await requireCode(args)
-      if (await insertSession(args, true)) {
-        return
-      }
+    if ((await awaitsCode(args)) && (await insertSession(args, await requireCode(args)))) {
+      return
     }
     throw args.user.status === 'suspended' ? accountSuspended() : new AuthenticationError()
   },

@@ -20,6 +20,7 @@ export async function twoStepStatus(cms: CmsReader): Promise<TwoStepState> {
     on: body?.['on'] === true,
     since: asText(body?.['since']),
     recoveryLeft: asNumber(body?.['recoveryLeft']) ?? 0,
+    codeNeeded: body?.['codeNeeded'] !== false,
   }
 }
 
@@ -57,7 +58,9 @@ async function send(
   return value === null ? refused({ message: UNREADABLE, fields: {} }) : { ok: true, value }
 }
 
-const codeMissing = (form: FormData): boolean => rawOf(form, 'code').trim() === ''
+// The page leaves the field out where the server needs no code.
+const codeMissing = (form: FormData): boolean =>
+  form.has('code') && rawOf(form, 'code').trim() === ''
 
 const noCode = refused({ message: null, fields: { code: MISSING_CODE } })
 

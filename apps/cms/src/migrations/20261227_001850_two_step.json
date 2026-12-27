@@ -4669,6 +4669,13 @@
           "autoincrement": false,
           "default": 0
         },
+        "recovered_session": {
+          "name": "recovered_session",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "attempts": {
           "name": "attempts",
           "type": "numeric",

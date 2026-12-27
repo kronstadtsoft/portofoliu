@@ -5,9 +5,9 @@ import { recoveryReplacedEmail, twoStepOffEmail, twoStepOnEmail } from '../email
 import { answer } from './changePassword'
 import { currentPasswordOf, unprovenRefusal } from './currentPassword'
 import { BAD_REQUEST, CONFLICT, refusal, signedInMember } from './mintKey'
-import { usersSessionStore } from './sessionStore'
 import { mintTotpSecret, otpauthUri } from './totp'
 import { tooManyCodes, wrongCode } from './twoStepChallenge'
+import { noticeOfWrongCodes } from './twoStepNotice'
 import {
   checkCode,
   confirmTwoStep,
@@ -26,6 +26,8 @@ const START_AGAIN = 'That setup was replaced by a newer one. Start again.'
 const OK = 200
 
 type Member = Exclude<ReturnType<typeof signedInMember>, Response>
+
+const sessionOf = (member: Member): string => String((member as { _sid?: unknown })._sid ?? '')
 
 const typedCode = (req: PayloadRequest): string => {
   const code = (req.data as { code?: unknown } | undefined)?.code
@@ -51,21 +53,30 @@ const memberEndpoint = (
   },
 })
 
-/** Checks and spends a code, or throws the refusal the member sees. Answers the row it was for. */
+/**
+ * Checks and spends a code, or throws the refusal the member sees. Answers the secret it was for, or
+ * null when there is no longer one to check against.
+ */
 const provenByCode = async (
   req: PayloadRequest,
   member: Member,
   pending: boolean,
-): Promise<string> => {
+): Promise<string | null> => {
   const outcome = await checkCode(req.payload, member.id, typedCode(req), { pending })
   if (outcome.kind === 'accepted') {
     return outcome.sealed
+  }
+  if (outcome.kind === 'gone') {
+    return null
+  }
+  if (outcome.kind === 'wrong' && outcome.last && !pending) {
+    noticeOfWrongCodes(req, member, 'settings')
   }
   throw outcome.kind === 'wrong' ? wrongCode(BAD_REQUEST) : tooManyCodes()
 }
 
 const status = memberEndpoint('get', '/status', async (req, member) =>
-  answer(await twoStepStatus(req.payload, member.id), OK),
+  answer(await twoStepStatus(req.payload, member.id, sessionOf(member)), OK),
 )
 
 const start = memberEndpoint('post', '/start', async (req, member) => {
@@ -87,16 +98,13 @@ const confirm = memberEndpoint('post', '/confirm', async (req, member) => {
     return refusal(ALREADY_ON, CONFLICT)
   }
   const sealed = await provenByCode(req, member, true)
-  const recoveryCodes = await confirmTwoStep(req.payload, member.id, sealed)
+  const recoveryCodes =
+    sealed === null
+      ? null
+      : await confirmTwoStep(req.payload, member.id, { sealed, sid: sessionOf(member) })
   if (recoveryCodes === null) {
     return refusal(START_AGAIN, CONFLICT)
   }
-  // A session that began without the second step, on a device that is not this one, ends here.
-  await usersSessionStore.revoke({
-    payload: req.payload,
-    userId: member.id,
-    except: String((member as { _sid?: unknown })._sid ?? ''),
-  })
   sendNotice(req, member.email, twoStepOnEmail({ user: member }))
   return answer({ recoveryCodes }, OK)
 })
@@ -108,7 +116,8 @@ const whileOn = (
   email: (args: { readonly user: unknown }) => Email,
 ): Endpoint =>
   memberEndpoint('post', path, async (req, member) => {
-    if (!(await twoStepStatus(req.payload, member.id)).on) {
+    const { on, codeNeeded } = await twoStepStatus(req.payload, member.id, sessionOf(member))
+    if (!on) {
       return refusal(NOT_ON, CONFLICT)
     }
     const unproven = await unprovenRefusal(req, member, {
@@ -118,7 +127,9 @@ const whileOn = (
     if (unproven !== null) {
       return unproven
     }
-    await provenByCode(req, member, false)
+    if (codeNeeded && (await provenByCode(req, member, false)) === null) {
+      return refusal(NOT_ON, CONFLICT)
+    }
     const done = await act(req, member)
     if (done.ok) {
       sendNotice(req, member.email, email({ user: member }))

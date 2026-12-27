@@ -141,6 +141,7 @@ const SUBJECTS = {
   recoveryUsed: 'A recovery code was used to sign in to Portofoliu',
   recoveryReplaced: 'New recovery codes were made for your Portofoliu membership',
   wrongCodes: 'Someone could not finish signing in to your Portofoliu membership',
+  wrongCodesInSettings: 'Wrong codes were typed in your Portofoliu settings',
   deleted: 'Your Portofoliu membership was deleted',
 } as const
 
@@ -159,6 +160,7 @@ const TEMPLATE_NAMES: Readonly<Record<string, string>> = {
   [SUBJECTS.recoveryUsed]: 'recovery-code-used',
   [SUBJECTS.recoveryReplaced]: 'recovery-codes-replaced',
   [SUBJECTS.wrongCodes]: 'two-step-wrong-codes',
+  [SUBJECTS.wrongCodesInSettings]: 'two-step-wrong-codes-settings',
   [SUBJECTS.deleted]: 'membership-deleted',
 }
 
@@ -379,7 +381,8 @@ export const recoveryUsedEmail = ({
     paragraphs: [
       `Someone signed in to your membership with a recovery code on ${stampOf(at)}. That code no ` +
         `longer works. You have ${left} left.`,
-      'If you have a new phone, turn two-step sign-in off in Settings, then on again with it.',
+      'If you have a new phone, turn two-step sign-in off in Settings, then on again with it. For 15 ' +
+        'minutes after that sign-in, the browser that made it needs no other code for this.',
     ],
     action: TWO_STEP_LINK,
     footer: `If you did this, no action is needed. ${NOT_YOU}`,
@@ -412,7 +415,22 @@ export const wrongCodesEmail = ({ user, at = new Date() }: TwoStepNotice): Email
         'Change the password there and here.',
     ],
     action: { href: `${WEB_ORIGIN}/forgot-password`, label: 'Reset your password' },
-    footer: 'If it was you, wait 15 minutes, then try again. A recovery code works too.',
+    footer: 'If it was you, wait 15 minutes, then try again.',
+  })
+
+export const wrongCodesInSettingsEmail = ({ user, at = new Date() }: TwoStepNotice): Email =>
+  render({
+    subject: SUBJECTS.wrongCodesInSettings,
+    preheader: 'If this was not you, reset your password now.',
+    heading: 'Too many wrong codes',
+    greeting: greetingFor(user),
+    paragraphs: [
+      `Someone who is signed in to your membership typed ten wrong codes in Settings, on ${stampOf(at)}. ` +
+        'Nothing was changed. No code is accepted for the next 15 minutes.',
+      'If it was not you, reset your password. That signs out every device.',
+    ],
+    action: { href: `${WEB_ORIGIN}/forgot-password`, label: 'Reset your password' },
+    footer: 'If it was you, wait 15 minutes, then try again.',
   })
 
 export const membershipDeletedEmail = ({ at = new Date() }: { at?: Date } = {}): Email =>
