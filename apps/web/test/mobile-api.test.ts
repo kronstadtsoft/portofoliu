@@ -928,7 +928,7 @@ describe('what the phone reads', () => {
     expect((await asMember('GET', 'holdings/99/transactions')).status).toBe(404)
   })
 
-  it('lists the splits since the first entry, and none from before it', async () => {
+  it('lists the splits its units went through, and no other', async () => {
     const splitAt = '2026-08-10T14:30:00.000Z'
     answers['GET /api/holdings'] = page([
       { ...holding, splitRatios: { '2020-08-31T14:30:00.000Z': 4, [splitAt]: 10 } },
@@ -954,6 +954,12 @@ describe('what the phone reads', () => {
     expect(await splitsWith([second, first])).toEqual([{ at: splitAt, ratio: 10 }])
     expect(await splitsWith([second])).toEqual([])
     expect(await splitsWith([])).toEqual([])
+    expect(await splitsWith([{ ...first, date: '2026-08-10T00:00:00.000Z' }])).toEqual([])
+
+    answers['GET /api/holdings'] = page([
+      { ...holding, closedAt: '2026-07-01T00:00:00.000Z', splitRatios: { [splitAt]: 10 } },
+    ])
+    expect(await splitsWith([first])).toEqual([])
   })
 
   it('names why a trade was refused, so that the phone can say it in Romanian', async () => {

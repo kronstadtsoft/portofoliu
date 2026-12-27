@@ -158,9 +158,11 @@ function Ledger({ id, data }: { readonly id: number; readonly data: HoldingTrans
           ))}
         </Card>
       )}
-      {splits.map((split) => (
-        <Note key={split.at}>{`${splitLine(split, t, locale)} ${t.splits.asRecorded}`}</Note>
-      ))}
+      {splits.length === 0 ? null : (
+        <Note>
+          {[...splits.map((split) => splitLine(split, t, locale)), t.splits.asRecorded].join(' ')}
+        </Note>
+      )}
       {entries.length === count ? null : (
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 13, color: c.inkSoft }}>
           {fill(t.transactions.latest, { shown: String(entries.length), count: String(count) })}

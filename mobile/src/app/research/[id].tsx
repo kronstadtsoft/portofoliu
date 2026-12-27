@@ -47,7 +47,7 @@ export default function ResearchDetailScreen() {
   const [actionError, setActionError] = useState<string | null>(null)
   // The documents sit far below the top of the note, so what they answer is shown beside them.
   const [documentError, setDocumentError] = useState<string | null>(null)
-  const [actionInfo, setActionInfo] = useState<string | null>(null)
+  const [documentInfo, setDocumentInfo] = useState<string | null>(null)
   const [updateText, setUpdateText] = useState('')
   const [artifactType, setArtifactType] = useState<ArtifactType>('annual-report')
   const [uploadingArtifact, setUploadingArtifact] = useState(false)
@@ -137,7 +137,7 @@ export default function ResearchDetailScreen() {
 
   async function handleAttachDocument() {
     setDocumentError(null)
-    setActionInfo(null)
+    setDocumentInfo(null)
     const picked = await DocumentPicker.getDocumentAsync({
       type: [
         'application/pdf',
@@ -166,7 +166,7 @@ export default function ResearchDetailScreen() {
         artifactType,
       )
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-      setActionInfo(t.research.documentAttached)
+      setDocumentInfo(t.research.documentAttached)
       await invalidate()
     } catch (err) {
       setDocumentError(errorText(err, t))
@@ -177,6 +177,7 @@ export default function ResearchDetailScreen() {
 
   async function handleOpenArtifact(artifactId: number, filename: string) {
     setDocumentError(null)
+    setDocumentInfo(null)
     setOpeningArtifactId(artifactId)
     try {
       const {
@@ -203,9 +204,10 @@ export default function ResearchDetailScreen() {
         onPress: () => {
           void (async () => {
             setDocumentError(null)
+            setDocumentInfo(null)
             try {
               await api.deleteArtifact(artifactId)
-              setActionInfo(t.research.documentDeleted)
+              setDocumentInfo(t.research.documentDeleted)
               await invalidate()
             } catch (err) {
               setDocumentError(errorText(err, t))
@@ -551,7 +553,7 @@ export default function ResearchDetailScreen() {
             busy={uploadingArtifact}
             onPress={() => void handleAttachDocument()}
           />
-          {actionInfo ? <Notice tone="info">{actionInfo}</Notice> : null}
+          {documentInfo ? <Notice tone="info">{documentInfo}</Notice> : null}
           {documentError ? <Notice tone="alert">{documentError}</Notice> : null}
           {note.artifacts.length === 0 ? (
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 13, color: c.inkSoft }}>

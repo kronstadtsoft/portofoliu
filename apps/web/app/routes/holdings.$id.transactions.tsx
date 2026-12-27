@@ -60,10 +60,9 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     updatedAt: holding.updatedAt ?? '',
     read,
     indexes,
-    splits: splits.map(({ at, ratio }) => ({
-      at,
-      line: `${ratioLabel(ratio)} split on ${formatDayOf(at, timeZone)}.`,
-    })),
+    splits: splits.map(
+      ({ at, ratio }) => `${ratioLabel(ratio)} split on ${formatDayOf(at, timeZone)}.`,
+    ),
     notice: savedLine(
       saved,
       entries.find((entry) => entry.id === saved?.id),
@@ -193,11 +192,11 @@ export default function HoldingTransactions({ loaderData, actionData }: Route.Co
             </Notice>
           )}
           <TransactionsTable entries={shown} />
-          {splits.map(({ at, line }) => (
-            <p key={at} className="text-xs text-ink-faint">
-              {line} Each quantity is shown as it was recorded.
+          {splits.length === 0 ? null : (
+            <p className="text-xs text-ink-faint">
+              {splits.join(' ')} Each quantity is shown as it was recorded.
             </p>
-          ))}
+          )}
           {shown.length === count ? null : (
             <ButtonLink to={`/holdings/${id}/transactions?all=1`} variant="quiet">
               Show all {count}

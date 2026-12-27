@@ -10,6 +10,7 @@ import {
   reachedHolding,
   readIndexReturns,
   readPortfolioReturn,
+  type StockSplit,
   TRANSACTION_TYPES,
   unrecordedDividends,
 } from '@portfolio/shared'
@@ -39,6 +40,27 @@ export async function listTransactions(
   return entriesIn(docs)
 }
 
+/**
+ * The splits its recorded units went through. A trade on the day of a split counts new shares
+ * already, and a holding that was sold had none left for a later one.
+ */
+function splitsWhileHeld(
+  splits: readonly StockSplit[],
+  entries: readonly LedgerTransaction[],
+  closedAt: string | null,
+): readonly StockSplit[] {
+  const [last, first] = [entries.at(0), entries.at(-1)]
+  return splits.filter(({ at }) => {
+    const day = at.slice(0, 10)
+    return (
+      first !== undefined &&
+      last !== undefined &&
+      first.day < day &&
+      (closedAt === null || day <= last.day)
+    )
+  })
+}
+
 /** A holding with its transactions and what they say it earned, or null when it is not there. */
 export async function readHoldingTransactions(cms: CmsReader, id: string) {
   const [portfolio, entries] = await Promise.all([
@@ -54,7 +76,6 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
   const quoted = breakdown.holdings.find(({ holdingId }) => holdingId === holding.id)
   const held = heldOf(holding, portfolio, entries)
   const read = performanceOf(entries, held, today)
-  const firstDay = entries.at(-1)?.day
   return {
     holding,
     entries,
@@ -64,11 +85,7 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
     today,
     timeZone,
     read,
-    /** What its quantities went through since the first entry, once the member has said so. */
-    splits:
-      held.splitPending || firstDay === undefined
-        ? []
-        : held.splits.filter(({ at }) => at.slice(0, 10) >= firstDay),
+    splits: held.splitPending ? [] : splitsWhileHeld(held.splits, entries, holding.closedAt),
     indexes: read.ok
       ? await readIndexReturns((path) => cms.read(path), entries, read.performance)
       : [],
