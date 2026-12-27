@@ -176,6 +176,15 @@ async function madeCalendarLink(tenant: Tenant): Promise<number> {
   return id
 }
 
+// A setup that was only begun is a row too, and asks for no code at the next sign-in.
+async function begunTwoStep(tenant: Tenant): Promise<readonly number[]> {
+  const begun = await tenant.api.post('/api/two-step/start', {
+    data: { currentPassword: TENANT_PASSWORD },
+  })
+  expect(begun.ok(), `starting two-step sign-in answered ${begun.status()}`).toBe(true)
+  return provisionedIds(tenant, 'two-step')
+}
+
 async function furnishEveryCollection(
   owner: APIRequestContext,
   tenant: Tenant,
@@ -257,6 +266,7 @@ async function furnishEveryCollection(
         currency: 'EUR',
       }),
     ],
+    'two-step': await begunTwoStep(tenant),
     'user-settings': await provisionedIds(tenant, 'user-settings'),
   }
 }
@@ -318,7 +328,7 @@ test.describe('deleting the account from settings', () => {
     ])
   })
 
-  test('the scratch tenant owns a row in every one of the fifteen collections', async () => {
+  test('the scratch tenant owns a row in every tenant collection', async () => {
     const { estate, owner, tenant } = world()
     const owned = await ownedRows(owner, tenant.id)
     for (const collection of TENANT_COLLECTION_SLUGS) {

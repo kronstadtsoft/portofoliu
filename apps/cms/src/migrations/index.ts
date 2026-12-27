@@ -39,6 +39,7 @@ import * as migration_20261224_181818_market_history from './20261224_181818_mar
 import * as migration_20261226_210345_split_ratios from './20261226_210345_split_ratios';
 import * as migration_20261226_224444_exposure from './20261226_224444_exposure';
 import * as migration_20261226_233112_dividends from './20261226_233112_dividends';
+import * as migration_20261227_001850_two_step from './20261227_001850_two_step';
 
 export const migrations = [
   {
@@ -244,6 +245,11 @@ export const migrations = [
   {
     up: migration_20261226_233112_dividends.up,
     down: migration_20261226_233112_dividends.down,
-    name: '20261226_233112_dividends'
+    name: '20261226_233112_dividends',
+  },
+  {
+    up: migration_20261227_001850_two_step.up,
+    down: migration_20261227_001850_two_step.down,
+    name: '20261227_001850_two_step'
   },
 ];

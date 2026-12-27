@@ -3,6 +3,7 @@ import { index, layout, type RouteConfig, route } from '@react-router/dev/routes
 export default [
   route('welcome', 'routes/welcome.tsx'),
   route('login', 'routes/login.tsx'),
+  route('login/code', 'routes/login.code.tsx'),
   route('logout', 'routes/logout.tsx'),
   route('signup', 'routes/signup.tsx'),
   route('verify', 'routes/verify.tsx'),
@@ -62,6 +63,7 @@ export default [
     route('targets', 'routes/targets.tsx'),
     route('settings', 'routes/settings.tsx'),
     route('settings/export', 'routes/settings.export.ts'),
+    route('settings/two-step', 'routes/settings.two-step.tsx'),
     route('assistant', 'routes/assistant.tsx'),
     route('connect', 'routes/connect.tsx'),
     route('artifacts/:id/file', 'routes/artifacts.$id.file.ts'),

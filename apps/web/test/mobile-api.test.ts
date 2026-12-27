@@ -7,6 +7,10 @@ import {
   MARKET_LATEST_PATH,
   MEMBER_SURFACE,
   sha256Hex,
+  TWO_STEP_EXPIRED_CODE,
+  TWO_STEP_REQUIRED_CODE,
+  TWO_STEP_TOO_MANY_CODE,
+  TWO_STEP_WRONG_CODE,
 } from '@portfolio/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleMobileApi } from '../app/lib/mobile-api.server'
@@ -160,6 +164,65 @@ describe('signing in on the phone', () => {
     answers['POST /api/users/login'] = () => new Response('{}', { status: 401 })
 
     expect((await post('auth/login', credentials)).status).toBe(401)
+  })
+
+  describe('of a member with two-step sign-in', () => {
+    const refusedWith = (status: number, data: Record<string, unknown>) => () =>
+      Response.json({ errors: [{ message: 'Why.', data }] }, { status })
+
+    it('hands the app the challenge, and no session', async () => {
+      answers['POST /api/users/login'] = refusedWith(401, {
+        code: TWO_STEP_REQUIRED_CODE,
+        challenge: 'sealed',
+      })
+
+      const response = await post('auth/login', credentials)
+
+      expect(response.status).toBe(401)
+      const body = (await response.json()) as Record<string, unknown>
+      expect(body).toMatchObject({ code: TWO_STEP_REQUIRED_CODE, challenge: 'sealed' })
+      expect(body['token']).toBeUndefined()
+      expect(body['error']).toContain('Continue in browser')
+    })
+
+    it('ends the sign-in with the challenge and a code', async () => {
+      answers['POST /api/users/two-step-login'] = () =>
+        Response.json({ token: 'session-jwt', exp: EXP, user: ACTIVE_USER })
+
+      const response = await post('auth/two-step', { challenge: 'sealed', code: '123456' })
+
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({ token: 'session-jwt', user: { id: 7 } })
+      expect(sent()).toEqual([
+        {
+          method: 'POST',
+          path: '/api/users/two-step-login',
+          body: { challenge: 'sealed', code: '123456' },
+        },
+      ])
+    })
+
+    it.each([
+      [401, TWO_STEP_WRONG_CODE, 401],
+      [429, TWO_STEP_TOO_MANY_CODE, 429],
+      [401, TWO_STEP_EXPIRED_CODE, 401],
+      [403, ACCOUNT_SUSPENDED_CODE, 403],
+      [500, 'something-else', 502],
+    ])('tells a %i with %s apart', async (status, code, told) => {
+      answers['POST /api/users/two-step-login'] = refusedWith(status, { code })
+
+      const response = await post('auth/two-step', { challenge: 'sealed', code: '123456' })
+
+      expect(response.status).toBe(told)
+      expect(await response.json()).toMatchObject({
+        code: code === 'something-else' ? 'unavailable' : code,
+      })
+    })
+
+    it('asks the CMS nothing without a code', async () => {
+      expect((await post('auth/two-step', { challenge: 'sealed', code: ' ' })).status).toBe(400)
+      expect(sent()).toEqual([])
+    })
   })
 
   describe('once the address has been tried too often', () => {

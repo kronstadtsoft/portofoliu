@@ -11,6 +11,7 @@ import { login } from '../lib/cms-auth.server'
 import { cloudflareContext } from '../lib/context'
 import { sessionCookie } from '../lib/cookies.server'
 import { guardPublicForm } from '../lib/guard.server'
+import { toSecondStep } from '../lib/second-step.server'
 import { socialProvidersOf } from '../lib/social-auth.server'
 import { turnstileSiteKey } from '../lib/turnstile.server'
 import type { Route } from './+types/login'
@@ -19,6 +20,7 @@ const ENDED_NOTES = {
   expired:
     'Your session ended, and its cookie has been cleared. A session ends when it runs out, when the password changes, or when the membership is suspended. Sign in again to continue.',
   reset: 'Password changed. Sign in again.',
+  late: 'The code came too late, or the password changed in between. Sign in again.',
 } as const
 
 type EndedReason = keyof typeof ENDED_NOTES
@@ -27,7 +29,8 @@ function endedReason(params: URLSearchParams): EndedReason | null {
   if (params.get('reset') === 'done') {
     return 'reset'
   }
-  return params.get('ended') === 'expired' ? 'expired' : null
+  const ended = params.get('ended')
+  return ended === 'expired' || ended === 'late' ? ended : null
 }
 
 export function meta() {
@@ -76,8 +79,12 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
   const email = String(guard.form.get('email') ?? '')
   const password = String(guard.form.get('password') ?? '')
+  const destination = safeNext(new URL(request.url).searchParams.get('next'))
   const result = await login(env, email, password)
   if (!result.ok) {
+    if (result.kind === 'two-step') {
+      throw toSecondStep(result.challenge, destination)
+    }
     if (result.kind === 'suspended') {
       throw redirect('/account-suspended')
     }
@@ -90,7 +97,6 @@ export async function action({ request, context }: Route.ActionArgs) {
       { status: result.kind === 'unavailable' ? 502 : 401 },
     )
   }
-  const destination = safeNext(new URL(request.url).searchParams.get('next'))
   throw redirect(destination, {
     headers: { 'Set-Cookie': sessionCookie(result.token, result.exp) },
   })

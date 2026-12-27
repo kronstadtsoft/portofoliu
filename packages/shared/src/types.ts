@@ -19,6 +19,7 @@ export const COLLECTION_SLUGS = [
   'api-keys',
   'api-key-usage',
   'calendar-links',
+  'two-step',
   'users',
 ] as const
 
@@ -41,6 +42,7 @@ export const TENANT_COLLECTION_SLUGS = [
   'api-keys',
   'api-key-usage',
   'calendar-links',
+  'two-step',
 ] as const satisfies readonly CollectionSlug[]
 
 export type TenantCollectionSlug = (typeof TENANT_COLLECTION_SLUGS)[number]

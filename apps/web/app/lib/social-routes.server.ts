@@ -14,7 +14,13 @@ import {
   socialCsrfFromCookie,
 } from './cookies.server'
 import { log } from './log.server'
-import { mobileCallbackUrl, parseMobileAuthParams, sealMobileAuthCode } from './mobile-auth.server'
+import {
+  mobileAuthPath,
+  mobileCallbackUrl,
+  parseMobileAuthParams,
+  sealMobileAuthCode,
+} from './mobile-auth.server'
+import { toSecondStep } from './second-step.server'
 import {
   buildAppleAuthorizeUrl,
   buildGoogleAuthorizeUrl,
@@ -23,6 +29,7 @@ import {
   exchangeGoogleCode,
   openSocialState,
   randomOAuthToken,
+  type SocialAuthState,
   sealSocialState,
   socialProvidersOf,
 } from './social-auth.server'
@@ -160,6 +167,16 @@ export async function startSocialOAuth(
   return redirect(authorizeUrl, { headers })
 }
 
+// A sign-in for the app that needs a code cannot go straight back to it: the code page is in this
+// browser, and the page after it hands the session over, as after a password.
+const afterSignIn = (state: SocialAuthState): string => {
+  if (state.mode === 'mobile' && state.mobileChallenge && state.mobileState) {
+    return mobileAuthPath(state.mobileChallenge, state.mobileState)
+  }
+  const next = safeNext(state.next)
+  return state.member === null ? next : withSocialReason(next, 'confirmed')
+}
+
 export async function finishSocialOAuth(
   provider: SocialProvider,
   request: Request,
@@ -269,6 +286,9 @@ export async function finishSocialOAuth(
     member: state.member,
   })
   if (!outcome.ok) {
+    if (outcome.kind === 'two-step') {
+      return toSecondStep(outcome.challenge, afterSignIn(state), clearHeaders())
+    }
     if (outcome.kind === 'other-member') {
       return failRedirect('other-member', 'sign_in_failed')
     }
@@ -305,9 +325,5 @@ export async function finishSocialOAuth(
   }
 
   headers.append('Set-Cookie', sessionCookie(outcome.token, outcome.exp))
-  const next = safeNext(state.next)
-  return redirect(state.member === null ? next : withSocialReason(next, 'confirmed'), {
-    status: 303,
-    headers,
-  })
+  return redirect(afterSignIn(state), { status: 303, headers })
 }

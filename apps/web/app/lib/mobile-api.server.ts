@@ -8,6 +8,10 @@ import {
   LIABILITY_KIND,
   MCP_URL,
   oldestOf,
+  TWO_STEP_EXPIRED_CODE,
+  TWO_STEP_REQUIRED_CODE,
+  TWO_STEP_TOO_MANY_CODE,
+  TWO_STEP_WRONG_CODE,
   withinRateLimit,
 } from '@portfolio/shared'
 import { holdingUnwatched, watchBlockedBecause } from './alerts'
@@ -20,7 +24,7 @@ import {
 import { apiKeySection, apiKeyUsageQuery } from './api-keys'
 import { parseMonth, parseType, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
 import { asUser, type CmsUser, cmsFetch, cmsOrigin, firstError } from './cms.server'
-import { login } from './cms-auth.server'
+import { finishSecondStep, login } from './cms-auth.server'
 import {
   eventSubjects,
   getSettings,
@@ -217,6 +221,9 @@ async function handleLogin(env: Env, request: Request): Promise<Response> {
   }
   const result = await login(env, email, password)
   if (!result.ok) {
+    if (result.kind === 'two-step') {
+      return secondStepAnswer(result.challenge)
+    }
     if (result.kind === 'suspended') {
       return mobileJson({ code: ACCOUNT_SUSPENDED_CODE, error: result.message }, FORBIDDEN)
     }
@@ -229,6 +236,50 @@ async function handleLogin(env: Env, request: Request): Promise<Response> {
     )
   }
   return mobileJson({ token: result.token, exp: result.exp, user: result.user }, OK)
+}
+
+// An app from before two-step sign-in shows this sentence and has no field for the code; its
+// browser sign-in asks for one.
+const SECOND_STEP_IN_APP =
+  'This membership uses two-step sign-in. Enter the code from your authenticator app, or choose ' +
+  '“Continue in browser” if this version of the app does not ask for it.'
+
+const secondStepAnswer = (challenge: string): Response =>
+  mobileJson({ code: TWO_STEP_REQUIRED_CODE, challenge, error: SECOND_STEP_IN_APP }, UNAUTHORIZED)
+
+const SECOND_STEP_REFUSALS = {
+  'wrong-code': { code: TWO_STEP_WRONG_CODE, status: UNAUTHORIZED },
+  'too-many': { code: TWO_STEP_TOO_MANY_CODE, status: TOO_MANY_REQUESTS },
+  expired: { code: TWO_STEP_EXPIRED_CODE, status: UNAUTHORIZED },
+  suspended: { code: ACCOUNT_SUSPENDED_CODE, status: FORBIDDEN },
+  unavailable: { code: 'unavailable', status: BAD_GATEWAY },
+} as const
+
+async function handleSecondStep(env: Env, request: Request): Promise<Response> {
+  if (request.method !== 'POST') {
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  if (!(await checkIpLimit(env, request, 'LOGIN_LIMITER', 'two-step'))) {
+    return mobileJson(
+      {
+        code: 'too-many-attempts',
+        error: 'Too many attempts from this connection. Wait a minute and try again.',
+      },
+      TOO_MANY_REQUESTS,
+    )
+  }
+  const body = await readJsonBody(request)
+  const challenge = typeof body?.['challenge'] === 'string' ? body['challenge'] : ''
+  const code = typeof body?.['code'] === 'string' ? body['code'] : ''
+  if (challenge === '' || code.trim() === '') {
+    return mobileJson({ error: 'Enter the code from your authenticator app.' }, BAD_REQUEST)
+  }
+  const done = await finishSecondStep(env, challenge, code)
+  if (done.ok) {
+    return mobileJson({ token: done.token, exp: done.exp, user: done.user }, OK)
+  }
+  const { code: refusal, status } = SECOND_STEP_REFUSALS[done.kind]
+  return mobileJson({ code: refusal, error: done.message }, status)
 }
 
 async function handleExchange(env: Env, request: Request): Promise<Response> {
@@ -327,6 +378,9 @@ async function handleAppleNativeLogin(env: Env, request: Request): Promise<Respo
     member: null,
   })
   if (!outcome.ok) {
+    if (outcome.kind === 'two-step') {
+      return secondStepAnswer(outcome.challenge)
+    }
     if (outcome.kind === 'suspended') {
       return mobileJson({ code: ACCOUNT_SUSPENDED_CODE, error: outcome.message }, FORBIDDEN)
     }
@@ -1239,6 +1293,9 @@ export async function handleMobileApi(
   if (segments[0] === 'auth' && segments.length === 2) {
     if (segments[1] === 'login') {
       return handleLogin(env, request)
+    }
+    if (segments[1] === 'two-step') {
+      return handleSecondStep(env, request)
     }
     if (segments[1] === 'exchange') {
       return handleExchange(env, request)

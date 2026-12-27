@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import type { CollectionConfig, PayloadRequest, SanitizedCollectionConfig, Where } from 'payload'
-import type { SqlClient } from '../../src/auth/sessionStore'
+import type { SqlClient } from '../../src/auth/sqlClient'
 import { Users } from '../../src/collections/Users'
 import { matches } from './payload'
 
@@ -28,11 +28,15 @@ const d1Like = (db: DatabaseSync): SqlClient => ({
   batch: (statements) => {
     db.exec('BEGIN')
     try {
-      const results = (statements as unknown as Statement[]).map(({ query, values }) => ({
-        meta: {
-          changes: Number(db.prepare(query).run(...(values as (string | number | null)[])).changes),
-        },
-      }))
+      const results = (statements as unknown as Statement[]).map(({ query, values }) => {
+        const prepared = db.prepare(query)
+        const bound = values as (string | number | null)[]
+        if (/^SELECT|RETURNING/.test(query)) {
+          const rows = prepared.all(...bound)
+          return { meta: { changes: rows.length }, results: rows }
+        }
+        return { meta: { changes: Number(prepared.run(...bound).changes) }, results: [] }
+      })
       db.exec('COMMIT')
       return Promise.resolve(results)
     } catch (error) {
@@ -41,6 +45,13 @@ const d1Like = (db: DatabaseSync): SqlClient => ({
     }
   },
 })
+
+// The table as the migration makes it, without the columns no statement names.
+const TWO_STEP_TABLE = `CREATE TABLE two_step (
+  id integer PRIMARY KEY NOT NULL, owner_id integer NOT NULL UNIQUE, confirmed_at text,
+  secret text NOT NULL, recovery_codes text, last_step numeric DEFAULT 0 NOT NULL,
+  recovered_session text,
+  attempts numeric DEFAULT 0 NOT NULL, window_started_at text)`
 
 interface SessionRow {
   readonly id: string
@@ -57,6 +68,7 @@ const ledger = () => {
     _order integer NOT NULL, _parent_id integer NOT NULL, id text PRIMARY KEY NOT NULL,
     created_at text, expires_at text NOT NULL)`)
   db.exec('CREATE TABLE users (id integer PRIMARY KEY, hash text, status text)')
+  db.exec(TWO_STEP_TABLE)
   const row: Record<string, unknown> = {
     id: ID,
     email: 'bob@qa.portofoliu.app',

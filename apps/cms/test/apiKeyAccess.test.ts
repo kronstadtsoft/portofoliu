@@ -29,6 +29,7 @@ import { Research } from '../src/collections/Research'
 import { Snapshots } from '../src/collections/Snapshots'
 import { Tags } from '../src/collections/Tags'
 import { Transactions } from '../src/collections/Transactions'
+import { TwoStep } from '../src/collections/TwoStep'
 import { UserSettings } from '../src/collections/UserSettings'
 import { Users } from '../src/collections/Users'
 import { normaliseOwner } from '../src/fields/owner'
@@ -68,10 +69,11 @@ const TENANT_COLLECTIONS: readonly CollectionConfig[] = [
   Snapshots,
   Tags,
   Transactions,
+  TwoStep,
   UserSettings,
 ]
 
-const SESSION_ONLY: readonly CollectionConfig[] = [ApiKeys, ApiKeyUsage, CalendarLinks]
+const SESSION_ONLY: readonly CollectionConfig[] = [ApiKeys, ApiKeyUsage, CalendarLinks, TwoStep]
 
 const REACHED_BY_KEY: readonly CollectionConfig[] = TENANT_COLLECTIONS.filter(
   (collection) => !SESSION_ONLY.includes(collection),

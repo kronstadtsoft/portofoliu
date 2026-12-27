@@ -54,7 +54,7 @@ type LimiterBinding = {
 const rateLimitKey = (request: Request, action: string): string =>
   `${action}:${clientBucketOf(request.headers) ?? UNKNOWN_CLIENT}`
 
-type PublicFormAction = TurnstileAction | 'reset-password' | 'complete-signup'
+type PublicFormAction = TurnstileAction | 'reset-password' | 'complete-signup' | 'two-step'
 
 type PublicFormGuard =
   | {

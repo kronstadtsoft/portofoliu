@@ -247,14 +247,17 @@ const FRESH_SIGN_IN_NOTE =
   'first, then finish here within five minutes.'
 
 /** What proves it is the member: the password, or a new sign-in for one who has none. */
-function ProofField({
+export function ProofField({
   hasPassword,
   providers,
+  next = '/settings',
   hint,
   error,
 }: {
   hasPassword: boolean
   providers: readonly SocialProvider[]
+  /** The page a member who signs in again comes back to. */
+  next?: string
   hint?: string
   error: string | undefined
 }) {
@@ -267,7 +270,7 @@ function ProofField({
       error={error}
     />
   ) : (
-    <SignInAgain providers={providers} next="/settings">
+    <SignInAgain providers={providers} next={next}>
       {FRESH_SIGN_IN_NOTE}
     </SignInAgain>
   )

@@ -167,6 +167,7 @@ self-write may change is fenced separately:
 | `user-settings` | Create and delete are operator-only: the row is provisioned, and the app only updates it |
 | `api-keys`, `api-key-usage` | Create and update are `false`; minting goes through one endpoint, and the meter writes raw SQL |
 | `calendar-links` | As `api-keys`: one endpoint makes the link, and only a hash of it is stored |
+| `two-step` | Create and update are `false`: its own endpoints write it with raw SQL. The secret is encrypted and the recovery codes are hashes. An owner may delete another member's row, which turns it off for a member who lost everything |
 | `prices`, `fx-rates`, `price-fetch-log` | `marketDataAccess`, with the per-symbol read above |
 
 ### `users` and the defaultValue trap

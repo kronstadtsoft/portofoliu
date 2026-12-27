@@ -34,6 +34,7 @@ import { log } from '../lib/log.server'
 import { draftOf, type FormFailure, failureText, NO_FAILURE } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
 import { requireRowId } from '../lib/row.server'
+import { toSecondStep } from '../lib/second-step.server'
 import { timeZoneOptions } from '../lib/select-options'
 import { requireActiveUser } from '../lib/session.server'
 import {
@@ -60,6 +61,8 @@ import {
   saveTag,
 } from '../lib/settings-write.server'
 import { webProvidersOf } from '../lib/social-auth.server'
+import { TWO_STEP_LEDE, TWO_STEP_TITLE } from '../lib/two-step'
+import { twoStepStatus } from '../lib/two-step.server'
 import type { Route } from './+types/settings'
 
 const BAD_REQUEST = 400
@@ -130,13 +133,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const now = new Date()
-  const [mine, tagDocs, keyPage, usagePage, linkPage, user] = await Promise.all([
+  const [mine, tagDocs, keyPage, usagePage, linkPage, user, twoStep] = await Promise.all([
     cms.read('/api/user-settings/mine'),
     listTags(cms),
     cms.read(API_KEYS_QUERY),
     cms.read(apiKeyUsageQuery(now)),
     cms.read('/api/calendar-links?depth=0&limit=1'),
     currentUser(env, request),
+    twoStepStatus(cms),
   ])
   const settings = readSettings(mine)
   const params = new URL(request.url).searchParams
@@ -152,6 +156,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     hasPassword: user?.hasPassword !== false,
     providers: user?.providers ?? [],
     signInProviders: webProvidersOf(env, user?.providers ?? []),
+    twoStepOn: twoStep.on,
     socialNote: socialNoteOf(params),
     notice: noticeFor(params, settings.baseCurrency),
     exportRefusal: exportRefusalFor(params),
@@ -200,6 +205,13 @@ async function signedBackIn(
   saved: PasswordSaved,
 ): Promise<Response> {
   const signedIn = await login(env, email, String(form.get('newPassword') ?? ''))
+  if (!signedIn.ok && signedIn.kind === 'two-step') {
+    return toSecondStep(
+      signedIn.challenge,
+      `/settings?saved=${saved}`,
+      new Headers({ 'Set-Cookie': clearedSessionCookie() }),
+    )
+  }
   if (!signedIn.ok) {
     return redirect('/login?reset=done', { headers: { 'Set-Cookie': clearedSessionCookie() } })
   }
@@ -421,6 +433,14 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
             intent="password"
           />
         </Form>
+      </SettingsSection>
+
+      <SettingsSection title={TWO_STEP_TITLE} lede={TWO_STEP_LEDE}>
+        <p className="text-sm text-ink-soft">
+          <AccentLink to="/settings/two-step">
+            {loaderData.twoStepOn ? 'It is on. Manage it' : 'It is off. Turn it on'}
+          </AccentLink>
+        </p>
       </SettingsSection>
 
       <SettingsSection title="Your assistant" lede={ASSISTANT_SECTION_LEDE}>

@@ -1,4 +1,4 @@
-import { SESSION_SECONDS, SIGNUP_LINK_HOURS } from '@portfolio/shared'
+import { SESSION_SECONDS, SIGNUP_LINK_HOURS, TWO_STEP_CHALLENGE_SECONDS } from '@portfolio/shared'
 import { HIDE_AMOUNTS_COOKIE } from './hide-amounts'
 
 const SESSION_COOKIE = '__Host-payload-token'
@@ -8,6 +8,7 @@ const SIGNUP_COOKIE = '__Host-signup-token'
 const SIGNUP_COOKIE_MAX_AGE = SIGNUP_LINK_HOURS * 60 * 60
 const SOCIAL_CSRF_COOKIE = '__Host-social-csrf'
 const SOCIAL_CSRF_MAX_AGE = 10 * 60
+const TWO_STEP_COOKIE = '__Host-two-step'
 const MIN_SESSION_SECONDS = 60
 
 export const CMS_COOKIE = 'payload-token'
@@ -95,6 +96,19 @@ export function signupTokenCookie(token: string): string {
 
 export function clearedSignupTokenCookie(): string {
   return `${SIGNUP_COOKIE}=; ${attributes(0)}`
+}
+
+export function challengeFromCookie(request: Request): string | null {
+  return linkToken(request, TWO_STEP_COOKIE)
+}
+
+/** Remembers, for ten minutes, that this browser did the first step of a sign-in. */
+export function challengeCookie(challenge: string): string {
+  return `${TWO_STEP_COOKIE}=${encodeURIComponent(challenge)}; ${attributes(TWO_STEP_CHALLENGE_SECONDS)}`
+}
+
+export function clearedChallengeCookie(): string {
+  return `${TWO_STEP_COOKIE}=; ${attributes(0)}`
 }
 
 export function socialCsrfFromCookie(request: Request): string | null {

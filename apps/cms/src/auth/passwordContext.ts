@@ -20,6 +20,9 @@ const COMPLETING_SIGNUP = 'completingSignup'
 // password only while this is still the stored hash, so a reset that finished meanwhile stands.
 const CHECKED_HASH = 'checkedHash'
 
+// The code of two-step sign-in that came with this request, for the session store to check.
+const TWO_STEP_CODE = 'twoStepCode'
+
 export {
   ACCESS_AFTER_CHANGE,
   ACCESS_AFTER_RESET,
@@ -27,4 +30,5 @@ export {
   CHECKED_HASH,
   COMPLETING_SIGNUP,
   RESETTING_PASSWORD,
+  TWO_STEP_CODE,
 }
