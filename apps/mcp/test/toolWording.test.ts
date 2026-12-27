@@ -35,6 +35,8 @@ const TOOL_PHRASES: Readonly<Record<string, readonly string[]>> = {
     'nothing is saved',
     'only once they agree',
     'quantities and costs do not change',
+    'never split one day',
+    'order of the statement',
     'use record_transaction',
   ],
   set_allocation_targets: [

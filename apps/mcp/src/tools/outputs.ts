@@ -193,13 +193,15 @@ const importTransactionsOutput = z.looseObject({
     alreadyRecorded: z.number().int(),
     problem: z.number().int(),
   }),
-  holdings: z.array(
-    z.looseObject({
-      holdingId: z.number().int(),
-      newTransactions: z.number().int(),
-      addsUp: z.boolean(),
-    }),
-  ),
+  holdings: z
+    .array(
+      z.looseObject({
+        holdingId: z.number().int(),
+        newTransactions: z.number().int(),
+        returnKnown: z.boolean(),
+      }),
+    )
+    .optional(),
   alreadyRecordedRows: z.array(z.number().int()),
   problems: z.array(z.looseObject({ row: z.number().int(), problem: z.string() })),
   failures: z.array(z.looseObject({ row: z.number().int(), failure: z.string() })).optional(),

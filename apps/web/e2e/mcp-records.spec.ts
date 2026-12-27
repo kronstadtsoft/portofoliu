@@ -366,7 +366,7 @@ test('an assistant records years of trades after a preview, and the holding stay
     expect(preview).toMatchObject({
       saved: false,
       counts: { new: bought, alreadyRecorded: 0, problem: 0 },
-      holdings: [{ holdingId, newTransactions: bought, addsUp: true }],
+      holdings: [{ holdingId, newTransactions: bought, returnKnown: true }],
     })
     expect(await recorded()).toBe(0)
 

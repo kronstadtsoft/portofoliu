@@ -89,6 +89,7 @@ const CAPABILITIES: readonly Capability[] = [
     lines: [
       'Add or change holdings, including debts such as a mortgage or a loan.',
       'Record a purchase, a sale or income that already happened, or correct one.',
+      'Import holdings or years of past transactions from a statement, after you see what would be saved.',
       'Add or change accounts, and archive one to close it.',
       'Create or update research notes: the thesis, bull and bear case, status, value per share, scenarios and buy zone.',
       'Add dated updates to a research note, and answer its checklist.',

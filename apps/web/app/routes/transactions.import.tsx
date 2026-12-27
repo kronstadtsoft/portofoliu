@@ -402,7 +402,8 @@ export default function ImportTransactions({ actionData }: Route.ComponentProps)
       <p className="max-w-xl text-sm leading-relaxed text-ink-soft">
         Bring in what you bought, sold and received in the past. Your holdings stay as they are: the
         list explains how you got to them, so that each one shows its real return. You see every row
-        before anything is saved.
+        before anything is saved. Your assistant can do this too:{' '}
+        <AccentLink to="/assistant">give it the statement</AccentLink>.
       </p>
       <Form method="post" encType="multipart/form-data" className="space-y-6">
         <FailureNotice failure={actionData?.failure ?? NO_FAILURE} />

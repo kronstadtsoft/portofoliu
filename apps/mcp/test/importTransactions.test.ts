@@ -53,6 +53,7 @@ const ROWS = [
   buy('2026-06-01', 1, 10, 6),
   buy('2027-02-01', 1, 10),
   { holdingId: 4, type: 'sell', date: '2026-08-01', amount: 10, currency: 'EUR' },
+  { holdingId: 4, type: 'dividend', date: '2026-08-01', amount: 0, currency: 'EUR' },
 ]
 
 type Sent = readonly { readonly requestId: string }[]
@@ -99,13 +100,14 @@ describe('import_transactions', () => {
     expect(jsonOf(result)).toMatchObject({
       saved: false,
       planKey: expect.any(String),
-      counts: { new: 1, alreadyRecorded: 1, problem: 3 },
-      holdings: [{ holdingId: 4, newTransactions: 1, quantityHeld: 5, addsUp: true }],
+      counts: { new: 1, alreadyRecorded: 1, problem: 4 },
+      holdings: [{ holdingId: 4, newTransactions: 1, quantityHeld: 5, returnKnown: true }],
       alreadyRecordedRows: [2],
       problems: [
         { row: 3, problem: expect.stringContaining('debt') },
         { row: 4, problem: expect.stringContaining('not come yet') },
         { row: 5, problem: expect.stringContaining('quantity') },
+        { row: 6, problem: expect.stringContaining('amount above zero') },
       ],
       note: expect.stringContaining('Nothing is saved yet'),
     })
@@ -115,7 +117,7 @@ describe('import_transactions', () => {
     const { result } = await run({ rows: [buy('2026-07-01', 9, 990)] })
 
     expect(jsonOf(result)).toMatchObject({
-      holdings: [{ addsUp: false, note: expect.stringContaining('do not add up') }],
+      holdings: [{ returnKnown: false, note: expect.stringContaining('do not add up') }],
     })
   })
 
@@ -168,6 +170,19 @@ describe('import_transactions', () => {
     const answer = jsonOf(result) as { failures: readonly { row: number; failure: string }[] }
     expect(answer).toMatchObject({ saved: true, counts: { new: 60, failed: 10 } })
     expect(answer.failures[0]).toEqual({ row: 51, failure: expect.stringContaining('Too many') })
+  })
+
+  it('asks for the same planKey when the ledger gave no answer', async () => {
+    const planKey = await planKeyFor(ROWS)
+    const { result } = await run({ rows: ROWS, planKey }, () => {
+      throw new Error('timed out')
+    })
+
+    expect(jsonOf(result)).toMatchObject({
+      saved: false,
+      failures: [{ row: 1, failure: expect.stringContaining('did not confirm') }],
+      note: expect.stringContaining('the same planKey once more'),
+    })
   })
 
   it('passes a refusal of the whole save on', async () => {

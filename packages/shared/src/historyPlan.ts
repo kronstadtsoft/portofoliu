@@ -1,5 +1,11 @@
 import type { HistoryRowState } from './historyImport'
-import { heldOf, type LedgerTransaction } from './ledgerTransactions'
+import { asArray, asNonEmptyString, asRecord } from './json'
+import {
+  heldOf,
+  type LedgerTransaction,
+  MAX_ENTRIES_PER_CALL,
+  type RecordedEntry,
+} from './ledgerTransactions'
 import { sha256Hex } from './secrets'
 import { folded } from './textSearch'
 import type { ReadTrade, TradeRow } from './tradeTable'
@@ -193,3 +199,67 @@ export function historyOutlooks(
     ]
   })
 }
+
+/** Under the time a browser or an assistant waits. What is left over is offered again. */
+const SAVES_MS = 25_000
+
+/** Why a row was not saved, in the words of the ledger where it gave any. */
+export interface UnsavedRow {
+  /** False when the ledger was not asked, because time ran out or an earlier part failed. */
+  readonly asked: boolean
+  readonly message: string | null
+}
+
+export type PartAnswer =
+  | { readonly outcomes: readonly RecordedEntry[] }
+  | { readonly refusal: string | null }
+
+/**
+ * Sends the entries to `/api/transactions/import` part by part, in the order given, and answers
+ * with the rows that were not saved. `importId` names what the member agreed to, so that a save
+ * sent twice records each row once.
+ */
+export async function saveHistory(
+  importId: string,
+  entries: readonly NewEntry[],
+  post: (part: readonly Record<string, unknown>[]) => Promise<PartAnswer>,
+): Promise<ReadonlyMap<number, UnsavedRow>> {
+  const until = Date.now() + SAVES_MS
+  const unsaved = new Map<number, UnsavedRow>()
+  const sent = entries.map(({ at, holdingId, day, ...trade }) => {
+    const requestId = `${importId}:${at}`
+    return {
+      at,
+      requestId,
+      body: { ...trade, holding: holdingId, date: `${day}T00:00:00.000Z`, requestId },
+    }
+  })
+  // After a part that got no answer the ledger may still be busy with it, so the rest has to wait.
+  let answering = true
+  for (let from = 0; from < sent.length; from += MAX_ENTRIES_PER_CALL) {
+    const part = sent.slice(from, from + MAX_ENTRIES_PER_CALL)
+    const asked: boolean = answering && Date.now() < until
+    const answer: PartAnswer = asked ? await post(part.map(({ body }) => body)) : { refusal: null }
+    const outcomes = 'outcomes' in answer ? answer.outcomes : []
+    answering &&= 'outcomes' in answer
+    for (const { at, requestId } of part) {
+      const outcome = outcomes.find((one) => one.requestId === requestId)
+      if (outcome === undefined || outcome.failure !== undefined) {
+        const refusal = 'refusal' in answer ? answer.refusal : null
+        unsaved.set(at, { asked, message: outcome?.failure ?? refusal })
+      }
+    }
+  }
+  return unsaved
+}
+
+/** The outcomes in an answer of `/api/transactions/import`. */
+export const outcomesIn = (answer: unknown): readonly RecordedEntry[] =>
+  (asArray(asRecord(answer)?.['outcomes']) ?? []).flatMap((value) => {
+    const one = asRecord(value)
+    const requestId = asNonEmptyString(one?.['requestId'])
+    const failure = asNonEmptyString(one?.['failure'])
+    return requestId === undefined
+      ? []
+      : [{ requestId, ...(failure === undefined ? {} : { failure }) }]
+  })
