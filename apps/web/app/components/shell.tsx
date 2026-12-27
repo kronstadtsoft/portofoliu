@@ -2,6 +2,7 @@ import { CMS_ORIGIN, type UserRole } from '@portfolio/shared'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Form, Link, useLocation, useNavigation } from 'react-router'
 import { HideAmountsButton } from './amounts'
+import { SampleBanner } from './sample-banner'
 import { FOOTER_LINK } from './ui'
 
 const NAV = [
@@ -204,10 +205,13 @@ function PendingBar({ shown }: { shown: boolean }) {
 export function Shell({
   email,
   role,
+  sample = false,
   children,
 }: {
   email: string
   role: UserRole
+  /** A visitor in the sample ledger has no settings to open and no session to end. */
+  sample?: boolean
   children: ReactNode
 }) {
   const pending = usePendingShown()
@@ -236,12 +240,16 @@ export function Shell({
           ) : null}
         </nav>
         <div className="mt-auto space-y-2 border-t border-hairline pt-4">
-          <NavItem item={SETTINGS} />
-          <p className="truncate px-3 text-xs text-ink-faint" title={email}>
-            {email}
-          </p>
+          {sample ? null : (
+            <>
+              <NavItem item={SETTINGS} />
+              <p className="truncate px-3 text-xs text-ink-faint" title={email}>
+                {email}
+              </p>
+            </>
+          )}
           <HideAmountsButton className={`mx-1 block ${TOP_LINK}`} />
-          <SignOut className="px-1" />
+          {sample ? null : <SignOut className="px-1" />}
         </div>
       </aside>
       <div className="min-w-0 flex-1">
@@ -250,8 +258,12 @@ export function Shell({
             <Wordmark />
             <div className="-mr-2 flex items-center gap-1">
               <HideAmountsButton className={TOP_LINK} />
-              <PhoneSettings />
-              <SignOut className="" />
+              {sample ? null : (
+                <>
+                  <PhoneSettings />
+                  <SignOut className="" />
+                </>
+              )}
             </div>
           </div>
           <nav
@@ -275,6 +287,7 @@ export function Shell({
           <p data-print="only" className="mb-6 hidden text-xs text-ink-soft">
             <Wordmark /> · {email}
           </p>
+          {sample ? <SampleBanner /> : null}
           {children}
         </main>
       </div>

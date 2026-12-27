@@ -147,6 +147,9 @@ function Doors() {
           Sign in
         </ButtonLink>
       </div>
+      <p className="mt-4 text-sm">
+        <AccentLink to="/sample">Look around a sample portfolio first</AccentLink>
+      </p>
       <p className="mt-3 text-xs leading-relaxed text-ink-faint">{REASSURANCE}</p>
     </div>
   )

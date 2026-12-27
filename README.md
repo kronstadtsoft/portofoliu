@@ -22,13 +22,15 @@ language.
 ## What it does, and what it does not
 
 You type what you hold. Portofoliu values it and keeps a record of what you thought and when.
-It never asks for a broker password.
+It never asks for a broker password. [Look around a sample portfolio](https://portofoliu.app/sample)
+before you sign up: everything in it is invented, and nothing you change is saved.
 
 - **Your ledger, nobody else's.** Every row belongs to one member, and the CMS enforces that on
   every read and write.
 - **No third-party analytics, ads or trackers.** The app sets three cookies, all its own and all
-  essential: the session, and two short-lived tokens that carry an emailed link to its form. Two more appear only when
-  you use what they serve: Apple or Google sign-in, and hiding amounts.
+  essential: the session, and two short-lived tokens that carry an emailed link to its form. Others appear only
+  when you use what they serve: Apple or Google sign-in, two-step sign-in, hiding amounts, and the sample
+  portfolio.
 - **EU data residency** for the database, uploads and backups.
 - **Your data leaves with you.** Download a full copy of your ledger, or delete your membership,
   at any time.

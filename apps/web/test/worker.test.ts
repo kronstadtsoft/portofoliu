@@ -133,6 +133,13 @@ describe('final Worker responses', () => {
     expect(Object.fromEntries(response.headers)).toMatchObject(PRIVATE_HEADERS)
   })
 
+  it('ends the look around in the sample with the first request that carries a session', async () => {
+    const cookies = async (Cookie: string) =>
+      (await serve('/settings', { headers: { Cookie } })).headers.getSetCookie().join()
+    expect(await cookies(`${SESSION.Cookie}; __Host-sample=1`)).toContain('__Host-sample=;')
+    expect(await cookies(SESSION.Cookie)).not.toContain('__Host-sample')
+  })
+
   it('keeps an explicit public caching policy', async () => {
     const response = await serve('/robots.txt')
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=3600')

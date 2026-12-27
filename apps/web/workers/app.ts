@@ -1,6 +1,11 @@
 import { createRequestHandler, RouterContextProvider, type ServerBuild } from 'react-router'
 import { cloudflareContext } from '../app/lib/context'
-import { setsSessionCookie } from '../app/lib/cookies.server'
+import {
+  clearedSampleCookie,
+  hasSampleCookie,
+  setsSessionCookie,
+  tokenFromCookie,
+} from '../app/lib/cookies.server'
 import { secureResponse } from '../app/lib/frame.server'
 import { rejectCrossOrigin } from '../app/lib/guard.server'
 import { markUnindexed } from '../app/lib/indexing'
@@ -48,6 +53,15 @@ export default {
     const response = await handleRoute(slid.request, context)
     if (slid.setCookie !== null && !setsSessionCookie(response.headers)) {
       response.headers.append('Set-Cookie', slid.setCookie)
+    }
+    // A session ends the look around in the sample, which would otherwise come back once the
+    // session runs out. The request that signs in with Apple does not carry the sample's cookie,
+    // so the next one, which carries both, clears it.
+    if (
+      hasSampleCookie(request) &&
+      (tokenFromCookie(request) !== null || setsSessionCookie(response.headers))
+    ) {
+      response.headers.append('Set-Cookie', clearedSampleCookie())
     }
     return markUnindexed(request, secureResponse(request, response))
   },

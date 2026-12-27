@@ -113,14 +113,16 @@ export default function Privacy() {
           cleared immediately on return. If you use two-step sign-in, one more short-lived cookie
           remembers, encrypted and for at most ten minutes, that you passed the first step. If you
           choose to hide amounts, one more cookie remembers that choice on this browser for a year;
-          it holds the choice and nothing about you. None follows you anywhere. The three forms that
-          cause an email to be sent — signing up, asking for a new sign-up link, and asking for a
-          password-reset link — also carry a Cloudflare Turnstile check, the quiet box that tells
-          people from robots, and so does the sign-in form once one address has been tried several
-          times in a minute. That count is kept for a minute against a keyed hash of the address,
-          not the address itself. Cloudflare inspects the browser, and is told the address the
-          request came from, for that purpose alone; the check issues a one-time token to the form
-          and sets no cookie of its own.
+          it holds the choice and nothing about you. If you open the sample portfolio before signing
+          up, one more cookie remembers that until you leave it or close the browser, and it holds
+          nothing about you either. None follows you anywhere. The three forms that cause an email
+          to be sent — signing up, asking for a new sign-up link, and asking for a password-reset
+          link — also carry a Cloudflare Turnstile check, the quiet box that tells people from
+          robots, and so does the sign-in form once one address has been tried several times in a
+          minute. That count is kept for a minute against a keyed hash of the address, not the
+          address itself. Cloudflare inspects the browser, and is told the address the request came
+          from, for that purpose alone; the check issues a one-time token to the form and sets no
+          cookie of its own.
         </LegalProse>
       </LegalSection>
 

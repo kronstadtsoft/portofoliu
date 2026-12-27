@@ -2,6 +2,7 @@ import { index, layout, type RouteConfig, route } from '@react-router/dev/routes
 
 export default [
   route('welcome', 'routes/welcome.tsx'),
+  route('sample', 'routes/sample.ts'),
   route('login', 'routes/login.tsx'),
   route('login/code', 'routes/login.code.tsx'),
   route('logout', 'routes/logout.tsx'),
