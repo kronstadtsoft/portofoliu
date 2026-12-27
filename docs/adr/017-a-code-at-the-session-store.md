@@ -43,7 +43,8 @@ mailbox would pass both steps. SMS costs money and can be redirected.
 - A reset link changes the password but no longer signs such a member in.
 - The admin's form has no field for a code. An owner types it right after the password. An owner
   whose password itself ends in six digits sees "wrong password" until they add the code.
-- Phone apps up to build 104 cannot ask for a code. They point to "Continue in browser", which can.
+- Phone app build 104 cannot ask for a code. Its "Continue in browser" button can finish the sign-in.
+  Later builds have no such button, so none may ship to members without its own code step.
 - A member who loses the phone and every recovery code needs support. The owner deletes their row.
 - Someone who already knows the password can try 960 codes a day, and three codes are valid at any
   moment. That is a chance of about 0.3% a day. The tenth wrong code
