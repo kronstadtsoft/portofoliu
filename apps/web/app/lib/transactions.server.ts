@@ -40,26 +40,16 @@ export async function listTransactions(
   return entriesIn(docs)
 }
 
-/**
- * The splits its recorded units went through. A trade on the day of a split counts new shares
- * already, and a holding that was sold had none left for a later one.
- */
-function splitsWhileHeld(
+/** The splits recorded units went through. A trade on the day of one counts new shares already. */
+const splitsBetween = (
   splits: readonly StockSplit[],
-  entries: readonly LedgerTransaction[],
-  closedAt: string | null,
-): readonly StockSplit[] {
-  const [last, first] = [entries.at(0), entries.at(-1)]
-  return splits.filter(({ at }) => {
+  firstDay: string | undefined,
+  lastDay: string | null,
+): readonly StockSplit[] =>
+  splits.filter(({ at }) => {
     const day = at.slice(0, 10)
-    return (
-      first !== undefined &&
-      last !== undefined &&
-      first.day < day &&
-      (closedAt === null || day <= last.day)
-    )
+    return firstDay !== undefined && firstDay < day && (lastDay === null || day <= lastDay)
   })
-}
 
 /** A holding with its transactions and what they say it earned, or null when it is not there. */
 export async function readHoldingTransactions(cms: CmsReader, id: string) {
@@ -76,6 +66,9 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
   const quoted = breakdown.holdings.find(({ holdingId }) => holdingId === holding.id)
   const held = heldOf(holding, portfolio, entries)
   const read = performanceOf(entries, held, today)
+  // Closing by hand can come long after the last sale.
+  const soldOn = read.ok ? read.performance.soldOn : null
+  const lastDay = soldOn ?? holding.closedAt?.slice(0, 10) ?? null
   return {
     holding,
     entries,
@@ -85,7 +78,7 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
     today,
     timeZone,
     read,
-    splits: held.splitPending ? [] : splitsWhileHeld(held.splits, entries, holding.closedAt),
+    splits: held.splitPending ? [] : splitsBetween(held.splits, entries.at(-1)?.day, lastDay),
     indexes: read.ok
       ? await readIndexReturns((path) => cms.read(path), entries, read.performance)
       : [],

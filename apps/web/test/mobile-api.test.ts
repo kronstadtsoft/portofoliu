@@ -960,6 +960,15 @@ describe('what the phone reads', () => {
       { ...holding, closedAt: '2026-07-01T00:00:00.000Z', splitRatios: { [splitAt]: 10 } },
     ])
     expect(await splitsWith([first])).toEqual([])
+
+    // Closed by hand after the split, once with no sale recorded and once long after it was sold.
+    answers['GET /api/holdings'] = page([
+      { ...holding, closedAt: '2026-10-01T00:00:00.000Z', splitRatios: { [splitAt]: 10 } },
+    ])
+    expect(await splitsWith([first])).toEqual([{ at: splitAt, ratio: 10 }])
+    const sale = { ...first, id: 3, type: 'sell', date: '2026-07-01T00:00:00.000Z' }
+    const dividend = { ...first, id: 4, type: 'dividend', date: '2026-08-20T00:00:00.000Z' }
+    expect(await splitsWith([{ ...dividend, quantity: null }, sale, first])).toEqual([])
   })
 
   it('names why a trade was refused, so that the phone can say it in Romanian', async () => {

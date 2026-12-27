@@ -11,10 +11,11 @@ describe('nothingNewIn', () => {
     expect(nothingNewIn(listOf('recorded', 'no-holding', 'type'))).toBe(true)
   })
 
-  it('does not hold while a row can be saved, or when none ever was', () => {
+  it('does not hold while a row can be saved or was misread, or when none was ever saved', () => {
     expect(nothingNewIn(listOf('recorded', 'new'))).toBe(false)
     expect(nothingNewIn(listOf('recorded', 'left-out'))).toBe(false)
-    expect(nothingNewIn(listOf('no-holding', 'date'))).toBe(false)
+    expect(nothingNewIn(listOf('recorded', 'amount'))).toBe(false)
+    expect(nothingNewIn(listOf('no-holding', 'type'))).toBe(false)
     expect(nothingNewIn(listOf())).toBe(false)
   })
 })
