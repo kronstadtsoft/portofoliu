@@ -35,7 +35,7 @@ export default function TransactionFormScreen() {
   const holding = Number(params.holding ?? 0)
   const editId = params.id ? Number(params.id) : null
   const mark = deviceDecimalMark()
-  const { data } = useHoldingTransactionsQuery(holding)
+  const { data, isFetching, isError } = useHoldingTransactionsQuery(holding)
   const existing =
     editId === null ? null : (data?.entries.find((entry) => entry.id === editId) ?? null)
 
@@ -53,7 +53,9 @@ export default function TransactionFormScreen() {
     setFound(listed)
   }
   const dividend = found ?? listed
-  const isGone = params.dividend !== undefined && data !== undefined && listed === undefined
+  // An older read, shown until the new one arrives, may not know the dividend yet.
+  const isRead = data !== undefined && !isFetching && !isError
+  const isGone = params.dividend !== undefined && isRead && listed === undefined
   const hidden = useHideAmounts()
   const facts = useDividendFacts()
   const { draft, opened, update, read } = useDraft(

@@ -26,6 +26,16 @@ describe('the sectors and countries of a holding', () => {
   })
 })
 
+test('a list that became the holding’s own after a lost answer is no longer sent as lent', () => {
+  const field = (text: string, borrowed: boolean) =>
+    exposureDraftOf([{ field: 'sectors', text, borrowed, options: null }])
+  const lent = field('energy', true)
+  const own = field('technology', false)
+  expect(exposureSave({ ...lent, sectors: 'energy' }, own)).toMatchObject({
+    body: { sectors: 'energy', 'lent-sectors': '' },
+  })
+})
+
 describe('the search for a country', () => {
   const firstFor = (query: string, locale: 'en' | 'ro') => {
     const options = exposureKeysByLabel('countries', locale).map(({ key, label }) => ({
@@ -37,12 +47,22 @@ describe('the search for a country', () => {
   }
 
   test('finds the names people type, and puts an exact one first', () => {
-    const typed = { USA: 'US', us: 'US', UK: 'GB', Turkey: 'TR', Holland: 'NL', germ: 'DE' }
+    const typed = {
+      USA: 'US',
+      us: 'US',
+      UK: 'GB',
+      'U.S.': 'US',
+      England: 'GB',
+      Turkey: 'TR',
+      Holland: 'NL',
+      germ: 'DE',
+    }
     for (const [query, code] of Object.entries(typed)) {
       expect([query, firstFor(query, 'en')]).toEqual([query, code])
     }
     const romanian = {
       SUA: 'US',
+      'S.U.A.': 'US',
       Olanda: 'NL',
       Anglia: 'GB',
       'Marea Britanie': 'GB',

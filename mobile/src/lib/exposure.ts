@@ -39,18 +39,28 @@ export const exposureSave = (draft: ExposureDraft, opened: ExposureDraft | null)
   body:
     opened === null || EXPOSURE_FIELDS.every((field) => draft[field] === opened[field])
       ? {}
-      : { ...draft },
+      : {
+          ...draft,
+          // Of the version being changed: after a lost answer that is one this draft made itself.
+          'lent-sectors': opened['lent-sectors'],
+          'lent-countries': opened['lent-countries'],
+        },
 })
+
+/** "U.S." is typed for "US", and printed inside the names of islands. */
+const searched = (text: string): string => folded(text).replaceAll('.', '')
 
 /** What a search finds: an exact name or code first, then names that start with it. */
 export function choicesFor(query: string, options: readonly Choice[]): readonly Choice[] {
-  const wanted = folded(query).trim()
+  const wanted = searched(query).trim()
   const rank = ({ label, also }: Choice): number => {
-    const names = [label, ...also].map(folded)
+    const names = [label, ...also].map(searched)
     return names.includes(wanted) ? 0 : names.some((name) => name.startsWith(wanted)) ? 1 : 2
   }
   return options
-    .filter(({ label, also }) => [label, ...also].some((name) => matchesSearch(query, name)))
+    .filter(({ label, also }) =>
+      [label, ...also].some((name) => matchesSearch(searched(query), searched(name))),
+    )
     .map((option) => ({ option, at: rank(option) }))
     .sort((one, other) => one.at - other.at)
     .map(({ option }) => option)

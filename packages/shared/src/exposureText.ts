@@ -61,6 +61,7 @@ const COUNTRY_NAMES: Readonly<Record<string, string>> = {
   'statele unite': 'US',
   uk: 'GB',
   'great britain': 'GB',
+  england: 'GB',
   anglia: 'GB',
   'marea britanie': 'GB',
   korea: 'KR',
