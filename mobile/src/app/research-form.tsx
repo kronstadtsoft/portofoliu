@@ -3,13 +3,13 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo } from 'react'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
-import { useInvalidateLedger, useResearchDetailQuery } from '@/hooks/useLedger'
+import { useInvalidateLedger, useResearchDetailQuery, useSettingsQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { deviceDecimalMark } from '@/lib/decimalMark'
 import {
   formattedProse,
-  NEW_RESEARCH_DRAFT,
+  newResearchDraft,
   PROSE,
   researchDraftOf,
   researchSave,
@@ -44,8 +44,12 @@ export default function ResearchFormScreen() {
         : { draft: researchDraftOf(existing, mark), updatedAt: existing.updatedAt },
     [existing, mark],
   )
-  const { draft, opened, update, read } = useDraft(NEW_RESEARCH_DRAFT, stored, (sent, from) =>
-    researchSave(sent, from, mark, new Date()),
+  const settings = useSettingsQuery()
+  const baseCurrency = settings.data?.settings.baseCurrency
+  const { draft, opened, update, read } = useDraft(
+    newResearchDraft(baseCurrency ?? 'EUR'),
+    stored,
+    (sent, from) => researchSave(sent, from, mark, new Date()),
   )
   const { busy, error, problem, save, confirm } = useWrite(draft)
   const requestId = useRequestId()
@@ -74,12 +78,14 @@ export default function ResearchFormScreen() {
     })
   }
 
+  const zoneWritten = draft.buyZoneLow.trim() !== '' || draft.buyZoneHigh.trim() !== ''
+
   return (
     <EditorScreen
       title={editId ? t.research.editNote : t.research.newNote}
       error={error}
       busy={busy}
-      ready={editId === '' || opened !== null}
+      ready={editId === '' ? baseCurrency !== undefined || settings.isError : opened !== null}
       onSave={handleSave}
       actions={
         existing === null ? null : (
@@ -168,7 +174,10 @@ export default function ResearchFormScreen() {
         />
         <CurrencyChips
           value={draft.currency}
-          onChange={(currency) => update({ currency, zoneCurrency: currency })}
+          onChange={(currency) =>
+            // A buy zone that is written keeps the currency its prices were written in.
+            update(zoneWritten ? { currency } : { currency, zoneCurrency: currency })
+          }
         />
         <DecimalField
           label={`${t.research.buyZoneLow} (${draft.zoneCurrency})`}
@@ -184,6 +193,12 @@ export default function ResearchFormScreen() {
           error={problem('buyZoneHigh')}
           placeholder={t.common.optional}
         />
+        {zoneWritten ? (
+          <CurrencyChips
+            value={draft.zoneCurrency}
+            onChange={(zoneCurrency) => update({ zoneCurrency })}
+          />
+        ) : null}
         {editId ? (
           <Field
             label={t.research.revisionReason}

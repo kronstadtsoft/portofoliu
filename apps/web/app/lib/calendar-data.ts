@@ -79,7 +79,7 @@ function relatedOf(record: Record<string, unknown>): RelatedLink | null {
   return null
 }
 
-function readEvents(body: unknown): readonly EventParsed[] {
+export function readEvents(body: unknown): readonly EventParsed[] {
   return docsOf(body).flatMap((record) => {
     const id = asNumber(record['id'])
     const title = asText(record['title'])

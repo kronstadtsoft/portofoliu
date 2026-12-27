@@ -1,5 +1,6 @@
 import {
   ACCOUNT_SUSPENDED_CODE,
+  EMAIL_UNCONFIRMED_CODE,
   LINK_EXPIRED_CODE,
   LINK_INVALID_CODE,
   type PasswordProblemCode,
@@ -34,7 +35,7 @@ interface LoginSuccess {
   readonly user: CmsUser
 }
 
-type LoginFailureKind = 'credentials' | 'suspended' | 'unavailable'
+type LoginFailureKind = 'credentials' | 'suspended' | 'unavailable' | 'unconfirmed'
 
 interface LoginFailure {
   readonly ok: false
@@ -74,6 +75,14 @@ const WRONG_CREDENTIALS: LoginFailure = {
   message: 'Wrong email or password.',
 }
 
+// Asking for a new password sends the confirmation link again to an address that never used it.
+const UNCONFIRMED: LoginFailure = {
+  ok: false,
+  kind: 'unconfirmed',
+  message:
+    'Confirm your email address first. For a new link, choose “Forgotten your password?” and enter your address.',
+}
+
 function loginFailure(status: number, error: CmsError): LoginFailure | SecondStep {
   const second = secondStepOf(error)
   if (second !== null) {
@@ -81,6 +90,9 @@ function loginFailure(status: number, error: CmsError): LoginFailure | SecondSte
   }
   if (refusedAsSuspended(error)) {
     return { ok: false, kind: 'suspended', message: error.message }
+  }
+  if (error.data?.['code'] === EMAIL_UNCONFIRMED_CODE) {
+    return UNCONFIRMED
   }
   if (status === 401) {
     return WRONG_CREDENTIALS

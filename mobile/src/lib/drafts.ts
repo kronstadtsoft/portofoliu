@@ -9,6 +9,7 @@ import {
   isPlainLexical,
   isTrade,
   type LedgerTransaction,
+  type LedgerUpsideBasis,
   lexicalFromText,
   parseDecimal,
   parseTotal,
@@ -18,7 +19,7 @@ import {
   textFromLexical,
   type ValuationSource,
 } from '@portfolio/shared'
-import type { RawHoldingDoc, ResearchDetailData } from './types'
+import type { RawHoldingDoc, ResearchDetailData, SettingsData } from './types'
 
 /**
  * What the holding and research editors hold while a member types, and what a save sends.
@@ -40,13 +41,18 @@ const same = (left: unknown, right: unknown): boolean =>
 /**
  * Whether an editor should move to the version of the record that has just arrived. An untouched
  * draft follows it. One the member has started keeps both its text and the version it came from,
- * so saving cannot pass over a change it never showed.
+ * so saving cannot pass over a change it never showed. `savedOver` is the version an open editor
+ * has just saved over: until the next one arrives, following it would undo the save on screen.
  */
 export function shouldFollow<T>(
   stored: OpenedDraft<T>,
   opened: OpenedDraft<T> | null,
   draft: T,
+  savedOver?: string | null,
 ): boolean {
+  if (savedOver && stored.updatedAt === savedOver) {
+    return false
+  }
   return opened === null || (!same(stored, opened) && same(draft, opened.draft))
 }
 
@@ -225,6 +231,10 @@ function readCost(draft: HoldingDraft, read: Problems) {
   return amount === null ? NO_MONEY : { amount, currency: draft.costCurrency }
 }
 
+/** One when nothing is written. Zero would value the holding at nothing, so it is refused. */
+const multiplierIn = ({ unitMultiplier }: HoldingDraft, read: Problems): number | null =>
+  unitMultiplier.trim() === '' ? 1 : read.positiveNumber('unitMultiplier', unitMultiplier)
+
 function readHolding(draft: HoldingDraft, mark: DecimalMark): FormRead {
   const read = new Problems(mark)
   const valuation = valuationOf(draft)
@@ -242,7 +252,7 @@ function readHolding(draft: HoldingDraft, mark: DecimalMark): FormRead {
       ? {
           symbol: read.text('symbol', draft.symbol).toUpperCase(),
           quantity: read.requiredNumber('quantity', draft.quantity),
-          unitMultiplier: read.number('unitMultiplier', draft.unitMultiplier, 'not-negative') || 1,
+          unitMultiplier: multiplierIn(draft, read),
           manualValue: NO_MONEY,
         }
       : {
@@ -395,7 +405,7 @@ const SUGGESTED_SCENARIOS = [
   suggested('Bull', '25'),
 ]
 
-export const NEW_RESEARCH_DRAFT: ResearchDraft = {
+export const newResearchDraft = (currency: CurrencyCode): ResearchDraft => ({
   company: '',
   ticker: '',
   quoteSymbol: '',
@@ -405,13 +415,13 @@ export const NEW_RESEARCH_DRAFT: ResearchDraft = {
   bullCase: '',
   bearCase: '',
   valuePerShare: '',
-  currency: 'EUR',
+  currency,
   buyZoneLow: '',
   buyZoneHigh: '',
-  zoneCurrency: 'EUR',
+  zoneCurrency: currency,
   revisionReason: '',
   scenarios: SUGGESTED_SCENARIOS,
-}
+})
 
 export function researchDraftOf(note: ResearchDetailData, mark: DecimalMark): ResearchDraft {
   const { valuation, buyZone, scenarios } = note
@@ -519,3 +529,55 @@ export function researchSave(
   }
   return { ok: true, body }
 }
+
+/** The valuation settings as the editor holds them. */
+export interface SettingsDraft {
+  readonly baseCurrency: CurrencyCode
+  readonly upsideBasis: LedgerUpsideBasis
+  readonly priceStale: string
+  readonly fxStale: string
+  readonly manualStale: string
+}
+
+export const BLANK_SETTINGS_DRAFT: SettingsDraft = {
+  baseCurrency: 'EUR',
+  upsideBasis: 'point',
+  priceStale: '',
+  fxStale: '',
+  manualStale: '',
+}
+
+export function settingsDraftOf(settings: SettingsData['settings']): SettingsDraft {
+  return {
+    baseCurrency: settings.baseCurrency,
+    upsideBasis: settings.ledgerUpsideBasis,
+    priceStale: String(settings.priceStaleAfterMinutes),
+    fxStale: String(settings.fxStaleAfterHours),
+    manualStale: String(settings.manualValueStaleAfterDays),
+  }
+}
+
+function readValuationSettings(draft: SettingsDraft): FormRead {
+  const problems: Record<string, DraftProblem> = {}
+  const whole = (field: string, text: string): number => {
+    const value = /^\d+$/u.test(text.trim()) ? Number(text) : 0
+    if (value < 1) {
+      problems[field] = 'number'
+    }
+    return value
+  }
+  return {
+    body: {
+      baseCurrency: draft.baseCurrency,
+      ledgerUpsideBasis: draft.upsideBasis,
+      priceStaleAfterMinutes: whole('priceStale', draft.priceStale),
+      fxStaleAfterHours: whole('fxStale', draft.fxStale),
+      manualValueStaleAfterDays: whole('manualStale', draft.manualStale),
+    },
+    problems,
+  }
+}
+
+/** Only what the member changed, so that a setting changed on the web meanwhile stays. */
+export const settingsSave = (draft: SettingsDraft, opened: SettingsDraft | null): SaveBody =>
+  changed(readValuationSettings(draft), opened === null ? null : readValuationSettings(opened))

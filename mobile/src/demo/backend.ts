@@ -35,6 +35,7 @@ import {
   researchListOf,
   transactionsOf,
   valued,
+  wholeReturnOf,
 } from './shape'
 import { zipOf } from './zip'
 
@@ -451,6 +452,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
           : holdingAlertsOf(store, holding),
       )
     }
+    if (head === 'return') {
+      return json(wholeReturnOf(store, clock()))
+    }
     if (head === 'accounts') {
       return json({ accounts: store.accounts })
     }
@@ -492,7 +496,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
         [...store.prices].map(([key, price]) => [key, { ...price, checkedAt }]),
       )
       store.fxRates = store.fxRates.map((rate) => ({ ...rate, checkedAt }))
-      return json({ state: 'ok', message: 'Sample prices do not change.' })
+      return json({ state: 'sample', message: 'Sample prices do not change.' })
     }
     if (head === 'export') {
       return exported()
@@ -531,6 +535,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       store.holdings = replaced(store.holdings, holding)
       return json({ ok: true })
     }
+    if (head === 'holdings' && third === 'split') {
+      throw new ApiError('That split was already answered.', 400, 'split-stale')
+    }
     if (isCollection(head) && second === undefined) {
       return json(create(head, body), 201)
     }
@@ -550,12 +557,19 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       await attach(Number(second), body as FormData)
       return json({ ok: true }, 201)
     }
+    if (head === 'transactions' && second === 'import') {
+      throw new ApiError('The sample cannot read files.', 400, 'import-sample')
+    }
     const fields = typeof body === 'string' ? (JSON.parse(body) as Body) : {}
     if (method === 'POST') {
       return act(path, fields)
     }
     if (method === 'PATCH' && head === 'settings') {
-      store.settings = { ...store.settings, ...settingsFields(fields) }
+      store.settings = {
+        ...store.settings,
+        ...settingsFields(fields),
+        updatedAt: clock().toISOString(),
+      }
     } else if (method === 'PATCH' && isCollection(head)) {
       change(head, Number(second), fields)
     } else if (method === 'DELETE' && head === 'artifacts') {

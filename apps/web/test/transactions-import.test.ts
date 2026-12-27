@@ -1,10 +1,9 @@
-import type { LedgerTransaction } from '@portfolio/shared'
+import { historyHoldingField, type LedgerTransaction } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import type { HoldingDoc } from '../app/lib/cms-docs.server'
 import {
   historySelects,
   historySummary,
-  holdingName,
   newEntriesIn,
   planHistory,
   type ReadHistory,
@@ -69,7 +68,10 @@ const posted = (
     currency: reading.currency,
     ...Object.fromEntries(historySelects(list).map(({ name, value }) => [name, value])),
     ...Object.fromEntries(
-      list.instruments.map(({ holdingId }, place) => [holdingName(place), String(holdingId ?? '')]),
+      list.instruments.map(({ holdingId }, place) => [
+        historyHoldingField(place),
+        String(holdingId ?? ''),
+      ]),
     ),
     ...changes,
   }
@@ -133,13 +135,21 @@ describe('a history of transactions', () => {
   })
 
   it('keeps what the member picked and left out, and offers rows of a new holding', () => {
-    const form = posted(read(), { [holdingName(2)]: '2', [holdingName(1)]: '' }, [0])
+    const form = posted(
+      read(),
+      { [historyHoldingField(2)]: '2', [historyHoldingField(1)]: '' },
+      [0],
+    )
     expect(states(read(form))).toEqual(['left-out', 'new', 'new', 'no-holding', 'new', 'type'])
   })
 
   it('never takes a debt or an unknown holding from the form', () => {
-    expect(read(posted(read(), { [holdingName(0)]: '3' })).instruments[0]?.holdingId).toBeNull()
-    expect(read(posted(read(), { [holdingName(0)]: '99' })).instruments[0]?.holdingId).toBeNull()
+    expect(
+      read(posted(read(), { [historyHoldingField(0)]: '3' })).instruments[0]?.holdingId,
+    ).toBeNull()
+    expect(
+      read(posted(read(), { [historyHoldingField(0)]: '99' })).instruments[0]?.holdingId,
+    ).toBeNull()
   })
 
   it('leaves alone what is recorded, once for each time it is', () => {

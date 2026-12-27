@@ -162,6 +162,8 @@ export function transactionDraft(doc: Record<string, unknown>): Draft {
 export interface HoldingChoice extends SelectOption {
   readonly currency: CurrencyCode | null
   readonly byHand: boolean
+  readonly name: string
+  readonly closed: boolean
 }
 
 /** The currency a new entry of a holding starts in. */
@@ -184,6 +186,8 @@ export function holdingChoices(
       return {
         value: String(holding.id),
         label: holding.closedAt === null ? name : `${name} (closed)`,
+        name,
+        closed: holding.closedAt !== null,
         currency: entryCurrencyOf(holding, priceCurrency(holding)),
         byHand: holding.valuation === 'manual',
       }

@@ -1,72 +1,27 @@
-import type { IndexReturn, LedgerTransaction, Performance } from '@portfolio/shared'
+import type { LedgerTransaction, Performance } from '@portfolio/shared'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useHoldingTransactionsQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
-import { formatIsoDay, formatMoney, formatQuantity, formatSignedPct, rounded } from '@/lib/format'
-import { maskMoney, useHideAmounts } from '@/lib/privacy'
+import { formatIsoDay, formatQuantity, formatSignedPct } from '@/lib/format'
+import { useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import type { HoldingTransactionsData } from '@/lib/types'
+import { splitLine } from '@/screens/SplitCard'
 import { useWrite } from '@/ui/forms'
-import { Button, Card, DisplayHeading, Kicker, MonoText, Notice } from '@/ui/primitives'
+import { Button, Card, DisplayHeading, MonoText, Note, Notice } from '@/ui/primitives'
+import { Figure, IndexCard, RATE_DIGITS, useMoney, useTone } from '@/ui/returns'
 import { SheetScreen } from '@/ui/SheetScreen'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
 
-const CENTS = 2
-
-/** Formats money as this screen shows it: in the member's language, or hidden. */
-function useMoney() {
-  const { locale } = useI18n()
-  const hidden = useHideAmounts()
-  return (amount: number, currency: string, signed = false): string => {
-    const sign = signed && !hidden && rounded(amount, CENTS) > 0 ? '+' : ''
-    return `${sign}${maskMoney(formatMoney(amount, currency, { locale }), hidden, currency)}`
-  }
-}
-
-function Figure({
-  label,
-  value,
-  note,
-  color,
-}: {
-  readonly label: string
-  readonly value: string
-  readonly note?: string
-  readonly color?: string
-}) {
-  const c = useColors()
-  return (
-    <View accessible={true} style={[styles.figure, { borderTopColor: c.hairline }]}>
-      <View style={{ flexShrink: 1, gap: 2 }}>
-        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 14, color: c.ink }}>
-          {label}
-        </Text>
-        {note === undefined ? null : (
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 12, color: c.inkSoft }}>
-            {note}
-          </Text>
-        )}
-      </View>
-      <MonoText style={{ fontSize: 14, textAlign: 'right', color: color ?? c.ink }}>
-        {value}
-      </MonoText>
-    </View>
-  )
-}
-
 function ReturnCard({ performance }: { readonly performance: Performance }) {
-  const c = useColors()
   const { t, locale } = useI18n()
   const money = useMoney()
   const { currency, rate, yearly, fees } = performance
   const words = t.transactions
   const day = formatIsoDay(performance.since, locale)
-  const tone = (amount: number) => {
-    const shown = rounded(amount, CENTS)
-    return shown === 0 ? c.ink : shown > 0 ? c.up : c.down
-  }
+  const tone = useTone()
   const gained = (amount: number) => ({
     value: money(amount, currency, true),
     color: tone(amount),
@@ -74,10 +29,11 @@ function ReturnCard({ performance }: { readonly performance: Performance }) {
   return (
     <Card style={{ gap: space.sm, paddingTop: space.sm }}>
       <Figure
+        first={true}
         label={yearly ? words.perYear : words.whole}
         note={fill(yearly ? words.perYearNote : words.wholeNote, { day })}
         value={rate === null ? '—' : formatSignedPct(rate, 1, locale)}
-        color={tone(rate ?? 0)}
+        color={tone(rate ?? 0, RATE_DIGITS)}
       />
       <Figure label={words.total} {...gained(performance.total)} />
       <Figure label={words.invested} value={money(performance.invested, currency)} />
@@ -85,41 +41,6 @@ function ReturnCard({ performance }: { readonly performance: Performance }) {
       <Figure label={words.unrealised} {...gained(performance.unrealised)} />
       <Figure label={words.income} value={money(performance.income, currency)} />
       {fees === 0 ? null : <Figure label={words.fees} value={money(fees, currency)} />}
-    </Card>
-  )
-}
-
-function IndexCard({
-  performance,
-  indexes,
-}: {
-  readonly performance: Performance
-  readonly indexes: readonly IndexReturn[]
-}) {
-  const c = useColors()
-  const { t, locale } = useI18n()
-  const money = useMoney()
-  const words = t.transactions
-  return (
-    <Card style={{ gap: space.sm }}>
-      <Kicker>{words.sameMoney}</Kicker>
-      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 12, color: c.inkSoft }}>
-        {performance.yearly ? words.perYear : words.whole}
-      </Text>
-      {indexes.map(({ series, name, rate, total }) => (
-        <Figure
-          key={series}
-          label={name}
-          note={money(total, performance.currency, true)}
-          value={rate === null ? '—' : formatSignedPct(rate, 1, locale)}
-        />
-      ))}
-      <Text
-        maxFontSizeMultiplier={MAX_FONT_SCALE}
-        style={{ fontSize: 12, lineHeight: 17, color: c.inkFaint }}
-      >
-        {words.sameMoneyNote}
-      </Text>
     </Card>
   )
 }
@@ -163,7 +84,13 @@ function ReturnPart({ id, data }: { readonly id: number; readonly data: HoldingT
   )
 }
 
-function EntryRow({ entry }: { readonly entry: LedgerTransaction }) {
+function EntryRow({
+  entry,
+  first,
+}: {
+  readonly entry: LedgerTransaction
+  readonly first: boolean
+}) {
   const c = useColors()
   const { t, locale } = useI18n()
   const money = useMoney()
@@ -182,6 +109,7 @@ function EntryRow({ entry }: { readonly entry: LedgerTransaction }) {
       style={({ pressed }) => [
         styles.entry,
         { borderTopColor: c.hairline, opacity: pressed ? 0.7 : 1 },
+        first && styles.first,
       ]}
     >
       <View style={{ flex: 1, gap: 2 }}>
@@ -213,8 +141,8 @@ function EntryRow({ entry }: { readonly entry: LedgerTransaction }) {
 
 function Ledger({ id, data }: { readonly id: number; readonly data: HoldingTransactionsData }) {
   const c = useColors()
-  const { t } = useI18n()
-  const { entries, count } = data
+  const { t, locale } = useI18n()
+  const { entries, count, splits = [] } = data
   return (
     <>
       <DisplayHeading title={data.name} />
@@ -225,10 +153,15 @@ function Ledger({ id, data }: { readonly id: number; readonly data: HoldingTrans
       />
       {count === 0 ? null : (
         <Card style={{ paddingVertical: 0 }}>
-          {entries.map((entry) => (
-            <EntryRow key={entry.id} entry={entry} />
+          {entries.map((entry, index) => (
+            <EntryRow key={entry.id} entry={entry} first={index === 0} />
           ))}
         </Card>
+      )}
+      {splits.length === 0 ? null : (
+        <Note>
+          {[...splits.map((split) => splitLine(split, t, locale)), t.splits.asRecorded].join(' ')}
+        </Note>
       )}
       {entries.length === count ? null : (
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 13, color: c.inkSoft }}>
@@ -252,14 +185,7 @@ export default function HoldingTransactionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  figure: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: space.sm,
-  },
+  first: { borderTopWidth: 0 },
   entry: {
     flexDirection: 'row',
     alignItems: 'center',

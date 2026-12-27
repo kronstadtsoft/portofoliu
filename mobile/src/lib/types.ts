@@ -15,6 +15,7 @@ import type {
   PerformanceRead,
   ResearchStatus,
   SocialProvider,
+  StockSplit,
   TargetRow,
   UserRole,
   UserStatus,
@@ -87,6 +88,18 @@ export interface DashboardHolding {
   readonly staleSince: SinceStamp | null
 }
 
+/** A stock split that waits for the member to say what the recorded quantity counts. */
+export interface PendingSplit {
+  readonly holdingId: number
+  readonly name: string
+  readonly symbol: string
+  readonly splitAt: string
+  /** Shares after the split for each share before it. */
+  readonly ratio: number
+  readonly quantity: number
+  readonly adjusted: number
+}
+
 export interface DashboardData {
   readonly user: MobileUser
   readonly range: HistoryRange
@@ -127,6 +140,8 @@ export interface DashboardData {
     readonly unavailable: boolean
   }
   readonly holdings: readonly DashboardHolding[]
+  /** Absent from an answer cached before the server sent it. */
+  readonly splits?: readonly PendingSplit[]
   readonly accounts: readonly AccountItem[]
 }
 
@@ -201,6 +216,8 @@ export interface HoldingsResponse {
     readonly closedCount: number
   }
   readonly holdings: readonly RawHoldingDoc[]
+  /** Absent from an answer cached before the server sent it. */
+  readonly splits?: readonly PendingSplit[]
   readonly accounts: readonly AccountItem[]
   readonly baseCurrency: CurrencyCode
   readonly timeZone: string
@@ -301,6 +318,8 @@ export interface HoldingTransactionsData {
   readonly read: PerformanceRead
   /** The same money in each index; absent from a server older than the app. */
   readonly indexes?: readonly IndexReturn[]
+  /** The splits since the first entry; absent from a server older than the app. */
+  readonly splits?: readonly StockSplit[]
   /** The latest entries; `count` says how many there are in all. */
   readonly entries: readonly LedgerTransaction[]
   readonly count: number
@@ -432,6 +451,8 @@ export interface CalendarData {
   readonly totalCount: number
   readonly days: readonly CalendarDayView[]
   readonly upcoming: readonly CalendarEventView[]
+  /** What to remind of. Absent from an answer cached before the server sent it. */
+  readonly reminders?: readonly CalendarEventView[]
   readonly subjects: {
     readonly holdings: readonly { readonly value: string; readonly label: string }[]
     readonly research: readonly { readonly value: string; readonly label: string }[]
@@ -443,6 +464,8 @@ export interface SettingsData {
   readonly user: MobileUser
   readonly settings: {
     readonly id: number | null
+    /** Absent from an answer cached before the server sent it. */
+    readonly updatedAt?: string | null
     readonly baseCurrency: CurrencyCode
     readonly priceStaleAfterMinutes: number
     readonly fxStaleAfterHours: number

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useI18n } from '@/i18n'
@@ -11,9 +11,15 @@ export function BiometricGate() {
   const { t } = useI18n()
   const { unlockWithBiometrics, signOut } = useSession()
 
+  const unlock = useCallback(
+    () =>
+      unlockWithBiometrics({ promptMessage: t.auth.unlockPrompt, cancelLabel: t.common.cancel }),
+    [unlockWithBiometrics, t],
+  )
+
   useEffect(() => {
-    void unlockWithBiometrics()
-  }, [unlockWithBiometrics])
+    void unlock()
+  }, [unlock])
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }}>
@@ -41,7 +47,7 @@ export function BiometricGate() {
         >
           {t.auth.lockedLede}
         </Text>
-        <Button label={t.auth.unlockButton} onPress={() => void unlockWithBiometrics()} />
+        <Button label={t.auth.unlockButton} onPress={() => void unlock()} />
         <Button label={t.auth.signOutInstead} variant="quiet" onPress={() => void signOut(null)} />
       </View>
     </SafeAreaView>

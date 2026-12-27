@@ -10,6 +10,7 @@ import {
   reachedHolding,
   readIndexReturns,
   readPortfolioReturn,
+  type StockSplit,
   TRANSACTION_TYPES,
   unrecordedDividends,
 } from '@portfolio/shared'
@@ -39,6 +40,17 @@ export async function listTransactions(
   return entriesIn(docs)
 }
 
+/** The splits recorded units went through. A trade on the day of one counts new shares already. */
+const splitsBetween = (
+  splits: readonly StockSplit[],
+  firstDay: string | undefined,
+  lastDay: string | null,
+): readonly StockSplit[] =>
+  splits.filter(({ at }) => {
+    const day = at.slice(0, 10)
+    return firstDay !== undefined && firstDay < day && (lastDay === null || day <= lastDay)
+  })
+
 /** A holding with its transactions and what they say it earned, or null when it is not there. */
 export async function readHoldingTransactions(cms: CmsReader, id: string) {
   const [portfolio, entries] = await Promise.all([
@@ -52,7 +64,11 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
   const { breakdown, timeZone } = portfolio
   const today = todayIso(timeZone)
   const quoted = breakdown.holdings.find(({ holdingId }) => holdingId === holding.id)
-  const read = performanceOf(entries, heldOf(holding, portfolio, entries), today)
+  const held = heldOf(holding, portfolio, entries)
+  const read = performanceOf(entries, held, today)
+  // Closing by hand can come long after the last sale.
+  const soldOn = read.ok ? read.performance.soldOn : null
+  const lastDay = soldOn ?? holding.closedAt?.slice(0, 10) ?? null
   return {
     holding,
     entries,
@@ -60,7 +76,9 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
     baseCurrency: breakdown.baseCurrency,
     currency: entryCurrencyOf(holding, quoted?.nativeCurrency ?? null) ?? breakdown.baseCurrency,
     today,
+    timeZone,
     read,
+    splits: held.splitPending ? [] : splitsBetween(held.splits, entries.at(-1)?.day, lastDay),
     indexes: read.ok
       ? await readIndexReturns((path) => cms.read(path), entries, read.performance)
       : [],
@@ -160,9 +178,21 @@ export async function recordOnce(
 /** Under the time a browser waits. What is left over is offered again on the page. */
 const SAVES_MS = 25_000
 
-const NOT_SAVED = 'This row could not be saved. Save again to try once more.'
+/** Why a row was not saved. `code` is missing when the ledger said it in words of its own. */
+export interface RowFailure {
+  readonly code?: string
+  readonly message: string
+}
 
-const OUT_OF_TIME = 'Not saved yet: the ledger did not get to it. Save again to finish.'
+const NOT_SAVED: RowFailure = {
+  code: 'row-not-saved',
+  message: 'This row could not be saved. Save again to try once more.',
+}
+
+const OUT_OF_TIME: RowFailure = {
+  code: 'row-out-of-time',
+  message: 'Not saved yet: the ledger did not get to it. Save again to finish.',
+}
 
 /**
  * Records the rows of a list as trades their holdings already include, in the order given.
@@ -172,9 +202,9 @@ export async function recordHistory(
   cms: CmsReader,
   importId: string,
   entries: readonly NewEntry[],
-): Promise<ReadonlyMap<number, string>> {
+): Promise<ReadonlyMap<number, RowFailure>> {
   const until = Date.now() + SAVES_MS
-  const failures = new Map<number, string>()
+  const failures = new Map<number, RowFailure>()
   const sent = entries.map(({ at, holdingId, day, ...trade }) => ({
     at,
     body: { ...trade, holding: holdingId, date: dayToIso(day), requestId: `${importId}:${at}` },
@@ -196,12 +226,16 @@ export async function recordHistory(
       ? (asArray(asRecord(await response.json())?.['outcomes']) ?? []).map(asRecord)
       : []
     const refused =
-      response === null || response.ok ? null : (await readFailure(response, NOT_SAVED)).message
+      response === null || response.ok
+        ? null
+        : (await readFailure(response, NOT_SAVED.message)).message
     for (const { at, body } of part) {
       const outcome = outcomes.find((one) => one?.['requestId'] === body.requestId)
       const failure = asText(outcome?.['failure'])
       if (outcome === undefined || failure !== null) {
-        failures.set(at, failure ?? refused ?? (inTime ? NOT_SAVED : OUT_OF_TIME))
+        const said = failure ?? refused
+        const known = inTime ? NOT_SAVED : OUT_OF_TIME
+        failures.set(at, said === null || said === known.message ? known : { message: said })
       }
     }
   }

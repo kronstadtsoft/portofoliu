@@ -1,9 +1,4 @@
-import {
-  heldOf,
-  type PerformanceRead,
-  performanceOf,
-  TRANSACTION_TYPE_LABELS,
-} from '@portfolio/shared'
+import { type HistoryNotice, historyHoldingField, TRANSACTION_TYPE_LABELS } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import { FailureNotice, FileField, SelectField, TextareaField } from '../components/form'
 import { Quantity } from '../components/holdings-ledger'
@@ -21,61 +16,37 @@ import {
   PageHeading,
   useBusy,
 } from '../components/ui'
-import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
+import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { counted, formatDay } from '../lib/formats'
+import { importHistory, type Outlook, type Review } from '../lib/history-import.server'
 import { columnOptions, markOptions, PICK_A_MARK } from '../lib/holdings-import'
-import { textOf, todayIso } from '../lib/ledger-fields'
-import { listIn, rawText, refused } from '../lib/list-upload.server'
+import { rawText } from '../lib/list-upload.server'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
-import { computePortfolio, type Portfolio } from '../lib/portfolio.server'
-import { CURRENCY_OPTIONS, type SelectOption } from '../lib/select-options'
-import { distinctNames, holdingChoices } from '../lib/transactions'
-import { listTransactions, recordHistory } from '../lib/transactions.server'
+import { CURRENCY_OPTIONS } from '../lib/select-options'
+import type { RowFailure } from '../lib/transactions.server'
 import {
-  EMPTY_HISTORY,
   historySelects,
   historySummary,
-  holdingName,
   MAX_TRADE_ROWS,
-  NOTHING_TO_SAVE,
-  newEntriesIn,
   orderOptions,
   PICK_AN_ORDER,
   type PlannedRow,
-  planHistory,
   READ_AGAIN,
   type ReadHistory,
   ROW_PROBLEM_TEXT,
   readFrom,
-  readHistory,
-  readingKey,
-  tooManyTrades,
 } from '../lib/transactions-import'
 import type { Route } from './+types/transactions.import'
 
-const IMPORT_ID = /^[\w-]{36}$/u
+function noticeText(notice: HistoryNotice): string {
+  return notice.code === 'partly-saved'
+    ? `Saved ${notice.saved} of ${counted(notice.of, 'transaction', 'transactions')}.`
+    : READ_AGAIN
+}
 
 export function meta() {
   return [{ title: 'Import transactions — Portofoliu' }]
-}
-
-/** What the trades of one holding say once the list is saved with those already recorded. */
-interface Outlook {
-  readonly holdingId: number
-  readonly name: string
-  readonly added: number
-  readonly quantity: number
-  readonly read: PerformanceRead
-}
-
-interface Review {
-  readonly list: ReadHistory
-  readonly rows: readonly PlannedRow[]
-  readonly outlooks: readonly Outlook[]
-  readonly choices: readonly SelectOption[]
-  readonly importId: string
-  readonly readingKey: string
 }
 
 interface Shown {
@@ -84,7 +55,7 @@ interface Shown {
   readonly review: Review | null
   readonly notice: string | null
   /** Why a row was not saved, by its place in the list. */
-  readonly failures: ReadonlyMap<number, string>
+  readonly failures: ReadonlyMap<number, RowFailure>
 }
 
 const shown = (text: string, over: Partial<Shown>): Shown => ({
@@ -96,106 +67,29 @@ const shown = (text: string, over: Partial<Shown>): Shown => ({
   ...over,
 })
 
-async function reviewOf(
-  cms: CmsReader,
-  list: ReadHistory,
-  portfolio: Portfolio,
-  importId: string,
-): Promise<Review> {
-  const recorded = await listTransactions(cms)
-  const rows = planHistory(list.rows, recorded)
-  const added = newEntriesIn(rows)
-  const last = Math.max(0, ...recorded.map(({ id }) => id))
-  const today = todayIso(portfolio.timeZone)
-  const names = distinctNames(portfolio.holdings, portfolio.accounts)
-  const outlooks = portfolio.holdings.flatMap((holding): Outlook[] => {
-    const own = added.filter(({ holdingId }) => holdingId === holding.id)
-    if (own.length === 0) {
-      return []
-    }
-    const entries = [
-      ...recorded.filter(({ holdingId }) => holdingId === holding.id),
-      ...own.map((entry, place) => ({
-        ...entry,
-        id: last + 1 + place,
-        changesHolding: false,
-        notes: null,
-        recordedAt: null,
-        updatedAt: null,
-      })),
-    ]
-    const held = heldOf(holding, portfolio, entries)
-    return [
-      {
-        holdingId: holding.id,
-        name: names.get(holding.id) ?? holding.name,
-        added: own.length,
-        quantity: held.quantity,
-        read: performanceOf(entries, held, today),
-      },
-    ]
-  })
-  return {
-    list,
-    rows,
-    outlooks,
-    choices: holdingChoices(portfolio.holdings, names, () => null),
-    importId,
-    readingKey: await readingKey(list.rows),
-  }
-}
-
 export async function action({ request, context }: Route.ActionArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const form = await request.formData()
-  const pasted = rawText(form)
-  const refuse = (failure: FormFailure, review: Review | null = null, text = pasted) =>
+  const refuse = (failure: FormFailure, review: Review | null = null, text = rawText(form)) =>
     data(shown(text, { failure, review }), { status: 400 })
 
   return keepingDraft(async () => {
-    const text = await listIn(form, EMPTY_HISTORY)
-    if (typeof text !== 'string') {
-      return refuse(text)
+    const answer = await importHistory(cms, form)
+    switch (answer.kind) {
+      case 'refused':
+        return refuse(answer.failure, answer.review, answer.text)
+      case 'saved':
+        throw redirect(`/transactions?imported=${answer.count}`)
+      default:
+        return data(
+          shown(answer.review.list.text, {
+            review: answer.review,
+            notice: answer.notice === null ? null : noticeText(answer.notice),
+            failures: answer.failures,
+          }),
+        )
     }
-    const portfolio = await computePortfolio(cms)
-    const list = readHistory(form, text, portfolio.breakdown.baseCurrency, portfolio.holdings)
-    if (list.rows.length === 0) {
-      return refuse(refused(EMPTY_HISTORY), null, text)
-    }
-    if (list.rows.length > MAX_TRADE_ROWS) {
-      return refuse(refused(tooManyTrades(list.rows.length)), null, text)
-    }
-    const sentId = textOf(form, 'importId')
-    const importId = IMPORT_ID.test(sentId) ? sentId : crypto.randomUUID()
-    const review = await reviewOf(cms, list, portfolio, importId)
-    const saving = textOf(form, 'intent') === 'save'
-    if (!saving || textOf(form, 'readingKey') !== review.readingKey) {
-      // A new check can change what a row says, so its rows go by another name.
-      return data(
-        shown(text, {
-          review: { ...review, importId: crypto.randomUUID() },
-          notice: saving ? READ_AGAIN : null,
-        }),
-      )
-    }
-    const entries = newEntriesIn(review.rows)
-    if (entries.length === 0) {
-      return refuse(refused(NOTHING_TO_SAVE), review, text)
-    }
-    const failures = await recordHistory(cms, importId, entries)
-    const count = entries.length - failures.size
-    if (failures.size === 0) {
-      throw redirect(`/transactions?imported=${count}`)
-    }
-    return data(
-      shown(text, {
-        // By the same name, so that a row that is still being saved is not saved again.
-        review: await reviewOf(cms, list, portfolio, importId),
-        notice: `Saved ${count} of ${counted(entries.length, 'transaction', 'transactions')}.`,
-        failures,
-      }),
-    )
   }, refuse)
 }
 
@@ -297,7 +191,7 @@ function HoldingFields({ list, choices }: Pick<Review, 'list' | 'choices'>) {
             <input type="hidden" name="instrument" value={key} />
             <SelectField
               label={label}
-              name={holdingName(place)}
+              name={historyHoldingField(place)}
               defaultValue={String(holdingId ?? '')}
               options={options}
               hint={counted(rows, 'row', 'rows')}
@@ -405,7 +299,7 @@ function RowsTable({ rows, failures }: Pick<Review, 'rows'> & Pick<Shown, 'failu
             const { at, name, symbol, read, included, state } = row
             const label = symbol || name
             const trade = typeof read === 'object' ? read : null
-            const verdict = <Verdict row={row} failure={failures.get(at)} />
+            const verdict = <Verdict row={row} failure={failures.get(at)?.message} />
             return (
               <Row key={at}>
                 <Td>

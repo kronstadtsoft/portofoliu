@@ -43,7 +43,8 @@ export function useWrite(draft: object) {
   const [error, setError] = useState<string | null>(null)
   const [refused, setRefused] = useState<Refusal>(NOTHING_REFUSED)
 
-  async function run(write: () => Promise<void>) {
+  /** `writes` is false for a question that cannot have changed the ledger, whatever it answers. */
+  async function run(write: () => Promise<void>, { writes = true } = {}) {
     setBusy(true)
     setError(null)
     setRefused(NOTHING_REFUSED)
@@ -53,7 +54,9 @@ export function useWrite(draft: object) {
     } catch (err) {
       setError(errorText(err, t))
       // The write may have reached the record all the same, or met a newer version of it.
-      void invalidate()
+      if (writes) {
+        void invalidate()
+      }
     } finally {
       setBusy(false)
     }
@@ -87,6 +90,9 @@ export function useWrite(draft: object) {
     ])
   }
 
+  /** Takes back what the last attempt said, for an editor that starts over. */
+  const clear = () => setError(null)
+
   /** Stops a save for a reason that belongs to no single field, until any field changes. */
   function refuse(reason: string) {
     setError(null)
@@ -109,6 +115,7 @@ export function useWrite(draft: object) {
     run,
     save,
     refuse,
+    clear,
     confirm,
     leave,
   }
@@ -124,6 +131,8 @@ export function EditorScreen({
   busy,
   ready = true,
   onSave,
+  saveLabel,
+  busyLabel,
   children,
   actions,
 }: {
@@ -133,6 +142,8 @@ export function EditorScreen({
   /** False until the record being edited has loaded, so a save cannot replace it with blanks. */
   readonly ready?: boolean
   readonly onSave: () => void
+  readonly saveLabel?: string
+  readonly busyLabel?: string
   readonly children: ReactNode
   readonly actions?: ReactNode
 }) {
@@ -166,7 +177,7 @@ export function EditorScreen({
         {children}
         {error === null ? null : <Notice tone="alert">{error}</Notice>}
         <Button
-          label={busy ? t.common.saving : t.common.save}
+          label={busy ? (busyLabel ?? t.common.saving) : (saveLabel ?? t.common.save)}
           busy={busy}
           disabled={!ready}
           onPress={onSave}

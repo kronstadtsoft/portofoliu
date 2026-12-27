@@ -117,6 +117,14 @@ describe('the demo ledger', () => {
     expect((await api.getHoldingTransactions(2)).count).toBe(4)
   })
 
+  test('adds the returns of the holdings up, and names those without a purchase', async () => {
+    const { whole, counted, leftOut } = await open().getWholeReturn()
+    expect(counted.length).toBeGreaterThan(0)
+    expect(leftOut.every(({ gap }) => gap === 'no-trades')).toBe(true)
+    const sum = counted.reduce((total, row) => total + row.total, 0)
+    expect(whole?.total).toBeCloseTo(sum, 1)
+  })
+
   test('confirms a value written by hand', async () => {
     const api = open()
     await api.confirmHoldingValue(7, null)

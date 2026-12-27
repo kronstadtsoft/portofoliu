@@ -1,4 +1,13 @@
-import type { AlertRule, ReturnGap, TransactionType } from '@portfolio/shared'
+import type {
+  AlertRule,
+  HistoryCounts,
+  HistoryNotice,
+  HistoryRowState,
+  LeftOutGap,
+  ReturnGap,
+  TradeField,
+  TransactionType,
+} from '@portfolio/shared'
 
 /** A phrase with a count in it, which agrees with the number in Romanian. */
 export interface CountMessage {
@@ -52,6 +61,20 @@ export const en = {
     failures: {
       network: 'Could not reach Portofoliu. Check your connection.',
       timeout: 'The server took too long to respond. Try again.',
+      'refresh-busy': 'Wait a minute before you refresh prices again.',
+      'refresh-timeout':
+        'The refresh took too long. Prices may still arrive: look again in a minute.',
+      'refresh-failed': 'Prices could not be refreshed. Try again later.',
+      'row-not-saved': 'This row could not be saved. Save again to try once more.',
+      'row-out-of-time': 'Not saved yet: the ledger did not get to it. Save again to finish.',
+      'file-unreadable': 'That file could not be opened. Choose it again, or another one.',
+      'import-empty': 'Choose a file or paste a list with one transaction on each row.',
+      'import-too-large': 'That file is too large.',
+      'import-not-text':
+        'That is not a CSV file. In Excel or Google Sheets, save the sheet as CSV first.',
+      'import-too-many':
+        'That list has more than 500 rows. Split it into smaller files, the oldest first.',
+      'import-sample': 'The sample cannot read files. Sign in to import your own list.',
       'stale-write': 'This record changed elsewhere after you opened it. Reload and try again.',
       'too-many-attempts': 'Too many attempts from this connection. Wait a minute and try again.',
       'registration-full': 'Registration is full for now.',
@@ -60,6 +83,12 @@ export const en = {
       'sign-in-expired': 'That sign-in has expired. Start again.',
       'apple-unverified': 'Apple could not confirm the sign-in. Try again.',
       'session-ended': 'Your session ended. Sign in again.',
+      'two-step-wrong-code':
+        'That code is not right, or was already used. Wait for the next one, then try again.',
+      'two-step-too-many': 'Too many codes were tried. Wait 15 minutes, then try again.',
+      'two-step-expired': 'That took too long. Sign in again.',
+      'email-unconfirmed':
+        'Confirm your email address first. For a new link, choose “Forgotten your password?” and enter your address.',
       'account-suspended': 'This membership is suspended and cannot be used.',
       'export-busy': 'One export at a time. Wait a minute and try again.',
       'export-failed': 'The export could not be built. Try again later.',
@@ -84,8 +113,11 @@ export const en = {
         'The cost of this holding is in {about}. Enter the amount in {about}, or choose “Already counts this”.',
       'trade-closed':
         'This holding is closed, so a trade cannot change it. Reopen it first, or choose “Already counts this”.',
+      'split-stale': 'That split was already answered, or the holding changed. Nothing was saved.',
+      'split-rounds-to-zero':
+        'Applying this split would round the quantity down to 0. Edit the quantity by hand instead.',
       'trade-split':
-        'The symbol of this holding has split. Answer the split on the website first, then record the trade.',
+        'The symbol of this holding has split. Answer the split in Holdings first, then record the trade.',
       'challenge-failed': 'The check did not pass. Try signing in again.',
       'challenge-unavailable': 'Sign-in is paused for this address. Wait a minute and try again.',
     },
@@ -123,6 +155,12 @@ export const en = {
     humanCheckBody:
       'This email address was tried several times in the last minute. Confirm that you are a person to continue.',
     humanCheckFailed: 'The check could not finish. Try signing in again.',
+    twoStepTitle: 'Enter your code',
+    twoStepBody:
+      'Two-step sign-in is on. Open your authenticator app and type its six-digit code, or use a recovery code.',
+    twoStepCode: 'Code',
+    twoStepMissing: 'Enter the code from your authenticator app.',
+    twoStepRestart: 'Back to sign in',
     signUpPrompt: 'Not a member yet?',
     signUpLink: 'Sign up free',
     forgotPassword: 'Forgotten your password?',
@@ -134,6 +172,8 @@ export const en = {
     lockedTitle: 'Portofoliu is locked',
     lockedLede: 'Unlock with biometrics to view your ledger.',
     unlockButton: 'Unlock',
+    unlockPrompt: 'Unlock Portofoliu',
+    lockPrompt: 'Turn on biometric lock for Portofoliu',
     signOutInstead: 'Sign out',
     tryDemo: 'Try it with sample data',
   },
@@ -149,6 +189,12 @@ export const en = {
     title: 'Net worth',
     refreshPrices: 'Refresh prices',
     refreshing: 'Refreshing…',
+    refreshed: {
+      ok: 'Prices refreshed.',
+      partial: 'Some prices could not be refreshed. The others are up to date.',
+      skipped: 'Prices are being refreshed right now. Look again in a minute.',
+      sample: 'Sample prices do not change.',
+    },
     valuedAt: 'Valued',
     day: 'Day',
     grossAssets: 'Gross assets',
@@ -163,6 +209,10 @@ export const en = {
     clearAlert: 'Clear',
     emptyTitle: 'Your ledger starts empty',
     emptyLede: 'Add a holding or an account to begin tracking what you own and owe.',
+    trendMissing: {
+      one: '{n} day has no total in your base currency and is not on the graph.',
+      other: '{n} days have no total in your base currency and are not on the graph.',
+    } as CountMessage,
     trendFailed: 'The trend could not be loaded. Pull down to try again.',
     noMove: {
       'no-earlier-day': 'no earlier day to compare with yet',
@@ -185,7 +235,7 @@ export const en = {
     privacyActive: 'Amounts hidden',
     ranges: { '30d': '30d', ytd: 'YTD', '1y': '1Y', all: 'All' },
     categories: {
-      equities: 'Equities',
+      equities: 'Stocks and funds',
       property: 'Property',
       bonds: 'Bonds',
       gold: 'Gold',
@@ -253,6 +303,24 @@ export const en = {
     unarchiveConfirm: 'Reopen this account? Closed holdings stay closed.',
     deleteAccountConfirm: 'Deleting releases its holdings to Held directly.',
   },
+  splits: {
+    waiting: { one: 'Stock split to answer', other: 'Stock splits to answer' } as CountMessage,
+    waitingBody:
+      '{symbols}: until you say whether the quantity counts the new shares, net worth can be wrong.',
+    open: 'Open Holdings',
+    title: '{symbol} has split',
+    forward: 'On {day}, each share became {count}.',
+    reverse: {
+      one: 'On {day}, every {count} share became one.',
+      other: 'On {day}, every {count} shares became one.',
+    } as CountMessage,
+    question: 'Does the quantity of {name} still count the shares from before?',
+    apply: 'Yes, update it',
+    applyTo: 'Yes, make it {quantity}',
+    keep: 'No, keep it',
+    keepAt: 'No, keep {quantity}',
+    asRecorded: 'Each quantity is shown as it was recorded.',
+  },
   research: {
     title: 'Research',
     newNote: 'New note',
@@ -307,6 +375,130 @@ export const en = {
     notRefreshed: 'Not refreshed',
     empty: 'No research notes match.',
   },
+  history: {
+    title: 'Import transactions',
+    open: 'Import past transactions',
+    lede: 'Bring in what you bought, sold and received in the past, from a CSV file of your broker. Your holdings stay as they are. You see every row before anything is saved.',
+    pick: 'Choose a CSV file',
+    paste: 'Or paste the list',
+    pasteHint: 'Include the row with the headings. Up to 500 rows.',
+    check: 'Check the list',
+    again: 'Check again',
+    checking: 'Checking…',
+    restart: 'Start over',
+    reading: 'How the list is read',
+    showReading: 'Show how the list is read',
+    hideReading: 'Hide how the list is read',
+    field: {
+      date: 'Date',
+      type: 'Type',
+      name: 'Name',
+      symbol: 'Symbol',
+      quantity: 'Quantity',
+      price: 'Price per unit',
+      amount: 'Total amount',
+      fee: 'Fee to add',
+      currency: 'Currency',
+    } as Record<TradeField, string>,
+    notListed: 'Not in the list',
+    dates: 'Dates look like',
+    order: { 'day-first': 'Day first: 31/12/2025', 'month-first': 'Month first: 12/31/2025' },
+    numbers: 'Numbers look like',
+    fallback: 'Currency if not written',
+    totalNote:
+      'The total is what a purchase cost with its fees, or what a sale brought after them. Pick a fee only when the total leaves it out.',
+    feesNotAdded:
+      'Not added to the amounts: {columns}. That is right when the total already includes them.',
+    pickOrder:
+      'Some dates can be read two ways: 03/04/2025 is in April or in March. Pick how dates look in this list, then check again.',
+    pickMark:
+      'Some figures can be read two ways: 1.500 is a thousand and a half, or one and a half. Pick how numbers look in this list, then check again.',
+    holdings: 'Which holding each one is',
+    leaveOut: 'Leave out',
+    unnamed: 'Rows without a name',
+    closed: '{name} (closed)',
+    missing:
+      'Transactions belong to a holding. If one is missing here, add it in Holdings first, then import the list.',
+    after: 'After the import',
+    addsUp: 'The trades add up.',
+    addsUpRate: 'The trades add up. Return {rate}.',
+    addsUpYearly: 'The trades add up. Return {rate} a year.',
+    rows: 'Rows in the list',
+    counts: {
+      fresh: { one: '{n} new transaction', other: '{n} new transactions' },
+      recorded: { one: '{n} already recorded', other: '{n} already recorded' },
+      noHolding: { one: '{n} row without a holding', other: '{n} rows without a holding' },
+      unreadable: { one: '{n} row that is not imported', other: '{n} rows that are not imported' },
+      leftOut: { one: '{n} row left out', other: '{n} rows left out' },
+    } as Record<keyof HistoryCounts, CountMessage>,
+    change: 'Change',
+    changeFor: '{label}: pick another holding',
+    row: 'Row {n}',
+    rowCount: { one: '{n} row', other: '{n} rows' } as CountMessage,
+    showAll: { one: 'Show {n} more row', other: 'Show {n} more rows' } as CountMessage,
+    state: {
+      new: 'New',
+      recorded: 'Already recorded',
+      'left-out': 'Left out',
+      'no-holding': 'No holding picked',
+      type: 'Not a purchase, sale, dividend, interest or fee.',
+      date: 'The date could not be read, or has not come yet.',
+      quantity: 'The quantity is missing or could not be read.',
+      amount: 'The amount is missing or could not be read.',
+      currency: 'The currency is not supported, or the fee is in another one.',
+    } as Record<HistoryRowState, string>,
+    save: { one: 'Save {n} transaction', other: 'Save {n} transactions' } as CountMessage,
+    changed: 'Check the list again to see it with your changes.',
+    notice: {
+      'read-again':
+        'Nothing was saved yet, because the list is read in another way since the last check. These are the rows as they are now.',
+      'import-nothing': 'Every row is left out. Tick at least one to import it.',
+      'import-recorded': 'There is nothing new to save in this list.',
+      'partly-saved': 'Saved {saved} of {of}. Save again for the rest.',
+    } as Record<HistoryNotice['code'], string>,
+    saved: {
+      one: 'Imported {n} transaction. Your holdings were not changed.',
+      other: 'Imported {n} transactions. Your holdings were not changed.',
+    } as CountMessage,
+  },
+  wholeReturn: {
+    title: 'Return',
+    open: 'See what your investments returned',
+    empty:
+      'Record what you bought and sold, from the first purchase. This screen then shows what your investments returned together.',
+    countedRows: {
+      one: '{n} holding counted.',
+      other: '{n} holdings counted, sold ones included.',
+    } as CountMessage,
+    leftOutRows: {
+      one: '{n} holding is not counted: see why below.',
+      other: '{n} holdings are not counted: see why below.',
+    } as CountMessage,
+    basis:
+      'Debts, and cash without a recorded purchase, are left out. Amounts in another currency are converted at the rate of their day, so exchange rates are part of the return.',
+    worth: 'Worth today',
+    stale: {
+      one: '{n} holding has an old price, value or exchange rate.',
+      other: '{n} holdings have an old price, value or exchange rate.',
+    } as CountMessage,
+    bought: 'Bought in total',
+    boughtNote: 'Also with money from earlier sales.',
+    noIndex:
+      'No comparison with an index is shown. It needs index prices for every day you bought or sold, and an index that could have paid what you took out.',
+    byHolding: 'By holding',
+    perYear: 'per year',
+    inTotal: 'in total',
+    notCounted: 'Not counted',
+    gap: {
+      'no-trades': 'No purchase recorded',
+      currencies: 'Transactions in more than one currency',
+      split: 'A stock split waits for your answer in Holdings',
+      quantity: 'Purchases and sales do not add up to its quantity',
+      outdated: 'Its value was written before the last trade',
+      value: 'No current value',
+      rate: 'No exchange rate for today or for one of its days',
+    } as Record<LeftOutGap, string>,
+  },
   transactions: {
     title: 'Transactions',
     record: 'Record transaction',
@@ -330,7 +522,7 @@ export const en = {
     gap: {
       'no-trades': 'Record what you bought to see the return, from the first purchase.',
       currencies: 'No return is shown because the transactions are in more than one currency.',
-      split: 'No return is shown until you answer the stock split on the website.',
+      split: 'No return is shown until you answer the stock split in Holdings.',
       quantity:
         'No return is shown because the purchases and sales recorded here do not add up to the quantity of the holding.',
       outdated:
@@ -550,6 +742,21 @@ export const ro: Messages = {
     failures: {
       network: 'Portofoliu nu a putut fi contactat. Verifică conexiunea.',
       timeout: 'Serverul a răspuns prea greu. Încearcă din nou.',
+      'refresh-busy': 'Așteaptă un minut înainte să actualizezi din nou prețurile.',
+      'refresh-timeout':
+        'Actualizarea a durat prea mult. Prețurile pot sosi totuși: verifică peste un minut.',
+      'refresh-failed': 'Prețurile nu au putut fi actualizate. Încearcă din nou mai târziu.',
+      'row-not-saved': 'Rândul nu a putut fi salvat. Salvează din nou ca să mai încerci.',
+      'row-out-of-time':
+        'Nesalvat încă: registrul nu a ajuns la el. Salvează din nou ca să termini.',
+      'file-unreadable': 'Fișierul nu a putut fi deschis. Alege-l din nou sau alege altul.',
+      'import-empty': 'Alege un fișier sau lipește o listă cu câte o tranzacție pe rând.',
+      'import-too-large': 'Fișierul este prea mare.',
+      'import-not-text':
+        'Acesta nu este un fișier CSV. În Excel sau Google Sheets, salvează întâi foaia ca CSV.',
+      'import-too-many':
+        'Lista are peste 500 de rânduri. Împarte-o în fișiere mai mici, începând cu cel mai vechi.',
+      'import-sample': 'Exemplul nu poate citi fișiere. Autentifică-te ca să imporți lista ta.',
       'stale-write':
         'Înregistrarea a fost modificată în altă parte după ce ai deschis-o. Reîncarc-o și încearcă din nou.',
       'too-many-attempts':
@@ -560,6 +767,13 @@ export const ro: Messages = {
       'sign-in-expired': 'Autentificarea a expirat. Ia-o de la capăt.',
       'apple-unverified': 'Apple nu a putut confirma autentificarea. Încearcă din nou.',
       'session-ended': 'Sesiunea s-a încheiat. Autentifică-te din nou.',
+      'two-step-wrong-code':
+        'Codul nu este corect sau a fost deja folosit. Așteaptă codul următor și încearcă din nou.',
+      'two-step-too-many':
+        'Au fost încercate prea multe coduri. Așteaptă 15 minute, apoi încearcă din nou.',
+      'two-step-expired': 'A durat prea mult. Autentifică-te din nou.',
+      'email-unconfirmed':
+        'Confirmă mai întâi adresa de e-mail. Pentru un link nou, alege „Ai uitat parola?” și scrie adresa.',
       'account-suspended': 'Acest cont este suspendat și nu poate fi folosit.',
       'export-busy': 'Un singur export pe rând. Așteaptă un minut și încearcă din nou.',
       'export-failed': 'Exportul nu a putut fi creat. Încearcă mai târziu.',
@@ -584,8 +798,12 @@ export const ro: Messages = {
         'Costul acestei dețineri este în {about}. Scrie suma în {about} sau alege „O include deja”.',
       'trade-closed':
         'Deținerea este închisă, deci o tranzacție nu o poate modifica. Redeschide-o sau alege „O include deja”.',
+      'split-stale':
+        'Ai răspuns deja la această divizare sau deținerea s-a schimbat. Nu s-a salvat nimic.',
+      'split-rounds-to-zero':
+        'Aplicată, divizarea ar rotunji cantitatea la 0. Modifică tu cantitatea.',
       'trade-split':
-        'Acțiunea acestei dețineri s-a divizat. Răspunde întâi pe site la divizare, apoi înregistrează tranzacția.',
+        'Acțiunea acestei dețineri s-a divizat. Răspunde întâi la divizare, în Dețineri, apoi înregistrează tranzacția.',
       'challenge-failed': 'Verificarea nu a reușit. Încearcă din nou să te autentifici.',
       'challenge-unavailable':
         'Autentificarea este oprită temporar pentru această adresă. Așteaptă un minut și încearcă din nou.',
@@ -624,6 +842,12 @@ export const ro: Messages = {
     humanCheckBody:
       'Adresa de e-mail a fost încercată de mai multe ori în ultimul minut. Confirmă că ești o persoană ca să continui.',
     humanCheckFailed: 'Verificarea nu s-a putut încheia. Încearcă din nou să te autentifici.',
+    twoStepTitle: 'Introdu codul',
+    twoStepBody:
+      'Autentificarea în doi pași este activă. Deschide aplicația de autentificare și scrie codul din șase cifre sau folosește un cod de recuperare.',
+    twoStepCode: 'Cod',
+    twoStepMissing: 'Introdu codul din aplicația de autentificare.',
+    twoStepRestart: 'Înapoi la autentificare',
     signUpPrompt: 'Nu ai încă un cont?',
     signUpLink: 'Creează cont gratuit',
     forgotPassword: 'Ai uitat parola?',
@@ -635,6 +859,8 @@ export const ro: Messages = {
     lockedTitle: 'Portofoliu este blocat',
     lockedLede: 'Deblochează biometric pentru a vedea registrul.',
     unlockButton: 'Deblochează',
+    unlockPrompt: 'Deblochează Portofoliu',
+    lockPrompt: 'Activează blocarea biometrică pentru Portofoliu',
     signOutInstead: 'Deconectează-te',
     tryDemo: 'Încearcă aplicația cu date de exemplu',
   },
@@ -650,6 +876,12 @@ export const ro: Messages = {
     title: 'Avere netă',
     refreshPrices: 'Actualizează prețuri',
     refreshing: 'Se actualizează…',
+    refreshed: {
+      ok: 'Prețurile sunt actualizate.',
+      partial: 'Unele prețuri nu au putut fi actualizate. Celelalte sunt la zi.',
+      skipped: 'Prețurile se actualizează chiar acum. Verifică din nou peste un minut.',
+      sample: 'Prețurile din exemplu nu se schimbă.',
+    },
     valuedAt: 'Evaluat',
     day: 'Zi',
     grossAssets: 'Active brute',
@@ -664,6 +896,11 @@ export const ro: Messages = {
     clearAlert: 'Confirmă',
     emptyTitle: 'Registrul începe gol',
     emptyLede: 'Adaugă o deținere sau un cont pentru a începe evidența averii.',
+    trendMissing: {
+      one: '{n} zi nu are un total în moneda de bază și lipsește din grafic.',
+      other: '{n} zile nu au un total în moneda de bază și lipsesc din grafic.',
+      many: '{n} de zile nu au un total în moneda de bază și lipsesc din grafic.',
+    },
     trendFailed: 'Graficul nu a putut fi încărcat. Trage în jos ca să încerci din nou.',
     noMove: {
       'no-earlier-day': 'nu există încă o zi anterioară de comparat',
@@ -686,7 +923,7 @@ export const ro: Messages = {
     privacyActive: 'Sume ascunse',
     ranges: { '30d': '30z', ytd: 'Anul curent', '1y': '1A', all: 'Tot' },
     categories: {
-      equities: 'Acțiuni & ETF',
+      equities: 'Acțiuni și fonduri',
       property: 'Proprietăți',
       bonds: 'Obligațiuni',
       gold: 'Aur',
@@ -754,6 +991,28 @@ export const ro: Messages = {
     unarchiveConfirm: 'Redeschizi acest cont? Deținerile închise rămân închise.',
     deleteAccountConfirm: 'Ștergerea mută deținerile la Deținut direct.',
   },
+  splits: {
+    waiting: {
+      one: 'Divizare de acțiuni fără răspuns',
+      other: 'Divizări de acțiuni fără răspuns',
+    },
+    waitingBody:
+      '{symbols}: până nu spui dacă numărul de acțiuni este cel nou, averea netă poate fi greșită.',
+    open: 'Deschide Dețineri',
+    title: '{symbol} s-a divizat',
+    forward: 'Pe {day}, fiecare acțiune a devenit {count}.',
+    reverse: {
+      one: 'Pe {day}, câte {count} acțiune a devenit una.',
+      other: 'Pe {day}, câte {count} acțiuni au devenit una.',
+      many: 'Pe {day}, câte {count} de acțiuni au devenit una.',
+    },
+    question: 'Cantitatea din {name} este tot cea de dinainte?',
+    apply: 'Da, actualizeaz-o',
+    applyTo: 'Da, treci {quantity}',
+    keep: 'Nu, las-o așa',
+    keepAt: 'Nu, rămâne {quantity}',
+    asRecorded: 'Fiecare cantitate apare așa cum a fost înregistrată.',
+  },
   research: {
     title: 'Cercetare',
     newNote: 'Notă nouă',
@@ -808,6 +1067,157 @@ export const ro: Messages = {
     notRefreshed: 'Neactualizat',
     empty: 'Nu există note de cercetare care să corespundă.',
   },
+  history: {
+    title: 'Importă tranzacții',
+    open: 'Importă tranzacțiile din trecut',
+    lede: 'Adu ce ai cumpărat, vândut și încasat în trecut, dintr-un fișier CSV de la broker. Deținerile rămân cum sunt. Vezi fiecare rând înainte să se salveze ceva.',
+    pick: 'Alege un fișier CSV',
+    paste: 'Sau lipește lista',
+    pasteHint: 'Include și rândul cu titlurile coloanelor. Cel mult 500 de rânduri.',
+    check: 'Verifică lista',
+    again: 'Verifică din nou',
+    checking: 'Se verifică…',
+    restart: 'Ia-o de la capăt',
+    reading: 'Cum este citită lista',
+    showReading: 'Arată cum este citită lista',
+    hideReading: 'Ascunde cum este citită lista',
+    field: {
+      date: 'Data',
+      type: 'Tip',
+      name: 'Nume',
+      symbol: 'Simbol',
+      quantity: 'Cantitate',
+      price: 'Preț pe unitate',
+      amount: 'Suma totală',
+      fee: 'Comision de adăugat',
+      currency: 'Monedă',
+    },
+    notListed: 'Nu este în listă',
+    dates: 'Cum arată datele',
+    order: { 'day-first': 'Întâi ziua: 31/12/2025', 'month-first': 'Întâi luna: 12/31/2025' },
+    numbers: 'Cum arată numerele',
+    fallback: 'Moneda, dacă nu este scrisă',
+    totalNote:
+      'Totalul este cât a costat o cumpărare cu comisioane sau cât a adus o vânzare după ele. Alege un comision doar când totalul nu îl cuprinde.',
+    feesNotAdded: 'Neadăugate la sume: {columns}. Este corect când totalul le cuprinde deja.',
+    pickOrder:
+      'Unele date pot fi citite în două feluri: 03/04/2025 este în aprilie sau în martie. Alege cum arată datele din listă, apoi verifică din nou.',
+    pickMark:
+      'Unele cifre pot fi citite în două feluri: 1.500 este o mie cinci sute sau unu și jumătate. Alege cum arată numerele din listă, apoi verifică din nou.',
+    holdings: 'Ce deținere este fiecare',
+    leaveOut: 'Lasă deoparte',
+    unnamed: 'Rânduri fără nume',
+    closed: '{name} (închisă)',
+    missing:
+      'Tranzacțiile țin de o deținere. Dacă lipsește una aici, adaug-o întâi la Dețineri, apoi importă lista.',
+    after: 'După import',
+    addsUp: 'Tranzacțiile se potrivesc.',
+    addsUpRate: 'Tranzacțiile se potrivesc. Randament {rate}.',
+    addsUpYearly: 'Tranzacțiile se potrivesc. Randament {rate} pe an.',
+    rows: 'Rândurile din listă',
+    counts: {
+      fresh: {
+        one: '{n} tranzacție nouă',
+        other: '{n} tranzacții noi',
+        many: '{n} de tranzacții noi',
+      },
+      recorded: { one: '{n} deja înregistrată', other: '{n} deja înregistrate' },
+      noHolding: {
+        one: '{n} rând fără deținere',
+        other: '{n} rânduri fără deținere',
+        many: '{n} de rânduri fără deținere',
+      },
+      unreadable: {
+        one: '{n} rând care nu se importă',
+        other: '{n} rânduri care nu se importă',
+        many: '{n} de rânduri care nu se importă',
+      },
+      leftOut: {
+        one: '{n} rând lăsat deoparte',
+        other: '{n} rânduri lăsate deoparte',
+        many: '{n} de rânduri lăsate deoparte',
+      },
+    },
+    change: 'Schimbă',
+    changeFor: '{label}: alege altă deținere',
+    row: 'Rândul {n}',
+    rowCount: { one: '{n} rând', other: '{n} rânduri', many: '{n} de rânduri' },
+    showAll: {
+      one: 'Arată încă {n} rând',
+      other: 'Arată încă {n} rânduri',
+      many: 'Arată încă {n} de rânduri',
+    },
+    state: {
+      new: 'Nouă',
+      recorded: 'Deja înregistrată',
+      'left-out': 'Lăsată deoparte',
+      'no-holding': 'Nicio deținere aleasă',
+      type: 'Nu este o cumpărare, o vânzare, un dividend, o dobândă sau un comision.',
+      date: 'Data nu a putut fi citită sau este în viitor.',
+      quantity: 'Cantitatea lipsește sau nu a putut fi citită.',
+      amount: 'Suma lipsește sau nu a putut fi citită.',
+      currency: 'Moneda nu este acceptată sau comisionul este în altă monedă.',
+    },
+    save: {
+      one: 'Salvează {n} tranzacție',
+      other: 'Salvează {n} tranzacții',
+      many: 'Salvează {n} de tranzacții',
+    },
+    changed: 'Verifică din nou lista ca să o vezi cu modificările tale.',
+    notice: {
+      'read-again':
+        'Nu s-a salvat nimic încă, fiindcă lista este citită altfel decât la ultima verificare. Acestea sunt rândurile de acum.',
+      'import-nothing': 'Toate rândurile sunt lăsate deoparte. Bifează cel puțin unul.',
+      'import-recorded': 'Nu este nimic nou de salvat în această listă.',
+      'partly-saved': 'Salvate: {saved} din {of}. Salvează din nou pentru rest.',
+    },
+    saved: {
+      one: 'S-a importat {n} tranzacție. Deținerile nu s-au schimbat.',
+      other: 'S-au importat {n} tranzacții. Deținerile nu s-au schimbat.',
+      many: 'S-au importat {n} de tranzacții. Deținerile nu s-au schimbat.',
+    },
+  },
+  wholeReturn: {
+    title: 'Randament',
+    open: 'Vezi randamentul investițiilor',
+    empty:
+      'Înregistrează ce ai cumpărat și ce ai vândut, de la prima achiziție. Aici apare apoi randamentul tuturor investițiilor la un loc.',
+    countedRows: {
+      one: 'Calculat din {n} deținere.',
+      other: 'Calculat din {n} dețineri, inclusiv cele vândute.',
+      many: 'Calculat din {n} de dețineri, inclusiv cele vândute.',
+    },
+    leftOutRows: {
+      one: '{n} deținere nu este inclusă: vezi mai jos de ce.',
+      other: '{n} dețineri nu sunt incluse: vezi mai jos de ce.',
+      many: '{n} de dețineri nu sunt incluse: vezi mai jos de ce.',
+    },
+    basis:
+      'Datoriile și numerarul fără o achiziție înregistrată nu intră în calcul. Sumele în altă monedă sunt convertite la cursul din ziua lor, deci și cursul face parte din randament.',
+    worth: 'Valoare azi',
+    stale: {
+      one: '{n} deținere are un preț, o valoare sau un curs vechi.',
+      other: '{n} dețineri au un preț, o valoare sau un curs vechi.',
+      many: '{n} de dețineri au un preț, o valoare sau un curs vechi.',
+    },
+    bought: 'Total cumpărat',
+    boughtNote: 'Inclusiv cu bani din vânzări anterioare.',
+    noIndex:
+      'Nu apare o comparație cu un indice. Ea are nevoie de prețurile indicelui în fiecare zi în care ai cumpărat sau ai vândut și de un indice care ar fi putut plăti cât ai retras.',
+    byHolding: 'Pe dețineri',
+    perYear: 'pe an',
+    inTotal: 'în total',
+    notCounted: 'Neincluse',
+    gap: {
+      'no-trades': 'Nicio achiziție înregistrată',
+      currencies: 'Tranzacții în mai multe monede',
+      split: 'O divizare de acțiuni așteaptă răspunsul tău în Dețineri',
+      quantity: 'Cumpărările și vânzările nu dau cantitatea deținută',
+      outdated: 'Valoarea a fost scrisă înainte de ultima tranzacție',
+      value: 'Nicio valoare curentă',
+      rate: 'Lipsește cursul de azi sau cel dintr-una dintre zile',
+    },
+  },
   transactions: {
     title: 'Tranzacții',
     record: 'Înregistrează o tranzacție',
@@ -831,7 +1241,7 @@ export const ro: Messages = {
     gap: {
       'no-trades': 'Înregistrează ce ai cumpărat, de la prima achiziție, ca să vezi randamentul.',
       currencies: 'Randamentul nu apare, fiindcă tranzacțiile sunt în mai multe monede.',
-      split: 'Randamentul nu apare până nu răspunzi pe site la divizarea acțiunii.',
+      split: 'Randamentul nu apare până nu răspunzi la divizarea acțiunii, în Dețineri.',
       quantity:
         'Randamentul nu apare, fiindcă cumpărările și vânzările de aici nu dau cantitatea deținută.',
       outdated:

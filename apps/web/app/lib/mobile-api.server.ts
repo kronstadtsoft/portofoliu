@@ -4,6 +4,7 @@ import {
   CURRENT_UPDATED_AT,
   clientBucketOf,
   dailyMovement,
+  EMAIL_UNCONFIRMED_CODE,
   EXPECTED_UPDATED_AT_HEADER,
   LIABILITY_KIND,
   MCP_URL,
@@ -22,7 +23,7 @@ import {
   readHoldingAlerts,
 } from './alerts.server'
 import { apiKeySection, apiKeyUsageQuery } from './api-keys'
-import { parseMonth, parseType, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
+import { parseMonth, parseType, readEvents, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
 import { asUser, type CmsUser, cmsFetch, cmsOrigin, firstError } from './cms.server'
 import { finishSecondStep, login } from './cms-auth.server'
 import {
@@ -38,6 +39,7 @@ import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-j
 import { CMS_COOKIE } from './cookies.server'
 import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
 import { historyOf, historyRangeOf, rangeStart, readFrom } from './history'
+import { importHistoryData } from './history-import.server'
 import { groupModeOf, shapeHoldings } from './holdings-data'
 import { lastConfirmedAt } from './last-confirmed'
 import { todayIso } from './ledger-fields'
@@ -67,7 +69,7 @@ import {
 } from './social-auth.server'
 import { answerSplit } from './split-answer.server'
 import { pendingSplits, SPLIT_REFUSAL_MESSAGE } from './split-notices'
-import { readHoldingTransactions, recordOnce } from './transactions.server'
+import { readHoldingTransactions, readWholeReturn, recordOnce } from './transactions.server'
 import { TURNSTILE_UNCONFIGURED_MESSAGE, verifyTurnstile } from './turnstile.server'
 
 const UNKNOWN_CLIENT = 'unknown'
@@ -226,6 +228,9 @@ async function handleLogin(env: Env, request: Request): Promise<Response> {
     }
     if (result.kind === 'suspended') {
       return mobileJson({ code: ACCOUNT_SUSPENDED_CODE, error: result.message }, FORBIDDEN)
+    }
+    if (result.kind === 'unconfirmed') {
+      return mobileJson({ code: EMAIL_UNCONFIRMED_CODE, error: result.message }, FORBIDDEN)
     }
     return mobileJson(
       {
@@ -667,13 +672,14 @@ async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promis
   if (found === null || found.holding.kind === LIABILITY_KIND) {
     return mobileJson({ code: 'not-found', error: 'Holding not found.' }, NOT_FOUND)
   }
-  const { holding, entries, currency, today, read, indexes } = found
+  const { holding, entries, currency, today, read, indexes, splits } = found
   return mobileJson({
     name: holding.name,
     currency,
     byHand: holding.valuation === 'manual',
     value: holding.manualValue,
     updatedAt: holding.updatedAt,
+    splits,
     today,
     read,
     indexes,
@@ -764,6 +770,15 @@ async function handleResearchUpdateLog(ctx: AuthedContext, id: string): Promise<
   return append(LOG_ATTEMPTS)
 }
 
+/** The phone sends the name of a file percent-encoded: `raport%20anual.pdf`. */
+function sentName(name: string): string {
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return name
+  }
+}
+
 async function handleResearchArtifactUpload(ctx: AuthedContext, id: string): Promise<Response> {
   if (oversizeRequest(ctx.request)) {
     return mobileJson({ error: OVERSIZE }, TOO_LARGE)
@@ -774,11 +789,45 @@ async function handleResearchArtifactUpload(ctx: AuthedContext, id: string): Pro
   } catch {
     return mobileJson({ error: 'Invalid multipart upload.' }, BAD_REQUEST)
   }
+  const file = form.get('file')
+  if (file instanceof File) {
+    form.set('file', file, sentName(file.name))
+  }
   const refusal = await attachArtifact(ctx.cms, id, form)
   if (refusal !== null) {
     return mobileJson({ error: refusal.message }, refusal.status)
   }
   return mobileJson({ ok: true }, CREATED)
+}
+
+async function handleHistoryImport(ctx: AuthedContext): Promise<Response> {
+  if (oversizeRequest(ctx.request)) {
+    return mobileJson({ code: 'import-too-large', error: OVERSIZE }, TOO_LARGE)
+  }
+  let form: FormData
+  try {
+    form = await ctx.request.formData()
+  } catch {
+    return mobileJson({ error: 'Invalid multipart upload.' }, BAD_REQUEST)
+  }
+  // A save goes in parts. One that gets no answer must not hide that the parts before it were saved.
+  const cms = {
+    ...ctx.cms,
+    fetch: async (path: string, init?: RequestInit) => {
+      try {
+        return await ctx.cms.fetch(path, init)
+      } catch (error) {
+        if (error instanceof MobileApiError && error.code === 'unavailable') {
+          return new Response(null, { status: error.status })
+        }
+        throw error
+      }
+    },
+  }
+  const answer = await importHistoryData(cms, form)
+  return 'state' in answer
+    ? mobileJson(answer)
+    : mobileJson({ code: answer.code, error: answer.message }, BAD_REQUEST)
 }
 
 function artifactFilePath(doc: Record<string, unknown>, origin: string): string | null {
@@ -841,6 +890,9 @@ async function handleArtifactFileDownload(ctx: AuthedContext, id: string): Promi
   return new Response(fileResponse.body, { status: OK, headers })
 }
 
+/** More than a phone schedules at once, so that it always has enough. */
+const REMINDER_LIMIT = 30
+
 async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
   const settings = await getSettings(ctx.cms)
   const now = new Date(startOfDayIn(new Date(), settings.timeZone))
@@ -850,7 +902,10 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
   const end = new Date(Date.UTC(ref.year, ref.month + 1, 1)).toISOString()
   const typed = type === null ? {} : { 'where[type][equals]': type }
 
-  const [gridBody, upcomingBody, countBody, subjects] = await Promise.all([
+  // The phone keeps its reminders from the view it opens with, not from a month or a type.
+  const remind = !(ctx.url.searchParams.has('month') || ctx.url.searchParams.has('type'))
+
+  const [gridBody, upcomingBody, openBody, countBody, subjects] = await Promise.all([
     ctx.cms.read(
       `/api/events?${query({
         depth: '1',
@@ -870,6 +925,17 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
         ...typed,
       })}`,
     ),
+    remind
+      ? ctx.cms.read(
+          `/api/events?${query({
+            depth: '1',
+            sort: 'date',
+            limit: String(REMINDER_LIMIT),
+            'where[date][greater_than_equal]': now.toISOString(),
+            'where[done][not_equals]': 'true',
+          })}`,
+        )
+      : null,
     ctx.cms.read(`/api/events?${query({ depth: '0', limit: '1' })}`),
     eventSubjects(ctx.cms),
   ])
@@ -885,6 +951,8 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
   return mobileJson({
     ...shaped,
     monthEvents: docsOf(gridBody),
+    // Every event the phone can remind of, where `upcoming` is only the first few to show.
+    ...(remind ? { reminders: readEvents(openBody) } : {}),
     subjects,
     timeZone: settings.timeZone,
   })
@@ -1170,6 +1238,9 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   if (head === 'dashboard' && second === undefined && method === 'GET') {
     return handleDashboard(ctx)
   }
+  if (head === 'return' && second === undefined && method === 'GET') {
+    return mobileJson(await readWholeReturn(ctx.cms))
+  }
   if (head === 'refresh-prices' && second === undefined && method === 'POST') {
     const result = await refreshPrices(ctx.env, ctx.user.id)
     return mobileJson(result, result.state === 'failed' ? BAD_REQUEST : OK)
@@ -1249,6 +1320,9 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   }
   if (head === 'alerts') {
     return handleCollection(ctx, 'alerts', second)
+  }
+  if (head === 'transactions' && second === 'import' && method === 'POST') {
+    return handleHistoryImport(ctx)
   }
   if (head === 'transactions') {
     return handleCollection(ctx, 'transactions', second)

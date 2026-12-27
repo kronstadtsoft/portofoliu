@@ -108,6 +108,19 @@ export function DisplayHeading({
   )
 }
 
+/** Secondary text: what a figure means, or what to know about it. */
+export function Note({ children }: { readonly children: ReactNode }) {
+  const c = useColors()
+  return (
+    <Text
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
+      style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
+    >
+      {children}
+    </Text>
+  )
+}
+
 export function Card({
   children,
   style,
@@ -138,14 +151,18 @@ export function MonoText({
   children,
   style,
   numberOfLines,
+  selectable = false,
 }: {
   readonly children: ReactNode
   readonly style?: StyleProp<TextStyle>
   readonly numberOfLines?: number
+  /** Lets a long press copy the text. */
+  readonly selectable?: boolean
 }) {
   const c = useColors()
   return (
     <Text
+      selectable={selectable}
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       numberOfLines={numberOfLines}
       style={[
@@ -237,10 +254,13 @@ export function Button({
 
 export function Chip({
   label,
+  accessibilityLabel = label,
   selected,
   onPress,
 }: {
   readonly label: string
+  /** For a chip that says too little without the name of its group. */
+  readonly accessibilityLabel?: string
   readonly selected: boolean
   readonly onPress: () => void
 }) {
@@ -248,7 +268,7 @@ export function Chip({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected }}
       hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
       onPress={() => {
@@ -424,6 +444,7 @@ function useKeepInSight(
   multiline: boolean,
   length: number,
   keepWith: RefObject<ViewHandle | null> | undefined,
+  hint: string | undefined,
 ): Pick<TextInputProps, 'onFocus' | 'onContentSizeChange' | 'onSelectionChange'> {
   const reveal = useContext(RevealContext)
   const height = useRef<number | null>(null)
@@ -437,6 +458,13 @@ function useKeepInSight(
     },
     [field, keepWith, reveal],
   )
+
+  // A hint can appear, or grow, under a field that is already in use.
+  useEffect(() => {
+    if (hint !== undefined) {
+      show(0)
+    }
+  }, [hint, show])
 
   const followed = multiline || keepWith !== undefined
   useEffect(() => {
@@ -480,11 +508,16 @@ export function Field({ label, hint, error, inputRef, keepWith, ...inputProps }:
   const c = useColors()
   const ownRef = useRef<TextInputHandle>(null)
   const fieldRef = inputRef ?? ownRef
+  const hintRef = useRef<ViewHandle>(null)
+  const multiline = inputProps.multiline === true
+  // iOS shows the line being typed, and leaves what the field says about it under the keyboard.
+  const shownHint = multiline || error ? undefined : hint
   const keepInSight = useKeepInSight(
     fieldRef,
-    inputProps.multiline === true,
+    multiline,
     inputProps.value?.length ?? 0,
-    keepWith,
+    keepWith ?? (shownHint === undefined ? undefined : hintRef),
+    shownHint,
   )
   return (
     <View style={{ gap: 6 }}>
@@ -519,6 +552,7 @@ export function Field({ label, hint, error, inputRef, keepWith, ...inputProps }:
       />
       {hint && !error ? (
         <Text
+          ref={hintRef}
           maxFontSizeMultiplier={MAX_FONT_SCALE}
           style={{ fontSize: 12, lineHeight: 17, color: c.inkFaint }}
         >

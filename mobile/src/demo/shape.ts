@@ -1,11 +1,13 @@
 import {
   computeNetWorth,
+  currencySeries,
   dailyMovement,
   dayIn,
   distanceFromTargets,
   EVENT_TYPES,
   effectiveValuation,
   expectedScenarioValue,
+  factorsTo,
   gainOnCost,
   groupTotals,
   type HoldingValuation,
@@ -17,7 +19,9 @@ import {
   type NetWorthBreakdown,
   type NetWorthPrice,
   oldestOf,
+  type PortfolioReturn,
   performanceOf,
+  portfolioReturnOf,
 } from '@portfolio/shared'
 import type {
   AlertBoard,
@@ -293,6 +297,7 @@ export function holdingsOf(
       closedCount: closed.length,
     },
     holdings: store.holdings,
+    splits: [],
     accounts: store.accounts,
     baseCurrency: breakdown.baseCurrency,
     timeZone: store.settings.timeZone,
@@ -633,6 +638,7 @@ export function calendarOf(store: DemoStore, params: URLSearchParams, now: Date)
       }
     }),
     upcoming: events.filter(({ iso }) => (iso ?? '') >= today).slice(0, UPCOMING_LIMIT),
+    reminders: events.filter(({ iso, done }) => !done && (iso ?? '') >= today),
     subjects: {
       holdings: store.holdings
         .filter(({ closedAt }) => closedAt === null)
@@ -685,4 +691,31 @@ export function transactionsOf(
     entries: entries.slice(0, TRANSACTIONS_SHOWN),
     count: entries.length,
   }
+}
+
+/** The demo has no history of rates, so each trade counts at the rate of today. */
+export function wholeReturnOf(store: DemoStore, now: Date): PortfolioReturn {
+  const breakdown = valued(store, now)
+  const days = store.transactions.map((entry) => entry.day)
+  const currencies = [
+    ...new Set([breakdown.baseCurrency, ...store.transactions.map(({ currency }) => currency)]),
+  ]
+  const rows = currencies.map((currency) => {
+    const perEuro = factorsTo(store.fxRates, currency)('EUR')
+    return {
+      series: currencySeries(currency),
+      days: Object.fromEntries(days.map((at) => [at, perEuro])),
+    }
+  })
+  return portfolioReturnOf(
+    store.holdings.map((holding) => ({
+      ...holding,
+      createdAt: null,
+      splitDecisions: {},
+      splitRatios: {},
+    })),
+    store.transactions,
+    { breakdown, fxRates: store.fxRates, splits: new Map() },
+    { rows, today: dayIn(now, store.settings.timeZone) },
+  )
 }

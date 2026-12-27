@@ -4,6 +4,9 @@ import {
   CURRENT_UPDATED_AT,
   EXPECTED_UPDATED_AT_HEADER,
   FRONT_DOOR_HEADER,
+  type HistoryReview,
+  historyAnswersOf,
+  historyFields,
   MARKET_LATEST_PATH,
   MEMBER_SURFACE,
   sha256Hex,
@@ -925,6 +928,49 @@ describe('what the phone reads', () => {
     expect((await asMember('GET', 'holdings/99/transactions')).status).toBe(404)
   })
 
+  it('lists the splits its units went through, and no other', async () => {
+    const splitAt = '2026-08-10T14:30:00.000Z'
+    answers['GET /api/holdings'] = page([
+      { ...holding, splitRatios: { '2020-08-31T14:30:00.000Z': 4, [splitAt]: 10 } },
+    ])
+    const [first, second] = ['2026-06-01', '2026-09-01'].map((day, at) => ({
+      id: at + 1,
+      holding: 4,
+      type: 'buy',
+      date: `${day}T00:00:00.000Z`,
+      quantity: 1,
+      amount: 80,
+      currency: 'EUR',
+      changesHolding: false,
+    }))
+    const splitsWith = async (entries: unknown[]) => {
+      answers['GET /api/transactions'] = page(entries)
+      const body = (await (await asMember('GET', 'holdings/4/transactions')).json()) as {
+        splits: unknown
+      }
+      return body.splits
+    }
+
+    expect(await splitsWith([second, first])).toEqual([{ at: splitAt, ratio: 10 }])
+    expect(await splitsWith([second])).toEqual([])
+    expect(await splitsWith([])).toEqual([])
+    expect(await splitsWith([{ ...first, date: '2026-08-10T00:00:00.000Z' }])).toEqual([])
+
+    answers['GET /api/holdings'] = page([
+      { ...holding, closedAt: '2026-07-01T00:00:00.000Z', splitRatios: { [splitAt]: 10 } },
+    ])
+    expect(await splitsWith([first])).toEqual([])
+
+    // Closed by hand after the split, once with no sale recorded and once long after it was sold.
+    answers['GET /api/holdings'] = page([
+      { ...holding, closedAt: '2026-10-01T00:00:00.000Z', splitRatios: { [splitAt]: 10 } },
+    ])
+    expect(await splitsWith([first])).toEqual([{ at: splitAt, ratio: 10 }])
+    const sale = { ...first, id: 3, type: 'sell', date: '2026-07-01T00:00:00.000Z' }
+    const dividend = { ...first, id: 4, type: 'dividend', date: '2026-08-20T00:00:00.000Z' }
+    expect(await splitsWith([{ ...dividend, quantity: null }, sale, first])).toEqual([])
+  })
+
   it('names why a trade was refused, so that the phone can say it in Romanian', async () => {
     const message = 'That is more units than the holding has.'
     answers['POST /api/transactions'] = () =>
@@ -947,6 +993,120 @@ describe('what the phone reads', () => {
       error: message,
       fields: { quantity: message },
     })
+  })
+
+  it('imports a list the member checked, and refuses one it cannot read', async () => {
+    const recorded: unknown[] = []
+    answers['GET /api/transactions'] = page([])
+    answers['GET /api/holdings'] = page([
+      { id: 4, name: 'Vanguard', symbol: 'VWCE.DE', kind: 'etf', quantity: 5, valuation: 'market' },
+    ])
+    answers['POST /api/transactions/import'] = () => {
+      const { body } = calls.at(-1) as CmsCall
+      const { entries } = body as { entries: { requestId: string }[] }
+      recorded.push(...entries)
+      return Response.json({ outcomes: entries.map(({ requestId }) => ({ requestId })) })
+    }
+    const sendForm = (fields: readonly (readonly [string, string])[]) => {
+      const form = new FormData()
+      for (const [name, value] of fields) {
+        form.append(name, value)
+      }
+      return asMember('POST', 'transactions/import', form)
+    }
+    const text = [
+      'Date;Type;Symbol;Quantity;Total;Currency',
+      '2025-03-14;Buy;VWCE;3;300,50;EUR',
+      '2025-04-15;Buy;VWCE;2;210,25;EUR',
+      '2025-05-16;Buy;ZZZZ;2;50,25;EUR',
+    ].join('\n')
+
+    const first = (await (
+      await sendForm([
+        ['intent', 'check'],
+        ['text', text],
+      ])
+    ).json()) as {
+      state: string
+      review: HistoryReview
+    }
+    expect(first.state).toBe('review')
+    expect(first.review.rows.map(({ state }) => state)).toEqual(['new', 'new', 'no-holding'])
+    expect(first.review.instruments.map(({ holdingId }) => holdingId)).toEqual([4, null])
+
+    const answersOf = { ...historyAnswersOf(first.review), leftOut: [1] }
+    const saved = await sendForm(historyFields(first.review, answersOf, 'save'))
+    expect(await saved.json()).toEqual({ state: 'saved', count: 1 })
+    expect(recorded).toMatchObject([
+      {
+        holding: 4,
+        type: 'buy',
+        quantity: 3,
+        amount: 300.5,
+        requestId: `${first.review.importId}:0`,
+      },
+    ])
+
+    // The other name was picked after the check, so the rows are shown again before a save.
+    const picked = { ...answersOf, holdings: { ...answersOf.holdings, zzzz: 4 } }
+    const again = (await (await sendForm(historyFields(first.review, picked, 'save'))).json()) as {
+      notice: unknown
+      review: HistoryReview
+    }
+    expect(again.notice).toEqual({ code: 'read-again' })
+    expect(again.review.rows.map(({ state }) => state)).toEqual(['new', 'left-out', 'new'])
+    expect(recorded).toHaveLength(1)
+
+    const none = { ...historyAnswersOf(first.review), leftOut: [0, 1] }
+    expect(await (await sendForm(historyFields(first.review, none, 'save'))).json()).toMatchObject({
+      notice: { code: 'import-nothing' },
+    })
+
+    // The answer to that save was lost: its row is there now, though another one is still left out.
+    answers['GET /api/transactions'] = page([
+      {
+        id: 1,
+        holding: 4,
+        type: 'buy',
+        date: '2025-03-14T00:00:00.000Z',
+        quantity: 3,
+        amount: 300.5,
+        currency: 'EUR',
+      },
+    ])
+    expect(
+      await (await sendForm(historyFields(first.review, answersOf, 'save'))).json(),
+    ).toMatchObject({ notice: { code: 'import-recorded' } })
+
+    // A ledger that stops answering leaves the rows to save again, and says which.
+    answers['GET /api/transactions'] = page([])
+    answers['POST /api/transactions/import'] = () => {
+      throw new Error('no answer')
+    }
+    const unsaved = (await (
+      await sendForm(historyFields(first.review, answersOf, 'save'))
+    ).json()) as { notice: unknown; review: HistoryReview }
+    expect(unsaved.notice).toEqual({ code: 'partly-saved', saved: 0, of: 1 })
+    expect(unsaved.review.rows[0]?.failure?.code).toBe('row-not-saved')
+    expect(unsaved.review.importId).toBe(first.review.importId)
+
+    const refused = await sendForm([
+      ['intent', 'check'],
+      ['text', ' '],
+    ])
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toMatchObject({ code: 'import-empty' })
+  })
+
+  it('names an attached document as it was called on the phone', async () => {
+    answers['POST /api/artifacts'] = () => Response.json({ doc: { id: 9 } }, { status: 201 })
+    const form = new FormData()
+    form.append('type', 'other')
+    form.append('file', new File(['x'], 'raport%20anual.pdf', { type: 'application/pdf' }))
+
+    expect((await asMember('POST', 'research/3/artifacts', form)).status).toBe(201)
+    const { body } = calls.at(-1) as CmsCall
+    expect(((body as FormData).get('file') as File).name).toBe('raport anual.pdf')
   })
 
   it('has no transactions to show for a debt', async () => {
@@ -1082,6 +1242,32 @@ describe('what the phone reads', () => {
         'where[type][equals]': 'earnings',
       }),
     )
+  })
+
+  it('answers the return of the whole portfolio', async () => {
+    answers['GET /api/holdings'] = page([])
+    answers['GET /api/transactions'] = page([])
+    answers['GET /api/market-history'] = page([])
+    const response = await asMember('GET', 'return')
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ whole: null, counted: [], leftOut: [] })
+  })
+
+  it('sends every open event for reminders with the view the phone opens with, and no other', async () => {
+    answers['GET /api/events'] = page([
+      { id: 14, title: 'Results', date: '2027-10-21T00:00:00.000Z', type: 'earnings' },
+    ])
+
+    const response = await asMember('GET', 'calendar')
+
+    expect(await response.json()).toMatchObject({ reminders: [{ id: 14 }] })
+    const open = calls.find(({ search }) => 'where[done][not_equals]' in search)?.search
+    expect(open).toMatchObject({ limit: '30', sort: 'date' })
+
+    for (const view of ['type=earnings', 'month=2027-10']) {
+      const other = await asMember('GET', `calendar?${view}`)
+      expect(await other.json()).not.toHaveProperty('reminders')
+    }
   })
 
   it('opens one event with the holding and note it belongs to', async () => {

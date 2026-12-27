@@ -15,7 +15,7 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useI18n } from '@/i18n'
-import { ApiError } from '@/lib/api'
+import { ApiError, TwoStepRequired } from '@/lib/api'
 import { DEFAULT_ORIGIN, isDevRuntime, PRIVACY_URL, TERMS_URL } from '@/lib/config'
 import { errorText, signInErrorText } from '@/lib/errors'
 import { closeKeyboard } from '@/lib/keyboard'
@@ -33,6 +33,7 @@ import {
   Wordmark,
 } from '@/ui/primitives'
 import { fonts, MAX_FONT_SCALE, radius, space, TOUCH, useColors } from '@/ui/theme'
+import { CodeStep } from './CodeStep'
 import { HumanCheck } from './HumanCheck'
 
 export function SignInScreen() {
@@ -42,6 +43,7 @@ export function SignInScreen() {
   const {
     api,
     signIn,
+    finishTwoStep,
     signInWithSocial,
     startDemo,
     openSignUp,
@@ -63,6 +65,7 @@ export function SignInScreen() {
   const [appleNativeAvailable, setAppleNativeAvailable] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [checkingHuman, setCheckingHuman] = useState(false)
+  const [challenge, setChallenge] = useState<string | null>(null)
 
   const emailRef = useRef<TextInputHandle>(null)
   const passwordRef = useRef<TextInputHandle>(null)
@@ -136,6 +139,9 @@ export function SignInScreen() {
     } catch (err) {
       if (err instanceof ApiError && err.code === 'challenge-required') {
         setCheckingHuman(true)
+      } else if (err instanceof TwoStepRequired) {
+        setPassword('')
+        setChallenge(err.challenge)
       } else {
         setError(errorText(err, t))
       }
@@ -153,10 +159,26 @@ export function SignInScreen() {
     try {
       await signInWithSocial(origin, provider)
     } catch (err) {
+      if (err instanceof TwoStepRequired) {
+        setChallenge(err.challenge)
+        return
+      }
       setError(signInErrorText(err, t, t.auth.socialFailed))
     } finally {
       setSocialBusy(null)
     }
+  }
+
+  if (challenge !== null) {
+    return (
+      <CodeStep
+        onCode={(code) => finishTwoStep(origin, challenge, code)}
+        onRestart={(reason) => {
+          setChallenge(null)
+          setError(reason)
+        }}
+      />
+    )
   }
 
   return (

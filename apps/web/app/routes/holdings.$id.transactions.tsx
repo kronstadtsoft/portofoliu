@@ -19,12 +19,13 @@ import {
 import { asRecord, asRelationId } from '../lib/cms-json'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { formatDay, formatSignedPct } from '../lib/formats'
+import { formatDay, formatDayOf, formatSignedPct } from '../lib/formats'
 import { EDITED_FROM, savedOf } from '../lib/ledger-fields'
 import { saveEdited } from '../lib/ledger-write.server'
 import { NO_FAILURE } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
 import { notFound, requireRow, requireRowId } from '../lib/row.server'
+import { ratioLabel } from '../lib/split-notices'
 import { ENTRIES_SHOWN, GAP_LINES, savedLine } from '../lib/transactions'
 import { readHoldingTransactions } from '../lib/transactions.server'
 import type { Route } from './+types/holdings.$id.transactions'
@@ -42,7 +43,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   if (found === null) {
     throw notFound()
   }
-  const { holding, entries, dividends, baseCurrency, read, indexes } = found
+  const { holding, entries, dividends, baseCurrency, read, indexes, splits, timeZone } = found
   if (holding.kind === LIABILITY_KIND) {
     throw redirect(`/holdings/${id}/edit`)
   }
@@ -59,6 +60,9 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     updatedAt: holding.updatedAt ?? '',
     read,
     indexes,
+    splits: splits.map(
+      ({ at, ratio }) => `${ratioLabel(ratio)} split on ${formatDayOf(at, timeZone)}.`,
+    ),
     notice: savedLine(
       saved,
       entries.find((entry) => entry.id === saved?.id),
@@ -140,7 +144,7 @@ function PerformancePanel({ performance }: { performance: Performance }) {
 export default function HoldingTransactions({ loaderData, actionData }: Route.ComponentProps) {
   const { id, name, dividends, shown, count, value, updatedAt, baseCurrency, read, indexes } =
     loaderData
-  const { notice } = loaderData
+  const { notice, splits } = loaderData
   const add = `/transactions/new?holding=${id}`
   return (
     <div className="max-w-3xl space-y-8">
@@ -188,6 +192,11 @@ export default function HoldingTransactions({ loaderData, actionData }: Route.Co
             </Notice>
           )}
           <TransactionsTable entries={shown} />
+          {splits.length === 0 ? null : (
+            <p className="text-xs text-ink-faint">
+              {splits.join(' ')} Each quantity is shown as it was recorded.
+            </p>
+          )}
           {shown.length === count ? null : (
             <ButtonLink to={`/holdings/${id}/transactions?all=1`} variant="quiet">
               Show all {count}

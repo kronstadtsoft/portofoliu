@@ -36,7 +36,8 @@ configureLocalNotifications()
 function ReminderSync() {
   const { locale } = useI18n()
   const prefs = useReminderPrefs()
-  const upcoming = useCalendarQuery().data?.upcoming
+  const calendar = useCalendarQuery().data
+  const upcoming = calendar?.reminders ?? calendar?.upcoming
   const staleCount = useDashboardQuery('30d').data?.staleCount
 
   useEffect(() => {
@@ -130,6 +131,8 @@ function AppGate() {
             name="holding-transactions"
             options={{ presentation: 'modal', title: '' }}
           />
+          <Stack.Screen name="transactions-import" options={{ presentation: 'modal', title: '' }} />
+          <Stack.Screen name="return" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="transaction-form" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="targets-form" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="accounts" options={{ title: 'Accounts' }} />

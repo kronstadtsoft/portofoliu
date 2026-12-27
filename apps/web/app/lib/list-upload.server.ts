@@ -1,13 +1,16 @@
+import { MAX_LIST_BYTES } from '@portfolio/shared'
 import type { FormFailure } from './payload-errors'
-
-/** Five hundred trades with long names come to about half of this. */
-const MAX_LIST_BYTES = 262_144
 
 const TOO_LONG = 'That file is too large.'
 
 const NOT_TEXT = 'That is not a CSV file. In Excel or Google Sheets, save the sheet as CSV first.'
 
-export const refused = (message: string): FormFailure => ({ message, fields: {} })
+/** `code` names the refusal for the phone, which has its own words for it. */
+export const refused = (message: string, code?: string): FormFailure => ({
+  ...(code === undefined ? {} : { code }),
+  message,
+  fields: {},
+})
 
 const UTF_16_MARKS = ['fffe', 'feff']
 
@@ -33,11 +36,11 @@ export async function listIn(form: FormData, empty: string): Promise<string | Fo
   const file = form.get('file')
   const chosen = file instanceof File && file.size > 0 ? file : null
   if ((chosen?.size ?? rawText(form).length) > MAX_LIST_BYTES) {
-    return refused(TOO_LONG)
+    return refused(TOO_LONG, 'import-too-large')
   }
   const text = chosen === null ? rawText(form) : decoded(await chosen.bytes())
   if (text.includes('\0')) {
-    return refused(NOT_TEXT)
+    return refused(NOT_TEXT, 'import-not-text')
   }
-  return text.trim() === '' ? refused(empty) : text
+  return text.trim() === '' ? refused(empty, 'import-empty') : text
 }

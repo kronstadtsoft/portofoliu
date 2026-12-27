@@ -11,6 +11,7 @@ import { formatMoney, formatQuantity, formatSignedPct, formatWeight, sinceDay } 
 import { closedDay, inLanguage, rowFlags } from '@/lib/holdingsView'
 import { maskMoney, toggleHideAmounts, useHideAmounts } from '@/lib/privacy'
 import type { HoldingGroupView } from '@/lib/types'
+import { SplitCard } from '@/screens/SplitCard'
 import {
   Button,
   Card,
@@ -277,6 +278,10 @@ export default function HoldingsScreen() {
           }
         />
 
+        {(data?.splits ?? []).map((split) => (
+          <SplitCard key={`${split.holdingId}:${split.splitAt}`} split={split} />
+        ))}
+
         <View style={styles.filterRow}>
           <Chip
             label={t.holdings.byAccount}
@@ -341,7 +346,7 @@ export default function HoldingsScreen() {
                 </MonoText>
               </View>
               {shaped.gain && !searching ? (
-                <View style={{ alignItems: 'flex-end' }}>
+                <View>
                   <Kicker>{t.holdings.gain}</Kicker>
                   <MonoText
                     style={{
@@ -352,6 +357,7 @@ export default function HoldingsScreen() {
                         shaped.gain.amount > 0 ? c.up : shaped.gain.amount < 0 ? c.down : c.inkSoft,
                     }}
                   >
+                    {!hideAmounts && shaped.gain.amount >= 0.5 ? '+' : ''}
                     {maskMoney(
                       formatMoney(shaped.gain.amount, shaped.baseCurrency, { whole: true, locale }),
                       hideAmounts,
@@ -428,7 +434,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: space.md,
   },
   groupHeader: {
