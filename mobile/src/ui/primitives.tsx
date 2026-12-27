@@ -444,7 +444,8 @@ function useKeepInSight(
   multiline: boolean,
   length: number,
   keepWith: RefObject<ViewHandle | null> | undefined,
-  hint: string | undefined,
+  /** What the thing kept with the field says, so that a change of it is followed. */
+  said: string | undefined,
 ): Pick<TextInputProps, 'onFocus' | 'onContentSizeChange' | 'onSelectionChange'> {
   const reveal = useContext(RevealContext)
   const height = useRef<number | null>(null)
@@ -459,12 +460,10 @@ function useKeepInSight(
     [field, keepWith, reveal],
   )
 
-  // A hint can appear, or grow, under a field that is already in use.
-  useEffect(() => {
-    if (hint !== undefined) {
-      show(0)
-    }
-  }, [hint, show])
+  // What is kept with a field can appear, or grow, while the field is in use. On Android the room
+  // above the keyboard is also only known once the page has shrunk, and `show` changes with it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the text is what triggers it.
+  useEffect(() => show(0), [said, show])
 
   const followed = multiline || keepWith !== undefined
   useEffect(() => {
@@ -519,6 +518,19 @@ export function Field({ label, hint, error, inputRef, keepWith, ...inputProps }:
     keepWith ?? (shownHint === undefined ? undefined : hintRef),
     shownHint,
   )
+  // Above a box of several lines, which would push it under the keyboard as it grows.
+  const hintText =
+    hint && !error ? (
+      <Text
+        ref={hintRef}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+        style={{ fontSize: 12, lineHeight: 17, color: c.inkFaint }}
+      >
+        {hint}
+      </Text>
+    ) : null
+  const hintAbove = multiline ? hintText : null
+  const hintBelow = multiline ? null : hintText
   return (
     <View style={{ gap: 6 }}>
       <Text
@@ -527,6 +539,7 @@ export function Field({ label, hint, error, inputRef, keepWith, ...inputProps }:
       >
         {label}
       </Text>
+      {hintAbove}
       <TextInput
         ref={fieldRef}
         {...keepInSight}
@@ -550,15 +563,7 @@ export function Field({ label, hint, error, inputRef, keepWith, ...inputProps }:
           inputProps.style,
         ]}
       />
-      {hint && !error ? (
-        <Text
-          ref={hintRef}
-          maxFontSizeMultiplier={MAX_FONT_SCALE}
-          style={{ fontSize: 12, lineHeight: 17, color: c.inkFaint }}
-        >
-          {hint}
-        </Text>
-      ) : null}
+      {hintBelow}
       {error ? (
         <Text
           maxFontSizeMultiplier={MAX_FONT_SCALE}
@@ -632,14 +637,21 @@ export function SearchField({
   value,
   onChangeText,
   placeholder,
+  keepWith,
 }: {
   readonly value: string
   readonly onChangeText: (text: string) => void
   readonly placeholder: string
+  /** What the search finds, kept above the keyboard with the box. */
+  readonly keepWith?: RefObject<ViewHandle | null>
 }) {
   const c = useColors()
+  const fieldRef = useRef<TextInputHandle>(null)
+  const keepInSight = useKeepInSight(fieldRef, false, value.length, keepWith, value)
   return (
     <TextInput
+      ref={fieldRef}
+      {...keepInSight}
       accessibilityLabel={placeholder}
       value={value}
       onChangeText={onChangeText}
@@ -682,47 +694,83 @@ export function ScreenScroll({
   const offset = useRef(0)
   const height = useRef(0)
 
-  // Measured inside the scrolled content, because positions on the window are wrong in a sheet.
-  // An iPad's keyboard can float or cover only part of a sheet, so there iOS is left to itself.
-  const reveal = useCallback<Reveal>((field, grownBy, atEnd, keepWith) => {
-    const content = scroll.current?.getInnerViewRef()
+  // Android lets the keyboard lie over the page, so the page gives up what is covered. Its own
+  // scrolling then keeps the line being typed in sight, as it would in a smaller window.
+  const [covered, setCovered] = useState(0)
+  const [room, setRoom] = useState(0)
+  const fit = useCallback(() => {
     const keyboard = Keyboard.metrics()
-    if (Platform.OS !== 'ios' || Platform.isPad || !content || !keyboard) {
+    if (Platform.OS !== 'android' || !keyboardAware) {
       return
     }
-    field.measureLayout(content, (_x, y, _width, fieldHeight) => {
-      const visible = height.current - keyboard.height
-      const scrollBy = (by: number) => {
-        if (by > 0) {
-          scroll.current?.scrollTo({ y: offset.current + by, animated: false })
-          // Two lines typed quickly both count, though the scroll event of the first comes later.
-          offset.current += by
-        }
+    if (!keyboard) {
+      setCovered(0)
+      return
+    }
+    scroll.current?.getNativeScrollRef()?.measure((_x, _y, _width, tall, _pageX, pageY) => {
+      setCovered((before) => Math.max(0, Math.round(pageY + tall + before - keyboard.screenY)))
+    })
+  }, [keyboardAware])
+  useEffect(() => {
+    const listeners = [
+      Keyboard.addListener('keyboardDidShow', fit),
+      Keyboard.addListener('keyboardDidHide', () => setCovered(0)),
+    ]
+    return () => {
+      for (const listener of listeners) {
+        listener.remove()
       }
-      const below = (bottom: number) => bottom + space.md - (offset.current + visible)
-      if (keepWith !== null) {
-        keepWith.measureLayout(content, (_left, top, _across, tall) => {
-          // Never so far that the field itself leaves at the top.
-          scrollBy(Math.min(below(top + tall), y - space.xxl - offset.current))
-        })
+    }
+  }, [fit])
+
+  // Measured inside the scrolled content, because positions on the window are wrong in a sheet.
+  // An iPad's keyboard can float or cover only part of a sheet, so there iOS is left to itself.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a field in use asks again with new room.
+  const reveal = useCallback<Reveal>(
+    (field, grownBy, atEnd, keepWith) => {
+      const content = scroll.current?.getInnerViewRef()
+      const keyboard = Keyboard.metrics()
+      if ((Platform.OS === 'ios' && Platform.isPad) || !content || !keyboard) {
         return
       }
-      // A box taller than the space left moves only with its text when the cursor is in the middle.
-      const overflows = fieldHeight + space.md > visible
-      scrollBy(overflows && !atEnd ? grownBy : below(y + fieldHeight))
-    })
-  }, [])
+      field.measureLayout(content, (_x, y, _width, fieldHeight) => {
+        const visible = height.current - (Platform.OS === 'ios' ? keyboard.height : 0)
+        const scrollBy = (by: number) => {
+          if (by > 0) {
+            scroll.current?.scrollTo({ y: offset.current + by, animated: false })
+            // Two lines typed quickly both count, though the scroll event of the first comes later.
+            offset.current += by
+          }
+        }
+        const below = (bottom: number) => bottom + space.md - (offset.current + visible)
+        if (keepWith !== null) {
+          keepWith.measureLayout(content, (_left, top, _across, tall) => {
+            // Never so far that the field itself leaves at the top.
+            scrollBy(Math.min(below(top + tall), y - space.xxl - offset.current))
+          })
+          return
+        }
+        // A box taller than the space left moves only with its text when the cursor is in the middle.
+        const overflows = fieldHeight + space.md > visible
+        scrollBy(overflows && !atEnd ? grownBy : below(y + fieldHeight))
+      })
+    },
+    [room],
+  )
   return (
     <ScrollView
       ref={scroll}
       onLayout={({ nativeEvent }) => {
         height.current = nativeEvent.layout.height
+        if (Platform.OS === 'android') {
+          setRoom(nativeEvent.layout.height)
+        }
       }}
       onScroll={({ nativeEvent }) => {
         offset.current = nativeEvent.contentOffset.y
       }}
       scrollEventThrottle={16}
-      style={{ flex: 1, backgroundColor: c.paper }}
+      style={{ flex: 1, backgroundColor: c.paper, marginBottom: covered }}
       contentContainerStyle={[
         {
           padding: space.lg,

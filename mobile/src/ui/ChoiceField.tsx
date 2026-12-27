@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { View } from 'react-native'
 import { choicesFor } from '@/lib/exposure'
 import type { Choice } from '@/lib/types'
 import { ChipWrap } from './forms'
-import { Chip, Kicker, Note, SearchField } from './primitives'
+import { Chip, Kicker, Note, SearchField, type ViewHandle } from './primitives'
 
 /** More than this cannot be looked through as chips. */
 const SHOWN_AT_ONCE = 15
@@ -33,6 +33,7 @@ export function ChoiceField({
   readonly more: string
 }) {
   const [query, setQuery] = useState('')
+  const found = useRef<ViewHandle>(null)
   const isLong = options.length > SHOWN_AT_ONCE
   const isSearching = isLong && query.trim() !== ''
   const matches = isSearching ? choicesFor(query, options) : []
@@ -42,23 +43,27 @@ export function ChoiceField({
   return (
     <View style={{ gap: 8 }}>
       <Kicker>{label}</Kicker>
-      {isLong ? <SearchField value={query} onChangeText={setQuery} placeholder={search} /> : null}
-      <ChipWrap>
-        {shown.map((option) => (
-          <Chip
-            key={option.value}
-            label={option.label}
-            accessibilityLabel={`${label}: ${option.label}`}
-            selected={option.value === value}
-            onPress={() => {
-              onChange(option.value)
-              setQuery('')
-            }}
-          />
-        ))}
-      </ChipWrap>
-      {isSearching && matches.length === 0 ? <Note>{noMatch}</Note> : null}
-      {matches.length > MATCHES ? <Note>{more}</Note> : null}
+      {isLong ? (
+        <SearchField value={query} onChangeText={setQuery} placeholder={search} keepWith={found} />
+      ) : null}
+      <View ref={found} collapsable={false} style={{ gap: 8 }}>
+        <ChipWrap>
+          {shown.map((option) => (
+            <Chip
+              key={option.value}
+              label={option.label}
+              accessibilityLabel={`${label}: ${option.label}`}
+              selected={option.value === value}
+              onPress={() => {
+                onChange(option.value)
+                setQuery('')
+              }}
+            />
+          ))}
+        </ChipWrap>
+        {isSearching && matches.length === 0 ? <Note>{noMatch}</Note> : null}
+        {matches.length > MATCHES ? <Note>{more}</Note> : null}
+      </View>
     </View>
   )
 }
