@@ -9,6 +9,7 @@ declare global {
     readonly DEV_FAKE_USER?: string
     readonly REFRESH_TOKEN?: string
     readonly PRICES_DEV_URL?: string
+    readonly PUSH_PLATFORMS?: string
     readonly DEV_LOGIN_EMAIL?: string
     readonly DEV_LOGIN_PASSWORD?: string
     readonly TURNSTILE_SITE_KEY?: string

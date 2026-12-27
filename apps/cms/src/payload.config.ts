@@ -25,6 +25,7 @@ import { MarketHistory } from './collections/MarketHistory'
 import { Policies } from './collections/Policies'
 import { PriceFetchLog } from './collections/PriceFetchLog'
 import { Prices } from './collections/Prices'
+import { PushDevices } from './collections/PushDevices'
 import { Research } from './collections/Research'
 import { Snapshots } from './collections/Snapshots'
 import { Tags } from './collections/Tags'
@@ -183,6 +184,7 @@ export default buildConfig({
     ApiKeyUsage,
     CalendarLinks,
     TwoStep,
+    PushDevices,
     Transactions,
     Users,
   ].map(withAdminPageCap),

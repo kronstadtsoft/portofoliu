@@ -490,6 +490,8 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       return json({
         user: DEMO_USER,
         settings: store.settings,
+        // Nothing leaves the phone in the demo, so nothing could send it an alert.
+        pushPlatforms: [],
         tags: [],
         apiKeys: { keys: [], connected: false, operationsToday: 0, plan: DEMO_USER.plan },
         mcpUrl: '',

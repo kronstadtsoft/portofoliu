@@ -434,6 +434,39 @@ describe('the phone session', () => {
     expect(sent()).toMatchObject([{ method: 'POST', path: '/api/users/logout' }])
     expect(calls.at(-1)?.headers.get('Cookie')).toBe('payload-token=tok')
   })
+
+  it('forgets the phone that had alerts on, while the session still allows it', async () => {
+    const response = await asMember('POST', 'auth/logout', { pushToken: 'phone' })
+
+    expect(response.status).toBe(200)
+    expect(sent()).toMatchObject([
+      { method: 'POST', path: '/api/push-devices/forget', body: { token: 'phone' } },
+      { method: 'POST', path: '/api/users/logout' },
+    ])
+  })
+})
+
+describe('price alerts on the phone', () => {
+  const phone = { platform: 'ios', token: 'a'.repeat(64), locale: 'ro' }
+
+  it('hands the phone to the CMS, and takes it back', async () => {
+    answers['POST /api/push-devices/register'] = () => Response.json({ ok: true })
+    answers['POST /api/push-devices/forget'] = () => Response.json({ ok: true })
+
+    const kept = await asMember('POST', 'push-device', { ...phone, owner: 1 })
+    const forgotten = await asMember('POST', 'push-device/forget', { token: phone.token })
+    expect([kept.ok, forgotten.ok]).toEqual([true, true])
+    expect(sent()).toEqual([
+      { method: 'POST', path: '/api/push-devices/register', body: phone },
+      { method: 'POST', path: '/api/push-devices/forget', body: { token: phone.token } },
+    ])
+  })
+
+  it('refuses a phone it cannot read', async () => {
+    const response = await asMember('POST', 'push-device', { ...phone, token: 'short' })
+    expect(response.status).toBe(400)
+    expect(sent()).toEqual([])
+  })
 })
 
 describe('writes from the phone', () => {

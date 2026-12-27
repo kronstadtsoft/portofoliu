@@ -1,5 +1,11 @@
 import { Ionicons } from '@expo/vector-icons'
-import { categoryValue, currencySplit, hasExposure, isLiabilityKind } from '@portfolio/shared'
+import {
+  categoryValue,
+  currencySplit,
+  firedText,
+  hasExposure,
+  isLiabilityKind,
+} from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { useState } from 'react'
@@ -8,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { isDemo } from '@/demo/backend'
 import { useDashboardQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
-import { alertScreen, firedText } from '@/lib/alerts'
+import { alertScreen } from '@/lib/alerts'
 import { errorText } from '@/lib/errors'
 import {
   formatIsoDay,
@@ -412,7 +418,7 @@ export default function NetWorthScreen() {
                         maxFontSizeMultiplier={MAX_FONT_SCALE}
                         style={{ fontSize: 14, color: c.ink }}
                       >
-                        {firedText(alert.message, t, locale)}
+                        {firedText(alert.message, locale)}
                       </Text>
                       {alert.firedAt ? (
                         <Text

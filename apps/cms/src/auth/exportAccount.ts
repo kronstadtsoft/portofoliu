@@ -45,8 +45,10 @@ records/<kind>.json   every record of one kind: accounts, holdings, research,
                       snapshots, transactions, events, alerts, alert-events,
                       tags, policies, checklist-templates, user-settings,
                       api-keys (without the key itself), api-key-usage,
-                      calendar-links (without the link itself) and two-step (when
+                      calendar-links (without the link itself), two-step (when
                       it was turned on, without its secret or recovery codes)
+                      and push-devices (phones that receive price alerts,
+                      without the address Apple or Google gave each one)
 versions/<kind>.json  the saved history of holdings, research notes and policies
 files.json            where each uploaded document sits in files/
 files/                every document you uploaded, named <record id>-<file name>

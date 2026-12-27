@@ -337,6 +337,8 @@ Each worker reads exactly these:
 | `AGENT_API_KEY`              | `portfolio-prices`               | The `agent` user's Payload API key, for the CMS |
 | `ADMIN_TOKEN`                | `portfolio-prices`, `portfolio-backup` | Operator-only `x-admin-token`: `/report`, `/housekeeping` and detailed `/health` on prices; `/backup` on backup |
 | `ALERT_TO`                   | `portfolio-prices`, `portfolio-backup` | Operator mailbox for failure notices |
+| `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID` | `portfolio-prices` | Apple's push key (`.p8` text), its id and the team id. Optional: without them no alert goes to iPhones |
+| `FCM_SERVICE_ACCOUNT`        | `portfolio-prices`               | JSON key of a Google service account that may only send Firebase messages. Optional, as above, for Android |
 | `CF_ACCOUNT_ID`              | `portfolio-backup` **only**      | The account that holds the D1 database |
 | `CF_API_TOKEN`               | `portfolio-backup` **only**      | Cloudflare API token with `D1: Edit` and nothing else, for the nightly export |
 

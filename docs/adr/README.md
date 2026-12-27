@@ -51,3 +51,4 @@ data is handled today, read the published privacy notice (`/privacy`, source in
 | [015](015-sectors-and-countries-from-the-member.md) | Take the sectors and countries of a holding from the member, not from a price source | Accepted (27 Dec 2026) |
 | [016](016-dividends-the-member-confirms.md) | Remind the member of a dividend with an estimate, and record only what they confirm | Accepted (27 Dec 2026) |
 | [017](017-a-code-at-the-session-store.md) | Optional two-step sign-in, checked where every session is made | Accepted (27 Dec 2026) |
+| [018](018-price-alerts-through-apple-and-google.md) | Send price alerts to phones straight through Apple and Google, off until the member turns them on | Accepted (27 Dec 2026) |

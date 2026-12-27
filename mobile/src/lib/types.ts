@@ -16,6 +16,7 @@ import type {
   LedgerUpsideBasis,
   NoMovement,
   PerformanceRead,
+  PushPlatform,
   ResearchStatus,
   SocialProvider,
   StockSplit,
@@ -521,6 +522,8 @@ export interface SettingsData {
     /** Absent from an answer cached before the server sent it. */
     readonly targets?: AllocationTargets | null
   }
+  /** Where price alerts can be sent. Absent from an answer cached before the server sent it. */
+  readonly pushPlatforms?: readonly PushPlatform[]
   readonly tags: readonly { readonly id: number; readonly name: string; readonly color: string }[]
   readonly apiKeys: {
     readonly keys: readonly {

@@ -58,6 +58,7 @@ interface TenantSummary {
   readonly alertsEvaluated: number
   readonly alertsFired: number
   readonly alertsMailed: boolean
+  readonly alertsPushed: number
   readonly errors: readonly string[]
 }
 
@@ -145,6 +146,7 @@ const skipTenant = (
     alertsEvaluated: 0,
     alertsFired: 0,
     alertsMailed: false,
+    alertsPushed: 0,
     errors: work.errors,
   },
   logs: [],
@@ -233,6 +235,7 @@ const runTenant = async (
       alertsEvaluated: alerts.evaluated,
       alertsFired: alerts.fired,
       alertsMailed: alerts.mailed,
+      alertsPushed: alerts.pushed,
       errors,
     },
     logs: snapshot.log === null ? [] : [snapshot.log],

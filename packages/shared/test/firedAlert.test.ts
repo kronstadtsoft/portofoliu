@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { ALERT_RULES, type FiredAlert, firedSentence, readFiredSentence } from '../src/index'
+import {
+  ALERT_RULES,
+  type FiredAlert,
+  firedSentence,
+  firedText,
+  readFiredSentence,
+} from '../src/index'
 
 const SAID = { symbol: 'BRK-B', price: '105.00', currency: 'USD' }
 
@@ -29,4 +35,26 @@ describe('readFiredSentence', () => {
     expect(readFiredSentence('ASML.AS moved +6.0% from the previous close')).toBeNull()
     expect(readFiredSentence('A rule fired')).toBeNull()
   })
+})
+
+describe('firedText', () => {
+  it('says a stored sentence in the language of the phone', () => {
+    const crossed = 'VWCE.DE crossed below 1200.50 at 1199.00 EUR'
+    const moved = 'AAPL moved +6.0% from the previous close, at 105.00 USD'
+    expect(firedText(crossed, 'ro')).toBe('VWCE.DE a scăzut sub 1.200,5, la 1.199\u00A0EUR')
+    expect(firedText(moved, 'ro')).toBe(
+      'AAPL s-a mișcat cu +6% față de închiderea precedentă, la 105\u00A0USD',
+    )
+    expect(firedText('ASML.AS entered the buy zone at 620.00 EUR', 'en')).toBe(
+      'ASML.AS entered the buy zone, at 620\u00A0EUR',
+    )
+  })
+
+  it.each(['Something else fired', 'AAPL crossed above 1.2.3 at 105.00 USD'])(
+    'leaves %s as it came',
+    (text) => {
+      expect(firedText(text, 'ro')).toBe(text)
+      expect(firedText(text, 'en')).toBe(text)
+    },
+  )
 })

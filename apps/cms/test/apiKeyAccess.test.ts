@@ -25,6 +25,7 @@ import { ChecklistTemplates } from '../src/collections/ChecklistTemplates'
 import { Events } from '../src/collections/Events'
 import { Holdings } from '../src/collections/Holdings'
 import { Policies } from '../src/collections/Policies'
+import { PushDevices } from '../src/collections/PushDevices'
 import { Research } from '../src/collections/Research'
 import { Snapshots } from '../src/collections/Snapshots'
 import { Tags } from '../src/collections/Tags'
@@ -65,6 +66,7 @@ const TENANT_COLLECTIONS: readonly CollectionConfig[] = [
   Events,
   Holdings,
   Policies,
+  PushDevices,
   Research,
   Snapshots,
   Tags,
@@ -73,7 +75,13 @@ const TENANT_COLLECTIONS: readonly CollectionConfig[] = [
   UserSettings,
 ]
 
-const SESSION_ONLY: readonly CollectionConfig[] = [ApiKeys, ApiKeyUsage, CalendarLinks, TwoStep]
+const SESSION_ONLY: readonly CollectionConfig[] = [
+  ApiKeys,
+  ApiKeyUsage,
+  CalendarLinks,
+  PushDevices,
+  TwoStep,
+]
 
 const REACHED_BY_KEY: readonly CollectionConfig[] = TENANT_COLLECTIONS.filter(
   (collection) => !SESSION_ONLY.includes(collection),

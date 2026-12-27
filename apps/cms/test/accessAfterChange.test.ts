@@ -141,6 +141,7 @@ describe('changing the password with every connection ended', () => {
     expect(journal).toEqual([
       'deleteMany:api-keys',
       'deleteMany:calendar-links',
+      'deleteMany:push-devices',
       'updateOne:users',
       'update:password=true',
     ])
@@ -164,7 +165,7 @@ describe('changing the password with every connection ended', () => {
     const { body, journal, texts } = await change({ disconnect: false })
 
     expect(body).toEqual({ ok: true, access: 'kept' })
-    expect(journal).toEqual(['update:password=true'])
+    expect(journal).toEqual(['deleteMany:push-devices', 'update:password=true'])
     expect(texts[0]).toContain('Assistant connections, API keys and the calendar link were kept.')
   })
 })
@@ -180,6 +181,7 @@ describe('a password change that does not finish after access ended', () => {
     expect(journal).toEqual([
       'deleteMany:api-keys',
       'deleteMany:calendar-links',
+      'deleteMany:push-devices',
       'updateOne:users',
       'update:password=true',
     ])

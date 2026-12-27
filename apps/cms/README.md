@@ -168,6 +168,7 @@ self-write may change is fenced separately:
 | `api-keys`, `api-key-usage` | Create and update are `false`; minting goes through one endpoint, and the meter writes raw SQL |
 | `calendar-links` | As `api-keys`: one endpoint makes the link, and only a hash of it is stored |
 | `two-step` | Create and update are `false`: its own endpoints write it with raw SQL. The secret is encrypted and the recovery codes are hashes. An owner may delete another member's row, which turns it off for a member who lost everything |
+| `push-devices` | Create and update are `false`: a phone registers and forgets itself through two endpoints. Only the agent may read the token, to send an alert, and it deletes the row of a phone that no longer takes them |
 | `prices`, `fx-rates`, `price-fetch-log` | `marketDataAccess`, with the per-symbol read above |
 
 ### `users` and the defaultValue trap
