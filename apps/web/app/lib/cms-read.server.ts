@@ -6,6 +6,8 @@ import { READ_REFUSED } from './cms-read'
 import { CMS_COOKIE, tokenFromCookie } from './cookies.server'
 import { log } from './log.server'
 import type { FormFailure } from './payload-errors'
+import { sampleReader } from './sample/reader.server'
+import { showsSample } from './sample/session.server'
 import { anonymousUrl, isSessionEnd, sessionEnded } from './session.server'
 
 const UNAUTHORIZED = 401
@@ -91,9 +93,12 @@ export async function keepingDraft<Done, Kept>(
 /**
  * A page read whose session has ended goes to the sign-in form. A submitted form does not: its
  * writes answer 401 with SIGNED_OUT instead, and the action returns that with the draft, so
- * nothing the member typed is lost.
+ * nothing the member typed is lost. A visitor in the sample ledger reads that instead.
  */
 export function cmsReader(env: Env, request: Request): CmsReader {
+  if (showsSample(request)) {
+    return sampleReader(new Date())
+  }
   const reading = READING_METHODS.has(request.method)
   const token = tokenFromCookie(request)
   if (token === null && reading) {

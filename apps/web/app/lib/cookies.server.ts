@@ -9,6 +9,7 @@ const SIGNUP_COOKIE_MAX_AGE = SIGNUP_LINK_HOURS * 60 * 60
 const SOCIAL_CSRF_COOKIE = '__Host-social-csrf'
 const SOCIAL_CSRF_MAX_AGE = 10 * 60
 const TWO_STEP_COOKIE = '__Host-two-step'
+const SAMPLE_COOKIE = '__Host-sample'
 const MIN_SESSION_SECONDS = 60
 
 export const CMS_COOKIE = 'payload-token'
@@ -36,6 +37,20 @@ export function tokenFromCookie(request: Request): string | null {
 
 export function hidesAmounts(request: Request): boolean {
   return cookieValue(request, HIDE_AMOUNTS_COOKIE) === '1'
+}
+
+/** Whether this browser is looking around in the sample ledger. */
+export function hasSampleCookie(request: Request): boolean {
+  return cookieValue(request, SAMPLE_COOKIE) === '1'
+}
+
+/** Kept until the browser closes. It holds the choice and nothing about the visitor. */
+export function sampleCookie(): string {
+  return `${SAMPLE_COOKIE}=1; HttpOnly; Secure; SameSite=Lax; Path=/`
+}
+
+export function clearedSampleCookie(): string {
+  return `${SAMPLE_COOKIE}=; ${attributes(0)}`
 }
 
 function linkToken(request: Request, name: string): string | null {

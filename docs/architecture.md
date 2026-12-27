@@ -229,6 +229,17 @@ The numbers sit far above ordinary use and far below what costs anything: 200 MB
 10 GB free tier is fifty tenants before the bucket bills. They live in code, not in the schema,
 so raising one is a redeploy, not a migration.
 
+## The sample portfolio
+
+`/sample` sets a session cookie, and from then on `cmsReader` in `apps/web` answers from an
+invented ledger (`app/lib/sample/`) in place of the CMS. Every page therefore works at its own
+address, and a new page needs no sample version, only rows in `ledger.server.ts` if it reads a
+collection that has none. The reader understands the filters the pages use and throws on any other.
+
+A session always wins over the cookie. `refuseSampleWrites` stops every form before its action
+runs, so a visitor cannot make the server look up a price. The pages about a membership (settings,
+assistant, connect) are not part of the sample and ask for a sign-in as usual.
+
 ## Builds need no credentials
 
 Builds, typechecks, type generation and tests run without Cloudflare credentials. No top-level
