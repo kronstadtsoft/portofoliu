@@ -83,6 +83,10 @@ export const en = {
       'sign-in-expired': 'That sign-in has expired. Start again.',
       'apple-unverified': 'Apple could not confirm the sign-in. Try again.',
       'session-ended': 'Your session ended. Sign in again.',
+      'two-step-wrong-code':
+        'That code is not right, or was already used. Wait for the next one, then try again.',
+      'two-step-too-many': 'Too many codes were tried. Wait 15 minutes, then try again.',
+      'two-step-expired': 'That took too long. Sign in again.',
       'account-suspended': 'This membership is suspended and cannot be used.',
       'export-busy': 'One export at a time. Wait a minute and try again.',
       'export-failed': 'The export could not be built. Try again later.',
@@ -149,6 +153,12 @@ export const en = {
     humanCheckBody:
       'This email address was tried several times in the last minute. Confirm that you are a person to continue.',
     humanCheckFailed: 'The check could not finish. Try signing in again.',
+    twoStepTitle: 'Enter your code',
+    twoStepBody:
+      'Two-step sign-in is on. Open your authenticator app and type its six-digit code, or use a recovery code.',
+    twoStepCode: 'Code',
+    twoStepMissing: 'Enter the code from your authenticator app.',
+    twoStepRestart: 'Back to sign in',
     signUpPrompt: 'Not a member yet?',
     signUpLink: 'Sign up free',
     forgotPassword: 'Forgotten your password?',
@@ -754,6 +764,11 @@ export const ro: Messages = {
       'sign-in-expired': 'Autentificarea a expirat. Ia-o de la capăt.',
       'apple-unverified': 'Apple nu a putut confirma autentificarea. Încearcă din nou.',
       'session-ended': 'Sesiunea s-a încheiat. Autentifică-te din nou.',
+      'two-step-wrong-code':
+        'Codul nu este corect sau a fost deja folosit. Așteaptă codul următor și încearcă din nou.',
+      'two-step-too-many':
+        'Au fost încercate prea multe coduri. Așteaptă 15 minute, apoi încearcă din nou.',
+      'two-step-expired': 'A durat prea mult. Autentifică-te din nou.',
       'account-suspended': 'Acest cont este suspendat și nu poate fi folosit.',
       'export-busy': 'Un singur export pe rând. Așteaptă un minut și încearcă din nou.',
       'export-failed': 'Exportul nu a putut fi creat. Încearcă mai târziu.',
@@ -822,6 +837,12 @@ export const ro: Messages = {
     humanCheckBody:
       'Adresa de e-mail a fost încercată de mai multe ori în ultimul minut. Confirmă că ești o persoană ca să continui.',
     humanCheckFailed: 'Verificarea nu s-a putut încheia. Încearcă din nou să te autentifici.',
+    twoStepTitle: 'Introdu codul',
+    twoStepBody:
+      'Autentificarea în doi pași este activă. Deschide aplicația de autentificare și scrie codul din șase cifre sau folosește un cod de recuperare.',
+    twoStepCode: 'Cod',
+    twoStepMissing: 'Introdu codul din aplicația de autentificare.',
+    twoStepRestart: 'Înapoi la autentificare',
     signUpPrompt: 'Nu ai încă un cont?',
     signUpLink: 'Creează cont gratuit',
     forgotPassword: 'Ai uitat parola?',

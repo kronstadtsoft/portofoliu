@@ -76,6 +76,8 @@ export interface SessionContextValue {
     password: string,
     humanCheck?: string,
   ) => Promise<void>
+  /** Ends a sign-in that threw `TwoStepRequired`. */
+  readonly finishTwoStep: (origin: string, challenge: string, code: string) => Promise<void>
   readonly signInWithSocial: (origin: string, provider: SocialProvider) => Promise<void>
   readonly reauthAppleForDeletion: () => Promise<{
     readonly identityToken: string
@@ -283,6 +285,14 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     [api, establishSession],
   )
 
+  const finishTwoStep = useCallback(
+    async (origin: string, challenge: string, code: string) => {
+      const next = await api.finishTwoStep(origin || DEFAULT_ORIGIN, challenge, code)
+      await establishSession(next)
+    },
+    [api, establishSession],
+  )
+
   const completeBrowserPkce = useCallback(
     async (origin: string, path: string, extraParams?: Record<string, string>) => {
       const safeOrigin = normalizeOrigin(origin || DEFAULT_ORIGIN)
@@ -455,6 +465,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       biometricAvailable,
       api,
       signIn,
+      finishTwoStep,
       signInWithSocial,
       reauthAppleForDeletion,
       startDemo,
@@ -474,6 +485,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       biometricAvailable,
       api,
       signIn,
+      finishTwoStep,
       signInWithSocial,
       reauthAppleForDeletion,
       startDemo,

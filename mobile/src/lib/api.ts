@@ -70,6 +70,17 @@ export class ApiError extends Error {
   }
 }
 
+/** The first step of a sign-in was right. The challenge and a code from the member's app end it. */
+export class TwoStepRequired extends ApiError {
+  readonly challenge: string
+
+  constructor(message: string, status: number, challenge: string) {
+    super(message, status, 'two-step-required')
+    this.name = 'TwoStepRequired'
+    this.challenge = challenge
+  }
+}
+
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
 export interface ClientHooks {
@@ -85,6 +96,10 @@ function parseErrorPayload(body: unknown, status: number): ApiError {
     const rec = body as Record<string, unknown>
     const msg = typeof rec['error'] === 'string' ? rec['error'] : `Request failed (${status}).`
     const code = typeof rec['code'] === 'string' ? rec['code'] : null
+    const challenge = rec['challenge']
+    if (code === 'two-step-required' && typeof challenge === 'string') {
+      return new TwoStepRequired(msg, status, challenge)
+    }
     const rawFields = rec['fields']
     const fields: Record<string, string> = {}
     if (typeof rawFields === 'object' && rawFields !== null) {
@@ -283,6 +298,22 @@ export function createApiClient(hooks: ClientHooks) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code, codeVerifier }),
+      })
+      const body = await response.json().catch(() => null)
+      if (!response.ok) {
+        throw parseErrorPayload(body, response.status)
+      }
+      const data = body as { token: string; exp: number; user: MobileUser }
+      return { origin: safeOrigin, token: data.token, exp: data.exp, user: data.user }
+    },
+
+    /** Ends a sign-in that threw `TwoStepRequired`, with a code from the app or a recovery code. */
+    async finishTwoStep(origin: string, challenge: string, code: string): Promise<AuthSession> {
+      const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
+      const response = await rawRequest(safeOrigin, '/api/mobile/auth/two-step', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challenge, code }),
       })
       const body = await response.json().catch(() => null)
       if (!response.ok) {
