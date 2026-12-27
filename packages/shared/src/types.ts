@@ -278,6 +278,9 @@ export interface AccountSuspendedData {
   readonly code: typeof ACCOUNT_SUSPENDED_CODE
 }
 
+/** The password was right, but the member has not used the link that confirms their address. */
+export const EMAIL_UNCONFIRMED_CODE = 'email-unconfirmed'
+
 export const REGISTRATION_FULL_CODE = 'registration-full'
 
 export const LINK_EXPIRED_CODE = 'link-expired'

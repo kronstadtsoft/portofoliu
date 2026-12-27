@@ -54,6 +54,7 @@ import {
   resendVerification,
 } from '../auth/signup'
 import { accountSuspended } from '../auth/suspended'
+import { nameUnconfirmedLogin } from '../auth/unconfirmed'
 import { refuseUndeliverableAddress } from '../email/deliverable'
 import { artifactBucket, database, erasureLedger, mcpGrantErasure } from '../env'
 import { toOptions } from '../fields/options'
@@ -209,6 +210,7 @@ export const Users: CollectionConfig = {
   hooks: {
     afterChange: [provisionWhenUsable, endSessionsOnSuspension, announceNewAccount, noticeOfChange],
     afterDelete: [farewell],
+    afterError: [nameUnconfirmedLogin],
     afterOperation: [noticeOfReset],
     beforeChange: [
       refuseMemberCredentialWrites,

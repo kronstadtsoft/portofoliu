@@ -4,6 +4,7 @@ import {
   CURRENT_UPDATED_AT,
   clientBucketOf,
   dailyMovement,
+  EMAIL_UNCONFIRMED_CODE,
   EXPECTED_UPDATED_AT_HEADER,
   LIABILITY_KIND,
   MCP_URL,
@@ -227,6 +228,9 @@ async function handleLogin(env: Env, request: Request): Promise<Response> {
     }
     if (result.kind === 'suspended') {
       return mobileJson({ code: ACCOUNT_SUSPENDED_CODE, error: result.message }, FORBIDDEN)
+    }
+    if (result.kind === 'unconfirmed') {
+      return mobileJson({ code: EMAIL_UNCONFIRMED_CODE, error: result.message }, FORBIDDEN)
     }
     return mobileJson(
       {

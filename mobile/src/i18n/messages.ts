@@ -87,6 +87,8 @@ export const en = {
         'That code is not right, or was already used. Wait for the next one, then try again.',
       'two-step-too-many': 'Too many codes were tried. Wait 15 minutes, then try again.',
       'two-step-expired': 'That took too long. Sign in again.',
+      'email-unconfirmed':
+        'Confirm your email address first. For a new link, choose “Forgotten your password?” and enter your address.',
       'account-suspended': 'This membership is suspended and cannot be used.',
       'export-busy': 'One export at a time. Wait a minute and try again.',
       'export-failed': 'The export could not be built. Try again later.',
@@ -769,6 +771,8 @@ export const ro: Messages = {
       'two-step-too-many':
         'Au fost încercate prea multe coduri. Așteaptă 15 minute, apoi încearcă din nou.',
       'two-step-expired': 'A durat prea mult. Autentifică-te din nou.',
+      'email-unconfirmed':
+        'Confirmă mai întâi adresa de email. Pentru un link nou, alege „Ai uitat parola?” și scrie adresa.',
       'account-suspended': 'Acest cont este suspendat și nu poate fi folosit.',
       'export-busy': 'Un singur export pe rând. Așteaptă un minut și încearcă din nou.',
       'export-failed': 'Exportul nu a putut fi creat. Încearcă mai târziu.',

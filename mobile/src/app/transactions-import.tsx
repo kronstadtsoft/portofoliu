@@ -18,6 +18,7 @@ import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { isDemo } from '@/demo/backend'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
@@ -462,7 +463,7 @@ function ReviewStep({
 export default function TransactionsImportScreen() {
   const { t } = useI18n()
   const words = t.history
-  const { api } = useSession()
+  const { api, session } = useSession()
   const invalidate = useInvalidateLedger()
   const [text, setText] = useState('')
   const [answer, setAnswer] = useState<HistoryImportAnswer | null>(null)
@@ -544,6 +545,20 @@ export default function TransactionsImportScreen() {
           setAnswer(null)
         }}
       />
+    )
+  }
+  if (session !== null && isDemo(session.origin)) {
+    return (
+      <EditorScreen
+        title={words.title}
+        error={null}
+        busy={false}
+        onSave={() => router.back()}
+        saveLabel={t.common.done}
+      >
+        <Note>{words.lede}</Note>
+        <Notice>{t.common.failures['import-sample']}</Notice>
+      </EditorScreen>
     )
   }
   return (
