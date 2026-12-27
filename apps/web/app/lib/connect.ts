@@ -44,10 +44,10 @@ const READS: GrantLine = {
 
 const WRITES: GrantLine = {
   headline:
-    'Create and update holdings, transactions, accounts, research notes, calendar events and price alerts',
+    'Create and update holdings, transactions, accounts, research notes, calendar events, price alerts and allocation targets',
   detail:
-    'Only price alerts can be deleted, and only with explicit confirmation. Nothing else is ' +
-    'ever deleted this way.',
+    'Price alerts can be deleted, with explicit confirmation, and allocation targets can be ' +
+    'removed. Nothing else is ever deleted this way.',
 }
 
 const NO_WRITES: GrantLine = { headline: 'Change or delete anything' }

@@ -199,6 +199,12 @@ test('an assistant keeps the calendar, the log, the checklist and the trades the
     await call('upsert_calendar_event', { id: created.doc?.id, done: true })
     expect((await call('list_calendar', { from: DAY, to: DAY })).rows).toHaveLength(0)
 
+    await call('set_allocation_targets', { targets: { equities: 60, bonds: 40 } })
+    expect(await call('set_allocation_targets', { targets: null })).toMatchObject({
+      doc: { targets: null },
+      previousTargets: { equities: 60, bonds: 40 },
+    })
+
     for (const [name, args] of [
       ['log_research_update', { id: theirs, note: 'Not mine.', date: DAY }],
       ['answer_checklist', { id: theirs, items: [{ key: 'moat', checked: true }] }],
