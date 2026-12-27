@@ -34,6 +34,7 @@ export const WRITE_TOOLS = [
   'upsert_holding',
   'import_holdings',
   'record_transaction',
+  'import_transactions',
   'upsert_account',
   'record_research_note',
   'log_research_update',

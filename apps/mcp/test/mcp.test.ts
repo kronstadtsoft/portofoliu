@@ -94,6 +94,7 @@ const reads = {
 const all: Record<string, string[]> = {
   ...reads,
   import_holdings: ['accountId', 'rows', 'planKey'],
+  import_transactions: ['rows', 'planKey'],
   upsert_holding: [
     'id',
     'requestId',
@@ -185,6 +186,7 @@ const REQUIRED: Record<string, string[]> = {
   log_research_update: ['id', 'note', 'date'],
   answer_checklist: ['id', 'items'],
   import_holdings: ['rows'],
+  import_transactions: ['rows'],
   set_allocation_targets: ['targets'],
   delete_alert: ['id'],
 }
@@ -282,6 +284,7 @@ describe('the MCP route', () => {
       list_alerts: { limit: 50, eventLimit: 20 },
       upsert_holding: {},
       import_holdings: {},
+      import_transactions: {},
       upsert_account: {},
       record_research_note: {},
       log_research_update: {},

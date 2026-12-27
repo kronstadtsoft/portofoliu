@@ -185,6 +185,29 @@ const importOutput = z.looseObject({
   note: z.string(),
 })
 
+const importTransactionsOutput = z.looseObject({
+  saved: z.boolean(),
+  planKey: z.string().optional(),
+  counts: z.looseObject({
+    new: z.number().int(),
+    alreadyRecorded: z.number().int(),
+    problem: z.number().int(),
+  }),
+  holdings: z
+    .array(
+      z.looseObject({
+        holdingId: z.number().int(),
+        newTransactions: z.number().int(),
+        returnKnown: z.boolean(),
+      }),
+    )
+    .optional(),
+  alreadyRecordedRows: z.array(z.number().int()),
+  problems: z.array(z.looseObject({ row: z.number().int(), problem: z.string() })),
+  failures: z.array(z.looseObject({ row: z.number().int(), failure: z.string() })).optional(),
+  note: z.string(),
+})
+
 const deleteOutput = z.looseObject({
   deleted: z.literal(true),
   collection: z.string(),
@@ -200,6 +223,7 @@ export {
   historyOutput,
   holdingsOutput,
   importOutput,
+  importTransactionsOutput,
   methodologyOutput,
   portfolioReturnOutput,
   researchNoteOutput,

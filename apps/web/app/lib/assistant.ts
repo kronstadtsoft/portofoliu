@@ -66,7 +66,7 @@ export const CAN_READ =
 export const CAN_WRITE =
   'With read and write: create and update accounts, holdings and debts, transactions, ' +
   'calendar entries, research notes (including the thesis, bull and bear case) and price alerts, ' +
-  'set your allocation targets, import a list of holdings from a statement, and delete price alerts with confirmation.'
+  'set your allocation targets, import holdings and past transactions from a statement, and delete price alerts with confirmation.'
 
 export const CANNOT = 'It cannot move money. It cannot reach any other member’s ledger.'
 

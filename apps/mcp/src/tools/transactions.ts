@@ -20,7 +20,7 @@ import {
 } from '@portfolio/shared'
 import { z } from 'zod'
 import type { KeyedCms } from '../cms'
-import { listAllHoldings, listed, listedAll, listHoldings } from '../docs'
+import { type HoldingDoc, listAllHoldings, listed, listedAll, listHoldings } from '../docs'
 import { asRecord, asText, startOfDay } from '../json'
 import { readPortfolio } from '../portfolio'
 import {
@@ -81,6 +81,11 @@ const toEntry = (record: Record<string, unknown>): readonly LedgerTransaction[] 
 
   return entry === null ? [] : [entry]
 }
+
+const toHeld = (holding: HoldingDoc) => ({
+  ...holding,
+  manualValueAsOf: holding.manualValue?.asOf ?? null,
+})
 
 const toRow = (entry: LedgerTransaction) => ({
   id: entry.id,
@@ -173,11 +178,7 @@ const returnOf = async (cms: KeyedCms, holdingId: number): Promise<unknown> => {
 
   const read = performanceOf(
     entries.rows,
-    heldOf(
-      { ...holding, manualValueAsOf: holding.manualValue?.asOf ?? null },
-      portfolio,
-      entries.rows,
-    ),
+    heldOf(toHeld(holding), portfolio, entries.rows),
     dayIn(new Date(), portfolio.settings.timeZone),
   )
   const about = { holdingId, name: holding.name, transactions: entries.total }
@@ -211,10 +212,7 @@ const wholeReturn = async (cms: KeyedCms): Promise<unknown> => {
   ])
   const { whole, counted, leftOut, indexes } = await readPortfolioReturn(
     (path) => cms.read(path),
-    portfolio.holdings.rows.map((holding) => ({
-      ...holding,
-      manualValueAsOf: holding.manualValue?.asOf ?? null,
-    })),
+    portfolio.holdings.rows.map(toHeld),
     entries.rows,
     portfolio,
     dayIn(new Date(), portfolio.settings.timeZone),
@@ -442,4 +440,4 @@ const registerTransactionReadTools = (server: McpServer, cms: KeyedCms): void =>
   registerDividendsTool(server, cms)
 }
 
-export { registerRecordTool, registerTransactionReadTools }
+export { GAP_NOTES, registerRecordTool, registerTransactionReadTools, toEntry, toHeld }

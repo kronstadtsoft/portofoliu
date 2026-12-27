@@ -1,4 +1,10 @@
-import { type HistoryNotice, historyHoldingField, TRANSACTION_TYPE_LABELS } from '@portfolio/shared'
+import {
+  type HistoryNotice,
+  historyHoldingField,
+  type PlannedRow,
+  TRANSACTION_TYPE_LABELS,
+  type TradeOutlook,
+} from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import { FailureNotice, FileField, SelectField, TextareaField } from '../components/form'
 import { Quantity } from '../components/holdings-ledger'
@@ -19,7 +25,7 @@ import {
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { counted, formatDay } from '../lib/formats'
-import { importHistory, type Outlook, type Review } from '../lib/history-import.server'
+import { importHistory, type Review } from '../lib/history-import.server'
 import { columnOptions, markOptions, PICK_A_MARK } from '../lib/holdings-import'
 import { rawText } from '../lib/list-upload.server'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
@@ -31,7 +37,6 @@ import {
   MAX_TRADE_ROWS,
   orderOptions,
   PICK_AN_ORDER,
-  type PlannedRow,
   READ_AGAIN,
   type ReadHistory,
   ROW_PROBLEM_TEXT,
@@ -210,7 +215,7 @@ function HoldingFields({ list, choices }: Pick<Review, 'list' | 'choices'>) {
   )
 }
 
-function OutlookLine({ quantity, read }: Pick<Outlook, 'quantity' | 'read'>) {
+function OutlookLine({ quantity, read }: Pick<TradeOutlook, 'quantity' | 'read'>) {
   if (read.ok) {
     const { rate, yearly } = read.performance
     return rate === null ? (
@@ -397,7 +402,8 @@ export default function ImportTransactions({ actionData }: Route.ComponentProps)
       <p className="max-w-xl text-sm leading-relaxed text-ink-soft">
         Bring in what you bought, sold and received in the past. Your holdings stay as they are: the
         list explains how you got to them, so that each one shows its real return. You see every row
-        before anything is saved.
+        before anything is saved. Your assistant can do this too:{' '}
+        <AccentLink to="/assistant">give it the statement</AccentLink>.
       </p>
       <Form method="post" encType="multipart/form-data" className="space-y-6">
         <FailureNotice failure={actionData?.failure ?? NO_FAILURE} />

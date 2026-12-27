@@ -320,3 +320,71 @@ test('an assistant imports a full statement after a preview, and can repeat it',
     await owner.dispose()
   }
 })
+
+test('an assistant records years of trades after a preview, and the holding stays as it is', async ({
+  browser,
+  playwright,
+}) => {
+  // biome-ignore lint/suspicious/noSkippedTests: no MCP_DEV_URL means no deployed worker
+  test.skip(!mcpConfigured(), 'MCP_DEV_URL is not in apps/web/.dev.vars.')
+  test.slow()
+  const owner = await ownerContext(playwright)
+  const mcp: APIRequestContext = await playwright.request.newContext({ baseURL: mcpOrigin() })
+  const tenants: Tenant[] = []
+  try {
+    const tenant = await createTenant(playwright, owner, 'history', String(Date.now()))
+    tenants.push(tenant)
+    const bought = 60
+    const holdingId = await createDoc(tenant.api, 'holdings', { ...FUND, quantity: bought })
+    const rows = Array.from({ length: bought }, (_, index) => ({
+      holdingId,
+      type: 'buy',
+      date: `${2020 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-05`,
+      quantity: 1,
+      amount: 10 + index,
+      currency: 'EUR',
+    }))
+    const page = await tenantPage(browser, tenant)
+    // The tests above removed their accounts, so the next key gets the number of theirs, and with it
+    // what is left of its requests for this minute. This one takes that number.
+    await connectClient(page, mcp, 'Earlier client', 'read')
+    const { accessToken } = await connectClient(page, mcp, 'History client', 'read-write')
+    const send = async (args: Record<string, unknown> = {}): Promise<Imported> => {
+      const result = await rpc(mcp, accessToken, 'tools/call', {
+        name: 'import_transactions',
+        arguments: { rows, ...args },
+      })
+      expect(toolFailed(result), toolText(result)).toBe(false)
+      return JSON.parse(toolText(result)) as Imported
+    }
+    const recorded = async (): Promise<number> => {
+      const found = await tenant.api.get('/api/transactions?depth=0&limit=1')
+      return ((await found.json()) as { totalDocs: number }).totalDocs
+    }
+
+    const preview = await send()
+    expect(preview).toMatchObject({
+      saved: false,
+      counts: { new: bought, alreadyRecorded: 0, problem: 0 },
+      holdings: [{ holdingId, newTransactions: bought, returnKnown: true }],
+    })
+    expect(await recorded()).toBe(0)
+
+    // The same save sent twice at once, as by a client that gave up waiting for the first.
+    await Promise.all([1, 2].map(() => send({ planKey: preview.planKey })))
+    expect(await recorded()).toBe(bought)
+    expect((await send()).counts).toMatchObject({ new: 0, alreadyRecorded: bought })
+
+    const held = await tenant.api.get(`/api/holdings/${holdingId}?depth=0`)
+    expect(await held.json()).toMatchObject({ quantity: bought, costBasis: { amount: 1000 } })
+    await page.goto(`/holdings/${holdingId}/transactions`)
+    await expect(page.locator('main')).toContainText(/return per year/i)
+    await page.context().close()
+  } finally {
+    await mcp.dispose()
+    for (const tenant of tenants) {
+      await destroyTenant(owner, tenant)
+    }
+    await owner.dispose()
+  }
+})

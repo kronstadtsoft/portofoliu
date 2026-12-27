@@ -1,27 +1,27 @@
 import {
-  asArray,
   heldOf,
   isIncome,
   isTrade,
   type LedgerTransaction,
   ledgerTransactionOf,
-  MAX_ENTRIES_PER_CALL,
+  type NewEntry,
+  outcomesIn,
   performanceOf,
   reachedHolding,
   readIndexReturns,
   readPortfolioReturn,
   type StockSplit,
+  saveHistory,
   TRANSACTION_TYPES,
   unrecordedDividends,
 } from '@portfolio/shared'
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
-import { dateInputValue, dayToIso, type FormRead, todayIso } from './ledger-fields'
+import { dateInputValue, type FormRead, todayIso } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
 import { readFailure } from './payload-errors'
 import { computePortfolio } from './portfolio.server'
 import { distinctNames, ENTRIES_SHOWN, entryCurrencyOf, transactionTypeOf } from './transactions'
-import type { NewEntry } from './transactions-import'
 
 const LATEST_FIRST = { depth: '0', sort: '-date,-id' }
 
@@ -175,9 +175,6 @@ export async function recordOnce(
     : { ok: false, failure: { code: 'trade-waiting', message: NOT_ON_HOLDING, fields: {} } }
 }
 
-/** Under the time a browser waits. What is left over is offered again on the page. */
-const SAVES_MS = 25_000
-
 /** Why a row was not saved. `code` is missing when the ledger said it in words of its own. */
 export interface RowFailure {
   readonly code?: string
@@ -194,50 +191,26 @@ const OUT_OF_TIME: RowFailure = {
   message: 'Not saved yet: the ledger did not get to it. Save again to finish.',
 }
 
-/**
- * Records the rows of a list as trades their holdings already include, in the order given.
- * `importId` names the page they were shown on, so that a save sent twice records each row once.
- */
+/** Records the rows of a list as trades their holdings already include, in the order given. */
 export async function recordHistory(
   cms: CmsReader,
   importId: string,
   entries: readonly NewEntry[],
 ): Promise<ReadonlyMap<number, RowFailure>> {
-  const until = Date.now() + SAVES_MS
-  const failures = new Map<number, RowFailure>()
-  const sent = entries.map(({ at, holdingId, day, ...trade }) => ({
-    at,
-    body: { ...trade, holding: holdingId, date: dayToIso(day), requestId: `${importId}:${at}` },
-  }))
-  // After a part that got no answer the ledger may still be busy with it, so the rest has to wait.
-  let answering = true
-  for (let from = 0; from < sent.length; from += MAX_ENTRIES_PER_CALL) {
-    const part = sent.slice(from, from + MAX_ENTRIES_PER_CALL)
-    const inTime: boolean = answering && Date.now() < until
-    const response: Response | null = inTime
-      ? await cms.fetch('/api/transactions/import', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ entries: part.map(({ body }) => body) }),
-        })
-      : null
-    answering &&= response?.ok === true
-    const outcomes = response?.ok
-      ? (asArray(asRecord(await response.json())?.['outcomes']) ?? []).map(asRecord)
-      : []
-    const refused =
-      response === null || response.ok
-        ? null
-        : (await readFailure(response, NOT_SAVED.message)).message
-    for (const { at, body } of part) {
-      const outcome = outcomes.find((one) => one?.['requestId'] === body.requestId)
-      const failure = asText(outcome?.['failure'])
-      if (outcome === undefined || failure !== null) {
-        const said = failure ?? refused
-        const known = inTime ? NOT_SAVED : OUT_OF_TIME
-        failures.set(at, said === null || said === known.message ? known : { message: said })
-      }
-    }
-  }
-  return failures
+  const unsaved = await saveHistory(importId, entries, async (part) => {
+    const response = await cms.fetch('/api/transactions/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entries: part }),
+    })
+    return response.ok
+      ? { outcomes: outcomesIn(await response.json()) }
+      : { refusal: (await readFailure(response, NOT_SAVED.message)).message }
+  })
+  return new Map(
+    [...unsaved].map(([at, { asked, message }]) => {
+      const known = asked ? NOT_SAVED : OUT_OF_TIME
+      return [at, message === null || message === known.message ? known : { message }]
+    }),
+  )
 }

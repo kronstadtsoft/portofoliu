@@ -3,10 +3,13 @@ import {
   type HistoryNotice,
   type HistoryReview,
   type HistoryReviewRow,
-  heldOf,
   historyCounts,
-  type PerformanceRead,
-  performanceOf,
+  historyOutlooks,
+  newEntriesIn,
+  type PlannedRow,
+  planHistory,
+  readingKey,
+  type TradeOutlook,
 } from '@portfolio/shared'
 import type { CmsReader } from './cms-read.server'
 import { textOf, todayIso } from './ledger-fields'
@@ -20,31 +23,18 @@ import {
   EMPTY_HISTORY,
   MAX_TRADE_ROWS,
   NOTHING_TO_SAVE,
-  newEntriesIn,
-  type PlannedRow,
-  planHistory,
   type ReadHistory,
   readFrom,
   readHistory,
-  readingKey,
   tooManyTrades,
 } from './transactions-import'
 
 const IMPORT_ID = /^[\w-]{36}$/u
 
-/** What the trades of one holding say once the list is saved with those already recorded. */
-export interface Outlook {
-  readonly holdingId: number
-  readonly name: string
-  readonly added: number
-  readonly quantity: number
-  readonly read: PerformanceRead
-}
-
 export interface Review {
   readonly list: ReadHistory
   readonly rows: readonly PlannedRow[]
-  readonly outlooks: readonly Outlook[]
+  readonly outlooks: readonly TradeOutlook[]
   readonly choices: readonly HoldingChoice[]
   readonly importId: string
   readonly readingKey: string
@@ -64,36 +54,15 @@ async function reviewOf(
 ): Promise<Review> {
   const rows = planHistory(list.rows, recorded)
   const added = newEntriesIn(rows)
-  const last = Math.max(0, ...recorded.map(({ id }) => id))
-  const today = todayIso(portfolio.timeZone)
   const names = distinctNames(portfolio.holdings, portfolio.accounts)
-  const outlooks = portfolio.holdings.flatMap((holding): Outlook[] => {
-    const own = added.filter(({ holdingId }) => holdingId === holding.id)
-    if (own.length === 0) {
-      return []
-    }
-    const entries = [
-      ...recorded.filter(({ holdingId }) => holdingId === holding.id),
-      ...own.map((entry, place) => ({
-        ...entry,
-        id: last + 1 + place,
-        changesHolding: false,
-        notes: null,
-        recordedAt: null,
-        updatedAt: null,
-      })),
-    ]
-    const held = heldOf(holding, portfolio, entries)
-    return [
-      {
-        holdingId: holding.id,
-        name: names.get(holding.id) ?? holding.name,
-        added: own.length,
-        quantity: held.quantity,
-        read: performanceOf(entries, held, today),
-      },
-    ]
-  })
+  const outlooks = historyOutlooks(
+    portfolio.holdings.map((holding) => ({
+      ...holding,
+      name: names.get(holding.id) ?? holding.name,
+    })),
+    portfolio,
+    { recorded, added, today: todayIso(portfolio.timeZone) },
+  )
   return {
     list,
     rows,

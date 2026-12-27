@@ -10,16 +10,15 @@ import {
   guessTradeColumns,
   guessTradeMark,
   type HistoryInstrument,
-  type HistoryRowState,
+  type HistoryRow,
   historyColumnField,
   historyCounts,
   historyHoldingField,
-  type LedgerTransaction,
+  historyKeyOf,
   LIABILITY_KIND,
   MS_PER_DAY,
-  type ReadTrade,
+  type PlannedRow,
   readTradeTable,
-  sha256Hex,
   TRADE_FIELDS,
   type TradeColumns,
   type TradeField,
@@ -83,13 +82,6 @@ export function orderOptions(order: DayOrder | null): readonly SelectOption[] {
   return order === null ? [{ value: '', label: 'Pick one' }, ...ORDER_OPTIONS] : ORDER_OPTIONS
 }
 
-export interface HistoryRow extends TradeRow {
-  /** The place of the row in the list, from 0. */
-  readonly at: number
-  readonly included: boolean
-  readonly holdingId: number | null
-}
-
 export interface ReadHistory {
   readonly text: string
   readonly reading: TradeReading
@@ -128,8 +120,6 @@ const picked = <Choice extends string>(
   const value = textOf(form, name)
   return value === textOf(form, guessed) ? undefined : choices.find((choice) => choice === value)
 }
-
-const keyOf = ({ symbol, name }: TradeRow): string => folded(symbol || name).trim()
 
 // The endings of the price feed. Not every ending is one: BRK.A and BRK.B are two shares.
 const MARKET_ENDING =
@@ -186,7 +176,7 @@ function instrumentsIn(
 ): readonly HistoryInstrument[] {
   const named = new Map<string, TradeRow[]>()
   for (const row of rows) {
-    const key = keyOf(row)
+    const key = historyKeyOf(row)
     if (typeof row.read === 'object') {
       named.set(key, [...(named.get(key) ?? []), row])
     }
@@ -265,7 +255,7 @@ export function readHistory(
     rows: read.map((row, at) => ({
       ...row,
       at,
-      holdingId: held.get(keyOf(row)) ?? null,
+      holdingId: held.get(historyKeyOf(row)) ?? null,
       included:
         typeof row.read === 'object' &&
         (!(same && offered.has(String(at))) || included.has(String(at))),
@@ -280,131 +270,6 @@ export function historySelects({ reading }: ReadHistory): readonly ColumnSelect[
     value: String(reading.columns[field] ?? NOT_LISTED),
   }))
 }
-
-export interface PlannedRow extends HistoryRow {
-  readonly state: HistoryRowState
-}
-
-export interface NewEntry extends ReadTrade {
-  readonly at: number
-  readonly holdingId: number
-}
-
-const sameness = (holdingId: number, entry: ReadTrade): string =>
-  [holdingId, entry.type, entry.day, entry.quantity, entry.amount, entry.currency].join('|')
-
-/** The items by a key, in the order in which each key first appears. */
-function grouped<T, K>(items: readonly T[], keyFor: (item: T) => K): ReadonlyMap<K, readonly T[]> {
-  const groups = new Map<K, T[]>()
-  for (const item of items) {
-    const group = groups.get(keyFor(item)) ?? []
-    group.push(item)
-    groups.set(keyFor(item), group)
-  }
-  return groups
-}
-
-interface DatedRow {
-  readonly row: HistoryRow
-  readonly day: string
-}
-
-/** Above zero for rows whose days run forward, and below it when the latest comes first. */
-const directionOf = (rows: readonly DatedRow[]): number =>
-  rows.reduce((sum, { day }, at) => sum + Math.sign(day.localeCompare(rows[at - 1]?.day ?? day)), 0)
-
-/**
- * The oldest first, because the return reads one day of a holding in the order it was recorded.
- * Trades of one day go by their times. Without times they keep the order of the list, or its
- * reverse when the days run backwards: those of the holding, or of the whole list if the holding
- * has only one day.
- */
-function inOrder(rows: readonly HistoryRow[]): readonly HistoryRow[] {
-  const dated = rows.flatMap((row) =>
-    typeof row.read === 'object' ? [{ row, day: row.read.day }] : [],
-  )
-  const groups = [...grouped(dated, ({ row }) => row.holdingId ?? keyOf(row)).values()]
-  const overall = groups.reduce((sum, group) => sum + directionOf(group), 0)
-  return groups
-    .flatMap((group) =>
-      [
-        ...grouped(
-          (directionOf(group) || overall) < 0 ? [...group].reverse() : group,
-          ({ day }) => day,
-        ),
-      ].map(([day, own]) => {
-        const trades = own.map(({ row }) => row)
-        const untimed = trades.some(
-          ({ time, read }) => time === null && typeof read === 'object' && read.quantity !== null,
-        )
-        return {
-          day,
-          trades: untimed
-            ? trades
-            : trades.sort((left, right) => (left.time ?? '').localeCompare(right.time ?? '')),
-        }
-      }),
-    )
-    .sort((left, right) => left.day.localeCompare(right.day))
-    .flatMap(({ trades }) => trades)
-}
-
-/**
- * What each row comes to. A row that the ledger already has is not saved again, so a longer list
- * from the same broker adds only what is new. Of two equal rows the one that is saved first counts
- * as recorded first, so that a save that stopped between them goes on with the other.
- */
-export function planHistory(
-  rows: readonly HistoryRow[],
-  recorded: readonly LedgerTransaction[],
-): readonly PlannedRow[] {
-  const there = new Map<string, number>()
-  for (const entry of recorded) {
-    const key = sameness(entry.holdingId, entry)
-    there.set(key, (there.get(key) ?? 0) + 1)
-  }
-  const recordedAt = new Set<number>()
-  // A twin that was left out was not the one recorded, as long as another could be.
-  const inTurn = inOrder(rows)
-  for (const { at, read, holdingId } of [
-    ...inTurn.filter(({ included }) => included),
-    ...inTurn.filter(({ included }) => !included),
-  ]) {
-    const key = typeof read === 'object' && holdingId !== null ? sameness(holdingId, read) : ''
-    const left = there.get(key) ?? 0
-    if (left > 0) {
-      there.set(key, left - 1)
-      recordedAt.add(at)
-    }
-  }
-  const stateOf = ({ at, read, holdingId, included }: HistoryRow): HistoryRowState => {
-    if (typeof read === 'string') {
-      return read
-    }
-    if (holdingId === null) {
-      return 'no-holding'
-    }
-    if (recordedAt.has(at)) {
-      return 'recorded'
-    }
-    return included ? 'new' : 'left-out'
-  }
-  return rows.map((row) => ({ ...row, state: stateOf(row) }))
-}
-
-/** The rows to save, in the order to save them. */
-export function newEntriesIn(rows: readonly PlannedRow[]): readonly NewEntry[] {
-  const fresh = new Set(rows.flatMap(({ at, state }) => (state === 'new' ? [at] : [])))
-  return inOrder(rows).flatMap(({ at, read, holdingId }) =>
-    fresh.has(at) && typeof read === 'object' && holdingId !== null
-      ? [{ ...read, at, holdingId }]
-      : [],
-  )
-}
-
-/** Names what the page shows of each row, so that a save cannot record another reading of it. */
-export const readingKey = (rows: readonly HistoryRow[]): Promise<string> =>
-  sha256Hex(JSON.stringify(rows.map(({ holdingId, read }) => [holdingId, read])))
 
 export function historySummary(rows: readonly PlannedRow[]): string {
   const counts = historyCounts(rows)
