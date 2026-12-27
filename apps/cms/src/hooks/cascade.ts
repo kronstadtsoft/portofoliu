@@ -60,6 +60,7 @@ const BULK_ERASURE_REFUSAL =
 const ERASURE_ORDER = [
   'calendar-links',
   'two-step',
+  'push-devices',
   'api-key-usage',
   'api-keys',
   'alert-events',

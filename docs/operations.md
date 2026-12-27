@@ -503,6 +503,25 @@ summary is a description of a private portfolio and an alert only needs the part
 Only the **cron** path alerts. A manual `POST /refresh` hands its summary straight back to
 whoever asked for it; mailing about a run somebody is watching in a terminal is noise.
 
+### Turning on phone alerts
+
+Phone alerts ship turned off. Each platform is turned on by itself, in this order:
+
+1. **Update the privacy notice.** Name Apple or Google, what passes through them and until when a
+   phone is kept. The notice promises members an email about a change of substance.
+2. **Install the keys** on `portfolio-prices`. Apple: a key with the Apple Push Notifications service,
+   for production and sandbox (`APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`). Google: a Firebase project
+   with the app `ro.kronstadtsoft.portofoliu`, and a service account that may only send messages
+   (`FCM_SERVICE_ACCOUNT`).
+3. **Publish an app build that can receive them.** iOS: check `aps-environment` is `production` in the
+   IPA before the upload. Android: build with `PORTOFOLIU_GOOGLE_SERVICES` set to the path of
+   Firebase's `google-services.json`.
+4. **Show the setting:** set the var `PUSH_PLATFORMS` of `portfolio-web` to `ios`, `android` or
+   `ios,android`.
+
+`alertsPushed` in a run's summary counts the phones that got the alerts. To stop at once, delete the
+platform's secrets and take it out of `PUSH_PLATFORMS`.
+
 ### What this does not catch
 
 **An alert that only sends from inside the worker cannot report the worker not running.**

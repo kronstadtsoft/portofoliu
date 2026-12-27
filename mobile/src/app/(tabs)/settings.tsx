@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics'
 import * as Sharing from 'expo-sharing'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
+import { Alert, Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { isDemo } from '@/demo/backend'
 import { useDraft } from '@/hooks/useDraft'
@@ -17,6 +17,7 @@ import { BLANK_SETTINGS_DRAFT, settingsDraftOf, settingsSave } from '@/lib/draft
 import { errorText, signInErrorText } from '@/lib/errors'
 import { closeKeyboard } from '@/lib/keyboard'
 import { setAppSwitcherShield, useAppSwitcherShield } from '@/lib/privacy'
+import { turnPushAlertsOff, turnPushAlertsOn, usePushAlertsOn } from '@/lib/pushAlerts'
 import {
   schedulePreviewReminder,
   updateReminderPrefs,
@@ -81,6 +82,8 @@ export default function SettingsScreen() {
   const { draft, update } = valuation
 
   const [savingSettings, setSavingSettings] = useState(false)
+  const pushOn = usePushAlertsOn()
+  const [switchingPush, setSwitchingPush] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [confirmEmail, setConfirmEmail] = useState('')
@@ -121,6 +124,23 @@ export default function SettingsScreen() {
       fail(err)
     } finally {
       setSavingSettings(false)
+    }
+  }
+
+  async function handlePushAlerts(on: boolean) {
+    void Haptics.selectionAsync()
+    setFeedback(null)
+    setSwitchingPush(true)
+    try {
+      if (!on) {
+        await turnPushAlertsOff(api)
+      } else if (!(await turnPushAlertsOn(api, locale, t.settings.pushAlerts))) {
+        setFeedback({ tone: 'alert', text: t.settings.remindersDenied })
+      }
+    } catch {
+      setFeedback({ tone: 'alert', text: t.settings.pushFailed })
+    } finally {
+      setSwitchingPush(false)
     }
   }
 
@@ -454,7 +474,36 @@ export default function SettingsScreen() {
           </View>
         </Card>
 
-        {/* On-device local reminders (zero push servers / zero trackers) */}
+        {data?.pushPlatforms?.some((platform) => platform === Platform.OS) ? (
+          <Card style={{ gap: space.md }}>
+            <Kicker>{t.settings.pushAlerts}</Kicker>
+            <View style={styles.switchRow}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  style={{ fontSize: 15, fontWeight: '500', color: c.ink }}
+                >
+                  {t.settings.pushToggle}
+                </Text>
+                <Text
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  style={{ fontSize: 12, lineHeight: 17, color: c.inkSoft }}
+                >
+                  {t.settings.pushHint}
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel={t.settings.pushToggle}
+                value={pushOn}
+                disabled={switchingPush}
+                trackColor={{ false: c.hairline, true: c.accent }}
+                onValueChange={(val) => void handlePushAlerts(val)}
+              />
+            </View>
+          </Card>
+        ) : null}
+
+        {/* On-device local reminders: scheduled here, so no server knows of them. */}
         <Card style={{ gap: space.md }}>
           <View style={styles.titleRow}>
             <Kicker>{t.settings.reminders}</Kicker>

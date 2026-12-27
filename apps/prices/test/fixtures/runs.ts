@@ -19,6 +19,7 @@ const cleanTenant: TenantSummary = {
   alertsEvaluated: 0,
   alertsFired: 0,
   alertsMailed: false,
+  alertsPushed: 0,
   errors: [],
 }
 
@@ -51,6 +52,7 @@ const cleanRun: RunSummary = {
   unvaluedCount: 0,
   alertsFired: 0,
   alertsMailed: 0,
+  alertsPushed: 0,
   partial: false,
   errors: [],
   perTenant: [cleanTenant],

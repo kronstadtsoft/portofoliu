@@ -11,6 +11,7 @@ import { type CmsClient, CmsError } from './cms'
 import type { AlertDoc } from './cmsAlerts'
 import type { BuyZone, HoldingDoc, PriceDoc, ResearchDoc } from './cmsTypes'
 import { sendMemberMail } from './mail'
+import { pushConfigured, pushFirings } from './push'
 import { isSplitSuppressed } from './splitJumps'
 
 interface Subject {
@@ -45,6 +46,8 @@ interface AlertStageResult {
   readonly evaluated: number
   readonly fired: number
   readonly mailed: boolean
+  /** Phones that got the alerts. */
+  readonly pushed: number
   readonly errors: readonly string[]
   readonly pending: readonly PendingFiring[]
   readonly cursors: TenantCursors
@@ -64,6 +67,7 @@ const NOTHING: AlertStageResult = {
   evaluated: 0,
   fired: 0,
   mailed: false,
+  pushed: 0,
   errors: [],
   pending: [],
   cursors: EMPTY_CURSORS,
@@ -447,6 +451,31 @@ const deliver = async (
   }
 }
 
+// Beside the mail and never instead of it: a phone can be off, and a failed push is not retried.
+const push = async (
+  env: Env,
+  { cms, owner, now }: AlertStageInput,
+  firings: readonly PendingFiring[],
+  errors: string[],
+): Promise<number> => {
+  if (firings.length === 0 || !pushConfigured(env)) {
+    return 0
+  }
+
+  try {
+    const outcome = await pushFirings(env, await cms.listPushDevices(owner), firings, now)
+
+    errors.push(...outcome.errors)
+    await Promise.all(outcome.gone.map((id) => cms.deletePushDevice(id)))
+
+    return outcome.pushed
+  } catch (error) {
+    errors.push(`alert push: ${describeError(error)}`)
+
+    return 0
+  }
+}
+
 const freshFirings = (
   input: AlertStageInput,
   cursors: TenantCursors,
@@ -515,12 +544,16 @@ const evaluateAlerts = async (env: Env, input: AlertStageInput): Promise<AlertSt
     }
   }
 
-  const mailed = await deliver(env, input, recorded, errors)
+  const [mailed, pushed] = await Promise.all([
+    deliver(env, input, recorded, errors),
+    push(env, input, recorded, errors),
+  ])
 
   return {
     evaluated,
     fired: recorded.length,
     mailed,
+    pushed,
     errors,
     pending,
     cursors: nextCursors,

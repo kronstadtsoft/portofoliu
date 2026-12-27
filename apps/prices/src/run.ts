@@ -97,6 +97,7 @@ interface RunSummary {
   readonly unvaluedCount: number
   readonly alertsFired: number
   readonly alertsMailed: number
+  readonly alertsPushed: number
   readonly partial: boolean
   readonly errors: readonly string[]
   readonly perTenant: readonly TenantSummary[]
@@ -452,6 +453,7 @@ const refreshWithin = async (
     unvaluedCount: sum(perTenant, (row) => row.unvaluedCount),
     alertsFired: sum(perTenant, (row) => row.alertsFired),
     alertsMailed: perTenant.filter((row) => row.alertsMailed).length,
+    alertsPushed: sum(perTenant, (row) => row.alertsPushed),
     partial: deadline.aborted,
     errors,
     perTenant,

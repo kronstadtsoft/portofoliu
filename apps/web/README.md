@@ -18,6 +18,7 @@ enforcement and this app adds none of its own.
 | `MCP_CONSENT_REQUEST_SECRET` | HMAC key of the MCP consent request, shared with `portfolio-mcp` |
 | `MCP_GRANT_SIGNING_KEY` | Ed25519 **private** key that signs the MCP consent grant. This worker only. |
 | `REFRESH_TOKEN` | Authorises `POST /refresh` on `portfolio-prices` |
+| `PUSH_PLATFORMS` | Optional. Where the phone app offers price alerts as notifications: `ios`, `android` or both with a comma |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | The Turnstile widget key and the `siteverify` secret |
 
 How to generate and install them: [`docs/architecture.md`](../../docs/architecture.md#secrets).

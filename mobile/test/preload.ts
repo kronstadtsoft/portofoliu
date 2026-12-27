@@ -79,6 +79,8 @@ mock.module('expo-notifications', () => ({
   scheduleNotificationAsync: async () => 'mock-id',
   setNotificationChannelAsync: async () => null,
   setNotificationHandler: () => undefined,
+  unregisterForNotificationsAsync: async () => undefined,
+  getDevicePushTokenAsync: async () => ({ type: 'ios', data: '' }),
 }))
 mock.module('expo-screen-capture', () => ({
   allowScreenCaptureAsync: async () => undefined,

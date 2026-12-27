@@ -24,6 +24,7 @@ import { CANCELLED, signInCodeOf } from './errors'
 import { isFirstStartOfInstall } from './install'
 import { createPkcePair, randomToken } from './pkce'
 import { resetPrivacyPrefs } from './privacy'
+import { dropPushAlerts, loadPushAlerts, PUSH_KEY } from './pushAlerts'
 import { cancelAllPortofoliuReminders, resetReminderPrefs } from './reminders'
 import { deleteSecureKey, readSecureJson, writeSecureJson } from './storage'
 import type { AuthSession, MobileUser } from './types'
@@ -113,7 +114,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   const demoRef = useRef<FetchLike | null>(null)
 
   const purgeLocal = useCallback(
-    async (reasonNotice: string | null) => {
+    async (reasonNotice: string | null): Promise<string | null> => {
       sessionRef.current = null
       demoRef.current = null
       setSession(null)
@@ -121,7 +122,12 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       setNotice(reasonNotice)
       clearCache()
       queryClient.clear()
-      await Promise.all([deleteSecureKey(SESSION_KEY), cancelAllPortofoliuReminders()])
+      const [pushToken] = await Promise.all([
+        dropPushAlerts(),
+        deleteSecureKey(SESSION_KEY),
+        cancelAllPortofoliuReminders(),
+      ])
+      return pushToken
     },
     [queryClient],
   )
@@ -164,6 +170,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
           deleteSecureKey(BIOMETRIC_KEY),
           deleteSecureKey('portofoliu.theme'),
           deleteSecureKey('portofoliu.lang'),
+          deleteSecureKey(PUSH_KEY),
           resetPrivacyPrefs(),
           resetReminderPrefs(),
         ])
@@ -199,6 +206,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
         return
       }
 
+      void loadPushAlerts()
       sessionRef.current = stored
       setSession(stored)
       setStatus(bioOn ? 'locked' : 'signed-in')
@@ -411,9 +419,9 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   const signOut = useCallback(
     async (reasonNotice: string | null = null) => {
       const previous = sessionRef.current
-      await purgeLocal(reasonNotice)
+      const pushToken = await purgeLocal(reasonNotice)
       if (previous !== null && !isDemo(previous.origin)) {
-        void api.revokeSession(previous)
+        void api.revokeSession(previous, pushToken)
       }
     },
     [api, purgeLocal],

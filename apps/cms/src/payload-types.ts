@@ -88,6 +88,7 @@ export interface Config {
     'api-key-usage': ApiKeyUsage;
     'calendar-links': CalendarLink;
     'two-step': TwoStep;
+    'push-devices': PushDevice;
     transactions: Transaction;
     users: User;
     'payload-kv': PayloadKv;
@@ -121,6 +122,7 @@ export interface Config {
     'api-key-usage': ApiKeyUsageSelect<false> | ApiKeyUsageSelect<true>;
     'calendar-links': CalendarLinksSelect<false> | CalendarLinksSelect<true>;
     'two-step': TwoStepSelect<false> | TwoStepSelect<true>;
+    'push-devices': PushDevicesSelect<false> | PushDevicesSelect<true>;
     transactions: TransactionsSelect<false> | TransactionsSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -1153,6 +1155,24 @@ export interface TwoStep {
   createdAt: string;
 }
 /**
+ * Phones on which a member turned price alerts on.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "push-devices".
+ */
+export interface PushDevice {
+  id: number;
+  /**
+   * The account whose price alerts the phone receives.
+   */
+  owner: number | User;
+  platform: 'ios' | 'android';
+  token: string;
+  locale: 'en' | 'ro';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "transactions".
  */
@@ -1654,6 +1674,18 @@ export interface TwoStepSelect<T extends boolean = true> {
   recoveredSession?: T;
   attempts?: T;
   windowStartedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "push-devices_select".
+ */
+export interface PushDevicesSelect<T extends boolean = true> {
+  owner?: T;
+  platform?: T;
+  token?: T;
+  locale?: T;
   updatedAt?: T;
   createdAt?: T;
 }

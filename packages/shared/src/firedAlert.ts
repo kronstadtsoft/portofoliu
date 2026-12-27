@@ -1,4 +1,5 @@
 import type { AlertRule } from './alerts'
+import type { LabelLocale } from './exposureText'
 
 /** What a fired alert says, with its numbers as text, since the sentence is kept as it was sent. */
 export interface FiredAlert {
@@ -49,4 +50,47 @@ export const readFiredSentence = (sentence: string): FiredAlert | null => {
     }
   }
   return null
+}
+
+type Sentence = (fired: { symbol: string; value: string; price: string }) => string
+
+/** What the phone says, in its app and in a notification. */
+const PHONE_SENTENCES: Record<LabelLocale, Record<AlertRule, Sentence>> = {
+  en: {
+    'enters-buy-zone': ({ symbol, price }) => `${symbol} entered the buy zone, at ${price}`,
+    'crosses-above': ({ symbol, value, price }) => `${symbol} crossed above ${value}, at ${price}`,
+    'crosses-below': ({ symbol, value, price }) => `${symbol} crossed below ${value}, at ${price}`,
+    'day-move-exceeds-pct': ({ symbol, value, price }) =>
+      `${symbol} moved ${value}% from the previous close, at ${price}`,
+  },
+  ro: {
+    'enters-buy-zone': ({ symbol, price }) =>
+      `${symbol} a intrat în zona de cumpărare, la ${price}`,
+    'crosses-above': ({ symbol, value, price }) => `${symbol} a urcat peste ${value}, la ${price}`,
+    'crosses-below': ({ symbol, value, price }) => `${symbol} a scăzut sub ${value}, la ${price}`,
+    'day-move-exceeds-pct': ({ symbol, value, price }) =>
+      `${symbol} s-a mișcat cu ${value}% față de închiderea precedentă, la ${price}`,
+  },
+}
+
+const LOCALE_TAGS: Record<LabelLocale, string> = { en: 'en-IE', ro: 'ro-RO' }
+
+/** Enough places for the price of a coin or a penny stock. */
+const PRICE_PLACES = 8
+
+/** A stored sentence in the language of the phone, or as it is when it was written another way. */
+export const firedText = (message: string, locale: LabelLocale): string => {
+  const fired = readFiredSentence(message)
+  if (fired === null) {
+    return message
+  }
+  const numbers = new Intl.NumberFormat(LOCALE_TAGS[locale], {
+    maximumFractionDigits: PRICE_PLACES,
+  })
+  const value = Number(fired.value ?? 0)
+  return PHONE_SENTENCES[locale][fired.rule]({
+    symbol: fired.symbol,
+    price: `${numbers.format(Number(fired.price))}\u00A0${fired.currency}`,
+    value: `${fired.rule === 'day-move-exceeds-pct' && value > 0 ? '+' : ''}${numbers.format(value)}`,
+  })
 }

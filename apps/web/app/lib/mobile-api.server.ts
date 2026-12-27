@@ -8,12 +8,15 @@ import {
   EXPECTED_UPDATED_AT_HEADER,
   EXPOSURE_FIELDS,
   exposureLabel,
+  isPushPlatform,
   type LabelLocale,
   LIABILITY_KIND,
   lentName,
   MCP_URL,
   namedSplit,
   oldestOf,
+  type PushPlatform,
+  readPushDevice,
   TWO_STEP_EXPIRED_CODE,
   TWO_STEP_REQUIRED_CODE,
   TWO_STEP_TOO_MANY_CODE,
@@ -440,6 +443,13 @@ async function handleRefresh(ctx: AuthedContext): Promise<Response> {
 async function handleLogout(ctx: AuthedContext): Promise<Response> {
   if (ctx.request.method !== 'POST') {
     return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  // Before the session ends, because only its member may forget the phone.
+  const pushToken = (await readJsonBody(ctx.request))?.['pushToken']
+  if (typeof pushToken === 'string') {
+    await forwardWrite(ctx, '/api/push-devices/forget', 'POST', { token: pushToken }).catch(
+      () => undefined,
+    )
   }
   await cmsFetch(ctx.env, '/api/users/logout', {
     method: 'POST',
@@ -1031,6 +1041,21 @@ async function handleEventGet(ctx: AuthedContext, id: string): Promise<Response>
   })
 }
 
+/** The platforms whose keys the price worker holds. Elsewhere the app offers no phone alerts. */
+const pushPlatformsOf = (env: Env): readonly PushPlatform[] =>
+  (env.PUSH_PLATFORMS ?? '').split(',').filter(isPushPlatform)
+
+async function handlePushDevice(ctx: AuthedContext, action?: string): Promise<Response> {
+  const body = await readJsonBody(ctx.request)
+  if (action === 'forget') {
+    return forwardWrite(ctx, '/api/push-devices/forget', 'POST', { token: body?.['token'] })
+  }
+  const device = readPushDevice(body)
+  return device === null
+    ? mobileJson({ error: 'Invalid phone.' }, BAD_REQUEST)
+    : forwardWrite(ctx, '/api/push-devices/register', 'POST', { ...device })
+}
+
 async function handleSettingsGet(ctx: AuthedContext): Promise<Response> {
   const now = new Date()
   const [mine, tagDocs, keyPage, usagePage] = await Promise.all([
@@ -1043,6 +1068,7 @@ async function handleSettingsGet(ctx: AuthedContext): Promise<Response> {
   return mobileJson({
     user: ctx.user,
     settings,
+    pushPlatforms: pushPlatformsOf(ctx.env),
     tags: readSettingsTags(tagDocs),
     apiKeys: apiKeySection(keyPage, usagePage, ctx.user.plan, now),
     mcpUrl: MCP_URL,
@@ -1420,6 +1446,13 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
       return handleSettingsPatch(ctx)
     }
     return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  if (
+    head === 'push-device' &&
+    (second === undefined || second === 'forget') &&
+    method === 'POST'
+  ) {
+    return handlePushDevice(ctx, second)
   }
   if (head === 'api-keys') {
     return handleCollection(ctx, 'api-keys', second)
