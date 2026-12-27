@@ -1,10 +1,4 @@
-import {
-  EXPOSURE_FIELDS,
-  type ExposureField,
-  exposureKeysByLabel,
-  hasExposure,
-  sharesFor,
-} from '@portfolio/shared'
+import { type ExposureField, exposureKeysByLabel, lentName } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import {
   EditedFrom,
@@ -15,17 +9,10 @@ import {
 } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { ButtonLink, PageHeading } from '../components/ui'
-import { listHoldings } from '../lib/cms-docs.server'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import {
-  EXPOSURE_WORDS,
-  exposureDraft,
-  exposureIn,
-  exposureOptions,
-  isWhole,
-  lentName,
-} from '../lib/exposure'
+import { EXPOSURE_WORDS, exposureIn, NOT_KNOWN } from '../lib/exposure'
+import { readHoldingExposure } from '../lib/exposure.server'
 import { EDITED_FROM } from '../lib/ledger-fields'
 import { draftAfter, saveEdited } from '../lib/ledger-write.server'
 import { draftOf, type FormFailure, NO_FAILURE } from '../lib/payload-errors'
@@ -40,31 +27,12 @@ export function meta() {
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
-  const id = Number(requireRowId(params.id))
-  const holdings = await listHoldings(cmsReader(env, request))
-  const holding = holdings.find((one) => one.id === id && hasExposure(one.kind))
-  if (holding === undefined) {
+  const found = await readHoldingExposure(cmsReader(env, request), requireRowId(params.id))
+  if (found === null) {
     throw notFound()
   }
-  const written = EXPOSURE_FIELDS.map((field) => {
-    // Shown as written for the same symbol elsewhere, since the totals already count it so.
-    const shares = sharesFor(field, holding, holdings)
-    const picks = holding.kind === 'stock' && isWhole(shares)
-    return {
-      field,
-      text: exposureDraft(field, shares, picks),
-      borrowed: holding[field] === null && shares !== null,
-      // Built here, since browsers name some countries differently from the server.
-      options: picks ? exposureOptions(field) : null,
-    }
-  })
-  return {
-    id,
-    name: holding.name,
-    isStock: holding.kind === 'stock',
-    written,
-    [EDITED_FROM]: holding.updatedAt ?? '',
-  }
+  const { updatedAt, ...holding } = found
+  return { ...holding, [EDITED_FROM]: updatedAt ?? '' }
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -152,7 +120,11 @@ export default function HoldingExposure({ loaderData, actionData }: Route.Compon
           return options === null ? (
             <TextareaField key={field} {...props} rows={11} hint={HINTS[field]} />
           ) : (
-            <SelectField key={field} {...props} options={options} />
+            <SelectField
+              key={field}
+              {...props}
+              options={[{ value: '', label: NOT_KNOWN }, ...options]}
+            />
           )
         })}
         <SubmitRow label="Save" busyLabel="Saving…" cancelTo="/exposure" />

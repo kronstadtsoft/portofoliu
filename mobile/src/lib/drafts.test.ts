@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { lexicalFromText } from '@portfolio/shared'
 import {
   BLANK_SETTINGS_DRAFT,
+  dividendDraft,
   formattedProse,
   holdingDraftOf,
   holdingSave,
@@ -425,5 +426,20 @@ test('corrects only the changed fields of a transaction, and never its holding',
   expect(transactionSave({ ...opened, notes: 'At the open' }, opened, ',')).toEqual({
     ok: true,
     body: { notes: 'At the open' },
+  })
+})
+
+describe('the form a dividend opens', () => {
+  const due = { amount: 225, currency: 'USD' } as const
+
+  test('starts with the amount before tax, unless amounts are hidden or it is not known', () => {
+    expect(dividendDraft(due, ',', false)).toEqual({
+      type: 'dividend',
+      amount: '225',
+      currency: 'USD',
+    })
+    expect(dividendDraft(due, ',', true).amount).toBe('')
+    expect(dividendDraft({ ...due, amount: null }, ',', false).amount).toBe('')
+    expect(dividendDraft(undefined, ',', false)).toEqual({ type: 'dividend' })
   })
 })

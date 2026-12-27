@@ -17,6 +17,7 @@ import {
   type ResearchStatus,
   type TransactionType,
   textFromLexical,
+  type UnrecordedDividend,
   type ValuationSource,
 } from '@portfolio/shared'
 import type { RawHoldingDoc, ResearchDetailData, SettingsData } from './types'
@@ -310,6 +311,18 @@ export const newTransactionDraft = (day: string, currency: CurrencyCode): Transa
   currency,
   included: false,
   notes: '',
+})
+
+/** What a dividend opens the form with. The member replaces the amount, which is before tax. */
+export const dividendDraft = (
+  dividend: Pick<UnrecordedDividend, 'amount' | 'currency'> | undefined,
+  mark: DecimalMark,
+  isHidden: boolean,
+): Partial<TransactionDraft> => ({
+  type: 'dividend',
+  ...(dividend === undefined
+    ? {}
+    : { amount: isHidden ? '' : totalText(dividend.amount, mark), currency: dividend.currency }),
 })
 
 export const transactionDraftOf = (

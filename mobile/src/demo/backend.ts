@@ -5,6 +5,7 @@ import {
   holdingAlertsPath,
   isPriceAlertRule,
   isTrade,
+  type LabelLocale,
   type LedgerTransaction,
   MS_PER_DAY,
   positionAfter,
@@ -29,7 +30,9 @@ import {
   calendarOf,
   dashboardOf,
   eventOf,
+  exposureOf,
   holdingAlertsOf,
+  holdingExposureOf,
   holdingsOf,
   researchDetailOf,
   researchListOf,
@@ -52,6 +55,8 @@ export const DEMO_SESSION: AuthSession = {
   exp: 0,
   user: DEMO_USER,
 }
+
+const langOf = (params: URLSearchParams): LabelLocale => (params.get('lang') === 'ro' ? 'ro' : 'en')
 
 type Body = Readonly<Record<string, unknown>>
 
@@ -446,6 +451,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
         return json(holdingsOf(store, mode, clock()))
       }
       const holding = rowOf(store.holdings, id)
+      if (third === 'exposure') {
+        return json(holdingExposureOf(store, holding, langOf(params)))
+      }
       return json(
         third === 'transactions'
           ? transactionsOf(store, holding, clock())
@@ -454,6 +462,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     }
     if (head === 'return') {
       return json(wholeReturnOf(store, clock()))
+    }
+    if (head === 'exposure') {
+      return json(exposureOf(store, langOf(params), clock()))
     }
     if (head === 'accounts') {
       return json({ accounts: store.accounts })
@@ -533,6 +544,20 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       const updatedAt = clock().toISOString()
       const holding = { ...rowOf(store.holdings, id), manualValueAsOf: updatedAt, updatedAt }
       store.holdings = replaced(store.holdings, holding)
+      return json({ ok: true })
+    }
+    if (head === 'holdings' && third === 'skip-dividend') {
+      store.skipped = new Map([...store.skipped, [id, String(body['day'])]])
+      return json({ ok: true })
+    }
+    if (head === 'holdings' && third === 'exposure') {
+      const holding = rowOf(store.holdings, id)
+      if (holding.kind !== 'stock') {
+        throw new ApiError('The sample cannot read lists.', 400, 'exposure-sample')
+      }
+      const whole = (key: unknown) => (key === '' ? null : { [String(key)]: 100 })
+      const written = { sectors: whole(body['sectors']), countries: whole(body['countries']) }
+      store.exposure = new Map([...store.exposure, [id, written]])
       return json({ ok: true })
     }
     if (head === 'holdings' && third === 'split') {

@@ -34,6 +34,9 @@ export const EXPOSURE_FIELDS = ['sectors', 'countries'] as const
 
 export type ExposureField = (typeof EXPOSURE_FIELDS)[number]
 
+/** The entry of a form with the list that another holding of the same symbol lent to it. */
+export const lentName = <F extends ExposureField>(field: F) => `lent-${field}` as const
+
 /** Percent of a holding in each sector or country. What is missing from 100 is not known. */
 export type ExposureShares = Readonly<Record<string, number>>
 
@@ -204,4 +207,16 @@ export function exposureSplit(
       .sort((one, other) => other.value - one.value),
     unvalued: counted.filter(({ id }) => (values.get(id) ?? null) === null).length,
   }
+}
+
+/** The same with a name on each part, from whoever knows the names. */
+export function namedSplit(
+  split: ExposureSplit,
+  nameOf: (field: ExposureField, key: string) => string,
+) {
+  const named = (field: ExposureField) => ({
+    ...split[field],
+    parts: split[field].parts.map((part) => ({ ...part, label: nameOf(field, part.key) })),
+  })
+  return { ...split, sectors: named('sectors'), countries: named('countries') }
 }

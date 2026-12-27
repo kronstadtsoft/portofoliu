@@ -1,4 +1,4 @@
-import { HOLDING_KINDS, isLiabilityKind } from '@portfolio/shared'
+import { HOLDING_KINDS, hasExposure, isLiabilityKind } from '@portfolio/shared'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo } from 'react'
 import { Text, View } from 'react-native'
@@ -86,6 +86,14 @@ export default function HoldingFormScreen() {
                 onPress={() => router.push(`/holding-transactions?id=${editId}`)}
               />
             )}
+            {hasExposure(existing.kind) ? (
+              <Button
+                label={t.exposure.title}
+                variant="quiet"
+                disabled={busy}
+                onPress={() => router.push(`/exposure-form?id=${editId}`)}
+              />
+            ) : null}
             <Button
               label={t.alerts.title}
               variant="quiet"

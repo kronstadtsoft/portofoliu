@@ -1,5 +1,6 @@
+import { lentName } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
-import { exposureDraft, exposureIn, isWhole, lentName } from '../app/lib/exposure'
+import { exposureDraft, exposureIn, isWhole } from '../app/lib/exposure'
 
 const form = (sectors: string, countries: string): FormData => {
   const data = new FormData()
@@ -37,6 +38,9 @@ describe('the sectors and countries form', () => {
     expect(exposureIn(form('Widgets 5', 'Japan 70\nFrance 40'))).toEqual({
       ok: false,
       failure: {
+        // For a reader with its own words, which shows one refusal at a time.
+        code: 'exposure-name',
+        about: 'Widgets 5',
         message: null,
         fields: {
           sectors: 'No sector is known by the name in “Widgets 5”.',

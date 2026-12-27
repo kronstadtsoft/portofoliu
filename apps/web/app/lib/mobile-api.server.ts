@@ -6,8 +6,13 @@ import {
   dailyMovement,
   EMAIL_UNCONFIRMED_CODE,
   EXPECTED_UPDATED_AT_HEADER,
+  EXPOSURE_FIELDS,
+  exposureLabel,
+  type LabelLocale,
   LIABILITY_KIND,
+  lentName,
   MCP_URL,
+  namedSplit,
   oldestOf,
   TWO_STEP_EXPIRED_CODE,
   TWO_STEP_REQUIRED_CODE,
@@ -37,6 +42,9 @@ import {
 } from './cms-docs.server'
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { CMS_COOKIE } from './cookies.server'
+import { dividendsIfRead, skipDividend } from './dividends.server'
+import { exposureIn } from './exposure'
+import { readExposure, readHoldingExposure } from './exposure.server'
 import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
 import { historyOf, historyRangeOf, rangeStart, readFrom } from './history'
 import { importHistoryData } from './history-import.server'
@@ -505,6 +513,7 @@ async function handleDashboard(ctx: AuthedContext): Promise<Response> {
   const lastConfirmed = breakdown.holdings.map((holding) => lastConfirmedAt(holding, manualAsOf))
   const day = dailyMovement(breakdown, previousClose)
   const accountNames = new Map(portfolio.accounts.map((account) => [account.id, account.name]))
+  const dividends = await dividendsIfRead(ctx.cms, portfolio)
 
   return mobileJson({
     user: ctx.user,
@@ -546,8 +555,59 @@ async function handleDashboard(ctx: AuthedContext): Promise<Response> {
       staleSince: formatSince(lastConfirmedAt(holding, manualAsOf), timeZone),
     })),
     accounts: portfolio.accounts,
+    dividendCount: dividends.length,
     splits: pendingSplits(portfolio.holdings, portfolio.splits),
   })
+}
+
+/** Names are written here in the language of the phone, whose engine cannot name countries. */
+const labelLocaleOf = ({ url }: AuthedContext): LabelLocale =>
+  url.searchParams.get('lang') === 'ro' ? 'ro' : 'en'
+
+async function handleExposure(ctx: AuthedContext): Promise<Response> {
+  const locale = labelLocaleOf(ctx)
+  const { currency, split } = await readExposure(ctx.cms)
+  const named = namedSplit(split, (field, key) => exposureLabel(field, key, locale))
+  return mobileJson({ ...named, currency })
+}
+
+async function handleHoldingExposure(ctx: AuthedContext, id: string): Promise<Response> {
+  const found = await readHoldingExposure(ctx.cms, id, labelLocaleOf(ctx))
+  return found === null
+    ? mobileJson({ code: 'not-found', error: 'Holding not found.' }, NOT_FOUND)
+    : mobileJson(found)
+}
+
+/** Both lists come as text, each with the list lent by another holding when it had one. */
+async function handleExposureSave(ctx: AuthedContext, id: string): Promise<Response> {
+  const body = (await readJsonBody(ctx.request)) ?? {}
+  const form = new FormData()
+  for (const field of EXPOSURE_FIELDS) {
+    const text = body[field]
+    const lent = body[lentName(field)]
+    if (typeof text !== 'string') {
+      return mobileJson({ error: 'Send both lists as text.' }, BAD_REQUEST)
+    }
+    form.set(field, text)
+    if (typeof lent === 'string') {
+      form.set(lentName(field), lent)
+    }
+  }
+  const read = exposureIn(form)
+  return read.ok
+    ? forwardWrite(ctx, `/api/holdings/${id}`, 'PATCH', read.value)
+    : mobileJson(refusalBody(read.failure), BAD_REQUEST)
+}
+
+async function handleDividendSkip(ctx: AuthedContext, id: string): Promise<Response> {
+  const day = asText((await readJsonBody(ctx.request))?.['day'])
+  if (day === null) {
+    return mobileJson({ error: 'Send the day of the dividend.' }, BAD_REQUEST)
+  }
+  const failure = await skipDividend(ctx.cms, id, day)
+  return failure === null
+    ? mobileJson({ ok: true }, OK)
+    : mobileJson(refusalBody(failure), BAD_REQUEST)
 }
 
 async function handleHoldingsGet(ctx: AuthedContext): Promise<Response> {
@@ -557,9 +617,11 @@ async function handleHoldingsGet(ctx: AuthedContext): Promise<Response> {
     noteIdsBySymbol(ctx.cms),
   ])
   const shaped = shapeHoldings(portfolio, mode, notes)
+  const dividends = await dividendsIfRead(ctx.cms, portfolio)
   return mobileJson({
     shaped,
     holdings: portfolio.holdings,
+    dividends,
     splits: pendingSplits(portfolio.holdings, portfolio.splits),
     accounts: portfolio.accounts,
     baseCurrency: portfolio.breakdown.baseCurrency,
@@ -672,7 +734,7 @@ async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promis
   if (found === null || found.holding.kind === LIABILITY_KIND) {
     return mobileJson({ code: 'not-found', error: 'Holding not found.' }, NOT_FOUND)
   }
-  const { holding, entries, currency, today, read, indexes, splits } = found
+  const { holding, entries, currency, today, read, indexes, splits, dividends } = found
   return mobileJson({
     name: holding.name,
     currency,
@@ -680,6 +742,7 @@ async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promis
     value: holding.manualValue,
     updatedAt: holding.updatedAt,
     splits,
+    dividends,
     today,
     read,
     indexes,
@@ -1241,6 +1304,9 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   if (head === 'return' && second === undefined && method === 'GET') {
     return mobileJson(await readWholeReturn(ctx.cms))
   }
+  if (head === 'exposure' && second === undefined && method === 'GET') {
+    return handleExposure(ctx)
+  }
   if (head === 'refresh-prices' && second === undefined && method === 'POST') {
     const result = await refreshPrices(ctx.env, ctx.user.id)
     return mobileJson(result, result.state === 'failed' ? BAD_REQUEST : OK)
@@ -1272,6 +1338,15 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
       }
       if (third === 'split' && method === 'POST') {
         return handleSplitAnswer(ctx, second)
+      }
+      if (third === 'skip-dividend' && method === 'POST') {
+        return handleDividendSkip(ctx, second)
+      }
+      if (third === 'exposure' && method === 'GET') {
+        return handleHoldingExposure(ctx, second)
+      }
+      if (third === 'exposure' && method === 'POST') {
+        return handleExposureSave(ctx, second)
       }
     }
     return handleCollection(ctx, 'holdings', second)

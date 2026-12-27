@@ -38,7 +38,7 @@ import { categorySlices } from '../lib/categories'
 import { listSnapshotsSince } from '../lib/cms-docs.server'
 import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { dividendsToRecord } from '../lib/dividends.server'
+import { dividendsIfRead } from '../lib/dividends.server'
 import {
   counted,
   formatDay,
@@ -64,7 +64,7 @@ import {
   type StoredTotal,
 } from '../lib/history'
 import { lastConfirmedAt } from '../lib/last-confirmed'
-import { HELD_DIRECTLY_LABEL, textOf, todayIso } from '../lib/ledger-fields'
+import { HELD_DIRECTLY_LABEL, textOf } from '../lib/ledger-fields'
 import { log } from '../lib/log.server'
 import {
   computePortfolio,
@@ -282,15 +282,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     (split) => !split.applied,
   )
 
-  const dividends = await dividendsToRecord(
-    cms,
-    portfolio.holdings,
-    portfolio,
-    todayIso(timeZone),
-  ).catch((error: unknown) => {
-    log('warn', 'dividends to record could not be read', { error: String(error) })
-    return []
-  })
+  const dividends = await dividendsIfRead(cms, portfolio)
 
   return {
     empty: false as const,

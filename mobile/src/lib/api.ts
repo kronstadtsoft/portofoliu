@@ -1,9 +1,11 @@
 import {
   EXPECTED_UPDATED_AT_HEADER,
   type HistoryImportAnswer,
+  type LabelLocale,
   type PortfolioReturn,
   SESSION_SECONDS,
   TWO_STEP_REQUIRED_CODE,
+  type UnrecordedDividend,
 } from '@portfolio/shared'
 import { File } from 'expo-file-system'
 import { Platform } from 'react-native'
@@ -14,8 +16,10 @@ import type {
   CalendarData,
   DashboardData,
   EventDetailView,
+  ExposureData,
   HistoryRange,
   HoldingAlertsData,
+  HoldingExposureData,
   HoldingsResponse,
   HoldingTransactionsData,
   MobileUser,
@@ -381,6 +385,32 @@ export function createApiClient(hooks: ClientHooks) {
 
     getWholeReturn(): Promise<PortfolioReturn> {
       return authedJson('/api/mobile/return')
+    },
+
+    getExposure(lang: LabelLocale): Promise<ExposureData> {
+      return authedJson(`/api/mobile/exposure?lang=${lang}`)
+    },
+
+    getHoldingExposure(id: number, lang: LabelLocale): Promise<HoldingExposureData> {
+      return authedJson(`/api/mobile/holdings/${id}/exposure?lang=${lang}`)
+    },
+
+    saveHoldingExposure(
+      id: number,
+      body: Record<string, unknown>,
+      expectedUpdatedAt?: string | null,
+    ): Promise<unknown> {
+      return authedJson(`/api/mobile/holdings/${id}/exposure`, {
+        method: 'POST',
+        ...jsonBody(body, expectedUpdatedAt),
+      })
+    },
+
+    skipDividend({ holdingId, day }: UnrecordedDividend): Promise<unknown> {
+      return authedJson(`/api/mobile/holdings/${holdingId}/skip-dividend`, {
+        method: 'POST',
+        ...jsonBody({ day }),
+      })
     },
 
     confirmHoldingValue(id: number, expectedUpdatedAt: string | null): Promise<unknown> {

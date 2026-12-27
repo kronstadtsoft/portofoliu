@@ -1,9 +1,4 @@
-import {
-  EXPOSURE_FIELDS,
-  type ExposureField,
-  exposureLabel,
-  exposureSplit,
-} from '@portfolio/shared'
+import { EXPOSURE_FIELDS, type ExposureField, exposureLabel } from '@portfolio/shared'
 import { ShareBars } from '../components/charts'
 import { RouteErrorBoundary } from '../components/route-error'
 import {
@@ -18,10 +13,9 @@ import {
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { EXPOSURE_WORDS, NOT_KNOWN } from '../lib/exposure'
+import { readExposure } from '../lib/exposure.server'
 import { counted } from '../lib/formats'
 import { savedOf } from '../lib/ledger-fields'
-import { computePortfolio } from '../lib/portfolio.server'
-import { distinctNames } from '../lib/transactions'
 import type { Route } from './+types/exposure'
 
 export function meta() {
@@ -30,15 +24,10 @@ export function meta() {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
-  const { breakdown, holdings, accounts } = await computePortfolio(cmsReader(env, request))
-  const names = distinctNames(holdings, accounts)
+  const { currency, names, split } = await readExposure(cmsReader(env, request))
   const saved = savedOf(new URL(request.url).searchParams)
-  const split = exposureSplit(
-    holdings.map((holding) => ({ ...holding, name: names.get(holding.id) ?? holding.name })),
-    new Map(breakdown.holdings.map(({ holdingId, value }) => [holdingId, value])),
-  )
   return {
-    currency: breakdown.baseCurrency,
+    currency,
     split,
     savedName: names.get(saved?.id ?? 0) ?? null,
     // Built here, since browsers name some countries differently from the server.

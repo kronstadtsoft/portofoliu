@@ -1,10 +1,13 @@
 import {
+  countryAliases,
   EXPOSURE_FIELDS,
   type ExposureField,
   type ExposureReading,
   type ExposureShares,
   exposureKeysByLabel,
   exposureText,
+  type LabelLocale,
+  lentName,
   readExposureText,
   sameShares,
 } from '@portfolio/shared'
@@ -24,10 +27,15 @@ export const EXPOSURE_WORDS: Record<
   countries: { one: 'country', heading: 'Countries' },
 }
 
-export const exposureOptions = (field: ExposureField): readonly SelectOption[] => [
-  { value: '', label: NOT_KNOWN },
-  ...exposureKeysByLabel(field).map(({ key, label }) => ({ value: key, label })),
-]
+export const exposureOptions = (
+  field: ExposureField,
+  locale: LabelLocale,
+): readonly (SelectOption & { readonly also: readonly string[] })[] =>
+  exposureKeysByLabel(field, locale).map(({ key, label }) => ({
+    value: key,
+    label,
+    also: field === 'countries' ? countryAliases(key) : [],
+  }))
 
 /** One company sits in one sector and one country, unless the member wrote it otherwise. */
 export const isWhole = (shares: ExposureShares | null): boolean => {
@@ -40,9 +48,10 @@ export const exposureDraft = (
   field: ExposureField,
   shares: ExposureShares | null,
   picks: boolean,
+  locale: LabelLocale = 'en',
 ): string => {
   const [only = ''] = Object.keys(shares ?? {})
-  return picks ? only : exposureText(field, shares)
+  return picks ? only : exposureText(field, shares, locale)
 }
 
 function problemOf(field: ExposureField, reading: ExposureReading & { ok: false }): string {
@@ -63,9 +72,6 @@ function problemOf(field: ExposureField, reading: ExposureReading & { ok: false 
 
 type ExposureBody = Partial<Record<ExposureField, ExposureShares | null>>
 
-/** The hidden entry with the list that another holding of the same symbol lent to the form. */
-export const lentName = (field: ExposureField): string => `lent-${field}`
-
 /** Whether the list still says what was lent, so that it stays lent and follows later edits. */
 function isStillLent(form: FormData, field: ExposureField, shares: ExposureShares | null): boolean {
   const lent = textOf(form, lentName(field))
@@ -80,17 +86,24 @@ export function exposureIn(
   | { readonly ok: false; readonly failure: FormFailure } {
   const fields: Record<string, string> = {}
   const body: ExposureBody = {}
+  // A reader with its own words shows one refusal at a time.
+  let first: Pick<FormFailure, 'code' | 'about'> | undefined
   for (const field of EXPOSURE_FIELDS) {
     const reading = readExposureText(field, textOf(form, field))
     if (!reading.ok) {
       fields[field] = problemOf(field, reading)
+      first ??=
+        reading.reason === 'sum'
+          ? { code: `exposure-sum-${field}`, about: String(reading.sum) }
+          : { code: `exposure-${reading.reason}`, about: reading.line }
     } else if (reading.shares === null && textOf(form, lentName(field)) !== '') {
       fields[field] = 'Another holding of this symbol has this list. Clear it there.'
+      first ??= { code: 'exposure-lent' }
     } else if (!isStillLent(form, field, reading.shares)) {
       body[field] = reading.shares
     }
   }
   return Object.keys(fields).length === 0
     ? { ok: true, value: body }
-    : { ok: false, failure: { message: null, fields } }
+    : { ok: false, failure: { ...first, message: null, fields } }
 }

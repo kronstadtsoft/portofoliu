@@ -18,26 +18,24 @@ const SHARE_DIGITS = 6
 export const addShares = (one: number | undefined, other: number): number =>
   roundTo((one ?? 0) + other, SHARE_DIGITS)
 
-/** Other names that funds print, in English and Romanian. */
+/** Other names that funds print, beside the labels of `SECTOR_LABELS`. */
 const SECTOR_NAMES: Record<Sector, readonly string[]> = {
-  technology: ['information technology', 'tech', 'it', 'tehnologie', 'tehnologia informatiei'],
-  financials: ['financial services', 'financial', 'finance', 'financiar', 'servicii financiare'],
-  'health-care': ['healthcare', 'health', 'sanatate', 'asistenta medicala'],
+  technology: ['information technology', 'tech', 'it', 'tehnologia informatiei'],
+  financials: ['financial services', 'financial', 'finance', 'financiar'],
+  'health-care': ['healthcare', 'health', 'asistenta medicala'],
   'consumer-cyclical': [
     'consumer discretionary',
     'consumer cyclicals',
     'bunuri de consum ciclice',
     'consum discretionar',
-    'consum ciclic',
   ],
   'consumer-staples': [
     'consumer defensive',
     'consumer non-cyclical',
     'consumer non-cyclicals',
     'bunuri de consum de baza',
-    'consum de baza',
   ],
-  industrials: ['industrial', 'industrie'],
+  industrials: ['industrial'],
   communication: [
     'communication',
     'communications',
@@ -47,14 +45,13 @@ const SECTOR_NAMES: Record<Sector, readonly string[]> = {
     'telecom',
     'comunicatii',
     'telecomunicatii',
-    'servicii de comunicatii',
     'servicii de comunicare',
     'servicii de telecomunicatii',
   ],
-  energy: ['energie'],
-  materials: ['basic materials', 'materiale', 'materiale de baza'],
-  utilities: ['utility', 'utilitati'],
-  'real-estate': ['property', 'imobiliare', 'imobiliar', 'bunuri imobiliare'],
+  energy: [],
+  materials: ['basic materials', 'materiale de baza'],
+  utilities: ['utility'],
+  'real-estate': ['property', 'imobiliar', 'bunuri imobiliare'],
 }
 
 const COUNTRY_NAMES: Readonly<Record<string, string>> = {
@@ -64,6 +61,7 @@ const COUNTRY_NAMES: Readonly<Record<string, string>> = {
   'statele unite': 'US',
   uk: 'GB',
   'great britain': 'GB',
+  england: 'GB',
   anglia: 'GB',
   'marea britanie': 'GB',
   korea: 'KR',
@@ -114,27 +112,54 @@ const REST = new Set([
   'lichiditati',
 ])
 
-const nameIn = (locale: string) => {
-  const names = new Intl.DisplayNames([locale], { type: 'region' })
-  return (code: string): string => names.of(code) ?? code
+export type LabelLocale = 'en' | 'ro'
+
+export const SECTOR_LABELS: Record<LabelLocale, Readonly<Record<Sector, string>>> = {
+  en: SECTORS,
+  ro: {
+    technology: 'Tehnologie',
+    financials: 'Servicii financiare',
+    'health-care': 'Sănătate',
+    'consumer-cyclical': 'Consum ciclic',
+    'consumer-staples': 'Consum de bază',
+    industrials: 'Industrie',
+    communication: 'Servicii de comunicații',
+    energy: 'Energie',
+    materials: 'Materiale',
+    utilities: 'Utilități',
+    'real-estate': 'Imobiliare',
+  },
 }
 
-let english: ((code: string) => string) | null = null
+const regions = new Map<LabelLocale, Intl.DisplayNames>()
 
-export function exposureLabel(field: ExposureField, key: string): string {
-  if (field === 'sectors') {
-    return SECTORS[key as Sector] ?? key
-  }
-  english ??= nameIn('en')
-  return english(key)
+function countryLabel(code: string, locale: LabelLocale): string {
+  const names = regions.get(locale) ?? new Intl.DisplayNames([locale], { type: 'region' })
+  regions.set(locale, names)
+  return names.of(code) ?? code
 }
+
+/** Countries need `Intl.DisplayNames`, which the engine of the phone app lacks. */
+export const exposureLabel = (
+  field: ExposureField,
+  key: string,
+  locale: LabelLocale = 'en',
+): string =>
+  field === 'sectors' ? (SECTOR_LABELS[locale][key as Sector] ?? key) : countryLabel(key, locale)
 
 export const exposureKeysByLabel = (
   field: ExposureField,
+  locale: LabelLocale = 'en',
 ): readonly { readonly key: string; readonly label: string }[] =>
   (field === 'sectors' ? SECTOR_KEYS : COUNTRY_CODES)
-    .map((key) => ({ key, label: exposureLabel(field, key) }))
-    .sort((one, other) => one.label.localeCompare(other.label, 'en'))
+    .map((key) => ({ key, label: exposureLabel(field, key, locale) }))
+    .sort((one, other) => one.label.localeCompare(other.label, locale))
+
+/** What else a country is called: its two letters, and the names a member may search for. */
+export const countryAliases = (code: string): readonly string[] => [
+  code,
+  ...Object.entries(COUNTRY_NAMES).flatMap(([name, named]) => (named === code ? [name] : [])),
+]
 
 const plain = (name: string): string =>
   folded(name)
@@ -153,15 +178,16 @@ function lookupOf(field: ExposureField): ReadonlyMap<string, string> {
   if (known !== undefined) {
     return known
   }
-  const romanian = nameIn('ro')
   const names =
     field === 'sectors'
       ? SECTOR_KEYS.flatMap((key) =>
-          [key, SECTORS[key], ...SECTOR_NAMES[key]].map((name) => [plain(name), key] as const),
+          [key, SECTORS[key], SECTOR_LABELS.ro[key], ...SECTOR_NAMES[key]].map(
+            (name) => [plain(name), key] as const,
+          ),
         )
       : [
           ...COUNTRY_CODES.flatMap((code) =>
-            [code, exposureLabel(field, code), romanian(code)].map(
+            [code, exposureLabel(field, code), exposureLabel(field, code, 'ro')].map(
               (name) => [plain(name), code] as const,
             ),
           ),
@@ -318,9 +344,16 @@ export function readExposureText(field: ExposureField, text: string): ExposureRe
     : { ok: false, reason: 'sum', sum: sumOfShares(shares) }
 }
 
+const shareText = (share: number, locale: LabelLocale): string =>
+  locale === 'ro' ? plainDecimal(share).replace('.', ',') : plainDecimal(share)
+
 /** The stored shares as the text a member edits, largest first. */
-export const exposureText = (field: ExposureField, shares: ExposureShares | null): string =>
+export const exposureText = (
+  field: ExposureField,
+  shares: ExposureShares | null,
+  locale: LabelLocale = 'en',
+): string =>
   Object.entries(shares ?? {})
     .sort(([, one], [, other]) => other - one)
-    .map(([key, share]) => `${exposureLabel(field, key)} ${plainDecimal(share)}`)
+    .map(([key, share]) => `${exposureLabel(field, key, locale)} ${shareText(share, locale)}`)
     .join('\n')
