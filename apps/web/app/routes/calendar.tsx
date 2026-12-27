@@ -26,6 +26,7 @@ import {
   shapeCalendar,
   UPCOMING_LIMIT,
 } from '../lib/calendar-data'
+import { readMonthEvents } from '../lib/calendar-data.server'
 import { CALENDAR_LINK_ID } from '../lib/calendar-feed'
 import { asNumber, asRecord, query } from '../lib/cms-json'
 import { cmsReader } from '../lib/cms-read.server'
@@ -47,8 +48,6 @@ export function meta() {
 }
 
 const ID_PATTERN = /^\d+$/
-
-const GRID_LIMIT = 200
 
 const FORBIDDEN = 403
 
@@ -83,16 +82,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const typed = type === null ? {} : { 'where[type][equals]': type }
 
   const [gridBody, upcomingBody, countBody] = await Promise.all([
-    cms.read(
-      `/api/events?${query({
-        depth: '1',
-        sort: 'date',
-        limit: String(GRID_LIMIT),
-        'where[date][greater_than_equal]': start,
-        'where[date][less_than]': end,
-        ...typed,
-      })}`,
-    ),
+    readMonthEvents(cms, { start, end }, typed),
     cms.read(
       `/api/events?${query({
         depth: '1',

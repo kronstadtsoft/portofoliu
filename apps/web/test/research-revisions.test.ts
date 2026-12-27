@@ -46,6 +46,26 @@ describe('revisionSeries', () => {
     ])
   })
 
+  it('starts again when the valuation changes currency', () => {
+    const valued = (valuePerShare: number, currency: string) => ({
+      intrinsicValue: { valuePerShare, currency },
+    })
+    const series = revisionSeries([
+      version('2026-01-01T00:00:00.000Z', valued(100, 'USD')),
+      version('2026-01-02T00:00:00.000Z', valued(110, 'USD')),
+      version('2026-01-03T00:00:00.000Z', valued(500, 'RON')),
+      version('2026-01-04T00:00:00.000Z', valued(520, 'RON')),
+    ])
+    expect(series.map(({ value }) => value)).toEqual([500, 520])
+    const cleared = { intrinsicValue: { valuePerShare: null, currency: 'RON' } }
+    expect(
+      revisionSeries([
+        version('2026-01-01T00:00:00.000Z', valued(100, 'USD')),
+        version('2026-01-02T00:00:00.000Z', cleared),
+      ]),
+    ).toEqual([])
+  })
+
   it('falls back to the scenario expected value and marks the basis', () => {
     const series = revisionSeries([
       version('2026-01-01T00:00:00.000Z', point(100)),

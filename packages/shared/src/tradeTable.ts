@@ -72,6 +72,8 @@ interface ReadTrade {
 interface TradeRow {
   readonly name: string
   readonly symbol: string
+  /** When on its day, as HH:MM:SS, or null in a list without times. */
+  readonly time: string | null
   readonly read: ReadTrade | TradeRowProblem
 }
 
@@ -390,6 +392,29 @@ const readDay = (text: string, order: DayOrder | null): string | null => {
     : dayOf(yearOf(named?.groups?.['year'] ?? ''), month, Number(named?.groups?.['day']))
 }
 
+const CLOCK =
+  /(?:^|[^\d:])(\d{1,2}):(\d{2})(?::(\d{2}))?(?!\d)(?:\.\d+)?(?:\s*([ap])(?:\.?\s?m\b|(?![\p{L}/])))?/iu
+
+const HALF_DAY = 12
+
+// As Interactive Brokers writes it after a day without marks: `20260105;140310`.
+const CLOSE_CLOCK = /^(?:\d{8}[ ;,])?(\d{2})(\d{2})(\d{2})?$/u
+
+/** The time in a cell, such as `2026-01-05 14:03:10` or `1/5/2026 2:03 PM`. */
+const readTime = (text: string): string | null => {
+  const [, hour, minute, second = '00', half] = CLOCK.exec(text) ?? CLOSE_CLOCK.exec(text) ?? []
+  if (hour === undefined || minute === undefined) {
+    return null
+  }
+  const hours =
+    half === undefined
+      ? Number(hour)
+      : (Number(hour) % HALF_DAY) + (half.toLowerCase() === 'p' ? HALF_DAY : 0)
+  return `${String(hours).padStart(2, '0')}:${minute}:${second}`
+}
+
+const TIME_COLUMN = /^(?:time|trade time|execution time|ora)$/u
+
 // A trade that was undone or never done, money that came back, or a balance.
 const NO_TRADE =
   /cancel|anula|storn|revers|correct|corecti|reject|respins|expir|fail|esuat|pending|refund|rebate|ramburs|\(ca\.?\)|\bsold (?:initial|final|precedent|anterior|curent|disponibil)/u
@@ -494,7 +519,7 @@ const tradeRowFrom = (
       columns.amount === undefined && quantity !== null
         ? moneyIn('price', quantity)
         : moneyIn('amount')
-    const fee = isTrade(type) ? moneyIn('fee') : undefined
+    const fee = type === 'fee' ? undefined : moneyIn('fee')
     // Income below zero and a fee above it take back an earlier entry, which has no type here.
     if (
       typeof total !== 'object' ||
@@ -514,12 +539,19 @@ const tradeRowFrom = (
       return 'currency'
     }
     const cost = (fee?.amount ?? 0) * signs.fee
-    const charged = type === 'sell' ? -cost : cost
+    const charged = type === 'buy' ? cost : -cost
     const amount = Number((Math.abs(total.amount) + charged).toFixed(AMOUNT_DIGITS))
     return amount < 0 ? 'amount' : { type, day, quantity, amount, currency: paidIn }
   }
   const named = (field: TradeField) => cell(field).replace(NO_NAME, '')
-  return { name: named('name'), symbol: named('symbol'), read: read() }
+  const timed = row[headers.findIndex((header) => TIME_COLUMN.test(plain(header)))] ?? ''
+  return {
+    name: named('name'),
+    symbol: named('symbol'),
+    // The column first: a spreadsheet writes midnight after a date that has no time.
+    time: readTime(timed) ?? readTime(cell('date')),
+    read: read(),
+  }
 }
 
 const AMOUNT_DIGITS = 6

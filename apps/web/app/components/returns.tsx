@@ -1,4 +1,4 @@
-import type { IndexReturn, Performance } from '@portfolio/shared'
+import { type IndexReturn, type Performance, readFromFund } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { formatSignedPct, rounded } from '../lib/formats'
 import { HEAD_ROW } from './table'
@@ -30,12 +30,20 @@ function ReturnRow({
       <th scope="row" className="py-2 text-left font-normal">
         {children}
       </th>
-      <td className="figure py-2 text-right">{rate === null ? '—' : formatSignedPct(rate)}</td>
-      <td className="figure py-2 text-right">
+      <td className="figure py-2 pl-3 text-right">{rate === null ? '—' : formatSignedPct(rate)}</td>
+      <td className="figure py-2 pl-3 text-right">
         <Gained amount={total} currency={currency} />
       </td>
     </tr>
   )
+}
+
+/** Says which of the indexes shown carry the costs of a fund, since some are read from one. */
+function fundNote(shown: readonly IndexReturn[]): string {
+  const read = readFromFund(shown)
+  return read.length === 0
+    ? ''
+    : `${new Intl.ListFormat('en').format(read)} ${read.length === 1 ? 'is' : 'are'} read from a fund, so its costs are included. `
 }
 
 /** What the same amounts, on the same days, would have made in an index. */
@@ -63,10 +71,10 @@ export function IndexPanel({
             <th scope="col" className="py-2 font-medium">
               Index
             </th>
-            <th scope="col" className="py-2 text-right font-medium">
+            <th scope="col" className="py-2 pl-3 text-right font-medium">
               {yearly ? 'Return per year' : 'Return'}
             </th>
-            <th scope="col" className="py-2 text-right font-medium">
+            <th scope="col" className="py-2 pl-3 text-right font-medium">
               Gained in total
             </th>
           </tr>
@@ -84,9 +92,8 @@ export function IndexPanel({
       </table>
       <p className="text-ink-soft text-xs">
         Each amount you paid or received goes in or out of the index on the same day, dividends
-        reinvested. FTSE All-World, MSCI World and BET are read from a fund that follows them, so
-        its costs are included. An index is left out when it has no prices for those days, or could
-        not have paid what you took out. A comparison with the past, not advice.
+        reinvested. {fundNote(indexes)}An index is left out when it has no prices for those days, or
+        could not have paid what you took out. A comparison with the past, not advice.
       </p>
     </section>
   )

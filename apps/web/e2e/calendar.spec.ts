@@ -70,6 +70,17 @@ test('a month in the query string shows that month and its events', async ({ pag
   await expect(monthGrid(page).getByTitle(`${SEEDED_EVENT_TYPE} — ${SEEDED_EVENT}`)).toBeVisible()
 })
 
+test('on a phone, a day leads to its events in the list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/calendar?month=${SEEDED_MONTH}`)
+  await monthGrid(page)
+    .getByRole('link', { name: /^\d+ events? on / })
+    .first()
+    .click()
+  await expect(page).toHaveURL(/month=2026-10#day-2026-10-\d\d$/)
+  await expect(page.locator('li:target')).toBeInViewport()
+})
+
 test('another month links back to the current month', async ({ page }) => {
   await page.goto('/calendar?month=2020-01')
   await expect(page.getByRole('heading', { level: 2, name: 'January 2020' })).toBeVisible()

@@ -34,6 +34,28 @@ interface ResolvedLeg {
   readonly checkedAt: string
 }
 
+const PRICE_DIGITS = 2
+
+const MOST_PRICE_DIGITS = 8
+
+/**
+ * How many decimals a price takes: two, or for one under a unit as many as show three figures of
+ * it, so that 0.003 is not 0.00.
+ */
+const priceDigits = (price: number): number => {
+  const size = Math.abs(price)
+  if (size === 0 || size >= 1) {
+    return PRICE_DIGITS
+  }
+  const figures = Math.min(MOST_PRICE_DIGITS, Math.ceil(-Math.log10(size)) + PRICE_DIGITS)
+  const shown = Number(size.toFixed(figures))
+  let digits = PRICE_DIGITS
+  while (digits < figures && Number(shown.toFixed(digits)) !== shown) {
+    digits += 1
+  }
+  return digits
+}
+
 const roundTo = (value: number, digits: number): number => {
   const scale = 10 ** digits
 
@@ -230,4 +252,4 @@ const fxBasisOf = (conversion: Conversion): FxBasis => ({
 })
 
 export type { Conversion, FxBasis, FxBasisKind, FxIndex, NetWorthFxRate }
-export { buildFxIndex, fxBasisOf, pairKey, resolveConversion, roundTo }
+export { buildFxIndex, fxBasisOf, pairKey, priceDigits, resolveConversion, roundTo }

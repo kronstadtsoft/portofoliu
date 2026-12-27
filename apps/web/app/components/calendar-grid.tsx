@@ -1,5 +1,6 @@
 import { EVENT_TYPE_LABELS, EVENT_TYPES, type EventType } from '@portfolio/shared'
 import { Link } from 'react-router'
+import { counted } from '../lib/formats'
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
 
@@ -107,25 +108,41 @@ export function eventHref(id: number): string {
   return `/calendar/${id}/edit`
 }
 
-function AddOnDay({ day }: { day: CalendarDayView }) {
+function AddOnDay({ day, className }: { day: CalendarDayView; className: string }) {
   return (
     <Link
       to={`/calendar/new?date=${day.iso}`}
       aria-label={`Add an event on ${day.iso}`}
-      className="focus-inset absolute top-1 right-1 grid size-5 place-items-center rounded-sm text-sm leading-none text-ink-faint opacity-0 transition-opacity hover:bg-accent-wash hover:text-accent focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:size-6 pointer-coarse:text-base pointer-coarse:opacity-100 max-sm:pointer-coarse:inset-0 max-sm:pointer-coarse:size-auto max-sm:pointer-coarse:place-items-end max-sm:pointer-coarse:rounded-none max-sm:pointer-coarse:p-1 max-sm:pointer-coarse:hover:bg-transparent"
+      className={`focus-inset absolute top-1 right-1 grid size-5 place-items-center rounded-sm text-sm leading-none text-ink-faint opacity-0 transition-opacity hover:bg-accent-wash hover:text-accent focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:size-6 pointer-coarse:text-base pointer-coarse:opacity-100 max-sm:pointer-coarse:inset-0 max-sm:pointer-coarse:size-auto max-sm:pointer-coarse:place-items-end max-sm:pointer-coarse:rounded-none max-sm:pointer-coarse:p-1 max-sm:pointer-coarse:hover:bg-transparent ${className}`}
     >
       +
     </Link>
   )
 }
 
+/** The anchor of a day in the list under the grid, where a phone shows the names of its events. */
+const dayAnchor = (iso: string): string => `day-${iso}`
+
+/** A phone has no room for events in the grid, so there the day leads to them in the list. */
+function EventsOnDay({ day }: { day: CalendarDayView }) {
+  return (
+    <a href={`#${dayAnchor(day.iso)}`} className="focus-inset absolute inset-0 sm:hidden">
+      <span className="sr-only">
+        {counted(day.events.length, 'event', 'events')} on {day.iso}
+      </span>
+    </a>
+  )
+}
+
 function DayCell({ day }: { day: CalendarDayView }) {
+  const listed = day.inMonth && day.events.length > 0
   return (
     <div
       className={`group relative min-h-12 border-r border-b border-hairline p-1 sm:min-h-24 sm:p-1.5 ${day.inMonth ? '' : 'bg-paper/60'}`}
     >
       <span className={dayNumberClass(day)}>{day.label}</span>
-      <AddOnDay day={day} />
+      {listed ? <EventsOnDay day={day} /> : null}
+      <AddOnDay day={day} className={listed ? 'max-sm:hidden' : ''} />
       {day.events.length > 0 ? (
         <>
           <ul className="mt-1 space-y-1 max-sm:hidden">
@@ -189,7 +206,11 @@ export function MonthList({ days }: { days: readonly CalendarDayView[] }) {
     <ul className="divide-y divide-hairline">
       {filled.flatMap((day) =>
         day.events.map((event, index) => (
-          <li key={event.id} className="flex items-baseline gap-3 py-2">
+          <li
+            key={event.id}
+            id={index === 0 ? dayAnchor(day.iso) : undefined}
+            className="flex scroll-mt-20 items-baseline gap-3 py-2 target:bg-accent-wash"
+          >
             <span className="tnum w-12 shrink-0 font-mono text-xs text-ink-faint">
               {index === 0 ? `${weekdayOf(day.iso)} ${day.label}` : ''}
             </span>
