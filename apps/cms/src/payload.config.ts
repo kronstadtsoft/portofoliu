@@ -24,6 +24,7 @@ import { Holdings } from './collections/Holdings'
 import { MarketHistory } from './collections/MarketHistory'
 import { Policies } from './collections/Policies'
 import { PriceFetchLog } from './collections/PriceFetchLog'
+import { PriceHistory } from './collections/PriceHistory'
 import { Prices } from './collections/Prices'
 import { Research } from './collections/Research'
 import { Snapshots } from './collections/Snapshots'
@@ -169,6 +170,7 @@ export default buildConfig({
     Prices,
     FxRates,
     MarketHistory,
+    PriceHistory,
     PriceFetchLog,
     Tags,
     Research,

@@ -8,8 +8,10 @@ import {
   type LeftOutGap,
   LIABILITY_KIND,
   ledgerTransactionOf,
+  type PeriodRate,
   performanceOf,
   type ReturnFigures,
+  type ReturnOverTime,
   reachedHolding,
   readIndexReturns,
   readPortfolioReturn,
@@ -205,17 +207,37 @@ const figuresWith = ({ rate, yearly, ...figures }: ReturnFigures) => ({
   ...rateOf({ rate, yearly }),
 })
 
+const PCT_DIGITS = 2
+
+const periodRate = ({ total, perYear }: PeriodRate) => ({
+  totalPct: roundTo(total, PCT_DIGITS),
+  perYearPct: perYear === null ? null : roundTo(perYear, PCT_DIGITS),
+})
+
+const timeWeightedOf = ({ holdings, withoutPrices, periods, until }: ReturnOverTime) => ({
+  holdingsCounted: holdings,
+  withoutDailyPrices: withoutPrices.slice(0, MAX_LIMIT),
+  until,
+  periods: periods.map(({ key, since, indexes, ...rate }) => ({
+    period: key,
+    since,
+    ...periodRate(rate),
+    indexes: indexes.map(({ name, ...own }) => ({ name, ...periodRate(own) })),
+  })),
+})
+
 const wholeReturn = async (cms: KeyedCms): Promise<unknown> => {
   const [portfolio, entries] = await Promise.all([
     readPortfolio(cms, listAllHoldings(cms)),
     listedAll(cms, '/api/transactions', { sort: LATEST_FIRST }, toEntry),
   ])
-  const { whole, counted, leftOut, indexes } = await readPortfolioReturn(
+  const { whole, counted, leftOut, indexes, overTime } = await readPortfolioReturn(
     (path) => cms.read(path),
     portfolio.holdings.rows.map(toHeld),
     entries.rows,
     portfolio,
     dayIn(new Date(), portfolio.settings.timeZone),
+    { overTime: true },
   )
   const reasons = [...new Set(leftOut.map(({ gap }) => gap))]
 
@@ -237,6 +259,7 @@ const wholeReturn = async (cms: KeyedCms): Promise<unknown> => {
     holdingsNotCounted: leftOut.length,
     reasons: Object.fromEntries(reasons.map((gap) => [gap, GAP_NOTES[gap]])),
     sameMoneyInIndex: indexRows(indexes),
+    timeWeighted: overTime === null ? null : timeWeightedOf(overTime),
   }
 }
 
@@ -257,7 +280,13 @@ const registerPortfolioReturnTool = (server: McpServer, cms: KeyedCms): void => 
         'value or exchange rate, or suspended trading: report `staleHoldings`. `return` ' +
         'is null when no holding could be counted: do not estimate one. `sameMoneyInIndex` puts ' +
         'the same amounts, on the same days, into each index with dividends reinvested; an index without prices for those days, or ' +
-        'that had less than was taken out, is left out, so the list can be empty. It ' +
+        'that had less than was taken out, is left out, so the list can be empty. `timeWeighted` ' +
+        'says how the investments did over 1 month to 5 years, this year (ytd) and from the start, ' +
+        'whatever was paid in or taken out: use it to compare with an index or a fund. It counts ' +
+        'only holdings with daily prices, so name those in `withoutDailyPrices`; `periods` ' +
+        'is empty when none has, and new holdings get theirs overnight. `until` is before today ' +
+        'when all of them are sold. `timeWeighted` is null when `return` is, or when the daily ' +
+        'prices could not be read. It ' +
         'describes the past and is not advice. These are not tax figures.',
       outputSchema: portfolioReturnOutput,
       inputSchema: z.strictObject({}),

@@ -48,7 +48,7 @@ values, differ on every machine, and fail CI's drift gate. The secrets are decla
 | Cron                 | Job            | What it does |
 | -------------------- | -------------- | ------------ |
 | `4,19,34,49 * * * *` | `refresh`      | The fleet refresh, then the `refresh` heartbeat and the operator alert review. |
-| `7 3 * * *`          | `housekeeping` | Asks the CMS, in order, to replay the erasure ledger, prune `price-fetch-log`, thin old market data, and purge accounts past their retention; then records the `housekeeping` heartbeat and reports any chore failure or `207` as `housekeeping-failed`. |
+| `7 3 * * *`          | `housekeeping` | Asks the CMS, in order, to replay the erasure ledger, prune `price-fetch-log`, thin old market data, and purge accounts past their retention; then writes the index and rate history and the daily prices of each symbol held; then records the `housekeeping` heartbeat and reports any chore failure or `207` as `housekeeping-failed`. |
 | `11 6 * * 1`         | `report`       | The weekly price-failure report, then the `report` heartbeat. |
 
 `jobs.ts` maps each cron string to its job. The minutes sit off the `:00/:15/:30/:45` grid and

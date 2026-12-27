@@ -73,6 +73,7 @@ export interface Config {
     prices: Price;
     'fx-rates': FxRate;
     'market-history': MarketHistory;
+    'price-history': PriceHistory;
     'price-fetch-log': PriceFetchLog;
     tags: Tag;
     research: Research;
@@ -105,6 +106,7 @@ export interface Config {
     prices: PricesSelect<false> | PricesSelect<true>;
     'fx-rates': FxRatesSelect<false> | FxRatesSelect<true>;
     'market-history': MarketHistorySelect<false> | MarketHistorySelect<true>;
+    'price-history': PriceHistorySelect<false> | PriceHistorySelect<true>;
     'price-fetch-log': PriceFetchLogSelect<false> | PriceFetchLogSelect<true>;
     tags: TagsSelect<false> | TagsSelect<true>;
     research: ResearchSelect<false> | ResearchSelect<true>;
@@ -495,6 +497,30 @@ export interface MarketHistory {
   series: string;
   /**
    * A value for each day that has one, by YYYY-MM-DD.
+   */
+  days:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "price-history".
+ */
+export interface PriceHistory {
+  id: number;
+  symbol: string;
+  currency:
+    'EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK';
+  /**
+   * The close of each day that has one, by YYYY-MM-DD, for one unit of today: later splits are taken out, dividends are not.
    */
   days:
     | {
@@ -1298,6 +1324,17 @@ export interface FxRatesSelect<T extends boolean = true> {
  */
 export interface MarketHistorySelect<T extends boolean = true> {
   series?: T;
+  days?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "price-history_select".
+ */
+export interface PriceHistorySelect<T extends boolean = true> {
+  symbol?: T;
+  currency?: T;
   days?: T;
   updatedAt?: T;
   createdAt?: T;

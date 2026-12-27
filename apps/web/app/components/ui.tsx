@@ -280,6 +280,43 @@ export function useBusy(intent?: string): boolean {
   return posting && (intent === undefined || navigation.formData?.get('intent') === intent)
 }
 
+export interface Choice {
+  readonly key: string
+  readonly name: string
+  readonly to: string
+}
+
+/** A row of links that change what one part of the page shows. */
+export function ChoiceLinks({
+  label,
+  choices,
+  chosen,
+}: {
+  label: string
+  choices: readonly Choice[]
+  chosen: string
+}) {
+  return (
+    <nav aria-label={label} className="flex flex-wrap gap-x-1 gap-y-1" data-print="hide">
+      {choices.map(({ key, name, to }) => (
+        <Link
+          key={key}
+          to={to}
+          preventScrollReset={true}
+          aria-current={key === chosen ? 'page' : undefined}
+          className={`relative rounded-[5px] px-2 py-1 text-xs whitespace-nowrap after:absolute after:-inset-y-2 after:inset-x-0 after:content-[''] ${
+            key === chosen
+              ? 'bg-accent-wash font-medium text-accent'
+              : 'text-ink-soft hover:text-ink'
+          }`}
+        >
+          {name}
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
 export function Button({
   variant = 'primary',
   type = 'submit',

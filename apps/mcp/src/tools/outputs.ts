@@ -117,6 +117,24 @@ const portfolioReturnOutput = z.looseObject({
   sameMoneyInIndex: z.array(
     z.looseObject({ name: z.string(), total: z.number(), ratePct: nullableNumber }),
   ),
+  timeWeighted: z
+    .looseObject({
+      holdingsCounted: z.number().int(),
+      until: z.string().nullable(),
+      withoutDailyPrices: z.array(z.looseObject({ holdingId: z.number().int(), name: z.string() })),
+      periods: z.array(
+        z.looseObject({
+          period: z.string(),
+          since: z.string(),
+          totalPct: z.number(),
+          perYearPct: nullableNumber,
+          indexes: z.array(
+            z.looseObject({ name: z.string(), totalPct: z.number(), perYearPct: nullableNumber }),
+          ),
+        }),
+      ),
+    })
+    .nullable(),
 })
 
 const exposureSide = z.looseObject({

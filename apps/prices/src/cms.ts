@@ -3,6 +3,7 @@ import {
   asNonEmptyString,
   asRecord,
   CMS_ORIGIN,
+  type CurrencyCode,
   type DaySeries,
   isTimeout,
   parseJson,
@@ -49,6 +50,11 @@ interface Sent {
   readonly text: string
 }
 
+interface StoredHistory {
+  readonly id: number
+  readonly symbol: string
+}
+
 interface CmsClient extends AlertsApi {
   readonly listUserSettings: (owner?: number | null) => Promise<readonly UserSettingsDoc[]>
   readonly listOpenHoldings: (
@@ -75,6 +81,14 @@ interface CmsClient extends AlertsApi {
   readonly listHistoryIds: () => Promise<ReadonlyMap<string, number>>
   /** Writes a daily series whole, over the row `id` when there is one. */
   readonly writeHistory: (id: number | undefined, series: string, days: DaySeries) => Promise<void>
+  /** Every symbol a holding follows or followed, sold ones included. */
+  readonly listHeldSymbols: () => Promise<readonly string[]>
+  /** The stored daily prices, without their days, the oldest first. */
+  readonly listPriceHistories: () => Promise<readonly StoredHistory[]>
+  readonly writePriceHistory: (
+    id: number | undefined,
+    history: { readonly symbol: string; readonly currency: CurrencyCode; readonly days: DaySeries },
+  ) => Promise<void>
   readonly logFetch: (entry: FetchLogInput) => Promise<void>
   readonly listFetchFailuresSince: (since: string) => Promise<readonly FetchLogDoc[]>
 }
@@ -256,6 +270,47 @@ const createCmsClient = (cms: Fetcher, apiKey: string, deadline?: AbortSignal): 
       await request(id === undefined ? 'POST' : 'PATCH', path, { series, days })
     },
 
+    listHeldSymbols: async () => {
+      const docs = await readAllPages(request, 'holdings', {
+        'where[valuation][equals]': 'price-feed',
+        'where[symbol][exists]': 'true',
+        'select[symbol]': 'true',
+        depth: '0',
+        sort: 'id',
+      })
+
+      return [
+        ...new Set(
+          docs.flatMap((doc) => {
+            const symbol = asNonEmptyString(asRecord(doc)?.['symbol'])?.trim()
+
+            return symbol === undefined || symbol === '' ? [] : [symbol]
+          }),
+        ),
+      ]
+    },
+
+    listPriceHistories: async () =>
+      (
+        await readAllPages(request, 'price-history', {
+          'select[symbol]': 'true',
+          depth: '0',
+          sort: 'updatedAt',
+        })
+      ).flatMap((doc) => {
+        const record = asRecord(doc)
+        const symbol = asNonEmptyString(record?.['symbol'])
+        const id = asFiniteNumber(record?.['id'])
+
+        return symbol === undefined || id === undefined ? [] : [{ id, symbol }]
+      }),
+
+    writePriceHistory: async (id, history) => {
+      const path = `/api/price-history${id === undefined ? '' : `/${id}`}?select[symbol]=true`
+
+      await request(id === undefined ? 'POST' : 'PATCH', path, history)
+    },
+
     logFetch: async (entry) => {
       await request('POST', '/api/price-fetch-log', entry)
     },
@@ -275,5 +330,5 @@ const createCmsClient = (cms: Fetcher, apiKey: string, deadline?: AbortSignal): 
 }
 
 export type { ConfirmBatchResult } from './cmsQuery'
-export type { CmsClient, ConfirmableCollection }
+export type { CmsClient, ConfirmableCollection, StoredHistory }
 export { CmsError, createCmsClient }

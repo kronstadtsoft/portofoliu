@@ -1,6 +1,7 @@
 import { CMS_ORIGIN, describeError, parseJson } from '@portfolio/shared'
 import { log } from './log'
 import { refreshMarketHistory } from './marketHistory'
+import { refreshPriceHistories } from './priceHistory'
 import { requireSecret } from './secrets'
 
 const CHORE_TIMEOUT_MS = 30_000
@@ -56,6 +57,10 @@ const CHORES: readonly Chore[] = [
   {
     name: 'market history',
     run: async (cms, apiKey) => ({ status: OK, result: await refreshMarketHistory(cms, apiKey) }),
+  },
+  {
+    name: 'price history',
+    run: async (cms, apiKey) => ({ status: OK, result: await refreshPriceHistories(cms, apiKey) }),
   },
 ]
 

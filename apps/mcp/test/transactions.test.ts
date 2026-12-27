@@ -153,6 +153,40 @@ describe('portfolio_return', () => {
     })
   })
 
+  it('says how the investments did over time, for those with daily prices', async () => {
+    const share = { ...FUND, valuation: 'price-feed', symbol: 'KO', manualValue: null }
+    const price = {
+      symbol: 'KO',
+      price: 121,
+      currency: 'EUR',
+      fetchedAt: NOW,
+      checkedAt: NOW,
+    }
+    const days = { '2026-06-01': 100, '2026-11-23': 110, '2026-12-23': 120 }
+    const answer = ledger(share, [BOUGHT])
+    const { tools } = toolsAnswering((call) => {
+      if (call.path === MARKET_LATEST_PATH) {
+        return { body: { prices: [price], fxRates: [] } }
+      }
+      return call.path === '/api/price-history'
+        ? page([{ symbol: 'KO', currency: 'EUR', days }])
+        : answer(call)
+    })
+
+    const read = jsonOf(await called(tools, 'portfolio_return', {}))
+    expect(read).toMatchObject({
+      timeWeighted: {
+        holdingsCounted: 1,
+        withoutDailyPrices: [],
+        periods: [
+          { period: '1m', since: '2026-11-24', totalPct: 10, perYearPct: null },
+          { period: '3m', totalPct: 21 },
+          { period: 'all', since: '2026-05-31', totalPct: 21 },
+        ],
+      },
+    })
+  })
+
   it('counts a holding that was sold', async () => {
     const sold = { ...FUND, closedAt: '2026-10-01T00:00:00.000Z' }
     const sale = { ...BOUGHT, id: 11, type: 'sell', date: '2026-10-01T00:00:00.000Z', amount: 650 }

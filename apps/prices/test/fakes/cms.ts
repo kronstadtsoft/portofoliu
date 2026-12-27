@@ -142,6 +142,9 @@ const fakeCms = (options: FakeOptions = {}): FakeCms => {
     listUserSettings: notUsed('listUserSettings'),
     listOpenHoldings: notUsed('listOpenHoldings'),
     listWatchedResearch: notUsed('listWatchedResearch'),
+    listHeldSymbols: notUsed('listHeldSymbols'),
+    listPriceHistories: notUsed('listPriceHistories'),
+    writePriceHistory: notUsed('writePriceHistory'),
     listActiveAlerts: notUsed('listActiveAlerts'),
     listPreviousCloses: () => Promise.resolve(options.closes ?? new Map<string, PriceDoc>()),
     alertEventExists: (alert, firedAt) =>
