@@ -4,7 +4,7 @@ import { formatNumber, formatSignedPct } from '../lib/formats'
 import type { Draft } from '../lib/ledger-fields'
 import type { FieldErrors } from '../lib/payload-errors'
 import { MAX_SCENARIOS, type ScenarioSeed, scenarioSeeds } from '../lib/research-scenarios'
-import { DecimalField, TextField } from './form'
+import { DecimalField, TextareaField, TextField } from './form'
 import { Button, Dash, KICKER, Money, toneFor, useBusy } from './ui'
 
 const EMPTY_SEED = {
@@ -61,7 +61,9 @@ function ScenarioRowLine({
         {row.probabilityPct === null ? '—' : `${formatNumber(row.probabilityPct, 0)}%`}
       </span>
       {row.note === null ? null : (
-        <span className="w-full text-xs leading-relaxed text-ink-soft">{row.note}</span>
+        <span className="w-full whitespace-pre-line text-xs leading-relaxed text-ink-soft">
+          {row.note}
+        </span>
       )}
     </li>
   )
@@ -220,8 +222,9 @@ function ScenarioEditorRow({
         </div>
       </div>
       <div className="mt-3">
-        <TextField
+        <TextareaField
           label="Note"
+          rows={2}
           name={`${prefix}.note`}
           defaultValue={seed.note}
           error={errorFor('note')}

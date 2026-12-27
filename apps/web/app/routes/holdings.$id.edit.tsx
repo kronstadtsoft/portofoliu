@@ -276,7 +276,7 @@ export default function EditHolding({ loaderData, actionData }: Route.ComponentP
         />
       </div>
 
-      <div className="max-w-xl">
+      <div className="max-w-xl space-y-6">
         {loaderData.closedOn === '' ? (
           <CloseSection today={loaderData.today} />
         ) : (

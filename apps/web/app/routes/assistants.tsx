@@ -175,16 +175,19 @@ function FinePrint({ children }: { children: ReactNode }) {
 
 function CodeBlock({ label, children }: { label: string; children: string }) {
   return (
-    <section
-      aria-label={label}
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: a block wider than the screen scrolls sideways, which a keyboard reaches only by focus
-      tabIndex={0}
-      className="mt-3 overflow-x-auto rounded-md border border-hairline bg-surface px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-    >
-      <pre className="font-mono text-[13px] leading-relaxed text-ink">
-        <code>{children}</code>
-      </pre>
-    </section>
+    <div className="mt-3 flex flex-wrap items-start gap-2">
+      <section
+        aria-label={label}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a block wider than the screen scrolls sideways, which a keyboard reaches only by focus
+        tabIndex={0}
+        className="min-w-0 max-w-full flex-1 basis-72 overflow-x-auto rounded-md border border-hairline bg-surface px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <pre className="font-mono text-[13px] leading-relaxed text-ink">
+          <code>{children}</code>
+        </pre>
+      </section>
+      <CopyButton value={children} />
+    </div>
   )
 }
 

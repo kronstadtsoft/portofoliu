@@ -1,5 +1,5 @@
 import { effectiveValuation, type LedgerUpsideBasis } from '@portfolio/shared'
-import { asText } from './cms-json'
+import { asRecord, asText } from './cms-json'
 
 export const ANCHORING_LOOKBACK_DAYS = 30
 
@@ -59,11 +59,21 @@ function shiftDays(iso: string, days: number): string | null {
   return new Date(at.getTime() + days * DAY_MS).toISOString()
 }
 
+/** The revisions in the currency of now: values in two currencies are not on one scale. */
 export function revisionSeries(rows: readonly ResearchVersionRow[]): readonly RevisionPoint[] {
   const points: RevisionPoint[] = []
   let previous: number | null = null
+  let previousCurrency: string | null = null
   for (const row of rows) {
     const effective = effectiveValuation(row.doc)
+    const currency = asText(asRecord(row.doc['intrinsicValue'])?.['currency'])
+    if (currency !== null) {
+      if (previousCurrency !== null && currency !== previousCurrency) {
+        points.length = 0
+        previous = null
+      }
+      previousCurrency = currency
+    }
     if (row.savedAt !== null && effective !== null && effective.value !== previous) {
       points.push({
         date: row.savedAt,

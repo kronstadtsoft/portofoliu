@@ -1,3 +1,4 @@
+import { priceDigits } from '@portfolio/shared'
 import { formatDay, formatNumber } from '../lib/formats'
 import type { PricePoint, RevisionPoint, RevisionTimelineData } from '../lib/research-revisions'
 import { type LinePoint, StepLine, type StepPoint } from './charts'
@@ -11,11 +12,9 @@ export const NOT_MOVED = 'The valuation has not moved yet. Revisions appear here
 export const TRUNCATED =
   'This note has more saved versions than the timeline reads, so anything older than what is drawn here is missing.'
 
-const MONEY_DIGITS = 2
-
 function titleFor(line: RevisionPoint, currency: string): string {
   const day = formatDay(line.date) ?? line.date
-  const amount = `${formatNumber(line.value, MONEY_DIGITS)}${currency === '' ? '' : ` ${currency}`}`
+  const amount = `${formatNumber(line.value, priceDigits(line.value))}${currency === '' ? '' : ` ${currency}`}`
   return `${day} — ${amount} (${line.reason ?? NO_REASON})`
 }
 

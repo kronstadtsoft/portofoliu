@@ -29,6 +29,7 @@ import {
 } from './alerts.server'
 import { apiKeySection, apiKeyUsageQuery } from './api-keys'
 import { parseMonth, parseType, readEvents, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
+import { readMonthEvents } from './calendar-data.server'
 import { asUser, type CmsUser, cmsFetch, cmsOrigin, firstError } from './cms.server'
 import { finishSecondStep, login } from './cms-auth.server'
 import {
@@ -107,8 +108,6 @@ const BAD_GATEWAY = 502
 const SERVICE_UNAVAILABLE = 503
 
 const EPOCH = '1970-01-01T00:00:00.000Z'
-
-const GRID_LIMIT = 200
 
 const API_KEYS_QUERY = '/api/api-keys?depth=0&limit=50&sort=-createdAt'
 
@@ -969,16 +968,7 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
   const remind = !(ctx.url.searchParams.has('month') || ctx.url.searchParams.has('type'))
 
   const [gridBody, upcomingBody, openBody, countBody, subjects] = await Promise.all([
-    ctx.cms.read(
-      `/api/events?${query({
-        depth: '1',
-        sort: 'date',
-        limit: String(GRID_LIMIT),
-        'where[date][greater_than_equal]': start,
-        'where[date][less_than]': end,
-        ...typed,
-      })}`,
-    ),
+    readMonthEvents(ctx.cms, { start, end }, typed),
     ctx.cms.read(
       `/api/events?${query({
         depth: '1',

@@ -41,6 +41,13 @@ export const COMPARED_INDEXES = [
   readonly currency: CurrencyCode
 }[]
 
+/** The indexes among these that are read from a fund, and so carry its costs. */
+export const readFromFund = (shown: readonly { readonly series: string }[]): readonly string[] =>
+  COMPARED_INDEXES.filter(
+    ({ series, symbol }) =>
+      !symbol.startsWith('^') && shown.some((index) => index.series === series),
+  ).map(({ name }) => name)
+
 export type ComparedIndex = (typeof COMPARED_INDEXES)[number]
 
 /** A value for each day a market or a central bank published one, by YYYY-MM-DD. */

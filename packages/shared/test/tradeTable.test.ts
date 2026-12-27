@@ -37,7 +37,7 @@ describe('a history of trades', () => {
         'Dividend (Ordinary),2025-04-02 09:00:00,US67066G1040,NVDA,Nvidia,10,0.01,USD,,0.08,EUR',
         'Deposit,2025-01-02 10:00:00,,,,,,,,2000.00,EUR',
       ]),
-    ).toEqual([
+    ).toMatchObject([
       {
         name: 'Nvidia',
         symbol: 'NVDA',
@@ -208,6 +208,43 @@ describe('a history of trades', () => {
     expect(missing(`${head},Total,Fee`, `${row},990,5`)).toEqual(['Fee'])
   })
 
+  it('takes a fee off income, and says when there is more fee than income', () => {
+    expect(
+      reads([
+        'Date,Type,Symbol,Quantity,Price,Amount,Fee',
+        '2025-01-03,Buy,X,10,100,1000,5',
+        '2025-02-03,Dividend,X,,,100,5',
+        '2025-03-03,Interest,X,,,2,5',
+      ]).map((read) => (typeof read === 'object' ? read.amount : read)),
+    ).toEqual([1005, 95, 'amount'])
+  })
+
+  it.each([
+    ['2025-01-03T10:00:07Z', '10:00:07'],
+    ['2025-01-03 9:04', '09:04:00'],
+    ['1/13/2025 2:03 PM', '14:03:00'],
+    ['1/13/2025 12:03:09 am', '00:03:09'],
+    ['20250103;093000', '09:30:00'],
+    ['2025-01-03 09:30:00 PST', '09:30:00'],
+    ['2025-01-03 14:03 AEST', '14:03:00'],
+    ['2025-01-03 14:03:10 America/New_York', '14:03:10'],
+    ['2025-01-03 2:03 p.m.', '14:03:00'],
+    ['2025-01-03', null],
+    ['20250103', null],
+  ])('reads the time in %s', (written, time) => {
+    const table = readTradeTable(`Date\tType\tSymbol\tQuantity\tAmount\n${written}\tBuy\tX\t1\t10`)
+    const columns = guessTradeColumns(table)
+    expect(
+      tradeRowFrom(table.rows[0] ?? [], table.headers, {
+        columns,
+        decimalMark: '.',
+        dayOrder: 'month-first',
+        currency: 'EUR',
+        signs: guessSigns(table, columns, '.'),
+      }).time,
+    ).toBe(time)
+  })
+
   it('tells what came back from what was charged when the list writes signs', () => {
     expect(
       reads([
@@ -266,7 +303,7 @@ describe('a history of trades', () => {
   it('does not take the price of a unit for a dividend, or a dash for a name', () => {
     expect(
       rowsOf(['Date,Type,Symbol,Name,Quantity,Price', '2025-01-03,Dividend,-,Bond A,100,0.25']),
-    ).toEqual([{ symbol: '', name: 'Bond A', read: 'amount' }])
+    ).toMatchObject([{ symbol: '', name: 'Bond A', read: 'amount' }])
   })
 
   it.each(['Trade currency', 'Currency code', 'Settlement currency'])('reads the %s', (heading) => {

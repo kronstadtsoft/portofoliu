@@ -190,11 +190,42 @@ describe('a history of transactions', () => {
   })
 
   it('saves the oldest first and turns the order of a day around with the list', () => {
-    expect(newEntriesIn(planHistory(read().rows, [])).map(({ at }) => at)).toEqual([3, 2, 1, 0])
+    expect(newEntriesIn(planHistory(read().rows, [])).map(({ at }) => at)).toEqual([2, 3, 1, 0])
     const [head = '', ...lines] = LIST.split('\n')
     const oldestFirst = [head, ...lines.reverse()].join('\n')
     const list = read(new FormData(), oldestFirst)
     expect(newEntriesIn(planHistory(list.rows, [])).map(({ at }) => at)).toEqual([2, 3, 4, 5])
+  })
+
+  it('saves the trades of one day by their times, or by how the days of the list run', () => {
+    const order = (...lines: readonly string[]) =>
+      newEntriesIn(
+        planHistory(
+          read(new FormData(), ['Date,Time,Type,Symbol,Quantity,Amount', ...lines].join('\n')).rows,
+          [],
+        ),
+      ).map(({ at }) => at)
+    const buy = 'Buy,NVDA,1,100'
+    expect(order(`2025-03-03,15:00,${buy}`, `2025-03-03,09:30,${buy}`)).toEqual([1, 0])
+    // The midnight of a spreadsheet is no time, and a dividend without one takes nothing away.
+    expect(
+      order(
+        `2025-03-03 00:00:00,15:00,${buy}`,
+        '2025-03-03 00:00:00,,Dividend,NVDA,,5',
+        `2025-03-03 00:00:00,09:30,${buy}`,
+      ).filter((at) => at !== 1),
+    ).toEqual([2, 0])
+    // Grouped by what was bought, latest first in each group. The jumps between groups say nothing.
+    const other = 'Buy,VWCE.DE,1,100'
+    expect(
+      order(
+        `2025-01-05,,${buy}`,
+        `2025-01-05,,${buy}`,
+        `2025-03-10,,${other}`,
+        `2025-03-10,,${other}`,
+        `2025-03-02,,${other}`,
+      ),
+    ).toEqual([1, 0, 4, 3, 2])
   })
 
   it('takes the order of day and month from the member', () => {

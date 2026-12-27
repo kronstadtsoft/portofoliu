@@ -293,18 +293,60 @@ export interface NewEntry extends ReadTrade {
 const sameness = (holdingId: number, entry: ReadTrade): string =>
   [holdingId, entry.type, entry.day, entry.quantity, entry.amount, entry.currency].join('|')
 
+/** The items by a key, in the order in which each key first appears. */
+function grouped<T, K>(items: readonly T[], keyFor: (item: T) => K): ReadonlyMap<K, readonly T[]> {
+  const groups = new Map<K, T[]>()
+  for (const item of items) {
+    const group = groups.get(keyFor(item)) ?? []
+    group.push(item)
+    groups.set(keyFor(item), group)
+  }
+  return groups
+}
+
+interface DatedRow {
+  readonly row: HistoryRow
+  readonly day: string
+}
+
+/** Above zero for rows whose days run forward, and below it when the latest comes first. */
+const directionOf = (rows: readonly DatedRow[]): number =>
+  rows.reduce((sum, { day }, at) => sum + Math.sign(day.localeCompare(rows[at - 1]?.day ?? day)), 0)
+
 /**
- * The oldest first. Trades of one day keep their order, and a list that starts with the latest is
- * turned around, because the return reads one day in the order it was recorded.
+ * The oldest first, because the return reads one day of a holding in the order it was recorded.
+ * Trades of one day go by their times. Without times they keep the order of the list, or its
+ * reverse when the days run backwards: those of the holding, or of the whole list if the holding
+ * has only one day.
  */
 function inOrder(rows: readonly HistoryRow[]): readonly HistoryRow[] {
   const dated = rows.flatMap((row) =>
     typeof row.read === 'object' ? [{ row, day: row.read.day }] : [],
   )
-  const latestFirst = (dated[0]?.day ?? '') > (dated.at(-1)?.day ?? '')
-  return (latestFirst ? dated.reverse() : dated)
+  const groups = [...grouped(dated, ({ row }) => row.holdingId ?? keyOf(row)).values()]
+  const overall = groups.reduce((sum, group) => sum + directionOf(group), 0)
+  return groups
+    .flatMap((group) =>
+      [
+        ...grouped(
+          (directionOf(group) || overall) < 0 ? [...group].reverse() : group,
+          ({ day }) => day,
+        ),
+      ].map(([day, own]) => {
+        const trades = own.map(({ row }) => row)
+        const untimed = trades.some(
+          ({ time, read }) => time === null && typeof read === 'object' && read.quantity !== null,
+        )
+        return {
+          day,
+          trades: untimed
+            ? trades
+            : trades.sort((left, right) => (left.time ?? '').localeCompare(right.time ?? '')),
+        }
+      }),
+    )
     .sort((left, right) => left.day.localeCompare(right.day))
-    .map(({ row }) => row)
+    .flatMap(({ trades }) => trades)
 }
 
 /**

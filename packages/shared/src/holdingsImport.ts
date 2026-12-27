@@ -274,9 +274,12 @@ const planImport = (
   }
 }
 
+/** What the name of a traded fund says of itself. In capitals, since `etc.` is also a word. */
+const ETF_NAME = /\b(?:ETF|ETC|ETP|iShares|SPDR)\b/u
+
 /** The kind a new holding gets, also when the list does not say. */
-const importKind = ({ kind, symbol }: ImportRow): HoldingKind =>
-  kind ?? (symbol === null ? 'other' : 'stock')
+const importKind = ({ kind, symbol, name }: ImportRow): HoldingKind =>
+  kind ?? (symbol === null ? 'other' : name !== symbol && ETF_NAME.test(name) ? 'etf' : 'stock')
 
 /** What one row came to when the import was saved. */
 type ImportOutcome =

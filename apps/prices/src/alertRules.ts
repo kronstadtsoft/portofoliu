@@ -1,8 +1,6 @@
-import { type AlertRule, type CurrencyCode, firedSentence } from '@portfolio/shared'
+import { type AlertRule, type CurrencyCode, firedSentence, priceDigits } from '@portfolio/shared'
 import { HOUR_MS } from './alertPolicy'
 import type { BuyZone } from './cmsTypes'
-
-const PRICE_DECIMALS = 2
 
 const PCT_DECIMALS = 1
 
@@ -34,7 +32,7 @@ interface Firing {
   readonly currency: CurrencyCode
 }
 
-const amount = (value: number): string => value.toFixed(PRICE_DECIMALS)
+const amount = (value: number): string => value.toFixed(priceDigits(value))
 
 const signedPct = (value: number): string => `${value > 0 ? '+' : ''}${value.toFixed(PCT_DECIMALS)}`
 

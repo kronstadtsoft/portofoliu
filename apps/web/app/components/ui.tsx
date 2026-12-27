@@ -1,4 +1,4 @@
-import { RESEARCH_STATUS_LABELS, type ResearchStatus } from '@portfolio/shared'
+import { priceDigits, RESEARCH_STATUS_LABELS, type ResearchStatus } from '@portfolio/shared'
 import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react'
 import { Link, useNavigation } from 'react-router'
 import { formatNumber, formatSignedPct, rounded, type Since } from '../lib/formats'
@@ -156,8 +156,9 @@ export function Money({
   market?: boolean
 }) {
   const { hidden } = useAmounts()
+  const digits = whole ? 0 : market ? priceDigits(amount) : 2
   const figure =
-    hidden && !market ? <Masked /> : formatNumber(owed ? -Math.abs(amount) : amount, whole ? 0 : 2)
+    hidden && !market ? <Masked /> : formatNumber(owed ? -Math.abs(amount) : amount, digits)
   const face = display ? 'font-display' : 'font-mono'
   const code = display
     ? 'ml-2 font-mono text-base font-medium text-ink-faint sm:text-lg'

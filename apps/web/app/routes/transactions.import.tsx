@@ -322,6 +322,11 @@ function RowsTable({ rows, failures }: Pick<Review, 'rows'> & Pick<Shown, 'failu
                     ? `Row ${at + 1}`
                     : `${TRANSACTION_TYPE_LABELS[trade.type]}, ${formatDay(trade.day)}`}
                   {label === '' ? null : <div className="text-xs text-ink-soft">{label}</div>}
+                  {trade === null || trade.quantity === null ? null : (
+                    <div className={`text-xs text-ink-soft ${FOLDED.sm}`}>
+                      Quantity <Quantity quantity={trade.quantity} />
+                    </div>
+                  )}
                   <div className={`mt-1 text-xs text-ink-soft ${FOLDED.lg}`}>{verdict}</div>
                 </Td>
                 <Td align="right" collapse="sm">
