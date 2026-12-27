@@ -692,40 +692,43 @@ export function ScreenScroll({
   const [pulled, setPulled] = useState(false)
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const offset = useRef(0)
-  const height = useRef(0)
+  /** Of the page before the keyboard takes any of it. */
+  const frameHeight = useRef(0)
 
   // Android lets the keyboard lie over the page, so the page gives up what is covered. Its own
   // scrolling then keeps the line being typed in sight, as it would in a smaller window.
+  // The frame around it keeps its size, so what is covered can be measured again at any time.
+  const frame = useRef<ViewHandle>(null)
   const [covered, setCovered] = useState(0)
-  const [room, setRoom] = useState(0)
   const fit = useCallback(() => {
     const keyboard = Keyboard.metrics()
-    if (Platform.OS !== 'android' || !keyboardAware) {
-      return
-    }
     if (!keyboard) {
       setCovered(0)
       return
     }
-    scroll.current?.getNativeScrollRef()?.measure((_x, _y, _width, tall, _pageX, pageY) => {
-      setCovered((before) => Math.max(0, Math.round(pageY + tall + before - keyboard.screenY)))
+    frame.current?.measure((_x, _y, _width, tall, _pageX, pageY) => {
+      setCovered(Math.max(0, Math.round(pageY + tall - keyboard.screenY)))
     })
-  }, [keyboardAware])
+  }, [])
+  const shrinks = Platform.OS === 'android' && keyboardAware
   useEffect(() => {
+    if (!shrinks) {
+      return
+    }
     const listeners = [
       Keyboard.addListener('keyboardDidShow', fit),
-      Keyboard.addListener('keyboardDidHide', () => setCovered(0)),
+      Keyboard.addListener('keyboardDidHide', fit),
     ]
     return () => {
       for (const listener of listeners) {
         listener.remove()
       }
     }
-  }, [fit])
+  }, [fit, shrinks])
 
   // Measured inside the scrolled content, because positions on the window are wrong in a sheet.
   // An iPad's keyboard can float or cover only part of a sheet, so there iOS is left to itself.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a field in use asks again with new room.
+  // A field in use asks again when what is covered changes, since `reveal` changes with it.
   const reveal = useCallback<Reveal>(
     (field, grownBy, atEnd, keepWith) => {
       const content = scroll.current?.getInnerViewRef()
@@ -734,7 +737,7 @@ export function ScreenScroll({
         return
       }
       field.measureLayout(content, (_x, y, _width, fieldHeight) => {
-        const visible = height.current - (Platform.OS === 'ios' ? keyboard.height : 0)
+        const visible = frameHeight.current - (Platform.OS === 'ios' ? keyboard.height : covered)
         const scrollBy = (by: number) => {
           if (by > 0) {
             scroll.current?.scrollTo({ y: offset.current + by, animated: false })
@@ -755,15 +758,14 @@ export function ScreenScroll({
         scrollBy(overflows && !atEnd ? grownBy : below(y + fieldHeight))
       })
     },
-    [room],
+    [covered],
   )
-  return (
+  const page = (
     <ScrollView
       ref={scroll}
       onLayout={({ nativeEvent }) => {
-        height.current = nativeEvent.layout.height
-        if (Platform.OS === 'android') {
-          setRoom(nativeEvent.layout.height)
+        if (!shrinks) {
+          frameHeight.current = nativeEvent.layout.height
         }
       }}
       onScroll={({ nativeEvent }) => {
@@ -803,6 +805,20 @@ export function ScreenScroll({
     >
       <RevealContext value={keyboardAware ? reveal : null}>{children}</RevealContext>
     </ScrollView>
+  )
+  return shrinks ? (
+    <View
+      ref={frame}
+      onLayout={({ nativeEvent }) => {
+        frameHeight.current = nativeEvent.layout.height
+        fit()
+      }}
+      style={{ flex: 1, backgroundColor: c.paper }}
+    >
+      {page}
+    </View>
+  ) : (
+    page
   )
 }
 
