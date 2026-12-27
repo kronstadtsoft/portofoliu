@@ -700,7 +700,7 @@ export function ScreenScroll({
   // The frame around it keeps its size, so what is covered can be measured again at any time.
   const frame = useRef<ViewHandle>(null)
   const [covered, setCovered] = useState(0)
-  const fit = useCallback(() => {
+  const measureCovered = useCallback(() => {
     const keyboard = Keyboard.metrics()
     if (!keyboard) {
       setCovered(0)
@@ -716,15 +716,15 @@ export function ScreenScroll({
       return
     }
     const listeners = [
-      Keyboard.addListener('keyboardDidShow', fit),
-      Keyboard.addListener('keyboardDidHide', fit),
+      Keyboard.addListener('keyboardDidShow', measureCovered),
+      Keyboard.addListener('keyboardDidHide', measureCovered),
     ]
     return () => {
       for (const listener of listeners) {
         listener.remove()
       }
     }
-  }, [fit, shrinks])
+  }, [measureCovered, shrinks])
 
   // Measured inside the scrolled content, because positions on the window are wrong in a sheet.
   // An iPad's keyboard can float or cover only part of a sheet, so there iOS is left to itself.
@@ -811,7 +811,7 @@ export function ScreenScroll({
       ref={frame}
       onLayout={({ nativeEvent }) => {
         frameHeight.current = nativeEvent.layout.height
-        fit()
+        measureCovered()
       }}
       style={{ flex: 1, backgroundColor: c.paper }}
     >
