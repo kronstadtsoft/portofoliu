@@ -73,6 +73,12 @@ async function signIn(page: Page, path = '/login'): Promise<void> {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
 
+const recoveryCodesOn = (page: Page): Promise<string[]> =>
+  page
+    .getByRole('listitem')
+    .filter({ hasText: /^([A-Z2-7]{4} ?){4}$/ })
+    .allTextContents()
+
 test.describe.configure({ mode: 'serial' })
 
 test.describe('two-step sign-in', () => {
@@ -116,10 +122,7 @@ test.describe('two-step sign-in', () => {
     await page.getByLabel('Code from your app').fill(await freshCode(page))
     await page.getByRole('button', { name: 'Turn it on' }).click()
     await expect(page.getByRole('heading', { name: 'Save your recovery codes' })).toBeVisible()
-    recovery = await page
-      .getByRole('listitem')
-      .filter({ hasText: /^([A-Z2-7]{4} ?){4}$/ })
-      .allTextContents()
+    recovery = await recoveryCodesOn(page)
     expect(recovery).toHaveLength(10)
 
     // The codes are shown once.
@@ -168,6 +171,22 @@ test.describe('two-step sign-in', () => {
     await page.getByLabel('Current password', { exact: true }).fill(TENANT_PASSWORD)
     await page.getByRole('button', { name: 'Make new recovery codes' }).click()
     await expect(page.getByRole('heading', { name: 'Save your recovery codes' })).toBeVisible()
+    const [fresh = ''] = await recoveryCodesOn(page)
+    await page.getByRole('link', { name: 'I saved them' }).click()
+    await expect(page.getByLabel('Code')).toBeHidden()
+
+    // A later sign-in with a recovery code takes that right over, and the open page asks for one.
+    const other = await browser.newContext({ storageState: NOBODY })
+    const later = await other.newPage()
+    await signIn(later)
+    await later.getByLabel('Code').fill(fresh)
+    await later.getByRole('button', { name: 'Sign in' }).click()
+    await expect(later).not.toHaveURL(/\/login/)
+    await other.close()
+    await page.getByLabel('Current password', { exact: true }).fill(TENANT_PASSWORD)
+    await page.getByRole('button', { name: 'Turn it off' }).click()
+    await expect(page.getByRole('alert')).toContainText('Type a code from your app')
+    await expect(page.getByLabel('Code')).toBeVisible()
 
     await context.clearCookies()
     await signIn(page)

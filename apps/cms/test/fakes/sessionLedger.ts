@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import type { CollectionConfig, PayloadRequest, SanitizedCollectionConfig, Where } from 'payload'
-import type { SqlClient } from '../../src/auth/sessionStore'
+import type { SqlClient } from '../../src/auth/sqlClient'
 import { Users } from '../../src/collections/Users'
 import { matches } from './payload'
 

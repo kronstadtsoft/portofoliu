@@ -247,20 +247,12 @@ const SECOND_STEP_IN_APP =
 const secondStepAnswer = (challenge: string): Response =>
   mobileJson({ code: TWO_STEP_REQUIRED_CODE, challenge, error: SECOND_STEP_IN_APP }, UNAUTHORIZED)
 
-const SECOND_STEP_STATUS = {
-  'wrong-code': UNAUTHORIZED,
-  'too-many': TOO_MANY_REQUESTS,
-  expired: UNAUTHORIZED,
-  suspended: FORBIDDEN,
-  unavailable: BAD_GATEWAY,
-} as const
-
-const SECOND_STEP_CODES = {
-  'wrong-code': TWO_STEP_WRONG_CODE,
-  'too-many': TWO_STEP_TOO_MANY_CODE,
-  expired: TWO_STEP_EXPIRED_CODE,
-  suspended: ACCOUNT_SUSPENDED_CODE,
-  unavailable: 'unavailable',
+const SECOND_STEP_REFUSALS = {
+  'wrong-code': { code: TWO_STEP_WRONG_CODE, status: UNAUTHORIZED },
+  'too-many': { code: TWO_STEP_TOO_MANY_CODE, status: TOO_MANY_REQUESTS },
+  expired: { code: TWO_STEP_EXPIRED_CODE, status: UNAUTHORIZED },
+  suspended: { code: ACCOUNT_SUSPENDED_CODE, status: FORBIDDEN },
+  unavailable: { code: 'unavailable', status: BAD_GATEWAY },
 } as const
 
 async function handleSecondStep(env: Env, request: Request): Promise<Response> {
@@ -283,12 +275,11 @@ async function handleSecondStep(env: Env, request: Request): Promise<Response> {
     return mobileJson({ error: 'Enter the code from your authenticator app.' }, BAD_REQUEST)
   }
   const done = await finishSecondStep(env, challenge, code)
-  return done.ok
-    ? mobileJson({ token: done.token, exp: done.exp, user: done.user }, OK)
-    : mobileJson(
-        { code: SECOND_STEP_CODES[done.kind], error: done.message },
-        SECOND_STEP_STATUS[done.kind],
-      )
+  if (done.ok) {
+    return mobileJson({ token: done.token, exp: done.exp, user: done.user }, OK)
+  }
+  const { code: refusal, status } = SECOND_STEP_REFUSALS[done.kind]
+  return mobileJson({ code: refusal, error: done.message }, status)
 }
 
 async function handleExchange(env: Env, request: Request): Promise<Response> {

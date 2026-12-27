@@ -140,13 +140,17 @@ const CODE_AFTER_PASSWORD = /^(.+?)\s?(\d{6})$/su
 
 // The admin's sign-in form has no field for a code, so an owner who uses two-step sign-in types it
 // right after the password. Payload checks the password and the session store the code.
-const withCodeApart = <Args extends { data?: unknown }>(
+const withCodeApart = async <Args extends { data?: unknown }>(
   req: PayloadRequest,
   args: Args,
-  typed: string,
-): Args => {
+  { owner, typed }: { readonly owner: number; readonly typed: string },
+): Promise<Args> => {
   const [, password, code] = CODE_AFTER_PASSWORD.exec(typed) ?? []
-  if (password === undefined || code === undefined) {
+  if (
+    password === undefined ||
+    code === undefined ||
+    !(await twoStepStatus(req.payload, owner)).on
+  ) {
     return args
   }
   req.context[TWO_STEP_CODE] = code
@@ -183,9 +187,7 @@ const refusePublicMemberLogin: CollectionBeforeOperationHook = async (hookArgs) 
     return args
   }
   if (holder !== null && isOwner(holder)) {
-    return (await twoStepStatus(req.payload, holder.id)).on
-      ? withCodeApart(req, args, password)
-      : args
+    return withCodeApart(req, args, { owner: holder.id, typed: password })
   }
   await spendOneHash(password)
   throw new AuthenticationError(req.t)

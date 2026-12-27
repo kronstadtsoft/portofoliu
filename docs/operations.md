@@ -860,7 +860,8 @@ restored account breaches an erasure request. A Time Travel restore needs the sa
 
 **8. Look at two-step sign-in.** The restore brings back the `two_step` rows of the dump. A member
 who set it up again after the dump has an app and recovery codes that no longer match, and a
-recovery code used after the dump works again. A member who turned it off is asked for a code. The
+recovery code used after the dump works again. A member who turned it on after the dump is without
+it, and their account opens with the password alone: tell the members affected. A member who turned it off is asked for a code. The
 list is in the admin, under Two-step sign-in. Delete the row of a member who writes that they cannot
 sign in, once you know who they are, and tell them to turn it on again.
 

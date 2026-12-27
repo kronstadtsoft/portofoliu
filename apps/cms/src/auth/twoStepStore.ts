@@ -7,6 +7,7 @@ import {
   type TwoStepCode,
 } from '@portfolio/shared'
 import type { Payload } from 'payload'
+import { clientOf, found, run } from './sqlClient'
 import { matchingStep, mintRecoveryCode } from './totp'
 
 // Each statement is one atomic write on the member's own row, for the reason sessionStore gives:
@@ -22,29 +23,6 @@ const WINDOW_MS = 15 * 60 * 1000
 // How long a session that began with a recovery code can repair the setup without another code. The
 // code that began it may have been the last one.
 const REPAIR_MS = 15 * 60 * 1000
-
-interface Statement {
-  bind: (...values: unknown[]) => Statement
-}
-
-interface Answer {
-  readonly meta: { readonly changes: number }
-  readonly results?: readonly unknown[]
-}
-
-interface SqlClient {
-  prepare: (query: string) => Statement
-  batch: (statements: Statement[]) => Promise<Answer[]>
-}
-
-const clientOf = (payload: Payload): SqlClient =>
-  (payload.db as unknown as { client: SqlClient }).client
-
-const run = async (payload: Payload, query: string, ...values: unknown[]): Promise<Answer> => {
-  const client = clientOf(payload)
-  const [answer] = await client.batch([client.prepare(query).bind(...values)])
-  return answer ?? { meta: { changes: 0 } }
-}
 
 const changed = async (payload: Payload, query: string, ...values: unknown[]): Promise<boolean> =>
   (await run(payload, query, ...values)).meta.changes > 0
@@ -200,8 +178,7 @@ const checkCode = async (
   )
   const row = results?.[0] as Attempted | undefined
   if (row === undefined) {
-    const found = await run(payload, FIND, owner, pending ? 0 : 1)
-    return { kind: (found.results?.length ?? 0) > 0 ? 'too-many' : 'gone' }
+    return { kind: (await found(payload, FIND, owner, pending ? 0 : 1)) ? 'too-many' : 'gone' }
   }
   const code = readTwoStepCode(typed)
   if (code === null || !(await spendCode(payload, owner, row, code, now))) {
@@ -243,7 +220,7 @@ const confirmTwoStep = async (
     client.prepare(CONFIRM).bind(owner, now.toISOString(), stored, sealed),
     client.prepare(END_OTHERS).bind(owner, sid, stored),
   ])
-  return (confirmed?.meta.changes ?? 0) > 0 ? codes : null
+  return confirmed !== undefined && confirmed.meta.changes > 0 ? codes : null
 }
 
 const replaceRecoveryCodes = async (
@@ -265,5 +242,4 @@ export {
   startTwoStep,
   stopTwoStep,
   twoStepStatus,
-  WINDOW_MS,
 }

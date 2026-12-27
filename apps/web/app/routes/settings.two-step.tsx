@@ -17,7 +17,7 @@ import {
 import { currentUser } from '../lib/cms.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { formatDay } from '../lib/formats'
+import { counted, formatDay } from '../lib/formats'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { rawOf } from '../lib/settings-fields'
 import { webProvidersOf } from '../lib/social-auth.server'
@@ -111,6 +111,10 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
   return failed({ failure: { message: 'That form said nothing to do.', fields: {} } })
 }
+
+// A refusal can mean that the state changed since the page loaded: a code is needed by now, or it
+// was turned on elsewhere. React Router reads the page again only after an action that worked.
+export const shouldRevalidate = (): boolean => true
 
 export const ErrorBoundary = RouteErrorBoundary
 
@@ -240,7 +244,7 @@ function WhileOn({
   return (
     <SettingsSection
       title="It is on"
-      lede={`${since === null ? '' : `Since ${formatDay(since)}. `}Every sign-in asks for a code from your app. You have ${recoveryLeft === 1 ? '1 recovery code' : `${recoveryLeft} recovery codes`} left.`}
+      lede={`${since === null ? '' : `Since ${formatDay(since)}. `}Every sign-in asks for a code from your app. You have ${counted(recoveryLeft, 'recovery code', 'recovery codes')} left.`}
     >
       {recoveryLeft > FEW_CODES ? null : (
         <Notice tone="warn">
@@ -259,12 +263,14 @@ function WhileOn({
       </p>
       <Form method="post" className="space-y-5">
         <FailureNotice failure={failure} />
-        <ProofField
-          hasPassword={proof.hasPassword}
-          providers={proof.signInProviders}
-          next={TWO_STEP_PATH}
-          error={failure.fields['currentPassword']}
-        />
+        {codeNeeded || proof.hasPassword ? (
+          <ProofField
+            hasPassword={proof.hasPassword}
+            providers={proof.signInProviders}
+            next={TWO_STEP_PATH}
+            error={failure.fields['currentPassword']}
+          />
+        ) : null}
         {codeNeeded ? (
           <TextField
             label="Code"

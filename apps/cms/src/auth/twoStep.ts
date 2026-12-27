@@ -25,6 +25,8 @@ const START_AGAIN = 'That setup was replaced by a newer one. Start again.'
 
 const OK = 200
 
+const CODE_NEEDED = 'Type a code from your app, or a recovery code.'
+
 type Member = Exclude<ReturnType<typeof signedInMember>, Response>
 
 const sessionOf = (member: Member): string => String((member as { _sid?: unknown })._sid ?? '')
@@ -120,12 +122,18 @@ const whileOn = (
     if (!on) {
       return refusal(NOT_ON, CONFLICT)
     }
-    const unproven = await unprovenRefusal(req, member, {
-      password: currentPasswordOf(req.data),
-      before,
-    })
+    // A recovery code just stood in for the whole sign-in. Without a password, the only other proof
+    // is a new sign-in, which would ask for a code this member may no longer have.
+    const unproven =
+      !codeNeeded && member.hasPassword === false
+        ? null
+        : await unprovenRefusal(req, member, { password: currentPasswordOf(req.data), before })
     if (unproven !== null) {
       return unproven
+    }
+    // Not counted as a guess: the page that sent it did not know yet that a code was needed.
+    if (codeNeeded && typedCode(req).trim() === '') {
+      return refusal(CODE_NEEDED, BAD_REQUEST)
     }
     if (codeNeeded && (await provenByCode(req, member, false)) === null) {
       return refusal(NOT_ON, CONFLICT)

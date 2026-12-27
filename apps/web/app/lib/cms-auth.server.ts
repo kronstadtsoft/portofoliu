@@ -52,8 +52,7 @@ export interface SecondStep {
 
 export type LoginResult = LoginSuccess | LoginFailure | SecondStep
 
-export const SECOND_STEP_MESSAGE =
-  'Enter the code from your authenticator app to finish signing in.'
+const SECOND_STEP_MESSAGE = 'Enter the code from your authenticator app to finish signing in.'
 
 export function secondStepOf(error: CmsError): SecondStep | null {
   const challenge = asText(error.data?.['challenge'])

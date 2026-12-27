@@ -67,9 +67,10 @@ export default function Privacy() {
           membership. If you make a calendar link, we keep a one-way hash of it and the day it was
           made; whoever holds the link, such as the calendar service you give it to, can read the
           titles, days and types of your calendar entries until you replace it or turn it off. If
-          you turn on two-step sign-in, we keep the key your authenticator app shares with us,
+          you set up two-step sign-in, we keep the key your authenticator app shares with us,
           encrypted, one-way hashes of your recovery codes, and when it was turned on, until you
-          turn it off.
+          turn it off. A setup you did not finish keeps only the encrypted key, until you start
+          again.
         </LegalProse>
         <LegalProse>
           <LegalTerm>Your ledger.</LegalTerm> Everything you enter is held so it can be shown back

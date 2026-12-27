@@ -21,7 +21,8 @@ one of them misses protects nobody.
 - The key is stored encrypted with `PAYLOAD_SECRET`. Recovery codes are stored as hashes. Each code
   works once. Ten wrong codes close the second step for 15 minutes, and the member gets an email.
 - A session that began with a recovery code can make new codes or turn the second step off for 15
-  minutes without another code. The password is still needed. That code may have been the last one.
+  minutes without another code. That code may have been the last one. The
+  password is still needed. For a member without a password, the sign-in itself is the proof.
 - Assistants and API keys that are already connected keep working.
 
 ## Why
@@ -45,8 +46,10 @@ mailbox would pass both steps. SMS costs money and can be redirected.
 - Phone apps up to build 104 cannot ask for a code. They point to "Continue in browser", which can.
 - A member who loses the phone and every recovery code needs support. The owner deletes their row.
 - Someone who already knows the password can try 960 codes a day, and three codes are valid at any
-  moment. That is a chance of about 0.3% a day. The member gets an email every 15 minutes while it
-  goes on, and a new password ends it.
+  moment. That is a chance of about 0.3% a day. The tenth wrong code
+  within 15 minutes sends the member an email. Someone who stops at nine each time sends none, and
+  has a chance of about 0.26% a day. A new password ends it. We accept this: the first step has
+  already failed by then.
 - Someone who knows the password can also keep the second step closed by typing wrong codes. A new
   password ends that, because it ends their first step.
 - Rotating `PAYLOAD_SECRET` ends the codes of every app. Recovery codes still work.

@@ -409,8 +409,8 @@ export const wrongCodesEmail = ({ user, at = new Date() }: TwoStepNotice): Email
     heading: 'Too many wrong codes',
     greeting: greetingFor(user),
     paragraphs: [
-      `Someone passed the first step of signing in to your membership, then typed ten wrong codes, on ${stampOf(at)}. ` +
-        'They did not get in. No code is accepted for the next 15 minutes.',
+      `Ten wrong codes were typed for your membership. The last one was on ${stampOf(at)}, by someone who had passed the first step of signing in. ` +
+        'They did not get in. No code is accepted for up to 15 minutes.',
       'If it was not you, that person may know your password, or have your Apple or Google account. ' +
         'Change the password there and here.',
     ],
@@ -425,8 +425,8 @@ export const wrongCodesInSettingsEmail = ({ user, at = new Date() }: TwoStepNoti
     heading: 'Too many wrong codes',
     greeting: greetingFor(user),
     paragraphs: [
-      `Someone who is signed in to your membership typed ten wrong codes in Settings, on ${stampOf(at)}. ` +
-        'Nothing was changed. No code is accepted for the next 15 minutes.',
+      `Ten wrong codes were typed for your membership. The last one was in Settings on ${stampOf(at)}, by someone who is signed in. ` +
+        'Nothing was changed. No code is accepted for up to 15 minutes.',
       'If it was not you, reset your password. That signs out every device.',
     ],
     action: { href: `${WEB_ORIGIN}/forgot-password`, label: 'Reset your password' },

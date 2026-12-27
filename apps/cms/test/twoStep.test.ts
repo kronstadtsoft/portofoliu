@@ -10,7 +10,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { oauthLogin, twoStepLogin } from '../src/auth/oauthLogin'
 import { totpAt } from '../src/auth/totp'
 import { confirm, renewRecoveryCodes, start, status, stop } from '../src/auth/twoStep'
-import { ATTEMPTS } from '../src/auth/twoStepStore'
+import { ATTEMPTS, confirmTwoStep } from '../src/auth/twoStepStore'
 import type { User } from '../src/payload-types'
 import { HELD_PASSWORD, STORED_PASSWORD } from './fakes/password'
 import { realPayload } from './fakes/payloadConfig'
@@ -223,6 +223,18 @@ describe('turning on two-step sign-in', () => {
     expect(sessionsOf(id)).toHaveLength(2)
   })
 
+  it('ends no session when the setup was replaced before the code arrived', async () => {
+    const id = seed(EMAIL, 'member')
+    await login()
+    await login()
+    const holder = await holderOf(id)
+    must(await post(start, { currentPassword: HELD_PASSWORD }, holder), { status: 200 })
+
+    const codes = await confirmTwoStep(payload, id, { sealed: 'another setup', sid: holder._sid })
+    expect(codes).toBeNull()
+    expect(sessionsOf(id)).toHaveLength(2)
+  })
+
   it('says to start again when the setup it belongs to is gone', async () => {
     const id = seed(EMAIL, 'member')
     await login()
@@ -346,6 +358,37 @@ describe('signing in with two steps', () => {
     expect((await finish(challenge, await nextCode())).code).toBe(TWO_STEP_EXPIRED_CODE)
   })
 
+  it('gives no session when it was off only while the code was checked', async () => {
+    const { id, nextCode } = await turnOn()
+    const challenge = await challengeFrom()
+    const before = sessionsOf(id)
+    const code = await nextCode()
+    const { client } = payload.db as unknown as {
+      client: { batch: (statements: { query?: string }[]) => Promise<unknown[]> }
+    }
+    const batch = client.batch.bind(client)
+    let checks = 0
+    // The two reads of the check find no row, and the row is back before the session is written.
+    const spy = vi.spyOn(client, 'batch').mockImplementation(async (statements) => {
+      checks += 1
+      if (checks > 2) {
+        return batch(statements)
+      }
+      sqlite.prepare('UPDATE two_step SET owner_id = NULL').run()
+      try {
+        return await batch(statements)
+      } finally {
+        sqlite.prepare('UPDATE two_step SET owner_id = ?').run(id)
+      }
+    })
+    const late = await finish(challenge, code)
+    spy.mockRestore()
+
+    expect(checks).toBeGreaterThan(2)
+    expect(late.code).toBe(TWO_STEP_REQUIRED_CODE)
+    expect(sessionsOf(id)).toEqual(before)
+  })
+
   it('refuses a member suspended between the steps', async () => {
     const { id, nextCode } = await turnOn()
     const challenge = await challengeFrom()
@@ -462,18 +505,36 @@ describe('a member who signed in with the last recovery code', () => {
 
     // Another session of the same member still needs one.
     expect((await post(status, {}, other)).body).toMatchObject({ codeNeeded: true })
-    expect((await post(stop, { currentPassword: HELD_PASSWORD }, other)).code).toBe(
-      TWO_STEP_WRONG_CODE,
-    )
+    expect((await post(stop, { currentPassword: HELD_PASSWORD }, other)).status).toBe(400)
+  })
+
+  it('is a right of that session only, not of one that used the app', async () => {
+    const { id, holder, nextCode } = await turnOn()
+    must(await finish(await challengeFrom(), await nextCode()), { status: 200 })
+    const sid = sessionsOf(id).find((session) => session !== holder._sid) ?? ''
+    const byApp = { ...holder, _sid: sid } as Holder
+
+    expect((await post(status, {}, byApp)).body).toMatchObject({ codeNeeded: true })
+    expect((await post(stop, { currentPassword: HELD_PASSWORD }, byApp)).status).toBe(400)
+    expect((await post(status, {}, byApp)).body).toMatchObject({ on: true })
+  })
+
+  it('does not count a form sent without a code as a guess', async () => {
+    const { holder, nextCode } = await turnOn()
+    for (let sent = 0; sent <= ATTEMPTS; sent += 1) {
+      const refused = await post(stop, { currentPassword: HELD_PASSWORD, code: ' ' }, holder)
+      expect(refused).toMatchObject({ status: 400, code: undefined })
+    }
+
+    expect((await finish(await challengeFrom(), await nextCode())).status).toBe(200)
   })
 
   it('needs a code again after 15 minutes', async () => {
     const { holder } = await signedInByRecovery(challengeFrom)
     vi.setSystemTime(Date.now() + 16 * 60_000)
 
-    expect((await post(stop, { currentPassword: HELD_PASSWORD }, holder)).code).toBe(
-      TWO_STEP_WRONG_CODE,
-    )
+    expect((await post(status, {}, holder)).body).toMatchObject({ codeNeeded: true })
+    expect((await post(stop, { currentPassword: HELD_PASSWORD }, holder)).status).toBe(400)
   })
 
   it('can turn it off without a password after Apple or Google', async () => {
@@ -487,6 +548,9 @@ describe('a member who signed in with the last recovery code', () => {
       return first.body['challenge']
     })
     sqlite.prepare('UPDATE users SET has_password = 0 WHERE id = ?').run(id)
+
+    // Later than the five minutes a social sign-in counts as fresh elsewhere.
+    vi.setSystemTime(Date.now() + 14 * 60_000)
 
     expect((await post(stop, {}, { ...holder, hasPassword: false })).status).toBe(200)
     expect((await login()).status).toBe(200)

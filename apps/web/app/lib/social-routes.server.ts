@@ -20,7 +20,7 @@ import {
   parseMobileAuthParams,
   sealMobileAuthCode,
 } from './mobile-auth.server'
-import { secondStepPath, withChallenge } from './second-step.server'
+import { toSecondStep } from './second-step.server'
 import {
   buildAppleAuthorizeUrl,
   buildGoogleAuthorizeUrl,
@@ -287,10 +287,7 @@ export async function finishSocialOAuth(
   })
   if (!outcome.ok) {
     if (outcome.kind === 'two-step') {
-      return redirect(secondStepPath(afterSignIn(state)), {
-        status: 303,
-        headers: withChallenge(clearHeaders(), outcome.challenge),
-      })
+      return toSecondStep(outcome.challenge, afterSignIn(state), clearHeaders())
     }
     if (outcome.kind === 'other-member') {
       return failRedirect('other-member', 'sign_in_failed')
