@@ -94,6 +94,7 @@ const CAPABILITIES: readonly Capability[] = [
       'Add dated updates to a research note, and answer its checklist.',
       'Add or change calendar events, and mark them done.',
       'Create, change or silence price alerts.',
+      'Set the share you want in each category, or remove those targets.',
     ],
   },
   {

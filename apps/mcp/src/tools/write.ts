@@ -23,6 +23,7 @@ import { writeTool } from './metadata'
 import { writeOutput } from './outputs'
 import { registerResearchWriteTool } from './research'
 import { registerResearchLogTools } from './researchLog'
+import { registerTargetsTool } from './targets'
 import { registerRecordTool } from './transactions'
 import {
   currency,
@@ -389,6 +390,7 @@ const registerWriteTools = (server: McpServer, cms: KeyedCms): void => {
   registerResearchLogTools(server, cms)
   registerAlertTool(server, cms)
   registerCalendarWriteTool(server, cms)
+  registerTargetsTool(server, cms)
 }
 
 export { registerWriteTools }

@@ -523,6 +523,7 @@ the number that surprises people, so it is stated first and with the actual figu
 | `list_accounts`, `list_transactions`, `list_research`, `list_calendar`, `get_research_note`, `get_methodology` | 1 |
 | `log_research_update`, `answer_checklist` | **2** — the note as it stands, then the write over that version. **1** when nothing would change |
 | `upsert_holding`, `record_transaction`, `upsert_account`, `record_research_note`, `manage_alert`, `upsert_calendar_event` | **1** for the write. **+1** when a create carries a `requestId` (the read for an earlier attempt), and **+1** more if that create then fails. **+1** when `upsert_holding` carries `expectedQuantity` (the read it checks against). **+1** when a repeated `record_transaction` changes its holding (the read that confirms the holding took it). **+1** when the write names a symbol (the price-fetch-log read behind the unverified-symbol warning) |
+| `set_allocation_targets` | **2** — settings, then the write |
 | `import_holdings` | 1 for the preview and 1 for the save, however many rows |
 | `delete_alert` | 1 |
 

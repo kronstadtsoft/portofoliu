@@ -266,6 +266,7 @@ operation discovering that.
 | `log_research_update` | `read-write` | Appends one dated entry to a note's log |
 | `answer_checklist` | `read-write` | Ticks or clears items by key; the rest keep their answers |
 | `upsert_calendar_event` | `read-write` | Create or update |
+| `set_allocation_targets` | `read-write` | Replaces the whole set of targets, or removes it with `null` |
 | `manage_alert` | `read-write` | One rule, one subject: `researchId` or `holdingId` |
 | `delete_alert` | `read-write` | The only tool that deletes. Needs `confirm: true` |
 

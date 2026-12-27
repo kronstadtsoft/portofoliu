@@ -56,6 +56,9 @@ const populatedCms: Answer = (call: Call): Reply => {
     if (call.path.startsWith('/api/events')) {
       return written({ id: 51, date: '2026-09-01', title: 'Review ASML', type: 'checkpoint' })
     }
+    if (call.path === '/api/user-settings/4') {
+      return written({ id: 4, allocationTargets: { equities: 60, bonds: 40 } })
+    }
     if (call.path === '/api/transactions') {
       return written(BOUGHT)
     }
@@ -67,6 +70,7 @@ const populatedCms: Answer = (call: Call): Reply => {
   if (call.path === '/api/user-settings/mine') {
     return {
       body: {
+        id: 4,
         baseCurrency: 'EUR',
         priceStaleAfterMinutes: 120,
         fxStaleAfterHours: 36,
@@ -226,6 +230,7 @@ const TOOL_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   record_research_note: { company: 'ASML', quoteSymbol: 'ASML.AS' },
   log_research_update: { id: 9, note: 'Orders beat.', date: '2026-08-07' },
   answer_checklist: { id: 9, items: [{ key: 'moat', checked: true }] },
+  set_allocation_targets: { targets: { equities: 60, bonds: 40 } },
   upsert_calendar_event: { title: 'Review ASML', date: '2026-09-01', type: 'checkpoint' },
   manage_alert: { researchId: 9, rule: 'crosses-below', threshold: 30, currency: 'EUR' },
   delete_alert: { id: 1, confirm: true },

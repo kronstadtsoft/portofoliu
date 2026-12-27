@@ -30,6 +30,12 @@ const TOOL_PHRASES: Readonly<Record<string, readonly string[]>> = {
     'Quantities are totals, never changes',
     'left as they are',
   ],
+  set_allocation_targets: [
+    'must come from the member',
+    'replaces the whole earlier set',
+    '`targets: null` to remove',
+    'buys and sells nothing',
+  ],
   manage_alert: ['Omit `id` to create', 'pass it to update'],
   delete_alert: [
     'Deletion cannot be undone',

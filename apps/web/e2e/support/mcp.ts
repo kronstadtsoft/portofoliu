@@ -39,6 +39,7 @@ export const WRITE_TOOLS = [
   'log_research_update',
   'answer_checklist',
   'upsert_calendar_event',
+  'set_allocation_targets',
   'manage_alert',
   'delete_alert',
 ] as const

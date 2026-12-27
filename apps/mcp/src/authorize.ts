@@ -77,8 +77,8 @@ their own signed-in session at ${WEB_ORIGIN}.
 
 Point an MCP client at ${MCP_URL}. Sign in at ${WEB_ORIGIN} and check the requested
 access before approving. Read access shows your records. Read-write access also allows
-edits to ledger accounts, holdings, research and price alerts, including permanent alert
-deletion. Revoke the connection in Settings.
+edits to ledger accounts, holdings, research, price alerts and allocation targets,
+including permanent alert deletion. Revoke the connection in Settings.
 
 No tool here moves money, places trades or provides financial advice.
 `

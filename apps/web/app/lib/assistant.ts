@@ -66,7 +66,7 @@ export const CAN_READ =
 export const CAN_WRITE =
   'With read and write: create and update accounts, holdings and debts, transactions, ' +
   'calendar entries, research notes (including the thesis, bull and bear case) and price alerts, ' +
-  'import a list of holdings from a statement, and delete price alerts with confirmation.'
+  'set your allocation targets, import a list of holdings from a statement, and delete price alerts with confirmation.'
 
 export const CANNOT = 'It cannot move money. It cannot reach any other member’s ledger.'
 
@@ -97,7 +97,8 @@ export const TESTED_NOTE =
 
 export const ASSISTANT_SECTION_LEDE =
   'Connect Claude, ChatGPT or another MCP assistant to your membership. It records holdings, ' +
-  'debts, transactions, accounts, research notes, calendar events and price alerts when you ask.'
+  'debts, transactions, accounts, research notes, calendar events, price alerts and allocation ' +
+  'targets when you ask.'
 
 export const ASSISTANT_SECTION_CONNECTED =
   'An AI assistant is connected. The key is listed under API keys below.'

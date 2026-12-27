@@ -153,6 +153,7 @@ const all: Record<string, string[]> = {
   ],
   log_research_update: ['id', 'note', 'date', 'priceAtUpdate'],
   answer_checklist: ['id', 'items'],
+  set_allocation_targets: ['targets'],
   upsert_calendar_event: [
     'id',
     'requestId',
@@ -184,6 +185,7 @@ const REQUIRED: Record<string, string[]> = {
   log_research_update: ['id', 'note', 'date'],
   answer_checklist: ['id', 'items'],
   import_holdings: ['rows'],
+  set_allocation_targets: ['targets'],
   delete_alert: ['id'],
 }
 
@@ -285,6 +287,7 @@ describe('the MCP route', () => {
       log_research_update: {},
       answer_checklist: {},
       upsert_calendar_event: {},
+      set_allocation_targets: {},
       manage_alert: {},
       delete_alert: { confirm: false },
     })
