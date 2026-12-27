@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import * as AppleAuthentication from 'expo-apple-authentication'
 import * as Crypto from 'expo-crypto'
 import * as LocalAuthentication from 'expo-local-authentication'
+import * as Notifications from 'expo-notifications'
 import * as WebBrowser from 'expo-web-browser'
 import {
   createContext,
@@ -124,6 +125,8 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       queryClient.clear()
       const [pushToken] = await Promise.all([
         dropPushAlerts(),
+        // What is still in the tray belongs to the member who left.
+        Notifications.dismissAllNotificationsAsync().catch(() => undefined),
         deleteSecureKey(SESSION_KEY),
         cancelAllPortofoliuReminders(),
       ])

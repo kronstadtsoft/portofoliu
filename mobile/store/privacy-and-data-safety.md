@@ -24,7 +24,7 @@ dependencies change.
   `/auth/revoke` endpoint (Guideline 5.1.1(v)).
 - **Optional Sign in with Apple and Sign in with Google:** Available on Web, iOS (native Apple
   Face ID sheet + browser OAuth PKCE for Google, zero Google SDKs bundled), and Android. If a
-  member uses email and password, neither Apple nor Google is contacted.
+  member uses email and password, neither Apple nor Google is contacted to sign in.
 
 ## Google Play: Financial Features Declaration
 
@@ -66,11 +66,23 @@ Portofoliu is a **read-only personal record-keeping and net-worth tracker**.
 
 - **iOS (`Info.plist`):** `NSFaceIDUsageDescription` (optional biometric lock in Settings),
   `NSCalendarsFullAccessUsageDescription` / `NSCalendarsUsageDescription` (only when tapping Add to
-  Calendar on an event), optional local notifications (scheduled strictly on device — zero push
-  tokens or third-party push SDKs), `ITSAppUsesNonExemptEncryption = false`. Document uploads use
+  Calendar on an event), optional local notifications (scheduled strictly on device), optional
+  price alerts through Apple's push service (off until the member turns them on), `ITSAppUsesNonExemptEncryption = false`. Document uploads use
   the system Files picker without broad photo-library or storage access. No camera, microphone,
   contacts, location, or tracking permissions.
 - **Android (`AndroidManifest.xml`):** `INTERNET`, `ACCESS_NETWORK_STATE`, `USE_BIOMETRIC` /
   `USE_FINGERPRINT` (optional biometric lock), `POST_NOTIFICATIONS` (optional on-device calendar
-  reminders, zero push servers/FCM). `CAMERA`, `RECORD_AUDIO`, storage, and install referrer
+  reminders, and optional price alerts through Firebase Cloud Messaging). `CAMERA`, `RECORD_AUDIO`, storage, and install referrer
   permissions are explicitly blocked in `mobile/app.json`.
+
+## Before price alerts are turned on
+
+The app offers price alerts as notifications only once the server can send them
+([how](../../docs/operations.md#turning-on-phone-alerts)). Until then no push token is collected and
+the answers above hold. With them on, these change:
+
+| Store | Question | Answer |
+| --- | --- | --- |
+| Apple | Identifiers: Device ID | Collected (the push token), linked to identity, not used for tracking, purpose: App Functionality. |
+| Google | Device or other IDs | Collected (the push token and Firebase installation id), optional, purpose: App functionality. |
+| Google | Shares data with third parties? | Check again. Google does not count a transfer to a service provider that processes data for us, and Firebase Cloud Messaging delivers the symbol and price of an alert. |

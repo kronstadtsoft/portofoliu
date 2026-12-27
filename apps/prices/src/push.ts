@@ -2,10 +2,14 @@ import {
   asFiniteNumber,
   asNonEmptyString,
   asRecord,
+  base64url,
+  bytesFromBase64,
   describeError,
   firedText,
   type LabelLocale,
+  PUSH_ALERT_CHANNEL,
   PUSH_ALERT_SOURCE,
+  PUSH_PLATFORMS,
   type PushPlatform,
   parseJson,
 } from '@portfolio/shared'
@@ -15,8 +19,6 @@ import { requireSecret } from './secrets'
 
 /** The app's id in both stores, which Apple calls the topic. */
 const APP_ID = 'ro.kronstadtsoft.portofoliu'
-
-const CHANNEL_ID = 'portofoliu-alerts'
 
 const APNS_HOST = 'https://api.push.apple.com'
 
@@ -32,13 +34,18 @@ const ERROR_EXCERPT = 500
 
 const GONE = 410
 
-const NOT_FOUND = 404
+const UNKNOWN_HERE = 'BadDeviceToken'
+
+/** Answers that will not change for this phone, unlike a fault of the service or of our keys. */
+const DEAD_AT_APPLE = [UNKNOWN_HERE, 'DeviceTokenNotForTopic', 'Unregistered']
+
+const DEAD_AT_GOOGLE = ['UNREGISTERED', 'SENDER_ID_MISMATCH', 'not a valid FCM registration token']
 
 /** A price alert nobody saw for a day is history; the inbox and the email still hold it. */
 const TTL_SECONDS = 86_400
 
-// Apple refuses a key token older than an hour, and refuses new ones made more often than every
-// 20 minutes. A start rounded to the half hour gives every isolate the same one.
+// Apple refuses a key token older than an hour, and new ones made more often than every 20 minutes.
+// Every isolate therefore dates its own to the same half hour.
 const APNS_TOKEN_SECONDS = 1800
 
 const GOOGLE_TOKEN_SECONDS = 3600
@@ -56,23 +63,14 @@ interface PushNote {
   readonly key: string
 }
 
-type Sent = 'sent' | 'gone'
-
-type Sender = (token: string, note: PushNote) => Promise<Sent>
-
-const base64Url = (bytes: Uint8Array): string =>
-  btoa(String.fromCharCode(...bytes))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replaceAll('=', '')
+/** False for a phone that no longer takes notifications. */
+type Sender = (token: string, note: PushNote) => Promise<boolean>
 
 const encoded = (value: object): string =>
-  base64Url(new TextEncoder().encode(JSON.stringify(value)))
+  base64url(new TextEncoder().encode(JSON.stringify(value)))
 
-const keyBytes = (pem: string): Uint8Array =>
-  Uint8Array.from(atob(pem.replaceAll(/-----[A-Z ]+-----|\s|\\n/g, '')), (char) =>
-    char.charCodeAt(0),
-  )
+const keyBytes = (pem: string): Uint8Array<ArrayBuffer> =>
+  bytesFromBase64(pem.replaceAll(/-----[A-Z ]+-----|\s|\\n/g, ''))
 
 const EC = { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' } as const
 
@@ -88,7 +86,7 @@ const signedToken = async (
   const text = `${encoded(header)}.${encoded(claims)}`
   const signature = await crypto.subtle.sign(algorithm, key, new TextEncoder().encode(text))
 
-  return `${text}.${base64Url(new Uint8Array(signature))}`
+  return `${text}.${base64url(new Uint8Array(signature))}`
 }
 
 interface Kept {
@@ -125,6 +123,32 @@ const refusal = async (service: string, response: Response): Promise<Error> =>
     `${service} answered ${response.status}: ${(await response.text()).slice(0, ERROR_EXCERPT)}`,
   )
 
+interface Delivery {
+  readonly sent: boolean
+  readonly why: string
+}
+
+/** Whether it was sent, or the phone is gone. Any other answer is a fault to report. */
+const outcomeOf = async (
+  service: string,
+  response: Response,
+  dead: readonly string[],
+): Promise<Delivery> => {
+  if (response.ok) {
+    await response.body?.cancel()
+
+    return { sent: true, why: '' }
+  }
+
+  const refused = await refusal(service, response)
+
+  if (response.status !== GONE && !dead.some((reason) => refused.message.includes(reason))) {
+    throw refused
+  }
+
+  return { sent: false, why: refused.message }
+}
+
 const apnsSender = (env: Env, now: Date): Sender => {
   const pem = requireSecret(env.APNS_KEY, 'APNS_KEY')
   const kid = requireSecret(env.APNS_KEY_ID, 'APNS_KEY_ID')
@@ -152,26 +176,12 @@ const apnsSender = (env: Env, now: Date): Sender => {
           body: { source: PUSH_ALERT_SOURCE, link: note.link },
         }),
       )
-    const response = await send(APNS_HOST)
-
-    if (response.ok) {
-      return 'sent'
-    }
-
-    if (response.status === GONE) {
-      return 'gone'
-    }
-
-    const refused = await refusal('APNs', response)
-
-    if (!refused.message.includes('BadDeviceToken')) {
-      throw refused
-    }
+    const first = await outcomeOf('APNs', await send(APNS_HOST), DEAD_AT_APPLE)
 
     // A build signed for development has a token that only Apple's test service knows.
-    const second = await send(APNS_SANDBOX_HOST)
-
-    return second.ok ? 'sent' : 'gone'
+    return first.sent || !first.why.includes(UNKNOWN_HERE)
+      ? first.sent
+      : (await outcomeOf('APNs sandbox', await send(APNS_SANDBOX_HOST), DEAD_AT_APPLE)).sent
   }
 }
 
@@ -242,7 +252,7 @@ const fcmSender = (env: Env, now: Date): Sender => {
           token,
           // Data only: the app's own service then draws it, in its channel and with its icon.
           data: {
-            channelId: CHANNEL_ID,
+            channelId: PUSH_ALERT_CHANNEL,
             title: note.title,
             message: note.body,
             tag: note.key,
@@ -253,17 +263,7 @@ const fcmSender = (env: Env, now: Date): Sender => {
       }),
     )
 
-    if (response.ok) {
-      return 'sent'
-    }
-
-    const refused = await refusal('FCM', response)
-
-    if (response.status === NOT_FOUND && refused.message.includes('UNREGISTERED')) {
-      return 'gone'
-    }
-
-    throw refused
+    return (await outcomeOf('FCM', response, DEAD_AT_GOOGLE)).sent
   }
 }
 
@@ -283,10 +283,11 @@ const pushesTo = (env: Env, platform: PushPlatform): boolean =>
 
 const TITLES: Record<LabelLocale, string> = { en: 'Price alert', ro: 'Alertă de preț' }
 
+const takesDe = (count: number): boolean => count % 100 >= 20 || count % 100 === 0
+
 const COUNTED: Record<LabelLocale, (count: number) => string> = {
   en: (count) => `${count} price alerts fired`,
-  ro: (count) =>
-    `S-au declanșat ${count}${count % 100 >= 20 || count % 100 === 0 ? ' de' : ''} alerte de preț`,
+  ro: (count) => `S-au declanșat ${count}${takesDe(count) ? ' de' : ''} alerte de preț`,
 }
 
 const notesFor = (firings: readonly PendingFiring[], locale: LabelLocale): readonly PushNote[] =>
@@ -317,26 +318,42 @@ const pushFirings = async (
   const gone: number[] = []
   let pushed = 0
 
-  await Promise.all(
-    devices
-      .filter(({ platform }) => pushesTo(env, platform))
-      .map(async (device) => {
-        try {
-          const send = SENDERS[device.platform](env, now)
+  const sendTo = async (send: Sender, { id, platform, token, locale }: PushDeviceDoc) => {
+    let reached = false
 
-          for (const note of notesFor(firings, device.locale)) {
-            if ((await send(device.token, note)) === 'gone') {
-              gone.push(device.id)
+    for (const note of notesFor(firings, locale)) {
+      try {
+        if (!(await send(token, note))) {
+          gone.push(id)
 
-              return
-            }
-          }
-
-          pushed += 1
-        } catch (error) {
-          errors.add(`alert push to ${device.platform}: ${describeError(error)}`)
+          return
         }
-      }),
+
+        reached = true
+      } catch (error) {
+        errors.add(`alert push to ${platform}: ${describeError(error)}`)
+      }
+    }
+
+    pushed += reached ? 1 : 0
+  }
+
+  await Promise.all(
+    PUSH_PLATFORMS.filter((platform) => pushesTo(env, platform)).map(async (platform) => {
+      const phones = devices.filter((device) => device.platform === platform)
+
+      if (phones.length === 0) {
+        return
+      }
+
+      try {
+        const send = SENDERS[platform](env, now)
+
+        await Promise.all(phones.map((phone) => sendTo(send, phone)))
+      } catch (error) {
+        errors.add(`alert push to ${platform}: ${describeError(error)}`)
+      }
+    }),
   )
 
   return { pushed, gone, errors: [...errors] }

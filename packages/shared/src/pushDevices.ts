@@ -35,5 +35,8 @@ export const readPushDevice = (value: unknown): PushDevice | null => {
     : null
 }
 
+/** The Android channel of price alerts, which the app makes and the sender names. */
+export const PUSH_ALERT_CHANNEL = 'portofoliu-alerts'
+
 /** The data beside an alert, by which the phone knows what to open. */
 export const PUSH_ALERT_SOURCE = 'portofoliu-price-alert'

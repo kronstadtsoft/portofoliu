@@ -73,10 +73,16 @@ const PHONE_SENTENCES: Record<LabelLocale, Record<AlertRule, Sentence>> = {
   },
 }
 
-const LOCALE_TAGS: Record<LabelLocale, string> = { en: 'en-IE', ro: 'ro-RO' }
-
 /** Enough places for the price of a coin or a penny stock. */
 const PRICE_PLACES = 8
+
+const numbersOf = (tag: string): Intl.NumberFormat =>
+  new Intl.NumberFormat(tag, { maximumFractionDigits: PRICE_PLACES })
+
+const NUMBERS: Record<LabelLocale, Intl.NumberFormat> = {
+  en: numbersOf('en-IE'),
+  ro: numbersOf('ro-RO'),
+}
 
 /** A stored sentence in the language of the phone, or as it is when it was written another way. */
 export const firedText = (message: string, locale: LabelLocale): string => {
@@ -84,9 +90,7 @@ export const firedText = (message: string, locale: LabelLocale): string => {
   if (fired === null) {
     return message
   }
-  const numbers = new Intl.NumberFormat(LOCALE_TAGS[locale], {
-    maximumFractionDigits: PRICE_PLACES,
-  })
+  const numbers = NUMBERS[locale]
   const value = Number(fired.value ?? 0)
   return PHONE_SENTENCES[locale][fired.rule]({
     symbol: fired.symbol,

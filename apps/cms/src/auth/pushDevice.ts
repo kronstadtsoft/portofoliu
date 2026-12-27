@@ -15,40 +15,77 @@ const endPhoneAlerts = async (req: PayloadRequest, owner: number): Promise<void>
   await req.payload.db.deleteMany({ collection: COLLECTION, req, where: ownedBy(owner) })
 }
 
-// The phone itself is what a token names, so it follows whoever signed in on it last: the row of
-// the member before goes, or their alerts would appear on somebody else's phone.
-const storeDevice = async (
-  req: PayloadRequest,
-  owner: number,
-  device: PushDevice,
-): Promise<void> => {
-  const { payload } = req
-  await payload.db.deleteMany({
-    collection: COLLECTION,
-    req,
-    where: { token: { equals: device.token } },
-  })
-  const { docs } = await payload.find({
+const makeRoom = async (req: PayloadRequest, owner: number): Promise<void> => {
+  const { docs } = await req.payload.find({
     collection: COLLECTION,
     depth: 0,
     overrideAccess: true,
     pagination: false,
     req,
     select: {},
-    sort: '-createdAt',
+    sort: '-updatedAt',
     where: ownedBy(owner),
   })
-  const surplus = docs.slice(DEVICES_KEPT - 1).map(({ id }) => id)
+  const surplus = docs.slice(DEVICES_KEPT).map(({ id }) => id)
   if (surplus.length > 0) {
-    await payload.db.deleteMany({ collection: COLLECTION, req, where: { id: { in: surplus } } })
+    await req.payload.db.deleteMany({ collection: COLLECTION, req, where: { id: { in: surplus } } })
   }
-  await payload.create({
+}
+
+// The phone itself is what a token names, so its row follows whoever signed in on it last, or the
+// alerts of the member before would appear on somebody else's phone. Written under the hooks,
+// because those keep a row with the owner it had.
+const moveDevice = async (
+  req: PayloadRequest,
+  owner: number,
+  { token, platform, locale }: PushDevice,
+): Promise<boolean> => {
+  const { docs } = await req.payload.find({
     collection: COLLECTION,
-    data: { owner, ...device },
     depth: 0,
+    limit: 1,
     overrideAccess: true,
+    pagination: false,
     req,
+    select: {},
+    where: { token: { equals: token } },
   })
+  const id = docs[0]?.id
+  if (id === undefined) {
+    return false
+  }
+  await req.payload.db.updateOne({
+    collection: COLLECTION,
+    data: { owner, platform, locale, updatedAt: new Date().toISOString() },
+    id,
+    req,
+    returning: false,
+  })
+  return true
+}
+
+const storeDevice = async (
+  req: PayloadRequest,
+  owner: number,
+  device: PushDevice,
+): Promise<void> => {
+  if (!(await moveDevice(req, owner, device))) {
+    try {
+      await req.payload.create({
+        collection: COLLECTION,
+        data: { owner, ...device },
+        depth: 0,
+        overrideAccess: true,
+        req,
+      })
+    } catch (error) {
+      // Another request of the same phone may have stored it a moment ago.
+      if (!(await moveDevice(req, owner, device))) {
+        throw error
+      }
+    }
+  }
+  await makeRoom(req, owner)
 }
 
 /** Sends the member's price alerts to this phone too. The app repeats it at each start. */

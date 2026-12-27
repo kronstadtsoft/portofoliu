@@ -191,6 +191,30 @@ describe('sending price alerts to phones', () => {
     })
   })
 
+  it('keeps a phone when only the test service has a fault', async () => {
+    answers['api.push.apple.com'] = () =>
+      Response.json({ reason: 'BadDeviceToken' }, { status: 400 })
+    answers['api.sandbox.push.apple.com'] = () => new Response('', { status: 503 })
+
+    const outcome = await pushFirings(envOf(), [IOS], [firing()], NOW)
+    expect(outcome).toMatchObject({ pushed: 0, gone: [] })
+    expect(outcome.errors).toEqual([expect.stringContaining('APNs sandbox answered 503')])
+  })
+
+  it('sends the other alerts when one of them fails', async () => {
+    let first = true
+    answers['api.push.apple.com'] = () => {
+      const status = first ? 500 : 200
+      first = false
+      return new Response('{}', { status })
+    }
+
+    const outcome = await pushFirings(envOf(), [IOS], [firing(), firing({ alert: 12 })], NOW)
+    expect(calls).toHaveLength(2)
+    expect(outcome).toMatchObject({ pushed: 1, gone: [] })
+    expect(outcome.errors).toHaveLength(1)
+  })
+
   it('keeps a phone, and the others, when a service fails', async () => {
     answers['api.push.apple.com'] = () => Response.json({ reason: 'Shutdown' }, { status: 503 })
 

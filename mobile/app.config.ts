@@ -1,5 +1,5 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config'
-import { withAndroidManifest, withAppBuildGradle } from 'expo/config-plugins'
+import { AndroidConfig, withAndroidManifest, withAppBuildGradle } from 'expo/config-plugins'
 
 // app.json holds the values of every build. This file adds:
 //
@@ -72,6 +72,19 @@ function withOptionalHardware(config: ExpoConfig): ExpoConfig {
   })
 }
 
+// Firebase would otherwise ask Google for a token at the first start, before the member turned
+// anything on.
+function withoutFirebaseAutoInit(config: ExpoConfig): ExpoConfig {
+  return withAndroidManifest(config, (modConfig) => {
+    AndroidConfig.Manifest.addMetaDataItemToMainApplication(
+      AndroidConfig.Manifest.getMainApplicationOrThrow(modConfig.modResults),
+      'firebase_messaging_auto_init_enabled',
+      'false',
+    )
+    return modConfig
+  })
+}
+
 function withoutBackup(config: ExpoConfig): ExpoConfig {
   return withAndroidManifest(config, (modConfig) => {
     const { manifest } = modConfig.modResults
@@ -111,7 +124,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ...(googleServices ? { googleServicesFile: googleServices } : {}),
     },
   }
-  const hardened = withoutBackup(withOptionalHardware(withUploadSigning(base)))
+  const hardened = withoutFirebaseAutoInit(
+    withoutBackup(withOptionalHardware(withUploadSigning(base))),
+  )
   if (!development) {
     return hardened
   }
