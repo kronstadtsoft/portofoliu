@@ -6,8 +6,9 @@ import {
   type TradeOutlook,
 } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
-import { FailureNotice, FileField, SelectField, TextareaField } from '../components/form'
+import { FailureNotice, SelectField, TextareaField } from '../components/form'
 import { Quantity } from '../components/holdings-ledger'
+import { ListFileField } from '../components/list-file-field'
 import { RouteErrorBoundary } from '../components/route-error'
 import { SheetNotice } from '../components/sheet-notice'
 import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
@@ -29,12 +30,13 @@ import { cloudflareContext } from '../lib/context'
 import { formatDay, formatSignedPct } from '../lib/formats'
 import { importHistory, type Review } from '../lib/history-import.server'
 import { columnOptions, markOptions, PICK_A_MARK } from '../lib/holdings-import'
-import { LIST_FILES } from '../lib/list-files'
 import { rawText } from '../lib/list-upload.server'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { CURRENCY_OPTIONS } from '../lib/select-options'
 import type { RowFailure } from '../lib/transactions.server'
 import {
+  fitsHistory,
+  historyNameColumn,
   historySelects,
   historySummary,
   MAX_TRADE_ROWS,
@@ -117,12 +119,12 @@ function FileStep({ text }: { text: string }) {
   const busy = useBusy()
   return (
     <div className="max-w-xl space-y-5">
-      <FileField
-        label={t('Excel or CSV file')}
-        name="file"
-        accept={LIST_FILES}
+      <ListFileField
+        label={t('Excel, CSV or PDF file')}
+        fitOf={fitsHistory}
+        nameColumn={historyNameColumn}
         hint={t(
-          'The history of transactions from your broker, as Excel or CSV. In a file with several sheets, the one whose headings fit best is read. Up to {MAX_TRADE_ROWS} rows.',
+          'The history of transactions from your broker. In a file with several sheets or tables, the one whose headings fit best is read. Up to {MAX_TRADE_ROWS} rows.',
           { MAX_TRADE_ROWS },
         )}
       />

@@ -12,10 +12,7 @@ import {
 // One file as brokers send it: a summary, the positions, the history and a hidden sheet.
 const WORKBOOK = fileURLToPath(new URL('../test/fixtures/broker.xlsx', import.meta.url))
 
-test('one Excel file gives each import its own sheet, and other files are refused by name', async ({
-  browser,
-  playwright,
-}) => {
+test('one Excel file gives each import its own sheet', async ({ browser, playwright }) => {
   const owner = await ownerContext(playwright)
   let tenant: Tenant | undefined
   try {
@@ -30,15 +27,7 @@ test('one Excel file gives each import its own sheet, and other files are refuse
     const page = await tenantPage(browser, tenant)
     await page.goto('/holdings/import')
     const check = page.getByRole('button', { name: 'Check the list' })
-    await page.getByLabel('Excel or CSV file').setInputFiles({
-      name: 'statement.pdf',
-      mimeType: 'application/pdf',
-      buffer: Buffer.from('%PDF-1.7'),
-    })
-    await check.click()
-    await expect(page.getByRole('alert')).toContainText('A PDF cannot be read here')
-
-    await page.getByLabel('Excel or CSV file').setInputFiles(WORKBOOK)
+    await page.getByLabel('Excel, CSV or PDF file').setInputFiles(WORKBOOK)
     await check.click()
     const positions = page.getByRole('row')
     await expect(positions.filter({ hasText: 'World fund' })).toContainText('12.345')
@@ -48,7 +37,7 @@ test('one Excel file gives each import its own sheet, and other files are refuse
     await expect(page.getByText('Read from the sheet “Open positions”')).toBeVisible()
 
     await page.goto('/transactions/import')
-    await page.getByLabel('Excel or CSV file').setInputFiles(WORKBOOK)
+    await page.getByLabel('Excel, CSV or PDF file').setInputFiles(WORKBOOK)
     await check.click()
     await expect(page.getByText('Read from the sheet “History”')).toBeVisible()
     await expect(page.getByText('3 new transactions')).toBeVisible()

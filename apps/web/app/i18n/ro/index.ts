@@ -252,6 +252,23 @@ export const RO = {
   // components/legal.tsx
   'This page is available only in English.': 'Această pagină există doar în engleză.',
 
+  // components/list-file-field.tsx
+  'That PDF is too large.': 'PDF-ul este prea mare.',
+  'That PDF has a password. Save a copy without one, and choose that.':
+    'PDF-ul are parolă. Salvează o copie fără parolă și alege copia.',
+  'That PDF cannot be read.': 'PDF-ul nu poate fi citit.',
+  'No list with the headings this import needs was found in that PDF. Download it as Excel or CSV, or give the PDF to a connected assistant, which can import it.':
+    'În PDF nu s-a găsit o listă cu titlurile de coloană de care are nevoie importul. Descarcă lista ca Excel sau CSV ori dă PDF-ul unui asistent conectat, care o poate importa.',
+  'Reading the PDF…': 'Se citește PDF-ul…',
+  'A PDF is read in your browser, and the file is not sent.':
+    'Un PDF este citit în browserul tău, iar fișierul nu este trimis.',
+  'Found {rows} in the PDF. They are in the box below: compare them with the statement, then check the list.':
+    'S-au găsit {rows} în PDF. Sunt în caseta de mai jos: compară-le cu extrasul, apoi verifică lista.',
+  row: 'rând',
+  rows: 'rânduri',
+  'Not read, because its headings are not the same: {headings}.':
+    'Necitit, pentru că titlurile de coloană nu sunt aceleași: {headings}.',
+
   // components/onboarding.tsx
   'Start your ledger': 'Începe registrul',
   'Connect your assistant.': 'Conectează asistentul.',
@@ -1029,8 +1046,8 @@ export const RO = {
     'Fișierul nu poate fi citit. Alege un fișier Excel (.xlsx) sau CSV.',
   'That is an older Excel file, or one with a password. Open it in Excel or Google Sheets and save it as .xlsx, without a password.':
     'Este un fișier Excel mai vechi sau unul cu parolă. Deschide-l în Excel sau Google Sheets și salvează-l ca .xlsx, fără parolă.',
-  'A PDF cannot be read here. Download the list as Excel or CSV, or give the PDF to a connected assistant, which can import it.':
-    'Un PDF nu poate fi citit aici. Descarcă lista ca Excel sau CSV ori dă PDF-ul unui asistent conectat, care îl poate importa.',
+  'This PDF was not read. Choose it again, or download the list as Excel or CSV.':
+    'PDF-ul nu a fost citit. Alege-l din nou sau descarcă lista ca Excel sau CSV.',
 
   // lib/payload-errors.ts
   'You are not allowed to perform this action.': 'Nu ai voie să faci această acțiune.',
@@ -1730,9 +1747,9 @@ export const RO = {
     'Nu s-a salvat nimic încă, fiindcă ceva s-a schimbat de la ultima verificare. Aceasta este lista de acum.',
   'Import holdings — Portofoliu': 'Importă dețineri — Portofoliu',
   'Saved {count} of {length} rows.': 'Rânduri salvate: {count} din {length}.',
-  'Excel or CSV file': 'Fișier Excel sau CSV',
-  'The list of positions from your broker, as Excel or CSV. In a file with several sheets, the one whose headings fit best is read. Up to {MAX_IMPORT_ROWS} rows.':
-    'Lista de poziții de la broker, ca Excel sau CSV. Dintr-un fișier cu mai multe foi se citește cea cu titlurile de coloană cele mai potrivite. Cel mult {MAX_IMPORT_ROWS:de} rânduri.',
+  'Excel, CSV or PDF file': 'Fișier Excel, CSV sau PDF',
+  'The list of positions from your broker. In a file with several sheets or tables, the one whose headings fit best is read. Up to {MAX_IMPORT_ROWS} rows.':
+    'Lista de poziții de la broker. Dintr-un fișier cu mai multe foi sau tabele se citește cel cu titlurile de coloană cele mai potrivite. Cel mult {MAX_IMPORT_ROWS:de} rânduri.',
   'Or paste the list': 'Sau lipește lista',
   'Copied cells from Excel or Google Sheets work too. Include the row with the headings.':
     'Merg și celule copiate din Excel sau Google Sheets. Include rândul cu titlurile coloanelor.',
@@ -2222,8 +2239,8 @@ export const RO = {
   // routes/transactions.import.tsx
   'Saved {saved} of {count}.': 'Salvate: {saved} din {count}.',
   'Import transactions — Portofoliu': 'Importă tranzacții — Portofoliu',
-  'The history of transactions from your broker, as Excel or CSV. In a file with several sheets, the one whose headings fit best is read. Up to {MAX_TRADE_ROWS} rows.':
-    'Istoricul tranzacțiilor de la broker, ca Excel sau CSV. Dintr-un fișier cu mai multe foi se citește cea cu titlurile de coloană cele mai potrivite. Cel mult {MAX_TRADE_ROWS:de} rânduri.',
+  'The history of transactions from your broker. In a file with several sheets or tables, the one whose headings fit best is read. Up to {MAX_TRADE_ROWS} rows.':
+    'Istoricul tranzacțiilor de la broker. Dintr-un fișier cu mai multe foi sau tabele se citește cel cu titlurile de coloană cele mai potrivite. Cel mult {MAX_TRADE_ROWS:de} rânduri.',
   'Dates look like': 'Cum arată datele',
   'The total is what a purchase cost with its fees, or what a sale brought after them. Pick a fee only when the total leaves it out.':
     'Totalul este cât a costat o cumpărare cu comisioane sau cât a adus o vânzare după ele. Alege un comision doar când totalul nu îl cuprinde.',
@@ -2231,8 +2248,6 @@ export const RO = {
     'Neadăugate la sume: {value}. Este corect când totalul le cuprinde deja.',
   'Leave out': 'Lasă deoparte',
   'Which holding each one is': 'Ce deținere este fiecare',
-  row: 'rând',
-  rows: 'rânduri',
   'Transactions belong to a holding. If one is missing here, <a>add the holding</a> first, then check the list again.':
     'Tranzacțiile țin de o deținere. Dacă lipsește una aici, <a>adaugă deținerea</a> întâi, apoi verifică din nou lista.',
   'The trades add up.': 'Tranzacțiile se potrivesc.',

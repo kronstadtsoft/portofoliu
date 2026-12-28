@@ -274,3 +274,6 @@ export function fitsHoldings(text: string): number {
     columns.quantity === undefined ? (columns.value === undefined ? 0 : WITH_VALUES) : WITH_UNITS
   return Object.keys(columns).length + (isNamed ? holds : 0) - (isPast ? IS_PAST : 0)
 }
+
+export const holdingsNameColumn = (headings: readonly string[]): number | undefined =>
+  guessColumns(headings).name

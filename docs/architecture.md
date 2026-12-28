@@ -274,10 +274,21 @@ plain text the name `.xls`.
   that Excel stores is exact, and the text says so as a formula would, `=7.25`: it is never read
   with another decimal mark, and it settles nothing about figures in the same list that were typed
   as text, such as `1.500`. The words that only the format of the cell shows go beside the
-  figure, so that `150 zł` is never taken for 150 in the member's own currency. A formula that failed stays as its error, so that its row is reported.
+  figure, so that `150 zł` is never taken for 150 in the member's own currency. A formula that
+  failed stays as its error, so that its row is reported.
 - **A web page with tables.** Each table counts as a sheet, and tables with the same headings, such
   as one for each account, count as one.
-- **Older Excel files, files with a password, and PDF.** They are refused with the way out.
+- **Older Excel files and files with a password.** They are refused with the way out.
+- **PDF.** It is read in the browser with `pdfjs-dist`, which loads only when a PDF is chosen, and
+  the file is never sent. A PDF has places on a page and no cells, so `pdf-list.ts` looks for the
+  row of headings that the import knows, finds the columns from the cells of all rows, and then
+  matches the two. Matching each figure with the closest heading is not enough: figures stand at
+  the right of a column whose heading often stands at its left, next to the following one.
+  A currency beside a figure, or in a title such as `Positions in GBP`, goes with its rows, and a
+  table of the same kind with other headings is named on the page as not read.
+  The result goes into the box for a pasted list, where the member can compare it with the
+  statement. Two figures that cannot be told apart are written `10 / 150`, so that the row is
+  reported and never read as one figure. A scanned page has no text and is refused.
 
 In a file with several sheets, `fitsHoldings` and `fitsHistory` choose the one to read by its
 headings, and the page names it. A sheet of closed positions is not taken for the open ones.
