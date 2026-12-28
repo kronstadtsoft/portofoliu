@@ -56,7 +56,7 @@ describe('the sample ledger', () => {
     const page = await cms.read(
       '/api/transactions?where[type][in]=dividend,interest&sort=-date&limit=1',
     )
-    expect(page).toMatchObject({ totalDocs: 1, hasNextPage: false })
+    expect(page).toMatchObject({ totalDocs: 2, hasNextPage: true })
     expect(docsOf(await cms.read('/api/holdings?where[account][exists]=false'))).toHaveLength(1)
     expect(await cms.readMaybe('/api/holdings/99?depth=0')).toBeNull()
     await expect(cms.read('/api/holdings?where[name][near]=x')).rejects.toThrow()

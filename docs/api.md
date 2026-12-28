@@ -516,6 +516,7 @@ the number that surprises people, so it is stated first and with the actual figu
 | `portfolio_return` | **6** — settings, every holding, the market read, every transaction, the index history and the daily prices, with one more per 1,000 holdings or transactions and per 25 traded symbols |
 | `portfolio_exposure` | **3** — settings, every holding and the market read, with one more per 1,000 holdings |
 | `dividends_to_record` | **3** — settings, every open holding and the market read. **+1** for the transactions when a holding has a recent dividend, and one more per 50 such holdings |
+| `expected_income` | **5** — settings, every open holding, the market read, the recorded income and the stored dividends, with one more per 1,000 holdings or transactions and per 25 symbols |
 | `list_fx_rates` | **3** with `inPlayOnly` (the default) — settings, the open holdings and the market read, because which currencies are in play is not known until the held symbols' prices are. **2** with `inPlayOnly: false` — settings and one market read that names no symbol, which answers the newest rate of every stored pair |
 | `net_worth_history` | **3** — settings and a count of the window, then the stored snapshots matching the base currency. The count is what makes the excluded-days figure window-wide rather than page-local |
 | `list_alerts` | **2** — the rules and the recent events. **1** with `eventLimit: 0` |
@@ -1103,11 +1104,13 @@ it. Any active member reads them; only the machine writes them. See
 | `symbol`   | text   | **req**, unique. A symbol that some holding follows or followed.      |
 | `currency` | select | **req**. The currency of the closes. Pence are stored as pounds.      |
 | `days`     | json   | **req**. The close of each day that has one, by `YYYY-MM-DD`.         |
+| `payouts`  | json   | Each dividend for one unit, by its ex-dividend day, or null when the amount is in doubt. Empty until the first night that reads them. |
 
 Up to ten years of daily closes for one unit of today: later splits are taken out, dividends are
 not. The nightly housekeeping job writes up to 250 symbols, those without a row first and then the
 oldest, and stops when the source refuses more. A member reads only the symbols of their own holdings and research notes; ask for at most 25
-in one query. See [ADR-019](adr/019-a-time-weighted-return-from-daily-prices.md).
+in one query. See [ADR-019](adr/019-a-time-weighted-return-from-daily-prices.md) for the closes and
+[ADR-020](adr/020-expected-income-from-past-dividends.md) for the dividends.
 
 ### price-fetch-log
 

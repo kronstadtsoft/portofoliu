@@ -104,6 +104,36 @@ describe('writePriceHistories', () => {
     expect(result).toEqual({ written: 2, missing: [], waiting: 0 })
   })
 
+  it('keeps the dividends, without an amount for a price in pence', async () => {
+    const paying = (currency: string) => {
+      const answer = chart(TEN_YEARS, { currency })
+      const events = {
+        dividends: { a: { date: seconds('2026-06-11T09:00:00Z'), amount: 1.5 } },
+      }
+      return {
+        chart: {
+          result: answer.chart.result.map((one) => ({
+            ...one,
+            meta: { ...one.meta, regularMarketPrice: 250 },
+            events,
+          })),
+        },
+      }
+    }
+    const { written } = await run(['A.DE', 'B.L', 'C.DE'], {
+      'A.DE': paying('EUR'),
+      'B.L': paying('GBp'),
+      'C.DE': chart(TEN_YEARS),
+    })
+
+    const payouts = new Map(written.map(([, row]) => [row.symbol, row.payouts]))
+    expect(Object.fromEntries(payouts)).toEqual({
+      'A.DE': { '2026-06-11': 1.5 },
+      'B.L': { '2026-06-11': null },
+      'C.DE': {},
+    })
+  })
+
   it('takes a young share, and refuses a short, weekly or old answer', async () => {
     const { written, result } = await run(['YOUNG', 'SHORT', 'WEEKLY', 'EMPTY'], {
       YOUNG: chart(100, { since: '2026-09-14' }),

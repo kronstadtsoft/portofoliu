@@ -9,6 +9,7 @@ import {
   performanceOf,
   type ReturnOverTime,
   reachedHolding,
+  readExpectedIncome,
   readIndexReturns,
   readPortfolioReturn,
   type StockSplit,
@@ -21,8 +22,9 @@ import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-j
 import { type CmsReader, readAllPages } from './cms-read.server'
 import { dateInputValue, type FormRead, todayIso } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
+import { log } from './log.server'
 import { readFailure } from './payload-errors'
-import { computePortfolio } from './portfolio.server'
+import { computePortfolio, type Portfolio } from './portfolio.server'
 import { distinctNames, ENTRIES_SHOWN, entryCurrencyOf, transactionTypeOf } from './transactions'
 
 const LATEST_FIRST = { depth: '0', sort: '-date,-id' }
@@ -103,6 +105,26 @@ export async function readWholeReturn(
     { overTime },
   )
 }
+
+/**
+ * What the holdings would bring in a year if each pays as before. Null when it could not be read,
+ * since the page is worth showing without it.
+ */
+export const readExpected = (
+  cms: CmsReader,
+  portfolio: Portfolio,
+  received: readonly LedgerTransaction[],
+) =>
+  readExpectedIncome(
+    (path) => cms.read(path),
+    portfolio.holdings,
+    received,
+    portfolio,
+    todayIso(portfolio.timeZone),
+  ).catch((error: unknown) => {
+    log('warn', 'expected income could not be read', { error: String(error) })
+    return null
+  })
 
 /** Enough for a smooth line on a wide screen. */
 const TREND_DAYS = 260

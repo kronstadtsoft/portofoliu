@@ -232,10 +232,35 @@ const deleteOutput = z.looseObject({
   id: z.number().int(),
 })
 
+const expectedIncomeOutput = z.looseObject({
+  currency: z.string(),
+  total: z.number(),
+  yieldPct: nullableNumber,
+  yieldOnCostPct: nullableNumber,
+  months: z.array(z.looseObject({ month: z.string(), amount: z.number() })),
+  holdings: z.array(
+    z.looseObject({
+      holdingId: z.number().int(),
+      name: z.string(),
+      basis: z.enum(['dividends', 'recorded']),
+      payments: nullableNumber,
+      perUnit: nullableNumber,
+      currency: z.string().nullable(),
+      amount: z.number(),
+      yieldPct: nullableNumber,
+      yieldOnCostPct: nullableNumber,
+    }),
+  ),
+  holdingsCounted: z.number().int(),
+  unknown: z.array(z.looseObject({ holdingId: z.number().int(), name: z.string() })),
+  holdingsUnknown: z.number().int(),
+})
+
 export {
   alertsOutput,
   deleteOutput,
   dividendsOutput,
+  expectedIncomeOutput,
   exposureOutput,
   fxOutput,
   historyOutput,

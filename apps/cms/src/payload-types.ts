@@ -531,6 +531,18 @@ export interface PriceHistory {
     | number
     | boolean
     | null;
+  /**
+   * Each dividend for one unit of today, by its ex-dividend day, or null when its amount is in doubt. Empty until the first night that reads them.
+   */
+  payouts?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1336,6 +1348,7 @@ export interface PriceHistorySelect<T extends boolean = true> {
   symbol?: T;
   currency?: T;
   days?: T;
+  payouts?: T;
   updatedAt?: T;
   createdAt?: T;
 }

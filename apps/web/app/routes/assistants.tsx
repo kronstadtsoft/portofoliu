@@ -74,7 +74,7 @@ const CAPABILITIES: readonly Capability[] = [
       'Your net worth now, in your base currency, with anything it could not value and why.',
       'Net worth over time, day by day.',
       'Accounts, holdings and debts, with their valuations and the gain on what you paid.',
-      'The purchases, sales, dividends and fees you recorded, and what a holding earned.',
+      'The purchases, sales, dividends and fees you recorded, what a holding earned and an estimate of the income ahead.',
       'The exchange rates in use.',
       'Research notes in full, with the thesis, bull and bear case, scenarios and checklist.',
       'The methodology you marked as current.',

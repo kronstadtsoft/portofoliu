@@ -1,4 +1,5 @@
 import { normalizeMinorUnits, toCurrencyCode } from '../currencies'
+import type { Payouts } from '../expectedIncome'
 import { fetchText, parseJson } from '../http'
 import type { DaySeries } from '../indexReturn'
 import { asArray, asFiniteNumber, asNonEmptyString, asRecord } from '../json'
@@ -69,15 +70,15 @@ const splitsOf = (result: Record<string, unknown> | undefined): readonly QuoteSp
 const LARGEST_PAYOUT = 0.5
 
 /**
- * The latest dividend, by the exchange's own day. For a price in pence Yahoo gives some amounts in
- * pence and some in pounds, so those stay without an amount.
+ * The dividends, oldest first, by the exchange's own day. For a price in pence Yahoo gives some
+ * amounts in pence and some in pounds, so those stay without an amount.
  */
-const dividendOf = (
+const dividendsOf = (
   result: Record<string, unknown> | undefined,
   rawPrice: number,
   isMinorUnit: boolean,
   now: Date,
-): QuoteDividend | undefined => {
+): readonly QuoteDividend[] => {
   const meta = asRecord(result?.['meta'])
   const offset = asFiniteNumber(meta?.['gmtoffset']) ?? 0
   // A date by mistake far ahead would hide every real dividend until it passed.
@@ -101,7 +102,6 @@ const dividendOf = (
       return [{ day: utcDay(at), amount: isDoubtful ? null : amount }]
     })
     .sort((left, right) => left.day.localeCompare(right.day))
-    .at(-1)
 }
 
 const firstResultOf = (payload: unknown): Record<string, unknown> | undefined =>
@@ -145,6 +145,11 @@ interface QuoteHistory {
   readonly currency: CurrencyCode
   /** The close of each day for one unit of today: later splits are taken out, dividends are not. */
   readonly days: DaySeries
+  /**
+   * Each dividend for one unit of today, by its ex-dividend day, or null for one whose amount is
+   * in doubt.
+   */
+  readonly payouts: Payouts
   /** The first day it was traded, as YYYY-MM-DD, when the source says. */
   readonly tradedSince: string | null
 }
@@ -152,7 +157,7 @@ interface QuoteHistory {
 const isSameSymbol = (returned: string | undefined, asked: string): boolean =>
   returned === undefined || returned.trim().toUpperCase() === asked.trim().toUpperCase()
 
-const parseYahooHistory = (symbol: string, payload: unknown): QuoteHistory | null => {
+const parseYahooHistory = (symbol: string, payload: unknown, now: Date): QuoteHistory | null => {
   const result = firstResultOf(payload)
   const meta = asRecord(result?.['meta'])
   const quoted = asRecord(asArray(asRecord(result?.['indicators'])?.['quote'])?.[0])
@@ -170,11 +175,15 @@ const parseYahooHistory = (symbol: string, payload: unknown): QuoteHistory | nul
 
   // Below zero for a share that was traded before 1970.
   const since = asFiniteNumber(meta?.['firstTradeDate'])
+  const rawPrice = asFiniteNumber(meta?.['regularMarketPrice']) ?? 0
 
   return {
     currency,
     days: Object.fromEntries(
       Object.entries(closes).map(([day, close]) => [day, close * unit.amount]),
+    ),
+    payouts: Object.fromEntries(
+      dividendsOf(result, rawPrice, unit.amount !== 1, now).map(({ day, amount }) => [day, amount]),
     ),
     tradedSince: since === undefined ? null : utcDay(since * MILLISECONDS_PER_SECOND),
   }
@@ -192,13 +201,17 @@ const fetchYahooHistory = async (
     return null
   }
 
-  const response = await fetchText(historyUrl(symbol, years), 'application/json', 'yahoo')
+  const response = await fetchText(
+    `${historyUrl(symbol, years)}&events=div`,
+    'application/json',
+    'yahoo',
+  )
 
   if (!response.ok) {
     return response.status === TOO_MANY_REQUESTS ? 'busy' : null
   }
 
-  return parseYahooHistory(symbol, parseJson(response.body))
+  return parseYahooHistory(symbol, parseJson(response.body), new Date())
 }
 
 const fetchYahooCloses = async (
@@ -272,7 +285,7 @@ const parseYahooChart = (symbol: string, payload: unknown, now: Date): QuoteResu
   }
 
   const splits = splitsOf(result)
-  const dividend = dividendOf(result, rawPrice, normalized.amount !== rawPrice, now)
+  const dividend = dividendsOf(result, rawPrice, normalized.amount !== rawPrice, now).at(-1)
 
   return quoteOk({
     symbol: canonicalSymbol,

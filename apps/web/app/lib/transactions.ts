@@ -12,6 +12,7 @@ import {
   TRANSACTION_TYPES,
   type TransactionType,
   type UnrecordedDividend,
+  yearBefore,
 } from '@portfolio/shared'
 import type { HoldingDoc } from './cms-docs.server'
 import { asNumber, asText } from './cms-json'
@@ -226,9 +227,6 @@ export interface IncomeView {
   /** Entries left out because no rate for their currency is stored. */
   readonly unconverted: number
 }
-
-const yearBefore = (today: string): string =>
-  `${Number(today.slice(0, 4)) - 1}${today.slice('YYYY'.length)}`
 
 const sumBy = <Key>(
   entries: readonly { readonly key: Key; readonly amount: number }[],

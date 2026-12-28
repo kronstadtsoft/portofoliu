@@ -29,5 +29,13 @@ export const PriceHistory: CollectionConfig = {
           'The close of each day that has one, by YYYY-MM-DD, for one unit of today: later splits are taken out, dividends are not.',
       },
     },
+    {
+      name: 'payouts',
+      type: 'json',
+      admin: {
+        description:
+          'Each dividend for one unit of today, by its ex-dividend day, or null when its amount is in doubt. Empty until the first night that reads them.',
+      },
+    },
   ],
 }
