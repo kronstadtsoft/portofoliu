@@ -23,7 +23,13 @@ import { textOf, todayIso } from '../lib/ledger-fields'
 import { NO_FAILURE } from '../lib/payload-errors'
 import { computePortfolio } from '../lib/portfolio.server'
 import { requireRowId } from '../lib/row.server'
-import { distinctNames, type IncomeRow, type IncomeView, incomeOf } from '../lib/transactions'
+import {
+  distinctNames,
+  type IncomeRow,
+  type IncomeView,
+  incomeOf,
+  withDistinctNames,
+} from '../lib/transactions'
 import {
   incomeFilter,
   latestTransactions,
@@ -54,7 +60,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const today = todayIso(portfolio.timeZone)
   const named = {
     ...portfolio,
-    holdings: portfolio.holdings.map((row) => ({ ...row, name: names.get(row.id) ?? row.name })),
+    holdings: withDistinctNames(portfolio.holdings, portfolio.accounts),
   }
   const [dividends, expected] = await Promise.all([
     dividendsToRecord(cms, named.holdings, named, today),
@@ -62,7 +68,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   ])
   return {
     dividends,
-    expected,
+    // The days are for the calendar, and there can be a hundred of them.
+    expected: expected === null ? null : { ...expected, dividends: [] },
     baseCurrency,
     shown: latest.entries,
     count: latest.count,

@@ -52,6 +52,19 @@ test.describe('the sample portfolio, before signing up', () => {
     }
   })
 
+  test('the calendar names expected dividends, which open the form filled in', async ({ page }) => {
+    await page.goto('/calendar')
+    const expected = page.getByRole('region', { name: 'Expected dividends' })
+    await expect(expected.getByRole('listitem').first()).toContainText('around')
+    await expected.getByRole('link', { name: 'Northwind Rail' }).first().click()
+
+    await expect(page).toHaveURL(/\/calendar\/new\?date=\d{4}-\d{2}-\d{2}&dividend=\d+$/)
+    await expect(page.getByLabel('Title')).toHaveValue('Northwind Rail ex-dividend')
+    await expect(page.getByLabel('Type')).toHaveValue('ex-dividend')
+    await expect(page.getByText('The day below is an estimate')).toBeVisible()
+    await expect(page.getByLabel('Link to')).toHaveValue(/^holding:\d+$/)
+  })
+
   test('a form keeps what was typed and says that nothing was saved', async ({ page }) => {
     await page.goto('/accounts/new')
     const name = page.getByLabel('Name')

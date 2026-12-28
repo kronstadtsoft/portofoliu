@@ -107,9 +107,13 @@ export const RO = {
   Sat: 'sâm.',
   Sun: 'dum.',
   'Add an event on {iso}': 'Adaugă un eveniment pe {iso}',
-  '{count} on {iso}': '{count} pe {iso}',
   event: 'eveniment',
   events: 'evenimente',
+  'expected dividend': 'dividend estimat',
+  'expected dividends': 'dividende estimate',
+  '{count} on {iso}': '{count} pe {iso}',
+  'Expected dividend — {name}': 'Dividend estimat — {name}',
+  'Expected dividend': 'Dividend estimat',
   'Previous month': 'Luna anterioară',
   'Next month': 'Luna următoare',
   Today: 'Azi',
@@ -158,6 +162,13 @@ export const RO = {
   Title: 'Titlu',
   Date: 'Data',
   'Link to': 'Leagă de',
+
+  // components/expected-dividends.tsx
+  'Expected dividends': 'Dividende estimate',
+  'Estimated from the ex-dividend days and amounts of the last year, before tax. The real day can be some weeks away, and a company can change or stop its dividend. When it announces the day, open the dividend here and save it as an event.':
+    'Estimare după zilele ex-dividend și sumele din ultimul an, înainte de impozit. Ziua reală poate fi cu câteva săptămâni mai devreme sau mai târziu, iar o companie își poate schimba sau opri dividendul. Când anunță ziua, deschide dividendul de aici și salvează-l ca eveniment.',
+  'around {day}': 'în jur de {day}',
+  'Expected income of the next 12 months': 'Venitul estimat pentru următoarele 12 luni',
 
   // components/expected-income.tsx
   'What you recorded in the last 12 months': 'Ce ai înregistrat în ultimele 12 luni',
@@ -1546,9 +1557,12 @@ export const RO = {
 
   // routes/calendar.new.tsx
   'Add event — Portofoliu': 'Adaugă un eveniment — Portofoliu',
+  '{name} ex-dividend': '{name}: ex-dividend',
   'Add event': 'Adaugă un eveniment',
   'A dated marker on the calendar — a results day, a dividend date, a checkpoint you set yourself.':
     'O dată marcată în calendar: o zi de rezultate, un dividend, o verificare stabilită de tine.',
+  'The day below is an estimate from last year. Change it to the one the company announced.':
+    'Ziua de mai jos este o estimare după anul trecut. Schimb-o cu cea anunțată de companie.',
 
   // routes/calendar.tsx
   'Calendar — Portofoliu': 'Calendar — Portofoliu',

@@ -10,6 +10,7 @@ import {
   TypeFilter,
   type UpcomingEventView,
 } from '../components/calendar-grid'
+import { ExpectedDividendsSection } from '../components/expected-dividends'
 import { RouteErrorBoundary } from '../components/route-error'
 import {
   AccentLink,
@@ -21,6 +22,7 @@ import {
 } from '../components/ui'
 import { rich, t } from '../i18n/text'
 import {
+  isoDay,
   monthWindow,
   parseMonth,
   parseType,
@@ -32,6 +34,7 @@ import { CALENDAR_LINK_ID } from '../lib/calendar-feed'
 import { asNumber, asRecord, query } from '../lib/cms-json'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
+import { readExpectedDividends } from '../lib/expected-dividends.server'
 import { startOfDayIn } from '../lib/formats'
 import { savedOf } from '../lib/ledger-fields'
 import { memberTimeZone } from '../lib/member-settings.server'
@@ -82,7 +85,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const { start, end } = monthWindow(ref)
   const typed = type === null ? {} : { 'where[type][equals]': type }
 
-  const [gridBody, upcomingBody, countBody] = await Promise.all([
+  const [gridBody, upcomingBody, countBody, expected] = await Promise.all([
     readMonthEvents(cms, { start, end }, typed),
     cms.read(
       `/api/events?${query({
@@ -94,6 +97,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       })}`,
     ),
     cms.read(`/api/events?${query({ depth: '0', limit: '1' })}`),
+    type === null || type === 'ex-dividend' ? readExpectedDividends(cms, isoDay(now)) : null,
   ])
 
   const shaped = shapeCalendar({
@@ -104,7 +108,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     upcomingBody,
     totalCount: asNumber(asRecord(countBody)?.['totalDocs']) ?? 0,
   })
-  return { ...shaped, notice: noticeFor(params, shaped.days) }
+  return { ...shaped, expected, notice: noticeFor(params, shaped.days) }
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -206,6 +210,8 @@ export default function Calendar({ actionData, loaderData }: Route.ComponentProp
   const { month, monthLabel, type } = loaderData
   const addTo = addHref(month, loaderData.thisMonth)
   const empty = loaderData.totalCount === 0
+  const expected = loaderData.expected?.dividends ?? []
+  const expectedHere = expected.some(({ day }) => day.startsWith(month))
   const error = actionData === undefined ? null : actionData.error
   return (
     <div className="space-y-6">
@@ -237,15 +243,19 @@ export default function Calendar({ actionData, loaderData }: Route.ComponentProp
 
       {error === null ? null : <Notice tone="alert">{error}</Notice>}
 
-      <MonthGrid days={loaderData.days} label={t('{monthLabel} calendar', { monthLabel })} />
+      <MonthGrid
+        days={loaderData.days}
+        expected={expected}
+        label={t('{monthLabel} calendar', { monthLabel })}
+      />
 
       <div className="sm:hidden">
-        <MonthList days={loaderData.days} />
+        <MonthList days={loaderData.days} expected={expected} />
       </div>
 
       {empty ? <EmptyCalendar addTo={addTo} /> : null}
 
-      {!empty && loaderData.monthCount === 0 ? (
+      {!(empty || expectedHere) && loaderData.monthCount === 0 ? (
         <p className="text-sm text-ink-faint">{t('Nothing in this month.')}</p>
       ) : null}
 
@@ -269,6 +279,8 @@ export default function Calendar({ actionData, loaderData }: Route.ComponentProp
           a: (inner) => <AccentLink to={`/settings#${CALENDAR_LINK_ID}`}>{inner}</AccentLink>,
         })}
       </p>
+
+      {loaderData.expected === null ? null : <ExpectedDividendsSection {...loaderData.expected} />}
     </div>
   )
 }

@@ -2,13 +2,13 @@ import { data, Form, redirect } from 'react-router'
 import { EventFields } from '../components/event-form'
 import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
-import { PageHeading } from '../components/ui'
+import { Notice, PageHeading } from '../components/ui'
 import { t } from '../i18n/text'
 import { eventSubjects } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { eventInput, eventMonthHref, monthOf } from '../lib/event-fields'
-import { dayToIso, todayIso } from '../lib/ledger-fields'
+import { eventInput, eventMonthHref, monthOf, type SubjectGroups } from '../lib/event-fields'
+import { type Draft, dayToIso, todayIso } from '../lib/ledger-fields'
 import { writeDoc } from '../lib/ledger-write.server'
 import { memberTimeZone } from '../lib/member-settings.server'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
@@ -23,12 +23,28 @@ function dayOf(url: URL, today: string): string {
   return dayToIso(asked) === null ? today : asked
 }
 
+/** An expected dividend opens the form filled in, with a day that is still only an estimate. */
+function dividendDraft(url: URL, { holdings }: SubjectGroups): Draft | null {
+  const subject = `holding:${url.searchParams.get('dividend')}`
+  const holding = holdings.find(({ value }) => value === subject)
+  return holding === undefined
+    ? null
+    : { subject, type: 'ex-dividend', title: t('{name} ex-dividend', { name: holding.label }) }
+}
+
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const [subjects, timeZone] = await Promise.all([eventSubjects(cms), memberTimeZone(context)])
-  const day = dayOf(new URL(request.url), todayIso(timeZone))
-  return { subjects, day, month: monthOf(day) }
+  const url = new URL(request.url)
+  const day = dayOf(url, todayIso(timeZone))
+  const dividend = dividendDraft(url, subjects)
+  return {
+    draft: { date: day, ...dividend },
+    estimated: dividend !== null,
+    subjects,
+    month: monthOf(day),
+  }
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -55,7 +71,7 @@ export const ErrorBoundary = RouteErrorBoundary
 
 export default function NewEvent({ loaderData, actionData }: Route.ComponentProps) {
   const failure = actionData?.failure ?? NO_FAILURE
-  const draft = actionData?.draft ?? { date: loaderData.day }
+  const draft = actionData?.draft ?? loaderData.draft
   return (
     <div className="max-w-xl space-y-6">
       <PageHeading kicker={t('New')} title={t('Add event')} />
@@ -65,6 +81,14 @@ export default function NewEvent({ loaderData, actionData }: Route.ComponentProp
           'A dated marker on the calendar — a results day, a dividend date, a checkpoint you set yourself.',
         )}
       </p>
+
+      {loaderData.estimated ? (
+        <Notice>
+          {t(
+            'The day below is an estimate from last year. Change it to the one the company announced.',
+          )}
+        </Notice>
+      ) : null}
 
       <Form method="post" className="space-y-5">
         <FailureNotice failure={failure} />

@@ -225,6 +225,15 @@ export function distinctNames(
   )
 }
 
+/** The holdings under those names. */
+export function withDistinctNames<T extends Pick<HoldingDoc, 'id' | 'name' | 'accountId'>>(
+  holdings: readonly T[],
+  accounts: readonly { readonly id: number; readonly name: string }[],
+): readonly T[] {
+  const names = distinctNames(holdings, accounts)
+  return holdings.map((row) => ({ ...row, name: names.get(row.id) ?? row.name }))
+}
+
 export interface IncomeView {
   /** Received in the twelve months up to today, in the base currency at today's rates. */
   readonly lastYear: number

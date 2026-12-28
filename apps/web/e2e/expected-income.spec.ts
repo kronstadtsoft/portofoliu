@@ -31,7 +31,7 @@ test('a member sees what the holdings may bring in a year', async ({ browser, pl
         checkedAt: now,
       })
     }
-    await createDoc(tenant.api, 'holdings', {
+    const rails = await createDoc(tenant.api, 'holdings', {
       name: 'Rail company',
       kind: 'stock',
       valuation: 'price-feed',
@@ -97,6 +97,30 @@ test('a member sees what the holdings may bring in a year', async ({ browser, pl
     )
     expect(spill).toBe(0)
     await page.screenshot({ path: test.info().outputPath('phone.png'), fullPage: true })
+
+    // The same share in a second account, and then one announced day for both.
+    await createDoc(tenant.api, 'holdings', {
+      name: 'Rail company, second account',
+      kind: 'stock',
+      valuation: 'price-feed',
+      symbol: symbols.pays,
+      quantity: 10,
+    })
+    const estimates = page.getByRole('region', { name: 'Expected dividends' }).getByRole('listitem')
+    await page.goto('/calendar')
+    await expect(estimates).toHaveCount(4)
+    await expect(estimates.first()).toContainText('75.00')
+    await createDoc(tenant.api, 'events', {
+      title: 'Rail company ex-dividend',
+      type: 'ex-dividend',
+      date: `${day(-150)}T00:00:00.000Z`,
+      holding: rails,
+    })
+    await page.reload()
+    await expect(estimates).toHaveCount(2)
+    await expect(estimates.first()).toContainText('125.00')
+    await page.goto('/calendar?type=earnings')
+    await expect(estimates).toHaveCount(0)
     await page.context().close()
   } finally {
     await runTeardown([

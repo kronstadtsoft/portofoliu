@@ -22,6 +22,10 @@ const MONTHS_AHEAD = 12
 
 const YEAR_DAYS = 365
 
+const SUNDAY = 0
+
+const SATURDAY = 6
+
 /** Over which the number of dividends in a year is counted. */
 const RHYTHM_YEARS = 3
 
@@ -109,6 +113,14 @@ export interface ExpectedHolding {
   readonly yieldOnCostPct: number | null
 }
 
+export interface ExpectedDividend {
+  readonly holdingId: number
+  readonly name: string
+  /** About when it goes ex-dividend: a year after the last one. */
+  readonly day: string
+  readonly amount: number
+}
+
 export interface ExpectedIncome {
   readonly currency: CurrencyCode
   readonly total: number
@@ -117,6 +129,11 @@ export interface ExpectedIncome {
   readonly yieldOnCostPct: number | null
   /** This month and the twelve after it. */
   readonly months: readonly { readonly month: string; readonly amount: number }[]
+  /**
+   * Each dividend from today on, the nearest first. One that is late has no day to name, and
+   * recorded income is left out because its day is when the money came.
+   */
+  readonly dividends: readonly ExpectedDividend[]
   /** The largest amount first. */
   readonly holdings: readonly ExpectedHolding[]
   /** Holdings that usually pay something, and whose income cannot be told. */
@@ -153,9 +170,23 @@ interface Expected {
   readonly amount: number
 }
 
+/**
+ * The same date a year later. No share goes ex-dividend at a weekend, so from there it moves to the
+ * nearest weekday of the same month, which keeps every month of a monthly dividend.
+ */
+const yearLater = (day: string): string => {
+  const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
+  const lastDate = new Date(Date.UTC(year + 1, month, 0)).getUTCDate()
+  const same = Math.min(date, lastDate)
+  const weekday = new Date(Date.UTC(year + 1, month - 1, same)).getUTCDay()
+  const nearest = weekday === SATURDAY ? [-1, 2] : weekday === SUNDAY ? [1, -2] : [0]
+  const move = nearest.find((days) => same + days >= 1 && same + days <= lastDate) ?? 0
+  return utcDay(Date.UTC(year + 1, month - 1, same + move))
+}
+
 /** The same a year later, and not before today for one that is late. */
 const again = (day: string, today: string): string => {
-  const next = utcDay((calendarDay(day) ?? 0) + YEAR_DAYS * MS_PER_DAY)
+  const next = yearLater(day)
   return next < today ? today : next
 }
 
@@ -172,6 +203,7 @@ type HoldingRead =
   | {
       readonly row: ExpectedHolding
       readonly payments: readonly Expected[]
+      readonly dividends: readonly Expected[]
       readonly value: number | null
       readonly cost: number | null
     }
@@ -250,6 +282,7 @@ export const expectedIncome = (
     const answer = (
       expected: readonly Expected[],
       about: Pick<ExpectedHolding, 'basis' | 'payments' | 'perUnit' | 'currency'>,
+      dividends: readonly Expected[] = [],
     ): HoldingRead => {
       const amount = sumOfAmounts(expected)
       const row = {
@@ -260,7 +293,7 @@ export const expectedIncome = (
         yieldPct: value !== null && value > 0 ? (amount / value) * PERCENT : null,
         yieldOnCostPct: cost === null ? null : (amount / cost) * PERCENT,
       }
-      return { row, payments: expected, value, cost }
+      return { row, payments: expected, dividends, value, cost }
     }
 
     const paid = paidBy(holding)
@@ -271,17 +304,18 @@ export const expectedIncome = (
     if (typeof paid === 'object') {
       const { dividends, factor, currency } = paid
       const units = holding.quantity * (holding.unitMultiplier ?? 1)
+      const inBase = dividends.map(({ day, amount }) => ({ day, amount: amount * units * factor }))
       return answer(
-        dividends.map(({ day, amount }) => ({
-          day: again(day, today),
-          amount: amount * units * factor,
-        })),
+        inBase.map(({ day, amount }) => ({ day: again(day, today), amount })),
         {
           basis: 'dividends',
           payments: dividends.length,
           perUnit: sumOfAmounts(dividends),
           currency,
         },
+        inBase
+          .map(({ day, amount }) => ({ day: yearLater(day), amount }))
+          .filter(({ day }) => day >= today),
       )
     }
     const recorded = recordedFor(holding.id)
@@ -315,6 +349,16 @@ export const expectedIncome = (
       month,
       amount: roundTo(sumOfAmounts(payments.filter(({ day }) => day.startsWith(month))), CENTS),
     })),
+    dividends: paying
+      .flatMap(({ row: { holdingId, name }, dividends }) =>
+        dividends.map(({ day, amount }) => ({
+          holdingId,
+          name,
+          day,
+          amount: roundTo(amount, CENTS),
+        })),
+      )
+      .sort((left, right) => left.day.localeCompare(right.day)),
     holdings: paying.map(({ row }) => row).sort((left, right) => right.amount - left.amount),
     unknown: reads.flatMap(({ holding, result }) =>
       result === 'unknown' ? [{ holdingId: holding.id, name: holding.name }] : [],
