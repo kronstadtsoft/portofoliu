@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readFund } from '../app/lib/fund-file.server'
 import { fitsHoldings, readList } from '../app/lib/holdings-import'
 import { listIn } from '../app/lib/list-upload.server'
 import { fitsHistory } from '../app/lib/transactions-import'
@@ -204,6 +205,58 @@ describe('the sheet that is read', () => {
 
   it('is not named when there is only one', async () => {
     expect(await listed(workbook(row(['Name', 'Value'])))).toMatchObject({ sheet: null })
+  })
+})
+
+describe('the holdings of a fund', () => {
+  const heading = ['Name', 'Country', 'Industry Classification', 'Weighting']
+  const line = (cells: readonly string[]) =>
+    `<x:row>${cells.map((text) => `<x:c t="str"><x:v>${text}</x:v></x:c>`).join('')}</x:row>`
+  const fund = (count: number) => {
+    const one = [`A company with a long name ${'x'.repeat(60)}`, 'Japan', 'Energy']
+    const weight = `<x:c><x:v>${1 / count}</x:v></x:c></x:row>`
+    return workbook(line(heading) + line(one).replace('</x:row>', weight).repeat(count))
+  }
+  const readFile = async (file: Uint8Array<ArrayBuffer>) => {
+    const form = new FormData()
+    form.set('file', new File([file], 'fund.xlsx'))
+    return await readFund(form)
+  }
+
+  it('can be longer than a statement, which stays within its own limit', async () => {
+    expect(await readFile(fund(4000))).toEqual({
+      fund: { count: 4000, share: 100, unknown: [], sheet: null, missing: null },
+      draft: { sectors: 'Energy 100', countries: 'Japan 100' },
+    })
+    expect(await listed(fund(4000), fitsHistory)).toMatchObject({ code: 'import-too-large' })
+  })
+
+  it('are refused when they are too long or are something else', async () => {
+    expect(await readFile(workbook(line(['Name', 'Value'])))).toMatchObject({
+      message: expect.stringContaining('No list of holdings'),
+    })
+    const words = 'x'.repeat(1000)
+    const sheet = line(heading) + line([words, 'Japan', 'Energy', '1']).repeat(4300)
+    expect(await readFile(workbook(sheet))).toMatchObject({ code: 'import-too-large' })
+  })
+
+  it('are never read in part', async () => {
+    const rows = line(['A', 'Japan', 'Energy', '1']).repeat(20_001)
+    expect(await readFile(workbook(line(heading) + rows))).toMatchObject({
+      code: 'import-too-large',
+    })
+    const page = (count: number) => {
+      const row = (cells: readonly string[]) => `<tr><td>${cells.join('</td><td>')}</td></tr>`
+      const one = row([`A company with a long name ${'x'.repeat(60)}`, 'Japan', 'Energy', '0.02'])
+      return new TextEncoder().encode(`<table>${row(heading)}${one.repeat(count)}</table>`)
+    }
+    expect(await readFile(page(5000))).toMatchObject({ draft: { countries: 'Japan 100' } })
+    const other = '<table><tr><td>Name</td><td>Value</td></tr><tr><td>A</td><td>1</td></tr></table>'
+    const beside = new Blob([other, page(5000)])
+    expect(await listed(beside, (text) => (text.startsWith('Name\tValue') ? 1 : 0))).toMatchObject({
+      sheet: 'Table 1',
+    })
+    expect(await readFile(page(20_001))).toMatchObject({ code: 'import-too-large' })
   })
 })
 

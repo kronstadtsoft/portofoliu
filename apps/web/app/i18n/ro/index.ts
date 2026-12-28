@@ -970,6 +970,17 @@ export const RO = {
   delisted: 'delistată',
   owed: 'datorat',
 
+  // lib/fund-file.server.ts
+  'Choose the file with what the fund holds.': 'Alege fișierul cu deținerile fondului.',
+  'No list of holdings was found in that file. It needs a column with the weight of each, and one with its sector or country.':
+    'În acel fișier nu s-a găsit o listă de dețineri. Trebuie să aibă o coloană cu ponderea fiecăreia și una cu sectorul sau țara.',
+  'Some lines in that file have a weight that cannot be read, so nothing was read from it. A file saved as Excel often works better.':
+    'Unele rânduri din acel fișier au o pondere care nu poate fi citită, așa că nu s-a citit nimic din el. Un fișier salvat ca Excel merge adesea mai bine.',
+  'No sector or country in that file is known by its name, so nothing was read.':
+    'Niciun sector sau țară din acel fișier nu este recunoscut după nume, așa că nu s-a citit nimic.',
+  'The weights in that file do not add up to a whole fund, so nothing was read from it.':
+    'Ponderile din acel fișier nu alcătuiesc un fond întreg, așa că nu s-a citit nimic din el.',
+
   // lib/guard.server.ts
   'Too many attempts from this connection. Wait a minute and try again.':
     'Prea multe încercări de pe această conexiune. Așteaptă un minut și încearcă din nou.',
@@ -1720,10 +1731,26 @@ export const RO = {
     'Câte unul pe rând, de exemplu „Tehnologie 25,3”. Cunoscute: {names}.',
   'One on each line, such as “United States 62.1”. Two-letter codes work too.':
     'Câte una pe rând, de exemplu „Statele Unite 62,1”. Merg și codurile din două litere.',
+  'File with what the fund holds': 'Fișierul cu deținerile fondului',
+  'Most funds offer their full list of holdings as Excel or CSV on their own page. The sectors and countries are added up from it. The file is not kept.':
+    'Majoritatea fondurilor oferă pe pagina lor lista completă a deținerilor, ca fișier Excel sau CSV. Sectoarele și țările se adună din ea. Fișierul nu este păstrat.',
+  'Reading…': 'Se citește…',
+  'Read the file': 'Citește fișierul',
+  'Added up from {count}, together {share}% of it. Compare the lists below with the page of the fund, then save.':
+    'Adunate din {count}, împreună {share}% din el. Compară listele de mai jos cu pagina fondului, apoi salvează.',
+  'holding of the fund': 'deținere a fondului',
+  'holdings of the fund': 'dețineri ale fondului',
+  'Read from the sheet “{sheet}”.': 'Citite din foaia „{sheet}”.',
+  'No known sectors were found in the file, so that box is as it was.':
+    'În fișier nu s-au găsit sectoare cunoscute, așa că acea casetă a rămas cum era.',
+  'No known countries were found in the file, so that box is as it was.':
+    'În fișier nu s-au găsit țări cunoscute, așa că acea casetă a rămas cum era.',
+  'Not recognised, so counted as not known: {names}.':
+    'Nerecunoscute, deci socotite ca necunoscute: {names}.',
   'Write a percentage beside each name. Anything that is missing from 100% counts as not known.':
     'Scrie un procent lângă fiecare nume. Ce lipsește până la 100% rămâne necunoscut.',
-  'Paste the lists from the page of the fund, with a percentage beside each name. Anything that is missing from 100% counts as not known.':
-    'Lipește listele de pe pagina fondului, cu un procent lângă fiecare nume. Ce lipsește până la 100% rămâne necunoscut.',
+  'Read them from the file of the fund, or paste the lists from its page with a percentage beside each name. Anything that is missing from 100% counts as not known.':
+    'Citește-le din fișierul fondului sau lipește listele de pe pagina lui, cu un procent lângă fiecare nume. Ce lipsește până la 100% este socotit necunoscut.',
   'You wrote these for the same symbol in another holding. What you change here counts for this holding only.':
     'Le-ai scris pentru același simbol, la altă deținere. Ce modifici aici contează doar pentru deținerea aceasta.',
   Sector: 'Sector',
