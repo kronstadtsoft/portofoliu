@@ -1,6 +1,7 @@
 import { data, Form, redirect } from 'react-router'
 import { AuthErrorBoundary, AuthLayout } from '../components/auth-layout'
 import { AccentLink, Button, Field, FormAlert, useBusy } from '../components/ui'
+import { said, t } from '../i18n/text'
 import { safeNext } from '../lib/cms.server'
 import { finishSecondStep } from '../lib/cms-auth.server'
 import { cloudflareContext } from '../lib/context'
@@ -11,7 +12,7 @@ import type { Route } from './+types/login.code'
 const STATUS = { 'wrong-code': 401, 'too-many': 429, unavailable: 502 } as const
 
 export function meta() {
-  return [{ title: 'Enter your code — Portofoliu' }]
+  return [{ title: t('Enter your code — Portofoliu') }]
 }
 
 const nextOf = (request: Request): string => safeNext(new URL(request.url).searchParams.get('next'))
@@ -74,22 +75,22 @@ export default function LoginCode({ actionData }: Route.ComponentProps) {
   const busy = useBusy()
   return (
     <AuthLayout
-      title="Enter your code"
-      lede="Open your authenticator app and type the six-digit code it shows for Portofoliu."
-      footer={<AccentLink to="/login">Sign in as someone else</AccentLink>}
+      title={t('Enter your code')}
+      lede={t('Open your authenticator app and type the six-digit code it shows for Portofoliu.')}
+      footer={<AccentLink to="/login">{t('Sign in as someone else')}</AccentLink>}
     >
       <Form method="post" className="mt-8 space-y-5">
         <Field
-          label="Code"
+          label={t('Code')}
           name="code"
           autoComplete="one-time-code"
-          hint="No phone at hand? Type one of your recovery codes instead."
+          hint={t('No phone at hand? Type one of your recovery codes instead.')}
           invalid={actionData?.wrong === true}
         />
         {actionData === undefined ? null : (
-          <FormAlert key={actionData.error}>{actionData.error}</FormAlert>
+          <FormAlert key={actionData.error}>{said(actionData.error)}</FormAlert>
         )}
-        <Button disabled={busy}>{busy ? 'Checking…' : 'Sign in'}</Button>
+        <Button disabled={busy}>{busy ? t('Checking…') : t('Sign in')}</Button>
       </Form>
     </AuthLayout>
   )

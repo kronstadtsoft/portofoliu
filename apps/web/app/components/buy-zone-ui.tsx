@@ -1,5 +1,6 @@
-import { LEDGER_UPSIDE_BASIS_LABELS, type ValuationStamp } from '@portfolio/shared'
+import type { ValuationStamp } from '@portfolio/shared'
 import { Form, Link } from 'react-router'
+import { phrase, rich, said, t } from '../i18n/text'
 import type { BuyZone, BuyZoneGap } from '../lib/buy-zone'
 import { formatSignedPct } from '../lib/formats'
 import type { Draft } from '../lib/ledger-fields'
@@ -11,17 +12,23 @@ import { DecimalField, FieldError, SelectField, TextareaField } from './form'
 import { SectionTitle } from './research-ui'
 import { AccentLink, Card, KICKER, Money, toneFor, useBusy } from './ui'
 
-export const BUY_ZONE_HINT =
-  'The zone is compared against the latest price only when both are in the same currency.'
+export const BUY_ZONE_HINT = phrase(
+  'The zone is compared against the latest price only when both are in the same currency.',
+)
 
 function StampLine({ stamp, currency }: { stamp: ValuationStamp; currency: string }) {
-  const source =
-    stamp.basis === 'ev' ? `the ${LEDGER_UPSIDE_BASIS_LABELS.ev.toLowerCase()}` : 'a value'
   return (
     <p className="text-xs leading-relaxed text-ink-soft">
-      Derived from {source} of{' '}
-      <Money market={true} amount={stamp.value} currency={currency} className="text-ink" /> per
-      share.
+      {rich(
+        stamp.basis === 'ev'
+          ? 'Derived from the expected value of {money} per share.'
+          : 'Derived from a value of {money} per share.',
+        {
+          money: (
+            <Money market={true} amount={stamp.value} currency={currency} className="text-ink" />
+          ),
+        },
+      )}
     </p>
   )
 }
@@ -46,19 +53,19 @@ export function BuyZoneFields({
       <div>
         <div className="grid gap-5 sm:grid-cols-3">
           <DecimalField
-            label="Zone low"
+            label={t('Zone low')}
             name="buyZone.low"
             defaultValue={draft['buyZone.low']}
             error={errors['buyZone.low']}
           />
           <DecimalField
-            label="Zone high"
+            label={t('Zone high')}
             name="buyZone.high"
             defaultValue={draft['buyZone.high']}
             error={errors['buyZone.high']}
           />
           <SelectField
-            label="Currency"
+            label={t('Currency')}
             name="buyZone.currency"
             options={CURRENCY_OPTIONS}
             defaultValue={written === '' ? currency : written}
@@ -68,7 +75,7 @@ export function BuyZoneFields({
         <FieldError id={`${GROUP}-error`} message={errors[GROUP]} />
       </div>
       <TextareaField
-        label="Why this range"
+        label={t('Why this range')}
         name="buyZone.rationaleNote"
         rows={2}
         defaultValue={draft['buyZone.rationaleNote']}
@@ -81,14 +88,16 @@ export function BuyZoneFields({
 
 function GapFigure({ gap }: { gap: BuyZoneGap }) {
   if (gap.inside) {
-    return <span className="text-up">In the zone</span>
+    return <span className="text-up">{t('In the zone')}</span>
   }
   return <span className={toneFor(gap.pct)}>{formatSignedPct(gap.pct)}</span>
 }
 
-export const ZONE_STALE = 'The valuation has moved since this zone was written.'
+export const ZONE_STALE = phrase('The valuation has moved since this zone was written.')
 
-export const ZONE_STALE_ALERT = `${ZONE_STALE} The buy zone alert does not fire until the zone is written again.`
+export const ZONE_STALE_ALERT = phrase(
+  'The valuation has moved since this zone was written. The buy zone alert does not fire until the zone is written again.',
+)
 
 function StaleLine({ id, zoneAlert }: { id: string; zoneAlert: boolean }) {
   const busy = useBusy()
@@ -96,8 +105,8 @@ function StaleLine({ id, zoneAlert }: { id: string; zoneAlert: boolean }) {
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-flag">
       <span aria-hidden={true} className="size-1.5 rounded-full bg-flag" />
-      <p className="max-w-prose">{line}</p>
-      <AccentLink to={`/research/${id}/edit`}>Revisit it</AccentLink>
+      <p className="max-w-prose">{said(line)}</p>
+      <AccentLink to={`/research/${id}/edit`}>{t('Revisit it')}</AccentLink>
       <Form method="post">
         <input type="hidden" name="intent" value="confirm-zone" />
         <button
@@ -105,7 +114,7 @@ function StaleLine({ id, zoneAlert }: { id: string; zoneAlert: boolean }) {
           disabled={busy}
           className="text-accent underline-offset-2 hover:underline disabled:opacity-50"
         >
-          Confirm the zone
+          {t('Confirm the zone')}
         </button>
       </Form>
     </div>
@@ -139,12 +148,17 @@ function ZoneBody({
     <Card className="px-5 py-4">
       {gap === null || quote === null ? (
         <p className="text-sm leading-relaxed text-ink-soft">
-          Buy zone <ZoneEdges low={zone.low} high={zone.high} currency={currency} />
-          {uncomparedBecause(quote === null ? null : quote.currency, quoteSymbol)}
+          {rich('Buy zone {zoneEdges}{uncomparedBecause}', {
+            zoneEdges: <ZoneEdges low={zone.low} high={zone.high} currency={currency} />,
+            uncomparedBecause: uncomparedBecause(
+              quote === null ? null : quote.currency,
+              quoteSymbol,
+            ),
+          })}
         </p>
       ) : (
         <>
-          <p className={KICKER}>Price vs zone</p>
+          <p className={KICKER}>{t('Price vs zone')}</p>
           <p className="mt-1.5 font-display text-4xl font-medium tracking-tightest">
             <GapFigure gap={gap} />
           </p>
@@ -156,7 +170,7 @@ function ZoneBody({
       {zone.stale ? <StaleLine id={id} zoneAlert={zoneAlert} /> : null}
       {error === null ? null : (
         <p role="alert" className="mt-3 text-sm leading-relaxed text-down">
-          {error}
+          {said(error)}
         </p>
       )}
       {zone.rationaleNote === null ? null : (
@@ -194,17 +208,19 @@ export function BuyZoneSection({
               to={`/research/${id}/edit`}
               className="underline-offset-2 hover:text-ink hover:underline"
             >
-              Edit the zone
+              {t('Edit the zone')}
             </Link>
           )
         }
       >
-        Buy zone
+        {t('Buy zone')}
       </SectionTitle>
       {zone === null ? (
         <p className="max-w-prose text-sm leading-relaxed text-ink-soft">
-          No buy zone written yet. <AccentLink to={`/research/${id}/edit`}>Write one</AccentLink>{' '}
-          and the distance from the latest price to it is drawn here.
+          {rich(
+            'No buy zone written yet. <a>Write one</a> and the distance from the latest price to it is drawn here.',
+            { a: (inner) => <AccentLink to={`/research/${id}/edit`}>{inner}</AccentLink> },
+          )}
         </p>
       ) : (
         <ZoneBody

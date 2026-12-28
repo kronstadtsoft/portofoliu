@@ -1,3 +1,4 @@
+import { said, t } from '../i18n/text'
 import {
   NOT_LINKED,
   SUBJECT_HINT,
@@ -21,7 +22,7 @@ export function EventFields({
   return (
     <>
       <TextField
-        label="Title"
+        label={t('Title')}
         name="title"
         required={true}
         defaultValue={draft['title']}
@@ -29,14 +30,14 @@ export function EventFields({
       />
       <div className="grid gap-5 sm:grid-cols-2">
         <DateField
-          label="Date"
+          label={t('Date')}
           name="date"
           required={true}
           defaultValue={draft['date']}
           error={errors['date']}
         />
         <SelectField
-          label="Type"
+          label={t('Type')}
           name="type"
           options={TYPE_OPTIONS}
           defaultValue={draft['type'] ?? 'custom'}
@@ -44,16 +45,16 @@ export function EventFields({
         />
       </div>
       <SelectField
-        label="Link to"
+        label={t('Link to')}
         name="subject"
         options={[NOT_LINKED]}
         groups={selectGroupsOf(subjects)}
         defaultValue={draft['subject'] ?? ''}
-        hint={SUBJECT_HINT}
+        hint={said(SUBJECT_HINT)}
         error={errors['subject']}
       />
       <TextareaField
-        label="Notes"
+        label={t('Notes')}
         name="notes"
         rows={3}
         defaultValue={draft['notes']}

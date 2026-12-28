@@ -1,13 +1,14 @@
 import { ARTIFACT_TYPE_LABELS, ARTIFACT_TYPES } from '@portfolio/shared'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Form, Link } from 'react-router'
+import { phrase, rich, said, t } from '../i18n/text'
 import type { ChecklistItemRow, ChecklistScore } from '../lib/checklist-items'
 import { formatDay, formatNumber } from '../lib/formats'
 import { ConfirmForm } from './alert-forms'
 import { controlClass, DateField, DecimalField, Disclosure, TextareaField } from './form'
 import { Button, Dash, Money, useBusy } from './ui'
 
-export const UPLOAD_CAP = 'Files up to 25 MB.'
+export const UPLOAD_CAP = phrase('Files up to 25 MB.')
 
 export interface ResearchTag {
   readonly id: number
@@ -84,7 +85,7 @@ export function ScoreBadge({ score }: { score: ChecklistScore }) {
   return (
     <span
       className="tnum inline-flex items-baseline gap-0.5 font-mono text-xs text-ink-soft"
-      title={`${score.met} of ${score.total} checklist points met`}
+      title={t('{met} of {total} checklist points met', { met: score.met, total: score.total })}
     >
       {score.met}
       <span className="text-ink-faint">/{score.total}</span>
@@ -117,7 +118,7 @@ export function ChecklistGrid({ items }: { items: readonly ChecklistItemRow[] })
           <div className="min-w-0">
             <p className={`text-sm ${item.checked ? 'font-medium text-ink' : 'text-ink-faint'}`}>
               {item.label}
-              <span className="sr-only">{item.checked ? ' — met' : ' — not met'}</span>
+              <span className="sr-only">{item.checked ? t(' — met') : t(' — not met')}</span>
             </p>
             {item.note === null ? null : (
               <p className="mt-1 text-xs leading-relaxed text-ink-soft">{item.note}</p>
@@ -135,7 +136,7 @@ export function IndicatorGrid({ items }: { items: readonly IndicatorItem[] }) {
       {items.map((item) => (
         <div key={item.label}>
           <dt className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-faint">
-            {item.label}
+            {said(item.label)}
           </dt>
           <dd className="tnum mt-1 font-mono text-lg">
             {item.value === null ? (
@@ -163,7 +164,7 @@ export function UpdatesTimeline({
   currency: string
 }) {
   if (updates.length === 0) {
-    return <p className="text-sm text-ink-soft">No updates logged yet.</p>
+    return <p className="text-sm text-ink-soft">{t('No updates logged yet.')}</p>
   }
   return (
     <ol className="space-y-0 border-l border-hairline pl-5">
@@ -177,7 +178,9 @@ export function UpdatesTimeline({
             <p className="tnum font-mono text-xs text-ink-faint">{formatDay(update.date) ?? '—'}</p>
             {update.priceAtUpdate === null ? null : (
               <p className="text-xs text-ink-soft">
-                at <Money market={true} amount={update.priceAtUpdate} currency={currency} />
+                {rich('at {money}', {
+                  money: <Money market={true} amount={update.priceAtUpdate} currency={currency} />,
+                })}
               </p>
             )}
           </div>
@@ -192,8 +195,9 @@ export function ArtifactList({ artifacts }: { artifacts: readonly ArtifactRow[] 
   if (artifacts.length === 0) {
     return (
       <p className="text-sm text-ink-soft">
-        No documents filed. Reports, transcripts and models attached here stay private to this
-        ledger.
+        {t(
+          'No documents filed. Reports, transcripts and models attached here stay private to this ledger.',
+        )}
       </p>
     )
   }
@@ -222,16 +226,16 @@ export function ArtifactList({ artifacts }: { artifacts: readonly ArtifactRow[] 
             download={true}
             className="text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
           >
-            Download
+            {t('Download')}
           </a>
           {artifact.notes === null ? null : (
             <p className="w-full text-xs text-ink-soft">{artifact.notes}</p>
           )}
           <ConfirmForm
-            summary="Delete"
-            summaryLabel={`Delete ${artifact.filename}`}
-            note="The file is deleted for good. The note itself stays."
-            confirm="Yes, delete it"
+            summary={t('Delete')}
+            summaryLabel={t('Delete {name}', { name: artifact.filename })}
+            note={t('The file is deleted for good. The note itself stays.')}
+            confirm={t('Yes, delete it')}
             className="w-full"
           >
             <input type="hidden" name="intent" value="artifact-delete" />
@@ -255,31 +259,31 @@ export function AddUpdateForm({ today, error }: { today: string; error: string |
   const busy = useBusy()
   return (
     <Disclosure
-      summary="Add an update"
+      summary={t('Add an update')}
       open={error !== null}
       className="mb-6 rounded-md border border-hairline bg-surface px-5 py-4"
     >
       <Form method="post">
         <input type="hidden" name="intent" value="update" />
         <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
-          <DateField label="Date" name="date" defaultValue={today} />
+          <DateField label={t('Date')} name="date" defaultValue={today} />
           <TextareaField
-            label="Note"
+            label={t('Note')}
             name="note"
             rows={2}
             required={true}
-            hint="What changed, and what it means for the thesis."
+            hint={t('What changed, and what it means for the thesis.')}
           />
-          <DecimalField label="Price at the time" name="priceAtUpdate" hint="Optional." />
+          <DecimalField label={t('Price at the time')} name="priceAtUpdate" hint={t('Optional.')} />
         </div>
         {error === null ? null : (
           <p role="alert" className="mt-3 rounded-md bg-down/10 px-3 py-2 text-sm text-down">
-            {error}
+            {said(error)}
           </p>
         )}
         <div className="mt-4">
           <Button variant="quiet" disabled={busy}>
-            {busy ? 'Adding…' : 'Add update'}
+            {busy ? t('Adding…') : t('Add update')}
           </Button>
         </div>
       </Form>
@@ -340,7 +344,7 @@ export function ArtifactUploadForm({ error }: { error: string | null }) {
   const busy = useBusy()
   return (
     <Disclosure
-      summary="Attach a document"
+      summary={t('Attach a document')}
       open={error !== null}
       className="mt-5 border-t border-hairline pt-5"
     >
@@ -348,7 +352,7 @@ export function ArtifactUploadForm({ error }: { error: string | null }) {
         <div className="sm:col-span-2">
           <DropZone>
             <label className="block">
-              <ControlLabel>Document</ControlLabel>
+              <ControlLabel>{t('Document')}</ControlLabel>
               <input
                 type="file"
                 name="file"
@@ -357,12 +361,12 @@ export function ArtifactUploadForm({ error }: { error: string | null }) {
               />
             </label>
             <p className="mt-2 text-xs text-ink-faint">
-              Drop a file here, or choose one. {UPLOAD_CAP}
+              {t('Drop a file here, or choose one.')} {said(UPLOAD_CAP)}
             </p>
           </DropZone>
         </div>
         <label className="block">
-          <ControlLabel>Type</ControlLabel>
+          <ControlLabel>{t('Type')}</ControlLabel>
           <select
             name="type"
             required={true}
@@ -371,38 +375,43 @@ export function ArtifactUploadForm({ error }: { error: string | null }) {
           >
             {ARTIFACT_TYPES.map((type) => (
               <option key={type} value={type}>
-                {ARTIFACT_TYPE_LABELS[type]}
+                {said(ARTIFACT_TYPE_LABELS[type])}
               </option>
             ))}
           </select>
         </label>
         <label className="block">
-          <ControlLabel>Year</ControlLabel>
+          <ControlLabel>{t('Year')}</ControlLabel>
           <input
             type="number"
             name="year"
             min={1900}
             max={2200}
             step={1}
-            placeholder="Optional"
+            placeholder={t('Optional')}
             className={controlClass(false)}
           />
         </label>
         <label className="block sm:col-span-2">
-          <ControlLabel>Notes</ControlLabel>
-          <input type="text" name="notes" placeholder="Optional" className={controlClass(false)} />
+          <ControlLabel>{t('Notes')}</ControlLabel>
+          <input
+            type="text"
+            name="notes"
+            placeholder={t('Optional')}
+            className={controlClass(false)}
+          />
         </label>
         {error === null ? null : (
           <p
             role="alert"
             className="rounded-md bg-down/10 px-3 py-2 text-sm text-down sm:col-span-2"
           >
-            {error}
+            {said(error)}
           </p>
         )}
         <div className="sm:col-span-2">
           <Button variant="quiet" disabled={busy}>
-            {busy ? 'Uploading…' : 'Attach document'}
+            {busy ? t('Uploading…') : t('Attach document')}
           </Button>
         </div>
       </Form>

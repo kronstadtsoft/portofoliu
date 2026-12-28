@@ -16,6 +16,7 @@ import {
   Stat,
   toneFor,
 } from '../components/ui'
+import { rich, said, t } from '../i18n/text'
 import { asRecord, asRelationId } from '../lib/cms-json'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -31,8 +32,11 @@ import { readHoldingTransactions } from '../lib/transactions.server'
 import type { Route } from './+types/holdings.$id.transactions'
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  const name = loaderData === undefined ? '' : `${loaderData.name}: `
-  return [{ title: `${name}transactions — Portofoliu` }]
+  return [
+    {
+      title: `${loaderData === undefined ? t('Transactions') : t('{name}: transactions', { name: loaderData.name })} — Portofoliu`,
+    },
+  ]
 }
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
@@ -60,8 +64,11 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     updatedAt: holding.updatedAt ?? '',
     read,
     indexes,
-    splits: splits.map(
-      ({ at, ratio }) => `${ratioLabel(ratio)} split on ${formatDayOf(at, timeZone)}.`,
+    splits: splits.map(({ at, ratio }) =>
+      t('{ratioLabel} split on {dayOf}.', {
+        ratioLabel: ratioLabel(ratio),
+        dayOf: formatDayOf(at, timeZone),
+      }),
     ),
     notice: savedLine(
       saved,
@@ -100,36 +107,46 @@ function PerformancePanel({ performance }: { performance: Performance }) {
   const { currency, rate, yearly, since } = performance
   const start = formatDay(since)
   return (
-    <section aria-label="Return" className="space-y-4">
+    <section aria-label={t('Return')} className="space-y-4">
       <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 sm:gap-x-8">
         <Stat
-          label={yearly ? 'Return per year' : 'Return'}
+          label={yearly ? t('Return per year') : t('Return')}
           footnote={
             yearly
-              ? `Money-weighted, since ${start}: it counts when each amount went in and came out.`
-              : `Since ${start}, on everything you paid in. A yearly figure needs a full year.`
+              ? t(
+                  'Money-weighted, since {start}: it counts when each amount went in and came out.',
+                  { start },
+                )
+              : t('Since {start}, on everything you paid in. A yearly figure needs a full year.', {
+                  start,
+                })
           }
         >
           {rate === null ? '—' : <span className={toneFor(rate)}>{formatSignedPct(rate)}</span>}
         </Stat>
-        <Stat label="Gained in total" footnote="Sold, held and received, less fees.">
+        <Stat label={t('Gained in total')} footnote={t('Sold, held and received, less fees.')}>
           <Gained amount={performance.total} currency={currency} />
         </Stat>
-        <Stat label="Paid in">
+        <Stat label={t('Paid in')}>
           <Money amount={performance.invested} currency={currency} />
         </Stat>
-        <Stat label="On what you sold" footnote="Against the average cost. Not a tax figure.">
+        <Stat
+          label={t('On what you sold')}
+          footnote={t('Against the average cost. Not a tax figure.')}
+        >
           <Gained amount={performance.realised} currency={currency} />
         </Stat>
-        <Stat label="On what you hold">
+        <Stat label={t('On what you hold')}>
           <Gained amount={performance.unrealised} currency={currency} />
         </Stat>
         <Stat
-          label="Income"
+          label={t('Income')}
           footnote={
             performance.fees === 0 ? undefined : (
               <>
-                Separate fees paid: <Money amount={performance.fees} currency={currency} />
+                {rich('Separate fees paid: {money}', {
+                  money: <Money amount={performance.fees} currency={currency} />,
+                })}
               </>
             )
           }
@@ -149,14 +166,14 @@ export default function HoldingTransactions({ loaderData, actionData }: Route.Co
   return (
     <div className="max-w-3xl space-y-8">
       <PageHeading
-        kicker="Transactions"
+        kicker={t('Transactions')}
         title={name}
         aside={
           <>
             <ButtonLink to={`/holdings/${id}/edit`} variant="quiet">
-              Edit holding
+              {t('Edit holding')}
             </ButtonLink>
-            <ButtonLink to={add}>Record transaction</ButtonLink>
+            <ButtonLink to={add}>{t('Record transaction')}</ButtonLink>
           </>
         }
       />
@@ -166,26 +183,34 @@ export default function HoldingTransactions({ loaderData, actionData }: Route.Co
       )}
       <UnrecordedDividends dividends={dividends} onHolding={true} />
       {count === 0 ? (
-        <EmptyState title="No transactions yet">
-          Record what you bought, sold and received. With every purchase and sale recorded, this
-          page shows the real return, dividends and fees included.
+        <EmptyState title={t('No transactions yet')}>
+          {t(
+            'Record what you bought, sold and received. With every purchase and sale recorded, this page shows the real return, dividends and fees included.',
+          )}
         </EmptyState>
       ) : (
         <>
           {read.ok ? (
             <>
               <PerformancePanel performance={read.performance} />
-              <IndexPanel subject="This holding" performance={read.performance} indexes={indexes} />
+              <IndexPanel
+                subject={t('This holding')}
+                performance={read.performance}
+                indexes={indexes}
+              />
             </>
           ) : (
-            <Notice title="Return">
-              <p>{GAP_LINES[read.gap]}</p>
+            <Notice title={t('Return')}>
+              <p>{said(GAP_LINES[read.gap])}</p>
               {read.gap === 'outdated' && value !== null ? (
                 <Form method="post" className="mt-4">
                   <input type="hidden" name={EDITED_FROM} value={updatedAt} />
                   <Button type="submit" variant="quiet">
-                    It is worth{' '}
-                    <Money amount={value.amount} currency={value.currency ?? baseCurrency} /> now
+                    {rich('It is worth {money} now', {
+                      money: (
+                        <Money amount={value.amount} currency={value.currency ?? baseCurrency} />
+                      ),
+                    })}
                   </Button>
                 </Form>
               ) : null}
@@ -194,12 +219,12 @@ export default function HoldingTransactions({ loaderData, actionData }: Route.Co
           <TransactionsTable entries={shown} />
           {splits.length === 0 ? null : (
             <p className="text-xs text-ink-faint">
-              {splits.join(' ')} Each quantity is shown as it was recorded.
+              {t('{value} Each quantity is shown as it was recorded.', { value: splits.join(' ') })}
             </p>
           )}
           {shown.length === count ? null : (
             <ButtonLink to={`/holdings/${id}/transactions?all=1`} variant="quiet">
-              Show all {count}
+              {t('Show all {count}', { count })}
             </ButtonLink>
           )}
         </>

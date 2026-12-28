@@ -1,4 +1,5 @@
 import { isFeedToken, passwordProblemCodeOf, SUPPORT_ADDRESS } from '@portfolio/shared'
+import { phrase, t } from '../i18n/text'
 import { apiKeyBody, apiKeyProblem, type MintedKey, readMintedKey } from './api-keys'
 import type { CmsUser } from './cms.server'
 import { asRecord, asRelationId } from './cms-json'
@@ -17,7 +18,7 @@ import {
 import {
   currentPasswordProblem,
   deletionProblem,
-  MISSING_SETTINGS,
+  missingSettings,
   passwordChangeProblem,
   rawOf,
   readSettings,
@@ -29,17 +30,21 @@ import { revokeAppleTokens } from './social-auth.server'
 
 const INVALID_CURRENT_PASSWORD = 'INVALID_CURRENT_PASSWORD'
 
-const NO_USER_TO_DELETE = 'This session does not name a member, so there is nothing to delete.'
+const NO_USER_TO_DELETE = phrase(
+  'This session does not name a member, so there is nothing to delete.',
+)
 
-const MINT_REFUSED = 'No key was created. Try again in a moment.'
+const MINT_REFUSED = phrase('No key was created. Try again in a moment.')
 
-const MINT_UNREADABLE =
-  'A key may have been created, but the answer could not be read, so it is not shown here. ' +
-  'Check the list below and remove any key you did not mean to keep.'
+const MINT_UNREADABLE = phrase(
+  'A key may have been created, but the answer could not be read, so it is not shown here. Check the list below and remove any key you did not mean to keep.',
+)
 
-const DELETION_REFUSED =
-  'The membership was not deleted. Some of its data may already be gone. Write to ' +
-  `${SUPPORT_ADDRESS} before trying again.`
+const deletionRefused = (): string =>
+  t(
+    'The membership was not deleted. Some of its data may already be gone. Write to {address} before trying again.',
+    { address: SUPPORT_ADDRESS },
+  )
 
 export interface WriteOutcome {
   readonly ok: boolean
@@ -97,7 +102,7 @@ async function writeLedgerSettings(cms: CmsReader, form: FormData): Promise<Ledg
   const mine = await cms.read('/api/user-settings/mine')
   const previous = readSettings(mine)
   if (previous.id === null) {
-    return { ...refused(MISSING_SETTINGS), ...UNCHANGED_LEDGER }
+    return { ...refused(missingSettings()), ...UNCHANGED_LEDGER }
   }
   const written = await writeDoc(cms, `/api/user-settings/${previous.id}`, 'PATCH', input.body)
   if (!written.ok) {
@@ -114,7 +119,7 @@ async function writeLedgerSettings(cms: CmsReader, form: FormData): Promise<Ledg
 export async function saveTag(cms: CmsReader, id: string, form: FormData): Promise<WriteOutcome> {
   const body = tagBody(form)
   if (body['name'] === '') {
-    return invalid({ name: 'A tag needs a name.' })
+    return invalid({ name: t('A tag needs a name.') })
   }
   return outcomeOf(await writeDoc(cms, `/api/tags/${id}`, 'PATCH', body))
 }
@@ -260,7 +265,7 @@ export async function deleteAccount(
     return { ok: false, failure: WRONG_CURRENT }
   }
   if (!response.ok) {
-    return { ok: false, failure: await readFailure(response, DELETION_REFUSED) }
+    return { ok: false, failure: await readFailure(response, deletionRefused()) }
   }
   if (env !== undefined) {
     const body = asRecord(await response.json().catch(() => null))

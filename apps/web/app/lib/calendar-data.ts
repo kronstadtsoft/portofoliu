@@ -5,6 +5,7 @@ import type {
   RelatedLink,
   UpcomingEventView,
 } from '../components/calendar-grid'
+import { t } from '../i18n/text'
 import { asFlag, asNumber, asRecord, asText, docsOf } from './cms-json'
 import { formatDayLong, formatMonth } from './formats'
 
@@ -74,7 +75,10 @@ function relatedOf(record: Record<string, unknown>): RelatedLink | null {
   const research = asRecord(record['research'])
   const researchId = asNumber(research?.['id'])
   if (research !== null && researchId !== null) {
-    return { to: `/research/${researchId}`, label: asText(research['company']) ?? 'Research note' }
+    return {
+      to: `/research/${researchId}`,
+      label: asText(research['company']) ?? t('Research note'),
+    }
   }
   return null
 }

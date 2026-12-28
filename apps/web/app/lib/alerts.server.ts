@@ -5,6 +5,7 @@ import {
   isPriceAlertRule,
   THRESHOLD_ALERT_RULES,
 } from '@portfolio/shared'
+import { phrase, t } from '../i18n/text'
 import {
   alertBlockedBecause,
   alertObstacle,
@@ -44,13 +45,15 @@ const ALERTS_LIMIT = 50
 
 const INBOX_LIMIT = 5
 
-const ALERT_FALLBACK = 'That alert was not saved.'
+const ALERT_FALLBACK = phrase('That alert was not saved.')
 
-const ACK_FALLBACK = 'That alert could not be cleared from the inbox.'
+const ACK_FALLBACK = phrase('That alert could not be cleared from the inbox.')
 
-const ZONE_FALLBACK = 'That confirmation was not saved.'
+const ZONE_FALLBACK = phrase('That confirmation was not saved.')
 
-const ZONE_NEEDS_NOTE = 'A buy zone is written on a research note, so its alert belongs there.'
+const ZONE_NEEDS_NOTE = phrase(
+  'A buy zone is written on a research note, so its alert belongs there.',
+)
 
 export const ALERT_INTENTS = ['alert-zone', 'alert-threshold', 'alert-pause', 'alert-delete']
 
@@ -203,7 +206,7 @@ async function addThresholdAlert(
 ): Promise<FormFailure | null> {
   const rule = thresholdRuleOf(form)
   if (rule === null) {
-    return { message: null, fields: { rule: 'Pick one of the price rules.' } }
+    return { message: null, fields: { rule: t('Pick one of the price rules.') } }
   }
   const refusal = await watchRefusal(cms, subject)
   if (refusal !== null) {
@@ -285,11 +288,11 @@ export async function confirmBuyZoneDoc(
 ): Promise<string | null> {
   const zone = readBuyZone(doc['buyZone'])
   if (zone === null) {
-    return 'There is no buy zone on this note to confirm.'
+    return t('There is no buy zone on this note to confirm.')
   }
   const effective = effectiveValuation(doc)
   if (effective === null) {
-    return 'This note carries no valuation, so there is nothing to confirm the zone against.'
+    return t('This note carries no valuation, so there is nothing to confirm the zone against.')
   }
   const saved = await writeDoc(
     cms,

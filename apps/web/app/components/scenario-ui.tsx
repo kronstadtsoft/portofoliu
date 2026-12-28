@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Form } from 'react-router'
+import { t } from '../i18n/text'
 import { formatNumber, formatSignedPct } from '../lib/formats'
 import type { Draft } from '../lib/ledger-fields'
 import type { FieldErrors } from '../lib/payload-errors'
@@ -21,12 +22,13 @@ export function AddScenariosForm() {
     <Form method="post" className="rounded-md border border-hairline bg-surface px-5 py-4">
       <input type="hidden" name="intent" value="scenarios" />
       <p className="max-w-prose text-sm leading-relaxed text-ink-soft">
-        No scenarios yet. Start with bear, base and bull at 25 / 50 / 25 and write what a share is
-        worth in each — the expected value and the up/down ratio follow from them.
+        {t(
+          'No scenarios yet. Start with bear, base and bull at 25 / 50 / 25 and write what a share is worth in each — the expected value and the up/down ratio follow from them.',
+        )}
       </p>
       <div className="mt-4">
         <Button variant="quiet" disabled={busy}>
-          {busy ? 'Adding…' : 'Add scenarios'}
+          {busy ? t('Adding…') : t('Add scenarios')}
         </Button>
       </div>
     </Form>
@@ -92,20 +94,21 @@ export interface ScenarioSummary {
 
 // A scenario already named after its place, such as "Bear", needs no second word for it.
 function extremeLabel(row: ScenarioLine, summary: ScenarioSummary): string | null {
-  const named = (word: string): string | null =>
-    row.name.toLowerCase().includes(word) ? null : word
+  const name = row.name.toLowerCase()
+  const named = (...words: readonly [english: string, shown: string]): string | null =>
+    words.some((word) => name.includes(word)) ? null : words[1]
   if (row.id === summary.lowestId) {
-    return named('bear')
+    return named('bear', t('bear'))
   }
-  return row.id === summary.highestId ? named('bull') : null
+  return row.id === summary.highestId ? named('bull', t('bull')) : null
 }
 
 function RatioValue({ summary }: { summary: ScenarioSummary }) {
   if (summary.allUpside) {
-    return <span className="text-sm text-up">all upside</span>
+    return <span className="text-sm text-up">{t('all upside')}</span>
   }
   if (summary.allDownside) {
-    return <span className="text-sm text-down">all downside</span>
+    return <span className="text-sm text-down">{t('all downside')}</span>
   }
   return summary.upsideDownsideRatio === null ? (
     <Dash />
@@ -135,7 +138,7 @@ export function ScenarioPanel({
       </ul>
       <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-hairline pt-4 sm:grid-cols-3">
         <div>
-          <dt className={KICKER}>Expected value</dt>
+          <dt className={KICKER}>{t('Expected value')}</dt>
           <dd className="tnum mt-1 font-mono text-lg">
             {summary.expectedValue === null ? (
               <Dash />
@@ -145,7 +148,7 @@ export function ScenarioPanel({
           </dd>
         </div>
         <div>
-          <dt className={KICKER}>Downside at bear</dt>
+          <dt className={KICKER}>{t('Downside at bear')}</dt>
           <dd className="tnum mt-1 font-mono text-lg">
             {summary.downsideAtBearPct === null ? (
               <Dash />
@@ -157,7 +160,7 @@ export function ScenarioPanel({
           </dd>
         </div>
         <div>
-          <dt className={KICKER}>Upside / downside</dt>
+          <dt className={KICKER}>{t('Upside / downside')}</dt>
           <dd className="mt-1 text-lg">
             <RatioValue summary={summary} />
           </dd>
@@ -165,10 +168,12 @@ export function ScenarioPanel({
       </dl>
       {summary.probabilityWarning ? (
         <p role="status" className="mt-4 text-xs leading-relaxed text-down">
-          The probabilities sum to {formatNumber(summary.probabilitySum, 1)}%, not 100%.{' '}
-          {summary.expectedValue === null
-            ? 'Write one against each scenario and the expected value follows from them.'
-            : 'The expected value above is normalised by that sum, so it still reads as a value per share.'}
+          {t(
+            summary.expectedValue === null
+              ? 'The probabilities sum to {number}%, not 100%. Write one against each scenario and the expected value follows from them.'
+              : 'The probabilities sum to {number}%, not 100%. The expected value above is normalised by that sum, so it still reads as a value per share.',
+            { number: formatNumber(summary.probabilitySum, 1) },
+          )}
         </p>
       ) : null}
     </div>
@@ -193,20 +198,20 @@ function ScenarioEditorRow({
     <li className="rounded-md border border-hairline px-4 py-3.5">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_7rem_auto]">
         <TextField
-          label="Name"
+          label={t('Name')}
           name={`${prefix}.name`}
           defaultValue={seed.name}
-          placeholder="Bear"
+          placeholder={t('Bear')}
           error={errorFor('name')}
         />
         <DecimalField
-          label="Value per share"
+          label={t('Value per share')}
           name={`${prefix}.valuePerShare`}
           defaultValue={seed.valuePerShare}
           error={errorFor('valuePerShare')}
         />
         <DecimalField
-          label="Probability %"
+          label={t('Probability %')}
           name={`${prefix}.probabilityPct`}
           defaultValue={seed.probabilityPct}
           error={errorFor('probabilityPct')}
@@ -217,13 +222,13 @@ function ScenarioEditorRow({
             onClick={onRemove}
             className="text-xs text-ink-faint underline-offset-2 hover:text-down hover:underline"
           >
-            Remove
+            {t('Remove')}
           </button>
         </div>
       </div>
       <div className="mt-3">
         <TextareaField
-          label="Note"
+          label={t('Note')}
           rows={2}
           name={`${prefix}.note`}
           defaultValue={seed.note}
@@ -247,7 +252,7 @@ export function ScenarioFields({ draft, errors }: { draft: Draft; errors: FieldE
     <div className="space-y-4">
       {seeds.length === 0 ? (
         <p className="max-w-prose text-sm leading-relaxed text-ink-soft">
-          No scenarios yet. Add bear, base and bull and the expected value follows from them.
+          {t('No scenarios yet. Add bear, base and bull and the expected value follows from them.')}
         </p>
       ) : (
         <ul className="space-y-3">
@@ -265,14 +270,14 @@ export function ScenarioFields({ draft, errors }: { draft: Draft; errors: FieldE
         </ul>
       )}
       {seeds.length >= MAX_SCENARIOS ? (
-        <p className="text-xs text-ink-faint">Six scenarios is the most a note carries.</p>
+        <p className="text-xs text-ink-faint">{t('Six scenarios is the most a note carries.')}</p>
       ) : (
         <button
           type="button"
           onClick={add}
           className="text-sm text-accent underline underline-offset-2"
         >
-          Add a scenario
+          {t('Add a scenario')}
         </button>
       )}
     </div>

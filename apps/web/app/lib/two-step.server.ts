@@ -1,4 +1,5 @@
 import { encode } from 'uqr'
+import { phrase } from '../i18n/text'
 import { asNumber, asRecord, asText } from './cms-json'
 import type { CmsReader } from './cms-read.server'
 import { type FormFailure, readFailure } from './payload-errors'
@@ -6,12 +7,13 @@ import { rawOf } from './settings-fields'
 import { refusedCurrentPassword, WRONG_CURRENT } from './settings-write.server'
 import type { TwoStepState } from './two-step'
 
-const REFUSED = 'Nothing was changed. Try again in a moment.'
+const REFUSED = phrase('Nothing was changed. Try again in a moment.')
 
-const UNREADABLE =
-  'The answer could not be read. Open this page again to see whether two-step sign-in is on.'
+const UNREADABLE = phrase(
+  'The answer could not be read. Open this page again to see whether two-step sign-in is on.',
+)
 
-const MISSING_CODE = 'Enter the code from your app.'
+const MISSING_CODE = phrase('Enter the code from your app.')
 
 /** Whether two-step sign-in is on, and how many recovery codes are left. */
 export async function twoStepStatus(cms: CmsReader): Promise<TwoStepState> {

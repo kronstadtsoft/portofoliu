@@ -1,8 +1,11 @@
 import { CURRENCY_CODES, timeZoneNames } from '@portfolio/shared'
+import { phrase } from '../i18n/text'
 
 export interface SelectOption {
   readonly value: string
   readonly label: string
+  /** Whether the member wrote the label, which then stays as written in every language. */
+  readonly own?: true
 }
 
 export interface AccountOption extends SelectOption {
@@ -26,7 +29,7 @@ export const CURRENCY_OPTIONS: readonly SelectOption[] = CURRENCY_CODES.map((cod
   label: code,
 }))
 
-export const UNSET_OPTION: SelectOption = { value: '', label: 'Pick one' }
+export const UNSET_OPTION: SelectOption = { value: '', label: phrase('Pick one') }
 
 export const CURRENCY_CHOICES: readonly SelectOption[] = [UNSET_OPTION, ...CURRENCY_OPTIONS]
 

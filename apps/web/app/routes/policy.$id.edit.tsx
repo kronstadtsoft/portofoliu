@@ -11,6 +11,7 @@ import {
 import { RichText } from '../components/richtext'
 import { RouteErrorBoundary } from '../components/route-error'
 import { Button, KICKER, PageHeading } from '../components/ui'
+import { phrase, said, t } from '../i18n/text'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { textOf } from '../lib/ledger-fields'
@@ -26,15 +27,20 @@ const BAD_REQUEST = 400
 
 const STATUS_OPTIONS = optionsFrom(POLICY_STATUSES, POLICY_STATUS_LABELS)
 
-const BODY_HINT =
-  'A blank line starts a new paragraph. A line beginning "## " is a heading, "### " a smaller one.'
+const BODY_HINT = phrase(
+  'A blank line starts a new paragraph. A line beginning "## " is a heading, "### " a smaller one.',
+)
 
-const FORMATTED_NOTE =
-  "This document carries formatting the in-app editor can't hold yet, so the text stays as " +
-  'written and only the title and the status are editable here.'
+const FORMATTED_NOTE = phrase(
+  "This document carries formatting the in-app editor can't hold yet, so the text stays as written and only the title and the status are editable here.",
+)
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: `${loaderData === undefined ? 'Methodology' : loaderData.title} — Portofoliu` }]
+  return [
+    {
+      title: `${loaderData === undefined ? t('Methodology') : loaderData.title} — Portofoliu`,
+    },
+  ]
 }
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
@@ -91,17 +97,18 @@ function DeleteSection() {
   return (
     <details className="border-t border-hairline pt-5">
       <summary className="cursor-pointer text-sm text-ink-faint transition-colors hover:text-down">
-        Delete this document
+        {t('Delete this document')}
       </summary>
       <div className="mt-4 space-y-3">
         <p className="max-w-md text-sm leading-relaxed text-ink-soft">
-          The document goes for good, and every earlier version behind it goes with it. There is no
-          undo.
+          {t(
+            'The document goes for good, and every earlier version behind it goes with it. There is no undo.',
+          )}
         </p>
         <Form method="post">
           <input type="hidden" name="intent" value="delete" />
           <Button variant="quiet" className="text-down hover:border-down">
-            Yes, delete it
+            {t('Yes, delete it')}
           </Button>
         </Form>
       </div>
@@ -114,12 +121,12 @@ export default function EditPolicy({ loaderData, actionData }: Route.ComponentPr
   const draft = actionData?.draft ?? {}
   return (
     <div className="max-w-2xl space-y-7">
-      <PageHeading kicker="Methodology" title={loaderData.title} />
+      <PageHeading kicker={t('Methodology')} title={loaderData.title} />
       <Form method="post" className="space-y-6" key={loaderData.id}>
         <FailureNotice failure={failure} />
         <EditedFrom opened={loaderData.updatedAt} refused={actionData?.draft ?? null} />
         <TextField
-          label="Title"
+          label={t('Title')}
           name="title"
           required={true}
           defaultValue={draft['title'] ?? loaderData.title}
@@ -127,31 +134,33 @@ export default function EditPolicy({ loaderData, actionData }: Route.ComponentPr
         />
         {loaderData.editable ? (
           <TextareaField
-            label="Document"
+            label={t('Document')}
             name="body"
             rows={22}
             defaultValue={draft['body'] ?? loaderData.text}
-            hint={BODY_HINT}
+            hint={said(BODY_HINT)}
             error={failure.fields['body']}
           />
         ) : (
           <div className="space-y-2">
-            <p className={KICKER}>Document</p>
+            <p className={KICKER}>{t('Document')}</p>
             <div className="rounded-md border border-hairline bg-surface px-5 py-4">
               <RichText value={loaderData.body} className="max-w-prose" />
             </div>
-            <p className="max-w-prose text-xs leading-relaxed text-ink-faint">{FORMATTED_NOTE}</p>
+            <p className="max-w-prose text-xs leading-relaxed text-ink-faint">
+              {said(FORMATTED_NOTE)}
+            </p>
           </div>
         )}
         <SelectField
-          label="Status"
+          label={t('Status')}
           name="status"
           options={STATUS_OPTIONS}
           defaultValue={draft['status'] ?? loaderData.status}
-          hint="Saving this one as current archives whichever document was current before."
+          hint={t('Saving this one as current archives whichever document was current before.')}
           error={failure.fields['status']}
         />
-        <SubmitRow label="Save document" busyLabel="Saving…" cancelTo="/policy" />
+        <SubmitRow label={t('Save document')} busyLabel={t('Saving…')} cancelTo="/policy" />
       </Form>
       <DeleteSection />
     </div>

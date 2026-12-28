@@ -1,21 +1,25 @@
 import { priceDigits } from '@portfolio/shared'
+import { phrase, said, t } from '../i18n/text'
 import { formatDay, formatNumber } from '../lib/formats'
 import type { PricePoint, RevisionPoint, RevisionTimelineData } from '../lib/research-revisions'
 import { type LinePoint, StepLine, type StepPoint } from './charts'
 import { SectionTitle } from './research-ui'
 import { Card, Money } from './ui'
 
-export const NO_REASON = 'No reason given'
+export const NO_REASON = phrase('No reason given')
 
-export const NOT_MOVED = 'The valuation has not moved yet. Revisions appear here once it does.'
+export const NOT_MOVED = phrase(
+  'The valuation has not moved yet. Revisions appear here once it does.',
+)
 
-export const TRUNCATED =
-  'This note has more saved versions than the timeline reads, so anything older than what is drawn here is missing.'
+export const TRUNCATED = phrase(
+  'This note has more saved versions than the timeline reads, so anything older than what is drawn here is missing.',
+)
 
 function titleFor(line: RevisionPoint, currency: string): string {
   const day = formatDay(line.date) ?? line.date
   const amount = `${formatNumber(line.value, priceDigits(line.value))}${currency === '' ? '' : ` ${currency}`}`
-  return `${day} — ${amount} (${line.reason ?? NO_REASON})`
+  return `${day} — ${amount} (${line.reason ?? said(NO_REASON)})`
 }
 
 function stepsOf(revisions: readonly RevisionPoint[], currency: string): readonly StepPoint[] {
@@ -37,14 +41,18 @@ function pricesOf(prices: readonly PricePoint[]): readonly LinePoint[] {
 function AnchoringNotice({ streak }: { streak: number }) {
   return (
     <p className="mb-4 max-w-prose border-l-2 border-hairline pl-3 text-xs leading-relaxed text-ink-soft">
-      The valuation has been tracking the price for its last {streak} revisions — review the
-      reasons.
+      {t(
+        'The valuation has been tracking the price for its last {streak} revisions — review the reasons.',
+        { streak },
+      )}
     </p>
   )
 }
 
 function TruncatedNotice() {
-  return <p className="mt-3 max-w-prose text-xs leading-relaxed text-ink-faint">{TRUNCATED}</p>
+  return (
+    <p className="mt-3 max-w-prose text-xs leading-relaxed text-ink-faint">{said(TRUNCATED)}</p>
+  )
 }
 
 function RevisionRow({ line, currency }: { line: RevisionPoint; currency: string }) {
@@ -57,14 +65,14 @@ function RevisionRow({ line, currency }: { line: RevisionPoint; currency: string
         <Money market={true} amount={line.value} currency={currency} />
       </span>
       {line.basis === 'ev' ? (
-        <span className="text-[11px] uppercase tracking-[0.14em] text-ink-faint">EV</span>
+        <span className="text-[11px] uppercase tracking-[0.14em] text-ink-faint">{t('EV')}</span>
       ) : null}
       <span
         className={`w-full text-xs leading-relaxed ${
           line.reason === null ? 'text-ink-faint italic' : 'text-ink-soft'
         }`}
       >
-        {line.reason ?? NO_REASON}
+        {line.reason ?? said(NO_REASON)}
       </span>
     </li>
   )
@@ -75,7 +83,7 @@ export function RevisionTimeline({ timeline }: { timeline: RevisionTimelineData 
   if (revisions.length < 2) {
     return (
       <div>
-        <p className="max-w-prose text-sm leading-relaxed text-ink-soft">{NOT_MOVED}</p>
+        <p className="max-w-prose text-sm leading-relaxed text-ink-soft">{said(NOT_MOVED)}</p>
         {truncated ? <TruncatedNotice /> : null}
       </div>
     )
@@ -89,7 +97,7 @@ export function RevisionTimeline({ timeline }: { timeline: RevisionTimelineData 
       <StepLine
         prices={prices}
         steps={steps}
-        label="Valuation revisions against the price series"
+        label={t('Valuation revisions against the price series')}
       />
       <ul className="mt-2">
         {newestFirst.map((line) => (
@@ -103,10 +111,12 @@ export function RevisionTimeline({ timeline }: { timeline: RevisionTimelineData 
 
 export function ValuationTimelineSection({ timeline }: { timeline: RevisionTimelineData }) {
   const { length } = timeline.revisions
-  const aside = timeline.truncated ? `${length} recent revisions` : `${length} revisions`
+  const aside = timeline.truncated
+    ? t('{length} recent revisions', { length })
+    : t('{length} revisions', { length })
   return (
     <section>
-      <SectionTitle aside={length < 2 ? undefined : aside}>Valuation timeline</SectionTitle>
+      <SectionTitle aside={length < 2 ? undefined : aside}>{t('Valuation timeline')}</SectionTitle>
       <RevisionTimeline timeline={timeline} />
     </section>
   )

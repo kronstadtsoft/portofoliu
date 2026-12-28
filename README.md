@@ -29,8 +29,8 @@ before you sign up: everything in it is invented, and nothing you change is save
   every read and write.
 - **No third-party analytics, ads or trackers.** The app sets three cookies, all its own and all
   essential: the session, and two short-lived tokens that carry an emailed link to its form. Others appear only
-  when you use what they serve: Apple or Google sign-in, two-step sign-in, hiding amounts, and the sample
-  portfolio.
+  when you use what they serve: Apple or Google sign-in, two-step sign-in, hiding amounts, choosing a
+  language, and the sample portfolio.
 - **EU data residency** for the database, uploads and backups.
 - **Your data leaves with you.** Download a full copy of your ledger, or delete your membership,
   at any time.

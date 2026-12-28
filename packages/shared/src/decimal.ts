@@ -189,11 +189,11 @@ export function parseTotal(raw: string, decimalMark: DecimalMark = '.'): Decimal
     : { ...entry, value: ambiguous.other, ambiguous: { mark: ambiguous.mark, other: value } }
 }
 
-const ECHO_FORMAT = new Intl.NumberFormat('en-IE', { maximumFractionDigits: 20 })
+const ECHO_LOCALE = 'en-IE'
 
 /** The number as this app writes it, with every digit the member typed. */
-export function echoOf(value: number): string {
-  return ECHO_FORMAT.format(value).replace('-', '−')
+export function echoOf(value: number, locale: string = ECHO_LOCALE): string {
+  return value.toLocaleString(locale, { maximumFractionDigits: 20 }).replace('-', '−')
 }
 
 const EXPONENT_FORM = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/u
@@ -214,9 +214,9 @@ export function plainDecimal(value: number): string {
 }
 
 /** What the field says under an ambiguous entry. */
-export function ambiguityNote(value: number, ambiguity: Ambiguity): string {
-  const read = echoOf(value)
-  const other = echoOf(ambiguity.other)
+export function ambiguityNote(value: number, ambiguity: Ambiguity, locale?: string): string {
+  const read = echoOf(value, locale)
+  const other = echoOf(ambiguity.other, locale)
   return ambiguity.mark === ','
     ? `Read as ${read}: a single comma before three digits groups thousands. For ${other}, type it with a point.`
     : `Read as ${read}: a single point is a decimal point. For ${other}, type it without the point.`
@@ -230,6 +230,6 @@ export function ambiguityNote(value: number, ambiguity: Ambiguity): string {
 export const ECHOED_FIELD = 'decimal-echoed'
 
 /** Why an ambiguous entry nobody saw the reading of was refused. */
-export function ambiguityRefusal(value: number, ambiguity: Ambiguity): string {
-  return `This could mean ${echoOf(value)} or ${echoOf(ambiguity.other)}. Type it without a thousands separator so it reads one way only.`
+export function ambiguityRefusal(value: number, ambiguity: Ambiguity, locale?: string): string {
+  return `This could mean ${echoOf(value, locale)} or ${echoOf(ambiguity.other, locale)}. Type it without a thousands separator so it reads one way only.`
 }

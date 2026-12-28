@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { said } from '../i18n/text'
 import { COPIED_LABEL, COPY_LABEL } from '../lib/assistant'
 import { Button } from './ui'
 
@@ -23,7 +24,7 @@ export function CopyButton({ value }: { value: string }) {
   const label = copied ? COPIED_LABEL : COPY_LABEL
   return (
     <Button type="button" variant="quiet" onClick={copy}>
-      <span aria-live="polite">{label}</span>
+      <span aria-live="polite">{said(label)}</span>
     </Button>
   )
 }

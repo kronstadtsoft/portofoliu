@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { rich } from '../i18n/text'
 import { Money } from './ui'
 
 const BAR_HEADROOM = 1.12
@@ -47,9 +48,12 @@ export function MarginBar({
       </div>
       <BarLegend>
         <span className="inline-flex items-center gap-2">
-          <span aria-hidden={true} className="h-2 w-3.5 rounded-full bg-accent" />
-          Latest price{' '}
-          <Money market={true} amount={price} currency={priceCurrency} className="text-ink" />
+          {rich('{span}Latest price {money}', {
+            span: <span aria-hidden={true} className="h-2 w-3.5 rounded-full bg-accent" />,
+            money: (
+              <Money market={true} amount={price} currency={priceCurrency} className="text-ink" />
+            ),
+          })}
         </span>
         <span className="inline-flex items-center gap-2">
           <span aria-hidden={true} className="h-3.5 w-px bg-ink" />
@@ -73,21 +77,29 @@ export function ZoneEdges({
   if (low === null) {
     return (
       <span>
-        up to <Money market={true} amount={high ?? 0} currency={currency} className="text-ink" />
+        {rich('up to {money}', {
+          money: (
+            <Money market={true} amount={high ?? 0} currency={currency} className="text-ink" />
+          ),
+        })}
       </span>
     )
   }
   if (high === null) {
     return (
       <span>
-        from <Money market={true} amount={low} currency={currency} className="text-ink" />
+        {rich('from {money}', {
+          money: <Money market={true} amount={low} currency={currency} className="text-ink" />,
+        })}
       </span>
     )
   }
   return (
     <span>
-      <Money market={true} amount={low} currency={currency} className="text-ink" /> to{' '}
-      <Money market={true} amount={high} currency={currency} className="text-ink" />
+      {rich('{money} to {money2}', {
+        money: <Money market={true} amount={low} currency={currency} className="text-ink" />,
+        money2: <Money market={true} amount={high} currency={currency} className="text-ink" />,
+      })}
     </span>
   )
 }
@@ -120,13 +132,16 @@ export function BuyZoneBand({
       </div>
       <BarLegend>
         <span className="inline-flex items-center gap-2">
-          <span aria-hidden={true} className="h-2 w-3.5 rounded-full bg-accent" />
-          Buy zone <ZoneEdges low={low} high={high} currency={currency} />
+          {rich('{span}Buy zone {zoneEdges}', {
+            span: <span aria-hidden={true} className="h-2 w-3.5 rounded-full bg-accent" />,
+            zoneEdges: <ZoneEdges low={low} high={high} currency={currency} />,
+          })}
         </span>
         <span className="inline-flex items-center gap-2">
-          <span aria-hidden={true} className="h-3.5 w-px bg-ink" />
-          Latest price{' '}
-          <Money market={true} amount={price} currency={currency} className="text-ink" />
+          {rich('{span}Latest price {money}', {
+            span: <span aria-hidden={true} className="h-3.5 w-px bg-ink" />,
+            money: <Money market={true} amount={price} currency={currency} className="text-ink" />,
+          })}
         </span>
       </BarLegend>
     </div>

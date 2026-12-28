@@ -1,4 +1,5 @@
 import { addressLimitKey, clientBucketOf, withinRateLimit } from '@portfolio/shared'
+import { phrase } from '../i18n/text'
 import { log } from './log.server'
 import { isMobileApiPath, rejectBrowserOriginOnMobileApi } from './mobile-auth.server'
 import { TURNSTILE_FIELD, type TurnstileAction } from './turnstile'
@@ -17,9 +18,11 @@ const RATE_LIMITED = 429
 
 const UNCONFIGURED = 503
 
-const RATE_LIMITED_MESSAGE = 'Too many attempts from this connection. Wait a minute and try again.'
+const RATE_LIMITED_MESSAGE = phrase(
+  'Too many attempts from this connection. Wait a minute and try again.',
+)
 
-const CROSS_SITE_MESSAGE = 'This form was submitted from somewhere else and was refused.'
+const CROSS_SITE_MESSAGE = phrase('This form was submitted from somewhere else and was refused.')
 
 export function rejectCrossOrigin(request: Request): Response | null {
   const { pathname } = new URL(request.url)
@@ -74,11 +77,13 @@ type PublicFormGuard =
     }
   | { action: PublicFormAction; binding: LimiterBinding; challenge: false }
 
-const EVERYONE_BUSY_MESSAGE = 'Too many people are doing this at once. Wait a minute and try again.'
+const EVERYONE_BUSY_MESSAGE = phrase(
+  'Too many people are doing this at once. Wait a minute and try again.',
+)
 
-const BUSY_ADDRESS_MESSAGE =
-  'This address has been tried several times in the last minute. Complete the human check, ' +
-  'then sign in again.'
+const BUSY_ADDRESS_MESSAGE = phrase(
+  'This address has been tried several times in the last minute. Complete the human check, then sign in again.',
+)
 
 type PublicFormResult =
   | { ok: true; form: FormData; challenged: boolean }

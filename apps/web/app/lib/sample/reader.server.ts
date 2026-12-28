@@ -1,3 +1,4 @@
+import { sampleWords } from '../../i18n/written.server'
 import { asRecord, asRelationId } from '../cms-json'
 import type { CmsReader } from '../cms-read.server'
 import { type Doc, type SampleLedger, sampleLedger } from './ledger.server'
@@ -116,7 +117,7 @@ const answer = (ledger: SampleLedger, path: string): unknown => {
  */
 export function sampleReader(now: Date): CmsReader {
   const ledger = sampleLedger(now)
-  const readMaybe = async (path: string) => await answer(ledger, path)
+  const readMaybe = async (path: string) => await sampleWords(answer(ledger, path))
   return {
     readMaybe,
     read: readMaybe,

@@ -15,10 +15,10 @@ import {
   PageHeading,
   SavedNotice,
 } from '../components/ui'
+import { counted, t } from '../i18n/text'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { dividendsToRecord, skipDividend } from '../lib/dividends.server'
-import { counted } from '../lib/formats'
 import { textOf, todayIso } from '../lib/ledger-fields'
 import { NO_FAILURE } from '../lib/payload-errors'
 import { computePortfolio } from '../lib/portfolio.server'
@@ -36,7 +36,7 @@ import type { Route } from './+types/transactions'
 const whole = (entries: readonly LedgerTransaction[]) => ({ entries, count: entries.length })
 
 export function meta() {
-  return [{ title: 'Transactions and income — Portofoliu' }]
+  return [{ title: t('Transactions and income — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -105,7 +105,7 @@ function IncomeTable({
         <LedgerHead>
           <Th>{head}</Th>
           <Th align="right" flush={true}>
-            Received
+            {t('Received')}
           </Th>
         </LedgerHead>
         <LedgerBody>
@@ -125,25 +125,30 @@ function IncomeTable({
 
 function Income({ income, currency }: { income: IncomeView; currency: string }) {
   return (
-    <section aria-label="Income" className="space-y-4">
+    <section aria-label={t('Income')} className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <div>
-          <h2 className={KICKER}>Income in the last 12 months</h2>
+          <h2 className={KICKER}>{t('Income in the last 12 months')}</h2>
           <p className="mt-1 text-xs text-ink-faint">
-            Dividends and interest you recorded, at today’s exchange rates.
+            {t('Dividends and interest you recorded, at today’s exchange rates.')}
             {income.unconverted === 0
               ? null
-              : ` ${counted(income.unconverted, 'entry is', 'entries are')} left out because no exchange rate is stored.`}
+              : ` ${t('{count} left out because no exchange rate is stored.', { count: counted(income.unconverted, 'entry is', 'entries are') })}`}
           </p>
         </div>
         <Money amount={income.lastYear} currency={currency} className="text-lg" />
       </div>
       <div className="grid items-start gap-4 sm:grid-cols-2">
-        <IncomeTable label="Income by year" head="Year" rows={income.byYear} currency={currency} />
+        <IncomeTable
+          label={t('Income by year')}
+          head={t('Year')}
+          rows={income.byYear}
+          currency={currency}
+        />
         {income.byHolding.length === 0 ? null : (
           <IncomeTable
-            label="Income by holding in the last 12 months"
-            head="Last 12 months"
+            label={t('Income by holding in the last 12 months')}
+            head={t('Last 12 months')}
             rows={income.byHolding}
             currency={currency}
           />
@@ -158,14 +163,14 @@ export default function Transactions({ loaderData, actionData }: Route.Component
   return (
     <div className="max-w-3xl space-y-8">
       <PageHeading
-        kicker="Holdings"
-        title="Transactions and income"
+        kicker={t('Holdings')}
+        title={t('Transactions and income')}
         aside={
           <div className="flex flex-wrap gap-3">
             <ButtonLink to="/transactions/import" variant="quiet">
-              Import
+              {t('Import')}
             </ButtonLink>
-            <ButtonLink to="/transactions/new">Record transaction</ButtonLink>
+            <ButtonLink to="/transactions/new">{t('Record transaction')}</ButtonLink>
           </div>
         }
       />
@@ -176,18 +181,19 @@ export default function Transactions({ loaderData, actionData }: Route.Component
       <ExpectedIncomeSection expected={expected} />
       {count === 0 ? (
         <EmptyState
-          title="No transactions yet"
-          action={<ButtonLink to="/transactions/import">Import from a file</ButtonLink>}
+          title={t('No transactions yet')}
+          action={<ButtonLink to="/transactions/import">{t('Import from a file')}</ButtonLink>}
         >
-          Record what you bought, sold and received in dividends and interest. Each holding then
-          shows its real return, and this page shows your income.
+          {t(
+            'Record what you bought, sold and received in dividends and interest. Each holding then shows its real return, and this page shows your income.',
+          )}
         </EmptyState>
       ) : (
-        <section aria-label="All transactions" className="space-y-4">
+        <section aria-label={t('All transactions')} className="space-y-4">
           <TransactionsTable entries={shown} names={names} />
           {shown.length === count ? null : (
             <ButtonLink to="/transactions?all=1" variant="quiet">
-              Show all {count}
+              {t('Show all {count}', { count })}
             </ButtonLink>
           )}
         </section>

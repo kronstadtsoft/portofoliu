@@ -204,13 +204,22 @@ describe('the holdings a transaction can belong to', () => {
     expect(choices).toEqual([
       {
         value: '3',
+        own: true,
         name: 'B (Broker)',
         closed: false,
         label: 'B (Broker)',
         currency: 'RON',
         byHand: false,
       },
-      { value: '1', name: 'A', closed: true, label: 'A (closed)', currency: 'USD', byHand: false },
+      {
+        value: '1',
+        name: 'A',
+        closed: true,
+        label: 'A (closed)',
+        own: true,
+        currency: 'USD',
+        byHand: false,
+      },
     ])
   })
 })

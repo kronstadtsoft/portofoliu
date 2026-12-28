@@ -6,6 +6,7 @@ import {
   type StockSplit,
   splitOf,
 } from '@portfolio/shared'
+import { phrase } from '../i18n/text'
 import type { HoldingDoc, HoldingVersionRow } from './cms-docs.server'
 import { formatDayOf, formatQuantity } from './formats'
 
@@ -181,13 +182,16 @@ export type SplitAnswerRefusal =
   | 'rounds-to-zero'
 
 export const SPLIT_REFUSAL_MESSAGE: Record<SplitAnswerRefusal, string> = {
-  stale: 'That split was already answered, or the holding changed. Nothing was saved.',
-  'quantity-changed':
+  stale: phrase('That split was already answered, or the holding changed. Nothing was saved.'),
+  'quantity-changed': phrase(
     'This holding’s quantity changed after the split was applied, so undoing it automatically would overwrite your later edit. Update the quantity by hand instead.',
-  'history-unavailable':
+  ),
+  'history-unavailable': phrase(
     'This holding’s pre-split quantity could not be verified from version history, so automatic undo is unavailable. Edit the holding’s quantity by hand instead.',
-  'rounds-to-zero':
+  ),
+  'rounds-to-zero': phrase(
     'Applying this reverse split would round the holding’s quantity down to 0. Edit the holding’s quantity by hand instead.',
+  ),
 }
 
 export type SplitAnswerResult =

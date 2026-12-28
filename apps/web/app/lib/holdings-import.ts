@@ -18,19 +18,19 @@ import {
   MAX_IMPORT_ROWS,
   readImportTable,
 } from '@portfolio/shared'
-import { counted } from './formats'
+import { counted, phrase, t } from '../i18n/text'
 import { currencyOf, HELD_DIRECTLY, textOf } from './ledger-fields'
 import type { SelectOption } from './select-options'
 
 export const FIELD_LABELS: Record<ImportField, string> = {
-  name: 'Name',
-  symbol: 'Symbol',
-  kind: 'Kind',
-  quantity: 'Quantity',
-  unitCost: 'Cost per unit',
-  totalCost: 'Total cost',
-  currency: 'Currency',
-  value: 'Value',
+  name: phrase('Name'),
+  symbol: phrase('Symbol'),
+  kind: phrase('Kind'),
+  quantity: phrase('Quantity'),
+  unitCost: phrase('Cost per unit'),
+  totalCost: phrase('Total cost'),
+  currency: phrase('Currency'),
+  value: phrase('Value'),
 }
 
 const MARK_OPTIONS: readonly SelectOption[] = [
@@ -40,30 +40,36 @@ const MARK_OPTIONS: readonly SelectOption[] = [
 
 /** With no mark to go by, the member has to pick one. */
 export function markOptions(mark: DecimalMark | null): readonly SelectOption[] {
-  return mark === null ? [{ value: '', label: 'Pick one' }, ...MARK_OPTIONS] : MARK_OPTIONS
+  return mark === null ? [{ value: '', label: t('Pick one') }, ...MARK_OPTIONS] : MARK_OPTIONS
 }
 
-export const PICK_A_MARK =
-  'Some figures can be read two ways: 1.500 is a thousand and a half, or one and a half. Pick how numbers look in this list, then check again.'
+export const PICK_A_MARK = phrase(
+  'Some figures can be read two ways: 1.500 is a thousand and a half, or one and a half. Pick how numbers look in this list, then check again.',
+)
 
 export const PROBLEM_TEXT: Record<ImportProblem, string> = {
-  'no-name': 'This row has no name and no symbol.',
-  kind: 'The kind could not be read.',
-  quantity: 'The quantity is missing or could not be read.',
-  cost: 'The cost could not be read, or its currency is not supported.',
-  value: 'A holding without a symbol needs a value in a supported currency.',
-  'debt-with-symbol': 'A debt has no symbol. Leave the symbol empty.',
-  repeated: 'Another row is the same holding. Leave one out, or join them in the file.',
-  ambiguous: 'Two holdings in this account match this row. Edit the right one by hand.',
-  symbol: 'No price source knows this symbol. Many need an exchange ending, such as VWCE.DE.',
+  'no-name': phrase('This row has no name and no symbol.'),
+  kind: phrase('The kind could not be read.'),
+  quantity: phrase('The quantity is missing or could not be read.'),
+  cost: phrase('The cost could not be read, or its currency is not supported.'),
+  value: phrase('A holding without a symbol needs a value in a supported currency.'),
+  'debt-with-symbol': phrase('A debt has no symbol. Leave the symbol empty.'),
+  repeated: phrase('Another row is the same holding. Leave one out, or join them in the file.'),
+  ambiguous: phrase('Two holdings in this account match this row. Edit the right one by hand.'),
+  symbol: phrase(
+    'No price source knows this symbol. Many need an exchange ending, such as VWCE.DE.',
+  ),
 }
 
-export const EMPTY_LIST = 'Choose a file or paste a list with one holding on each row.'
+export const EMPTY_LIST = phrase('Choose a file or paste a list with one holding on each row.')
 
-export const NOTHING_CHOSEN = 'Every row is left out. Tick at least one to import it.'
+export const NOTHING_CHOSEN = phrase('Every row is left out. Tick at least one to import it.')
 
 export function tooManyRows(count: number): string {
-  return `That list has ${count} rows, and one import takes ${MAX_IMPORT_ROWS}. Split it into smaller files.`
+  return t(
+    'That list has {count} rows, and one import takes {MAX_IMPORT_ROWS}. Split it into smaller files.',
+    { count, MAX_IMPORT_ROWS },
+  )
 }
 
 /** A list as it stands on the page: the text, how it is read, and what the member changed. */
@@ -105,7 +111,7 @@ export const kindName = (at: number): string => `kind.${at}`
 export const readKindName = (at: number): string => `readKind.${at}`
 
 export const IMPORT_KIND_OPTIONS: readonly SelectOption[] = [
-  { value: NOT_LISTED, label: 'Kind not given' },
+  { value: NOT_LISTED, label: phrase('Kind not given') },
   ...HOLDING_KINDS.map((kind) => ({ value: kind, label: HOLDING_KIND_LABELS[kind] })),
 ]
 
@@ -207,8 +213,8 @@ export function columnSelects({ columns }: ImportDraft): readonly ColumnSelect[]
 
 export function columnOptions(headers: readonly string[]): readonly SelectOption[] {
   return [
-    { value: NOT_LISTED, label: 'Not in the list' },
-    ...headers.map((label, at) => ({ value: String(at), label })),
+    { value: NOT_LISTED, label: t('Not in the list') },
+    ...headers.map((label, at) => ({ value: String(at), label, own: true as const })),
   ]
 }
 
@@ -217,10 +223,10 @@ export function planSummary(lines: readonly ImportLine[]): string {
   const count = (action: ImportLine['action']) =>
     lines.filter((line) => line.action === action).length
   const parts = [
-    [count('create'), 'new holding', 'new holdings'],
-    [count('update'), 'change', 'changes'],
-    [count('unchanged'), 'already up to date', 'already up to date'],
-    [count('problem'), 'row to fix or leave out', 'rows to fix or leave out'],
+    [count('create'), phrase('new holding'), phrase('new holdings')],
+    [count('update'), phrase('change'), phrase('changes')],
+    [count('unchanged'), phrase('already up to date'), phrase('already up to date')],
+    [count('problem'), phrase('row to fix or leave out'), phrase('rows to fix or leave out')],
   ] as const
   return parts
     .filter(([total]) => total > 0)
@@ -236,6 +242,8 @@ export function savesIn(lines: readonly ImportLine[]): number {
 export function importedNotice(params: URLSearchParams): string | null {
   const count = Number(params.get('imported'))
   return params.has('imported') && Number.isSafeInteger(count) && count > 0
-    ? `Imported ${counted(count, 'holding', 'holdings')}. New prices are on their way.`
+    ? t('Imported {count}. New prices are on their way.', {
+        count: counted(count, 'holding', 'holdings'),
+      })
     : null
 }

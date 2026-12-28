@@ -5,6 +5,7 @@ import {
   type LabelLocale,
   sharesFor,
 } from '@portfolio/shared'
+import { currentLanguage } from '../i18n/language'
 import { listHoldings } from './cms-docs.server'
 import type { CmsReader } from './cms-read.server'
 import { exposureDraft, exposureOptions, isWhole } from './exposure'
@@ -23,7 +24,11 @@ export async function readExposure(cms: CmsReader) {
 }
 
 /** What an editor of one holding's shares opens with, or null when it has none to write. */
-export async function readHoldingExposure(cms: CmsReader, id: string, locale: LabelLocale = 'en') {
+export async function readHoldingExposure(
+  cms: CmsReader,
+  id: string,
+  locale: LabelLocale = currentLanguage(),
+) {
   const holdings = await listHoldings(cms)
   const holding = holdings.find((one) => String(one.id) === id && hasExposure(one.kind))
   if (holding === undefined) {

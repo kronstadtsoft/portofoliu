@@ -14,6 +14,7 @@ import {
   type UnrecordedDividend,
   yearBefore,
 } from '@portfolio/shared'
+import { phrase, said, t } from '../i18n/text'
 import type { HoldingDoc } from './cms-docs.server'
 import { asNumber, asText } from './cms-json'
 import {
@@ -45,36 +46,40 @@ export function transactionTypeOf(raw: string | null | undefined): TransactionTy
 }
 
 export const GAP_LINES: Record<ReturnGap, string> = {
-  'no-trades':
+  'no-trades': phrase(
     'Record what you bought to see the return: every purchase and sale, from the first one.',
-  currencies: 'No return is shown because the transactions are in more than one currency.',
-  split: 'No return is shown until you answer the stock split on the Holdings page.',
-  quantity:
+  ),
+  currencies: phrase('No return is shown because the transactions are in more than one currency.'),
+  split: phrase('No return is shown until you answer the stock split on the Holdings page.'),
+  quantity: phrase(
     'No return is shown because the purchases and sales recorded here do not add up to the quantity of the holding.',
-  outdated:
+  ),
+  outdated: phrase(
     'No return is shown because the value of this holding was written before the last trade. Edit the holding and enter what it is worth now, or confirm the value it has.',
-  value:
+  ),
+  value: phrase(
     'No return is shown because the holding has no current value in the currency of its transactions.',
+  ),
 }
 
 /** The same reasons, short enough to stand beside the name of a holding. */
 export const LEFT_OUT_LINES: Record<LeftOutGap, string> = {
-  'no-trades': 'No purchase recorded',
-  currencies: 'Transactions in more than one currency',
-  split: 'A stock split waits for your answer on the Holdings page',
-  quantity: 'Purchases and sales do not add up to its quantity',
-  outdated: 'Its value was written before the last trade',
-  value: 'No current value',
-  rate: 'No exchange rate for today or for one of its days',
+  'no-trades': phrase('No purchase recorded'),
+  currencies: phrase('Transactions in more than one currency'),
+  split: phrase('A stock split waits for your answer on the Holdings page'),
+  quantity: phrase('Purchases and sales do not add up to its quantity'),
+  outdated: phrase('Its value was written before the last trade'),
+  value: phrase('No current value'),
+  rate: phrase('No exchange rate for today or for one of its days'),
 }
 
 /** What the paid amount means for each type, as the form words it. */
 export const AMOUNT_HINTS: Record<TransactionType, string> = {
-  buy: 'The total you paid, with fees.',
-  sell: 'The total you received, after fees.',
-  dividend: 'What reached you, after any tax withheld.',
-  interest: 'What reached you, after any tax withheld.',
-  fee: 'A fee that is not part of a purchase or a sale.',
+  buy: phrase('The total you paid, with fees.'),
+  sell: phrase('The total you received, after fees.'),
+  dividend: phrase('What reached you, after any tax withheld.'),
+  interest: phrase('What reached you, after any tax withheld.'),
+  fee: phrase('A fee that is not part of a purchase or a sale.'),
 }
 
 /** The form names the pair of money fields after `paid`; the CMS keeps them side by side. */
@@ -98,15 +103,15 @@ function entryBody(form: FormData): Record<string, unknown> {
   const type = transactionTypeOf(textOf(form, 'type'))
   const date = dayToIso(textOf(form, 'date'))
   if (date === null) {
-    throw new FieldProblem('date', 'Pick the day it happened.')
+    throw new FieldProblem('date', t('Pick the day it happened.'))
   }
   const quantity = isTrade(type) ? numberOf(form, 'quantity') : null
   if (isTrade(type) && quantity === null) {
-    throw new FieldProblem('quantity', 'Enter how many units were bought or sold.')
+    throw new FieldProblem('quantity', t('Enter how many units were bought or sold.'))
   }
   const amount = numberOf(form, 'paid.amount')
   if (amount === null) {
-    throw new FieldProblem('paid.amount', 'Enter the amount.')
+    throw new FieldProblem('paid.amount', t('Enter the amount.'))
   }
   return {
     type,
@@ -127,7 +132,7 @@ export function newEntryIn(form: FormData): FormRead<Record<string, unknown>> {
     const holding = idOf(form, 'holding')
     const requestId = textOf(form, 'requestId')
     if (holding === null) {
-      throw new FieldProblem('holding', 'Pick the holding it belongs to.')
+      throw new FieldProblem('holding', t('Pick the holding it belongs to.'))
     }
     return {
       ...entryBody(form),
@@ -186,7 +191,8 @@ export function holdingChoices(
       const name = names.get(holding.id) ?? holding.name
       return {
         value: String(holding.id),
-        label: holding.closedAt === null ? name : `${name} (closed)`,
+        label: holding.closedAt === null ? name : t('{name} (closed)', { name }),
+        own: true,
         name,
         closed: holding.closedAt !== null,
         currency: entryCurrencyOf(holding, priceCurrency(holding)),
@@ -213,7 +219,7 @@ export function distinctNames(
   const accountNames = new Map(accounts.map(({ id, name }) => [id, name]))
   return new Map(
     holdings.map(({ id, name, accountId }) => {
-      const account = accountId === null ? HELD_DIRECTLY_LABEL : accountNames.get(accountId)
+      const account = accountId === null ? said(HELD_DIRECTLY_LABEL) : accountNames.get(accountId)
       return [id, times.get(name) === 1 || account === undefined ? name : `${name} (${account})`]
     }),
   )
@@ -266,7 +272,7 @@ export function incomeOf(
       .sort(([, left], [, right]) => right - left)
       .map(([id, amount]) => ({
         key: String(id),
-        label: names.get(id) ?? `Holding ${id}`,
+        label: names.get(id) ?? t('Holding {id}', { id }),
         amount,
       })),
     unconverted: received.length - converted.length,
@@ -280,21 +286,21 @@ export function savedLine(
   closed: boolean,
 ): string | null {
   if (saved?.kind === 'deleted') {
-    return 'Deleted the transaction. The holding itself was not changed.'
+    return t('Deleted the transaction. The holding itself was not changed.')
   }
   if (saved?.kind === 'updated') {
-    return 'Saved the transaction. The holding itself was not changed.'
+    return t('Saved the transaction. The holding itself was not changed.')
   }
   if (saved?.kind !== 'added' || entry === undefined) {
     return null
   }
   if (!(entry.changesHolding && isTrade(entry.type))) {
-    return 'Recorded the transaction.'
+    return t('Recorded the transaction.')
   }
   if (closed) {
-    return 'Recorded the sale. Nothing is left, so the holding is closed.'
+    return t('Recorded the sale. Nothing is left, so the holding is closed.')
   }
   return entry.type === 'buy'
-    ? 'Recorded the purchase and added it to the holding.'
-    : 'Recorded the sale and took it off the holding.'
+    ? t('Recorded the purchase and added it to the holding.')
+    : t('Recorded the sale and took it off the holding.')
 }

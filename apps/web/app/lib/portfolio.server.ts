@@ -9,6 +9,7 @@ import {
   type TargetRow,
   withinRateLimit,
 } from '@portfolio/shared'
+import { counted, t } from '../i18n/text'
 import { currentUser } from './cms.server'
 import {
   type AccountDoc,
@@ -147,7 +148,10 @@ function formatSymbolList(symbols: readonly string[]): string {
   if (symbols.length <= MAX_NAMED_SYMBOLS) {
     return symbols.join(', ')
   }
-  return `${symbols.slice(0, MAX_NAMED_SYMBOLS).join(', ')} and ${symbols.length - MAX_NAMED_SYMBOLS} more`
+  return t('{value} and {value2} more', {
+    value: symbols.slice(0, MAX_NAMED_SYMBOLS).join(', '),
+    value2: symbols.length - MAX_NAMED_SYMBOLS,
+  })
 }
 
 function matchesOwnerScope(summary: Record<string, unknown>, owner: number): boolean {
@@ -165,9 +169,13 @@ function deferredNotice(count: number): string {
   if (count <= 0) {
     return ''
   }
-  return count === 1
-    ? ' One holding was deferred to the next refresh.'
-    : ` ${count} holdings were deferred to the next refresh.`
+  const sentence =
+    count === 1
+      ? t('One holding was deferred to the next refresh.')
+      : t('{count} deferred to the next refresh.', {
+          count: counted(count, 'holding was', 'holdings were'),
+        })
+  return ` ${sentence}`
 }
 
 function summarizePartial(body: unknown, owner: number): RefreshResult {
@@ -175,8 +183,9 @@ function summarizePartial(body: unknown, owner: number): RefreshResult {
   if (summary !== null && !matchesOwnerScope(summary, owner)) {
     return {
       state: 'partial',
-      message:
+      message: t(
         'The refresh ran, but some symbols failed. The figures below are the ones that did arrive.',
+      ),
     }
   }
   const symbols = summary === null ? [] : safeHeldSymbols(summary)
@@ -191,43 +200,73 @@ function summarizePartial(body: unknown, owner: number): RefreshResult {
     return {
       state: 'partial',
       message: partial
-        ? `The refresh ran out of time and could not price ${named}.${deferred} The figures below are the ones that did arrive.`
-        : `The refresh ran, but could not price ${named}.${deferred} The figures below are the ones that did arrive.`,
+        ? t(
+            'The refresh ran out of time and could not price {named}.{deferred} The figures below are the ones that did arrive.',
+            { named, deferred },
+          )
+        : t(
+            'The refresh ran, but could not price {named}.{deferred} The figures below are the ones that did arrive.',
+            { named, deferred },
+          ),
     }
   }
   if (partial) {
     return {
       state: 'partial',
-      message: `The refresh ran out of time before finishing every holding.${deferred} The figures below are the ones that did arrive.`,
+      message: t(
+        'The refresh ran out of time before finishing every holding.{deferred} The figures below are the ones that did arrive.',
+        { deferred },
+      ),
     }
   }
   if (quotesRejected > 0 && quotesFailed === 0) {
     return {
       state: 'partial',
-      message: `The refresh ran, but ${quotesRejected === 1 ? 'one quote was' : `${quotesRejected} quotes were`} held back for safety.${deferred} The figures below are the ones that did arrive.`,
+      message: t(
+        'The refresh ran, but {count} held back for safety.{deferred} The figures below are the ones that did arrive.',
+        {
+          count:
+            quotesRejected === 1
+              ? t('one quote was')
+              : counted(quotesRejected, 'quote was', 'quotes were'),
+          deferred,
+        },
+      ),
     }
   }
   if (deferredHeldCount > 0 && quotesFailed === 0) {
     return {
       state: 'partial',
-      message: `The refresh ran, and ${deferredHeldCount === 1 ? 'one holding was' : `${deferredHeldCount} holdings were`} deferred to the next refresh. The figures below are the ones that did arrive.`,
+      message: t(
+        'The refresh ran, and {count} deferred to the next refresh. The figures below are the ones that did arrive.',
+        {
+          count:
+            deferredHeldCount === 1
+              ? t('one holding was')
+              : counted(deferredHeldCount, 'holding was', 'holdings were'),
+        },
+      ),
     }
   }
   return {
     state: 'partial',
-    message: `The refresh ran, but some symbols failed.${deferred} The figures below are the ones that did arrive.`,
+    message: t(
+      'The refresh ran, but some symbols failed.{deferred} The figures below are the ones that did arrive.',
+      { deferred },
+    ),
   }
 }
 
 async function summarize(response: Response, owner: number): Promise<RefreshResult> {
   if (response.status === OK) {
-    return { state: 'ok', message: 'Prices refreshed.' }
+    return { state: 'ok', message: t('Prices refreshed.') }
   }
   if (response.status === ACCEPTED) {
     return {
       state: 'skipped',
-      message:
+      message: t(
         'Prices are being refreshed for every account right now. Reload in a minute to see them.',
+      ),
     }
   }
   if (response.status === MULTI_STATUS) {
@@ -237,7 +276,9 @@ async function summarize(response: Response, owner: number): Promise<RefreshResu
   return {
     state: 'failed',
     code: 'refresh-failed',
-    message: `The price refresh was refused (${response.status}). Nothing was refreshed.`,
+    message: t('The price refresh was refused ({status}). Nothing was refreshed.', {
+      status: response.status,
+    }),
   }
 }
 
@@ -260,15 +301,16 @@ export async function refreshPrices(
     return {
       state: 'failed',
       code: 'refresh-busy',
-      message: 'Please wait a minute before refreshing prices again.',
+      message: t('Please wait a minute before refreshing prices again.'),
     }
   }
   const devOrigin = import.meta.env.DEV ? devRefreshOrigin(env) : null
   if (import.meta.env.DEV && devOrigin === null) {
     return {
       state: 'skipped',
-      message:
+      message: t(
         'Refresh does nothing in dev. Set PRICES_DEV_URL in apps/web/.dev.vars to aim it at a running prices worker.',
+      ),
     }
   }
   const token = env.REFRESH_TOKEN
@@ -276,7 +318,7 @@ export async function refreshPrices(
     return {
       state: 'failed',
       code: 'refresh-failed',
-      message: 'The price refresh is not set up on this server. Nothing was refreshed.',
+      message: t('The price refresh is not set up on this server. Nothing was refreshed.'),
     }
   }
   const init: RequestInit = {
@@ -296,14 +338,15 @@ export async function refreshPrices(
       return {
         state: 'failed',
         code: 'refresh-timeout',
-        message:
+        message: t(
           'The price refresh timed out. Prices may still arrive — reload in a minute to check.',
+        ),
       }
     }
     return {
       state: 'failed',
       code: 'refresh-failed',
-      message: 'The price refresh could not be reached. Nothing was refreshed.',
+      message: t('The price refresh could not be reached. Nothing was refreshed.'),
     }
   }
 }

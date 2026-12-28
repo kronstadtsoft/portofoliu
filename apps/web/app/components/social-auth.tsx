@@ -1,5 +1,6 @@
 import { SOCIAL_PROVIDER_LABELS, type SocialProvider } from '@portfolio/shared'
 import type { ReactNode } from 'react'
+import { phrase, rich, t } from '../i18n/text'
 import { AccentLink } from './ui'
 
 function AppleGlyph() {
@@ -34,11 +35,17 @@ function GoogleGlyph() {
 }
 
 export const SOCIAL_ERROR_NOTES = {
-  cancelled: 'Sign-in was cancelled. Nothing was changed.',
-  failed: 'Could not complete sign-in with your provider. Try again or use email and password.',
-  full: 'Registration is full for now. Portofoliu admits a limited number of members while it grows.',
-  'rate-limited': 'Too many sign-in attempts from this connection. Wait a minute and try again.',
-  unavailable: 'That sign-in method is not enabled on this server.',
+  cancelled: phrase('Sign-in was cancelled. Nothing was changed.'),
+  failed: phrase(
+    'Could not complete sign-in with your provider. Try again or use email and password.',
+  ),
+  full: phrase(
+    'Registration is full for now. Portofoliu admits a limited number of members while it grows.',
+  ),
+  'rate-limited': phrase(
+    'Too many sign-in attempts from this connection. Wait a minute and try again.',
+  ),
+  unavailable: phrase('That sign-in method is not enabled on this server.'),
 } as const
 
 export type SocialErrorReason = keyof typeof SOCIAL_ERROR_NOTES
@@ -52,10 +59,10 @@ export function socialErrorReason(params: URLSearchParams): SocialErrorReason | 
 
 const AGAIN_NOTES = {
   ...SOCIAL_ERROR_NOTES,
-  'other-member':
-    'That account is not linked to this membership. Nothing was changed. Choose the account you ' +
-    'joined with.',
-  confirmed: 'You signed in again. Finish within five minutes.',
+  'other-member': phrase(
+    'That account is not linked to this membership. Nothing was changed. Choose the account you joined with.',
+  ),
+  confirmed: phrase('You signed in again. Finish within five minutes.'),
 } as const
 
 export type SocialReason = keyof typeof AGAIN_NOTES
@@ -95,8 +102,10 @@ export function SignInAgain({
     <div className="max-w-lg space-y-2 text-xs leading-relaxed text-ink-soft">
       {providers.length === 0 ? (
         <p>
-          You have no password here, and this site cannot sign you in with Apple or Google in a
-          browser. <AccentLink to="/forgot-password">Set a password by email</AccentLink> first.
+          {rich(
+            'You have no password here, and this site cannot sign you in with Apple or Google in a browser. <a>Set a password by email</a> first.',
+            { a: (inner) => <AccentLink to="/forgot-password">{inner}</AccentLink> },
+          )}
         </p>
       ) : (
         <p>{children}</p>
@@ -108,7 +117,7 @@ export function SignInAgain({
             href={`/auth/${provider}?again=1&next=${encodeURIComponent(next)}`}
             className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline underline-offset-4"
           >
-            Sign in again with {SOCIAL_PROVIDER_LABELS[provider]}
+            {t('Sign in again with {value}', { value: SOCIAL_PROVIDER_LABELS[provider] })}
           </a>
         ))}
       </div>
@@ -137,7 +146,7 @@ export function SocialAuthButtons({
           className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-md bg-ink px-4 py-2.5 text-sm font-medium text-paper transition-opacity hover:opacity-90"
         >
           <AppleGlyph />
-          <span>Continue with Apple</span>
+          <span>{t('Continue with Apple')}</span>
         </a>
       ) : null}
       {google ? (
@@ -146,12 +155,14 @@ export function SocialAuthButtons({
           className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-md border border-hairline bg-surface px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink-soft"
         >
           <GoogleGlyph />
-          <span>Continue with Google</span>
+          <span>{t('Continue with Google')}</span>
         </a>
       ) : null}
       <div className="flex items-center gap-3 pt-2">
         <div className="h-px flex-1 bg-hairline" />
-        <span className="font-mono text-[11px] uppercase tracking-widest text-ink-faint">or</span>
+        <span className="font-mono text-[11px] uppercase tracking-widest text-ink-faint">
+          {t('or')}
+        </span>
         <div className="h-px flex-1 bg-hairline" />
       </div>
     </div>

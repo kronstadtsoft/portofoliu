@@ -1,6 +1,7 @@
 import type { GainView, HoldingKind, ValuationIssue } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Form, Link } from 'react-router'
+import { phrase, said, t } from '../i18n/text'
 import {
   formatMultiplier,
   formatQuantity,
@@ -76,7 +77,7 @@ export function Quantity({
   const { hidden } = useAmounts()
   if (quantity === null) {
     return (
-      <span className="text-ink-faint" title="Valued by hand, not per unit">
+      <span className="text-ink-faint" title={t('Valued by hand, not per unit')}>
         —
       </span>
     )
@@ -99,7 +100,7 @@ export function Quantity({
 /** A share of everything owned, the same measure the dashboard uses. */
 function Weight({ row, owned }: { row: HoldingRowView; owned: number }) {
   if (row.owed) {
-    return <span className="text-ink-soft">{OWED_WEIGHT}</span>
+    return <span className="text-ink-soft">{said(OWED_WEIGHT)}</span>
   }
   const weight = formatWeight(row.value, owned)
   const tone = weight === '—' ? 'text-ink-faint' : 'text-ink-soft'
@@ -133,24 +134,29 @@ function ReopenButton({ id }: { id: number }) {
       <input type="hidden" name="intent" value="reopen" />
       <input type="hidden" name="id" value={id} />
       <button type="submit" className={QUIET_LINK}>
-        Reopen
+        {t('Reopen')}
       </button>
     </Form>
   )
 }
 
 const STALE_DETAIL_LABELS: Record<StaleDetail['kind'], string> = {
-  price: 'price not refreshed since',
-  fx: 'FX rate not refreshed since',
-  manual: 'manual value from',
+  price: phrase('price not refreshed since'),
+  fx: phrase('FX rate not refreshed since'),
+  manual: phrase('manual value from'),
 }
 
 function staleDetailTitle(detail: StaleDetail): string {
   if (detail.kind === 'manual') {
-    return `Stale manual value. Last updated ${detail.since.stamp}. The figure may be out of date.`
+    return t('Stale manual value. Last updated {stamp}. The figure may be out of date.', {
+      stamp: detail.since.stamp,
+    })
   }
-  const subject = detail.kind === 'fx' ? 'FX rate' : 'price'
-  return `Stale ${subject}. No refresh has succeeded since ${detail.since.stamp}. The figure may be out of date.`
+  const subject = detail.kind === 'fx' ? t('FX rate') : t('price')
+  return t(
+    'Stale {subject}. No refresh has succeeded since {stamp}. The figure may be out of date.',
+    { subject, stamp: detail.since.stamp },
+  )
 }
 
 function HoldingCell({ row }: { row: HoldingRowView }) {
@@ -162,7 +168,7 @@ function HoldingCell({ row }: { row: HoldingRowView }) {
         <StaleFlag
           key={`stale-${detail.kind}`}
           since={detail.since}
-          label={STALE_DETAIL_LABELS[detail.kind]}
+          label={said(STALE_DETAIL_LABELS[detail.kind])}
           title={staleDetailTitle(detail)}
         />,
       )
@@ -173,14 +179,14 @@ function HoldingCell({ row }: { row: HoldingRowView }) {
   for (const flag of row.flags) {
     notes.push(
       <span key={flag} className="text-xs text-flag">
-        {flag}
+        {said(flag)}
       </span>,
     )
   }
   if (row.closedOn !== null) {
     notes.push(
       <span key="closed" className="text-xs text-ink-faint">
-        closed {row.closedOn}
+        {t('closed {closedOn}', { closedOn: row.closedOn })}
       </span>,
       <ReopenButton key="reopen" id={row.id} />,
     )
@@ -190,10 +196,10 @@ function HoldingCell({ row }: { row: HoldingRowView }) {
       <Link
         key="note"
         to={`/research/${row.noteId}`}
-        aria-label={`Research note on ${row.name}`}
+        aria-label={t('Research note on {name}', { name: row.name })}
         className={QUIET_LINK}
       >
-        Research note
+        {t('Research note')}
       </Link>,
     )
   }
@@ -276,31 +282,31 @@ function Head({ showCost }: { showCost: boolean }) {
     <thead>
       <tr className={HEAD_ROW}>
         <th scope="col" className={`${HEAD_CELL} ${PAD} w-full`}>
-          Holding
+          {t('Holding')}
         </th>
         <th scope="col" className={`${HEAD_CELL} ${PAD} max-lg:hidden`}>
-          Symbol
+          {t('Symbol')}
         </th>
         <th scope="col" className={`${HEAD_CELL} ${PAD} text-right max-lg:hidden`}>
-          Quantity
+          {t('Quantity')}
         </th>
         {showCost ? (
           <>
             <th scope="col" className={`${HEAD_CELL} ${PAD} text-right max-lg:hidden`}>
-              Cost
+              {t('Cost')}
             </th>
             <th scope="col" className={`${HEAD_CELL} ${PAD} text-right max-lg:hidden`}>
-              <abbr title="Gain on cost, at today's rates" className="no-underline">
-                Gain
+              <abbr title={t("Gain on cost, at today's rates")} className="no-underline">
+                {t('Gain')}
               </abbr>
             </th>
           </>
         ) : null}
         <th scope="col" className={`${HEAD_CELL} ${PAD} text-right`}>
-          Value
+          {t('Value')}
         </th>
         <th scope="col" className={`${HEAD_CELL} ${WEIGHT_CELL}`}>
-          Weight
+          {t('Weight')}
         </th>
       </tr>
     </thead>
@@ -349,7 +355,7 @@ function GroupTitle({
 
 function GroupWeight({ group, owned }: { group: HoldingGroupView; owned: number }) {
   if (owedOnly(group)) {
-    return <span className="text-xs text-ink-faint">{OWED_WEIGHT}</span>
+    return <span className="text-xs text-ink-faint">{said(OWED_WEIGHT)}</span>
   }
   if (group.gross === 0) {
     return null
@@ -385,7 +391,9 @@ function GroupRows({
             owed={debtOnly}
           />
           {group.unvaluedCount > 0 ? (
-            <p className="mt-0.5 text-xs text-flag">{group.unvaluedCount} not valued</p>
+            <p className="mt-0.5 text-xs text-flag">
+              {t('{unvaluedCount} not valued', { unvaluedCount: group.unvaluedCount })}
+            </p>
           ) : null}
         </td>
         <td className={`pt-1 pb-2 align-bottom sm:pt-6 ${WEIGHT_CELL}`}>
@@ -432,7 +440,7 @@ function GroupRows({
             )}
             {row.gain === null ? null : (
               <span className={`block text-xs ${FOLDED.lg}`}>
-                <Gain gain={row.gain} /> <span className="text-ink-faint">on cost</span>
+                <Gain gain={row.gain} /> <span className="text-ink-faint">{t('on cost')}</span>
               </span>
             )}
           </Td>

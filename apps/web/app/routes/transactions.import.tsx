@@ -22,9 +22,10 @@ import {
   PageHeading,
   useBusy,
 } from '../components/ui'
+import { counted, rich, said, t } from '../i18n/text'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { counted, formatDay } from '../lib/formats'
+import { formatDay, formatSignedPct } from '../lib/formats'
 import { importHistory, type Review } from '../lib/history-import.server'
 import { columnOptions, markOptions, PICK_A_MARK } from '../lib/holdings-import'
 import { rawText } from '../lib/list-upload.server'
@@ -46,12 +47,15 @@ import type { Route } from './+types/transactions.import'
 
 function noticeText(notice: HistoryNotice): string {
   return notice.code === 'partly-saved'
-    ? `Saved ${notice.saved} of ${counted(notice.of, 'transaction', 'transactions')}.`
+    ? t('Saved {saved} of {count}.', {
+        saved: notice.saved,
+        count: counted(notice.of, 'transaction', 'transactions'),
+      })
     : READ_AGAIN
 }
 
 export function meta() {
-  return [{ title: 'Import transactions — Portofoliu' }]
+  return [{ title: t('Import transactions — Portofoliu') }]
 }
 
 interface Shown {
@@ -105,24 +109,29 @@ function FileStep({ text }: { text: string }) {
   return (
     <div className="max-w-xl space-y-5">
       <FileField
-        label="CSV file"
+        label={t('CSV file')}
         name="file"
         accept=".csv,.tsv,.txt,text/csv,text/plain"
-        hint={`The history of transactions from your broker, or a sheet saved as CSV. Up to ${MAX_TRADE_ROWS} rows.`}
+        hint={t(
+          'The history of transactions from your broker, or a sheet saved as CSV. Up to {MAX_TRADE_ROWS} rows.',
+          { MAX_TRADE_ROWS },
+        )}
       />
       <TextareaField
-        label="Or paste the list"
+        label={t('Or paste the list')}
         name="text"
         rows={6}
         defaultValue={text}
-        hint="Copied cells from Excel or Google Sheets work too. Include the row with the headings."
+        hint={t(
+          'Copied cells from Excel or Google Sheets work too. Include the row with the headings.',
+        )}
       />
       <div className="flex gap-3">
         <Button name="intent" value="check" disabled={busy}>
-          {busy ? 'Checking…' : 'Check the list'}
+          {busy ? t('Checking…') : t('Check the list')}
         </Button>
         <ButtonLink to="/transactions" variant="quiet">
-          Cancel
+          {t('Cancel')}
         </ButtonLink>
       </div>
     </div>
@@ -136,7 +145,7 @@ function ReadingFields({ list }: { list: ReadHistory }) {
     <fieldset className="space-y-4">
       <input type="hidden" name="guessedMark" value={list.guessedMark ?? ''} />
       <input type="hidden" name="guessedOrder" value={list.guessedOrder ?? ''} />
-      <legend className={`mb-3 ${KICKER}`}>How the list is read</legend>
+      <legend className={`mb-3 ${KICKER}`}>{t('How the list is read')}</legend>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {historySelects(list).map(({ name, label, value }) => (
           <SelectField
@@ -148,36 +157,39 @@ function ReadingFields({ list }: { list: ReadHistory }) {
           />
         ))}
         <SelectField
-          label="Dates look like"
+          label={t('Dates look like')}
           name="dayOrder"
           defaultValue={reading.dayOrder ?? ''}
           options={orderOptions(reading.dayOrder)}
         />
         <SelectField
-          label="Numbers look like"
+          label={t('Numbers look like')}
           name="decimalMark"
           defaultValue={reading.decimalMark ?? ''}
           options={markOptions(reading.decimalMark)}
         />
         <SelectField
-          label="Currency if not written"
+          label={t('Currency if not written')}
           name="currency"
           defaultValue={reading.currency}
           options={CURRENCY_OPTIONS}
         />
       </div>
       <p className="max-w-xl text-xs text-ink-faint">
-        The total is what a purchase cost with its fees, or what a sale brought after them. Pick a
-        fee only when the total leaves it out.
+        {t(
+          'The total is what a purchase cost with its fees, or what a sale brought after them. Pick a fee only when the total leaves it out.',
+        )}
       </p>
       {list.feesNotAdded.length === 0 ? null : (
         <Notice tone="warn">
-          Not added to the amounts: {list.feesNotAdded.join(', ')}. That is right when the total
-          already includes them.
+          {t(
+            'Not added to the amounts: {value}. That is right when the total already includes them.',
+            { value: list.feesNotAdded.join(', ') },
+          )}
         </Notice>
       )}
-      {reading.dayOrder === null ? <Notice tone="warn">{PICK_AN_ORDER}</Notice> : null}
-      {reading.decimalMark === null ? <Notice tone="warn">{PICK_A_MARK}</Notice> : null}
+      {reading.dayOrder === null ? <Notice tone="warn">{said(PICK_AN_ORDER)}</Notice> : null}
+      {reading.decimalMark === null ? <Notice tone="warn">{said(PICK_A_MARK)}</Notice> : null}
     </fieldset>
   )
 }
@@ -186,10 +198,10 @@ function HoldingFields({ list, choices }: Pick<Review, 'list' | 'choices'>) {
   if (list.instruments.length === 0) {
     return null
   }
-  const options = [{ value: '', label: 'Leave out' }, ...choices]
+  const options = [{ value: '', label: t('Leave out') }, ...choices]
   return (
     <fieldset className="space-y-4">
-      <legend className={`mb-3 ${KICKER}`}>Which holding each one is</legend>
+      <legend className={`mb-3 ${KICKER}`}>{t('Which holding each one is')}</legend>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {list.instruments.map(({ key, label, rows, holdingId }, place) => (
           <div key={key}>
@@ -206,9 +218,10 @@ function HoldingFields({ list, choices }: Pick<Review, 'list' | 'choices'>) {
       </div>
       {list.instruments.every(({ holdingId }) => holdingId !== null) ? null : (
         <p className="max-w-xl text-sm text-ink-soft">
-          Transactions belong to a holding. If one is missing here,{' '}
-          <AccentLink to="/holdings/new">add the holding</AccentLink> first, then check the list
-          again.
+          {rich(
+            'Transactions belong to a holding. If one is missing here, <a>add the holding</a> first, then check the list again.',
+            { a: (inner) => <AccentLink to="/holdings/new">{inner}</AccentLink> },
+          )}
         </p>
       )}
     </fieldset>
@@ -219,11 +232,13 @@ function OutlookLine({ quantity, read }: Pick<TradeOutlook, 'quantity' | 'read'>
   if (read.ok) {
     const { rate, yearly } = read.performance
     return rate === null ? (
-      'The trades add up.'
+      t('The trades add up.')
     ) : (
       <>
-        The trades add up. Return {rate > 0 ? '+' : ''}
-        {rate.toFixed(1)}%{yearly ? ' a year' : ''}.
+        {t(
+          yearly ? 'The trades add up. Return {rate} a year.' : 'The trades add up. Return {rate}.',
+          { rate: formatSignedPct(rate) },
+        )}
       </>
     )
   }
@@ -231,34 +246,40 @@ function OutlookLine({ quantity, read }: Pick<TradeOutlook, 'quantity' | 'read'>
     case 'quantity':
       return (
         <span className="text-flag-ink">
-          The trades do not lead to the <Quantity quantity={quantity} /> you hold, so no return is
-          shown until they do. Is an earlier trade missing?
+          {rich(
+            'The trades do not lead to the {quantity} you hold, so no return is shown until they do. Is an earlier trade missing?',
+            { quantity: <Quantity quantity={quantity} /> },
+          )}
         </span>
       )
     case 'no-trades':
-      return 'No purchase yet, so no return is shown.'
+      return t('No purchase yet, so no return is shown.')
     case 'currencies':
       return (
         <span className="text-flag-ink">
-          The transactions are in more than one currency, so no return is shown.
+          {t('The transactions are in more than one currency, so no return is shown.')}
         </span>
       )
     case 'split':
-      return 'A stock split waits for your answer on the Holdings page.'
+      return t('A stock split waits for your answer on the Holdings page.')
     default:
-      return 'The holding needs a current value before a return is shown.'
+      return t('The holding needs a current value before a return is shown.')
   }
 }
 
 function Outlooks({ outlooks }: Pick<Review, 'outlooks'>) {
   return outlooks.length === 0 ? null : (
-    <section aria-label="After the import" className="space-y-2">
-      <h2 className={KICKER}>After the import</h2>
+    <section aria-label={t('After the import')} className="space-y-2">
+      <h2 className={KICKER}>{t('After the import')}</h2>
       <ul className="space-y-1.5 text-sm text-ink-soft">
         {outlooks.map(({ holdingId, name, added, quantity, read }) => (
           <li key={holdingId}>
-            <span className="font-medium text-ink">{name}</span>, {added} new:{' '}
-            <OutlookLine quantity={quantity} read={read} />
+            {rich('<span>{name}</span>, {added} new: {outlookLine}', {
+              span: (inner) => <span className="font-medium text-ink">{inner}</span>,
+              name,
+              added,
+              outlookLine: <OutlookLine quantity={quantity} read={read} />,
+            })}
           </li>
         ))}
       </ul>
@@ -268,35 +289,35 @@ function Outlooks({ outlooks }: Pick<Review, 'outlooks'>) {
 
 function Verdict({ row, failure }: { row: PlannedRow; failure: string | undefined }) {
   if (failure !== undefined) {
-    return <span className="text-down">{failure}</span>
+    return <span className="text-down">{said(failure)}</span>
   }
   switch (row.state) {
     case 'new':
-      return 'New'
+      return t('New')
     case 'recorded':
-      return <span className="text-ink-faint">Already recorded</span>
+      return <span className="text-ink-faint">{t('Already recorded')}</span>
     case 'left-out':
-      return <span className="text-ink-faint">Left out</span>
+      return <span className="text-ink-faint">{t('Left out')}</span>
     case 'no-holding':
-      return <span className="text-ink-faint">No holding picked</span>
+      return <span className="text-ink-faint">{t('No holding picked')}</span>
     default:
-      return <span className="text-ink-faint">{ROW_PROBLEM_TEXT[row.state]}</span>
+      return <span className="text-ink-faint">{said(ROW_PROBLEM_TEXT[row.state])}</span>
   }
 }
 
 function RowsTable({ rows, failures }: Pick<Review, 'rows'> & Pick<Shown, 'failures'>) {
   return (
     <Card className="px-4 py-2 sm:px-6">
-      <Ledger label="Rows in the list">
+      <Ledger label={t('Rows in the list')}>
         <LedgerHead>
-          <Th>Import</Th>
-          <Th>Transaction</Th>
+          <Th>{t('Import')}</Th>
+          <Th>{t('Transaction')}</Th>
           <Th align="right" collapse="sm">
-            Quantity
+            {t('Quantity')}
           </Th>
-          <Th align="right">Amount</Th>
+          <Th align="right">{t('Amount')}</Th>
           <Th flush={true} collapse="lg">
-            What happens
+            {t('What happens')}
           </Th>
         </LedgerHead>
         <LedgerBody>
@@ -316,7 +337,7 @@ function RowsTable({ rows, failures }: Pick<Review, 'rows'> & Pick<Shown, 'failu
                         name="include"
                         value={at}
                         defaultChecked={included}
-                        aria-label={`Import row ${at + 1}, ${label}`}
+                        aria-label={t('Import row {value}, {label}', { value: at + 1, label })}
                         className="size-4 accent-accent"
                       />
                     </>
@@ -324,12 +345,14 @@ function RowsTable({ rows, failures }: Pick<Review, 'rows'> & Pick<Shown, 'failu
                 </Td>
                 <Td className="min-w-28 [overflow-wrap:anywhere]">
                   {trade === null
-                    ? `Row ${at + 1}`
-                    : `${TRANSACTION_TYPE_LABELS[trade.type]}, ${formatDay(trade.day)}`}
+                    ? t('Row {value}', { value: at + 1 })
+                    : `${said(TRANSACTION_TYPE_LABELS[trade.type])}, ${formatDay(trade.day)}`}
                   {label === '' ? null : <div className="text-xs text-ink-soft">{label}</div>}
                   {trade === null || trade.quantity === null ? null : (
                     <div className={`text-xs text-ink-soft ${FOLDED.sm}`}>
-                      Quantity <Quantity quantity={trade.quantity} />
+                      {rich('Quantity {quantity}', {
+                        quantity: <Quantity quantity={trade.quantity} />,
+                      })}
                     </div>
                   )}
                   <div className={`mt-1 text-xs text-ink-soft ${FOLDED.lg}`}>{verdict}</div>
@@ -380,13 +403,15 @@ function ReviewStep({ review, failures }: { review: Review } & Pick<Shown, 'fail
       </p>
       <div className="flex flex-wrap gap-3">
         <Button variant="quiet" name="intent" value="check" disabled={busy}>
-          Check again
+          {t('Check again')}
         </Button>
         <Button name="intent" value="save" disabled={busy || saves === 0}>
-          {busy ? 'Working…' : `Save ${counted(saves, 'transaction', 'transactions')}`}
+          {busy
+            ? t('Working…')
+            : t('Save {count}', { count: counted(saves, 'transaction', 'transactions') })}
         </Button>
         <ButtonLink to="/transactions/import" variant="quiet" reloadDocument={true}>
-          Start over
+          {t('Start over')}
         </ButtonLink>
       </div>
     </div>
@@ -398,12 +423,12 @@ export default function ImportTransactions({ actionData }: Route.ComponentProps)
   const notice = actionData?.notice ?? null
   return (
     <div className="space-y-6">
-      <PageHeading kicker="From a list" title="Import transactions" />
+      <PageHeading kicker={t('From a list')} title={t('Import transactions')} />
       <p className="max-w-xl text-sm leading-relaxed text-ink-soft">
-        Bring in what you bought, sold and received in the past. Your holdings stay as they are: the
-        list explains how you got to them, so that each one shows its real return. You see every row
-        before anything is saved. Your assistant can do this too:{' '}
-        <AccentLink to="/assistant">give it the statement</AccentLink>.
+        {rich(
+          'Bring in what you bought, sold and received in the past. Your holdings stay as they are: the list explains how you got to them, so that each one shows its real return. You see every row before anything is saved. Your assistant can do this too: <a>give it the statement</a>.',
+          { a: (inner) => <AccentLink to="/assistant">{inner}</AccentLink> },
+        )}
       </p>
       <Form method="post" encType="multipart/form-data" className="space-y-6">
         <FailureNotice failure={actionData?.failure ?? NO_FAILURE} />

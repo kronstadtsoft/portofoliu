@@ -1,4 +1,5 @@
 import { expectedScenarioValue, plainDecimal } from '@portfolio/shared'
+import { phrase, t } from '../i18n/text'
 import { asArray, asNumber, asRecord, asText } from './cms-json'
 import type { Draft } from './ledger-fields'
 import { numberOf, orNull, textOf } from './ledger-fields'
@@ -8,9 +9,9 @@ export const MAX_SCENARIOS = 6
 export const PROBABILITY_TOLERANCE = 0.5
 
 export const SEED_SCENARIOS: readonly ScenarioInput[] = [
-  { name: 'Bear', valuePerShare: null, probabilityPct: 25, note: null },
-  { name: 'Base', valuePerShare: null, probabilityPct: 50, note: null },
-  { name: 'Bull', valuePerShare: null, probabilityPct: 25, note: null },
+  { name: phrase('Bear'), valuePerShare: null, probabilityPct: 25, note: null },
+  { name: phrase('Base'), valuePerShare: null, probabilityPct: 50, note: null },
+  { name: phrase('Bull'), valuePerShare: null, probabilityPct: 25, note: null },
 ]
 
 export interface ScenarioInput {
@@ -134,7 +135,7 @@ export function scenarioRowsOf(form: FormData): readonly ScenarioInput[] {
     const note = orNull(textOf(form, `${prefix}.note`))
     if (name !== '' || valuePerShare !== null || probabilityPct !== null || note !== null) {
       rows.push({
-        name: name === '' ? `Scenario ${index + 1}` : name,
+        name: name === '' ? t('Scenario {value}', { value: index + 1 }) : name,
         valuePerShare,
         probabilityPct,
         note,

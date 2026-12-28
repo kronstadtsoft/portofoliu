@@ -11,21 +11,21 @@ import {
   readExposureText,
   sameShares,
 } from '@portfolio/shared'
+import { currentLanguage } from '../i18n/language'
+import { phrase, type Text, t } from '../i18n/text'
 import { textOf } from './ledger-fields'
 import type { FormFailure } from './payload-errors'
 import type { SelectOption } from './select-options'
 
 const WHOLE = 100
 
-export const NOT_KNOWN = 'Not known'
+export const NOT_KNOWN = phrase('Not known')
 
-export const EXPOSURE_WORDS: Record<
-  ExposureField,
-  { readonly one: string; readonly heading: string }
-> = {
-  sectors: { one: 'sector', heading: 'Sectors' },
-  countries: { one: 'country', heading: 'Countries' },
-}
+export const EXPOSURE_WORDS: Record<ExposureField, { readonly one: Text; readonly heading: Text }> =
+  {
+    sectors: { one: phrase('sector'), heading: phrase('Sectors') },
+    countries: { one: phrase('country'), heading: phrase('Countries') },
+  }
 
 export const exposureOptions = (
   field: ExposureField,
@@ -48,25 +48,31 @@ export const exposureDraft = (
   field: ExposureField,
   shares: ExposureShares | null,
   picks: boolean,
-  locale: LabelLocale = 'en',
+  locale: LabelLocale = currentLanguage(),
 ): string => {
   const [only = ''] = Object.keys(shares ?? {})
   return picks ? only : exposureText(field, shares, locale)
 }
 
 function problemOf(field: ExposureField, reading: ExposureReading & { ok: false }): string {
-  const { one } = EXPOSURE_WORDS[field]
   switch (reading.reason) {
     case 'name':
-      return `No ${one} is known by the name in “${reading.line}”.`
+      return t(
+        field === 'sectors'
+          ? 'No sector is known by the name in “{line}”.'
+          : 'No country is known by the name in “{line}”.',
+        { line: reading.line },
+      )
     case 'share':
-      return `“${reading.line}” needs a percentage between 0 and 100.`
+      return t('“{line}” needs a percentage between 0 and 100.', { line: reading.line })
     case 'numbers':
-      return `“${reading.line}” has more than one number. Keep only its percentage.`
+      return t('“{line}” has more than one number. Keep only its percentage.', {
+        line: reading.line,
+      })
     case 'repeated':
-      return `“${reading.line}” is there twice.`
+      return t('“{line}” is there twice.', { line: reading.line })
     default:
-      return `These add up to ${reading.sum}%, which is more than the whole.`
+      return t('These add up to {sum}%, which is more than the whole.', { sum: reading.sum })
   }
 }
 
@@ -97,7 +103,7 @@ export function exposureIn(
           ? { code: `exposure-sum-${field}`, about: String(reading.sum) }
           : { code: `exposure-${reading.reason}`, about: reading.line }
     } else if (reading.shares === null && textOf(form, lentName(field)) !== '') {
-      fields[field] = 'Another holding of this symbol has this list. Clear it there.'
+      fields[field] = t('Another holding of this symbol has this list. Clear it there.')
       first ??= { code: 'exposure-lent' }
     } else if (!isStillLent(form, field, reading.shares)) {
       body[field] = reading.shares

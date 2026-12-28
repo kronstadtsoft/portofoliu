@@ -10,44 +10,45 @@ import {
   MAX_API_KEY_LABEL,
   usageDayOf,
 } from '@portfolio/shared'
+import { phrase, said, t } from '../i18n/text'
 import { asNumber, asRecord, asText, docsOf, query } from './cms-json'
 import { formatNumber } from './formats'
 import type { FieldErrors } from './payload-errors'
 import { rawOf } from './settings-fields'
 
-export const API_KEYS_LEDE =
-  'A key lets a program or an assistant use your ledger without your password. Whatever it ' +
-  'may do, it reaches your ledger and no other.'
+export const API_KEYS_LEDE = phrase(
+  'A key lets a program or an assistant use your ledger without your password. Whatever it may do, it reaches your ledger and no other.',
+)
 
-export const MINTED_ONCE =
-  'This is the only time the key is shown. Copy it now. Nobody can read it back later, not ' +
-  'even the administrator.'
+export const MINTED_ONCE = phrase(
+  'This is the only time the key is shown. Copy it now. Nobody can read it back later, not even the administrator.',
+)
 
-export const API_KEY_REMOVE_NOTE =
-  'The key stops working at once. Anything that uses it is refused from then on.'
+export const API_KEY_REMOVE_NOTE = phrase(
+  'The key stops working at once. Anything that uses it is refused from then on.',
+)
 
-export const MCP_CONNECTION_TAG = 'Connected application'
+export const MCP_CONNECTION_TAG = phrase('Connected application')
 
-export const MCP_CONNECTION_NOTE =
-  'A key marked as a connected application was created when you approved a connection. ' +
-  'Remove it and that application is disconnected at once. There is nothing else to disconnect.'
+export const MCP_CONNECTION_NOTE = phrase(
+  'A key marked as a connected application was created when you approved a connection. Remove it and that application is disconnected at once. There is nothing else to disconnect.',
+)
 
-export const LAST_USED_NOTE =
-  'Last use is recorded at most once every five minutes. A key used a moment ago may still say ' +
-  'never used.'
+export const LAST_USED_NOTE = phrase(
+  'Last use is recorded at most once every five minutes. A key used a moment ago may still say never used.',
+)
 
-export const API_KEY_LABEL_LABEL = 'What this key is for'
+export const API_KEY_LABEL_LABEL = phrase('What this key is for')
 
-export const API_KEY_SCOPE_LABEL = 'What it may do'
+export const API_KEY_SCOPE_LABEL = phrase('What it may do')
 
-export const UNRECOGNISED_SCOPE_LABEL =
-  'Unknown scope. Remove this key if you do not know what it is for.'
+export const UNRECOGNISED_SCOPE_LABEL = phrase(
+  'Unknown scope. Remove this key if you do not know what it is for.',
+)
 
-const UNNAMED_KEY = 'Give the key a name, so you can tell it from the others later.'
+const UNNAMED_KEY = phrase('Give the key a name, so you can tell it from the others later.')
 
-const OVERLONG_KEY_LABEL = `Use at most ${MAX_API_KEY_LABEL} characters.`
-
-const UNKNOWN_SCOPE = 'A key is read only, or read and write.'
+const UNKNOWN_SCOPE = phrase('A key is read only, or read and write.')
 
 export interface ApiKeyRow {
   readonly id: number
@@ -173,18 +174,23 @@ export function apiKeySection(
 
 export function operationsNote(count: number): string {
   if (count === 0) {
-    return 'No operations today'
+    return t('No operations today')
   }
-  return count === 1 ? '1 operation today' : `${formatNumber(count, 0)} operations today`
+  return count === 1
+    ? t('1 operation today')
+    : t('{number} operations today', { number: formatNumber(count, 0) })
 }
 
 export function planNote(plan: ApiPlan, operationsToday: number): string {
   const limits = API_PLAN_LIMITS[plan]
-  return (
-    `${API_PLAN_LABELS[plan]} plan: ${formatNumber(limits.burstPerMinute, 0)} requests a minute, ` +
-    `${formatNumber(limits.operationsPerDay, 0)} operations a day. You have used ` +
-    `${formatNumber(operationsToday, 0)} today. The count resets at midnight UTC. ` +
-    'Plans are set by hand, so there is nothing to buy.'
+  return t(
+    '{plan} plan: {burst} requests a minute, {daily} operations a day. You have used {used} today. The count resets at midnight UTC. Plans are set by hand, so there is nothing to buy.',
+    {
+      plan: said(API_PLAN_LABELS[plan]),
+      burst: formatNumber(limits.burstPerMinute, 0),
+      daily: formatNumber(limits.operationsPerDay, 0),
+      used: formatNumber(operationsToday, 0),
+    },
   )
 }
 
@@ -194,7 +200,7 @@ export function apiKeyProblem(form: FormData): FieldErrors {
     return { label: UNNAMED_KEY }
   }
   if (label.length > MAX_API_KEY_LABEL) {
-    return { label: OVERLONG_KEY_LABEL }
+    return { label: t('Use at most {most} characters.', { most: MAX_API_KEY_LABEL }) }
   }
   return asScope(rawOf(form, 'scope')) === null ? { scope: UNKNOWN_SCOPE } : {}
 }

@@ -3,6 +3,7 @@ import { FailureNotice, SubmitRow } from '../components/form'
 import { ResearchFields } from '../components/research-form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { PageHeading } from '../components/ui'
+import { t } from '../i18n/text'
 import { listTemplates } from '../lib/checklist-templates.server'
 import { getSettings, listTags } from '../lib/cms-docs.server'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
@@ -23,7 +24,7 @@ import { resolveChecklist, resolveTags } from '../lib/research-write.server'
 import type { Route } from './+types/research.new'
 
 export function meta() {
-  return [{ title: 'Write a note — Portofoliu' }]
+  return [{ title: t('Write a note — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -98,11 +99,12 @@ export default function NewResearch({ loaderData, actionData }: Route.ComponentP
   const checked = new Set(actionData?.tagIds ?? [])
   return (
     <div className="max-w-2xl space-y-7">
-      <PageHeading kicker="New note" title="Write a note" />
+      <PageHeading kicker={t('New note')} title={t('Write a note')} />
 
       <p className="max-w-prose text-sm leading-relaxed text-ink-soft">
-        Everything below the company name is optional. A note is worth writing before it is finished
-        — the checklist and the value per share can wait for the reading.
+        {t(
+          'Everything below the company name is optional. A note is worth writing before it is finished — the checklist and the value per share can wait for the reading.',
+        )}
       </p>
 
       <Form method="post" className="space-y-7">
@@ -117,7 +119,7 @@ export default function NewResearch({ loaderData, actionData }: Route.ComponentP
           templates={loaderData.templates}
           zoneStamp={null}
         />
-        <SubmitRow label="Save note" busyLabel="Saving…" cancelTo="/research" />
+        <SubmitRow label={t('Save note')} busyLabel={t('Saving…')} cancelTo="/research" />
       </Form>
     </div>
   )

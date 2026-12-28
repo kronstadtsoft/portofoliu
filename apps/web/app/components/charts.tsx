@@ -1,6 +1,8 @@
 import type { CurrencyShare } from '@portfolio/shared'
 import type { ReactNode } from 'react'
+import { t } from '../i18n/text'
 import type { CategorySlice } from '../lib/categories'
+import { formatNumber } from '../lib/formats'
 import { barPct } from './bars'
 import { Money } from './ui'
 
@@ -58,7 +60,9 @@ export function formatShare(value: number, total: number): string {
     return '—'
   }
   const pct = (value / total) * 100
-  return pct > 0 && pct < SMALLEST_SHARE ? '<0.1%' : `${pct.toFixed(1)}%`
+  return pct > 0 && pct < SMALLEST_SHARE
+    ? `<${formatNumber(SMALLEST_SHARE, 1)}%`
+    : `${formatNumber(pct, 1)}%`
 }
 
 interface ShareRow {
@@ -86,8 +90,8 @@ function ShareTable({
       <thead className="sr-only">
         <tr>
           <th scope="col">{heading}</th>
-          <th scope="col">Value</th>
-          <th scope="col">Share</th>
+          <th scope="col">{t('Value')}</th>
+          <th scope="col">{t('Share')}</th>
         </tr>
       </thead>
       <tbody>
@@ -118,8 +122,8 @@ export function DonutLegend({
 }) {
   return (
     <ShareTable
-      caption="What you own, by category"
-      heading="Category"
+      caption={t('What you own, by category')}
+      heading={t('Category')}
       currency={currency}
       rows={slices.map(({ key, label, color, value }) => ({
         key,
@@ -199,8 +203,8 @@ export function CurrencySplit({
 }) {
   return (
     <ShareBars
-      caption="What you own, by the currency it is priced in"
-      heading="Currency"
+      caption={t('What you own, by the currency it is priced in')}
+      heading={t('Currency')}
       currency={currency}
       codes={true}
       rows={shares.map((share) => ({

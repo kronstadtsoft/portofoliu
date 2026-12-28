@@ -28,8 +28,8 @@ import {
   tradeRowFrom,
   utcDay,
 } from '@portfolio/shared'
+import { counted, phrase, t } from '../i18n/text'
 import type { HoldingDoc } from './cms-docs.server'
-import { counted } from './formats'
 import { type ColumnSelect, NOT_LISTED } from './holdings-import'
 import { currencyOf, textOf } from './ledger-fields'
 import type { SelectOption } from './select-options'
@@ -38,48 +38,55 @@ import type { SelectOption } from './select-options'
 export const MAX_TRADE_ROWS = 500
 
 const FIELD_LABELS: Record<TradeField, string> = {
-  date: 'Date',
-  type: 'Type',
-  name: 'Name',
-  symbol: 'Symbol',
-  quantity: 'Quantity',
-  price: 'Price per unit',
-  amount: 'Total amount',
-  fee: 'Fee to add',
-  currency: 'Currency',
+  date: phrase('Date'),
+  type: phrase('Type'),
+  name: phrase('Name'),
+  symbol: phrase('Symbol'),
+  quantity: phrase('Quantity'),
+  price: phrase('Price per unit'),
+  amount: phrase('Total amount'),
+  fee: phrase('Fee to add'),
+  currency: phrase('Currency'),
 }
 
 export const ROW_PROBLEM_TEXT: Record<TradeRowProblem, string> = {
-  type: 'Not a purchase, sale, dividend, interest or fee.',
-  date: 'The date could not be read, or has not come yet.',
-  quantity: 'The quantity is missing or could not be read.',
-  amount: 'The amount is missing or could not be read.',
-  currency: 'The currency is not supported, or the fee is in another one.',
+  type: phrase('Not a purchase, sale, dividend, interest or fee.'),
+  date: phrase('The date could not be read, or has not come yet.'),
+  quantity: phrase('The quantity is missing or could not be read.'),
+  amount: phrase('The amount is missing or could not be read.'),
+  currency: phrase('The currency is not supported, or the fee is in another one.'),
 }
 
-export const EMPTY_HISTORY = 'Choose a file or paste a list with one transaction on each row.'
+export const EMPTY_HISTORY = phrase(
+  'Choose a file or paste a list with one transaction on each row.',
+)
 
-export const READ_AGAIN =
-  'Nothing was saved yet, because the list is read in another way since the last check. These are the rows as they are now.'
+export const READ_AGAIN = phrase(
+  'Nothing was saved yet, because the list is read in another way since the last check. These are the rows as they are now.',
+)
 
-export const NOTHING_TO_SAVE = 'Every row is left out. Tick at least one to import it.'
+export const NOTHING_TO_SAVE = phrase('Every row is left out. Tick at least one to import it.')
 
-export const ALL_RECORDED = 'There is nothing new to save in this list.'
+export const ALL_RECORDED = phrase('There is nothing new to save in this list.')
 
 export function tooManyTrades(count: number): string {
-  return `That list has ${count} rows, and one import takes ${MAX_TRADE_ROWS}. Split it into smaller files, the oldest first.`
+  return t(
+    'That list has {count} rows, and one import takes {MAX_TRADE_ROWS}. Split it into smaller files, the oldest first.',
+    { count, MAX_TRADE_ROWS },
+  )
 }
 
-export const PICK_AN_ORDER =
-  'Some dates can be read two ways: 03/04/2025 is in April or in March. Pick how dates look in this list, then check again.'
+export const PICK_AN_ORDER = phrase(
+  'Some dates can be read two ways: 03/04/2025 is in April or in March. Pick how dates look in this list, then check again.',
+)
 
 const ORDER_OPTIONS: readonly SelectOption[] = [
-  { value: 'day-first', label: 'Day first: 31/12/2025' },
-  { value: 'month-first', label: 'Month first: 12/31/2025' },
+  { value: 'day-first', label: phrase('Day first: 31/12/2025') },
+  { value: 'month-first', label: phrase('Month first: 12/31/2025') },
 ]
 
 export function orderOptions(order: DayOrder | null): readonly SelectOption[] {
-  return order === null ? [{ value: '', label: 'Pick one' }, ...ORDER_OPTIONS] : ORDER_OPTIONS
+  return order === null ? [{ value: '', label: t('Pick one') }, ...ORDER_OPTIONS] : ORDER_OPTIONS
 }
 
 export interface ReadHistory {
@@ -190,7 +197,7 @@ function instrumentsIn(
             key,
             label:
               [...new Set([first.symbol, first.name])].filter(Boolean).join(' · ') ||
-              'Rows without a name',
+              t('Rows without a name'),
             rows: own.length,
             holdingId: holdingFor(holdings, first),
           },
@@ -274,11 +281,11 @@ export function historySelects({ reading }: ReadHistory): readonly ColumnSelect[
 export function historySummary(rows: readonly PlannedRow[]): string {
   const counts = historyCounts(rows)
   const parts = [
-    [counts.fresh, 'new transaction', 'new transactions'],
-    [counts.recorded, 'already recorded', 'already recorded'],
-    [counts.noHolding, 'row without a holding', 'rows without a holding'],
-    [counts.unreadable, 'row that is not imported', 'rows that are not imported'],
-    [counts.leftOut, 'row left out', 'rows left out'],
+    [counts.fresh, phrase('new transaction'), phrase('new transactions')],
+    [counts.recorded, phrase('already recorded'), phrase('already recorded')],
+    [counts.noHolding, phrase('row without a holding'), phrase('rows without a holding')],
+    [counts.unreadable, phrase('row that is not imported'), phrase('rows that are not imported')],
+    [counts.leftOut, phrase('row left out'), phrase('rows left out')],
   ] as const
   return parts
     .filter(([total]) => total > 0)
@@ -290,6 +297,8 @@ export function historySummary(rows: readonly PlannedRow[]): string {
 export function importedTradesNotice(params: URLSearchParams): string | null {
   const count = Number(params.get('imported'))
   return params.has('imported') && Number.isSafeInteger(count) && count > 0
-    ? `Imported ${counted(count, 'transaction', 'transactions')}. Your holdings were not changed.`
+    ? t('Imported {count}. Your holdings were not changed.', {
+        count: counted(count, 'transaction', 'transactions'),
+      })
     : null
 }

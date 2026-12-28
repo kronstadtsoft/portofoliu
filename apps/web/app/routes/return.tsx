@@ -15,15 +15,16 @@ import {
   Stat,
   toneFor,
 } from '../components/ui'
+import { counted, said, t } from '../i18n/text'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { counted, formatDay, formatSignedPct } from '../lib/formats'
+import { formatDay, formatSignedPct } from '../lib/formats'
 import { LEFT_OUT_LINES } from '../lib/transactions'
 import { readWholeReturn, shownOverTime } from '../lib/transactions.server'
 import type { Route } from './+types/return'
 
 export function meta() {
-  return [{ title: 'Return — Portofoliu' }]
+  return [{ title: t('Return — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -43,7 +44,9 @@ function Rate({ rate }: { rate: number | null }) {
 const staleLine = (stale: number): string | undefined =>
   stale === 0
     ? undefined
-    : `${counted(stale, 'holding has', 'holdings have')} an old price, value or exchange rate.`
+    : t('{count} an old price, value or exchange rate.', {
+        count: counted(stale, 'holding has', 'holdings have'),
+      })
 
 function WholePanel({
   whole,
@@ -57,32 +60,36 @@ function WholePanel({
   const start = formatDay(whole.since)
   return (
     <section
-      aria-label="Return"
+      aria-label={t('Return')}
       className="grid gap-x-6 gap-y-6 min-[30rem]:grid-cols-2 sm:grid-cols-3"
     >
       <Stat
-        label={whole.yearly ? 'Return per year' : 'Return'}
+        label={whole.yearly ? t('Return per year') : t('Return')}
         footnote={
           whole.yearly
-            ? `Money-weighted, since ${start}: it counts when each amount went in and came out.`
-            : `Since ${start}, on everything you bought. A yearly figure needs a full year.`
+            ? t('Money-weighted, since {start}: it counts when each amount went in and came out.', {
+                start,
+              })
+            : t('Since {start}, on everything you bought. A yearly figure needs a full year.', {
+                start,
+              })
         }
       >
         <Rate rate={whole.rate} />
       </Stat>
-      <Stat label="Gained in total" footnote="Sold, held and received, less fees.">
+      <Stat label={t('Gained in total')} footnote={t('Sold, held and received, less fees.')}>
         <Gained amount={whole.total} currency={currency} />
       </Stat>
-      <Stat label="Worth today" footnote={staleLine(stale)}>
+      <Stat label={t('Worth today')} footnote={staleLine(stale)}>
         <Money amount={whole.value} currency={currency} />
       </Stat>
-      <Stat label="Bought in total" footnote="Also with money from earlier sales.">
+      <Stat label={t('Bought in total')} footnote={t('Also with money from earlier sales.')}>
         <Money amount={whole.invested} currency={currency} />
       </Stat>
-      <Stat label="Income">
+      <Stat label={t('Income')}>
         <Money amount={whole.income} currency={currency} />
       </Stat>
-      <Stat label="Separate fees">
+      <Stat label={t('Separate fees')}>
         <Money amount={whole.fees} currency={currency} />
       </Stat>
     </section>
@@ -91,15 +98,15 @@ function WholePanel({
 
 function ByHolding({ rows, currency }: { rows: PortfolioReturn['counted']; currency: string }) {
   return (
-    <section aria-label="By holding" className="space-y-3">
-      <h2 className={KICKER}>By holding</h2>
+    <section aria-label={t('By holding')} className="space-y-3">
+      <h2 className={KICKER}>{t('By holding')}</h2>
       <Card className="min-w-0 px-4 pb-1 sm:px-5">
-        <Ledger label="Return by holding">
+        <Ledger label={t('Return by holding')}>
           <LedgerHead>
-            <Th>Holding</Th>
-            <Th align="right">Return</Th>
+            <Th>{t('Holding')}</Th>
+            <Th align="right">{t('Return')}</Th>
             <Th align="right" flush={true}>
-              Gained
+              {t('Gained')}
             </Th>
           </LedgerHead>
           <LedgerBody>
@@ -110,13 +117,13 @@ function ByHolding({ rows, currency }: { rows: PortfolioReturn['counted']; curre
                     {name}
                   </Link>
                   {stale ? (
-                    <span className="block text-xs text-flag">Old price or value</span>
+                    <span className="block text-xs text-flag">{t('Old price or value')}</span>
                   ) : null}
                 </Td>
                 <Td align="right" className="whitespace-nowrap">
                   <Rate rate={rate} />
                   <span className="block text-xs text-ink-faint">
-                    {yearly ? 'per year' : 'in total'}
+                    {yearly ? t('per year') : t('in total')}
                   </span>
                 </Td>
                 <Td align="right" flush={true} className="whitespace-nowrap">
@@ -136,15 +143,15 @@ function LeftOut({ rows }: { rows: PortfolioReturn['leftOut'] }) {
     return null
   }
   return (
-    <section aria-label="Not counted" className="space-y-3">
-      <h2 className={KICKER}>Not counted</h2>
+    <section aria-label={t('Not counted')} className="space-y-3">
+      <h2 className={KICKER}>{t('Not counted')}</h2>
       <ul className="space-y-2 text-sm">
         {rows.map(({ holdingId, name, gap }) => (
           <li key={holdingId} className="[overflow-wrap:anywhere]">
             <Link to={`/holdings/${holdingId}/transactions`} className={QUIET_LINK}>
               {name}
             </Link>
-            <span className="block text-xs text-ink-faint">{LEFT_OUT_LINES[gap]}</span>
+            <span className="block text-xs text-ink-faint">{said(LEFT_OUT_LINES[gap])}</span>
           </li>
         ))}
       </ul>
@@ -157,10 +164,15 @@ const coverage = ({
   counted: parts,
   leftOut,
 }: Pick<PortfolioReturn, 'counted' | 'leftOut'>): string => {
-  const base = `${counted(parts.length, 'holding', 'holdings')} counted, sold ones included.`
+  const base = t('{count} counted, sold ones included.', {
+    count: counted(parts.length, 'holding', 'holdings'),
+  })
   return leftOut.length === 0
     ? base
-    : `${base} ${counted(leftOut.length, 'holding is', 'holdings are')} not counted: see why below.`
+    : t('{base} {count} not counted: see why below.', {
+        base,
+        count: counted(leftOut.length, 'holding is', 'holdings are'),
+      })
 }
 
 export default function WholeReturn({ loaderData }: Route.ComponentProps) {
@@ -168,28 +180,30 @@ export default function WholeReturn({ loaderData }: Route.ComponentProps) {
   return (
     <div className="max-w-3xl space-y-8">
       <PageHeading
-        kicker="Holdings"
-        title="Return"
+        kicker={t('Holdings')}
+        title={t('Return')}
         aside={
           <ButtonLink to="/transactions" variant="quiet">
-            Transactions
+            {t('Transactions')}
           </ButtonLink>
         }
       />
       {whole === null ? (
         <EmptyState
-          title="No return yet"
-          action={<ButtonLink to="/transactions/import">Import from a file</ButtonLink>}
+          title={t('No return yet')}
+          action={<ButtonLink to="/transactions/import">{t('Import from a file')}</ButtonLink>}
         >
-          Record what you bought and sold, from the first purchase. This page then shows what your
-          investments returned together, and what the same money would have made in an index.
+          {t(
+            'Record what you bought and sold, from the first purchase. This page then shows what your investments returned together, and what the same money would have made in an index.',
+          )}
         </EmptyState>
       ) : (
         <>
           <p className="-mt-4 text-xs text-ink-faint">
-            {coverage(loaderData)} Debts, and cash without a recorded purchase, are left out.
-            Amounts in another currency are converted at the rate of their day, so exchange rates
-            are part of the return.
+            {t(
+              '{coverage} Debts, and cash without a recorded purchase, are left out. Amounts in another currency are converted at the rate of their day, so exchange rates are part of the return.',
+              { coverage: coverage(loaderData) },
+            )}
           </p>
           <WholePanel
             whole={whole}
@@ -198,14 +212,15 @@ export default function WholeReturn({ loaderData }: Route.ComponentProps) {
           />
           <OverTime shown={loaderData.overTime} yearlyAbove={whole.yearly} />
           <IndexPanel
-            subject="Your investments"
+            subject={t('Your investments')}
             performance={{ ...whole, currency }}
             indexes={indexes}
           />
           {indexes.length > 0 ? null : (
             <p className="text-xs text-ink-soft">
-              No comparison with an index is shown. It needs index prices for every day you bought
-              or sold, and an index that would have had enough to pay what you took out.
+              {t(
+                'No comparison with an index is shown. It needs index prices for every day you bought or sold, and an index that would have had enough to pay what you took out.',
+              )}
             </p>
           )}
           <ByHolding rows={parts} currency={currency} />

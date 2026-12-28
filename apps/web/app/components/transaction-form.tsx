@@ -1,5 +1,6 @@
 import { isTrade } from '@portfolio/shared'
 import { useState } from 'react'
+import { phrase, said, t } from '../i18n/text'
 import type { Draft } from '../lib/ledger-fields'
 import type { FieldErrors } from '../lib/payload-errors'
 import {
@@ -19,10 +20,11 @@ import {
   useHydrated,
 } from './form'
 
-const PICK_A_HOLDING = { value: '', label: 'Pick a holding' }
+const PICK_A_HOLDING = { value: '', label: phrase('Pick a holding') }
 
-const BY_HAND_NOTE =
-  'This holding is valued by hand. Its value stays as it is, so update that on the holding too.'
+const BY_HAND_NOTE = phrase(
+  'This holding is valued by hand. Its value stays as it is, so update that on the holding too.',
+)
 
 /** The fields of a transaction. With `holdings` it is a new one, which also picks its holding. */
 export function TransactionFields({
@@ -49,7 +51,7 @@ export function TransactionFields({
     <>
       {holdings === null ? null : (
         <SelectField
-          label="Holding"
+          label={t('Holding')}
           name="holding"
           options={[PICK_A_HOLDING, ...holdings]}
           value={picked}
@@ -59,7 +61,7 @@ export function TransactionFields({
       )}
       <div className="grid gap-5 sm:grid-cols-2">
         <SelectField
-          label="Type"
+          label={t('Type')}
           name="type"
           options={TYPE_OPTIONS}
           defaultValue={type}
@@ -69,7 +71,7 @@ export function TransactionFields({
           error={errors['type']}
         />
         <DateField
-          label="Date"
+          label={t('Date')}
           name="date"
           required={true}
           defaultValue={draft['date']}
@@ -78,36 +80,43 @@ export function TransactionFields({
       </div>
       <div hidden={!trade}>
         <DecimalField
-          label="Quantity"
+          label={t('Quantity')}
           name="quantity"
           defaultValue={draft['quantity']}
-          hint="The units bought or sold."
+          hint={t('The units bought or sold.')}
           error={errors['quantity']}
         />
       </div>
       <MoneyField
-        label="Amount"
+        label={t('Amount')}
         name="paid"
         amount={draft['paid.amount']}
         currency={currency}
-        hint={AMOUNT_HINTS[type]}
+        hint={said(AMOUNT_HINTS[type])}
         errors={errors}
       />
       {holdings === null ? null : (
         <div hidden={!trade} className="space-y-2">
           <CheckboxField
-            label="The holding already includes this"
+            label={t('The holding already includes this')}
             name="included"
             defaultChecked={draft['included'] === 'true'}
-            hint="Leave it off to change the quantity and cost of the holding now. Turn it on for past trades that its quantity already counts."
+            hint={t(
+              'Leave it off to change the quantity and cost of the holding now. Turn it on for past trades that its quantity already counts.',
+            )}
           />
           {holding?.byHand === true ? (
-            <p className="text-xs text-ink-soft">{BY_HAND_NOTE}</p>
+            <p className="text-xs text-ink-soft">{said(BY_HAND_NOTE)}</p>
           ) : null}
         </div>
       )}
-      <Disclosure summary="Notes" open={notes !== ''}>
-        <TextareaField label="Notes" name="notes" defaultValue={notes} error={errors['notes']} />
+      <Disclosure summary={t('Notes')} open={notes !== ''}>
+        <TextareaField
+          label={t('Notes')}
+          name="notes"
+          defaultValue={notes}
+          error={errors['notes']}
+        />
       </Disclosure>
     </>
   )

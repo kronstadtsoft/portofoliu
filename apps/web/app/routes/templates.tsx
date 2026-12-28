@@ -1,6 +1,7 @@
 import { data, Form, Link, redirect } from 'react-router'
 import { RouteErrorBoundary } from '../components/route-error'
 import { Button, ButtonLink, Card, KICKER, Notice, PageHeading } from '../components/ui'
+import { phrase, rich, said, t } from '../i18n/text'
 import { addStarterTemplates, listTemplates } from '../lib/checklist-templates.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -9,7 +10,7 @@ import type { Route } from './+types/templates'
 const BAD_REQUEST = 400
 
 export function meta() {
-  return [{ title: 'Checklist templates — Portofoliu' }]
+  return [{ title: t('Checklist templates — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -28,30 +29,31 @@ export async function action({ request, context }: Route.ActionArgs) {
 
 export const ErrorBoundary = RouteErrorBoundary
 
-const LEDE =
-  'A checklist template is the set of tests you ask of every business. A note copies one when ' +
-  'it is attached, so what you change here never rewrites a note already written.'
+const LEDE = phrase(
+  'A checklist template is the set of tests you ask of every business. A note copies one when it is attached, so what you change here never rewrites a note already written.',
+)
 
 function Starters({ error }: { error: string | null }) {
   return (
     <div className="space-y-6">
-      <PageHeading kicker="Checklists" title="Templates" />
+      <PageHeading kicker={t('Checklists')} title={t('Templates')} />
       {error === null ? null : <Notice tone="warn">{error}</Notice>}
       <Card className="max-w-2xl px-6 py-7">
-        <p className={KICKER}>Nothing defined yet</p>
+        <p className={KICKER}>{t('Nothing defined yet')}</p>
         <div className="mt-3 max-w-prose space-y-3 text-sm leading-relaxed text-ink-soft">
-          <p>{LEDE}</p>
+          <p>{said(LEDE)}</p>
           <p>
-            Two are worth having from the start: <strong>Quality compounder</strong>, the eight
-            things a business has to demonstrate, and <strong>Downside-first</strong>, the same
-            reading from the other end. Both are yours to edit once they exist.
+            {rich(
+              'Two are worth having from the start: <b>Quality compounder</b>, the eight things a business has to demonstrate, and <b2>Downside-first</b2>, the same reading from the other end. Both are yours to edit once they exist.',
+              { b: (inner) => <strong>{inner}</strong>, b2: (inner) => <strong>{inner}</strong> },
+            )}
           </p>
         </div>
         <div className="mt-5 flex flex-wrap items-center gap-4">
           <Form method="post">
-            <Button>Add the starter templates</Button>
+            <Button>{t('Add the starter templates')}</Button>
           </Form>
-          <ButtonLink to="/templates/new">Write your own</ButtonLink>
+          <ButtonLink to="/templates/new">{t('Write your own')}</ButtonLink>
         </div>
       </Card>
     </div>
@@ -66,11 +68,11 @@ export default function Templates({ loaderData, actionData }: Route.ComponentPro
   return (
     <div className="space-y-6">
       <PageHeading
-        kicker="Checklists"
-        title="Templates"
-        aside={<ButtonLink to="/templates/new">New template</ButtonLink>}
+        kicker={t('Checklists')}
+        title={t('Templates')}
+        aside={<ButtonLink to="/templates/new">{t('New template')}</ButtonLink>}
       />
-      <p className="max-w-prose text-sm leading-relaxed text-ink-soft">{LEDE}</p>
+      <p className="max-w-prose text-sm leading-relaxed text-ink-soft">{said(LEDE)}</p>
       <Card className="px-4 sm:px-5">
         <ul className="divide-y divide-hairline">
           {templates.map((template) => (
@@ -83,7 +85,7 @@ export default function Templates({ loaderData, actionData }: Route.ComponentPro
                   {template.name}
                 </Link>
                 <span className="tnum font-mono text-xs text-ink-faint">
-                  {template.items.length} {template.items.length === 1 ? 'item' : 'items'}
+                  {template.items.length} {template.items.length === 1 ? t('item') : t('items')}
                 </span>
               </div>
               {template.description === null ? null : (

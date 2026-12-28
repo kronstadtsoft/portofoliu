@@ -26,6 +26,7 @@ import {
   VALUATION_SOURCES,
   type ValuationSource,
 } from '@portfolio/shared'
+import { t } from '../i18n/text'
 import { asFlag, asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
 import { type SubjectGroups, subjectGroups } from './event-fields'
@@ -142,7 +143,7 @@ export function toHolding(record: Record<string, unknown>): HoldingDoc | null {
   }
   return {
     id,
-    name: asText(record['name']) ?? `Holding ${id}`,
+    name: asText(record['name']) ?? t('Holding {id}', { id }),
     accountId: asRelationId(record['account']),
     kind: asKind(record['kind']),
     valuation: asValuation(record['valuation']),
@@ -185,7 +186,7 @@ export async function listAccounts(cms: CmsReader): Promise<readonly AccountDoc[
     return [
       {
         id,
-        name: asText(record['name']) ?? `Account ${id}`,
+        name: asText(record['name']) ?? t('Account {id}', { id }),
         institution: asText(record['institution']),
         type: asText(record['type']),
         currency: asCurrency(record['currency']),
@@ -216,7 +217,9 @@ export async function eventSubjects(cms: CmsReader): Promise<SubjectGroups> {
   ])
   const notes = research.docs.flatMap((doc) => {
     const id = asNumber(doc['id'])
-    return id === null ? [] : [{ id, company: asText(doc['company']) ?? `Research ${id}` }]
+    return id === null
+      ? []
+      : [{ id, company: asText(doc['company']) ?? t('Research {id}', { id }) }]
   })
   return subjectGroups(holdings, notes)
 }
@@ -291,7 +294,8 @@ export function accountOptions(accounts: readonly AccountDoc[]): readonly Accoun
     .sort((left, right) => Number(left.archived) - Number(right.archived))
     .map((account) => ({
       value: String(account.id),
-      label: account.archived ? `${account.name} (archived)` : account.name,
+      label: account.archived ? t('{name} (archived)', { name: account.name }) : account.name,
+      own: true,
       archived: account.archived,
     }))
 }

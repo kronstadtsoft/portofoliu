@@ -1,4 +1,5 @@
 import { MAX_CHECKLIST_TEMPLATE_ITEMS } from '@portfolio/shared'
+import { t } from '../i18n/text'
 import { settleKey, type TemplateItem } from './checklist-items'
 import { asArray, asNumber, asRecord, asText } from './cms-json'
 import type { Draft } from './ledger-fields'
@@ -39,7 +40,7 @@ export function readTemplate(doc: Record<string, unknown>): TemplateDoc | null {
   }
   return {
     id,
-    name: asText(doc['name']) ?? `Checklist ${id}`,
+    name: asText(doc['name']) ?? t('Checklist {id}', { id }),
     description: asText(doc['description']),
     items: readTemplateItems(doc['items']),
     updatedAt: asText(doc['updatedAt']),
