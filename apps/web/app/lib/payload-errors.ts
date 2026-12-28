@@ -1,15 +1,17 @@
+import { phrase } from '../i18n/text'
 import { asArray, asRecord, asText } from './cms-json'
 
 const GENERIC_MESSAGE = /^the following field/i
 
 const FORBIDDEN = 403
 
-export const PAYLOAD_NOT_ALLOWED = 'You are not allowed to perform this action.'
+export const PAYLOAD_NOT_ALLOWED = phrase('You are not allowed to perform this action.')
 
-export const WRITE_FALLBACK = 'That change was not saved. Try again in a moment.'
+export const WRITE_FALLBACK = phrase('That change was not saved. Try again in a moment.')
 
-export const REFUSAL_FALLBACK =
-  'That change was refused. You are not allowed to make it, so trying again will not help.'
+export const REFUSAL_FALLBACK = phrase(
+  'That change was refused. You are not allowed to make it, so trying again will not help.',
+)
 
 export function isRefusal(response: Response): boolean {
   return response.status === FORBIDDEN

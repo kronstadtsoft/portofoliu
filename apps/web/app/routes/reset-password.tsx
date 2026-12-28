@@ -8,6 +8,7 @@ import { data, Form, redirect, useNavigation } from 'react-router'
 import { AuthErrorBoundary, AuthLayout, AuthOutcome } from '../components/auth-layout'
 import { MISMATCH_MESSAGE, PasswordField } from '../components/password-field'
 import { AccentLink, AddressField, Button, FormAlert } from '../components/ui'
+import { rich, said, t } from '../i18n/text'
 import { SUSPENDED_SAVED_COPY } from '../lib/account-status'
 import {
   linkAddress,
@@ -37,18 +38,18 @@ function titleOf(state: {
   savedOnly: boolean
 }): string {
   if (state.suspended || state.savedOnly) {
-    return 'Password saved'
+    return t('Password saved')
   }
   if (!state.hasToken) {
-    return 'Open the link from your email'
+    return t('Open the link from your email')
   }
-  return state.link === null ? 'Choose a new password' : 'That reset link no longer works'
+  return state.link === null ? t('Choose a new password') : t('That reset link no longer works')
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
   return [
     {
-      title: `${loaderData === undefined ? 'Choose a new password' : titleOf(loaderData)} — Portofoliu`,
+      title: `${loaderData === undefined ? t('Choose a new password') : titleOf(loaderData)} — Portofoliu`,
     },
   ]
 }
@@ -126,7 +127,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   return data(
-    { error: 'That reset link is invalid or has expired. Ask for a new one.', invalid: false },
+    { error: t('That reset link is invalid or has expired. Ask for a new one.'), invalid: false },
     { status: 400 },
   )
 }
@@ -138,10 +139,10 @@ export default function ResetPassword({ loaderData, actionData }: Route.Componen
   if (loaderData.suspended) {
     return (
       <AuthOutcome
-        title="Password saved"
-        lede={SUSPENDED_SAVED_COPY.lede}
-        note={SUSPENDED_SAVED_COPY.note}
-        footer={<AccentLink to="/account-suspended">What this means</AccentLink>}
+        title={t('Password saved')}
+        lede={said(SUSPENDED_SAVED_COPY.lede)}
+        note={said(SUSPENDED_SAVED_COPY.note)}
+        footer={<AccentLink to="/account-suspended">{t('What this means')}</AccentLink>}
       />
     )
   }
@@ -149,10 +150,12 @@ export default function ResetPassword({ loaderData, actionData }: Route.Componen
   if (loaderData.savedOnly) {
     return (
       <AuthOutcome
-        title="Password saved"
-        lede="Your password was changed. Sign in with the new one."
-        note="We could not sign you in just now, but the new password is in place and the reset link is used up."
-        footer={<AccentLink to="/login">Sign in</AccentLink>}
+        title={t('Password saved')}
+        lede={t('Your password was changed. Sign in with the new one.')}
+        note={t(
+          'We could not sign you in just now, but the new password is in place and the reset link is used up.',
+        )}
+        footer={<AccentLink to="/login">{t('Sign in')}</AccentLink>}
       />
     )
   }
@@ -163,45 +166,49 @@ export default function ResetPassword({ loaderData, actionData }: Route.Componen
         title={titleOf(loaderData)}
         lede={
           loaderData.link === null
-            ? 'This page sets a new password only when opened from a reset email.'
-            : 'It was already used, or it is more than an hour old.'
+            ? t('This page sets a new password only when opened from a reset email.')
+            : t('It was already used, or it is more than an hour old.')
         }
-        note="A reset link works once and stops working an hour after it was sent. Open the newest one from your inbox, or ask for another."
-        footer={<AccentLink to="/forgot-password">Ask for a new link</AccentLink>}
+        note={t(
+          'A reset link works once and stops working an hour after it was sent. Open the newest one from your inbox, or ask for another.',
+        )}
+        footer={<AccentLink to="/forgot-password">{t('Ask for a new link')}</AccentLink>}
       />
     )
   }
 
   return (
     <AuthLayout
-      title="Choose a new password"
-      lede="Pick a long password, or let your password manager make one. This link works once."
+      title={t('Choose a new password')}
+      lede={t('Pick a long password, or let your password manager make one. This link works once.')}
       footer={
         <span>
-          Link expired? <AccentLink to="/forgot-password">Ask for another</AccentLink>
+          {rich('Link expired? <a>Ask for another</a>', {
+            a: (inner) => <AccentLink to="/forgot-password">{inner}</AccentLink>,
+          })}
         </span>
       }
     >
       <Form method="post" className="mt-8 space-y-5">
         <AddressField email={loaderData.email} />
         <PasswordField
-          label="New password"
+          label={t('New password')}
           name="password"
           autoComplete="new-password"
-          hint={PASSWORD_RULE}
+          hint={said(PASSWORD_RULE)}
           rule={{ email: loaderData.email }}
           error={actionData?.invalid === true ? actionData.error : null}
         />
         <PasswordField
-          label="Repeat the password"
+          label={t('Repeat the password')}
           name="confirmation"
           autoComplete="new-password"
           matches="password"
         />
         {actionData === undefined || actionData.invalid ? null : (
-          <FormAlert key={actionData.error}>{actionData.error}</FormAlert>
+          <FormAlert key={actionData.error}>{said(actionData.error)}</FormAlert>
         )}
-        <Button disabled={busy}>{busy ? 'Saving…' : 'Save new password'}</Button>
+        <Button disabled={busy}>{busy ? t('Saving…') : t('Save new password')}</Button>
       </Form>
     </AuthLayout>
   )

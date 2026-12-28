@@ -1,4 +1,5 @@
 import { EVENT_TYPE_LABELS, EVENT_TYPES, type EventType } from '@portfolio/shared'
+import { phrase, said, t } from '../i18n/text'
 import { asRelationId, asText } from './cms-json'
 import { type Draft, dateInputValue, dayToIso, editedFromOf, orNull, textOf } from './ledger-fields'
 import type { FieldErrors } from './payload-errors'
@@ -11,10 +12,11 @@ const LINKED_TYPES: ReadonlySet<EventType> = new Set<EventType>([
   'guidance',
 ])
 
-export const SUBJECT_HINT =
-  'Earnings, ex-dividend, AGM and guidance belong to something — name the holding or the note they concern.'
+export const SUBJECT_HINT = phrase(
+  'Earnings, ex-dividend, AGM and guidance belong to something — name the holding or the note they concern.',
+)
 
-export const NOT_LINKED: SelectOption = { value: '', label: 'Nothing in particular' }
+export const NOT_LINKED: SelectOption = { value: '', label: phrase('Nothing in particular') }
 
 export const TYPE_OPTIONS: readonly SelectOption[] = EVENT_TYPES.map((type) => ({
   value: type,
@@ -81,19 +83,22 @@ export function subjectGroups(
   return {
     holdings: holdings.map((holding) => ({
       value: `holding:${holding.id}`,
-      label: holding.closedAt === null ? holding.name : `${holding.name} (closed)`,
+      label:
+        holding.closedAt === null ? holding.name : t('{name} (closed)', { name: holding.name }),
+      own: true,
     })),
     research: research.map((note) => ({
       value: `research:${note.id}`,
       label: note.company,
+      own: true,
     })),
   }
 }
 
 export function selectGroupsOf(subjects: SubjectGroups): readonly SelectGroup[] {
   return [
-    { label: 'Holdings', options: subjects.holdings },
-    { label: 'Research notes', options: subjects.research },
+    { label: t('Holdings'), options: subjects.holdings },
+    { label: t('Research notes'), options: subjects.research },
   ]
 }
 
@@ -111,14 +116,16 @@ export function eventInput(form: FormData): EventInput {
   const fields: Record<string, string> = {}
 
   if (title === '') {
-    fields['title'] = 'Give the event a name.'
+    fields['title'] = t('Give the event a name.')
   }
   if (dayToIso(day) === null) {
-    fields['date'] = 'Pick the day this event belongs to.'
+    fields['date'] = t('Pick the day this event belongs to.')
   }
   if (LINKED_TYPES.has(type) && subject.holding === null && subject.research === null) {
-    fields['subject'] =
-      `${EVENT_TYPE_LABELS[type]} events belong to something — link a holding or a research note.`
+    fields['subject'] = t(
+      '{type} events belong to something — link a holding or a research note.',
+      { type: said(EVENT_TYPE_LABELS[type]) },
+    )
   }
 
   return {

@@ -30,10 +30,10 @@ import {
   PageHeading,
   useBusy,
 } from '../components/ui'
+import { counted, phrase, rich, said, t } from '../i18n/text'
 import { accountOptions, getSettings, listAccounts } from '../lib/cms-docs.server'
 import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { counted } from '../lib/formats'
 import {
   accountIdOf,
   columnOptions,
@@ -65,13 +65,14 @@ const CONFLICT = 409
 
 const IMPORT_PATH = '/api/holdings/import'
 
-const NOT_CHECKED = 'The list could not be checked. Try again in a moment.'
+const NOT_CHECKED = phrase('The list could not be checked. Try again in a moment.')
 
-const CHANGED =
-  'Nothing was saved yet, because something changed since the last check. This is the list as it is now.'
+const CHANGED = phrase(
+  'Nothing was saved yet, because something changed since the last check. This is the list as it is now.',
+)
 
 export function meta() {
-  return [{ title: 'Import holdings — Portofoliu' }]
+  return [{ title: t('Import holdings — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -165,7 +166,11 @@ export async function action({ request, context }: Route.ActionArgs) {
       throw redirect(`/holdings?imported=${count}`)
     }
     const notice =
-      saved === null ? null : saved.ok ? `Saved ${count} of ${outcomes.length} rows.` : CHANGED
+      saved === null
+        ? null
+        : saved.ok
+          ? t('Saved {count} of {length} rows.', { count, length: outcomes.length })
+          : CHANGED
     const checked = await ask(cms, list)
     // The rows are already saved, or not, whatever became of the check after it.
     return checked.ok
@@ -190,24 +195,29 @@ function FileStep({
     <div className="max-w-xl space-y-5">
       <AccountField account={account} accounts={accounts} />
       <FileField
-        label="CSV file"
+        label={t('CSV file')}
         name="file"
         accept=".csv,.tsv,.txt,text/csv,text/plain"
-        hint={`The list of positions from your broker, or a sheet saved as CSV. Up to ${MAX_IMPORT_ROWS} rows.`}
+        hint={t(
+          'The list of positions from your broker, or a sheet saved as CSV. Up to {MAX_IMPORT_ROWS} rows.',
+          { MAX_IMPORT_ROWS },
+        )}
       />
       <TextareaField
-        label="Or paste the list"
+        label={t('Or paste the list')}
         name="text"
         rows={6}
         defaultValue={text}
-        hint="Copied cells from Excel or Google Sheets work too. Include the row with the headings."
+        hint={t(
+          'Copied cells from Excel or Google Sheets work too. Include the row with the headings.',
+        )}
       />
       <div className="flex gap-3">
         <Button name="intent" value="check" disabled={busy}>
-          {busy ? 'Checking…' : 'Check the list'}
+          {busy ? t('Checking…') : t('Check the list')}
         </Button>
         <ButtonLink to="/holdings" variant="quiet">
-          Cancel
+          {t('Cancel')}
         </ButtonLink>
       </div>
     </div>
@@ -223,11 +233,11 @@ function AccountField({
 }) {
   return (
     <SelectField
-      label="Account"
+      label={t('Account')}
       name="account"
       defaultValue={account}
       options={[...accounts, { value: HELD_DIRECTLY, label: HELD_DIRECTLY_LABEL }]}
-      hint="The list is compared with the open holdings in this account."
+      hint={t('The list is compared with the open holdings in this account.')}
     />
   )
 }
@@ -237,7 +247,7 @@ function ReadingFields({ list }: { list: ReadList }) {
   return (
     <fieldset className="space-y-4">
       <input type="hidden" name="guessedMark" value={list.guessedMark ?? ''} />
-      <legend className={`mb-3 ${KICKER}`}>How the list is read</legend>
+      <legend className={`mb-3 ${KICKER}`}>{t('How the list is read')}</legend>
       <div className="grid grid-cols-2 items-end gap-4 lg:grid-cols-4">
         {columnSelects(list.draft).map(({ name, label, value }) => (
           <SelectField
@@ -249,19 +259,19 @@ function ReadingFields({ list }: { list: ReadList }) {
           />
         ))}
         <SelectField
-          label="Numbers look like"
+          label={t('Numbers look like')}
           name="decimalMark"
           defaultValue={list.draft.decimalMark ?? ''}
           options={markOptions(list.draft.decimalMark)}
         />
         <SelectField
-          label="Currency if not written"
+          label={t('Currency if not written')}
           name="currency"
           defaultValue={list.draft.currency}
           options={CURRENCY_OPTIONS}
         />
       </div>
-      {list.draft.decimalMark === null ? <Notice tone="warn">{PICK_A_MARK}</Notice> : null}
+      {list.draft.decimalMark === null ? <Notice tone="warn">{said(PICK_A_MARK)}</Notice> : null}
     </fieldset>
   )
 }
@@ -303,45 +313,51 @@ function Figures({ line }: { line: Extract<ImportLine, { action: 'create' | 'upd
     : line.changes
   return (
     <>
-      <Change label="Quantity" to={undefined} {...quantity}>
+      <Change label={t('Quantity')} to={undefined} {...quantity}>
         {quantityText}
       </Change>
-      <Change label="Cost" to={undefined} {...costBasis}>
+      <Change label={t('Cost')} to={undefined} {...costBasis}>
         {moneyText}
       </Change>
-      <Change label="Value" to={undefined} {...manualValue}>
+      <Change label={t('Value')} to={undefined} {...manualValue}>
         {moneyText}
       </Change>
-      {isNew || line.changes.valuedOn === undefined ? null : <p>Value confirmed today</p>}
+      {isNew || line.changes.valuedOn === undefined ? null : <p>{t('Value confirmed today')}</p>}
     </>
   )
 }
 
 function Verdict({ line, failure }: { line: ImportLine | undefined; failure: string | undefined }) {
   if (failure !== undefined) {
-    return <span className="text-down">{failure}</span>
+    return <span className="text-down">{said(failure)}</span>
   }
   switch (line?.action) {
     case undefined:
-      return <span className="text-ink-faint">Left out</span>
+      return <span className="text-ink-faint">{t('Left out')}</span>
     case 'problem':
-      return <span className="text-down">{PROBLEM_TEXT[line.problem]}</span>
+      return <span className="text-down">{said(PROBLEM_TEXT[line.problem])}</span>
     case 'unchanged':
-      return <span className="text-ink-faint">Already up to date</span>
+      return <span className="text-ink-faint">{t('Already up to date')}</span>
     case 'update':
-      return 'Change'
+      return t('Change')
     case 'create':
       return (
         <>
-          New · {HOLDING_KIND_LABELS[importKind(line.holding)]}
-          {line.elsewhere.length === 0 ? null : (
-            <span className="block text-xs text-flag-ink">You hold it in another account too.</span>
-          )}
-          {line.unchecked === true ? (
-            <span className="block text-xs text-flag-ink">
-              The symbol could not be checked just now.
-            </span>
-          ) : null}
+          {
+            <>
+              {t('New · {kind}', { kind: said(HOLDING_KIND_LABELS[importKind(line.holding)]) })}
+              {line.elsewhere.length === 0 ? null : (
+                <span className="block text-xs text-flag-ink">
+                  {t('You hold it in another account too.')}
+                </span>
+              )}
+              {line.unchecked === true ? (
+                <span className="block text-xs text-flag-ink">
+                  {t('The symbol could not be checked just now.')}
+                </span>
+              ) : null}
+            </>
+          }
         </>
       )
     default:
@@ -356,7 +372,7 @@ function KindField({ at, name, kind, readKind }: Omit<ImportRowDraft, 'symbol' |
       <select
         name={kindName(at)}
         defaultValue={kind ?? ''}
-        aria-label={`Kind of ${name}`}
+        aria-label={t('Kind of {name}', { name })}
         className={`${controlClass(false)} mt-2 min-w-24 text-xs`}
       >
         {IMPORT_KIND_OPTIONS.map((option) => (
@@ -381,16 +397,16 @@ function RowsTable({
   const sent = list.rows.flatMap((row) => (row.included ? [row.at] : []))
   return (
     <Card className="px-4 py-2 sm:px-6">
-      <Ledger label="Rows in the list">
+      <Ledger label={t('Rows in the list')}>
         <LedgerHead>
-          <Th>Import</Th>
-          <Th>Holding</Th>
-          <Th>Symbol and kind</Th>
+          <Th>{t('Import')}</Th>
+          <Th>{t('Holding')}</Th>
+          <Th>{t('Symbol and kind')}</Th>
           <Th align="right" collapse="lg">
-            Figures
+            {t('Figures')}
           </Th>
           <Th flush={true} collapse="lg">
-            What happens
+            {t('What happens')}
           </Th>
         </LedgerHead>
         <LedgerBody>
@@ -410,7 +426,7 @@ function RowsTable({
                     name="include"
                     value={at}
                     defaultChecked={included}
-                    aria-label={`Import ${name}`}
+                    aria-label={t('Import {name}', { name })}
                     className="size-4 accent-accent"
                   />
                 </Td>
@@ -425,7 +441,7 @@ function RowsTable({
                   <input
                     name={symbolName(at)}
                     defaultValue={symbol}
-                    aria-label={`Symbol of ${name}`}
+                    aria-label={t('Symbol of {name}', { name })}
                     autoCapitalize="characters"
                     autoComplete="off"
                     spellCheck={false}
@@ -489,21 +505,24 @@ function ReviewStep({
           {planSummary(answer.lines)}.
           {answer.notListed.length === 0 ? null : (
             <span className="mt-1 block text-ink-faint">
-              Not in the list, and left as they are:{' '}
-              {answer.notListed.map((holding) => holding.name).join(', ')}.
+              {t('Not in the list, and left as they are: {value}.', {
+                value: answer.notListed.map((holding) => holding.name).join(', '),
+              })}
             </span>
           )}
         </p>
       )}
       <div className="flex flex-wrap gap-3">
         <Button variant="quiet" name="intent" value="check" disabled={busy}>
-          Check again
+          {t('Check again')}
         </Button>
         <Button name="intent" value="save" disabled={busy || saves === 0}>
-          {busy ? 'Working…' : `Save ${counted(saves, 'holding', 'holdings')}`}
+          {busy
+            ? t('Working…')
+            : t('Save {count}', { count: counted(saves, 'holding', 'holdings') })}
         </Button>
         <ButtonLink to="/holdings/import" variant="quiet" reloadDocument={true}>
-          Start over
+          {t('Start over')}
         </ButtonLink>
       </div>
     </div>
@@ -516,11 +535,12 @@ export default function ImportHoldings({ loaderData, actionData }: Route.Compone
   const notice = actionData?.notice ?? null
   return (
     <div className="space-y-6">
-      <PageHeading kicker="From a list" title="Import holdings" />
+      <PageHeading kicker={t('From a list')} title={t('Import holdings')} />
       <p className="max-w-xl text-sm leading-relaxed text-ink-soft">
-        You see what would be added and changed first. Nothing is saved until you say so, and an
-        import never closes a holding. Your assistant can do this too:{' '}
-        <AccentLink to="/assistant">give it the statement</AccentLink>.
+        {rich(
+          'You see what would be added and changed first. Nothing is saved until you say so, and an import never closes a holding. Your assistant can do this too: <a>give it the statement</a>.',
+          { a: (inner) => <AccentLink to="/assistant">{inner}</AccentLink> },
+        )}
       </p>
       <Form method="post" encType="multipart/form-data" className="space-y-6">
         <FailureNotice failure={actionData?.failure ?? NO_FAILURE} />

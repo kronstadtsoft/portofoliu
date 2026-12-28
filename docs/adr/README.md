@@ -53,3 +53,4 @@ data is handled today, read the published privacy notice (`/privacy`, source in
 | [017](017-a-code-at-the-session-store.md) | Optional two-step sign-in, checked where every session is made | Accepted (27 Dec 2026) |
 | [019](019-a-time-weighted-return-from-daily-prices.md) | State a time-weighted return over periods from stored daily prices; replaces the reason against it in ADR-014 | Accepted (28 Dec 2026) |
 | [020](020-expected-income-from-past-dividends.md) | Estimate the income of the next twelve months from the dividends of the last year | Accepted (28 Dec 2026) |
+| [021](021-the-website-in-romanian.md) | Put the website in Romanian, with the English text as the key of its translation | Accepted (28 Dec 2026) |

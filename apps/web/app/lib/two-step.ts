@@ -1,7 +1,10 @@
-export const TWO_STEP_TITLE = 'Two-step sign-in'
+import { phrase } from '../i18n/text'
 
-export const TWO_STEP_LEDE =
-  'Signing in also asks for a code from an app on your phone, so a stolen password is not enough.'
+export const TWO_STEP_TITLE = phrase('Two-step sign-in')
+
+export const TWO_STEP_LEDE = phrase(
+  'Signing in also asks for a code from an app on your phone, so a stolen password is not enough.',
+)
 
 export const TWO_STEP_PATH = '/settings/two-step'
 

@@ -14,6 +14,7 @@ import {
   PageHeading,
   useBusy,
 } from '../components/ui'
+import { said, t } from '../i18n/text'
 import { cmsReader } from '../lib/cms-read.server'
 import {
   ACCOUNT_LABEL,
@@ -29,12 +30,12 @@ import {
   CONNECT_DECLINED_TITLE,
   CONNECT_KICKER,
   CONNECT_LEDE,
-  CONNECT_REFUSED,
   CONNECT_REFUSED_TITLE,
   CONNECT_REPLACES,
   CONNECT_TITLE,
   CONNECT_UNAVAILABLE,
   connectApproved,
+  connectRefused,
   DECLINE_LABEL,
   DECLINING_LABEL,
   DESTINATION_LABEL,
@@ -90,7 +91,7 @@ const SCOPE_TONES: Record<ApiKeyScope, string> = {
 }
 
 export function meta() {
-  return [{ title: 'Connection request — Portofoliu' }]
+  return [{ title: t('Connection request — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -185,9 +186,9 @@ function GrantList({
           <li key={line.headline} className="flex gap-2.5">
             <span aria-hidden={true} className={marker} />
             <div>
-              <p className={`text-sm leading-relaxed ${tone}`}>{line.headline}</p>
+              <p className={`text-sm leading-relaxed ${tone}`}>{said(line.headline)}</p>
               {line.detail === undefined ? null : (
-                <p className={`mt-0.5 ${FINE_PRINT}`}>{line.detail}</p>
+                <p className={`mt-0.5 ${FINE_PRINT}`}>{said(line.detail)}</p>
               )}
             </div>
           </li>
@@ -217,12 +218,12 @@ function Choices({ scope, approvable }: { scope: ApiKeyScope; approvable: boolea
     <div className="flex flex-wrap gap-3">
       {approvable ? (
         <Button name="intent" value={primary} disabled={posting}>
-          {primaryLabel}
+          {said(primaryLabel)}
         </Button>
       ) : null}
       {approvable && scope === 'read-write' ? (
         <Button name="intent" value={APPROVE_READ} variant="quiet" disabled={posting}>
-          {ALLOW_READ_ONLY_LABEL}
+          {said(ALLOW_READ_ONLY_LABEL)}
         </Button>
       ) : null}
       <Button
@@ -232,7 +233,7 @@ function Choices({ scope, approvable }: { scope: ApiKeyScope; approvable: boolea
         disabled={posting}
         formNoValidate={true}
       >
-        {declineLabel}
+        {said(declineLabel)}
       </Button>
     </div>
   )
@@ -260,59 +261,73 @@ function Asked({
   const signInAgain = asking.passwordRequired && !hasPassword
   return (
     <>
-      <p className="max-w-lg text-sm leading-relaxed text-ink-soft">{CONNECT_LEDE}</p>
+      <p className="max-w-lg text-sm leading-relaxed text-ink-soft">{said(CONNECT_LEDE)}</p>
       <Card className="divide-y divide-hairline">
         <div className="px-5 py-4">
-          <p className={KICKER}>{CLIENT_LABEL}</p>
+          <p className={KICKER}>{said(CLIENT_LABEL)}</p>
           <p className={FACT_VALUE}>{clientName}</p>
-          <p className={`mt-1 ${FINE_PRINT}`}>{CLIENT_NAME_NOTE}</p>
+          <p className={`mt-1 ${FINE_PRINT}`}>{said(CLIENT_NAME_NOTE)}</p>
         </div>
         <div className="px-5 py-4">
-          <p className={KICKER}>{DESTINATION_LABEL}</p>
+          <p className={KICKER}>{said(DESTINATION_LABEL)}</p>
           <p className={`${FACT_VALUE} ${VERIFIED_CHIP}`}>{redirectHost}</p>
-          <p className={`mt-2 ${FINE_PRINT}`}>{DESTINATION_NOTE}</p>
+          <p className={`mt-2 ${FINE_PRINT}`}>{said(DESTINATION_NOTE)}</p>
         </div>
       </Card>
       <Card>
         <div className={`border-b ${CARD_BAR}`}>
-          <p className={KICKER}>{GRANT_LABEL}</p>
-          <span className={`${PILL} ${SCOPE_TONES[scope]}`}>{API_KEY_SCOPE_LABELS[scope]}</span>
+          <p className={KICKER}>{said(GRANT_LABEL)}</p>
+          <span className={`${PILL} ${SCOPE_TONES[scope]}`}>
+            {said(API_KEY_SCOPE_LABELS[scope])}
+          </span>
         </div>
         <div className="space-y-5 px-5 py-4">
-          <GrantList label={GRANT_ALLOWED_LABEL} lines={GRANT_ALLOWED[scope]} allowed={true} />
-          <GrantList label={GRANT_REFUSED_LABEL} lines={GRANT_REFUSED[scope]} allowed={false} />
+          <GrantList
+            label={said(GRANT_ALLOWED_LABEL)}
+            lines={GRANT_ALLOWED[scope]}
+            allowed={true}
+          />
+          <GrantList
+            label={said(GRANT_REFUSED_LABEL)}
+            lines={GRANT_REFUSED[scope]}
+            allowed={false}
+          />
         </div>
         <div className={`border-t ${CARD_BAR}`}>
-          <p className={KICKER}>{ACCOUNT_LABEL}</p>
+          <p className={KICKER}>{said(ACCOUNT_LABEL)}</p>
           <p className="break-all font-mono text-xs text-ink-soft">{email}</p>
         </div>
       </Card>
       {socialNote === null ? null : <Notice tone="warn">{socialNote}</Notice>}
-      {asking.replacesConnection ? <Notice tone="warn">{CONNECT_REPLACES}</Notice> : null}
-      {refused?.message && !signInAgain ? <Notice tone="alert">{refused.message}</Notice> : null}
+      {asking.replacesConnection ? <Notice tone="warn">{said(CONNECT_REPLACES)}</Notice> : null}
+      {refused?.message && !signInAgain ? (
+        <Notice tone="alert">{said(refused.message)}</Notice>
+      ) : null}
       <Form method="post" className="space-y-3">
         {signInAgain ? (
           <SignInAgain providers={providers} next={withoutSocialNote(location)}>
-            {SIGN_IN_AGAIN_NOTE}
+            {said(SIGN_IN_AGAIN_NOTE)}
           </SignInAgain>
         ) : null}
         {asking.passwordRequired && hasPassword ? (
           <div className="max-w-sm">
             <HiddenUsername value={email} />
             <PasswordField
-              label={PASSWORD_LABEL}
+              label={said(PASSWORD_LABEL)}
               name="currentPassword"
               autoComplete="current-password"
-              hint={PASSWORD_NOTE}
+              hint={said(PASSWORD_NOTE)}
               error={refused?.field ?? null}
             />
           </div>
         ) : null}
         <Choices scope={scope} approvable={!signInAgain} />
         {!signInAgain && scope === 'read-write' ? (
-          <p className="max-w-lg text-xs leading-relaxed text-ink-soft">{SCOPE_CHOICE_NOTE}</p>
+          <p className="max-w-lg text-xs leading-relaxed text-ink-soft">
+            {said(SCOPE_CHOICE_NOTE)}
+          </p>
         ) : null}
-        <p className="max-w-lg text-xs leading-relaxed text-ink-soft">{REVOCATION_NOTE}</p>
+        <p className="max-w-lg text-xs leading-relaxed text-ink-soft">{said(REVOCATION_NOTE)}</p>
       </Form>
     </>
   )
@@ -335,10 +350,10 @@ function Finished({
   }, [continueTo])
   return (
     <div className="max-w-xl space-y-5">
-      <PageHeading kicker={CONNECT_KICKER} title={title} />
+      <PageHeading kicker={said(CONNECT_KICKER)} title={title} />
       <Notice>{children}</Notice>
       <ButtonLink to="/settings" variant="quiet">
-        {CONNECT_BACK}
+        {said(CONNECT_BACK)}
       </ButtonLink>
     </div>
   )
@@ -348,29 +363,29 @@ export default function Connect({ loaderData, actionData }: Route.ComponentProps
   const { asking } = loaderData
   if (actionData?.outcome === 'approved') {
     return (
-      <Finished title={CONNECT_APPROVED_TITLE} continueTo={actionData.continueTo}>
+      <Finished title={said(CONNECT_APPROVED_TITLE)} continueTo={actionData.continueTo}>
         {connectApproved(actionData.host, actionData.scope)}
       </Finished>
     )
   }
   if (actionData?.outcome === 'declined') {
     return (
-      <Finished title={CONNECT_DECLINED_TITLE} continueTo={actionData.continueTo}>
-        {CONNECT_DECLINED}
+      <Finished title={said(CONNECT_DECLINED_TITLE)} continueTo={actionData.continueTo}>
+        {said(CONNECT_DECLINED)}
       </Finished>
     )
   }
   return (
     <div className="max-w-xl space-y-5">
       <PageHeading
-        kicker={CONNECT_KICKER}
-        title={asking === null ? CONNECT_REFUSED_TITLE : CONNECT_TITLE}
+        kicker={said(CONNECT_KICKER)}
+        title={asking === null ? said(CONNECT_REFUSED_TITLE) : said(CONNECT_TITLE)}
       />
       {asking === null ? (
         <>
-          <Notice tone="warn">{CONNECT_REFUSED}</Notice>
+          <Notice tone="warn">{connectRefused()}</Notice>
           <ButtonLink to="/settings" variant="quiet">
-            {CONNECT_BACK}
+            {said(CONNECT_BACK)}
           </ButtonLink>
         </>
       ) : (

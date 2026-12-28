@@ -1,9 +1,12 @@
 import { MAX_LIST_BYTES } from '@portfolio/shared'
+import { phrase } from '../i18n/text'
 import type { FormFailure } from './payload-errors'
 
-const TOO_LONG = 'That file is too large.'
+const TOO_LONG = phrase('That file is too large.')
 
-const NOT_TEXT = 'That is not a CSV file. In Excel or Google Sheets, save the sheet as CSV first.'
+const NOT_TEXT = phrase(
+  'That is not a CSV file. In Excel or Google Sheets, save the sheet as CSV first.',
+)
 
 /** `code` names the refusal for the phone, which has its own words for it. */
 export const refused = (message: string, code?: string): FormFailure => ({

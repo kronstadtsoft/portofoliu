@@ -2,14 +2,15 @@ import type { PeriodRate, TrendDay } from '@portfolio/shared'
 import { RETURN_PERIODS } from '@portfolio/shared'
 import { type PointerEvent, useState } from 'react'
 import { Link } from 'react-router'
-import { counted, formatDay, formatSignedPct } from '../lib/formats'
+import { counted, phrase, rich, said, t } from '../i18n/text'
+import { formatDay, formatSignedPct } from '../lib/formats'
 import type { shownOverTime } from '../lib/transactions.server'
 import { HEAD_ROW } from './table'
 import { ChoiceLinks, QUIET_LINK, toneFor } from './ui'
 
 type Shown = NonNullable<ReturnType<typeof shownOverTime>>
 
-const OWN = 'Your investments'
+const OWN = phrase('Your investments')
 
 const WIDTH = 640
 
@@ -20,7 +21,7 @@ const PAD = 10
 const PERCENT = 100
 
 const labelOf = (key: string | null): string =>
-  RETURN_PERIODS.find((period) => period.key === key)?.label ?? ''
+  said(RETURN_PERIODS.find((period) => period.key === key)?.label ?? '')
 
 const addressOf = (period: string | null, index: string | null): string => {
   const params = new URLSearchParams()
@@ -56,7 +57,7 @@ function Legend({ at, index }: { at: TrendDay; index: string | null }) {
       <span className="tnum min-w-24">{formatDay(at.day)}</span>
       <span className="inline-flex items-center gap-2">
         <Mark dashed={false} />
-        {OWN} <span className="tnum font-mono text-ink">{formatSignedPct(at.own)}</span>
+        {said(OWN)} <span className="tnum font-mono text-ink">{formatSignedPct(at.own)}</span>
       </span>
       {index === null || at.index === null ? null : (
         <span className="inline-flex items-center gap-2">
@@ -209,7 +210,7 @@ function RateCell({ rate }: { rate: PeriodRate | undefined }) {
           <span className={toneFor(rate.total)}>{formatSignedPct(rate.total)}</span>
           {rate.perYear === null ? null : (
             <span className="block text-xs whitespace-nowrap text-ink-faint">
-              {formatSignedPct(rate.perYear)} a year
+              {t('{signedPct} a year', { signedPct: formatSignedPct(rate.perYear) })}
             </span>
           )}
         </>
@@ -221,14 +222,14 @@ function RateCell({ rate }: { rate: PeriodRate | undefined }) {
 function PeriodTable({ shown, index }: { shown: Shown; index: string | null }) {
   return (
     <table className="w-full text-sm">
-      <caption className="sr-only">Return over each period</caption>
+      <caption className="sr-only">{t('Return over each period')}</caption>
       <thead>
         <tr className={HEAD_ROW}>
           <th scope="col" className="py-2 font-medium">
-            Period
+            {t('Period')}
           </th>
           <th scope="col" className="py-2 pl-3 text-right font-medium">
-            {OWN}
+            {said(OWN)}
           </th>
           {index === null ? null : (
             <th scope="col" className="py-2 pl-3 text-right font-medium">
@@ -244,8 +245,11 @@ function PeriodTable({ shown, index }: { shown: Shown; index: string | null }) {
               {labelOf(period.key)}
               <span className="block text-xs text-ink-faint">
                 {shown.until === null
-                  ? `since ${formatDay(period.since)}`
-                  : `${formatDay(period.since)} to ${formatDay(shown.until)}`}
+                  ? t('since {day}', { day: formatDay(period.since) })
+                  : t('{day} to {day2}', {
+                      day: formatDay(period.since),
+                      day2: formatDay(shown.until),
+                    })}
               </span>
             </th>
             <RateCell rate={period} />
@@ -266,12 +270,14 @@ function WithoutPrices({ rows }: { rows: Shown['withoutPrices'] }) {
   return (
     <details className="text-xs text-ink-soft">
       <summary className="cursor-pointer">
-        {counted(rows.length, 'holding is', 'holdings are')} not in these figures
+        {t('{count} not in these figures', {
+          count: counted(rows.length, 'holding is', 'holdings are'),
+        })}
       </summary>
       <p className="mt-2">
-        They have no daily prices that match their trades. Those of a new holding arrive overnight.
-        One you price by hand has none, and neither has gold by the ounce or a Romanian government
-        bond.
+        {t(
+          'They have no daily prices that match their trades. Those of a new holding arrive overnight. One you price by hand has none, and neither has gold by the ounce or a Romanian government bond.',
+        )}
       </p>
       <ul className="mt-2 space-y-1">
         {rows.map(({ holdingId, name }) => (
@@ -298,25 +304,27 @@ export function OverTime({
   if (shown === null) {
     return (
       <p className="text-ink-soft text-xs">
-        The return over time cannot be shown right now, because the daily prices did not load.
+        {t(
+          'The return over time cannot be shown right now, because the daily prices did not load.',
+        )}
       </p>
     )
   }
   const index = shown.indexes.find(({ series }) => series === shown.index)?.name ?? null
   const period = shown.periods.find(({ key }) => key === shown.period)
   return (
-    <section aria-label="Over time" className="space-y-4">
-      <h2 className="font-display text-xl font-medium tracking-tightest">Over time</h2>
+    <section aria-label={t('Over time')} className="space-y-4">
+      <h2 className="font-display text-xl font-medium tracking-tightest">{t('Over time')}</h2>
       {period === undefined ? (
         <p className="text-sm text-ink-soft">
-          No holding has daily prices to follow yet. For a holding with a price symbol they arrive
-          overnight, and then this part shows how your investments did over a month, a year and
-          longer.
+          {t(
+            'No holding has daily prices to follow yet. For a holding with a price symbol they arrive overnight, and then this part shows how your investments did over a month, a year and longer.',
+          )}
         </p>
       ) : (
         <>
           <ChoiceLinks
-            label="Period"
+            label={t('Period')}
             chosen={period.key}
             choices={shown.periods.map(({ key }) => ({
               key,
@@ -326,30 +334,42 @@ export function OverTime({
           />
           {shown.indexes.length < 2 ? null : (
             <div className="flex flex-wrap items-center gap-x-2 text-xs text-ink-faint">
-              Compare with
-              <ChoiceLinks
-                label="Index"
-                chosen={shown.index ?? ''}
-                choices={shown.indexes.map(({ series, name }) => ({
-                  key: series,
-                  name,
-                  to: addressOf(period.key, series),
-                }))}
-              />
+              {rich('Compare with {choiceLinks}', {
+                choiceLinks: (
+                  <ChoiceLinks
+                    label={t('Index')}
+                    chosen={shown.index ?? ''}
+                    choices={shown.indexes.map(({ series, name }) => ({
+                      key: series,
+                      name,
+                      to: addressOf(period.key, series),
+                    }))}
+                  />
+                ),
+              })}
             </div>
           )}
           <TrendChart
             trend={shown.trend}
             index={index}
-            label={`${labelOf(period.key)}: ${OWN} ${formatSignedPct(period.total)}. The table below has every period.`}
+            label={t('{labelOf}: {OWN} {signedPct}. The table below has every period.', {
+              labelOf: labelOf(period.key),
+              OWN: said(OWN),
+              signedPct: formatSignedPct(period.total),
+            })}
           />
           <PeriodTable shown={shown} index={index} />
           <p className="text-ink-soft text-xs">
-            Time-weighted, from the daily closing prices of{' '}
-            {counted(shown.holdings, 'holding', 'holdings')}: money you added or took out does not
-            change it, so you can compare it with a fund or an index.{' '}
-            {yearlyAbove ? 'The return per year above does count when your money went in. ' : ''}
-            Dividends count on the day you recorded them.
+            {[
+              t(
+                'Time-weighted, from the daily closing prices of {count}: money you added or took out does not change it, so you can compare it with a fund or an index.',
+                { count: counted(shown.holdings, 'holding', 'holdings') },
+              ),
+              ...(yearlyAbove
+                ? [t('The return per year above does count when your money went in.')]
+                : []),
+              t('Dividends count on the day you recorded them.'),
+            ].join(' ')}
           </p>
         </>
       )}

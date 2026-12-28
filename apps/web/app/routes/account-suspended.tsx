@@ -1,13 +1,14 @@
 import { Form, redirect, useNavigation } from 'react-router'
 import { AuthErrorBoundary, AuthLayout } from '../components/auth-layout'
 import { AccentLink, Button, Notice } from '../components/ui'
-import { SUSPENDED_COPY } from '../lib/account-status'
+import { said, t } from '../i18n/text'
+import { SUSPENDED_COPY, suspendedNote } from '../lib/account-status'
 import { currentUser } from '../lib/cms.server'
 import { cloudflareContext } from '../lib/context'
 import type { Route } from './+types/account-suspended'
 
 export function meta() {
-  return [{ title: 'Membership suspended — Portofoliu' }]
+  return [{ title: t('Membership suspended — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -25,15 +26,15 @@ export default function AccountSuspended({ loaderData }: Route.ComponentProps) {
 
   return (
     <AuthLayout
-      title={SUSPENDED_COPY.title}
-      lede={SUSPENDED_COPY.lede}
+      title={said(SUSPENDED_COPY.title)}
+      lede={said(SUSPENDED_COPY.lede)}
       footer={
         loaderData.email === null ? (
-          <AccentLink to="/login">Back to sign in</AccentLink>
+          <AccentLink to="/login">{t('Back to sign in')}</AccentLink>
         ) : (
           <Form method="post" action="/logout">
             <Button variant="quiet" disabled={busy}>
-              Sign out
+              {t('Sign out')}
             </Button>
           </Form>
         )
@@ -45,7 +46,7 @@ export default function AccountSuspended({ loaderData }: Route.ComponentProps) {
             {loaderData.email}
           </p>
         )}
-        <Notice>{SUSPENDED_COPY.note}</Notice>
+        <Notice>{suspendedNote()}</Notice>
       </div>
     </AuthLayout>
   )

@@ -1,5 +1,6 @@
 import type { UnrecordedDividend } from '@portfolio/shared'
 import { Form } from 'react-router'
+import { rich, t } from '../i18n/text'
 import { formatDay, formatQuantity } from '../lib/formats'
 import { Quantity } from './holdings-ledger'
 import { Button, ButtonLink, Card, KICKER, Money } from './ui'
@@ -12,15 +13,18 @@ export function DividendFacts({ dividend }: { dividend: UnrecordedDividend }) {
   const { day, units, perUnit, amount, currency } = dividend
   return (
     <>
-      Ex-dividend {formatDay(day)}
-      {perUnit === null || units === null || amount === null ? (
-        '. The amount is not known.'
-      ) : (
-        <>
-          , when you held <Quantity quantity={units} /> at {formatQuantity(perUnit)} {currency}{' '}
-          each: about <Money amount={amount} currency={currency} /> before tax.
-        </>
-      )}
+      {amount === null || perUnit === null || units === null
+        ? t('Ex-dividend {day}. The amount is not known.', { day: formatDay(day) })
+        : rich(
+            'Ex-dividend {day}, when you held {quantity} at {each} {currency} each: about {money} before tax.',
+            {
+              day: formatDay(day),
+              quantity: <Quantity quantity={units} />,
+              each: formatQuantity(perUnit),
+              currency,
+              money: <Money amount={amount} currency={currency} />,
+            },
+          )}
     </>
   )
 }
@@ -37,8 +41,8 @@ export function UnrecordedDividends({
     return null
   }
   return (
-    <section aria-label="Dividends to record" className="space-y-3">
-      <h2 className={KICKER}>Dividends to record</h2>
+    <section aria-label={t('Dividends to record')} className="space-y-3">
+      <h2 className={KICKER}>{t('Dividends to record')}</h2>
       <Card className="px-5">
         <ul>
           {dividends.map((dividend) => (
@@ -60,16 +64,16 @@ export function UnrecordedDividends({
                   <Button
                     type="submit"
                     variant="quiet"
-                    aria-label={`Skip the dividend of ${dividend.name}`}
+                    aria-label={t('Skip the dividend of {name}', { name: dividend.name })}
                   >
-                    Skip
+                    {t('Skip')}
                   </Button>
                 </Form>
                 <ButtonLink
                   to={dividendHref(dividend)}
-                  label={`Record the dividend of ${dividend.name}`}
+                  label={t('Record the dividend of {name}', { name: dividend.name })}
                 >
-                  Record
+                  {t('Record')}
                 </ButtonLink>
               </div>
             </li>

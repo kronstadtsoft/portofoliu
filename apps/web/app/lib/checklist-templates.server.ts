@@ -1,4 +1,5 @@
 import { STARTER_CHECKLIST_TEMPLATES } from '@portfolio/shared'
+import { phrase, t } from '../i18n/text'
 import type { TemplateItem } from './checklist-items'
 import { readTemplate, type TemplateDoc } from './checklist-templates'
 import { asRecord, docsOf, query } from './cms-json'
@@ -9,7 +10,7 @@ import { requireRow } from './row.server'
 
 const TEMPLATES_LIMIT = 50
 
-const STARTER_FALLBACK = 'The starter templates could not be added.'
+const STARTER_FALLBACK = phrase('The starter templates could not be added.')
 
 export async function listTemplates(cms: CmsReader): Promise<readonly TemplateDoc[]> {
   const body = await cms.read(
@@ -29,7 +30,7 @@ export async function getTemplate(cms: CmsReader, id: string): Promise<TemplateD
   const doc = requireRow(await cms.readMaybe(`/api/checklist-templates/${id}?depth=0`))
   const template = readTemplate(doc)
   if (template === null) {
-    throw new Response('Not found', { status: 404 })
+    throw new Response(t('Not found'), { status: 404 })
   }
   return template
 }

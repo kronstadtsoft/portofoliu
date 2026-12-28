@@ -10,6 +10,7 @@ import {
   type SocialProvider,
   sealJson,
 } from '@portfolio/shared'
+import { t } from '../i18n/text'
 import { asUser, type CmsUser, cmsFetch, firstError } from './cms.server'
 import { type SecondStep, secondStepOf } from './cms-auth.server'
 import { log } from './log.server'
@@ -734,7 +735,7 @@ export async function completeSocialLogin(
         return {
           ok: false,
           kind: 'suspended',
-          message: err.message || 'This membership is suspended and cannot sign in.',
+          message: err.message || t('This membership is suspended and cannot sign in.'),
         }
       }
       if (code === OTHER_MEMBER_CODE) {
@@ -744,13 +745,13 @@ export async function completeSocialLogin(
         return {
           ok: false,
           kind: 'full',
-          message: err.message || 'Registration is full for now.',
+          message: err.message || t('Registration is full for now.'),
         }
       }
       return {
         ok: false,
         kind: response.status >= 500 ? 'unavailable' : 'refused',
-        message: err.message || 'Could not sign in just now. Try again.',
+        message: err.message || t('Could not sign in just now. Try again.'),
       }
     }
     const body = (await response.json()) as Record<string, unknown>
@@ -760,7 +761,7 @@ export async function completeSocialLogin(
       return {
         ok: false,
         kind: 'unavailable',
-        message: 'Could not complete sign-in just now. Try again.',
+        message: t('Could not complete sign-in just now. Try again.'),
       }
     }
     const exp = typeof body['exp'] === 'number' ? body['exp'] : jwtExpiryOf(token)
@@ -769,7 +770,7 @@ export async function completeSocialLogin(
     return {
       ok: false,
       kind: 'unavailable',
-      message: 'The ledger service could not be reached. Try again in a moment.',
+      message: t('The ledger service could not be reached. Try again in a moment.'),
     }
   }
 }

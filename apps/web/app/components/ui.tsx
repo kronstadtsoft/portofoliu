@@ -1,6 +1,7 @@
 import { priceDigits, RESEARCH_STATUS_LABELS, type ResearchStatus } from '@portfolio/shared'
 import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react'
 import { Link, useNavigation } from 'react-router'
+import { said, spoken, t } from '../i18n/text'
 import { formatNumber, formatSignedPct, rounded, type Since } from '../lib/formats'
 import { Masked, useAmounts } from './amounts'
 
@@ -39,7 +40,7 @@ export function AccentLink({
   return external ? (
     <a href={href} target="_blank" rel="noopener noreferrer" className={ACCENT_LINK}>
       {children} <span aria-hidden="true">↗</span>
-      <span className="sr-only"> (opens in a new tab)</span>
+      <span className="sr-only"> {t('(opens in a new tab)')}</span>
     </a>
   ) : (
     <a href={href} className={ACCENT_LINK}>
@@ -106,8 +107,8 @@ export function Notice({
       role={tone === 'alert' ? 'alert' : undefined}
       className={`rounded-md border bg-surface px-5 py-4 ${NOTICE_TONES[tone]}`}
     >
-      {title === undefined ? null : <p className={`mb-1 ${KICKER}`}>{title}</p>}
-      <div className="max-w-lg text-sm leading-relaxed">{children}</div>
+      {title === undefined ? null : <p className={`mb-1 ${KICKER}`}>{said(title)}</p>}
+      <div className="max-w-lg text-sm leading-relaxed">{spoken(children)}</div>
     </div>
   )
 }
@@ -232,15 +233,17 @@ export function StatusPill({ status }: { status: ResearchStatus }) {
     <span
       className={`inline-flex rounded-full border border-transparent px-2.5 py-0.5 text-xs font-medium ${PILL_TONES[status]}`}
     >
-      {RESEARCH_STATUS_LABELS[status]}
+      {said(RESEARCH_STATUS_LABELS[status])}
     </span>
   )
 }
 
 export function StaleFlag({
   since,
-  label = 'not refreshed since',
-  title = `Stale. No refresh has succeeded since ${since.stamp}. The figure may be out of date.`,
+  label = t('not refreshed since'),
+  title = t('Stale. No refresh has succeeded since {stamp}. The figure may be out of date.', {
+    stamp: since.stamp,
+  }),
 }: {
   since: Since
   label?: string
@@ -436,7 +439,7 @@ export function AddressField({ email }: { email: string | null }) {
     <HiddenUsername value="" />
   ) : (
     <Field
-      label="Email"
+      label={t('Email')}
       name="username"
       type="email"
       autoComplete="username"
@@ -471,7 +474,7 @@ export function SavedNotice({ to, children }: { to: string; children: ReactNode 
     <div className="flex flex-wrap items-baseline justify-between gap-4 rounded-md border border-hairline bg-surface px-5 py-4">
       <p className="text-sm leading-relaxed text-ink-soft">{children}</p>
       <Link to={to} className={QUIET_LINK}>
-        Dismiss
+        {t('Dismiss')}
       </Link>
     </div>
   )

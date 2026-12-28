@@ -135,10 +135,10 @@ describe('subjectGroups', () => {
       ),
     ).toEqual({
       holdings: [
-        { value: 'holding:1', label: 'Vanguard' },
-        { value: 'holding:2', label: 'Old cash (closed)' },
+        { value: 'holding:1', label: 'Vanguard', own: true },
+        { value: 'holding:2', label: 'Old cash (closed)', own: true },
       ],
-      research: [{ value: 'research:3', label: 'ASML' }],
+      research: [{ value: 'research:3', label: 'ASML', own: true }],
     })
   })
 })

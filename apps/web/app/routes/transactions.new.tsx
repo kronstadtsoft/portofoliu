@@ -4,6 +4,7 @@ import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { TransactionFields } from '../components/transaction-form'
 import { ButtonLink, EmptyState, PageHeading } from '../components/ui'
+import { rich, t } from '../i18n/text'
 import { getSettings, listAccounts, listHoldings, readMarket } from '../lib/cms-docs.server'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -21,7 +22,7 @@ import { recordOnce } from '../lib/transactions.server'
 import type { Route } from './+types/transactions.new'
 
 export function meta() {
-  return [{ title: 'Record a transaction — Portofoliu' }]
+  return [{ title: t('Record a transaction — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -90,22 +91,26 @@ export default function NewTransaction({ loaderData, actionData }: Route.Compone
   const draft: Draft = actionData?.draft ?? opening
   return (
     <div className="max-w-xl space-y-6">
-      <PageHeading kicker="New" title="Record a transaction" />
+      <PageHeading kicker={t('New')} title={t('Record a transaction')} />
       {choices.length === 0 ? (
         <EmptyState
-          title="Nothing to record it on"
-          action={<ButtonLink to="/holdings/new">Add a holding</ButtonLink>}
+          title={t('Nothing to record it on')}
+          action={<ButtonLink to="/holdings/new">{t('Add a holding')}</ButtonLink>}
         >
-          A transaction belongs to a holding. Add the holding first.
+          {t('A transaction belongs to a holding. Add the holding first.')}
         </EmptyState>
       ) : (
         <>
           <p className="text-sm leading-relaxed text-ink-soft">
             {dividend === null ? (
-              'Something that already happened: a purchase, a sale, or income that reached you. Nothing is bought or sold here.'
+              t(
+                'Something that already happened: a purchase, a sale, or income that reached you. Nothing is bought or sold here.',
+              )
             ) : (
               <>
-                <DividendFacts dividend={dividend} /> Enter what reached you, and the day it did.
+                {rich('{dividendFacts} Enter what reached you, and the day it did.', {
+                  dividendFacts: <DividendFacts dividend={dividend} />,
+                })}
               </>
             )}
           </p>
@@ -119,8 +124,8 @@ export default function NewTransaction({ loaderData, actionData }: Route.Compone
               holdings={choices}
             />
             <SubmitRow
-              label="Record transaction"
-              busyLabel="Recording…"
+              label={t('Record transaction')}
+              busyLabel={t('Recording…')}
               cancelTo={picked === null ? '/transactions' : `/holdings/${picked}/transactions`}
             />
           </Form>

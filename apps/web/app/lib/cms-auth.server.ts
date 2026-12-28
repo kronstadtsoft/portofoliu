@@ -11,6 +11,7 @@ import {
   TWO_STEP_TOO_MANY_CODE,
   TWO_STEP_WRONG_CODE,
 } from '@portfolio/shared'
+import { phrase } from '../i18n/text'
 import {
   asUser,
   type CmsError,
@@ -53,7 +54,9 @@ export interface SecondStep {
 
 export type LoginResult = LoginSuccess | LoginFailure | SecondStep
 
-const SECOND_STEP_MESSAGE = 'Enter the code from your authenticator app to finish signing in.'
+const SECOND_STEP_MESSAGE = phrase(
+  'Enter the code from your authenticator app to finish signing in.',
+)
 
 export function secondStepOf(error: CmsError): SecondStep | null {
   const challenge = asText(error.data?.['challenge'])
@@ -66,21 +69,23 @@ export function refusedAsSuspended(error: CmsError): boolean {
   return error.data?.['code'] === ACCOUNT_SUSPENDED_CODE
 }
 
-export const UNAVAILABLE_MESSAGE =
-  'We could not reach the sign-in service. Nothing was changed. Try again in a moment.'
+export const UNAVAILABLE_MESSAGE = phrase(
+  'We could not reach the sign-in service. Nothing was changed. Try again in a moment.',
+)
 
 const WRONG_CREDENTIALS: LoginFailure = {
   ok: false,
   kind: 'credentials',
-  message: 'Wrong email or password.',
+  message: phrase('Wrong email or password.'),
 }
 
 // Asking for a new password sends the confirmation link again to an address that never used it.
 const UNCONFIRMED: LoginFailure = {
   ok: false,
   kind: 'unconfirmed',
-  message:
+  message: phrase(
     'Confirm your email address first. For a new link, choose “Forgotten your password?” and enter your address.',
+  ),
 }
 
 function loginFailure(status: number, error: CmsError): LoginFailure | SecondStep {

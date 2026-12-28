@@ -3,6 +3,7 @@ import { EventFields } from '../components/event-form'
 import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { PageHeading } from '../components/ui'
+import { t } from '../i18n/text'
 import { eventSubjects } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -14,7 +15,7 @@ import { draftOf, NO_FAILURE } from '../lib/payload-errors'
 import type { Route } from './+types/calendar.new'
 
 export function meta() {
-  return [{ title: 'Add event — Portofoliu' }]
+  return [{ title: t('Add event — Portofoliu') }]
 }
 
 function dayOf(url: URL, today: string): string {
@@ -57,19 +58,20 @@ export default function NewEvent({ loaderData, actionData }: Route.ComponentProp
   const draft = actionData?.draft ?? { date: loaderData.day }
   return (
     <div className="max-w-xl space-y-6">
-      <PageHeading kicker="New" title="Add event" />
+      <PageHeading kicker={t('New')} title={t('Add event')} />
 
       <p className="text-sm leading-relaxed text-ink-soft">
-        A dated marker on the calendar — a results day, a dividend date, a checkpoint you set
-        yourself.
+        {t(
+          'A dated marker on the calendar — a results day, a dividend date, a checkpoint you set yourself.',
+        )}
       </p>
 
       <Form method="post" className="space-y-5">
         <FailureNotice failure={failure} />
         <EventFields draft={draft} errors={failure.fields} subjects={loaderData.subjects} />
         <SubmitRow
-          label="Add event"
-          busyLabel="Adding…"
+          label={t('Add event')}
+          busyLabel={t('Adding…')}
           cancelTo={`/calendar?month=${loaderData.month}`}
         />
       </Form>

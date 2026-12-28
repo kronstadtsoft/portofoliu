@@ -1,4 +1,6 @@
 import { SESSION_SECONDS, SIGNUP_LINK_HOURS, TWO_STEP_CHALLENGE_SECONDS } from '@portfolio/shared'
+import { askedLanguage, keptLanguage, LANGUAGE_COOKIE } from '../i18n/language'
+import { cookieValue } from './cookie-value'
 import { HIDE_AMOUNTS_COOKIE } from './hide-amounts'
 
 const SESSION_COOKIE = '__Host-payload-token'
@@ -17,20 +19,6 @@ export const CMS_COOKIE = 'payload-token'
 const attributes = (maxAge: number): string =>
   `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`
 
-function cookieValue(request: Request, wanted: string): string | null {
-  const header = request.headers.get('Cookie')
-  if (header === null) {
-    return null
-  }
-  for (const part of header.split(';')) {
-    const [name, ...rest] = part.trim().split('=')
-    if (name === wanted) {
-      return rest.join('=')
-    }
-  }
-  return null
-}
-
 export function tokenFromCookie(request: Request): string | null {
   return cookieValue(request, SESSION_COOKIE)
 }
@@ -47,6 +35,16 @@ export function hasSampleCookie(request: Request): boolean {
 /** Kept until the browser closes. It holds the choice and nothing about the visitor. */
 export function sampleCookie(): string {
   return `${SAMPLE_COOKIE}=1; HttpOnly; Secure; SameSite=Lax; Path=/`
+}
+
+const YEAR_SECONDS = 365 * 24 * 60 * 60
+
+/** Remembers the language that a link asked for, or null when there is nothing new to remember. */
+export function languageCookie(request: Request): string | null {
+  const asked = askedLanguage(request)
+  return asked === null || asked === keptLanguage(request)
+    ? null
+    : `${LANGUAGE_COOKIE}=${asked}; ${attributes(YEAR_SECONDS)}`
 }
 
 export function clearedSampleCookie(): string {

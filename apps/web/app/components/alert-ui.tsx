@@ -9,6 +9,7 @@ import {
 } from '@portfolio/shared'
 import { useState } from 'react'
 import { Form } from 'react-router'
+import { phrase, said, t } from '../i18n/text'
 import { type AlertBoard, type AlertLine, subjectNoun } from '../lib/alerts'
 import { type FormFailure, failureLines } from '../lib/payload-errors'
 import { CURRENCY_CHOICES } from '../lib/select-options'
@@ -28,14 +29,14 @@ const RULE_GRID = 'grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_8rem_auto]'
 
 const PRICE_RULE_GRID = 'grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_7rem_8rem_auto]'
 
-export const ALERT_DELETE_NOTE =
-  'Alerts it already sent stay in the inbox; they just lose their link to this rule.'
+export const ALERT_DELETE_NOTE = phrase(
+  'Alerts it already sent stay in the inbox; they just lose their link to this rule.',
+)
 
 export function nothingWatched(noun: string): string {
-  return (
-    `Nothing is watched on this ${noun} yet. An alert reads the latest price and fires when the ` +
-    'price arrives from the other side of the line. It then does not fire again for its cooldown, and a ' +
-    'crossing that lands inside that window goes unreported.'
+  return t(
+    'Nothing is watched on this {noun} yet. An alert reads the latest price and fires when the price arrives from the other side of the line. It then does not fire again for its cooldown, and a crossing that lands inside that window goes unreported.',
+    { noun },
   )
 }
 
@@ -46,7 +47,7 @@ function AlertRow({ row }: { row: AlertLine }) {
         <p className="text-sm leading-relaxed">{row.sentence}</p>
         <p className="mt-0.5 text-xs text-ink-faint">
           {row.cooldown} · {row.lastFired}
-          {row.paused ? ' · paused' : ''}
+          {row.paused ? t(' · paused') : ''}
         </p>
         {row.warning === null ? null : (
           <p className="mt-1 max-w-prose text-xs leading-relaxed text-flag">{row.warning}</p>
@@ -58,9 +59,13 @@ function AlertRow({ row }: { row: AlertLine }) {
           alertId={row.id}
           extra={{ name: 'active', value: row.paused ? 'true' : 'false' }}
         >
-          {row.paused ? 'Resume' : 'Pause'}
+          {row.paused ? t('Resume') : t('Pause')}
         </RowForm>
-        <ConfirmForm summary="Delete" note={ALERT_DELETE_NOTE} confirm="Yes, delete this alert">
+        <ConfirmForm
+          summary={t('Delete')}
+          note={said(ALERT_DELETE_NOTE)}
+          confirm={t('Yes, delete this alert')}
+        >
           <input type="hidden" name="intent" value="alert-delete" />
           <input type="hidden" name="alertId" value={row.id} />
         </ConfirmForm>
@@ -72,13 +77,13 @@ function AlertRow({ row }: { row: AlertLine }) {
 function ZoneAlertAction({ blocked }: { blocked: string | null }) {
   const busy = useBusy()
   if (blocked !== null) {
-    return <p className="max-w-prose text-sm leading-relaxed text-ink-soft">{blocked}</p>
+    return <p className="max-w-prose text-sm leading-relaxed text-ink-soft">{said(blocked)}</p>
   }
   return (
     <Form method="post">
       <input type="hidden" name="intent" value="alert-zone" />
       <Button variant="quiet" disabled={busy}>
-        Alert me when it enters the buy zone
+        {t('Alert me when it enters the buy zone')}
       </Button>
     </Form>
   )
@@ -91,7 +96,7 @@ function ThresholdRuleForm({ failure, currency }: { failure: FormFailure; curren
   const priced = isPriceAlertRule(rule)
   return (
     <Disclosure
-      summary="Add an alert rule"
+      summary={t('Add an alert rule')}
       open={failureLines(failure).length > 0}
       className="border-t border-hairline pt-4"
     >
@@ -100,7 +105,7 @@ function ThresholdRuleForm({ failure, currency }: { failure: FormFailure; curren
         <input type="hidden" name="intent" value="alert-threshold" />
         <div className={priced ? PRICE_RULE_GRID : RULE_GRID}>
           <SelectField
-            label="Rule"
+            label={t('Rule')}
             name="rule"
             options={RULE_OPTIONS}
             value={rule}
@@ -109,10 +114,10 @@ function ThresholdRuleForm({ failure, currency }: { failure: FormFailure; curren
             }}
             error={errors['rule']}
           />
-          <DecimalField label="Threshold" name="threshold" error={errors['threshold']} />
+          <DecimalField label={t('Threshold')} name="threshold" error={errors['threshold']} />
           {priced ? (
             <SelectField
-              label="Currency"
+              label={t('Currency')}
               name="currency"
               options={CURRENCY_CHOICES}
               defaultValue={currency}
@@ -120,7 +125,7 @@ function ThresholdRuleForm({ failure, currency }: { failure: FormFailure; curren
             />
           ) : null}
           <NumberField
-            label="Cooldown, hours"
+            label={t('Cooldown, hours')}
             name="cooldownHours"
             step="1"
             min={MIN_ALERT_COOLDOWN_HOURS}
@@ -129,7 +134,7 @@ function ThresholdRuleForm({ failure, currency }: { failure: FormFailure; curren
           />
           <div className="flex items-end pb-1">
             <Button variant="quiet" disabled={busy}>
-              Add rule
+              {t('Add rule')}
             </Button>
           </div>
         </div>
@@ -172,7 +177,7 @@ export function AlertsSection({
 }) {
   return (
     <section id={ALERTS_ANCHOR} className="scroll-mt-6">
-      <SectionTitle>Alerts</SectionTitle>
+      <SectionTitle>{t('Alerts')}</SectionTitle>
       <Card className="space-y-4 px-5 py-4">
         {board.rows.length === 0 ? (
           <p className="max-w-prose text-sm leading-relaxed text-ink-soft">
@@ -188,7 +193,7 @@ export function AlertsSection({
         {board.blocked === null ? (
           <AlertActions board={board} currency={currency} failure={failure} />
         ) : (
-          <p className="max-w-prose text-sm leading-relaxed text-ink-soft">{board.blocked}</p>
+          <p className="max-w-prose text-sm leading-relaxed text-ink-soft">{said(board.blocked)}</p>
         )}
       </Card>
     </section>

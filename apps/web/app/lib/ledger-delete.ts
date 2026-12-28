@@ -1,4 +1,4 @@
-import { counted } from './formats'
+import { counted, t } from '../i18n/text'
 import type { Dependents } from './ledger-delete.server'
 
 /**
@@ -22,10 +22,10 @@ export function deleteDisclosure(dependents: Dependents): readonly string[] {
       ? null
       : counted(dependents.files, 'uploaded document', 'uploaded documents'),
   ].filter((line) => line !== null)
-  const also = going.length === 0 ? [] : [`Also deleted: ${going.join(', ')}.`]
+  const also = going.length === 0 ? [] : [t('Also deleted: {value}.', { value: going.join(', ') })]
   return [
-    'This deletes it and its saved history for good. There is no undo.',
+    t('This deletes it and its saved history for good. There is no undo.'),
     ...also,
-    'Net worth already recorded for past days stays as it was.',
+    t('Net worth already recorded for past days stays as it was.'),
   ]
 }

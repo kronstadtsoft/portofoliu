@@ -133,6 +133,13 @@ describe('final Worker responses', () => {
     expect(Object.fromEntries(response.headers)).toMatchObject(PRIVATE_HEADERS)
   })
 
+  it('remembers the language that a link asks for, and drops it from the address', async () => {
+    const response = await serve('/settings?lang=ro')
+    expect(response.status).toBe(302)
+    expect(response.headers.get('Location')).toMatch(/\/settings$/u)
+    expect(response.headers.getSetCookie().join()).toContain('__Host-lang=ro;')
+  })
+
   it('ends the look around in the sample with the first request that carries a session', async () => {
     const cookies = async (Cookie: string) =>
       (await serve('/settings', { headers: { Cookie } })).headers.getSetCookie().join()

@@ -1,6 +1,7 @@
 import { type IndexReturn, type Performance, readFromFund } from '@portfolio/shared'
 import type { ReactNode } from 'react'
-import { formatSignedPct, rounded } from '../lib/formats'
+import { t } from '../i18n/text'
+import { formatSignedPct, locale, rounded } from '../lib/formats'
 import { HEAD_ROW } from './table'
 import { Money, toneFor } from './ui'
 
@@ -43,7 +44,7 @@ function fundNote(shown: readonly IndexReturn[]): string {
   const read = readFromFund(shown)
   return read.length === 0
     ? ''
-    : `${new Intl.ListFormat('en').format(read)} ${read.length === 1 ? 'is' : 'are'} read from a fund, so its costs are included. `
+    : `${t(read.length === 1 ? '{names} is read from a fund, so its costs are included.' : '{names} are read from a fund, so their costs are included.', { names: new Intl.ListFormat(locale()).format(read) })} `
 }
 
 /** What the same amounts, on the same days, would have made in an index. */
@@ -61,21 +62,21 @@ export function IndexPanel({
     return null
   }
   return (
-    <section aria-label="The same money in an index" className="space-y-3">
+    <section aria-label={t('The same money in an index')} className="space-y-3">
       <h2 className="font-display text-xl font-medium tracking-tightest">
-        The same money in an index
+        {t('The same money in an index')}
       </h2>
       <table className="w-full text-sm">
         <thead>
           <tr className={HEAD_ROW}>
             <th scope="col" className="py-2 font-medium">
-              Index
+              {t('Index')}
             </th>
             <th scope="col" className="py-2 pl-3 text-right font-medium">
-              {yearly ? 'Return per year' : 'Return'}
+              {yearly ? t('Return per year') : t('Return')}
             </th>
             <th scope="col" className="py-2 pl-3 text-right font-medium">
-              Gained in total
+              {t('Gained in total')}
             </th>
           </tr>
         </thead>
@@ -91,9 +92,10 @@ export function IndexPanel({
         </tbody>
       </table>
       <p className="text-ink-soft text-xs">
-        Each amount you paid or received goes in or out of the index on the same day, dividends
-        reinvested. {fundNote(indexes)}An index is left out when it has no prices for those days, or
-        could not have paid what you took out. A comparison with the past, not advice.
+        {t(
+          'Each amount you paid or received goes in or out of the index on the same day, dividends reinvested. {fundNote}An index is left out when it has no prices for those days, or could not have paid what you took out. A comparison with the past, not advice.',
+          { fundNote: fundNote(indexes) },
+        )}
       </p>
     </section>
   )

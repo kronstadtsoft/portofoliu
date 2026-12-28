@@ -1,5 +1,6 @@
 import type { HoldingKind } from '@portfolio/shared'
 import { useId } from 'react'
+import { said } from '../i18n/text'
 import { categorySlices } from '../lib/categories'
 import { formatWeight, OWED_WEIGHT } from '../lib/formats'
 import { Donut, DonutLegend } from './charts'
@@ -98,7 +99,7 @@ export function Specimen() {
                   </Td>
                   <Td align="right" flush={true}>
                     <span className="tnum font-mono text-ink-soft">
-                      {owes(row) ? OWED_WEIGHT : formatWeight(row.value, gross)}
+                      {owes(row) ? said(OWED_WEIGHT) : formatWeight(row.value, gross)}
                     </span>
                   </Td>
                 </Row>

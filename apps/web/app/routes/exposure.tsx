@@ -10,16 +10,17 @@ import {
   PageHeading,
   SavedNotice,
 } from '../components/ui'
+import { currentLanguage } from '../i18n/language'
+import { counted, rich, said, t } from '../i18n/text'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { EXPOSURE_WORDS, NOT_KNOWN } from '../lib/exposure'
 import { readExposure } from '../lib/exposure.server'
-import { counted } from '../lib/formats'
 import { savedOf } from '../lib/ledger-fields'
 import type { Route } from './+types/exposure'
 
 export function meta() {
-  return [{ title: 'Sectors and countries — Portofoliu' }]
+  return [{ title: t('Sectors and countries — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -33,7 +34,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     // Built here, since browsers name some countries differently from the server.
     labels: Object.fromEntries(
       EXPOSURE_FIELDS.flatMap((field) =>
-        split[field].parts.map(({ key }) => [key, exposureLabel(field, key)]),
+        split[field].parts.map(({ key }) => [key, exposureLabel(field, key, currentLanguage())]),
       ),
     ),
   }
@@ -58,15 +59,21 @@ function Side({
   const { parts, unknown } = split[field]
   return (
     <Card className="p-6 max-sm:p-5">
-      <h2 className={KICKER}>{heading}</h2>
+      <h2 className={KICKER}>{said(heading)}</h2>
       <div className="mt-4">
         <ShareBars
-          caption={`Your stocks and funds, by ${one}`}
-          heading={one}
+          caption={t(
+            field === 'sectors'
+              ? 'Your stocks and funds, by sector'
+              : 'Your stocks and funds, by country',
+          )}
+          heading={said(one)}
           currency={currency}
           rows={[
             ...parts.map(({ key, value }) => ({ key, value, name: labels[key] ?? key })),
-            ...(unknown > 0 ? [{ key: '', value: unknown, name: NOT_KNOWN, faint: true }] : []),
+            ...(unknown > 0
+              ? [{ key: '', value: unknown, name: said(NOT_KNOWN), faint: true }]
+              : []),
           ]}
         />
       </div>
@@ -79,19 +86,26 @@ function Missing({ split, currency }: { split: Split; currency: string }) {
     return null
   }
   return (
-    <section aria-label="To describe" className="space-y-3">
-      <h2 className={KICKER}>To describe</h2>
+    <section aria-label={t('To describe')} className="space-y-3">
+      <h2 className={KICKER}>{t('To describe')}</h2>
       <p className="max-w-xl text-sm text-ink-soft">
-        The page of a fund lists its sectors and countries, and you can paste them. A connected
-        assistant can do it for you too.
+        {t(
+          'The page of a fund lists its sectors and countries, and you can paste them. A connected assistant can do it for you too.',
+        )}
       </p>
       <ul className="space-y-2 text-sm">
         {split.missing.map(({ id, name, value, lacks }) => (
           <li key={id} className="[overflow-wrap:anywhere]">
             <AccentLink to={`/holdings/${id}/exposure`}>{name}</AccentLink>
             <span className="block text-xs text-ink-faint">
-              <Money amount={value} currency={currency} whole={true} /> without{' '}
-              {lacks.map((field) => EXPOSURE_WORDS[field].heading.toLowerCase()).join(' and ')}
+              {rich(
+                lacks.length > 1
+                  ? '{money} without sectors and countries'
+                  : lacks[0] === 'sectors'
+                    ? '{money} without sectors'
+                    : '{money} without countries',
+                { money: <Money amount={value} currency={currency} whole={true} /> },
+              )}
             </span>
           </li>
         ))}
@@ -104,20 +118,26 @@ export default function Exposure({ loaderData }: Route.ComponentProps) {
   const { split, labels, currency, savedName } = loaderData
   return (
     <div className="space-y-8">
-      <PageHeading kicker="Holdings" title="Sectors and countries" />
-      {savedName === null ? null : <SavedNotice to="/exposure">Updated {savedName}.</SavedNotice>}
+      <PageHeading kicker={t('Holdings')} title={t('Sectors and countries')} />
+      {savedName === null ? null : (
+        <SavedNotice to="/exposure">{t('Updated {savedName}.', { savedName })}</SavedNotice>
+      )}
       {split.total === 0 ? (
-        <EmptyState title="No stock or fund with a value">
-          Add a stock or a fund. This page then shows which sectors and countries your money is in.
+        <EmptyState title={t('No stock or fund with a value')}>
+          {t(
+            'Add a stock or a fund. This page then shows which sectors and countries your money is in.',
+          )}
         </EmptyState>
       ) : (
         <>
           <p className="-mt-4 max-w-2xl text-xs text-ink-faint">
-            <Money amount={split.total} currency={currency} whole={true} /> in stocks and funds, by
-            the shares you wrote for each. Property, bonds, cash and the rest are left out.
+            {rich(
+              '{money} in stocks and funds, by the shares you wrote for each. Property, bonds, cash and the rest are left out.',
+              { money: <Money amount={split.total} currency={currency} whole={true} /> },
+            )}
             {split.unvalued === 0
               ? null
-              : ` ${counted(split.unvalued, 'holding has', 'holdings have')} no value today and ${split.unvalued === 1 ? 'is' : 'are'} not counted.`}
+              : ` ${t('{count} no value today and not counted.', { count: counted(split.unvalued, 'holding has', 'holdings have') })}`}
           </p>
           <div className="grid items-start gap-6 lg:grid-cols-2">
             {EXPOSURE_FIELDS.map((field) => (

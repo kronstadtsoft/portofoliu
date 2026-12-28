@@ -12,20 +12,26 @@ import {
   readTargets,
   SUPPORT_ADDRESS,
 } from '@portfolio/shared'
+import { phrase, t } from '../i18n/text'
 import { asNumber, asRecord, asText } from './cms-json'
 import { currencyOf, type Draft, decimalOf, orNull, textOf } from './ledger-fields'
 import type { FieldErrors } from './payload-errors'
 
-export const CURRENCY_WARNING =
-  'Changing currency starts a fresh trend line. Daily totals are kept per currency.'
+export const CURRENCY_WARNING = phrase(
+  'Changing currency starts a fresh trend line. Daily totals are kept per currency.',
+)
 
-export const TAG_DELETE_NOTE = 'Notes keep working; they just lose this label.'
+export const TAG_DELETE_NOTE = phrase('Notes keep working; they just lose this label.')
 
-export const MISSING_SETTINGS = `Your valuation settings were not created when you signed up. Write to ${SUPPORT_ADDRESS} and they will be added. This page cannot create them.`
+export const missingSettings = (): string =>
+  t(
+    'Your valuation settings were not created when you signed up. Write to {address} and they will be added. This page cannot create them.',
+    { address: SUPPORT_ADDRESS },
+  )
 
 export const DEFAULT_TAG_COLOR = '#7a8ba6'
 
-const WHOLE_NUMBER = 'Use a whole number, one or more.'
+const WHOLE_NUMBER = phrase('Use a whole number, one or more.')
 
 export interface ThresholdField {
   readonly name: 'priceStaleAfterMinutes' | 'fxStaleAfterHours' | 'manualValueStaleAfterDays'
@@ -36,37 +42,40 @@ export interface ThresholdField {
 export const THRESHOLD_FIELDS: readonly ThresholdField[] = [
   {
     name: 'priceStaleAfterMinutes',
-    label: 'A price counts as stale after (minutes)',
-    hint: 'Flagged when no refresh has succeeded in this many minutes, even on a closed market.',
+    label: phrase('A price counts as stale after (minutes)'),
+    hint: phrase(
+      'Flagged when no refresh has succeeded in this many minutes, even on a closed market.',
+    ),
   },
   {
     name: 'fxStaleAfterHours',
-    label: 'An exchange rate counts as stale after (hours)',
-    hint: 'Flagged when no refresh has succeeded in this many hours, even over a weekend.',
+    label: phrase('An exchange rate counts as stale after (hours)'),
+    hint: phrase('Flagged when no refresh has succeeded in this many hours, even over a weekend.'),
   },
   {
     name: 'manualValueStaleAfterDays',
-    label: 'A hand-entered value counts as stale after (days)',
-    hint: 'Flagged when you have not updated the value in this many days.',
+    label: phrase('A hand-entered value counts as stale after (days)'),
+    hint: phrase('Flagged when you have not updated the value in this many days.'),
   },
 ]
 
-export const ANCHORING_THRESHOLD_LABEL = 'Say the valuation is tracking the price after (revisions)'
+export const ANCHORING_THRESHOLD_LABEL = phrase(
+  'Say the valuation is tracking the price after (revisions)',
+)
 
-export const ANCHORING_THRESHOLD_HINT =
-  'How many consecutive revisions must follow the preceding 30-day price move before a note ' +
-  'says so. Between 2 and 10.'
+export const ANCHORING_THRESHOLD_HINT = phrase(
+  'How many consecutive revisions must follow the preceding 30-day price move before a note says so. Between 2 and 10.',
+)
 
-export const ANCHORING_FLAG_LABEL = 'Point out a valuation that keeps following the price'
+export const ANCHORING_FLAG_LABEL = phrase('Point out a valuation that keeps following the price')
 
-export const ANCHORING_FLAG_HINT =
-  'A short line on the note asking you to reread your own reasons. Nothing is hidden either way.'
+export const ANCHORING_FLAG_HINT = phrase(
+  'A short line on the note asking you to reread your own reasons. Nothing is hidden either way.',
+)
 
-const ANCHORING_RANGE = `Use a whole number between ${MIN_ANCHORING_STREAK} and ${MAX_ANCHORING_STREAK}.`
-
-export const UPSIDE_BASIS_HINT =
-  'Point estimate measures the gap to the value per share. Expected value uses the ' +
-  'probability-weighted scenarios instead, where a note has them.'
+export const UPSIDE_BASIS_HINT = phrase(
+  'Point estimate measures the gap to the value per share. Expected value uses the probability-weighted scenarios instead, where a note has them.',
+)
 
 export interface LedgerSettings {
   readonly id: number | null
@@ -82,10 +91,11 @@ export interface LedgerSettings {
   readonly targets: AllocationTargets | null
 }
 
-export const TIME_ZONE_HINT =
-  'Every time, every "today" and every calendar window in the app is shown in this zone.'
+export const TIME_ZONE_HINT = phrase(
+  'Every time, every "today" and every calendar window in the app is shown in this zone.',
+)
 
-const TIME_ZONE_UNKNOWN = 'Pick a time zone from the list.'
+const TIME_ZONE_UNKNOWN = phrase('Pick a time zone from the list.')
 
 export function asTimeZone(value: unknown): string {
   return (typeof value === 'string' && canonicalTimeZone(value)) || DEFAULT_USER_SETTINGS.timeZone
@@ -182,7 +192,10 @@ export function settingsInput(form: FormData): SettingsInput {
   if (isAnchoringStreak(streak)) {
     body['anchoringStreakThreshold'] = streak
   } else {
-    fields['anchoringStreakThreshold'] = ANCHORING_RANGE
+    fields['anchoringStreakThreshold'] = t('Use a whole number between {least} and {most}.', {
+      least: MIN_ANCHORING_STREAK,
+      most: MAX_ANCHORING_STREAK,
+    })
   }
   const timeZone = canonicalTimeZone(textOf(form, 'timeZone'))
   if (timeZone === null) {
@@ -218,43 +231,44 @@ export function rawOf(form: FormData, name: string): string {
   return typeof value === 'string' ? value : ''
 }
 
-export const EXPORT_LEDE =
-  'One ZIP file with everything in your ledger: every record in JSON, the saved history ' +
-  'of your holdings, research notes and methodology, and every document you uploaded. It is ' +
-  'built when you ask and is not kept anywhere.'
+export const EXPORT_LEDE = phrase(
+  'One ZIP file with everything in your ledger: every record in JSON, the saved history of your holdings, research notes and methodology, and every document you uploaded. It is built when you ask and is not kept anywhere.',
+)
 
-export const EXPORT_REFUSALS = {
-  wait: 'One copy at a time. Wait a minute and download it again.',
-  failed:
-    'The copy could not be built, and nothing was changed. Try again, or write to ' +
-    `${SUPPORT_ADDRESS} and a copy will be sent to you.`,
+const EXPORT_REFUSALS = {
+  wait: phrase('One copy at a time. Wait a minute and download it again.'),
+  failed: phrase(
+    'The copy could not be built, and nothing was changed. Try again, or write to {address} and a copy will be sent to you.',
+  ),
 } as const
 
 export type ExportRefusal = keyof typeof EXPORT_REFUSALS
 
+export const exportRefusal = (reason: ExportRefusal): string =>
+  t(EXPORT_REFUSALS[reason], { address: SUPPORT_ADDRESS })
+
 export const isExportRefusal = (value: string | null): value is ExportRefusal =>
   value !== null && Object.hasOwn(EXPORT_REFUSALS, value)
 
-export const DELETION_LEDE =
-  'Everything in your ledger goes at once: accounts, holdings, transactions, research notes, ' +
-  'documents, calendar entries, alerts, tags and your settings. The live record is deleted immediately, ' +
-  'and the backup copies age out on their own, none kept beyond about twelve months.'
+export const DELETION_LEDE = phrase(
+  'Everything in your ledger goes at once: accounts, holdings, transactions, research notes, documents, calendar entries, alerts, tags and your settings. The live record is deleted immediately, and the backup copies age out on their own, none kept beyond about twelve months.',
+)
 
-export const FAREWELL_NOTE =
-  'Accounts, holdings, transactions, research notes, documents, calendar entries, alerts, tags ' +
-  'and settings were deleted, and the session on this browser has ended. Backup copies age out on their own, ' +
-  'none kept beyond about twelve months, and nothing reads from them but a disaster recovery. ' +
-  'Signing up again starts a new, empty ledger.'
+export const FAREWELL_NOTE = phrase(
+  'Accounts, holdings, transactions, research notes, documents, calendar entries, alerts, tags and settings were deleted, and the session on this browser has ended. Backup copies age out on their own, none kept beyond about twelve months, and nothing reads from them but a disaster recovery. Signing up again starts a new, empty ledger.',
+)
 
-export const DELETION_LABEL = 'Type your email address to confirm'
+export const DELETION_LABEL = phrase('Type your email address to confirm')
 
-const DELETION_UNCONFIRMED = 'Type the address you sign in with to confirm.'
+const DELETION_UNCONFIRMED = phrase('Type the address you sign in with to confirm.')
 
-const DELETION_MISMATCH = 'That is not the address you sign in with, so nothing was deleted.'
+const DELETION_MISMATCH = phrase(
+  'That is not the address you sign in with, so nothing was deleted.',
+)
 
-export const CURRENT_PASSWORD_MISSING = 'Type the password you use now.'
+export const CURRENT_PASSWORD_MISSING = phrase('Type the password you use now.')
 
-export const WRONG_CURRENT_PASSWORD = 'That is not the password you have now.'
+export const WRONG_CURRENT_PASSWORD = phrase('That is not the password you have now.')
 
 export const currentPasswordProblem = (form: FormData): FieldErrors =>
   rawOf(form, 'currentPassword') === '' ? { currentPassword: CURRENT_PASSWORD_MISSING } : {}
@@ -292,5 +306,5 @@ export function passwordChangeProblem(
   }
   return next === rawOf(form, 'confirmation')
     ? {}
-    : { confirmation: 'Those two passwords are not the same.' }
+    : { confirmation: t('Those two passwords are not the same.') }
 }

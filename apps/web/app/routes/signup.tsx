@@ -5,6 +5,7 @@ import { AuthErrorBoundary, AuthLayout, AuthOutcome } from '../components/auth-l
 import { SocialAuthButtons } from '../components/social-auth'
 import { checkedLabel, TurnstileField } from '../components/turnstile'
 import { AccentLink, Button, Field, FormAlert, Notice } from '../components/ui'
+import { phrase, rich, said, t } from '../i18n/text'
 import { currentUser } from '../lib/cms.server'
 import { register } from '../lib/cms-auth.server'
 import { cloudflareContext } from '../lib/context'
@@ -13,7 +14,7 @@ import { socialProvidersOf } from '../lib/social-auth.server'
 import { turnstileSiteKey } from '../lib/turnstile.server'
 import type { Route } from './+types/signup'
 
-const UNAVAILABLE_MESSAGE = 'Something went wrong on our side. Try again in a moment.'
+const UNAVAILABLE_MESSAGE = phrase('Something went wrong on our side. Try again in a moment.')
 
 const withNext = (path: string, next: string | null): string =>
   next === null ? path : `${path}?next=${encodeURIComponent(next)}`
@@ -50,7 +51,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     return data(
       {
         outcome: 'refused',
-        error: 'That does not look like an email address.',
+        error: t('That does not look like an email address.'),
         field: 'email',
       } as const,
       { status: 400 },
@@ -65,7 +66,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     return data(
       {
         outcome: 'refused',
-        error: 'That address cannot receive mail from us. Use another one.',
+        error: t('That address cannot receive mail from us. Use another one.'),
         field: 'email',
       } as const,
       { status: 400 },
@@ -91,26 +92,33 @@ function Sent({
   const [waiting, setWaiting] = useState(false)
   return (
     <>
-      <title>Check your inbox — Portofoliu</title>
+      <title>{t('Check your inbox — Portofoliu')}</title>
       <AuthLayout
-        title="Check your inbox"
+        title={t('Check your inbox')}
         lede={
           <>
-            We sent a link to set your password to <strong className="text-ink">{email}</strong>.
+            {rich('We sent a link to set your password to <b>{email}</b>.', {
+              b: (inner) => <strong className="text-ink">{inner}</strong>,
+              email,
+            })}
           </>
         }
-        footer={<AccentLink to={withNext('/signup', next)}>Use a different address</AccentLink>}
+        footer={
+          <AccentLink to={withNext('/signup', next)}>{t('Use a different address')}</AccentLink>
+        }
       >
         <div className="mt-8 space-y-5">
           <p className="text-sm leading-relaxed text-ink-soft">
-            Open it within {SIGNUP_LINK_HOURS} hours to choose a password. If nothing arrives within
-            a few minutes, check your spam folder. If this address is already a member, we sent a
-            note with a sign-in link instead.
+            {t(
+              'Open it within {SIGNUP_LINK_HOURS} hours to choose a password. If nothing arrives within a few minutes, check your spam folder. If this address is already a member, we sent a note with a sign-in link instead.',
+              { SIGNUP_LINK_HOURS },
+            )}
           </p>
           {again ? (
             <Notice>
-              Asked again. We send one link at most every ten minutes, so if one went out in the
-              last ten minutes no new one was sent. Use the newest email you have.
+              {t(
+                'Asked again. We send one link at most every ten minutes, so if one went out in the last ten minutes no new one was sent. Use the newest email you have.',
+              )}
             </Notice>
           ) : null}
           <Form method="post" className="space-y-5">
@@ -119,7 +127,7 @@ function Sent({
             {next === null ? null : <input type="hidden" name="next" value={next} />}
             <TurnstileField siteKey={siteKey} action="signup" onWaiting={setWaiting} />
             <Button variant="quiet" disabled={busy}>
-              {checkedLabel({ waiting, busy }, 'Send it again', 'Sending…')}
+              {checkedLabel({ waiting, busy }, t('Send it again'), t('Sending…'))}
             </Button>
           </Form>
         </div>
@@ -140,12 +148,12 @@ export default function Signup({ loaderData, actionData }: Route.ComponentProps)
   if (actionData?.outcome === 'full') {
     return (
       <>
-        <title>Registration is full — Portofoliu</title>
+        <title>{t('Registration is full — Portofoliu')}</title>
         <AuthOutcome
-          title="Registration is full for now"
-          lede="Portofoliu admits a limited number of members while it grows."
-          note="Nothing was stored about your address. Try again in a few weeks."
-          footer={<AccentLink to="/welcome">Back to the front page</AccentLink>}
+          title={t('Registration is full for now')}
+          lede={t('Portofoliu admits a limited number of members while it grows.')}
+          note={t('Nothing was stored about your address. Try again in a few weeks.')}
+          footer={<AccentLink to="/welcome">{t('Back to the front page')}</AccentLink>}
         />
       </>
     )
@@ -154,19 +162,26 @@ export default function Signup({ loaderData, actionData }: Route.ComponentProps)
   const refused = actionData?.outcome === 'refused' ? actionData : null
   return (
     <>
-      <title>Sign up — Portofoliu</title>
+      <title>{t('Sign up — Portofoliu')}</title>
       <AuthLayout
-        title="Sign up"
-        lede="Enter your email address. We will send you a link to set your password."
+        title={t('Sign up')}
+        lede={t('Enter your email address. We will send you a link to set your password.')}
         footer={
           <div className="space-y-1.5">
             <p>
-              Already a member? <AccentLink to={withNext('/login', next)}>Sign in</AccentLink>
+              {rich('Already a member? <a>Sign in</a>', {
+                a: (inner) => <AccentLink to={withNext('/login', next)}>{inner}</AccentLink>,
+              })}
             </p>
             <p>
-              Signing up means you are {MINIMUM_AGE} or older and accept{' '}
-              <AccentLink to="/terms">the terms</AccentLink>. How your data is handled:{' '}
-              <AccentLink to="/privacy">the privacy notice</AccentLink>.
+              {rich(
+                'Signing up means you are {MINIMUM_AGE} or older and accept <a>the terms</a>. How your data is handled: <a2>the privacy notice</a2>.',
+                {
+                  MINIMUM_AGE,
+                  a: (inner) => <AccentLink to="/terms">{inner}</AccentLink>,
+                  a2: (inner) => <AccentLink to="/privacy">{inner}</AccentLink>,
+                },
+              )}
             </p>
           </div>
         }
@@ -178,7 +193,7 @@ export default function Signup({ loaderData, actionData }: Route.ComponentProps)
         />
         <Form method="post" className="mt-8 space-y-5">
           <Field
-            label="Email"
+            label={t('Email')}
             name="email"
             type="email"
             autoComplete="email"
@@ -187,9 +202,11 @@ export default function Signup({ loaderData, actionData }: Route.ComponentProps)
           />
           {next === null ? null : <input type="hidden" name="next" value={next} />}
           <TurnstileField siteKey={siteKey} action="signup" onWaiting={setWaiting} />
-          {refused === null ? null : <FormAlert key={refused.error}>{refused.error}</FormAlert>}
+          {refused === null ? null : (
+            <FormAlert key={refused.error}>{said(refused.error)}</FormAlert>
+          )}
           <Button disabled={busy}>
-            {checkedLabel({ waiting, busy }, 'Send me the link', 'Sending…')}
+            {checkedLabel({ waiting, busy }, t('Send me the link'), t('Sending…'))}
           </Button>
         </Form>
       </AuthLayout>

@@ -240,6 +240,27 @@ A session always wins over the cookie. `refuseSampleWrites` stops every form bef
 runs, so a visitor cannot make the server look up a price. The pages about a membership (settings,
 assistant, connect) are not part of the sample and ask for a sign-in as usual.
 
+## Two languages
+
+The website is in English and Romanian. [ADR-021](adr/021-the-website-in-romanian.md) has the
+reasons. `workers/app.ts` finds the language of each request and keeps it in an
+`AsyncLocalStorage`, so a loader, an action and the page itself all read it from
+`currentLanguage()`. The browser reads it from `<html lang>`.
+
+| To show | Use |
+|---|---|
+| A text on a page or in an answer of the server | `t('…', { name })` |
+| A text with a link or an element in it | `rich('… <a>…</a>', { a: … })` |
+| A number with its noun | `counted(n, 'holding', 'holdings')` |
+| A text in a constant, written down before there is a page | `phrase('…')`, then `said(…)` where it is shown |
+| An answer of the CMS or a label of `packages/shared` | `said(…)`, with its Romanian in `ro/answers.ts` |
+
+A Romanian text writes `{count:de}` where the noun after the number may need its "de", as in
+"20 de rânduri".
+
+Never call `t` at the top of a module: it runs once, before any request. Never pass what a member
+wrote through `said`: a holding named "Cash" would change its name.
+
 ## Builds need no credentials
 
 Builds, typechecks, type generation and tests run without Cloudflare credentials. No top-level

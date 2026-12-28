@@ -3,6 +3,7 @@ import { AccountFields } from '../components/account-form'
 import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { PageHeading } from '../components/ui'
+import { t } from '../i18n/text'
 import { getSettings } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -12,7 +13,7 @@ import { draftOf, NO_FAILURE } from '../lib/payload-errors'
 import type { Route } from './+types/accounts.new'
 
 export function meta() {
-  return [{ title: 'Add account — Portofoliu' }]
+  return [{ title: t('Add account — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -39,16 +40,18 @@ export default function NewAccount({ loaderData, actionData }: Route.ComponentPr
   const draft = actionData?.draft ?? { currency: loaderData.baseCurrency }
   return (
     <div className="max-w-xl space-y-6">
-      <PageHeading kicker="New" title="Add account" />
+      <PageHeading kicker={t('New')} title={t('Add account')} />
 
       <p className="text-sm leading-relaxed text-ink-soft">
-        An account is where a holding sits: a broker, a bank. Anything held directly needs none.
+        {t(
+          'An account is where a holding sits: a broker, a bank. Anything held directly needs none.',
+        )}
       </p>
 
       <Form method="post" className="space-y-5">
         <FailureNotice failure={failure} />
         <AccountFields draft={draft} errors={failure.fields} />
-        <SubmitRow label="Create account" busyLabel="Creating…" cancelTo="/accounts" />
+        <SubmitRow label={t('Create account')} busyLabel={t('Creating…')} cancelTo="/accounts" />
       </Form>
     </div>
   )

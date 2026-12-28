@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { phrase, said, t } from '../i18n/text'
 import type { SortKey } from '../lib/research-list'
 
 export type SortParam = SortKey | `-${SortKey}`
@@ -8,16 +9,16 @@ export function sortParam(key: SortKey, desc: boolean): SortParam {
 }
 
 const SORT_OPTIONS: readonly { readonly value: SortParam; readonly label: string }[] = [
-  { value: 'company', label: 'Company, A to Z' },
-  { value: '-company', label: 'Company, Z to A' },
-  { value: '-score', label: 'Checklist, most met first' },
-  { value: 'score', label: 'Checklist, fewest met first' },
-  { value: '-return', label: 'Expected return, high to low' },
-  { value: 'return', label: 'Expected return, low to high' },
-  { value: '-zone', label: 'Vs zone, high to low' },
-  { value: 'zone', label: 'Vs zone, low to high' },
-  { value: '-margin', label: 'Margin of safety, high to low' },
-  { value: 'margin', label: 'Margin of safety, low to high' },
+  { value: 'company', label: phrase('Company, A to Z') },
+  { value: '-company', label: phrase('Company, Z to A') },
+  { value: '-score', label: phrase('Checklist, most met first') },
+  { value: 'score', label: phrase('Checklist, fewest met first') },
+  { value: '-return', label: phrase('Expected return, high to low') },
+  { value: 'return', label: phrase('Expected return, low to high') },
+  { value: '-zone', label: phrase('Vs zone, high to low') },
+  { value: 'zone', label: phrase('Vs zone, low to high') },
+  { value: '-margin', label: phrase('Margin of safety, high to low') },
+  { value: 'margin', label: phrase('Margin of safety, low to high') },
 ]
 
 // A pick made before the page hydrated changed the select but sent nothing, so it is sent now.
@@ -30,7 +31,7 @@ export function SortSelect({ value }: { value: SortParam }) {
   }, [value])
   return (
     <label className="block basis-full sm:basis-auto lg:hidden">
-      <span className="sr-only">Sort by</span>
+      <span className="sr-only">{t('Sort by')}</span>
       <select
         ref={ref}
         name="sort"
@@ -42,7 +43,7 @@ export function SortSelect({ value }: { value: SortParam }) {
       >
         {SORT_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}
+            {said(option.label)}
           </option>
         ))}
       </select>

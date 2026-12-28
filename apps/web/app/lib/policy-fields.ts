@@ -4,6 +4,7 @@ import {
   type PolicyStatus,
   textFromLexical,
 } from '@portfolio/shared'
+import { t } from '../i18n/text'
 import { asNumber, asRecord, asText } from './cms-json'
 import { formatStamp } from './formats'
 
@@ -31,7 +32,7 @@ export function versionLabels(
   timeZone: string,
 ): readonly { readonly value: string; readonly label: string }[] {
   return versions.map((version, index) => {
-    const stamp = formatStamp(version.savedAt, timeZone) ?? 'Undated'
+    const stamp = formatStamp(version.savedAt, timeZone) ?? t('Undated')
     return {
       value: String(version.id),
       label: `${versions.length - index}. ${stamp} · ${version.title}`,
@@ -51,7 +52,7 @@ export function toPolicy(record: Record<string, unknown> | null): PolicyDoc | nu
   const owner = record['owner']
   return {
     id,
-    title: asText(record['title']) ?? `Policy ${id}`,
+    title: asText(record['title']) ?? t('Policy {id}', { id }),
     status: asPolicyStatus(record['status']),
     body: record['body'] ?? null,
     updatedAt: asText(record['updatedAt']),
@@ -69,7 +70,7 @@ export function toVersion(record: Record<string, unknown>, parentId: number): Po
   return {
     id,
     savedAt: asText(record['updatedAt']) ?? asText(version['updatedAt']),
-    title: asText(version['title']) ?? `Policy ${parentId}`,
+    title: asText(version['title']) ?? t('Policy {parentId}', { parentId }),
     status: asPolicyStatus(version['status']),
     body: version['body'] ?? null,
   }

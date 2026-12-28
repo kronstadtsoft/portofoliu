@@ -8,6 +8,7 @@ import {
   VALUATION_METHODS,
   type ValuationMethod,
 } from '@portfolio/shared'
+import { phrase, said, t } from '../i18n/text'
 import { buyZoneDraft, buyZoneOf } from './buy-zone'
 import { type ChecklistItemRow, checklistDraft, readChecklistItems } from './checklist-items'
 import { asArray, asNumber, asRecord, asText } from './cms-json'
@@ -24,18 +25,18 @@ export const PROSE_KEYS = ['thesis', 'bullCase', 'bearCase'] as const
 export type ProseKey = (typeof PROSE_KEYS)[number]
 
 export const PROSE_LABELS: Record<ProseKey, string> = {
-  thesis: 'Thesis',
-  bullCase: 'Bull case',
-  bearCase: 'Bear case',
+  thesis: phrase('Thesis'),
+  bullCase: phrase('Bull case'),
+  bearCase: phrase('Bear case'),
 }
 
 export const PROSE_HINTS: Record<ProseKey, string> = {
-  thesis: 'Why this business, in your own words. A blank line starts a new paragraph.',
-  bullCase: 'What has to go right, and what it is worth if it does.',
-  bearCase: 'What would break the thesis, honestly stated.',
+  thesis: phrase('Why this business, in your own words. A blank line starts a new paragraph.'),
+  bullCase: phrase('What has to go right, and what it is worth if it does.'),
+  bearCase: phrase('What would break the thesis, honestly stated.'),
 }
 
-const VALUE_HINT = 'Per share. The gap to the latest price becomes the margin of safety.'
+const VALUE_HINT = phrase('Per share. The gap to the latest price becomes the margin of safety.')
 
 const LONDON_SYMBOL = /\.L$/i
 
@@ -43,8 +44,10 @@ const LONDON_SYMBOL = /\.L$/i
  * as a hundred times too high. */
 export function valueHintFor(quoteSymbol: string | undefined): string {
   return quoteSymbol !== undefined && LONDON_SYMBOL.test(quoteSymbol.trim())
-    ? `${VALUE_HINT} London prices are kept in pounds, not pence: 900p is 9.00 GBP.`
-    : VALUE_HINT
+    ? t('{VALUE_HINT} London prices are kept in pounds, not pence: 900p is 9.00 GBP.', {
+        VALUE_HINT: said(VALUE_HINT),
+      })
+    : said(VALUE_HINT)
 }
 
 const IMPLAUSIBLE_RATIO = 20
@@ -62,33 +65,39 @@ export function implausibleValueNote(
   }
   const pence =
     currency === 'GBP'
-      ? ' London prices are kept in pounds: a value typed in pence is a hundred times too high.'
+      ? ` ${t('London prices are kept in pounds: a value typed in pence is a hundred times too high.')}`
       : ''
-  return `The value per share is more than ${IMPLAUSIBLE_RATIO} times the latest price. Check it is per share and in the price's currency.${pence}`
+  const line = t(
+    'The value per share is more than {times} times the latest price. Check it is per share and in the price’s currency.',
+    { times: IMPLAUSIBLE_RATIO },
+  )
+  return `${line}${pence}`
 }
 
-export const REVISION_REASON_HINT =
-  'One line on why the value moved — it is recorded in the note’s timeline.'
+export const REVISION_REASON_HINT = phrase(
+  'One line on why the value moved — it is recorded in the note’s timeline.',
+)
 
-export const FORMATTED_NOTE =
-  "This section carries formatting the in-app editor can't hold yet, so it stays as written."
+export const FORMATTED_NOTE = phrase(
+  "This section carries formatting the in-app editor can't hold yet, so it stays as written.",
+)
 
 export const INDICATOR_FIELDS = [
   { key: 'pe', label: 'P/E', suffix: '' },
-  { key: 'fcfYield', label: 'FCF yield', suffix: '%' },
+  { key: 'fcfYield', label: phrase('FCF yield'), suffix: '%' },
   { key: 'roic', label: 'ROIC', suffix: '%' },
   { key: 'debtToEbitda', label: 'Debt/EBITDA', suffix: '×' },
-  { key: 'revenueCagr5y', label: 'Revenue CAGR 5y', suffix: '%' },
-  { key: 'ownerEarningsYield', label: 'Owner earnings', suffix: '%' },
+  { key: 'revenueCagr5y', label: phrase('Revenue CAGR 5y'), suffix: '%' },
+  { key: 'ownerEarningsYield', label: phrase('Owner earnings'), suffix: '%' },
 ] as const
 
 export const INDICATOR_FORM_LABELS: Record<(typeof INDICATOR_FIELDS)[number]['key'], string> = {
   pe: 'P/E',
-  fcfYield: 'FCF yield %',
+  fcfYield: phrase('FCF yield %'),
   roic: 'ROIC %',
-  debtToEbitda: 'Debt / EBITDA',
-  revenueCagr5y: 'Revenue CAGR 5y %',
-  ownerEarningsYield: 'Owner earnings yield %',
+  debtToEbitda: phrase('Debt / EBITDA'),
+  revenueCagr5y: phrase('Revenue CAGR 5y %'),
+  ownerEarningsYield: phrase('Owner earnings yield %'),
 }
 
 export interface ProseSection {

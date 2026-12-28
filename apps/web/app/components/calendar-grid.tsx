@@ -1,8 +1,16 @@
 import { EVENT_TYPE_LABELS, EVENT_TYPES, type EventType } from '@portfolio/shared'
 import { Link } from 'react-router'
-import { counted } from '../lib/formats'
+import { counted, phrase, said, t } from '../i18n/text'
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
+const WEEKDAYS = [
+  phrase('Mon'),
+  phrase('Tue'),
+  phrase('Wed'),
+  phrase('Thu'),
+  phrase('Fri'),
+  phrase('Sat'),
+  phrase('Sun'),
+] as const
 
 const TYPE_COLORS: Record<EventType, string> = {
   earnings: 'var(--color-cat-1)',
@@ -19,7 +27,7 @@ export function typeColor(type: string): string {
 }
 
 export function typeLabel(type: string): string {
-  return EVENT_TYPE_LABELS[type as EventType] ?? type
+  return said(EVENT_TYPE_LABELS[type as EventType] ?? type)
 }
 
 export function calendarHref(month: string, type: EventType | null): string {
@@ -112,7 +120,7 @@ function AddOnDay({ day, className }: { day: CalendarDayView; className: string 
   return (
     <Link
       to={`/calendar/new?date=${day.iso}`}
-      aria-label={`Add an event on ${day.iso}`}
+      aria-label={t('Add an event on {iso}', { iso: day.iso })}
       className={`focus-inset absolute top-1 right-1 grid size-5 place-items-center rounded-sm text-sm leading-none text-ink-faint opacity-0 transition-opacity hover:bg-accent-wash hover:text-accent focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:size-6 pointer-coarse:text-base pointer-coarse:opacity-100 max-sm:pointer-coarse:inset-0 max-sm:pointer-coarse:size-auto max-sm:pointer-coarse:place-items-end max-sm:pointer-coarse:rounded-none max-sm:pointer-coarse:p-1 max-sm:pointer-coarse:hover:bg-transparent ${className}`}
     >
       +
@@ -128,7 +136,10 @@ function EventsOnDay({ day }: { day: CalendarDayView }) {
   return (
     <a href={`#${dayAnchor(day.iso)}`} className="focus-inset absolute inset-0 sm:hidden">
       <span className="sr-only">
-        {counted(day.events.length, 'event', 'events')} on {day.iso}
+        {t('{count} on {iso}', {
+          count: counted(day.events.length, 'event', 'events'),
+          iso: day.iso,
+        })}
       </span>
     </a>
   )
@@ -180,8 +191,8 @@ export function MonthGrid({ days, label }: { days: readonly CalendarDayView[]; l
             key={weekday}
             className="border-r border-b border-hairline bg-surface px-1.5 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-ink-faint"
           >
-            <span className="sm:hidden">{weekday[0]}</span>
-            <span className="max-sm:hidden">{weekday}</span>
+            <span className="sm:hidden">{said(weekday)[0]}</span>
+            <span className="max-sm:hidden">{said(weekday)}</span>
           </div>
         ))}
         {days.map((day) => (
@@ -194,7 +205,7 @@ export function MonthGrid({ days, label }: { days: readonly CalendarDayView[]; l
 
 function weekdayOf(iso: string): string {
   const date = new Date(`${iso}T00:00:00Z`)
-  return WEEKDAYS[(date.getUTCDay() + 6) % WEEKDAYS.length] ?? ''
+  return said(WEEKDAYS[(date.getUTCDay() + 6) % WEEKDAYS.length] ?? '')
 }
 
 export function MonthList({ days }: { days: readonly CalendarDayView[] }) {
@@ -250,12 +261,12 @@ export function MonthNav({
     <div className="flex items-center gap-1">
       <Link
         to={calendarHref(previousMonth, type)}
-        aria-label="Previous month"
+        aria-label={t('Previous month')}
         className={STEP_CLASS}
       >
         ←
       </Link>
-      <Link to={calendarHref(nextMonth, type)} aria-label="Next month" className={STEP_CLASS}>
+      <Link to={calendarHref(nextMonth, type)} aria-label={t('Next month')} className={STEP_CLASS}>
         →
       </Link>
       {month === thisMonth ? null : (
@@ -263,7 +274,7 @@ export function MonthNav({
           to={calendarHref(thisMonth, type)}
           className="ml-1 rounded-md px-2 py-1 text-sm text-accent underline-offset-2 hover:underline"
         >
-          Today
+          {t('Today')}
         </Link>
       )}
     </div>
@@ -278,9 +289,9 @@ function filterClass(active: boolean): string {
 
 export function TypeFilter({ month, type }: { month: string; type: EventType | null }) {
   return (
-    <nav aria-label="Filter by event type" className="-mx-2.5 flex flex-wrap items-center">
+    <nav aria-label={t('Filter by event type')} className="-mx-2.5 flex flex-wrap items-center">
       <Link to={calendarHref(month, null)} className={filterClass(type === null)}>
-        All
+        {t('All')}
       </Link>
       {EVENT_TYPES.map((candidate) => (
         <Link
@@ -288,7 +299,7 @@ export function TypeFilter({ month, type }: { month: string; type: EventType | n
           to={calendarHref(month, candidate)}
           className={filterClass(type === candidate)}
         >
-          {EVENT_TYPE_LABELS[candidate]}
+          {said(EVENT_TYPE_LABELS[candidate])}
         </Link>
       ))}
     </nav>

@@ -9,6 +9,8 @@ import {
 } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { ButtonLink, PageHeading } from '../components/ui'
+import { currentLanguage } from '../i18n/language'
+import { said, t } from '../i18n/text'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { EXPOSURE_WORDS, exposureIn, NOT_KNOWN } from '../lib/exposure'
@@ -22,7 +24,7 @@ import type { Route } from './+types/holdings.$id.exposure'
 const BAD_REQUEST = 400
 
 export function meta() {
-  return [{ title: 'Sectors and countries — Portofoliu' }]
+  return [{ title: t('Sectors and countries — Portofoliu') }]
 }
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
@@ -56,12 +58,14 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 
 export const ErrorBoundary = RouteErrorBoundary
 
-const HINTS: Record<ExposureField, string> = {
-  sectors: `One on each line, such as “Technology 25.3”. Known: ${exposureKeysByLabel('sectors')
-    .map(({ label }) => label)
-    .join(', ')}.`,
-  countries: 'One on each line, such as “United States 62.1”. Two-letter codes work too.',
-}
+const hintOf = (field: ExposureField): string =>
+  field === 'sectors'
+    ? t('One on each line, such as “Technology 25.3”. Known: {names}.', {
+        names: exposureKeysByLabel('sectors', currentLanguage())
+          .map(({ label }) => label)
+          .join(', '),
+      })
+    : t('One on each line, such as “United States 62.1”. Two-letter codes work too.')
 
 export default function HoldingExposure({ loaderData, actionData }: Route.ComponentProps) {
   const failure = actionData?.failure ?? NO_FAILURE
@@ -71,25 +75,27 @@ export default function HoldingExposure({ loaderData, actionData }: Route.Compon
     <div className="max-w-xl space-y-6">
       <PageHeading
         kicker={loaderData.name}
-        title="Sectors and countries"
+        title={t('Sectors and countries')}
         aside={
           <ButtonLink to={`/holdings/${loaderData.id}/edit`} variant="quiet">
-            Holding
+            {t('Holding')}
           </ButtonLink>
         }
       />
       {isListed ? (
         <p className="text-sm leading-relaxed text-ink-soft">
-          {loaderData.isStock
-            ? 'Write a percentage beside each name.'
-            : 'Paste the lists from the page of the fund, with a percentage beside each name.'}{' '}
-          Anything that is missing from 100% counts as not known.
+          {t(
+            loaderData.isStock
+              ? 'Write a percentage beside each name. Anything that is missing from 100% counts as not known.'
+              : 'Paste the lists from the page of the fund, with a percentage beside each name. Anything that is missing from 100% counts as not known.',
+          )}
         </p>
       ) : null}
       {loaderData.written.some(({ borrowed }) => borrowed) ? (
         <p className="text-sm leading-relaxed text-ink-soft">
-          You wrote these for the same symbol in another holding. What you change here counts for
-          this holding only.
+          {t(
+            'You wrote these for the same symbol in another holding. What you change here counts for this holding only.',
+          )}
         </p>
       ) : null}
       <Form method="post" className="space-y-5">
@@ -109,25 +115,25 @@ export default function HoldingExposure({ loaderData, actionData }: Route.Compon
           const props = {
             label:
               options === null
-                ? `${EXPOSURE_WORDS[field].heading} (%)`
+                ? `${said(EXPOSURE_WORDS[field].heading)} (%)`
                 : field === 'sectors'
-                  ? 'Sector'
-                  : 'Country',
+                  ? t('Sector')
+                  : t('Country'),
             name: field,
             defaultValue: draft?.[field] ?? text,
             error: failure.fields[field],
           }
           return options === null ? (
-            <TextareaField key={field} {...props} rows={11} hint={HINTS[field]} />
+            <TextareaField key={field} {...props} rows={11} hint={hintOf(field)} />
           ) : (
             <SelectField
               key={field}
               {...props}
-              options={[{ value: '', label: NOT_KNOWN }, ...options]}
+              options={[{ value: '', label: said(NOT_KNOWN) }, ...options]}
             />
           )
         })}
-        <SubmitRow label="Save" busyLabel="Saving…" cancelTo="/exposure" />
+        <SubmitRow label={t('Save')} busyLabel={t('Saving…')} cancelTo="/exposure" />
       </Form>
     </div>
   )

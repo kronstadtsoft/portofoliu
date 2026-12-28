@@ -2,6 +2,9 @@ export const INDEXABLE_PAGES = ['/welcome', '/assistants', '/privacy', '/terms']
 
 export type IndexablePage = (typeof INDEXABLE_PAGES)[number]
 
+export const isIndexable = (pathname: string): boolean =>
+  INDEXABLE_PAGES.some((path) => path === pathname)
+
 export const CRAWLER_FILES = ['/robots.txt', '/sitemap.xml', '/llms.txt'] as const
 
 // Publicly reachable auth and status screens stay crawlable so search engines can read

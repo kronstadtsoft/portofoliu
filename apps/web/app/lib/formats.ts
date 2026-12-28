@@ -1,12 +1,17 @@
 import { dayIn, type ValuationIssue } from '@portfolio/shared'
+import { currentLanguage } from '../i18n/language'
+import { counted, phrase } from '../i18n/text'
 
-const LOCALE = 'en-IE'
+const LOCALES = { en: 'en-IE', ro: 'ro-RO' } as const
+
+/** How the language of the page writes numbers and dates. */
+export const locale = (): string => LOCALES[currentLanguage()]
 
 const PERCENT_DIGITS = 1
 
-const QUANTITY_FORMAT = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 8 })
+const QUANTITY_DIGITS = 8
 
-const MULTIPLIER_FORMAT = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 7 })
+const MULTIPLIER_DIGITS = 7
 
 // Calendar days (a trade date, a snapshot key, a calendar entry) are stored as midnight UTC and
 // read in UTC; only instants are shown in the member's zone.
@@ -25,28 +30,29 @@ type DateFormat = keyof typeof DATE_FORMATS
 const FORMATTERS = new Map<string, Intl.DateTimeFormat>()
 
 function formatterFor(format: DateFormat, timeZone: string): Intl.DateTimeFormat {
-  const key = `${format}|${timeZone}`
+  const language = locale()
+  const key = `${language}|${format}|${timeZone}`
   const known = FORMATTERS.get(key)
   if (known !== undefined) {
     return known
   }
-  const made = new Intl.DateTimeFormat(LOCALE, { ...DATE_FORMATS[format], timeZone })
+  const made = new Intl.DateTimeFormat(language, { ...DATE_FORMATS[format], timeZone })
   FORMATTERS.set(key, made)
   return made
 }
 
 export const ISSUE_LABELS: Record<ValuationIssue, string> = {
-  'missing-symbol': 'no symbol',
-  'missing-price': 'no price',
-  'stale-price': 'stale price',
-  'missing-fx': 'no FX rate',
-  'stale-fx': 'stale FX rate',
-  'missing-manual-value': 'no manual value',
-  'stale-manual-value': 'stale manual value',
-  'undated-manual-value': 'undated manual value',
-  'invalid-multiplier': 'invalid unit multiplier',
-  suspended: 'trading suspended',
-  'delisted-unvalued': 'delisted',
+  'missing-symbol': phrase('no symbol'),
+  'missing-price': phrase('no price'),
+  'stale-price': phrase('stale price'),
+  'missing-fx': phrase('no FX rate'),
+  'stale-fx': phrase('stale FX rate'),
+  'missing-manual-value': phrase('no manual value'),
+  'stale-manual-value': phrase('stale manual value'),
+  'undated-manual-value': phrase('undated manual value'),
+  'invalid-multiplier': phrase('invalid unit multiplier'),
+  suspended: phrase('trading suspended'),
+  'delisted-unvalued': phrase('delisted'),
 }
 
 /** The calendar day it is in `timeZone`, keyed the way calendar days are stored. */
@@ -71,14 +77,10 @@ export function rounded(value: number, digits: number): number {
   return shown === 0 ? 0 : shown
 }
 
-export function counted(count: number, one: string, many: string): string {
-  return count === 1 ? `1 ${one}` : `${count} ${many}`
-}
-
 /** For display only: a negative figure carries a typographic minus, not a hyphen. */
 export function formatNumber(value: number, digits: number): string {
   return rounded(value, digits)
-    .toLocaleString(LOCALE, {
+    .toLocaleString(locale(), {
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
     })
@@ -86,21 +88,21 @@ export function formatNumber(value: number, digits: number): string {
 }
 
 export function formatQuantity(value: number): string {
-  return QUANTITY_FORMAT.format(value)
+  return value.toLocaleString(locale(), { maximumFractionDigits: QUANTITY_DIGITS })
 }
 
 export function formatMultiplier(value: number): string {
-  return MULTIPLIER_FORMAT.format(value)
+  return value.toLocaleString(locale(), { maximumFractionDigits: MULTIPLIER_DIGITS })
 }
 
 /** What a liability shows where an asset shows its share of gross assets. */
-export const OWED_WEIGHT = 'owed'
+export const OWED_WEIGHT = phrase('owed')
 
 export function formatWeight(value: number | null, total: number): string {
   if (value === null || total <= 0) {
     return '—'
   }
-  return `${((value / total) * 100).toFixed(PERCENT_DIGITS)}%`
+  return `${formatNumber((value / total) * 100, PERCENT_DIGITS)}%`
 }
 
 export function formatSignedPct(value: number, digits = PERCENT_DIGITS): string {
@@ -158,3 +160,5 @@ export function formatSince(iso: string | null, timeZone: string): Since | null 
         day: formatterFor('shortDay', timeZone).format(at),
       }
 }
+
+export const holdingCount = (count: number): string => counted(count, 'holding', 'holdings')

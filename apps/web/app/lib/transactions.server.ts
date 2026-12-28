@@ -18,6 +18,7 @@ import {
   trendOf,
   unrecordedDividends,
 } from '@portfolio/shared'
+import { phrase } from '../i18n/text'
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
 import { dateInputValue, type FormRead, todayIso } from './ledger-fields'
@@ -172,13 +173,13 @@ export async function latestTransactions(
   return { entries, count: asNumber(asRecord(body)?.['totalDocs']) ?? entries.length }
 }
 
-const SAVED_BEFORE =
-  'This form was already saved once, with other details. Correct that transaction from the list, ' +
-  'or open a new form to record another one.'
+const SAVED_BEFORE = phrase(
+  'This form was already saved once, with other details. Correct that transaction from the list, or open a new form to record another one.',
+)
 
-const NOT_ON_HOLDING =
-  'The transaction is in the list, but its holding has not changed yet. Wait a moment and save ' +
-  'again. If this message stays, delete the transaction from the list and record it again.'
+const NOT_ON_HOLDING = phrase(
+  'The transaction is in the list, but its holding has not changed yet. Wait a moment and save again. If this message stays, delete the transaction from the list and record it again.',
+)
 
 const SAME_FIELDS = ['type', 'quantity', 'amount', 'currency', 'notes'] as const
 
@@ -244,12 +245,12 @@ export interface RowFailure {
 
 const NOT_SAVED: RowFailure = {
   code: 'row-not-saved',
-  message: 'This row could not be saved. Save again to try once more.',
+  message: phrase('This row could not be saved. Save again to try once more.'),
 }
 
 const OUT_OF_TIME: RowFailure = {
   code: 'row-out-of-time',
-  message: 'Not saved yet: the ledger did not get to it. Save again to finish.',
+  message: phrase('Not saved yet: the ledger did not get to it. Save again to finish.'),
 }
 
 /** Records the rows of a list as trades their holdings already include, in the order given. */

@@ -1,5 +1,6 @@
 import { ARTIFACT_TYPES, type ArtifactType } from '@portfolio/shared'
-import { type ResearchTag, UPLOAD_CAP } from '../components/research-ui'
+import type { ResearchTag } from '../components/research-ui'
+import { phrase, said, t } from '../i18n/text'
 import { type ChecklistItemRow, checklistItemsFor, checklistRowsOf } from './checklist-items'
 import { templateItems } from './checklist-templates.server'
 import { firstError } from './cms.server'
@@ -18,13 +19,13 @@ import { chosenTemplateId, existingUpdates, newTagNames, tagIdsOf } from './rese
 import { readScenarios, SEED_SCENARIOS } from './research-scenarios'
 import { requireRow, requireRowId } from './row.server'
 
-const TAG_FALLBACK = 'That tag could not be created.'
+const TAG_FALLBACK = phrase('That tag could not be created.')
 
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 const MULTIPART_ALLOWANCE = 64 * 1024
 
-export const OVERSIZE = `That file is too large. ${UPLOAD_CAP}`
+export const OVERSIZE = phrase('That file is too large. Files up to 25 MB.')
 
 const BAD_REQUEST = 400
 
@@ -97,10 +98,11 @@ export async function resolveChecklist(
 
 export const LOG_ATTEMPTS = 3
 
-const LOG_REFUSED = 'That update was not saved.'
+const LOG_REFUSED = phrase('That update was not saved.')
 
-const LOG_CONTESTED =
-  'That update was not saved, because the note kept changing at the same time. Add it again.'
+const LOG_CONTESTED = phrase(
+  'That update was not saved, because the note kept changing at the same time. Add it again.',
+)
 
 // The list is written back whole, so it only goes over the version it was read from. An entry
 // added in another tab meanwhile is picked up by reading again.
@@ -140,15 +142,15 @@ export async function logUpdate(
 ): Promise<string | null> {
   const note = textOf(form, 'note')
   if (note === '') {
-    return 'Write the update before adding it.'
+    return t('Write the update before adding it.')
   }
   const date = dayToIso(textOf(form, 'date'))
   if (date === null) {
-    return 'Pick the day this update belongs to.'
+    return t('Pick the day this update belongs to.')
   }
   const price = decimalOf(form, 'priceAtUpdate')
   if (price.kind === 'invalid') {
-    return `Price at the time: ${price.reason}`
+    return t('Price at the time: {reason}', { reason: said(price.reason) })
   }
   const update = { date, note, priceAtUpdate: price.kind === 'number' ? price.value : null }
   return await appendUpdate(cms, id, update, LOG_ATTEMPTS)
@@ -160,9 +162,9 @@ export async function seedScenarios(cms: CmsReader, id: string): Promise<string 
     return null
   }
   const saved = await writeDoc(cms, `/api/research/${id}`, 'PATCH', {
-    scenarios: [...SEED_SCENARIOS],
+    scenarios: SEED_SCENARIOS.map((row) => ({ ...row, name: said(row.name) })),
   })
-  return saved.ok ? null : failureText(saved.failure, 'Those scenarios were not saved.')
+  return saved.ok ? null : failureText(saved.failure, t('Those scenarios were not saved.'))
 }
 
 export function oversizeRequest(request: Request): boolean {
@@ -175,7 +177,7 @@ export function oversizeRequest(request: Request): boolean {
 }
 
 async function cmsErrorMessage(response: Response): Promise<string> {
-  const fallback = 'That upload was not saved.'
+  const fallback = t('That upload was not saved.')
   const outer = await firstError(response)
   if (!outer.parsed) {
     return fallback
@@ -198,7 +200,7 @@ function checkedYear(form: FormData): number | null | 'bad' {
   return Number.isInteger(year) && year >= MIN_YEAR && year <= MAX_YEAR ? year : 'bad'
 }
 
-const ARTIFACT_KEPT = 'The document could not be deleted just now. Nothing was changed.'
+const ARTIFACT_KEPT = phrase('The document could not be deleted just now. Nothing was changed.')
 
 export async function removeArtifact(cms: CmsReader, form: FormData): Promise<string | null> {
   const id = requireRowId(textOf(form, 'artifactId'))
@@ -215,18 +217,18 @@ export async function attachArtifact(
 ): Promise<UploadRefusal | null> {
   const file = form.get('file')
   if (!(file instanceof File) || file.size === 0) {
-    return { message: 'Choose a file to attach.', status: BAD_REQUEST }
+    return { message: t('Choose a file to attach.'), status: BAD_REQUEST }
   }
   if (file.size > MAX_UPLOAD_BYTES) {
     return { message: OVERSIZE, status: TOO_LARGE }
   }
   const type = textOf(form, 'type')
   if (!ARTIFACT_TYPES.includes(type as ArtifactType)) {
-    return { message: 'Pick a document type.', status: BAD_REQUEST }
+    return { message: t('Pick a document type.'), status: BAD_REQUEST }
   }
   const year = checkedYear(form)
   if (year === 'bad') {
-    return { message: 'The year must sit between 1900 and 2200.', status: BAD_REQUEST }
+    return { message: t('The year must sit between 1900 and 2200.'), status: BAD_REQUEST }
   }
 
   const fields: Record<string, unknown> = { type, research: Number(id) }

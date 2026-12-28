@@ -1,4 +1,5 @@
 import { isPriceAlertRule } from '@portfolio/shared'
+import { phrase, t } from '../i18n/text'
 import type { AlertDoc, AlertRuleInput } from './alerts'
 
 export interface WatchContext {
@@ -9,8 +10,9 @@ export interface WatchContext {
   readonly zoneCurrency: string | null
 }
 
-export const NO_ZONE_TO_WATCH =
-  'There is no buy zone on this note, so this alert has nothing to compare a price against.'
+export const NO_ZONE_TO_WATCH = phrase(
+  'There is no buy zone on this note, so this alert has nothing to compare a price against.',
+)
 
 /** Why an alert cannot fire yet, with the currency it is written in and the latest price's. */
 export interface AlertObstacle {
@@ -53,13 +55,23 @@ function alreadyPast(
 const OBSTACLE_TEXT: Record<AlertObstacle['code'], (obstacle: AlertObstacle) => string> = {
   'no-zone': () => NO_ZONE_TO_WATCH,
   'zone-currency': ({ written, quote }) =>
-    `The zone is written in ${written} and the latest price is in ${quote}, so this alert cannot fire.`,
+    t(
+      'The zone is written in {written} and the latest price is in {quote}, so this alert cannot fire.',
+      { written, quote },
+    ),
   currency: ({ written, quote }) =>
-    `This alert is written in ${written} and the latest price is in ${quote}, so it cannot fire.`,
+    t('This alert is written in {written} and the latest price is in {quote}, so it cannot fire.', {
+      written,
+      quote,
+    }),
   'already-below': () =>
-    'The price is already below this level. The alert fires the next time the price rises above it and falls back below.',
+    t(
+      'The price is already below this level. The alert fires the next time the price rises above it and falls back below.',
+    ),
   'already-above': () =>
-    'The price is already above this level. The alert fires the next time the price falls below it and rises back above.',
+    t(
+      'The price is already above this level. The alert fires the next time the price falls below it and rises back above.',
+    ),
 }
 
 export function alertBlockedBecause(alert: AlertDoc, watch: WatchContext): string | null {
@@ -80,7 +92,7 @@ export function zoneAlertLive(alerts: readonly AlertDoc[], watch: WatchContext):
 }
 
 export function duplicateAlert(noun: string): string {
-  return `That alert is already on this ${noun}.`
+  return t('That alert is already on this {noun}.', { noun })
 }
 
 export function duplicateOf(existing: readonly AlertDoc[], candidate: AlertRuleInput): boolean {

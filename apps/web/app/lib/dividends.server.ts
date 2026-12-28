@@ -3,6 +3,7 @@ import {
   readUnrecordedDividends,
   type UnrecordedDividend,
 } from '@portfolio/shared'
+import { phrase } from '../i18n/text'
 import { getSettings, type HoldingDoc, readMarket, toHolding } from './cms-docs.server'
 import { asRecord, asText } from './cms-json'
 import type { CmsReader } from './cms-read.server'
@@ -34,7 +35,7 @@ export const dividendsIfRead = (
     },
   )
 
-const NOT_LISTED = 'That dividend is no longer in the list. Nothing was changed.'
+const NOT_LISTED = phrase('That dividend is no longer in the list. Nothing was changed.')
 
 /** Stops suggesting one dividend, which must still be the one on the list. Null when it worked. */
 export async function skipDividend(

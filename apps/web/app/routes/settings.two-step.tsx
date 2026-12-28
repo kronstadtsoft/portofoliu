@@ -14,10 +14,11 @@ import {
   SavedNotice,
   useBusy,
 } from '../components/ui'
+import { counted, rich, said, t } from '../i18n/text'
 import { currentUser } from '../lib/cms.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { counted, formatDay } from '../lib/formats'
+import { formatDay } from '../lib/formats'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { rawOf } from '../lib/settings-fields'
 import { webProvidersOf } from '../lib/social-auth.server'
@@ -55,7 +56,7 @@ const IDLE: ActionState = {
 }
 
 export function meta() {
-  return [{ title: `${TWO_STEP_TITLE} — Portofoliu` }]
+  return [{ title: t('{TWO_STEP_TITLE} — Portofoliu', { TWO_STEP_TITLE: said(TWO_STEP_TITLE) }) }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -69,7 +70,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     ...state,
     hasPassword: user?.hasPassword !== false,
     signInProviders: webProvidersOf(env, user?.providers ?? []),
-    note: params.get('saved') === 'off' ? 'Two-step sign-in is off.' : socialNoteOf(params),
+    note: params.get('saved') === 'off' ? t('Two-step sign-in is off.') : socialNoteOf(params),
   }
 }
 
@@ -109,7 +110,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     }
     return failed({ intent, failure: stopped.failure })
   }
-  return failed({ failure: { message: 'That form said nothing to do.', fields: {} } })
+  return failed({ failure: { message: t('That form said nothing to do.'), fields: {} } })
 }
 
 // A refusal can mean that the state changed since the page loaded: a code is needed by now, or it
@@ -127,11 +128,12 @@ function RecoveryCodes({ codes }: { codes: readonly string[] }) {
       className="space-y-4 rounded-md border border-accent/40 bg-accent-wash px-5 py-4"
     >
       <h2 id={titleId} className="font-display text-xl font-medium tracking-tightest">
-        Save your recovery codes
+        {t('Save your recovery codes')}
       </h2>
       <p className="max-w-lg text-sm leading-relaxed text-ink-soft">
-        Each one signs you in once if you lose your phone. They are shown only now. Print them, or
-        keep them in a password manager, not only on the phone.
+        {t(
+          'Each one signs you in once if you lose your phone. They are shown only now. Print them, or keep them in a password manager, not only on the phone.',
+        )}
       </p>
       <ul className="grid gap-x-8 gap-y-1.5 font-mono text-sm text-ink sm:grid-cols-2">
         {lines.map((line) => (
@@ -140,7 +142,7 @@ function RecoveryCodes({ codes }: { codes: readonly string[] }) {
       </ul>
       <div className="flex flex-wrap items-center gap-4" data-print="hide">
         <CopyButton value={lines.join('\n')} />
-        <AccentLink to={TWO_STEP_PATH}>I saved them</AccentLink>
+        <AccentLink to={TWO_STEP_PATH}>{t('I saved them')}</AccentLink>
       </div>
     </section>
   )
@@ -157,12 +159,14 @@ function ScanSetup({
   const { qr } = setup
   return (
     <SettingsSection
-      title="Scan this with your app"
-      lede="Use any authenticator app: Google Authenticator, Microsoft Authenticator, 1Password, or the Passwords app on an iPhone."
+      title={t('Scan this with your app')}
+      lede={t(
+        'Use any authenticator app: Google Authenticator, Microsoft Authenticator, 1Password, or the Passwords app on an iPhone.',
+      )}
     >
       <svg
         role="img"
-        aria-label="QR code for your authenticator app"
+        aria-label={t('QR code for your authenticator app')}
         viewBox={`0 0 ${qr.size} ${qr.size}`}
         shapeRendering="crispEdges"
         className="h-52 w-52 rounded-md border border-hairline"
@@ -172,11 +176,13 @@ function ScanSetup({
       </svg>
       <div className="max-w-lg space-y-2 text-sm leading-relaxed text-ink-soft">
         <p>
-          On this same phone,{' '}
-          <a className="text-accent underline underline-offset-4" href={setup.uri}>
-            open your app
-          </a>
-          , or type this key into it:
+          {rich('On this same phone, <a>open your app</a>, or type this key into it:', {
+            a: (inner) => (
+              <a className="text-accent underline underline-offset-4" href={setup.uri}>
+                {inner}
+              </a>
+            ),
+          })}
         </p>
         <code className={`${CODE_VALUE} break-normal`}>{inGroups(setup.secret)}</code>
       </div>
@@ -186,15 +192,17 @@ function ScanSetup({
         <input type="hidden" name="uri" value={setup.uri} />
         <FailureNotice failure={failure} />
         <TextField
-          label="Code from your app"
+          label={t('Code from your app')}
           name="code"
           required={true}
           mono={true}
           autoComplete="one-time-code"
-          hint="Six digits. A new one appears every 30 seconds. Every other device is signed out when you finish."
+          hint={t(
+            'Six digits. A new one appears every 30 seconds. Every other device is signed out when you finish.',
+          )}
           error={failure.fields['code']}
         />
-        <Button disabled={busy}>{busy ? 'Checking…' : 'Turn it on'}</Button>
+        <Button disabled={busy}>{busy ? t('Checking…') : t('Turn it on')}</Button>
       </Form>
     </SettingsSection>
   )
@@ -209,8 +217,10 @@ function TurnOn({ proof, failure }: { proof: Proof; failure: FormFailure }) {
   const busy = useBusy('start')
   return (
     <SettingsSection
-      title="Turn it on"
-      lede="You need an authenticator app on your phone. It asks for a code after your password, and after Apple or Google. Assistants and API keys you already connected keep working."
+      title={t('Turn it on')}
+      lede={t(
+        'You need an authenticator app on your phone. It asks for a code after your password, and after Apple or Google. Assistants and API keys you already connected keep working.',
+      )}
     >
       <Form method="post" className="space-y-5">
         <input type="hidden" name="intent" value="start" />
@@ -221,7 +231,7 @@ function TurnOn({ proof, failure }: { proof: Proof; failure: FormFailure }) {
           next={TWO_STEP_PATH}
           error={failure.fields['currentPassword']}
         />
-        <Button disabled={busy}>{busy ? 'Starting…' : 'Start'}</Button>
+        <Button disabled={busy}>{busy ? t('Starting…') : t('Start')}</Button>
       </Form>
     </SettingsSection>
   )
@@ -243,23 +253,32 @@ function WhileOn({
   const [renewing, stopping] = [useBusy('renew'), useBusy('stop')]
   return (
     <SettingsSection
-      title="It is on"
-      lede={`${since === null ? '' : `Since ${formatDay(since)}. `}Every sign-in asks for a code from your app. You have ${counted(recoveryLeft, 'recovery code', 'recovery codes')} left.`}
+      title={t('It is on')}
+      lede={t(
+        since === null
+          ? 'Every sign-in asks for a code from your app. You have {count} left.'
+          : 'Since {day}. Every sign-in asks for a code from your app. You have {count} left.',
+        { day: formatDay(since), count: counted(recoveryLeft, 'recovery code', 'recovery codes') },
+      )}
     >
       {recoveryLeft > FEW_CODES ? null : (
         <Notice tone="warn">
-          Without your phone and without a recovery code, you cannot sign in. Make new codes now.
+          {t(
+            'Without your phone and without a recovery code, you cannot sign in. Make new codes now.',
+          )}
         </Notice>
       )}
       {codeNeeded ? null : (
         <Notice>
-          You signed in with a recovery code, so this page needs no other code for the first 15
-          minutes.
+          {t(
+            'You signed in with a recovery code, so this page needs no other code for the first 15 minutes.',
+          )}
         </Notice>
       )}
       <p className="max-w-lg text-sm leading-relaxed text-ink-soft">
-        New phone? Turn it off, then on again with the new one. New recovery codes replace all the
-        old ones.
+        {t(
+          'New phone? Turn it off, then on again with the new one. New recovery codes replace all the old ones.',
+        )}
       </p>
       <Form method="post" className="space-y-5">
         <FailureNotice failure={failure} />
@@ -273,21 +292,21 @@ function WhileOn({
         ) : null}
         {codeNeeded ? (
           <TextField
-            label="Code"
+            label={t('Code')}
             name="code"
             required={true}
             mono={true}
             autoComplete="one-time-code"
-            hint="From your app, one you have not used yet, or a recovery code."
+            hint={t('From your app, one you have not used yet, or a recovery code.')}
             error={failure.fields['code']}
           />
         ) : null}
         <div className="flex flex-wrap gap-3">
           <Button name="intent" value="renew" disabled={renewing || stopping}>
-            {renewing ? 'Making…' : 'Make new recovery codes'}
+            {renewing ? t('Making…') : t('Make new recovery codes')}
           </Button>
           <Button name="intent" value="stop" variant="quiet" disabled={renewing || stopping}>
-            {stopping ? 'Turning off…' : 'Turn it off'}
+            {stopping ? t('Turning off…') : t('Turn it off')}
           </Button>
         </div>
       </Form>
@@ -303,10 +322,10 @@ export default function TwoStep({ loaderData, actionData }: Route.ComponentProps
   }
   return (
     <div className="max-w-xl space-y-7">
-      <PageHeading kicker="Settings" title={TWO_STEP_TITLE} />
-      <p className="max-w-lg text-sm leading-relaxed text-ink-soft">{TWO_STEP_LEDE}</p>
+      <PageHeading kicker={t('Settings')} title={said(TWO_STEP_TITLE)} />
+      <p className="max-w-lg text-sm leading-relaxed text-ink-soft">{said(TWO_STEP_LEDE)}</p>
       {loaderData.note === null || state.intent !== null ? null : (
-        <SavedNotice to={TWO_STEP_PATH}>{loaderData.note}</SavedNotice>
+        <SavedNotice to={TWO_STEP_PATH}>{said(loaderData.note)}</SavedNotice>
       )}
       {state.recoveryCodes === null ? (
         loaderData.on ? (

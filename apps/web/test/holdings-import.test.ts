@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { readLanguageFrom } from '../app/i18n/language'
+import { RO } from '../app/i18n/ro'
+import { ANSWERS } from '../app/i18n/ro/answers'
+import { learn } from '../app/i18n/text'
 import {
   columnSelects,
   kindName,
@@ -69,5 +73,14 @@ describe('the kind of an imported row', () => {
     const wrong = first(text)
     expect(kinds(wrong)).toEqual([null])
     expect(kinds(readList(posted(wrong, { [symbolName(0)]: '' }), text, 'EUR'))).toEqual(['cash'])
+  })
+
+  it('stays as picked on a page in Romanian too', () => {
+    readLanguageFrom(() => 'ro')
+    learn(RO, ANSWERS)
+    const text = 'Name;Symbol;Type;Quantity\nWorld fund;VWCE.DE;Stock;3'
+    const picked = readList(posted(first(text), { [kindName(0)]: 'etf' }), text, 'EUR')
+    readLanguageFrom(() => 'en')
+    expect(kinds(picked)).toEqual(['etf'])
   })
 })

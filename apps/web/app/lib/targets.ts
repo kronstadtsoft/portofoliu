@@ -5,11 +5,12 @@ import {
   sumOfTargets,
   targetsAddUp,
 } from '@portfolio/shared'
+import { phrase, t } from '../i18n/text'
 import { CATEGORIES } from './categories'
 import { formatNumber } from './formats'
 import { type Draft, FieldProblem, type FormRead, numberOf, readForm } from './ledger-fields'
 
-const TOO_HIGH = 'Use a share of 100% or less.'
+const TOO_HIGH = phrase('Use a share of 100% or less.')
 
 /** What the form sends for `allocationTargets`: a category left empty or at zero has none. */
 export function targetsIn(form: FormData): FormRead<AllocationTargets> {
@@ -18,7 +19,7 @@ export function targetsIn(form: FormData): FormRead<AllocationTargets> {
     for (const key of CATEGORY_KEYS) {
       const share = numberOf(form, key) ?? 0
       if (share < 0 || share > 100) {
-        throw new FieldProblem(key, share < 0 ? 'Use a share of zero or more.' : TOO_HIGH)
+        throw new FieldProblem(key, share < 0 ? t('Use a share of zero or more.') : TOO_HIGH)
       }
       if (share > 0) {
         shares[key] = share
@@ -32,7 +33,10 @@ export function targetsIn(form: FormData): FormRead<AllocationTargets> {
   const sum = formatNumber(sumOfTargets(read.value), 2).replace(/\.?0+$/u, '')
   return {
     ok: false,
-    failure: { message: `The shares add up to ${sum}%. Make them add up to 100%.`, fields: {} },
+    failure: {
+      message: t('The shares add up to {sum}%. Make them add up to 100%.', { sum }),
+      fields: {},
+    },
   }
 }
 

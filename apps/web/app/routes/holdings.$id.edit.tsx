@@ -12,6 +12,7 @@ import { ConfirmDelete, DateField, EditedFrom, FailureNotice, SubmitRow } from '
 import { HoldingFields } from '../components/holding-form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { Button, ButtonLink, PageHeading } from '../components/ui'
+import { phrase, t } from '../i18n/text'
 import { applyAlertIntent, isAlertIntent, readHoldingAlerts } from '../lib/alerts.server'
 import { accountOptions, asKind, getSettings, listAccounts } from '../lib/cms-docs.server'
 import { asNumber, asRecord, asRelationId, asText } from '../lib/cms-json'
@@ -40,7 +41,11 @@ import { requireRow, requireRowId } from '../lib/row.server'
 import type { Route } from './+types/holdings.$id.edit'
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: `${loaderData === undefined ? 'Holding' : loaderData.name} — Portofoliu` }]
+  return [
+    {
+      title: `${loaderData === undefined ? t('Holding') : loaderData.name} — Portofoliu`,
+    },
+  ]
 }
 
 function money(doc: Record<string, unknown>, name: string): Record<string, string> {
@@ -86,7 +91,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   ])
   return {
     id,
-    name: asText(doc['name']) ?? `Holding ${id}`,
+    name: asText(doc['name']) ?? t('Holding {id}', { id }),
     draft: toDraft(doc),
     kind: asKind(doc['kind']),
     accounts: accountOptions(accounts),
@@ -191,21 +196,23 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
 
 export const ErrorBoundary = RouteErrorBoundary
 
-const DELETE_ADVICE =
-  'Delete a holding entered by mistake. If you really held it and sold it, close it instead: ' +
-  'a closed holding keeps its record.'
+const DELETE_ADVICE = phrase(
+  'Delete a holding entered by mistake. If you really held it and sold it, close it instead: a closed holding keeps its record.',
+)
 
 function CloseSection({ today }: { today: string }) {
   return (
     <section className="space-y-3 border-t border-hairline pt-5">
       <p className="max-w-md text-sm leading-relaxed text-ink-soft">
-        Close this holding. It moves to the closed holdings and stops counting toward net worth.
+        {t(
+          'Close this holding. It moves to the closed holdings and stops counting toward net worth.',
+        )}
       </p>
       <Form method="post" className="flex flex-wrap items-end gap-4">
         <input type="hidden" name="intent" value="close" />
-        <DateField label="Closed on" name="closedAt" defaultValue={today} className="w-48" />
+        <DateField label={t('Closed on')} name="closedAt" defaultValue={today} className="w-48" />
         <Button variant="quiet" className="text-down hover:border-down">
-          Close holding
+          {t('Close holding')}
         </Button>
       </Form>
     </section>
@@ -216,12 +223,14 @@ function ReopenSection({ closedOn }: { closedOn: string }) {
   return (
     <section className="space-y-3 border-t border-hairline pt-5">
       <p className="max-w-md text-sm leading-relaxed text-ink-soft">
-        Closed on {closedOn}. Reopening puts it back among the open holdings and it counts toward
-        net worth again.
+        {t(
+          'Closed on {closedOn}. Reopening puts it back among the open holdings and it counts toward net worth again.',
+          { closedOn },
+        )}
       </p>
       <Form method="post">
         <input type="hidden" name="intent" value="reopen" />
-        <Button variant="quiet">Reopen holding</Button>
+        <Button variant="quiet">{t('Reopen holding')}</Button>
       </Form>
     </section>
   )
@@ -234,18 +243,18 @@ export default function EditHolding({ loaderData, actionData }: Route.ComponentP
     <div className="space-y-8">
       <div className="max-w-xl space-y-6">
         <PageHeading
-          kicker="Holding"
+          kicker={t('Holding')}
           title={loaderData.name}
           aside={
             loaderData.draft['kind'] === LIABILITY_KIND ? undefined : (
               <>
                 {hasExposure(loaderData.kind) ? (
                   <ButtonLink to={`/holdings/${loaderData.id}/exposure`} variant="quiet">
-                    Sectors and countries
+                    {t('Sectors and countries')}
                   </ButtonLink>
                 ) : null}
                 <ButtonLink to={`/holdings/${loaderData.id}/transactions`} variant="quiet">
-                  Transactions
+                  {t('Transactions')}
                 </ButtonLink>
               </>
             )
@@ -264,7 +273,7 @@ export default function EditHolding({ loaderData, actionData }: Route.ComponentP
             accounts={loaderData.accounts}
             baseCurrency={loaderData.baseCurrency}
           />
-          <SubmitRow label="Save holding" busyLabel="Saving…" cancelTo="/holdings" />
+          <SubmitRow label={t('Save holding')} busyLabel={t('Saving…')} cancelTo="/holdings" />
         </Form>
       </div>
 
@@ -283,7 +292,7 @@ export default function EditHolding({ loaderData, actionData }: Route.ComponentP
           <ReopenSection closedOn={loaderData.closedOn} />
         )}
         <ConfirmDelete
-          summary="Delete this holding"
+          summary={t('Delete this holding')}
           advice={DELETE_ADVICE}
           lines={loaderData.deleteLines}
         />
