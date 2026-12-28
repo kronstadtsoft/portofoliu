@@ -39,7 +39,7 @@ const UNITS_SLACK = 1e-7
 const LONGEST_BREAK_DAYS = 10
 
 /** The CMS adds a filter of its own as long as this one, and D1 takes 100 values in all. */
-const SYMBOLS_PER_READ = 25
+export const SYMBOLS_PER_READ = 25
 
 /** The spans a return is stated over, the shortest first. */
 export const RETURN_PERIODS = [

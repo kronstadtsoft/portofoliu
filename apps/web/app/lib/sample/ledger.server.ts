@@ -215,6 +215,20 @@ interface SampleEntry {
   readonly currency?: CurrencyCode
 }
 
+/** What one unit paid, by how many days ago. The fund keeps its dividends. */
+const PAYOUTS: Readonly<Record<string, readonly (readonly [days: number, amount: number])[]>> = {
+  'NWR.DEMO': [
+    [128, 1.2],
+    [310, 1.1],
+  ],
+  'HRBR.DEMO': [
+    [40, 0.45],
+    [131, 0.45],
+    [222, 0.4],
+    [313, 0.4],
+  ],
+}
+
 /** The purchases add up to the quantity and the cost of each holding. */
 const TRANSACTIONS: readonly SampleEntry[] = [
   { holding: 1, daysAgo: 900, type: 'buy', quantity: 250, amount: 22_100 },
@@ -496,6 +510,9 @@ export function sampleLedger(now: Date): SampleLedger {
               at(-days).slice(0, 10),
               priceAgo(symbol, days),
             ]),
+          ),
+          payouts: Object.fromEntries(
+            (PAYOUTS[symbol] ?? []).map(([days, amount]) => [at(-days).slice(0, 10), amount]),
           ),
         })),
       accounts: () =>

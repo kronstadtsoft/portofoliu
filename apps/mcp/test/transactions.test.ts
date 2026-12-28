@@ -303,3 +303,46 @@ describe('record_transaction', () => {
     })
   })
 })
+
+describe('expected_income', () => {
+  it('estimates a year from past dividends, and names what it cannot tell', async () => {
+    const share = {
+      ...FUND,
+      valuation: 'price-feed',
+      symbol: 'KO',
+      manualValue: null,
+      costBasis: { amount: 300, currency: 'EUR' },
+    }
+    const price = { symbol: 'KO', price: 100, currency: 'EUR', fetchedAt: NOW, checkedAt: NOW }
+    const read = async (rows: readonly Record<string, unknown>[]) => {
+      const answer = ledger(share, [])
+      const { tools } = toolsAnswering((call) => {
+        if (call.path === MARKET_LATEST_PATH) {
+          return { body: { prices: [price], fxRates: [] } }
+        }
+        return call.path === '/api/price-history' ? page([...rows]) : answer(call)
+      })
+      return jsonOf(await called(tools, 'expected_income', {}))
+    }
+
+    expect(
+      await read([
+        { symbol: 'KO', currency: 'EUR', payouts: { '2026-06-11': 1, '2026-12-10': 1 } },
+      ]),
+    ).toMatchObject({
+      currency: 'EUR',
+      total: 10,
+      yieldPct: 2,
+      yieldOnCostPct: 3.33,
+      holdings: [{ holdingId: 4, basis: 'dividends', payments: 2, perUnit: 2, amount: 10 }],
+      holdingsCounted: 1,
+      holdingsUnknown: 0,
+    })
+    expect(await read([])).toMatchObject({
+      total: 0,
+      holdings: [],
+      unknown: [{ holdingId: 4, name: 'World fund' }],
+      holdingsUnknown: 1,
+    })
+  })
+})

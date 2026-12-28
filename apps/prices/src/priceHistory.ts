@@ -112,10 +112,11 @@ const writePriceHistories = async (
       return
     }
 
+    const { currency, payouts } = history
     const days: DaySeries = withoutNoise(history.days)
 
     try {
-      await cms.writePriceHistory(ids.get(symbol), { symbol, currency: history.currency, days })
+      await cms.writePriceHistory(ids.get(symbol), { symbol, currency, days, payouts })
       written += 1
     } catch (error) {
       // It is first in line again tomorrow, so it must not keep the others from their turn.

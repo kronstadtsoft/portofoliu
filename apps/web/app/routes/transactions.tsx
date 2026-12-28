@@ -1,6 +1,7 @@
 import { factorsTo, type LedgerTransaction } from '@portfolio/shared'
 import { data, redirect } from 'react-router'
 import { UnrecordedDividends } from '../components/dividends'
+import { ExpectedIncomeSection } from '../components/expected-income'
 import { FailureNotice } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
@@ -14,16 +15,21 @@ import {
   PageHeading,
   SavedNotice,
 } from '../components/ui'
-import { getSettings, listAccounts, listHoldings, readMarket } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { dividendsToRecord, skipDividend } from '../lib/dividends.server'
 import { counted } from '../lib/formats'
 import { textOf, todayIso } from '../lib/ledger-fields'
 import { NO_FAILURE } from '../lib/payload-errors'
+import { computePortfolio } from '../lib/portfolio.server'
 import { requireRowId } from '../lib/row.server'
 import { distinctNames, type IncomeRow, type IncomeView, incomeOf } from '../lib/transactions'
-import { incomeFilter, latestTransactions, listTransactions } from '../lib/transactions.server'
+import {
+  incomeFilter,
+  latestTransactions,
+  listTransactions,
+  readExpected,
+} from '../lib/transactions.server'
 import { importedTradesNotice } from '../lib/transactions-import'
 import type { Route } from './+types/transactions'
 
@@ -38,30 +44,31 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const cms = cmsReader(env, request)
   const { searchParams } = new URL(request.url)
   const all = searchParams.has('all')
-  const [settings, holdings, accounts, market, received, latest] = await Promise.all([
-    getSettings(cms),
-    listHoldings(cms),
-    listAccounts(cms),
-    readMarket(cms, 'mine'),
+  const [portfolio, received, latest] = await Promise.all([
+    computePortfolio(cms),
     listTransactions(cms, incomeFilter),
     all ? listTransactions(cms).then(whole) : latestTransactions(cms),
   ])
-  const { baseCurrency, timeZone } = settings
-  const names = distinctNames(holdings, accounts)
-  const today = todayIso(timeZone)
+  const { baseCurrency } = portfolio.breakdown
+  const names = distinctNames(portfolio.holdings, portfolio.accounts)
+  const today = todayIso(portfolio.timeZone)
+  const named = {
+    ...portfolio,
+    holdings: portfolio.holdings.map((row) => ({ ...row, name: names.get(row.id) ?? row.name })),
+  }
+  const [dividends, expected] = await Promise.all([
+    dividendsToRecord(cms, named.holdings, named, today),
+    readExpected(cms, named, received),
+  ])
   return {
-    dividends: await dividendsToRecord(
-      cms,
-      holdings.map((row) => ({ ...row, name: names.get(row.id) ?? row.name })),
-      market,
-      today,
-    ),
+    dividends,
+    expected,
     baseCurrency,
     shown: latest.entries,
     count: latest.count,
     names,
     notice: importedTradesNotice(searchParams),
-    income: incomeOf(received, names, factorsTo(market.fxRates, baseCurrency), today),
+    income: incomeOf(received, names, factorsTo(portfolio.fxRates, baseCurrency), today),
   }
 }
 
@@ -147,7 +154,7 @@ function Income({ income, currency }: { income: IncomeView; currency: string }) 
 }
 
 export default function Transactions({ loaderData, actionData }: Route.ComponentProps) {
-  const { dividends, baseCurrency, shown, count, names, income, notice } = loaderData
+  const { dividends, expected, baseCurrency, shown, count, names, income, notice } = loaderData
   return (
     <div className="max-w-3xl space-y-8">
       <PageHeading
@@ -166,6 +173,7 @@ export default function Transactions({ loaderData, actionData }: Route.Component
       <FailureNotice failure={actionData?.failure ?? NO_FAILURE} />
       <UnrecordedDividends dividends={dividends} />
       {income === null ? null : <Income income={income} currency={baseCurrency} />}
+      <ExpectedIncomeSection expected={expected} />
       {count === 0 ? (
         <EmptyState
           title="No transactions yet"

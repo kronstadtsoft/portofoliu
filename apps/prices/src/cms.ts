@@ -6,6 +6,7 @@ import {
   type CurrencyCode,
   type DaySeries,
   isTimeout,
+  type Payouts,
   parseJson,
 } from '@portfolio/shared'
 import { type AlertsApi, alertsApi } from './cmsAlerts'
@@ -87,7 +88,12 @@ interface CmsClient extends AlertsApi {
   readonly listPriceHistories: () => Promise<readonly StoredHistory[]>
   readonly writePriceHistory: (
     id: number | undefined,
-    history: { readonly symbol: string; readonly currency: CurrencyCode; readonly days: DaySeries },
+    history: {
+      readonly symbol: string
+      readonly currency: CurrencyCode
+      readonly days: DaySeries
+      readonly payouts: Payouts
+    },
   ) => Promise<void>
   readonly logFetch: (entry: FetchLogInput) => Promise<void>
   readonly listFetchFailuresSince: (since: string) => Promise<readonly FetchLogDoc[]>
