@@ -51,7 +51,7 @@ test('a member imports a list from a file, fixes a row and sees it in Holdings',
     await expect(page.getByRole('alert')).toContainText('Choose a file or paste a list')
 
     await page
-      .getByLabel('CSV file')
+      .getByLabel('Excel or CSV file')
       .setInputFiles({ name: 'extras.csv', mimeType: 'text/csv', buffer: Buffer.from(LIST) })
     await page.getByRole('button', { name: 'Check the list' }).click()
 
@@ -176,7 +176,7 @@ test('a pasted list asks for a symbol the price sources know, column by column',
 
     // Older Western spreadsheets do not write UTF-8, and their pound sign is another byte.
     await page.getByRole('link', { name: 'Start over' }).click()
-    await page.getByLabel('CSV file').setInputFiles({
+    await page.getByLabel('Excel or CSV file').setInputFiles({
       name: 'list.csv',
       mimeType: 'text/csv',
       buffer: Buffer.from('Name,Value (£)\nCottage,1500.50', 'latin1'),

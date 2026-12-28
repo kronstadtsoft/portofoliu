@@ -9,6 +9,7 @@ import { data, Form, redirect } from 'react-router'
 import { FailureNotice, FileField, SelectField, TextareaField } from '../components/form'
 import { Quantity } from '../components/holdings-ledger'
 import { RouteErrorBoundary } from '../components/route-error'
+import { SheetNotice } from '../components/sheet-notice'
 import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
 import {
   AccentLink,
@@ -28,6 +29,7 @@ import { cloudflareContext } from '../lib/context'
 import { formatDay, formatSignedPct } from '../lib/formats'
 import { importHistory, type Review } from '../lib/history-import.server'
 import { columnOptions, markOptions, PICK_A_MARK } from '../lib/holdings-import'
+import { LIST_FILES } from '../lib/list-files'
 import { rawText } from '../lib/list-upload.server'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { CURRENCY_OPTIONS } from '../lib/select-options'
@@ -62,6 +64,7 @@ interface Shown {
   readonly text: string
   readonly failure: FormFailure
   readonly review: Review | null
+  readonly sheet: string | null
   readonly notice: string | null
   /** Why a row was not saved, by its place in the list. */
   readonly failures: ReadonlyMap<number, RowFailure>
@@ -71,6 +74,7 @@ const shown = (text: string, over: Partial<Shown>): Shown => ({
   text,
   failure: NO_FAILURE,
   review: null,
+  sheet: null,
   notice: null,
   failures: new Map(),
   ...over,
@@ -80,20 +84,25 @@ export async function action({ request, context }: Route.ActionArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const form = await request.formData()
-  const refuse = (failure: FormFailure, review: Review | null = null, text = rawText(form)) =>
-    data(shown(text, { failure, review }), { status: 400 })
+  const refuse = (
+    failure: FormFailure,
+    review: Review | null = null,
+    text = rawText(form),
+    sheet: string | null = null,
+  ) => data(shown(text, { failure, review, sheet }), { status: 400 })
 
   return keepingDraft(async () => {
     const answer = await importHistory(cms, form)
     switch (answer.kind) {
       case 'refused':
-        return refuse(answer.failure, answer.review, answer.text)
+        return refuse(answer.failure, answer.review, answer.text, answer.sheet)
       case 'saved':
         throw redirect(`/transactions?imported=${answer.count}`)
       default:
         return data(
           shown(answer.review.list.text, {
             review: answer.review,
+            sheet: answer.sheet,
             notice: answer.notice === null ? null : noticeText(answer.notice),
             failures: answer.failures,
           }),
@@ -109,11 +118,11 @@ function FileStep({ text }: { text: string }) {
   return (
     <div className="max-w-xl space-y-5">
       <FileField
-        label={t('CSV file')}
+        label={t('Excel or CSV file')}
         name="file"
-        accept=".csv,.tsv,.txt,text/csv,text/plain"
+        accept={LIST_FILES}
         hint={t(
-          'The history of transactions from your broker, or a sheet saved as CSV. Up to {MAX_TRADE_ROWS} rows.',
+          'The history of transactions from your broker, as Excel or CSV. In a file with several sheets, the one whose headings fit best is read. Up to {MAX_TRADE_ROWS} rows.',
           { MAX_TRADE_ROWS },
         )}
       />
@@ -432,6 +441,7 @@ export default function ImportTransactions({ actionData }: Route.ComponentProps)
       </p>
       <Form method="post" encType="multipart/form-data" className="space-y-6">
         <FailureNotice failure={actionData?.failure ?? NO_FAILURE} />
+        <SheetNotice sheet={actionData?.sheet ?? null} />
         {notice === null ? null : (
           <div role="alert">
             <Notice tone="warn">{notice}</Notice>

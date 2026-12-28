@@ -1,9 +1,11 @@
 import {
   type CurrencyCode,
   type DecimalMark,
+  folded,
   guessColumns,
   guessCurrency,
   guessDecimalMark,
+  guessTradeColumns,
   HOLDING_KIND_LABELS,
   HOLDING_KINDS,
   type HoldingKind,
@@ -17,6 +19,7 @@ import {
   importRowFrom,
   MAX_IMPORT_ROWS,
   readImportTable,
+  readTradeTable,
 } from '@portfolio/shared'
 import { counted, phrase, t } from '../i18n/text'
 import { currencyOf, HELD_DIRECTLY, textOf } from './ledger-fields'
@@ -246,4 +249,28 @@ export function importedNotice(params: URLSearchParams): string | null {
         count: counted(count, 'holding', 'holdings'),
       })
     : null
+}
+
+// Sheets of closed positions and of sales name the same things as the one of what is held now.
+const NO_LONGER_HELD =
+  /\bclos(?:e|ed|ing) (?:time|date)\b|\bproceeds\b|\breali[sz](?:ed|at)|\bsale (?:price|date|value)\b|\bdate sold\b|\b(?:inchider|inchis|vanzar|vandut)/u
+
+const WITH_UNITS = 200
+
+const WITH_VALUES = 100
+
+const IS_PAST = 50
+
+/** How well a sheet fits the import of holdings, to find the right one in a file with several. */
+export function fitsHoldings(text: string): number {
+  const { headers } = readImportTable(text)
+  const columns = guessColumns(headers)
+  const trades = guessTradeColumns(readTradeTable(text))
+  const isPast =
+    headers.some((header) => NO_LONGER_HELD.test(folded(header))) ||
+    (trades.date !== undefined && trades.type !== undefined)
+  const isNamed = columns.name !== undefined || columns.symbol !== undefined
+  const holds =
+    columns.quantity === undefined ? (columns.value === undefined ? 0 : WITH_VALUES) : WITH_UNITS
+  return Object.keys(columns).length + (isNamed ? holds : 0) - (isPast ? IS_PAST : 0)
 }

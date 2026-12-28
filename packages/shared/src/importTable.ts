@@ -321,6 +321,15 @@ const currencyNamed = (word: string): string | null => {
   return isMinor ? word : (toCurrencyCode(word) ?? SIGNS[word.toLowerCase()] ?? null)
 }
 
+/**
+ * A figure that a program wrote and nobody typed, as a spreadsheet formula has it: `=7.25`. Its
+ * mark is always the point, and it says nothing about the figures beside it that were typed.
+ */
+const EXACT = /^=-?\d+(?:\.\d+)?(?![\d.,\s]*\d)/u
+
+/** A cell that is read as words, where a figure such as the name `=7.25` is only its digits. */
+const wordsOf = (text: string): string => (EXACT.test(text) ? text.slice(1) : text)
+
 // How lists write that there is no figure.
 const NO_FIGURE = /^(?:[-–—]+|n\/?a)$/iu
 
@@ -330,6 +339,9 @@ const NO_FIGURE = /^(?:[-–—]+|n\/?a)$/iu
  * the figure would be another one.
  */
 const readCell = (text: string): Cell | null => {
+  if (EXACT.test(text)) {
+    return readCell(text.slice(1))
+  }
   if (NO_FIGURE.test(text)) {
     return { figure: '', currency: null }
   }
@@ -442,6 +454,9 @@ const decimalMarkIn = (table: ImportTable, mapped: readonly number[]): DecimalMa
   const counts = { ',': 0, '.': 0 }
   let ambiguous = false
   for (const cell of cells) {
+    if (EXACT.test(cell)) {
+      continue
+    }
     const figure = bareFigure(cell)
     const entry = parseDecimal(figure)
     const last = /[.,](?=\d*$)/u.exec(figure)?.[0] as DecimalMark | undefined
@@ -488,7 +503,8 @@ const kindIn = (text: string): HoldingKind | undefined => {
 const SIGNIFICANT_DIGITS = 12
 
 /** The figure in a cell, nothing for an empty one, or its text when it cannot be read. */
-const figureIn = (text: string, mark: DecimalMark | null): number | string | undefined => {
+const figureIn = (text: string, listed: DecimalMark | null): number | string | undefined => {
+  const mark = EXACT.test(text) ? '.' : listed
   const read = readCell(text)
   if (read?.figure === '') {
     return
@@ -543,10 +559,10 @@ const importRowFrom = (
   }
   const quantity = figureIn(cell('quantity'), decimalMark)
   const perUnit = typeof quantity === 'number' ? moneyIn('unitCost', quantity) : undefined
-  const symbol = typedSymbol ?? cell('symbol')
+  const symbol = typedSymbol ?? wordsOf(cell('symbol'))
   const kind = kindIn(cell('kind'))
   return {
-    name: cell('name'),
+    name: wordsOf(cell('name')),
     symbol,
     // Some brokers write the account's type, `Cash` or `Margin`, beside each of its shares.
     kind: symbol !== '' && kind === 'cash' ? undefined : kind,
@@ -573,4 +589,5 @@ export {
   readImportTable,
   searchFor,
   unnamed,
+  wordsOf,
 }

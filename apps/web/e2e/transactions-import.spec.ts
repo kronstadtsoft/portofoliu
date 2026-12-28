@@ -39,7 +39,7 @@ test('a member imports past transactions and sees the return, and a second impor
     await expect(page.getByRole('alert')).toContainText('Choose a file or paste a list')
 
     await page
-      .getByLabel('CSV file')
+      .getByLabel('Excel or CSV file')
       .setInputFiles({ name: 'istoric.csv', mimeType: 'text/csv', buffer: Buffer.from(LIST) })
     await page.getByRole('button', { name: 'Check the list' }).click()
 
