@@ -1,13 +1,12 @@
-import { chunks } from './chunks'
 import { calendarDay } from './closeDate'
 import { roundTo } from './conversion'
 import { toCurrencyCode } from './currencies'
 import { gainOnCost } from './gain'
-import { asArray, asFiniteNumber, asNonEmptyString, asRecord } from './json'
+import { asFiniteNumber, asNonEmptyString, asRecord } from './json'
 import { factorsTo, type HeldMarket, type LedgerTransaction } from './ledgerTransactions'
-import { SYMBOLS_PER_READ } from './returnOverTime'
+import { readHistoryRows } from './returnOverTime'
 import { pendingSplitOf, type SplitCandidate } from './splits'
-import { MS_PER_DAY, utcDay } from './time'
+import { MS_PER_DAY, utcDay, yearBefore } from './time'
 import { isIncome } from './transactions'
 import { type CurrencyCode, type HoldingKind, LIABILITY_KIND } from './types'
 
@@ -17,23 +16,30 @@ const PERCENT = 100
 
 const MONTH = 'YYYY-MM'.length
 
+const DAY = 'YYYY-MM-DD'.length
+
 const MONTHS_AHEAD = 12
 
 const YEAR_DAYS = 365
 
+/** Over which the number of dividends in a year is counted. */
+const RHYTHM_YEARS = 3
+
 /**
- * How far back from the latest one the dividends of the same year reach. It is short of a year, so
- * that the one of a year before is not counted as well when it came some weeks later in its year.
+ * How much nearer than a year the oldest dividend of a round must be, as a part of the usual time
+ * between two. Companies move their days by some weeks, and the dividend of the year before must
+ * not count beside the one that replaced it.
  */
-const ROUND_DAYS = 310
-
-/** The same for monthly dividends: the first of twelve is eleven months before the last. */
-const MONTHLY_ROUND_DAYS = 340
-
-const MONTHLY_FROM = 11
+const ROUND_MARGIN = 0.4
 
 /** How late a dividend may be before the payments count as stopped. */
 const LATE_DAYS = 45
+
+/** Every symbol is read again within some nights, unless the source stopped answering for it. */
+const OLD_ROW_DAYS = 14
+
+/** What usually pays something, so that silence about it is worth a word. */
+const PAYING_KINDS: ReadonlySet<HoldingKind> = new Set(['stock', 'etf', 'fund', 'bond'])
 
 /** Each dividend for one unit of today, by its ex-dividend day. Null when its amount is in doubt. */
 export type Payouts = Readonly<Record<string, number | null>>
@@ -41,6 +47,8 @@ export type Payouts = Readonly<Record<string, number | null>>
 export interface PayoutHistory {
   readonly currency: CurrencyCode
   readonly payouts: Payouts
+  /** When they were last read from the source. */
+  readonly readAt: string
 }
 
 /** The stored dividends of these symbols, from the CMS, without the daily prices beside them. */
@@ -48,38 +56,29 @@ export const readPayouts = async (
   read: (path: string) => Promise<unknown>,
   symbols: readonly string[],
 ): Promise<ReadonlyMap<string, PayoutHistory>> => {
-  const answers = await Promise.all(
-    chunks([...new Set(symbols)], SYMBOLS_PER_READ).map((batch) =>
-      read(
-        `/api/price-history?${new URLSearchParams({
-          depth: '0',
-          limit: String(batch.length),
-          'select[symbol]': 'true',
-          'select[currency]': 'true',
-          'select[payouts]': 'true',
-          'where[symbol][in]': batch.join(','),
-        }).toString()}`,
-      ),
-    ),
-  )
+  const rows = await readHistoryRows(read, symbols, ['symbol', 'currency', 'payouts', 'updatedAt'])
   return new Map(
-    answers.flatMap((answer) =>
-      (asArray(asRecord(answer)?.['docs']) ?? []).flatMap((raw) => {
-        const row = asRecord(raw)
-        const symbol = asNonEmptyString(row?.['symbol'])
-        const currency = toCurrencyCode(String(row?.['currency']))
-        const stored = asRecord(row?.['payouts'])
-        if (symbol === undefined || currency === undefined || stored === undefined) {
-          return []
-        }
-        const payouts = Object.fromEntries(
-          Object.entries(stored)
-            .filter(([day]) => calendarDay(day) !== null)
-            .map(([day, amount]) => [day, asFiniteNumber(amount) ?? null]),
-        )
-        return [[symbol, { currency, payouts }] as const]
-      }),
-    ),
+    rows.flatMap((raw) => {
+      const row = asRecord(raw)
+      const symbol = asNonEmptyString(row?.['symbol'])
+      const currency = toCurrencyCode(String(row?.['currency']))
+      const stored = asRecord(row?.['payouts'])
+      const readAt = asNonEmptyString(row?.['updatedAt'])
+      if (
+        symbol === undefined ||
+        currency === undefined ||
+        stored === undefined ||
+        readAt === undefined
+      ) {
+        return []
+      }
+      const payouts = Object.fromEntries(
+        Object.entries(stored)
+          .filter(([day]) => calendarDay(day) !== null)
+          .map(([day, amount]) => [day, asFiniteNumber(amount) ?? null]),
+      )
+      return [[symbol, { currency, payouts, readAt }] as const]
+    }),
   )
 }
 
@@ -120,7 +119,7 @@ export interface ExpectedIncome {
   readonly months: readonly { readonly month: string; readonly amount: number }[]
   /** The largest amount first. */
   readonly holdings: readonly ExpectedHolding[]
-  /** Holdings whose income cannot be told: no known dividends or exchange rate, or a split to answer. */
+  /** Holdings that usually pay something, and whose income cannot be told. */
   readonly unknown: readonly { readonly holdingId: number; readonly name: string }[]
 }
 
@@ -136,9 +135,11 @@ const lastRound = (payouts: Payouts, today: string): readonly string[] => {
   if (latest === undefined) {
     return []
   }
-  const within = (reach: number) => days.filter((day) => daysBetween(day, latest) < reach)
-  const wide = within(MONTHLY_ROUND_DAYS)
-  const round = wide.length >= MONTHLY_FROM ? wide : within(ROUND_DAYS)
+  const recent = days.filter((day) => daysBetween(day, latest) < RHYTHM_YEARS * YEAR_DAYS)
+  const years = daysBetween(recent[0] ?? latest, latest) / YEAR_DAYS
+  const inYear = years === 0 ? 1 : Math.max(1, Math.round((recent.length - 1) / years))
+  const reach = YEAR_DAYS * (1 - ROUND_MARGIN / inYear)
+  const round = days.filter((day) => daysBetween(day, latest) < reach)
   const [first = latest] = round
   const longest = Math.max(
     YEAR_DAYS - daysBetween(first, latest),
@@ -192,7 +193,7 @@ export const expectedIncome = (
 ): ExpectedIncome => {
   const { baseCurrency, holdings: valued } = market.breakdown
   const factorOf = factorsTo(market.fxRates, baseCurrency)
-  const yearAgo = utcDay((calendarDay(today) ?? 0) - YEAR_DAYS * MS_PER_DAY)
+  const yearAgo = yearBefore(today)
 
   const recordedFor = (id: number): readonly Expected[] | null => {
     const converted = received
@@ -208,22 +209,43 @@ export const expectedIncome = (
     return known.length === converted.length ? known : null
   }
 
+  /** What its symbol paid in its last year, or why that says nothing. */
+  const paidBy = (holding: EarningHolding) => {
+    const { symbol, valuation } = holding
+    if (symbol === null || valuation !== 'price-feed') {
+      return 'unknown'
+    }
+    const history = payouts.get(symbol)
+    const factor = history === undefined ? null : factorOf(history.currency)
+    if (
+      history === undefined ||
+      factor === null ||
+      daysBetween(history.readAt.slice(0, DAY), today) > OLD_ROW_DAYS ||
+      // The stored dividends are for one unit of the night they were read.
+      (market.splits.get(symbol)?.at ?? '') > history.readAt ||
+      pendingSplitOf(holding, market.splits) !== undefined
+    ) {
+      return 'unknown'
+    }
+    if (Object.keys(history.payouts).length === 0) {
+      return 'never'
+    }
+    const round = lastRound(history.payouts, today)
+    const dividends = round.flatMap((day) => {
+      const amount = history.payouts[day] ?? null
+      return amount === null ? [] : [{ day, amount }]
+    })
+    if (dividends.length < round.length) {
+      return 'unknown'
+    }
+    return round.length === 0 ? 'stopped' : { dividends, factor, currency: history.currency }
+  }
+
   const read = (holding: EarningHolding): HoldingRead => {
     const valuation = valued.find(({ holdingId }) => holdingId === holding.id)
     const gain = gainOnCost(holding.costBasis, valuation, baseCurrency)
     const cost = gain === null ? null : gain.base.cost
     const value = valuation?.value ?? null
-    const isFollowed = holding.valuation === 'price-feed' && holding.symbol !== null
-    const history = isFollowed ? payouts.get(holding.symbol ?? '') : undefined
-    const round = history === undefined ? [] : lastRound(history.payouts, today)
-    const perUnit = round.map((day) => ({ day, amount: history?.payouts[day] ?? null }))
-    const factor = history === undefined ? null : factorOf(history.currency)
-    // Until a split is answered, the units are old ones and the dividends are for new ones.
-    const isKnown =
-      history !== undefined &&
-      factor !== null &&
-      perUnit.every(({ amount }) => amount !== null) &&
-      pendingSplitOf(holding, market.splits) === undefined
 
     const answer = (
       expected: readonly Expected[],
@@ -241,35 +263,41 @@ export const expectedIncome = (
       return { row, payments: expected, value, cost }
     }
 
-    if (isKnown && round.length > 0) {
+    const paid = paidBy(holding)
+    if (paid === 'stopped') {
+      // What the member received before says nothing about next year.
+      return 'none'
+    }
+    if (typeof paid === 'object') {
+      const { dividends, factor, currency } = paid
       const units = holding.quantity * (holding.unitMultiplier ?? 1)
       return answer(
-        perUnit.map(({ day, amount }) => ({
+        dividends.map(({ day, amount }) => ({
           day: again(day, today),
-          amount: (amount ?? 0) * units * factor,
+          amount: amount * units * factor,
         })),
         {
           basis: 'dividends',
-          payments: round.length,
-          perUnit: perUnit.reduce((sum, { amount }) => sum + (amount ?? 0), 0),
-          currency: history.currency,
+          payments: dividends.length,
+          perUnit: sumOfAmounts(dividends),
+          currency,
         },
       )
     }
-    if (isKnown && Object.keys(history.payouts).length > 0) {
-      // It paid once and stopped, so what the member received before says nothing about next year.
-      return 'none'
-    }
     const recorded = recordedFor(holding.id)
-    if (recorded === null || (recorded.length === 0 && isFollowed && !isKnown)) {
+    if (recorded === null) {
       return 'unknown'
     }
-    return recorded.length === 0
-      ? 'none'
-      : answer(recorded, { basis: 'recorded', payments: null, perUnit: null, currency: null })
+    if (recorded.length > 0) {
+      return answer(recorded, { basis: 'recorded', payments: null, perUnit: null, currency: null })
+    }
+    return paid === 'unknown' && PAYING_KINDS.has(holding.kind) ? 'unknown' : 'none'
   }
 
-  const open = holdings.filter(({ closedAt, kind }) => closedAt === null && kind !== LIABILITY_KIND)
+  const open = holdings.filter(
+    ({ closedAt, kind, lifecycle }) =>
+      closedAt === null && kind !== LIABILITY_KIND && lifecycle !== 'delisted',
+  )
   const reads = open.map((holding) => ({ holding, result: read(holding) }))
   const paying = reads.flatMap(({ result }) => (typeof result === 'object' ? [result] : []))
   const payments = paying.flatMap((one) => one.payments)

@@ -67,7 +67,7 @@ const paying = (payouts: Payouts, today = TODAY, holding = share()) =>
     [holding],
     [],
     market({ 1: 4000 }),
-    new Map([['R', { currency: 'EUR', payouts }]]),
+    new Map([['R', { currency: 'EUR', payouts, readAt: `${today}T03:07:00.000Z` }]]),
     today,
   )
 
@@ -118,6 +118,43 @@ describe('expectedIncome', () => {
     })
   })
 
+  it('keeps last year out when a company moved its days', () => {
+    const count = (days: readonly string[], today = '2026-12-28') =>
+      paying(Object.fromEntries(days.map((day) => [day, 1])), today).holdings[0]?.payments
+    const every = (step: number, times: number) =>
+      Array.from({ length: times }, (_, back) =>
+        new Date(Date.parse('2026-12-18') - back * step * 86_400_000).toISOString().slice(0, 10),
+      )
+
+    expect(count(['2024-06-20', '2025-06-20', '2026-04-20'])).toBe(1)
+    expect(count(['2025-05-12', '2025-10-15', '2026-05-11', '2026-08-12'])).toBe(2)
+    // A small and a large part, three months apart, after either of them.
+    const parts = ['2024-05-14', '2024-08-13', '2025-05-13', '2025-08-12', '2026-05-12']
+    expect(count(parts)).toBe(2)
+    expect(count([...parts, '2026-08-11'])).toBe(2)
+    expect(count(every(7, 150))).toBe(52)
+    expect(count([...every(91, 13), '2026-07-01'])).toBe(5)
+    // Two in December, the second in place of January.
+    const months = ['02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12']
+    const bond = [2025, 2026].flatMap((year) => months.map((month) => `${year}-${month}-02`))
+    expect(count([...bond, '2025-12-19'], '2026-12-10')).toBe(12)
+  })
+
+  it('does not take an old row, or one from before a split, for a company that stopped', () => {
+    const read = (readAt: string, splits: HeldMarket['splits'] = new Map()) =>
+      expectedIncome(
+        [share({ createdAt: '2026-06-29T12:00:00.000Z' })],
+        [],
+        market({ 1: 4000 }, { splits }),
+        new Map([['R', { currency: 'EUR', payouts: { '2024-01-11': 1 }, readAt }]]),
+        TODAY,
+      ).unknown
+    expect(read('2026-06-01T03:07:00.000Z')).toHaveLength(1)
+    expect(read('2026-06-29T03:07:00.000Z')).toHaveLength(0)
+    const split = new Map([['R', { at: '2026-06-29T07:00:00.000Z', ratio: 10 }]])
+    expect(read('2026-06-29T03:07:00.000Z', split)).toHaveLength(1)
+  })
+
   it('waits for a late dividend and gives up on one that stopped', () => {
     const quarterly = { '2025-06-12': 1, '2025-09-11': 1, '2025-12-11': 1, '2026-03-12': 1 }
 
@@ -131,7 +168,9 @@ describe('expectedIncome', () => {
     const doubtful = paying({ '2025-12-11': null, '2026-06-11': 1 })
     expect(doubtful).toMatchObject({ total: 0, unknown: [{ holdingId: 1, name: 'Rail company' }] })
 
-    const known = new Map([['R', { currency: 'EUR' as const, payouts: { '2026-06-11': 1 } }]])
+    const known = new Map([
+      ['R', { currency: 'EUR' as const, payouts: { '2026-06-11': 1 }, readAt: NOW }],
+    ])
     const split = market(
       { 1: 4000 },
       { splits: new Map([['R', { at: '2026-06-01T00:00:00.000Z', ratio: 2 }]]) },
@@ -149,7 +188,11 @@ describe('expectedIncome', () => {
         bond,
         share({ id: 3, name: 'Loan', kind: 'liability', valuation: 'manual', symbol: null }),
         share({ id: 4, name: 'Sold', closedAt: '2026-01-01T00:00:00.000Z' }),
-        share({ id: 5, name: 'Gold', symbol: 'XAU' }),
+        share({ id: 5, name: 'Gold', kind: 'gold', symbol: 'XAU' }),
+        share({ id: 6, name: 'Fund that keeps it', symbol: 'KEEPS' }),
+        share({ id: 7, name: 'Gone', lifecycle: 'delisted', symbol: 'GONE' }),
+        share({ id: 8, name: 'Silent bond', kind: 'bond', valuation: 'manual', symbol: null }),
+        share({ id: 9, name: 'Flat', kind: 'real-estate', valuation: 'manual', symbol: null }),
       ],
       [
         received({ holdingId: 2 }),
@@ -159,13 +202,13 @@ describe('expectedIncome', () => {
         received({ holdingId: 4 }),
       ],
       market({ 2: 1000 }),
-      new Map([['XAU', { currency: 'EUR', payouts: {} }]]),
+      new Map([['KEEPS', { currency: 'EUR', payouts: {}, readAt: NOW }]]),
       TODAY,
     )
 
     expect(read).toMatchObject({
       total: 40,
-      unknown: [],
+      unknown: [{ holdingId: 8, name: 'Silent bond' }],
       holdings: [{ holdingId: 2, basis: 'recorded', perUnit: null, yieldPct: 4 }],
     })
   })
@@ -178,7 +221,7 @@ describe('expectedIncome', () => {
         { 1: 4000 },
         { fxRates: [{ base: 'EUR', quote: 'USD', rate: 1.25, fetchedAt: NOW, checkedAt: NOW }] },
       ),
-      new Map([['R', { currency: 'USD', payouts: { '2026-06-11': 1 } }]]),
+      new Map([['R', { currency: 'USD', payouts: { '2026-06-11': 1 }, readAt: NOW }]]),
       TODAY,
     )
 
@@ -194,11 +237,12 @@ describe('readPayouts', () => {
         asked.push(path)
         return Promise.resolve({
           docs: [
-            { symbol: 'NONE', currency: 'EUR', payouts: {} },
-            { symbol: 'OLD-ROW', currency: 'EUR', payouts: null },
+            { symbol: 'NONE', currency: 'EUR', payouts: {}, updatedAt: NOW },
+            { symbol: 'OLD-ROW', currency: 'EUR', payouts: null, updatedAt: NOW },
             {
               symbol: 'PAYS',
               currency: 'USD',
+              updatedAt: NOW,
               payouts: { '2026-06-11': 1, soon: 2, '2026-03-12': null },
             },
           ],
@@ -210,8 +254,8 @@ describe('readPayouts', () => {
     expect(asked).toHaveLength(1)
     expect(asked[0]).not.toContain('days')
     expect(Object.fromEntries(found)).toEqual({
-      NONE: { currency: 'EUR', payouts: {} },
-      PAYS: { currency: 'USD', payouts: { '2026-06-11': 1, '2026-03-12': null } },
+      NONE: { currency: 'EUR', payouts: {}, readAt: NOW },
+      PAYS: { currency: 'USD', payouts: { '2026-06-11': 1, '2026-03-12': null }, readAt: NOW },
     })
   })
 })

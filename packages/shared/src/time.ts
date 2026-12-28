@@ -139,6 +139,10 @@ const canonicalTimeZone = (value: string): string | null => {
 /** A zone name as it is stored: on the list and in the runtime's own spelling. */
 const isTimeZone = (value: string): boolean => canonicalTimeZone(value) === value
 
+/** The same day a year earlier, to compare days with. It need not exist: 29 February stays. */
+const yearBefore = (day: string): string =>
+  `${Number(day.slice(0, 4)) - 1}${day.slice('YYYY'.length)}`
+
 export {
   ageInDays,
   ageInHours,
@@ -151,4 +155,5 @@ export {
   timeZoneNames,
   utcDay,
   wallClockToUtc,
+  yearBefore,
 }

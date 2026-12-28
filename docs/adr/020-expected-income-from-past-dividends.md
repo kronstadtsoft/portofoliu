@@ -19,13 +19,18 @@ ones.
   held now, in the base currency at today's rate and before tax. Say each time that it is an
   estimate.
 - Count the dividends of one year back from the latest one, not from today, so that a dividend that
-  is a few weeks late does not lower the figure. When the next one is more than 45 days late, count
+  is a few weeks late does not lower the figure. The usual number in a year, from the last three
+  years, sets how much shorter than a year the count is, so that a moved day does not count twice.
+  When the next one is more than 45 days late, count
   the holding as one that does not pay.
 - For a holding without known dividends, such as a bond or a deposit, take the income that the
   member recorded in the last twelve months.
 - Show the amount for each holding, its percent of the value now and of the cost, and the amount for
   each month by ex-dividend day.
-- Name each holding whose income cannot be told. Do not count it as zero without saying so.
+- Name each stock, fund or bond whose income cannot be told, and do not count it as zero without
+  saying so. That is also one whose dividends were last read more than 14 days ago or before its
+  latest split. Gold, crypto, property and cash count only with recorded income, without a word.
+  Leave out a delisted holding, which has no value either.
 
 ## Why
 
@@ -46,7 +51,9 @@ the reasons in ADR-016.
 - A share priced in pence has no known dividends, as in ADR-016. Neither has one with a single
   doubtful amount in its last year.
 - The income recorded for a bond or deposit bought during the year is less than a full year.
-- After a split, the dividends are for new units from the next night. Until the member answers the
-  split, the holding is named as not known.
+- After a split, the holding is named as not known until the member answers it and the next night
+  has read the dividends for new units.
+- A company that moves its day by more than a third of its usual time between two dividends can
+  still count one twice or miss one.
 - Each night's answer from Yahoo is a little larger. The page reads the dividends without the
   closes.

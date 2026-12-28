@@ -327,7 +327,12 @@ describe('expected_income', () => {
 
     expect(
       await read([
-        { symbol: 'KO', currency: 'EUR', payouts: { '2026-06-11': 1, '2026-12-10': 1 } },
+        {
+          symbol: 'KO',
+          currency: 'EUR',
+          updatedAt: NOW,
+          payouts: { '2026-06-11': 1, '2026-12-10': 1 },
+        },
       ]),
     ).toMatchObject({
       currency: 'EUR',

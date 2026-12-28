@@ -43,7 +43,8 @@ test('a member sees what the holdings may bring in a year', async ({ browser, pl
     const shown = page.getByRole('region', { name: 'Expected income' })
     await page.goto('/transactions')
     await expect(page.getByText('No transactions yet')).toBeVisible()
-    await expect(shown).toHaveCount(0)
+    await expect(shown).toContainText('There is nothing to estimate from yet.')
+    await expect(shown).toContainText('1 holding is not in these figures')
 
     await market.seed('price-history', {
       symbol: symbols.pays,

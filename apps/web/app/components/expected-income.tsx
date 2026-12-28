@@ -20,8 +20,9 @@ function Unknown({ unknown }: { unknown: ExpectedIncome['unknown'] }) {
         {counted(unknown.length, 'holding is', 'holdings are')} not in these figures
       </summary>
       <p className="mt-2">
-        Their dividends are not known yet, or not in a currency with a stored rate, or a stock split
-        waits for your answer. Income you record for them counts here.
+        Nothing is known about what they pay: the source has no dividends for them or no amount to
+        trust, as for shares priced in pence, or a stock split is recent. New holdings are read
+        during the night. Income you record for them counts here.
       </p>
       <ul className="mt-2 space-y-1">
         {unknown.map(({ holdingId, name }) => (
@@ -37,10 +38,21 @@ function Unknown({ unknown }: { unknown: ExpectedIncome['unknown'] }) {
 }
 
 /** An estimate from the past. It says so beside the figure, since it looks like a promise. */
-export function ExpectedIncomeSection({ expected }: { expected: ExpectedIncome }) {
+export function ExpectedIncomeSection({ expected }: { expected: ExpectedIncome | null }) {
+  if (expected === null || expected.holdings.length + expected.unknown.length === 0) {
+    return null
+  }
   const { currency, total, yieldPct, yieldOnCostPct, months, holdings, unknown } = expected
   if (holdings.length === 0) {
-    return null
+    return (
+      <section aria-label="Expected income" className="space-y-4">
+        <div>
+          <h2 className={KICKER}>Expected in the next 12 months</h2>
+          <p className="mt-1 text-xs text-ink-faint">There is nothing to estimate from yet.</p>
+        </div>
+        <Unknown unknown={unknown} />
+      </section>
+    )
   }
   return (
     <section aria-label="Expected income" className="space-y-4">

@@ -39,7 +39,7 @@ const UNITS_SLACK = 1e-7
 const LONGEST_BREAK_DAYS = 10
 
 /** The CMS adds a filter of its own as long as this one, and D1 takes 100 values in all. */
-export const SYMBOLS_PER_READ = 25
+const SYMBOLS_PER_READ = 25
 
 /** The spans a return is stated over, the shortest first. */
 export const RETURN_PERIODS = [
@@ -79,24 +79,34 @@ export const priceHistoriesIn = (rows: readonly unknown[]): PriceHistories =>
     }),
   )
 
-/** The stored daily prices of these symbols, from the CMS. */
-export const readPriceHistories = async (
+/** The stored rows of these symbols, with the fields named, from the CMS. */
+export const readHistoryRows = async (
   read: (path: string) => Promise<unknown>,
   symbols: readonly string[],
-): Promise<PriceHistories> => {
+  fields: readonly string[],
+): Promise<readonly unknown[]> => {
+  const selected = Object.fromEntries(fields.map((field) => [`select[${field}]`, 'true']))
   const answers = await Promise.all(
     chunks([...new Set(symbols)], SYMBOLS_PER_READ).map((batch) =>
       read(
         `/api/price-history?${new URLSearchParams({
           depth: '0',
           limit: String(batch.length),
+          ...selected,
           'where[symbol][in]': batch.join(','),
         }).toString()}`,
       ),
     ),
   )
-  return priceHistoriesIn(answers.flatMap((answer) => asArray(asRecord(answer)?.['docs']) ?? []))
+  return answers.flatMap((answer) => asArray(asRecord(answer)?.['docs']) ?? [])
 }
+
+/** The stored daily prices of these symbols. */
+export const readPriceHistories = async (
+  read: (path: string) => Promise<unknown>,
+  symbols: readonly string[],
+): Promise<PriceHistories> =>
+  priceHistoriesIn(await readHistoryRows(read, symbols, ['symbol', 'currency', 'days']))
 
 /** A holding whose own return is stated, as its daily value needs it. */
 export interface DailyPart {
