@@ -1402,6 +1402,24 @@ describe('what the phone reads', () => {
     expect(await response.json()).toMatchObject({ whole: null, counted: [], leftOut: [] })
   })
 
+  it('leaves the daily figures, which the phone does not show, out of the return', async () => {
+    answers['GET /api/transactions'] = page([
+      {
+        id: 9,
+        holding: 4,
+        type: 'buy',
+        date: '2026-06-01T00:00:00.000Z',
+        quantity: 1,
+        amount: 80,
+        currency: 'EUR',
+      },
+    ])
+    answers['GET /api/market-history'] = page([])
+    const response = await asMember('GET', 'return')
+    expect(await response.json()).toMatchObject({ overTime: null })
+    expect(calls.map(({ path }) => path)).not.toContain('/api/price-history')
+  })
+
   it('sends every open event for reminders with the view the phone opens with, and no other', async () => {
     answers['GET /api/events'] = page([
       { id: 14, title: 'Results', date: '2027-10-21T00:00:00.000Z', type: 'earnings' },

@@ -36,6 +36,9 @@ const PAST_DAYS = 420
 /** Long enough for the oldest valuation of a note and the oldest purchase in dollars. */
 const PRICED_DAYS = 600
 
+/** Before the first purchase. */
+const HISTORY_DAYS = 910
+
 /** Rounded, and near enough to real ones that converted totals look sensible. */
 const EUR_RATES = {
   USD: 1.12,
@@ -483,6 +486,18 @@ export function sampleLedger(now: Date): SampleLedger {
           ),
         },
       ],
+      'price-history': () =>
+        SAMPLE_SYMBOLS.map((symbol, index) => ({
+          id: index + 1,
+          symbol,
+          currency: QUOTES[symbol].currency,
+          days: Object.fromEntries(
+            Array.from({ length: HISTORY_DAYS }, (_, days) => [
+              at(-days).slice(0, 10),
+              priceAgo(symbol, days),
+            ]),
+          ),
+        })),
       accounts: () =>
         ACCOUNTS.map((account, index) => ({
           id: index + 1,

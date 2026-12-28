@@ -127,8 +127,8 @@ not split by surface: the web app never creates or promotes an account.
 | ----------------------------------- | ------- | ------- | ----------------- |
 | CRUD on accounts, holdings, transactions, tags, research, artifacts, events, policies | every row | **read only**, every row | **its own rows only** |
 | CRUD on snapshots                   | every row | every row (it writes them) | **read only**, its own rows only |
-| Read prices, fx-rates and market-history | yes | yes  | `fx-rates` and `market-history` shared; `prices` scoped to its own held and watched symbols (at most 40 symbols per query) |
-| Write prices, fx-rates and market-history | yes     | yes     | **no** (403)      |
+| Read prices, fx-rates, market-history and price-history | yes | yes  | `fx-rates` and `market-history` shared; `prices` and `price-history` scoped to its own held and watched symbols (at most 40 symbols per query) |
+| Write prices, fx-rates, market-history and price-history | yes     | yes     | **no** (403)      |
 | Read price-fetch-log                | yes     | yes     | scoped to its own held and watched symbols (at most 40 symbols per query); `message` redacted to fixed failure categories |
 | Write price-fetch-log               | yes     | yes     | **no** (403)      |
 | Read and update `user-settings`     | every row | every row | **its own row only** |
@@ -513,7 +513,7 @@ the number that surprises people, so it is stated first and with the actual figu
 | `portfolio_summary` | **4** — settings, the open holdings, one `GET /api/market/latest` for the newest price of every held or watched symbol and the newest rate of every stored pair, and thirty days of snapshots. The holdings read is one more request per 1,000 open positions |
 | `list_holdings` | **3** — settings, the page of holdings asked for, and the market read |
 | `holding_return` | **5** — settings, the holding, the market read, its transactions and, when it has a return, the index history, with one more per 1,000 transactions |
-| `portfolio_return` | **5** — settings, every holding, the market read, every transaction and the index history, with one more per 1,000 holdings or transactions |
+| `portfolio_return` | **6** — settings, every holding, the market read, every transaction, the index history and the daily prices, with one more per 1,000 holdings or transactions and per 25 traded symbols |
 | `portfolio_exposure` | **3** — settings, every holding and the market read, with one more per 1,000 holdings |
 | `dividends_to_record` | **3** — settings, every open holding and the market read. **+1** for the transactions when a holding has a recent dividend, and one more per 50 such holdings |
 | `list_fx_rates` | **3** with `inPlayOnly` (the default) — settings, the open holdings and the market read, because which currencies are in play is not known until the held symbols' prices are. **2** with `inPlayOnly: false` — settings and one market read that names no symbol, which answers the newest rate of every stored pair |
@@ -1095,6 +1095,19 @@ Ten years of daily closes with dividends reinvested, and of ECB rates against th
 nightly housekeeping job writes every series again, since a new dividend changes the closes before
 it. Any active member reads them; only the machine writes them. See
 [ADR-011](adr/011-the-same-money-in-an-index.md).
+
+### price-history
+
+| Field      | Type   | Notes                                                                 |
+| ---------- | ------ | --------------------------------------------------------------------- |
+| `symbol`   | text   | **req**, unique. A symbol that some holding follows or followed.      |
+| `currency` | select | **req**. The currency of the closes. Pence are stored as pounds.      |
+| `days`     | json   | **req**. The close of each day that has one, by `YYYY-MM-DD`.         |
+
+Up to ten years of daily closes for one unit of today: later splits are taken out, dividends are
+not. The nightly housekeeping job writes up to 250 symbols, those without a row first and then the
+oldest, and stops when the source refuses more. A member reads only the symbols of their own holdings and research notes; ask for at most 25
+in one query. See [ADR-019](adr/019-a-time-weighted-return-from-daily-prices.md).
 
 ### price-fetch-log
 

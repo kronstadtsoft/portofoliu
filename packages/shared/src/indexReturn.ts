@@ -17,7 +17,7 @@ const LONGEST_CLOSE_DAYS = 10
  * The longest usual closure, at Christmas or Easter, with the night it takes to store the next
  * close. Beside a value of today, an older one would mislead.
  */
-const LAST_CLOSE_DAYS = 7
+export const LAST_CLOSE_DAYS = 7
 
 /** Where the rates of the stored currency series start: units of a currency for one euro. */
 const PIVOT = 'EUR' satisfies CurrencyCode
@@ -67,7 +67,7 @@ export const seriesFor = (...currencies: readonly CurrencyCode[]): readonly stri
 
 type StoredSeries = ReadonlyMap<string | undefined, Readonly<Record<string, unknown>>>
 
-const seriesIn = (rows: readonly unknown[]): StoredSeries =>
+export const seriesIn = (rows: readonly unknown[]): StoredSeries =>
   new Map(
     rows.map((raw) => {
       const row = asRecord(raw)

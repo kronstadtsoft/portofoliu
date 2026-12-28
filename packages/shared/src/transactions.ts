@@ -274,6 +274,7 @@ const inUnitsAfter = (
   }))
 
 interface Explained extends Walked {
+  readonly trades: readonly Transaction[]
   readonly nothingLeft: boolean
 }
 
@@ -290,7 +291,7 @@ const explain = (
   const reach = (trades: readonly Transaction[], slack: number): Explained | null => {
     const walked = walk(trades, slack)
     return walked !== null && closeTo(walked.held, quantity, slack)
-      ? { ...walked, nothingLeft: walked.held <= slack }
+      ? { ...walked, trades, nothingLeft: walked.held <= slack }
       : null
   }
   let explained = reach(entries, QUANTITY_SLACK)
@@ -299,6 +300,12 @@ const explain = (
   }
   return explained
 }
+
+/** The entries in the units that are held now, or null when they do not lead to what is held. */
+export const inUnitsHeld = (
+  transactions: readonly Transaction[],
+  { quantity, splits }: Pick<Held, 'quantity' | 'splits'>,
+): readonly Transaction[] | null => explain(inOrder(transactions), quantity, splits)?.trades ?? null
 
 /** Whether a return over these days is stated per year. */
 export const spansYear = (since: string, until: string): boolean =>

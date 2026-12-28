@@ -50,6 +50,7 @@ const PUBLIC_COLLECTION_SLUGS: ReadonlySet<string> = new Set([
   'market-history',
   'policies',
   'price-fetch-log',
+  'price-history',
   'prices',
   'research',
   'snapshots',

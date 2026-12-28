@@ -1,5 +1,6 @@
 import type { PortfolioReturn, ReturnFigures } from '@portfolio/shared'
 import { Link } from 'react-router'
+import { OverTime } from '../components/return-over-time'
 import { Gained, IndexPanel } from '../components/returns'
 import { RouteErrorBoundary } from '../components/route-error'
 import { Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
@@ -18,7 +19,7 @@ import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { counted, formatDay, formatSignedPct } from '../lib/formats'
 import { LEFT_OUT_LINES } from '../lib/transactions'
-import { readWholeReturn } from '../lib/transactions.server'
+import { readWholeReturn, shownOverTime } from '../lib/transactions.server'
 import type { Route } from './+types/return'
 
 export function meta() {
@@ -27,7 +28,10 @@ export function meta() {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
-  return await readWholeReturn(cmsReader(env, request))
+  const { overTime, ...whole } = await readWholeReturn(cmsReader(env, request), {
+    overTime: true,
+  })
+  return { ...whole, overTime: shownOverTime(overTime, new URL(request.url).searchParams) }
 }
 
 export const ErrorBoundary = RouteErrorBoundary
@@ -149,7 +153,10 @@ function LeftOut({ rows }: { rows: PortfolioReturn['leftOut'] }) {
 }
 
 /** Says how much of the ledger the figure stands for, before the figure. */
-const coverage = ({ counted: parts, leftOut }: PortfolioReturn): string => {
+const coverage = ({
+  counted: parts,
+  leftOut,
+}: Pick<PortfolioReturn, 'counted' | 'leftOut'>): string => {
   const base = `${counted(parts.length, 'holding', 'holdings')} counted, sold ones included.`
   return leftOut.length === 0
     ? base
@@ -189,6 +196,7 @@ export default function WholeReturn({ loaderData }: Route.ComponentProps) {
             currency={currency}
             stale={parts.filter((part) => part.stale).length}
           />
+          <OverTime shown={loaderData.overTime} yearlyAbove={whole.yearly} />
           <IndexPanel
             subject="Your investments"
             performance={{ ...whole, currency }}

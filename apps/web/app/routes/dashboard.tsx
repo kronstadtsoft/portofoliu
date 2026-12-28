@@ -21,6 +21,7 @@ import {
   Button,
   ButtonLink,
   Card,
+  ChoiceLinks,
   CurrencyChip,
   Dash,
   Delta,
@@ -346,23 +347,15 @@ function RefreshButton() {
 
 function RangeLinks({ range }: { range: HistoryRange }) {
   return (
-    <nav aria-label="Trend range" className="flex flex-wrap gap-x-1 gap-y-1" data-print="hide">
-      {HISTORY_RANGES.map((option) => (
-        <Link
-          key={option}
-          to={option === '30d' ? '/' : `/?range=${option}`}
-          preventScrollReset={true}
-          aria-current={option === range ? 'page' : undefined}
-          className={`relative rounded-[5px] px-2 py-1 text-xs whitespace-nowrap after:absolute after:-inset-y-2 after:inset-x-0 after:content-[''] ${
-            option === range
-              ? 'bg-accent-wash font-medium text-accent'
-              : 'text-ink-soft hover:text-ink'
-          }`}
-        >
-          {HISTORY_RANGE_LABELS[option]}
-        </Link>
-      ))}
-    </nav>
+    <ChoiceLinks
+      label="Trend range"
+      choices={HISTORY_RANGES.map((option) => ({
+        key: option,
+        name: HISTORY_RANGE_LABELS[option],
+        to: option === '30d' ? '/' : `/?range=${option}`,
+      }))}
+      chosen={range}
+    />
   )
 }
 

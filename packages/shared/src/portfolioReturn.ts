@@ -13,6 +13,14 @@ import {
   type LedgerTransaction,
 } from './ledgerTransactions'
 import {
+  type DailyPart,
+  type PriceHistories,
+  type ReturnOverTime,
+  readPriceHistories,
+  returnOverTime,
+} from './returnOverTime'
+import {
+  inUnitsHeld,
   isIncome,
   type Performance,
   performanceOf,
@@ -41,7 +49,7 @@ export interface ReturnFigures {
   readonly until: string
 }
 
-interface Named {
+export interface NamedHolding {
   readonly holdingId: number
   readonly name: string
 }
@@ -55,25 +63,26 @@ export interface PortfolioReturn {
   readonly whole: ReturnFigures | null
   /** The part of each holding, the largest gain first. */
   readonly counted: readonly CountedHolding[]
-  readonly leftOut: readonly (Named & { readonly gap: LeftOutGap })[]
+  readonly leftOut: readonly (NamedHolding & { readonly gap: LeftOutGap })[]
   readonly indexes: readonly IndexReturn[]
+  /** Null when it was not asked for, or the daily prices could not be read. */
+  readonly overTime: ReturnOverTime | null
 }
 
 export interface ReturnHolding extends HeldHolding {
   readonly name: string
   readonly kind: HoldingKind
+  readonly unitMultiplier: number | null
 }
 
 /** What one holding added to the whole. */
-export interface CountedHolding extends Named, ReturnFigures {
+export interface CountedHolding extends NamedHolding, ReturnFigures {
   /** Its price, value or exchange rate is old, or its trading is suspended. */
   readonly stale: boolean
 }
 
-interface Part extends Named {
+interface Part extends DailyPart {
   readonly stale: boolean
-  readonly entries: readonly Transaction[]
-  readonly value: number
   readonly span: Pick<Performance, 'since' | 'until' | 'soldOn'>
 }
 
@@ -97,7 +106,8 @@ const partOf = (
     return { gap: 'rate' }
   }
   const converted: Transaction[] = []
-  for (const entry of entries) {
+  // Each entry in the units of now: its money is the same, and the daily prices are for those.
+  for (const entry of inUnitsHeld(entries, held) ?? entries) {
     const factor = factorOn(entry.currency, baseCurrency, entry.day)
     if (factor === null) {
       return { gap: 'rate' }
@@ -109,7 +119,18 @@ const partOf = (
   const stale =
     read.performance.soldOn === null &&
     (valued?.stale === true || valued?.lifecycle === 'suspended')
-  return { part: { holdingId, name, stale, entries: converted, value, span: read.performance } }
+  return {
+    part: {
+      holdingId,
+      name,
+      symbol: holding.valuation === 'price-feed' ? holding.symbol : null,
+      multiplier: holding.unitMultiplier ?? 1,
+      stale,
+      entries: converted,
+      value,
+      span: read.performance,
+    },
+  }
 }
 
 const figuresOf = (
@@ -172,7 +193,15 @@ export const portfolioReturnOf = (
   holdings: readonly ReturnHolding[],
   entries: readonly LedgerTransaction[],
   market: HeldMarket,
-  { rows, today }: { readonly rows: readonly unknown[]; readonly today: string },
+  {
+    rows,
+    today,
+    prices = null,
+  }: {
+    readonly rows: readonly unknown[]
+    readonly today: string
+    readonly prices?: PriceHistories | null
+  },
 ): PortfolioReturn => {
   const currency = market.breakdown.baseCurrency
   const recorded = byHolding(entries)
@@ -191,7 +220,7 @@ export const portfolioReturnOf = (
     }
   }
   if (parts.length === 0) {
-    return { currency, whole: null, counted: [], leftOut, indexes: [] }
+    return { currency, whole: null, counted: [], leftOut, indexes: [], overTime: null }
   }
   const span = spanOf(parts)
   const all = parts.flatMap((part) => part.entries)
@@ -213,6 +242,10 @@ export const portfolioReturnOf = (
       .sort((a, b) => b.total - a.total),
     leftOut,
     indexes: indexReturns(rows, all, { ...whole, currency, soldOn: span.soldOn }),
+    overTime:
+      prices === null
+        ? null
+        : returnOverTime(parts, prices, { rows, factorOn: reading.factorOn, currency, today }),
   }
 }
 
@@ -226,10 +259,19 @@ export const readPortfolioReturn = async (
   entries: readonly LedgerTransaction[],
   market: HeldMarket,
   today: string,
+  { overTime = false }: { readonly overTime?: boolean } = {},
 ): Promise<PortfolioReturn> => {
   const { baseCurrency } = market.breakdown
   const currencies = [...new Set([baseCurrency, ...entries.map(({ currency }) => currency)])]
   const history = readMarketHistory(read, currencies)
-  const rows = await (currencies.length === 1 ? history.catch(() => []) : history)
-  return portfolioReturnOf(holdings, entries, market, { rows, today })
+  const traded = new Set(entries.map(({ holdingId }) => holdingId))
+  const symbols = holdings.flatMap(({ id, symbol, valuation }) =>
+    symbol !== null && valuation === 'price-feed' && traded.has(id) ? [symbol] : [],
+  )
+  const [rows, prices] = await Promise.all([
+    currencies.length === 1 ? history.catch(() => []) : history,
+    // The return stands without them, so a failed read leaves only the periods out.
+    overTime ? readPriceHistories(read, symbols).catch(() => null) : null,
+  ])
+  return portfolioReturnOf(holdings, entries, market, { rows, today, prices })
 }

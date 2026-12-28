@@ -7,12 +7,14 @@ import {
   type NewEntry,
   outcomesIn,
   performanceOf,
+  type ReturnOverTime,
   reachedHolding,
   readIndexReturns,
   readPortfolioReturn,
   type StockSplit,
   saveHistory,
   TRANSACTION_TYPES,
+  trendOf,
   unrecordedDividends,
 } from '@portfolio/shared'
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
@@ -86,7 +88,10 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
 }
 
 /** What all the holdings earned together, closed ones included. */
-export async function readWholeReturn(cms: CmsReader) {
+export async function readWholeReturn(
+  cms: CmsReader,
+  { overTime = false }: { readonly overTime?: boolean } = {},
+) {
   const [portfolio, entries] = await Promise.all([computePortfolio(cms), listTransactions(cms)])
   const names = distinctNames(portfolio.holdings, portfolio.accounts)
   return await readPortfolioReturn(
@@ -95,7 +100,41 @@ export async function readWholeReturn(cms: CmsReader) {
     entries,
     portfolio,
     todayIso(portfolio.timeZone),
+    { overTime },
   )
+}
+
+/** Enough for a smooth line on a wide screen. */
+const TREND_DAYS = 260
+
+/**
+ * The period and index that the address asks for, or else a year and the first index. The days of
+ * the other periods stay here: ten years of them are most of a megabyte.
+ */
+export function shownOverTime(overTime: ReturnOverTime | null, params: URLSearchParams) {
+  if (overTime === null) {
+    return null
+  }
+  const { holdings, withoutPrices, periods, indexes, until } = overTime
+  const period =
+    periods.find(({ key }) => key === params.get('period')) ??
+    periods.find(({ key }) => key === '1y') ??
+    periods.at(-1)
+  const compared =
+    indexes.find(({ series }) => series === params.get('index')) ?? indexes[0] ?? null
+  return {
+    holdings,
+    withoutPrices,
+    periods,
+    until: periods.length > 0 && periods.every(({ key }) => key === 'all') ? until : null,
+    indexes: indexes.map(({ series, name }) => ({ series, name })),
+    period: period?.key ?? null,
+    index: compared?.series ?? null,
+    trend:
+      period === undefined
+        ? []
+        : trendOf(overTime, period.since, compared?.series ?? '', TREND_DAYS),
+  }
 }
 
 export const incomeFilter = { 'where[type][in]': TRANSACTION_TYPES.filter(isIncome).join(',') }

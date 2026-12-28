@@ -113,6 +113,8 @@ describe('scheduled', () => {
       '/api/api-keys/prune',
       '/api/market-history',
       '/api/market-history',
+      '/api/holdings',
+      '/api/price-history',
     ])
     expect(objects.has('state/last-run/housekeeping.json')).toBe(true)
     expect(mailer.sent).toHaveLength(0)

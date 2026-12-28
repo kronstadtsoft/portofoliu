@@ -84,6 +84,9 @@ export async function registerClient(
   redirectUri: string,
 ): Promise<string> {
   const response = await api.post('/register', {
+    // An address of its own, as each member has: the worker takes five registrations a minute from
+    // one. Only a local worker believes this header. Cloudflare sets it on public traffic.
+    headers: { 'CF-Connecting-IP': `2001:db8:${randomBytes(2).toString('hex')}::1` },
     data: {
       client_name: clientName,
       redirect_uris: [redirectUri],

@@ -135,4 +135,4 @@ const writeMarketHistory = async (
 const refreshMarketHistory = (cms: Fetcher, apiKey: string): Promise<HistoryResult> =>
   writeMarketHistory(createCmsClient(cms, apiKey), new Date())
 
-export { refreshMarketHistory, writeMarketHistory }
+export { DAYS_PER_YEAR, refreshMarketHistory, withoutNoise, writeMarketHistory }

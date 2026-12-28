@@ -5,6 +5,7 @@ export const COLLECTION_SLUGS = [
   'prices',
   'fx-rates',
   'market-history',
+  'price-history',
   'price-fetch-log',
   'tags',
   'research',

@@ -20,6 +20,7 @@ const holding = (id: number, over: Partial<ReturnHolding> = {}): ReturnHolding =
   closedAt: null,
   createdAt: null,
   lifecycle: 'active',
+  unitMultiplier: null,
   manualValueAsOf: null,
   splitDecisions: {},
   splitRatios: {},

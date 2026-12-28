@@ -59,7 +59,7 @@ Every membership holds its own ledger and sees nobody else's. The fifteen collec
 `users`, and every read, update and delete on them is scoped to it. Derive from that list;
 never keep a second copy.
 
-`prices`, `fx-rates` and `price-fetch-log` are **shared**: market data is the same for
+`prices`, `price-history`, `fx-rates` and `price-fetch-log` are **shared**: market data is the same for
 everyone and keyed by symbol, so copying it per tenant would multiply the fastest-growing
 tables by the member count. A member still reads only the rows for symbols their own holdings
 and research notes carry (`readOwnSymbol` in `src/access/priceFetchLog.ts`), so a mistyped
