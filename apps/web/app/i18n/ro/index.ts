@@ -490,6 +490,10 @@ export const RO = {
   'Recommended if you think someone else knew the old password. Every other device is signed out either way.':
     'Recomandat dacă crezi că altcineva știa parola veche. Oricum, toate celelalte dispozitive sunt deconectate.',
 
+  // components/sheet-notice.tsx
+  'Read from the sheet “{sheet}”. To use another one, start over and paste its cells.':
+    'Citit din foaia „{sheet}”. Ca să folosești alta, ia-o de la capăt și lipește celulele ei.',
+
   // components/shell.tsx
   'Portofoliu<span>.</span>': 'Portofoliu<span>.</span>',
   'AI assistants': 'Asistenți AI',
@@ -1021,8 +1025,12 @@ export const RO = {
 
   // lib/list-upload.server.ts
   'That file is too large.': 'Fișierul este prea mare.',
-  'That is not a CSV file. In Excel or Google Sheets, save the sheet as CSV first.':
-    'Acesta nu este un fișier CSV. În Excel sau Google Sheets, salvează întâi foaia ca CSV.',
+  'That file cannot be read. Choose an Excel (.xlsx) or CSV file.':
+    'Fișierul nu poate fi citit. Alege un fișier Excel (.xlsx) sau CSV.',
+  'That is an older Excel file, or one with a password. Open it in Excel or Google Sheets and save it as .xlsx, without a password.':
+    'Este un fișier Excel mai vechi sau unul cu parolă. Deschide-l în Excel sau Google Sheets și salvează-l ca .xlsx, fără parolă.',
+  'A PDF cannot be read here. Download the list as Excel or CSV, or give the PDF to a connected assistant, which can import it.':
+    'Un PDF nu poate fi citit aici. Descarcă lista ca Excel sau CSV ori dă PDF-ul unui asistent conectat, care îl poate importa.',
 
   // lib/payload-errors.ts
   'You are not allowed to perform this action.': 'Nu ai voie să faci această acțiune.',
@@ -1352,6 +1360,9 @@ export const RO = {
   'Two-step sign-in': 'Autentificare în doi pași',
   'Signing in also asks for a code from an app on your phone, so a stolen password is not enough.':
     'La autentificare se cere și un cod dintr-o aplicație de pe telefon, deci o parolă furată nu este de ajuns.',
+
+  // lib/workbook.server.ts
+  'Table {number}': 'Tabelul {number}',
 
   // routes/account-suspended.tsx
   'Membership suspended — Portofoliu': 'Cont suspendat — Portofoliu',
@@ -1719,9 +1730,9 @@ export const RO = {
     'Nu s-a salvat nimic încă, fiindcă ceva s-a schimbat de la ultima verificare. Aceasta este lista de acum.',
   'Import holdings — Portofoliu': 'Importă dețineri — Portofoliu',
   'Saved {count} of {length} rows.': 'Rânduri salvate: {count} din {length}.',
-  'CSV file': 'Fișier CSV',
-  'The list of positions from your broker, or a sheet saved as CSV. Up to {MAX_IMPORT_ROWS} rows.':
-    'Lista de poziții de la broker sau o foaie salvată ca CSV. Cel mult {MAX_IMPORT_ROWS:de} rânduri.',
+  'Excel or CSV file': 'Fișier Excel sau CSV',
+  'The list of positions from your broker, as Excel or CSV. In a file with several sheets, the one whose headings fit best is read. Up to {MAX_IMPORT_ROWS} rows.':
+    'Lista de poziții de la broker, ca Excel sau CSV. Dintr-un fișier cu mai multe foi se citește cea cu titlurile de coloană cele mai potrivite. Cel mult {MAX_IMPORT_ROWS:de} rânduri.',
   'Or paste the list': 'Sau lipește lista',
   'Copied cells from Excel or Google Sheets work too. Include the row with the headings.':
     'Merg și celule copiate din Excel sau Google Sheets. Include rândul cu titlurile coloanelor.',
@@ -2211,8 +2222,8 @@ export const RO = {
   // routes/transactions.import.tsx
   'Saved {saved} of {count}.': 'Salvate: {saved} din {count}.',
   'Import transactions — Portofoliu': 'Importă tranzacții — Portofoliu',
-  'The history of transactions from your broker, or a sheet saved as CSV. Up to {MAX_TRADE_ROWS} rows.':
-    'Istoricul tranzacțiilor de la broker sau o foaie salvată ca CSV. Cel mult {MAX_TRADE_ROWS:de} rânduri.',
+  'The history of transactions from your broker, as Excel or CSV. In a file with several sheets, the one whose headings fit best is read. Up to {MAX_TRADE_ROWS} rows.':
+    'Istoricul tranzacțiilor de la broker, ca Excel sau CSV. Dintr-un fișier cu mai multe foi se citește cea cu titlurile de coloană cele mai potrivite. Cel mult {MAX_TRADE_ROWS:de} rânduri.',
   'Dates look like': 'Cum arată datele',
   'The total is what a purchase cost with its fees, or what a sale brought after them. Pick a fee only when the total leaves it out.':
     'Totalul este cât a costat o cumpărare cu comisioane sau cât a adus o vânzare după ele. Alege un comision doar când totalul nu îl cuprinde.',

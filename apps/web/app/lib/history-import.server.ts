@@ -21,6 +21,7 @@ import { listTransactions, type RowFailure, recordHistory } from './transactions
 import {
   ALL_RECORDED,
   EMPTY_HISTORY,
+  fitsHistory,
   MAX_TRADE_ROWS,
   NOTHING_TO_SAVE,
   type ReadHistory,
@@ -79,10 +80,13 @@ export type HistoryAnswer =
       readonly failure: FormFailure
       readonly review: Review | null
       readonly text?: string
+      readonly sheet?: string | null
     }
   | {
       readonly kind: 'review'
       readonly review: Review
+      /** The sheet the list comes from, when the file has others. */
+      readonly sheet: string | null
       readonly notice: HistoryNotice | null
       /** Why a row was not saved, by its place in the list. */
       readonly failures: ReadonlyMap<number, RowFailure>
@@ -96,19 +100,24 @@ export type HistoryAnswer =
 export async function importHistory(cms: CmsReader, form: FormData): Promise<HistoryAnswer> {
   const refuse = (
     failure: FormFailure,
-    kept: { readonly text?: string; readonly review?: Review } = {},
+    kept: {
+      readonly text?: string
+      readonly review?: Review
+      readonly sheet?: string | null
+    } = {},
   ): HistoryAnswer => ({ kind: 'refused', failure, review: null, ...kept })
-  const text = await listIn(form, EMPTY_HISTORY)
-  if (typeof text !== 'string') {
-    return refuse(text)
+  const read = await listIn(form, EMPTY_HISTORY, fitsHistory)
+  if (!('text' in read)) {
+    return refuse(read)
   }
+  const { text, sheet } = read
   const [portfolio, recorded] = await Promise.all([computePortfolio(cms), listTransactions(cms)])
   const list = readHistory(form, text, portfolio.breakdown.baseCurrency, portfolio.holdings)
   if (list.rows.length === 0) {
-    return refuse(refused(EMPTY_HISTORY, 'import-empty'), { text })
+    return refuse(refused(EMPTY_HISTORY, 'import-empty'), { text, sheet })
   }
   if (list.rows.length > MAX_TRADE_ROWS) {
-    return refuse(refused(tooManyTrades(list.rows.length), 'import-too-many'), { text })
+    return refuse(refused(tooManyTrades(list.rows.length), 'import-too-many'), { text, sheet })
   }
   const sentId = textOf(form, 'importId')
   const importId = IMPORT_ID.test(sentId) ? sentId : crypto.randomUUID()
@@ -119,6 +128,7 @@ export async function importHistory(cms: CmsReader, form: FormData): Promise<His
       kind: 'review',
       // A new check can change what a row says, so its rows go by another name.
       review: { ...review, importId: crypto.randomUUID() },
+      sheet,
       notice: saving ? { code: 'read-again' } : null,
       failures: new Map(),
     }
@@ -131,7 +141,7 @@ export async function importHistory(cms: CmsReader, form: FormData): Promise<His
       known === 0 && leftOut > 0
         ? refused(NOTHING_TO_SAVE, 'import-nothing')
         : refused(ALL_RECORDED, 'import-recorded'),
-      { text, review },
+      { text, review, sheet },
     )
   }
   const failures = await recordHistory(cms, importId, entries)
@@ -146,6 +156,7 @@ export async function importHistory(cms: CmsReader, form: FormData): Promise<His
           recorded: await listTransactions(cms),
           importId,
         }),
+        sheet,
         notice: { code: 'partly-saved', saved: count, of: entries.length },
         failures,
       }

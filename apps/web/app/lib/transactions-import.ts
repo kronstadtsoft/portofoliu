@@ -302,3 +302,14 @@ export function importedTradesNotice(params: URLSearchParams): string | null {
       })
     : null
 }
+
+const ESSENTIAL = 100
+
+/** How well a sheet fits the import of a history, to find the right one in a file with several. */
+export function fitsHistory(text: string): number {
+  const columns = guessTradeColumns(readTradeTable(text))
+  const isDated = columns.date !== undefined
+  const isPaid = columns.amount !== undefined || columns.price !== undefined
+  const says = columns.type !== undefined || columns.quantity !== undefined
+  return Object.keys(columns).length + (isDated && isPaid && says ? ESSENTIAL : 0)
+}

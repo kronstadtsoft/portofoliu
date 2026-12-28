@@ -17,6 +17,7 @@ import {
 } from '../components/form'
 import { Quantity } from '../components/holdings-ledger'
 import { RouteErrorBoundary } from '../components/route-error'
+import { SheetNotice } from '../components/sheet-notice'
 import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
 import {
   AccentLink,
@@ -39,6 +40,7 @@ import {
   columnOptions,
   columnSelects,
   EMPTY_LIST,
+  fitsHoldings,
   IMPORT_KIND_OPTIONS,
   type ImportRowDraft,
   kindName,
@@ -55,6 +57,7 @@ import {
   tooManyRows,
 } from '../lib/holdings-import'
 import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL, textOf } from '../lib/ledger-fields'
+import { LIST_FILES } from '../lib/list-files'
 import { listIn, rawText, refused } from '../lib/list-upload.server'
 import { type FormFailure, NO_FAILURE, readFailure } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
@@ -107,6 +110,7 @@ interface Shown {
   readonly text: string
   readonly failure: FormFailure
   readonly list: ReadList | null
+  readonly sheet: string | null
   readonly answer: ImportAnswer | null
   readonly notice: string | null
   /** Why a row was not saved, by its number in the plan. */
@@ -117,6 +121,7 @@ const shown = (text: string, over: Partial<Shown>): Shown => ({
   text,
   failure: NO_FAILURE,
   list: null,
+  sheet: null,
   answer: null,
   notice: null,
   failures: {},
@@ -128,14 +133,17 @@ export async function action({ request, context }: Route.ActionArgs) {
   const cms = cmsReader(env, request)
   const form = await request.formData()
   const pasted = rawText(form)
+  let sheet: string | null = null
   const refuse = (failure: FormFailure, list: ReadList | null = null, text = pasted) =>
-    data(shown(text, { failure, list }), { status: 400 })
+    data(shown(text, { failure, list, sheet }), { status: 400 })
 
   return keepingDraft(async () => {
-    const text = await listIn(form, EMPTY_LIST)
-    if (typeof text !== 'string') {
-      return refuse(text)
+    const read = await listIn(form, EMPTY_LIST, fitsHoldings)
+    if (!('text' in read)) {
+      return refuse(read)
     }
+    const { text } = read
+    sheet = read.sheet
     const { baseCurrency } = await getSettings(cms)
     const list = readList(form, text, baseCurrency)
     if (list.rows.length === 0) {
@@ -174,8 +182,10 @@ export async function action({ request, context }: Route.ActionArgs) {
     const checked = await ask(cms, list)
     // The rows are already saved, or not, whatever became of the check after it.
     return checked.ok
-      ? data(shown(text, { list, answer: checked.answer, notice, failures }))
-      : data(shown(text, { list, failure: checked.failure, notice, failures }), { status: 400 })
+      ? data(shown(text, { list, sheet, answer: checked.answer, notice, failures }))
+      : data(shown(text, { list, sheet, failure: checked.failure, notice, failures }), {
+          status: 400,
+        })
   }, refuse)
 }
 
@@ -195,11 +205,11 @@ function FileStep({
     <div className="max-w-xl space-y-5">
       <AccountField account={account} accounts={accounts} />
       <FileField
-        label={t('CSV file')}
+        label={t('Excel or CSV file')}
         name="file"
-        accept=".csv,.tsv,.txt,text/csv,text/plain"
+        accept={LIST_FILES}
         hint={t(
-          'The list of positions from your broker, or a sheet saved as CSV. Up to {MAX_IMPORT_ROWS} rows.',
+          'The list of positions from your broker, as Excel or CSV. In a file with several sheets, the one whose headings fit best is read. Up to {MAX_IMPORT_ROWS} rows.',
           { MAX_IMPORT_ROWS },
         )}
       />
@@ -544,6 +554,7 @@ export default function ImportHoldings({ loaderData, actionData }: Route.Compone
       </p>
       <Form method="post" encType="multipart/form-data" className="space-y-6">
         <FailureNotice failure={actionData?.failure ?? NO_FAILURE} />
+        <SheetNotice sheet={actionData?.sheet ?? null} />
         {notice === null ? null : <Notice tone="warn">{notice}</Notice>}
         {list === null ? (
           <FileStep

@@ -13,6 +13,7 @@ import {
   readImportTable,
   searchFor,
   unnamed,
+  wordsOf,
 } from './importTable'
 import { utcDay } from './time'
 import { isIncome, isTrade, type TransactionType } from './transactions'
@@ -543,7 +544,7 @@ const tradeRowFrom = (
     const amount = Number((Math.abs(total.amount) + charged).toFixed(AMOUNT_DIGITS))
     return amount < 0 ? 'amount' : { type, day, quantity, amount, currency: paidIn }
   }
-  const named = (field: TradeField) => cell(field).replace(NO_NAME, '')
+  const named = (field: TradeField) => wordsOf(cell(field)).replace(NO_NAME, '')
   const timed = row[headers.findIndex((header) => TIME_COLUMN.test(plain(header)))] ?? ''
   return {
     name: named('name'),

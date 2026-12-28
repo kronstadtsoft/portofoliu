@@ -261,6 +261,31 @@ A Romanian text writes `{count:de}` where the noun after the number may need its
 Never call `t` at the top of a module: it runs once, before any request. Never pass what a member
 wrote through `said`: a holding named "Cash" would change its name.
 
+## Files in the imports
+
+The imports of holdings and of past transactions read one kind of input: rows of text, with a tab,
+a comma or a semicolon between the columns. A file of another kind becomes such text first, in
+`apps/web/app/lib/list-upload.server.ts`, so every later step and the phone app are the same for
+all of them. The first bytes of the file decide its kind, because brokers often give a web page or
+plain text the name `.xls`.
+
+- **Excel (`.xlsx`).** `unzip.server.ts` and `workbook.server.ts` read the visible sheets in the
+  worker with `DecompressionStream`, without a library. Dates come out as `2026-12-28`. A figure
+  that Excel stores is exact, and the text says so as a formula would, `=7.25`: it is never read
+  with another decimal mark, and it settles nothing about figures in the same list that were typed
+  as text, such as `1.500`. The words that only the format of the cell shows go beside the
+  figure, so that `150 zł` is never taken for 150 in the member's own currency. A formula that failed stays as its error, so that its row is reported.
+- **A web page with tables.** Each table counts as a sheet, and tables with the same headings, such
+  as one for each account, count as one.
+- **Older Excel files, files with a password, and PDF.** They are refused with the way out.
+
+In a file with several sheets, `fitsHoldings` and `fitsHistory` choose the one to read by its
+headings, and the page names it. A sheet of closed positions is not taken for the open ones.
+
+A file can come from anyone who has an account, so the reader only moves forward through it and
+stops at the first tag that never ends (`markup.ts`). A workbook stops at 2 MB, everything it
+unpacks to at 16 MB, and the text of the list at the same size as pasted text.
+
 ## Builds need no credentials
 
 Builds, typechecks, type generation and tests run without Cloudflare credentials. No top-level
