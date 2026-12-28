@@ -8,14 +8,9 @@ import {
 } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { data, Form, redirect } from 'react-router'
-import {
-  controlClass,
-  FailureNotice,
-  FileField,
-  SelectField,
-  TextareaField,
-} from '../components/form'
+import { controlClass, FailureNotice, SelectField, TextareaField } from '../components/form'
 import { Quantity } from '../components/holdings-ledger'
+import { ListFileField } from '../components/list-file-field'
 import { RouteErrorBoundary } from '../components/route-error'
 import { SheetNotice } from '../components/sheet-notice'
 import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
@@ -41,6 +36,7 @@ import {
   columnSelects,
   EMPTY_LIST,
   fitsHoldings,
+  holdingsNameColumn,
   IMPORT_KIND_OPTIONS,
   type ImportRowDraft,
   kindName,
@@ -57,7 +53,6 @@ import {
   tooManyRows,
 } from '../lib/holdings-import'
 import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL, textOf } from '../lib/ledger-fields'
-import { LIST_FILES } from '../lib/list-files'
 import { listIn, rawText, refused } from '../lib/list-upload.server'
 import { type FormFailure, NO_FAILURE, readFailure } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
@@ -204,12 +199,12 @@ function FileStep({
   return (
     <div className="max-w-xl space-y-5">
       <AccountField account={account} accounts={accounts} />
-      <FileField
-        label={t('Excel or CSV file')}
-        name="file"
-        accept={LIST_FILES}
+      <ListFileField
+        label={t('Excel, CSV or PDF file')}
+        fitOf={fitsHoldings}
+        nameColumn={holdingsNameColumn}
         hint={t(
-          'The list of positions from your broker, as Excel or CSV. In a file with several sheets, the one whose headings fit best is read. Up to {MAX_IMPORT_ROWS} rows.',
+          'The list of positions from your broker. In a file with several sheets or tables, the one whose headings fit best is read. Up to {MAX_IMPORT_ROWS} rows.',
           { MAX_IMPORT_ROWS },
         )}
       />

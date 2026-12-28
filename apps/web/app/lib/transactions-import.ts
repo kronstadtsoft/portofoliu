@@ -313,3 +313,6 @@ export function fitsHistory(text: string): number {
   const says = columns.type !== undefined || columns.quantity !== undefined
   return Object.keys(columns).length + (isDated && isPaid && says ? ESSENTIAL : 0)
 }
+
+export const historyNameColumn = (headings: readonly string[]): number | undefined =>
+  guessTradeColumns({ headers: headings, rows: [] }).name

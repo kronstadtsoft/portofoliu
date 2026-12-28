@@ -1,6 +1,7 @@
 import { MAX_LIST_BYTES, plainDecimal } from '@portfolio/shared'
 import { t } from '../i18n/text'
 import { attributeReader, type Tag, tagsIn, unescaped } from './markup'
+import { tabSeparated } from './tab-separated'
 import { openZip, type PartReader, TooMuchInZip, UnreadableZip } from './unzip.server'
 
 /** One sheet of a workbook, or one table of a web page, as the text its cells would be copied as. */
@@ -18,9 +19,6 @@ const MAX_SHEETS = 40
 
 /** Pages are often laid out in tables, so the one with the list can come late. */
 const MAX_TABLES = 200
-
-const quoted = (text: string): string =>
-  /["\t\r\n]/u.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 
 /**
  * Collects the cells of one sheet. It stops taking them once the list is too long to be imported,
@@ -78,8 +76,8 @@ function tabbed(rows: readonly (readonly string[])[]): string {
     if (text.length > MAX_LIST_BYTES) {
       break
     }
-    const cells = Array.from({ length: width }, (_, at) => quoted(row[at] ?? ''))
-    text += `${text === '' ? '' : '\n'}${cells.join('\t')}`
+    const cells = Array.from({ length: width }, (_, at) => row[at] ?? '')
+    text += `${text === '' ? '' : '\n'}${tabSeparated(cells)}`
   }
   return text
 }

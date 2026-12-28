@@ -1,5 +1,6 @@
 import { describeError, MAX_LIST_BYTES } from '@portfolio/shared'
 import { phrase } from '../i18n/text'
+import type { Fit } from './list-files'
 import { log } from './log.server'
 import type { FormFailure } from './payload-errors'
 import { TooMuchInZip } from './unzip.server'
@@ -13,9 +14,7 @@ const OLD_EXCEL = phrase(
   'That is an older Excel file, or one with a password. Open it in Excel or Google Sheets and save it as .xlsx, without a password.',
 )
 
-const PDF = phrase(
-  'A PDF cannot be read here. Download the list as Excel or CSV, or give the PDF to a connected assistant, which can import it.',
-)
+const PDF = phrase('This PDF was not read. Choose it again, or download the list as Excel or CSV.')
 
 /** A workbook is packed, so it is larger than the text of a list only when it holds more. */
 const MAX_WORKBOOK_BYTES = 2 * 1024 * 1024
@@ -67,9 +66,6 @@ export interface List {
   readonly sheet: string | null
 }
 
-/** How well the start of a list fits an import. */
-export type Fit = (text: string) => number
-
 // The headings are looked for in the first rows only, and one sheet can be as long as a list.
 const START_LENGTH = 20_000
 
@@ -96,6 +92,9 @@ async function listOf(file: File, fitOf: Fit): Promise<List | FormFailure> {
   if (startsWith(bytes, PDF_MARK)) {
     return refused(PDF, 'import-not-text')
   }
+  if (bytes.byteLength > MAX_WORKBOOK_BYTES) {
+    return refused(TOO_LONG, 'import-too-large')
+  }
   if (startsWith(bytes, ZIP_MARK)) {
     try {
       return bestOf(await sheetsIn(bytes), fitOf)
@@ -121,9 +120,6 @@ export async function listIn(
 ): Promise<List | FormFailure> {
   const file = form.get('file')
   const chosen = file instanceof File && file.size > 0 ? file : null
-  if (chosen !== null && chosen.size > MAX_WORKBOOK_BYTES) {
-    return refused(TOO_LONG, 'import-too-large')
-  }
   const list = chosen === null ? { text: rawText(form), sheet: null } : await listOf(chosen, fitOf)
   if (!('text' in list)) {
     return list

@@ -65,6 +65,10 @@ overrides:
   'terser@>=5.0.0 <5.51.3': '^5.51.3'
   'vite@>=8.2.0 <8.2.5': '^8.2.5'
 
+# pdfjs-dist asks for it to draw pages in Node. Here it only reads text, in the browser.
+ignoredOptionalDependencies:
+  - '@napi-rs/canvas'
+
 allowBuilds:
   '@tailwindcss/oxide': true
   # Reached only as @babel/runtime-corejs3 under mimetext under `agents`, in apps/mcp.

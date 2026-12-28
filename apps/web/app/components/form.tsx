@@ -1,5 +1,12 @@
 import { ambiguityNote, ECHOED_FIELD, echoOf, parseDecimal } from '@portfolio/shared'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ChangeEventHandler,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Form, Link } from 'react-router'
 import { rich, said, t } from '../i18n/text'
 import { locale } from '../lib/formats'
@@ -199,13 +206,18 @@ export function TextareaField({ rows = 3, ...props }: FieldProps & { rows?: numb
   )
 }
 
-export function FileField({ accept, ...props }: FieldProps & { accept: string }) {
+export function FileField({
+  accept,
+  onChange,
+  ...props
+}: FieldProps & { accept: string; onChange?: ChangeEventHandler<HTMLInputElement> }) {
   return (
     <Shell {...props}>
       <input
         {...ariaOf(props)}
         type="file"
         accept={accept}
+        onChange={onChange}
         className={controlClass(props.error !== undefined)}
       />
     </Shell>
