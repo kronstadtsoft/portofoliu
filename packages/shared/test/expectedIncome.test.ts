@@ -100,6 +100,64 @@ describe('expectedIncome', () => {
     ])
   })
 
+  it('names about when each dividend comes, a year after the last one', () => {
+    const read = paying({ '2025-11-12': 0.5, '2026-05-14': 0.7 })
+
+    expect(read.dividends).toEqual([
+      { holdingId: 1, name: 'Rail company', day: '2026-11-12', amount: 50 },
+      { holdingId: 1, name: 'Rail company', day: '2027-05-14', amount: 70 },
+    ])
+  })
+
+  it('keeps each month of a fund that pays on the first working day', () => {
+    const firsts = ['01-02', '02-02', '03-02', '04-01', '05-01', '06-01']
+    const seconds = ['07-01', '08-03', '09-01', '10-01', '11-02', '12-01']
+    const read = paying(
+      Object.fromEntries([...firsts, ...seconds].map((day) => [`2026-${day}`, 1])),
+      '2026-12-28',
+    )
+
+    expect(read.months.map(({ amount }) => amount)).toEqual([0, ...Array(12).fill(100)])
+    expect(read.dividends.map(({ day }) => day.slice(5))).toEqual([
+      '01-01',
+      '02-02',
+      '03-02',
+      '04-01',
+      '05-03',
+      '06-01',
+      '07-01',
+      '08-03',
+      '09-01',
+      '10-01',
+      '11-02',
+      '12-01',
+    ])
+  })
+
+  it('stays in the month at its ends, and in February', () => {
+    const days = (day: string, today: string) =>
+      paying({ [day]: 1 }, today).dividends.map((one) => one.day)
+
+    expect(days('2025-10-31', '2025-12-01')).toEqual(['2026-10-30'])
+    expect(days('2026-01-31', '2026-02-10')).toEqual(['2027-01-29'])
+    expect(days('2027-05-01', '2027-06-01')).toEqual(['2028-05-01'])
+    expect(days('2028-02-29', '2028-03-10')).toEqual(['2029-02-28'])
+  })
+
+  it('names no day for a late dividend, nor for recorded income', () => {
+    const late = paying({ '2025-06-20': 1 })
+    const recorded = expectedIncome(
+      [share({ kind: 'bond', symbol: null, valuation: 'manual' })],
+      [received({})],
+      market({ 1: 4000 }),
+      new Map(),
+      TODAY,
+    )
+
+    expect(late).toMatchObject({ total: 100, dividends: [] })
+    expect(recorded).toMatchObject({ total: 40, dividends: [] })
+  })
+
   it('counts twelve monthly dividends, four quarterly ones and one yearly one', () => {
     expect(paying(monthly(30, 0.1)).holdings[0]).toMatchObject({ payments: 12, amount: 120 })
     expect(

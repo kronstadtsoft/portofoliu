@@ -340,6 +340,11 @@ describe('expected_income', () => {
       yieldPct: 2,
       yieldOnCostPct: 3.33,
       holdings: [{ holdingId: 4, basis: 'dividends', payments: 2, perUnit: 2, amount: 10 }],
+      dividends: [
+        { holdingId: 4, day: '2027-06-11', amount: 5 },
+        { holdingId: 4, day: '2027-12-10', amount: 5 },
+      ],
+      dividendsCounted: 2,
       holdingsCounted: 1,
       holdingsUnknown: 0,
     })

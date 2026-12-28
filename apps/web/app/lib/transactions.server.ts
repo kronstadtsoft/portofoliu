@@ -26,7 +26,12 @@ import { writeDoc } from './ledger-write.server'
 import { log } from './log.server'
 import { readFailure } from './payload-errors'
 import { computePortfolio, type Portfolio } from './portfolio.server'
-import { distinctNames, ENTRIES_SHOWN, entryCurrencyOf, transactionTypeOf } from './transactions'
+import {
+  ENTRIES_SHOWN,
+  entryCurrencyOf,
+  transactionTypeOf,
+  withDistinctNames,
+} from './transactions'
 
 const LATEST_FIRST = { depth: '0', sort: '-date,-id' }
 
@@ -96,10 +101,9 @@ export async function readWholeReturn(
   { overTime = false }: { readonly overTime?: boolean } = {},
 ) {
   const [portfolio, entries] = await Promise.all([computePortfolio(cms), listTransactions(cms)])
-  const names = distinctNames(portfolio.holdings, portfolio.accounts)
   return await readPortfolioReturn(
     (path) => cms.read(path),
-    portfolio.holdings.map((row) => ({ ...row, name: names.get(row.id) ?? row.name })),
+    withDistinctNames(portfolio.holdings, portfolio.accounts),
     entries,
     portfolio,
     todayIso(portfolio.timeZone),

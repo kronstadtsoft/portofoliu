@@ -1,6 +1,12 @@
-import { EVENT_TYPE_LABELS, EVENT_TYPES, type EventType } from '@portfolio/shared'
+import {
+  EVENT_TYPE_LABELS,
+  EVENT_TYPES,
+  type EventType,
+  type ExpectedDividend,
+} from '@portfolio/shared'
 import { Link } from 'react-router'
 import { counted, phrase, said, t } from '../i18n/text'
+import { announceHref } from './expected-dividends'
 
 const WEEKDAYS = [
   phrase('Mon'),
@@ -74,6 +80,17 @@ export function TypeDot({ type }: { type: string }) {
   )
 }
 
+/** A ring where an event of the member has a dot. */
+function ExpectedDot() {
+  return (
+    <span
+      aria-hidden={true}
+      className="size-1.5 shrink-0 rounded-full border"
+      style={{ borderColor: typeColor('ex-dividend') }}
+    />
+  )
+}
+
 export function TypeChip({ type }: { type: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline px-2 py-0.5 text-[11px] text-ink-soft">
@@ -93,9 +110,21 @@ function dayNumberClass(day: CalendarDayView): string {
 
 const DOTS_SHOWN = 4
 
-function DayDots({ events }: { events: readonly CalendarEventView[] }) {
-  const crowded = events.length > DOTS_SHOWN
-  const shown = crowded ? events.slice(0, DOTS_SHOWN - 1) : events
+interface OnDay {
+  readonly events: readonly CalendarEventView[]
+  readonly expected: readonly ExpectedDividend[]
+}
+
+const expectedOn = (
+  day: CalendarDayView,
+  dividends: readonly ExpectedDividend[],
+): readonly ExpectedDividend[] => dividends.filter((one) => one.day === day.iso)
+
+function DayDots({ events, expected }: OnDay) {
+  const count = events.length + expected.length
+  const crowded = count > DOTS_SHOWN
+  const room = crowded ? DOTS_SHOWN - 1 : DOTS_SHOWN
+  const shown = events.slice(0, room)
   return (
     <p className="mt-1 flex flex-wrap gap-0.5 sm:hidden">
       {shown.map((event) => (
@@ -103,10 +132,13 @@ function DayDots({ events }: { events: readonly CalendarEventView[] }) {
           <TypeDot type={event.type} />
         </span>
       ))}
-      {crowded ? (
-        <span className="font-mono text-[9px] leading-none text-ink-faint">
-          +{events.length - (DOTS_SHOWN - 1)}
+      {expected.slice(0, room - shown.length).map((one) => (
+        <span key={`expected-${one.holdingId}`} className="inline-flex">
+          <ExpectedDot />
         </span>
+      ))}
+      {crowded ? (
+        <span className="font-mono text-[9px] leading-none text-ink-faint">+{count - room}</span>
       ) : null}
     </p>
   )
@@ -132,12 +164,16 @@ function AddOnDay({ day, className }: { day: CalendarDayView; className: string 
 const dayAnchor = (iso: string): string => `day-${iso}`
 
 /** A phone has no room for events in the grid, so there the day leads to them in the list. */
-function EventsOnDay({ day }: { day: CalendarDayView }) {
+function EventsOnDay({ day, expected }: { day: CalendarDayView; expected: number }) {
+  const parts = [
+    ...(day.events.length > 0 ? [counted(day.events.length, 'event', 'events')] : []),
+    ...(expected > 0 ? [counted(expected, 'expected dividend', 'expected dividends')] : []),
+  ]
   return (
     <a href={`#${dayAnchor(day.iso)}`} className="focus-inset absolute inset-0 sm:hidden">
       <span className="sr-only">
         {t('{count} on {iso}', {
-          count: counted(day.events.length, 'event', 'events'),
+          count: parts.join(', '),
           iso: day.iso,
         })}
       </span>
@@ -145,16 +181,23 @@ function EventsOnDay({ day }: { day: CalendarDayView }) {
   )
 }
 
-function DayCell({ day }: { day: CalendarDayView }) {
-  const listed = day.inMonth && day.events.length > 0
+function DayCell({
+  day,
+  expected,
+}: {
+  day: CalendarDayView
+  expected: readonly ExpectedDividend[]
+}) {
+  const count = day.events.length + expected.length
+  const listed = day.inMonth && count > 0
   return (
     <div
       className={`group relative min-h-12 border-r border-b border-hairline p-1 sm:min-h-24 sm:p-1.5 ${day.inMonth ? '' : 'bg-paper/60'}`}
     >
       <span className={dayNumberClass(day)}>{day.label}</span>
-      {listed ? <EventsOnDay day={day} /> : null}
+      {listed ? <EventsOnDay day={day} expected={expected.length} /> : null}
       <AddOnDay day={day} className={listed ? 'max-sm:hidden' : ''} />
-      {day.events.length > 0 ? (
+      {count > 0 ? (
         <>
           <ul className="mt-1 space-y-1 max-sm:hidden">
             {day.events.map((event) => (
@@ -171,15 +214,36 @@ function DayCell({ day }: { day: CalendarDayView }) {
                 </Link>
               </li>
             ))}
+            {expected.map((one) => (
+              <li key={`expected-${one.holdingId}`}>
+                <Link
+                  to={announceHref(one)}
+                  title={t('Expected dividend — {name}', { name: one.name })}
+                  className="flex items-center gap-1 rounded-sm border border-dashed border-hairline px-1 py-0.5 text-[10px] leading-tight text-ink-faint transition-colors hover:border-accent"
+                >
+                  <ExpectedDot />
+                  <span className="sr-only">{t('Expected dividend')}</span>
+                  <span className="truncate">{one.name}</span>
+                </Link>
+              </li>
+            ))}
           </ul>
-          <DayDots events={day.events} />
+          <DayDots events={day.events} expected={expected} />
         </>
       ) : null}
     </div>
   )
 }
 
-export function MonthGrid({ days, label }: { days: readonly CalendarDayView[]; label: string }) {
+export function MonthGrid({
+  days,
+  expected,
+  label,
+}: {
+  days: readonly CalendarDayView[]
+  expected: readonly ExpectedDividend[]
+  label: string
+}) {
   return (
     <section
       aria-label={label}
@@ -196,7 +260,7 @@ export function MonthGrid({ days, label }: { days: readonly CalendarDayView[]; l
           </div>
         ))}
         {days.map((day) => (
-          <DayCell key={day.iso} day={day} />
+          <DayCell key={day.iso} day={day} expected={expectedOn(day, expected)} />
         ))}
       </div>
     </section>
@@ -208,31 +272,50 @@ function weekdayOf(iso: string): string {
   return said(WEEKDAYS[(date.getUTCDay() + 6) % WEEKDAYS.length] ?? '')
 }
 
-export function MonthList({ days }: { days: readonly CalendarDayView[] }) {
-  const filled = days.filter((day) => day.inMonth && day.events.length > 0)
+export function MonthList({
+  days,
+  expected,
+}: {
+  days: readonly CalendarDayView[]
+  expected: readonly ExpectedDividend[]
+}) {
+  const filled = days.flatMap((day) => {
+    const dividends = expectedOn(day, expected)
+    return day.inMonth && day.events.length + dividends.length > 0 ? [{ day, dividends }] : []
+  })
   if (filled.length === 0) {
     return null
   }
   return (
     <ul className="divide-y divide-hairline">
-      {filled.flatMap((day) =>
-        day.events.map((event, index) => (
+      {filled.flatMap(({ day, dividends }) =>
+        [
+          ...day.events.map((event) => ({
+            key: `event-${event.id}`,
+            dot: <TypeDot type={event.type} />,
+            to: eventHref(event.id),
+            tone: event.done ? 'text-ink-faint line-through' : '',
+            text: event.title,
+          })),
+          ...dividends.map((one) => ({
+            key: `expected-${one.holdingId}-${one.day}`,
+            dot: <ExpectedDot />,
+            to: announceHref(one),
+            tone: 'text-ink-soft',
+            text: t('Expected dividend — {name}', { name: one.name }),
+          })),
+        ].map(({ key, dot, to, tone, text }, index) => (
           <li
-            key={event.id}
+            key={key}
             id={index === 0 ? dayAnchor(day.iso) : undefined}
             className="flex scroll-mt-20 items-baseline gap-3 py-2 target:bg-accent-wash"
           >
             <span className="tnum w-12 shrink-0 font-mono text-xs text-ink-faint">
               {index === 0 ? `${weekdayOf(day.iso)} ${day.label}` : ''}
             </span>
-            <span className="inline-flex shrink-0 self-center">
-              <TypeDot type={event.type} />
-            </span>
-            <Link
-              to={eventHref(event.id)}
-              className={`text-sm underline-offset-2 hover:underline ${event.done ? 'text-ink-faint line-through' : ''}`}
-            >
-              {event.title}
+            <span className="inline-flex shrink-0 self-center">{dot}</span>
+            <Link to={to} className={`text-sm underline-offset-2 hover:underline ${tone}`}>
+              {text}
             </Link>
           </li>
         )),

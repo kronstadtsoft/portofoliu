@@ -238,6 +238,15 @@ const expectedIncomeOutput = z.looseObject({
   yieldPct: nullableNumber,
   yieldOnCostPct: nullableNumber,
   months: z.array(z.looseObject({ month: z.string(), amount: z.number() })),
+  dividends: z.array(
+    z.looseObject({
+      holdingId: z.number().int(),
+      name: z.string(),
+      day: z.string(),
+      amount: z.number(),
+    }),
+  ),
+  dividendsCounted: z.number().int(),
   holdings: z.array(
     z.looseObject({
       holdingId: z.number().int(),

@@ -262,6 +262,14 @@ where titles cannot. So below `sm`:
 The grid keeps the month's shape and the list restores the titles. The "Upcoming" section is no
 substitute: it starts at today and ignores the month being browsed.
 
+Expected dividends (`lib/expected-dividends.server.ts`) are estimates, so they never look like the
+member's own events: a ring for the dot, a dashed edge, and a list of their own with "around" before
+the day. Each opens the event form with the holding filled in. An ex-dividend event of the same
+share, in whichever account, replaces the nearest estimate within 45 days, or within half the usual
+time between two dividends when that is shorter. The calendar link, the phone app and the
+`list_calendar` tool leave estimates out. Announced dates and results days need a source that allows
+showing them to members; the free ones checked in December 2026 do not.
+
 ### 3.4 Charts and the category palette
 
 - **The trend** is `TrendLine` (`components/charts.tsx`): points placed by date, so a missing
