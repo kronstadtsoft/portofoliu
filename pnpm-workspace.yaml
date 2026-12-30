@@ -12,7 +12,7 @@ catalog:
   react-dom: ^19.2.9
   typescript: 7.1.2
   vitest: ^4.1.12
-  wrangler: 4.148.0
+  wrangler: 4.177.0
 
 catalogs:
   # apps/cms only: Next 16 / Payload 3 are not yet validated on TS 7 (TS2882 on their
