@@ -221,12 +221,14 @@ npx wrangler kv namespace create OAUTH_KV
 npx wrangler email sending enable example.com
 ```
 
-**2. Write your configs.** Each app ships a `wrangler.example.jsonc` with placeholder ids and
-hosts. Copy it over the app's `wrangler.jsonc` and fill in your own values, including
-`D1_DATABASE_ID` in `apps/backup/wrangler.jsonc`.
+**2. Write your configs.** Each worker ships an example config with placeholder ids and
+hosts (`cloudflare.example.config.ts` in `apps/web`, `wrangler.example.jsonc` in the other apps).
+Copy each over its live config and fill in your own values, including `D1_DATABASE_ID` in
+`apps/backup/wrangler.jsonc`.
 
 ```bash
-for app in web cms mcp prices backup; do
+cp apps/web/cloudflare.example.config.ts apps/web/cloudflare.config.ts
+for app in cms mcp prices backup; do
   cp apps/$app/wrangler.example.jsonc apps/$app/wrangler.jsonc
 done
 ```

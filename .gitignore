@@ -28,6 +28,7 @@ mobile/web-build/
 
 # cloudflare
 .wrangler/
+.cloudflare/
 .mf/
 # Pre-migration D1 dumps written by `pnpm --filter cms backup:database`. Full copies of
 # production data — never committed.
