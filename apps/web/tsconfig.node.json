@@ -3,6 +3,7 @@
   "include": [
     "cloudflare.config.ts",
     "cloudflare.example.config.ts",
+    "scripts/stamp-commit.ts",
     "vite.config.ts",
     "vitest.config.ts"
   ],
