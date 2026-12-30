@@ -6,10 +6,10 @@
   // refuses to produce. The tests are node-only, so the worker lib set is a superset.
   "include": [
     ".react-router/types/**/*",
+    ".cloudflare/types/**/*",
     "app/**/*",
     "test/**/*",
-    "workers/**/*",
-    "worker-configuration.d.ts"
+    "workers/**/*"
   ],
   "compilerOptions": {
     "composite": true,
