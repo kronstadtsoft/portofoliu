@@ -9,6 +9,7 @@ import {
 } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { PageHeading } from '../components/ui'
+import { t } from '../i18n/text'
 import { eventSubjects } from '../lib/cms-docs.server'
 import { asFlag, asRecord, asText } from '../lib/cms-json'
 import { cmsReader } from '../lib/cms-read.server'
@@ -21,7 +22,11 @@ import { requireRow, requireRowId } from '../lib/row.server'
 import type { Route } from './+types/calendar.$id.edit'
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: `${loaderData === undefined ? 'Event' : loaderData.title} — Portofoliu` }]
+  return [
+    {
+      title: `${loaderData === undefined ? t('Event') : loaderData.title} — Portofoliu`,
+    },
+  ]
 }
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
@@ -32,7 +37,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const day = dateInputValue(asText(doc['date']))
   return {
     id,
-    title: asText(doc['title']) ?? `Event ${id}`,
+    title: asText(doc['title']) ?? t('Event {id}', { id }),
     draft: eventDraft(doc),
     done: asFlag(doc['done']),
     month: monthOf(day),
@@ -79,7 +84,7 @@ export default function EditEvent({ loaderData, actionData }: Route.ComponentPro
   const done = posted === null ? loaderData.done : posted['done'] === 'true'
   return (
     <div className="max-w-xl space-y-6">
-      <PageHeading kicker="Event" title={loaderData.title} />
+      <PageHeading kicker={t('Event')} title={loaderData.title} />
 
       <Form method="post" className="space-y-5" key={loaderData.id}>
         <FailureNotice failure={failure} />
@@ -89,22 +94,24 @@ export default function EditEvent({ loaderData, actionData }: Route.ComponentPro
         />
         <EventFields draft={draft} errors={failure.fields} subjects={loaderData.subjects} />
         <CheckboxField
-          label="Done"
+          label={t('Done')}
           name="done"
           defaultChecked={done}
-          hint="A done event stays on the calendar, struck through."
+          hint={t('A done event stays on the calendar, struck through.')}
         />
         <SubmitRow
-          label="Save event"
-          busyLabel="Saving…"
+          label={t('Save event')}
+          busyLabel={t('Saving…')}
           cancelTo={`/calendar?month=${loaderData.month}`}
         />
       </Form>
 
       <ConfirmDelete
-        summary="Delete this event"
+        summary={t('Delete this event')}
         lines={[
-          'The marker goes for good. Whatever it pointed at — a holding, a note — stays where it is.',
+          t(
+            'The marker goes for good. Whatever it pointed at — a holding, a note — stays where it is.',
+          ),
         ]}
       />
     </div>

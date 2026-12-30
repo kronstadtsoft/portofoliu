@@ -1,25 +1,33 @@
 import { CMS_ORIGIN, type UserRole } from '@portfolio/shared'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Form, Link, useLocation, useNavigation } from 'react-router'
+import { phrase, rich, said, t } from '../i18n/text'
 import { HideAmountsButton } from './amounts'
+import { SampleBanner } from './sample-banner'
 import { FOOTER_LINK } from './ui'
 
 const NAV = [
-  { to: '/', label: 'Net worth' },
-  { to: '/holdings', label: 'Holdings', also: ['/accounts', '/transactions'] },
-  { to: '/research', label: 'Research' },
-  { to: '/policy', label: 'Methodology' },
-  { to: '/calendar', label: 'Calendar' },
+  { to: '/', label: phrase('Net worth') },
+  {
+    to: '/holdings',
+    label: phrase('Holdings'),
+    also: ['/accounts', '/transactions', '/return', '/exposure'],
+  },
+  { to: '/research', label: phrase('Research') },
+  { to: '/policy', label: phrase('Methodology') },
+  { to: '/calendar', label: phrase('Calendar') },
 ] as const
 
-const SETTINGS = { to: '/settings', label: 'Settings', also: ['/templates'] } as const
+const SETTINGS = { to: '/settings', label: phrase('Settings'), also: ['/templates'] } as const
 
 const CMS_ADMIN = `${CMS_ORIGIN}/admin`
 
 export function Wordmark() {
   return (
     <span className="font-display text-lg font-semibold tracking-tightest">
-      Portofoliu<span className="text-accent">.</span>
+      {rich('Portofoliu<span>.</span>', {
+        span: (inner) => <span className="text-accent">{inner}</span>,
+      })}
     </span>
   )
 }
@@ -30,20 +38,21 @@ export function Colophon() {
   return (
     <p className="text-[11px] uppercase tracking-[0.18em] text-ink-faint">
       <Link to="/assistants" className={FOOTER_LINK}>
-        AI assistants
+        {t('AI assistants')}
       </Link>{' '}
       ·{' '}
       <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className={FOOTER_LINK}>
-        GitHub
-        <span className="sr-only"> (opens in a new tab)</span>
+        {rich('GitHub<span> (opens in a new tab)</span>', {
+          span: (inner) => <span className="sr-only">{inner}</span>,
+        })}
       </a>{' '}
       ·{' '}
       <Link to="/privacy" className={FOOTER_LINK}>
-        Privacy
+        {t('Privacy')}
       </Link>{' '}
       ·{' '}
       <Link to="/terms" className={FOOTER_LINK}>
-        Terms
+        {t('Terms')}
       </Link>
     </p>
   )
@@ -81,7 +90,7 @@ function NavItem({ item }: { item: Section }) {
   const current = isCurrent(item, useLocation().pathname)
   return (
     <Link to={item.to} aria-current={current ? 'page' : undefined} className={navClass(current)}>
-      {item.label}
+      {said(item.label)}
     </Link>
   )
 }
@@ -93,7 +102,7 @@ function SignOut({ className }: { className: string }) {
   return (
     <Form method="post" action="/logout" className={className}>
       <button type="submit" className={TOP_LINK}>
-        Sign out
+        {t('Sign out')}
       </button>
     </Form>
   )
@@ -107,7 +116,7 @@ function PhoneSettings() {
       aria-current={current ? 'page' : undefined}
       className={`${TOP_LINK} ${current ? 'font-medium text-accent' : ''}`}
     >
-      {SETTINGS.label}
+      {said(SETTINGS.label)}
     </Link>
   )
 }
@@ -118,7 +127,7 @@ export function SkipLink({ target }: { target: string }) {
       href={`#${target}`}
       className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:border focus:border-hairline focus:bg-surface focus:px-3 focus:py-2 focus:text-sm"
     >
-      Skip to content
+      {t('Skip to content')}
     </a>
   )
 }
@@ -186,7 +195,7 @@ function PendingBar({ shown }: { shown: boolean }) {
   return (
     <div
       role="progressbar"
-      aria-label="Loading"
+      aria-label={t('Loading')}
       aria-hidden={!shown}
       className={`pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden transition-opacity duration-200 ${
         shown ? 'opacity-100' : 'opacity-0'
@@ -200,10 +209,13 @@ function PendingBar({ shown }: { shown: boolean }) {
 export function Shell({
   email,
   role,
+  sample = false,
   children,
 }: {
   email: string
   role: UserRole
+  /** A visitor in the sample ledger has no settings to open and no session to end. */
+  sample?: boolean
   children: ReactNode
 }) {
   const pending = usePendingShown()
@@ -216,7 +228,7 @@ export function Shell({
       <PendingBar shown={pending} />
       <aside className="sticky top-0 flex h-dvh w-52 shrink-0 flex-col border-r border-hairline px-4 py-6 max-md:hidden">
         <Wordmark />
-        <nav aria-label="Main" className="mt-8 space-y-0.5">
+        <nav aria-label={t('Main')} className="mt-8 space-y-0.5">
           {NAV.map((item) => (
             <NavItem key={item.to} item={item} />
           ))}
@@ -227,17 +239,21 @@ export function Shell({
               rel="noreferrer"
               className="block rounded-md px-3 py-1.5 text-sm text-ink-soft transition-colors hover:bg-accent-wash hover:text-ink"
             >
-              Admin ↗
+              {t('Admin ↗')}
             </a>
           ) : null}
         </nav>
         <div className="mt-auto space-y-2 border-t border-hairline pt-4">
-          <NavItem item={SETTINGS} />
-          <p className="truncate px-3 text-xs text-ink-faint" title={email}>
-            {email}
-          </p>
+          {sample ? null : (
+            <>
+              <NavItem item={SETTINGS} />
+              <p className="truncate px-3 text-xs text-ink-faint" title={email}>
+                {email}
+              </p>
+            </>
+          )}
           <HideAmountsButton className={`mx-1 block ${TOP_LINK}`} />
-          <SignOut className="px-1" />
+          {sample ? null : <SignOut className="px-1" />}
         </div>
       </aside>
       <div className="min-w-0 flex-1">
@@ -246,13 +262,17 @@ export function Shell({
             <Wordmark />
             <div className="-mr-2 flex items-center gap-1">
               <HideAmountsButton className={TOP_LINK} />
-              <PhoneSettings />
-              <SignOut className="" />
+              {sample ? null : (
+                <>
+                  <PhoneSettings />
+                  <SignOut className="" />
+                </>
+              )}
             </div>
           </div>
           <nav
             ref={phoneNav}
-            aria-label="Main"
+            aria-label={t('Main')}
             className="-mx-2 flex snap-x scroll-px-2 gap-1 overflow-x-auto whitespace-nowrap px-2 py-1.5 [mask-image:linear-gradient(to_right,transparent,black_8px,black_calc(100%-28px),transparent)] [scrollbar-width:none]"
           >
             {NAV.map((item) => (
@@ -271,6 +291,7 @@ export function Shell({
           <p data-print="only" className="mb-6 hidden text-xs text-ink-soft">
             <Wordmark /> · {email}
           </p>
+          {sample ? <SampleBanner /> : null}
           {children}
         </main>
       </div>

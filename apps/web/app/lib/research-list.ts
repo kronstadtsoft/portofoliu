@@ -7,6 +7,7 @@ import {
   type ResearchStatus,
 } from '@portfolio/shared'
 import type { ResearchTag } from '../components/research-ui'
+import { phrase, t } from '../i18n/text'
 import { type BuyZoneGap, buyZoneGap, readBuyZone } from './buy-zone'
 import { checklistScore, readChecklistItems } from './checklist-items'
 import { asNumber, asRecord, asText } from './cms-json'
@@ -134,8 +135,8 @@ export interface UpsideValue {
 }
 
 export const MARGIN_BASIS_TITLES: Record<LedgerUpsideBasis, string> = {
-  ev: 'Against the probability-weighted scenario value',
-  point: 'Against the value per share',
+  ev: phrase('Against the probability-weighted scenario value'),
+  point: phrase('Against the value per share'),
 }
 
 /** The value a margin of safety is measured against, by the member's chosen basis. A note
@@ -159,7 +160,7 @@ function toEntry(doc: Record<string, unknown>, input: ResearchListInput): Entry 
   const score = checklistScore(readChecklistItems(doc['checklistItems']))
   return {
     id: asNumber(doc['id']) ?? 0,
-    company: asText(doc['company']) ?? 'Untitled',
+    company: asText(doc['company']) ?? t('Untitled'),
     ticker: asText(doc['ticker']),
     quoteSymbol,
     status: readStatus(doc['status']),

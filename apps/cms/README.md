@@ -59,7 +59,7 @@ Every membership holds its own ledger and sees nobody else's. The fifteen collec
 `users`, and every read, update and delete on them is scoped to it. Derive from that list;
 never keep a second copy.
 
-`prices`, `fx-rates` and `price-fetch-log` are **shared**: market data is the same for
+`prices`, `price-history`, `fx-rates` and `price-fetch-log` are **shared**: market data is the same for
 everyone and keyed by symbol, so copying it per tenant would multiply the fastest-growing
 tables by the member count. A member still reads only the rows for symbols their own holdings
 and research notes carry (`readOwnSymbol` in `src/access/priceFetchLog.ts`), so a mistyped
@@ -167,6 +167,7 @@ self-write may change is fenced separately:
 | `user-settings` | Create and delete are operator-only: the row is provisioned, and the app only updates it |
 | `api-keys`, `api-key-usage` | Create and update are `false`; minting goes through one endpoint, and the meter writes raw SQL |
 | `calendar-links` | As `api-keys`: one endpoint makes the link, and only a hash of it is stored |
+| `two-step` | Create and update are `false`: its own endpoints write it with raw SQL. The secret is encrypted and the recovery codes are hashes. An owner may delete another member's row, which turns it off for a member who lost everything |
 | `prices`, `fx-rates`, `price-fetch-log` | `marketDataAccess`, with the per-symbol read above |
 
 ### `users` and the defaultValue trap
@@ -500,7 +501,8 @@ door (`requireFrontDoorForRecovery`).
 
 A notice reports something already done, so it is sent after the response and a failure is only
 logged. Members are mailed when their password is changed or reset, when an API key is minted,
-when an assistant is connected, and when the membership is deleted (confirmed addresses only).
+when an assistant is connected, and when the membership is deleted (confirmed addresses only;
+system erasures such as erasure-ledger replay and retention purges send nothing).
 
 ### Suspending
 

@@ -1,15 +1,16 @@
 import { type Coverage, hasPriceGap } from '@portfolio/shared'
 import type { TrendPoint } from '../components/charts'
+import { phrase } from '../i18n/text'
 
 export const HISTORY_RANGES = ['30d', 'ytd', '1y', 'all'] as const
 
 export type HistoryRange = (typeof HISTORY_RANGES)[number]
 
 export const HISTORY_RANGE_LABELS: Record<HistoryRange, string> = {
-  '30d': '30 days',
-  ytd: 'Year to date',
-  '1y': '1 year',
-  all: 'All',
+  '30d': phrase('30 days'),
+  ytd: phrase('Year to date'),
+  '1y': phrase('1 year'),
+  all: phrase('All'),
 }
 
 export const DEFAULT_RANGE: HistoryRange = '30d'

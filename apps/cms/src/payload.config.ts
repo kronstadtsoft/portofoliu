@@ -21,13 +21,16 @@ import { ChecklistTemplates } from './collections/ChecklistTemplates'
 import { Events } from './collections/Events'
 import { FxRates } from './collections/FxRates'
 import { Holdings } from './collections/Holdings'
+import { MarketHistory } from './collections/MarketHistory'
 import { Policies } from './collections/Policies'
 import { PriceFetchLog } from './collections/PriceFetchLog'
+import { PriceHistory } from './collections/PriceHistory'
 import { Prices } from './collections/Prices'
 import { Research } from './collections/Research'
 import { Snapshots } from './collections/Snapshots'
 import { Tags } from './collections/Tags'
 import { Transactions } from './collections/Transactions'
+import { TwoStep } from './collections/TwoStep'
 import { UserSettings } from './collections/UserSettings'
 import { Users } from './collections/Users'
 import { cloudflareEmailAdapter } from './email/cloudflare'
@@ -166,6 +169,8 @@ export default buildConfig({
     Snapshots,
     Prices,
     FxRates,
+    MarketHistory,
+    PriceHistory,
     PriceFetchLog,
     Tags,
     Research,
@@ -179,6 +184,7 @@ export default buildConfig({
     ApiKeys,
     ApiKeyUsage,
     CalendarLinks,
+    TwoStep,
     Transactions,
     Users,
   ].map(withAdminPageCap),

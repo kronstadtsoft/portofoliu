@@ -5,6 +5,8 @@ import {
   type CurrencyCode,
   coverageOf,
   DEFAULT_USER_SETTINGS,
+  type ExposureShares,
+  exposureOf,
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
@@ -17,11 +19,14 @@ import {
   readLatestMarket,
   readTargets,
   type SplitDecisions,
+  type SplitRatios,
   splitDecisionsOf,
+  splitRatiosOf,
   toHoldingLifecycle,
   VALUATION_SOURCES,
   type ValuationSource,
 } from '@portfolio/shared'
+import { t } from '../i18n/text'
 import { asFlag, asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
 import { type SubjectGroups, subjectGroups } from './event-fields'
@@ -66,6 +71,10 @@ export interface HoldingDoc {
   readonly createdAt: string | null
   readonly updatedAt: string | null
   readonly splitDecisions: SplitDecisions
+  readonly splitRatios: SplitRatios
+  readonly dividendSkipped: string | null
+  readonly sectors: ExposureShares | null
+  readonly countries: ExposureShares | null
 }
 
 export interface AccountDoc {
@@ -91,7 +100,7 @@ function asCurrency(value: unknown): CurrencyCode | null {
   return CURRENCY_CODES.includes(value as CurrencyCode) ? (value as CurrencyCode) : null
 }
 
-function asKind(value: unknown): HoldingKind {
+export function asKind(value: unknown): HoldingKind {
   return HOLDING_KINDS.includes(value as HoldingKind) ? (value as HoldingKind) : 'other'
 }
 
@@ -134,7 +143,7 @@ export function toHolding(record: Record<string, unknown>): HoldingDoc | null {
   }
   return {
     id,
-    name: asText(record['name']) ?? `Holding ${id}`,
+    name: asText(record['name']) ?? t('Holding {id}', { id }),
     accountId: asRelationId(record['account']),
     kind: asKind(record['kind']),
     valuation: asValuation(record['valuation']),
@@ -150,6 +159,10 @@ export function toHolding(record: Record<string, unknown>): HoldingDoc | null {
     createdAt: asText(record['createdAt']),
     updatedAt: asText(record['updatedAt']),
     splitDecisions: splitDecisionsOf(record['splitDecisions']),
+    splitRatios: splitRatiosOf(record['splitRatios']),
+    dividendSkipped: asText(record['dividendSkipped']),
+    sectors: exposureOf('sectors', record['sectors']),
+    countries: exposureOf('countries', record['countries']),
   }
 }
 
@@ -173,7 +186,7 @@ export async function listAccounts(cms: CmsReader): Promise<readonly AccountDoc[
     return [
       {
         id,
-        name: asText(record['name']) ?? `Account ${id}`,
+        name: asText(record['name']) ?? t('Account {id}', { id }),
         institution: asText(record['institution']),
         type: asText(record['type']),
         currency: asCurrency(record['currency']),
@@ -204,7 +217,9 @@ export async function eventSubjects(cms: CmsReader): Promise<SubjectGroups> {
   ])
   const notes = research.docs.flatMap((doc) => {
     const id = asNumber(doc['id'])
-    return id === null ? [] : [{ id, company: asText(doc['company']) ?? `Research ${id}` }]
+    return id === null
+      ? []
+      : [{ id, company: asText(doc['company']) ?? t('Research {id}', { id }) }]
   })
   return subjectGroups(holdings, notes)
 }
@@ -279,7 +294,8 @@ export function accountOptions(accounts: readonly AccountDoc[]): readonly Accoun
     .sort((left, right) => Number(left.archived) - Number(right.archived))
     .map((account) => ({
       value: String(account.id),
-      label: account.archived ? `${account.name} (archived)` : account.name,
+      label: account.archived ? t('{name} (archived)', { name: account.name }) : account.name,
+      own: true,
       archived: account.archived,
     }))
 }

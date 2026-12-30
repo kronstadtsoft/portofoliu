@@ -1,3 +1,4 @@
+import { asFiniteNumber, asRecord } from './json'
 import type { StockSplit } from './market'
 
 const SPLIT_DECISIONS = ['applied', 'kept'] as const
@@ -27,6 +28,22 @@ const isSplitDecisions = (value: unknown): value is SplitDecisions | null | unde
 const splitDecisionsOf = (value: unknown): SplitDecisions =>
   isSplitDecisions(value) && value !== null && value !== undefined ? value : {}
 
+/** Shares after each answered split for each one before it, keyed as the decisions are. */
+type SplitRatios = Readonly<Record<string, number>>
+
+const SPLIT_RATIOS_SHAPE = 'Use an object from split times to ratios above zero.'
+
+const isSplitRatios = (value: unknown): value is SplitRatios | null | undefined =>
+  value === null ||
+  value === undefined ||
+  (asRecord(value) !== undefined &&
+    Object.entries(value).every(
+      ([at, ratio]) => !Number.isNaN(Date.parse(at)) && (asFiniteNumber(ratio) ?? 0) > 0,
+    ))
+
+const splitRatiosOf = (value: unknown): SplitRatios =>
+  isSplitRatios(value) && value !== null && value !== undefined ? value : {}
+
 interface SplitCandidate {
   readonly symbol: string | null
   readonly valuation: string
@@ -34,6 +51,11 @@ interface SplitCandidate {
   readonly lifecycle: string
   readonly createdAt: string | null
   readonly splitDecisions: SplitDecisions
+}
+
+interface SplitHistory {
+  readonly symbol: string | null
+  readonly splitRatios: SplitRatios
 }
 
 /** The latest split of a holding's symbol, if the holding still follows the price feed. */
@@ -63,5 +85,32 @@ const pendingSplitOf = (
     : undefined
 }
 
-export type { SplitDecision, SplitDecisions }
-export { isSplitDecisions, pendingSplitOf, SPLIT_DECISIONS_SHAPE, splitDecisionsOf, splitOf }
+/**
+ * Every split of a holding with a known ratio, the oldest first: those the member has answered,
+ * and the latest one. Prices keep that for about a month, and it also covers a holding recorded
+ * after its split, which nobody is asked about.
+ */
+const knownSplitsOf = (
+  { symbol, splitRatios }: SplitHistory,
+  splits: ReadonlyMap<string, StockSplit>,
+): readonly StockSplit[] => {
+  const latest = symbol === null ? undefined : splits.get(symbol)
+  const ratios = { ...(latest && { [latest.at]: latest.ratio }), ...splitRatios }
+
+  return Object.entries(ratios)
+    .map(([at, ratio]) => ({ at, ratio }))
+    .sort((left, right) => Date.parse(left.at) - Date.parse(right.at))
+}
+
+export type { SplitCandidate, SplitDecision, SplitDecisions, SplitHistory, SplitRatios }
+export {
+  isSplitDecisions,
+  isSplitRatios,
+  knownSplitsOf,
+  pendingSplitOf,
+  SPLIT_DECISIONS_SHAPE,
+  SPLIT_RATIOS_SHAPE,
+  splitDecisionsOf,
+  splitOf,
+  splitRatiosOf,
+}

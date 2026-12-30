@@ -2,10 +2,13 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import {
   ACCOUNT_TYPES,
   ALERT_RULES,
+  addShares,
   DEFAULT_ALERT_COOLDOWN_HOURS,
+  type ExposureShares,
   HOLDING_KINDS,
   HOLDING_LIFECYCLES,
   MIN_ALERT_COOLDOWN_HOURS,
+  SECTOR_KEYS,
   VALUATION_SOURCES,
 } from '@portfolio/shared'
 import { z } from 'zod'
@@ -16,10 +19,13 @@ import { toAlert } from '../notes'
 import { answering, WRITING } from '../shape'
 import { registerCalendarWriteTool } from './calendar'
 import { registerImportTool } from './importHoldings'
+import { registerImportTransactionsTool } from './importTransactions'
 import { writeTool } from './metadata'
 import { writeOutput } from './outputs'
 import { registerResearchWriteTool } from './research'
 import { registerResearchLogTools } from './researchLog'
+import { registerTargetsTool } from './targets'
+import { registerRecordTool } from './transactions'
 import {
   currency,
   isoDate,
@@ -35,6 +41,34 @@ import { type Extra, requestIdArg, write } from './writing'
 const MIN_UNIT_MULTIPLIER = 0.000_001
 
 const MAX_ALERT_COOLDOWN_HOURS = 8760
+
+const MAX_SHARES = 250
+
+const sharesArg = <Key extends z.ZodType<string>>(key: Key) =>
+  z
+    .array(
+      z.strictObject({
+        key,
+        pct: z.number().positive().max(100).describe('Percent of the holding.'),
+      }),
+    )
+    .max(MAX_SHARES)
+    .nullable()
+    .optional()
+
+/** Rows that name the same place are parts of it, as when a list splits a sector in two. */
+const sharesOf = (
+  rows: readonly { readonly key: string; readonly pct: number }[] | null | undefined,
+): ExposureShares | null | undefined => {
+  if (rows === null || rows === undefined) {
+    return rows
+  }
+  const shares: Record<string, number> = {}
+  for (const { key, pct } of rows) {
+    shares[key] = addShares(shares[key], pct)
+  }
+  return shares
+}
 
 const archiveNote = (closed: number): string =>
   `Archiving closed ${closed} open holding${closed === 1 ? '' : 's'} in this account, each ` +
@@ -169,10 +203,22 @@ const registerHoldingTool = (server: McpServer, cms: KeyedCms): void => {
             'ISO 8601 date or timestamp with time zone. Set to close the position. It stays for history ' +
               'and leaves the current totals. Null reopens it.',
           ),
+        sectors: sharesArg(z.enum(SECTOR_KEYS).describe('Sector name.')).describe(
+          'For a stock, ETF or fund: percent of it in each sector, such as [{"key": "technology", ' +
+            '"pct": 25.3}], or one row of 100 for one company. Take it from the fund or the ' +
+            'member, never from memory. Leave out what is not known. Replaces the stored list. ' +
+            'Null clears it.',
+        ),
+        countries: sharesArg(
+          z
+            .string()
+            .regex(/^[A-Z]{2}$/u)
+            .describe('Two-letter ISO country code.'),
+        ).describe('The same by country, such as [{"key": "US", "pct": 62.1}].'),
         notes: z.string().max(MAX_NOTE_LENGTH).optional().describe('Notes about this holding.'),
       }),
     },
-    ({ id, requestId, expectedQuantity, accountId, ...rest }) => {
+    ({ id, requestId, expectedQuantity, accountId, sectors, countries, ...rest }) => {
       const symbol = typeof rest.symbol === 'string' ? rest.symbol.trim() : rest.symbol
 
       return answering(
@@ -180,7 +226,13 @@ const registerHoldingTool = (server: McpServer, cms: KeyedCms): void => {
           write(cms, {
             slug: 'holdings',
             id,
-            fields: { ...rest, symbol, account: accountId },
+            fields: {
+              ...rest,
+              symbol,
+              account: accountId,
+              sectors: sharesOf(sectors),
+              countries: sharesOf(countries),
+            },
             read: toHolding,
             requestId,
             expectedQuantity,
@@ -333,11 +385,14 @@ const registerAlertTool = (server: McpServer, cms: KeyedCms): void => {
 const registerWriteTools = (server: McpServer, cms: KeyedCms): void => {
   registerHoldingTool(server, cms)
   registerImportTool(server, cms)
+  registerRecordTool(server, cms)
+  registerImportTransactionsTool(server, cms)
   registerAccountTool(server, cms)
   registerResearchWriteTool(server, cms)
   registerResearchLogTools(server, cms)
   registerAlertTool(server, cms)
   registerCalendarWriteTool(server, cms)
+  registerTargetsTool(server, cms)
 }
 
 export { registerWriteTools }

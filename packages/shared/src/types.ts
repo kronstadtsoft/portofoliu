@@ -4,6 +4,8 @@ export const COLLECTION_SLUGS = [
   'snapshots',
   'prices',
   'fx-rates',
+  'market-history',
+  'price-history',
   'price-fetch-log',
   'tags',
   'research',
@@ -18,6 +20,7 @@ export const COLLECTION_SLUGS = [
   'api-keys',
   'api-key-usage',
   'calendar-links',
+  'two-step',
   'users',
 ] as const
 
@@ -40,6 +43,7 @@ export const TENANT_COLLECTION_SLUGS = [
   'api-keys',
   'api-key-usage',
   'calendar-links',
+  'two-step',
 ] as const satisfies readonly CollectionSlug[]
 
 export type TenantCollectionSlug = (typeof TENANT_COLLECTION_SLUGS)[number]
@@ -274,6 +278,9 @@ export const ACCOUNT_SUSPENDED_CODE = 'account-suspended'
 export interface AccountSuspendedData {
   readonly code: typeof ACCOUNT_SUSPENDED_CODE
 }
+
+/** The password was right, but the member has not used the link that confirms their address. */
+export const EMAIL_UNCONFIRMED_CODE = 'email-unconfirmed'
 
 export const REGISTRATION_FULL_CODE = 'registration-full'
 

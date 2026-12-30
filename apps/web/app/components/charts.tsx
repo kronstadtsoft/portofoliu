@@ -1,6 +1,8 @@
 import type { CurrencyShare } from '@portfolio/shared'
 import type { ReactNode } from 'react'
+import { t } from '../i18n/text'
 import type { CategorySlice } from '../lib/categories'
+import { formatNumber } from '../lib/formats'
 import { barPct } from './bars'
 import { Money } from './ui'
 
@@ -58,7 +60,9 @@ export function formatShare(value: number, total: number): string {
     return '—'
   }
   const pct = (value / total) * 100
-  return pct > 0 && pct < SMALLEST_SHARE ? '<0.1%' : `${pct.toFixed(1)}%`
+  return pct > 0 && pct < SMALLEST_SHARE
+    ? `<${formatNumber(SMALLEST_SHARE, 1)}%`
+    : `${formatNumber(pct, 1)}%`
 }
 
 interface ShareRow {
@@ -86,8 +90,8 @@ function ShareTable({
       <thead className="sr-only">
         <tr>
           <th scope="col">{heading}</th>
-          <th scope="col">Value</th>
-          <th scope="col">Share</th>
+          <th scope="col">{t('Value')}</th>
+          <th scope="col">{t('Share')}</th>
         </tr>
       </thead>
       <tbody>
@@ -118,8 +122,8 @@ export function DonutLegend({
 }) {
   return (
     <ShareTable
-      caption="What you own, by category"
-      heading="Category"
+      caption={t('What you own, by category')}
+      heading={t('Category')}
       currency={currency}
       rows={slices.map(({ key, label, color, value }) => ({
         key,
@@ -139,7 +143,57 @@ export function DonutLegend({
   )
 }
 
-/** What is owned by currency. One neutral bar, since the chart colours already mean categories. */
+export interface BarRow {
+  readonly key: string
+  readonly name: string
+  readonly value: number
+  /** For the part that stands for what is not known. */
+  readonly faint?: boolean
+}
+
+/** Shares with one neutral bar each, since the chart colours already mean categories. */
+export function ShareBars({
+  caption,
+  heading,
+  rows,
+  currency,
+  codes = false,
+}: {
+  caption: string
+  heading: string
+  rows: readonly BarRow[]
+  currency: string
+  /** Names that are short codes of one length, set beside the bar instead of above it. */
+  codes?: boolean
+}) {
+  const total = totalOf(rows)
+  return (
+    <ShareTable
+      caption={caption}
+      heading={heading}
+      currency={currency}
+      rows={rows.map(({ key, name, value, faint = false }) => ({
+        key,
+        value,
+        label: (
+          <span className={codes ? 'flex w-full items-center gap-3' : 'block space-y-1'}>
+            <span className={codes ? 'w-9 font-mono text-xs' : 'block'}>{name}</span>
+            <span
+              aria-hidden={true}
+              className="block h-2 flex-1 rounded-sm bg-hairline forced-color-adjust-none"
+            >
+              <span
+                className={`block h-full min-w-0.5 rounded-sm ${faint ? 'bg-ink-faint' : 'bg-accent'}`}
+                style={{ width: barPct(value, total) }}
+              />
+            </span>
+          </span>
+        ),
+      }))}
+    />
+  )
+}
+
 export function CurrencySplit({
   shares,
   currency,
@@ -147,29 +201,16 @@ export function CurrencySplit({
   shares: readonly CurrencyShare[]
   currency: string
 }) {
-  const total = totalOf(shares)
   return (
-    <ShareTable
-      caption="What you own, by the currency it is priced in"
-      heading="Currency"
+    <ShareBars
+      caption={t('What you own, by the currency it is priced in')}
+      heading={t('Currency')}
       currency={currency}
+      codes={true}
       rows={shares.map((share) => ({
         key: share.currency,
+        name: share.currency,
         value: share.value,
-        label: (
-          <span className="flex w-full items-center gap-3">
-            <span className="w-9 font-mono text-xs">{share.currency}</span>
-            <span
-              aria-hidden={true}
-              className="h-2 flex-1 rounded-sm bg-hairline forced-color-adjust-none"
-            >
-              <span
-                className="block h-full min-w-0.5 rounded-sm bg-accent"
-                style={{ width: barPct(share.value, total) }}
-              />
-            </span>
-          </span>
-        ),
       }))}
     />
   )

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Form, redirect } from 'react-router'
 import { AuthErrorBoundary, AuthLayout } from '../components/auth-layout'
 import { AccentLink, Button, Card, KICKER, Notice, useBusy } from '../components/ui'
+import { said, t } from '../i18n/text'
 import { currentUser } from '../lib/cms.server'
 import { cloudflareContext } from '../lib/context'
 import { tokenFromCookie } from '../lib/cookies.server'
@@ -14,7 +15,7 @@ import {
 import type { Route } from './+types/mobile-auth'
 
 export function meta() {
-  return [{ title: 'Sign in to mobile app — Portofoliu' }]
+  return [{ title: t('Sign in to mobile app — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -44,7 +45,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Ou
   const url = new URL(request.url)
   const auth = parseMobileAuthParams(url.searchParams)
   if (auth === null) {
-    return { outcome: 'error', message: 'This mobile sign-in request is invalid or incomplete.' }
+    return { outcome: 'error', message: t('This mobile sign-in request is invalid or incomplete.') }
   }
   const form = await request.formData()
   if (String(form.get('intent') ?? '') === 'cancel') {
@@ -77,7 +78,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Ou
   } catch {
     return {
       outcome: 'error',
-      message: 'Could not complete mobile sign-in just now. Return to the app and try again.',
+      message: t('Could not complete mobile sign-in just now. Return to the app and try again.'),
     }
   }
 }
@@ -90,20 +91,20 @@ function HandOff({ continueTo, cancelled }: { continueTo: string; cancelled: boo
   }, [continueTo])
   return (
     <AuthLayout
-      title={cancelled ? 'Sign-in cancelled' : 'Returning to Portofoliu'}
+      title={cancelled ? t('Sign-in cancelled') : t('Returning to Portofoliu')}
       lede={
         cancelled
-          ? 'Nothing was signed in. You can close this window and return to the app.'
-          : 'Your device is ready. If the app does not open automatically, tap below.'
+          ? t('Nothing was signed in. You can close this window and return to the app.')
+          : t('Your device is ready. If the app does not open automatically, tap below.')
       }
-      footer={<AccentLink to="/">Open web ledger</AccentLink>}
+      footer={<AccentLink to="/">{t('Open web ledger')}</AccentLink>}
     >
       <div className="mt-8 space-y-4">
         <a
           href={continueTo}
           className="inline-flex min-h-11 items-center justify-center rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-on-accent"
         >
-          {cancelled ? 'Return to app' : 'Open Portofoliu app'}
+          {cancelled ? t('Return to app') : t('Open Portofoliu app')}
         </a>
       </div>
     </AuthLayout>
@@ -120,13 +121,15 @@ export default function MobileAuth({ loaderData, actionData }: Route.ComponentPr
   if (!loaderData.valid) {
     return (
       <AuthLayout
-        title="Invalid sign-in link"
-        lede="Start sign-in from the Portofoliu mobile app so this device can verify the request."
-        footer={<AccentLink to="/">Back to Portofoliu</AccentLink>}
+        title={t('Invalid sign-in link')}
+        lede={t(
+          'Start sign-in from the Portofoliu mobile app so this device can verify the request.',
+        )}
+        footer={<AccentLink to="/">{t('Back to Portofoliu')}</AccentLink>}
       >
         <div className="mt-8">
           <Notice tone="warn">
-            The sign-in challenge or state parameter is missing or malformed.
+            {t('The sign-in challenge or state parameter is missing or malformed.')}
           </Notice>
         </div>
       </AuthLayout>
@@ -135,29 +138,30 @@ export default function MobileAuth({ loaderData, actionData }: Route.ComponentPr
 
   return (
     <AuthLayout
-      title="Continue to the app"
-      lede="Confirm that you want to sign the Portofoliu mobile app into this membership."
-      footer={<AccentLink to="/">Stay on the web</AccentLink>}
+      title={t('Continue to the app')}
+      lede={t('Confirm that you want to sign the Portofoliu mobile app into this membership.')}
+      footer={<AccentLink to="/">{t('Stay on the web')}</AccentLink>}
     >
       <div className="mt-8 space-y-5">
         <Card className="px-5 py-4">
-          <p className={KICKER}>Signed in as</p>
+          <p className={KICKER}>{t('Signed in as')}</p>
           <p className="mt-1.5 break-all font-mono text-sm text-ink">{loaderData.email}</p>
         </Card>
         {actionData?.outcome === 'error' ? (
-          <Notice tone="alert">{actionData.message}</Notice>
+          <Notice tone="alert">{said(actionData.message)}</Notice>
         ) : null}
         <Form method="post" className="flex flex-wrap gap-3">
           <Button name="intent" value="approve" disabled={busy}>
-            {busy ? 'Opening app…' : 'Continue to Portofoliu app'}
+            {busy ? t('Opening app…') : t('Continue to Portofoliu app')}
           </Button>
           <Button name="intent" value="cancel" variant="quiet" disabled={busy}>
-            Cancel
+            {t('Cancel')}
           </Button>
         </Form>
         <p className="text-xs leading-relaxed text-ink-soft">
-          This opens a session for this device only. You can sign out in the app at any time, or
-          change your password in Settings to end every session.
+          {t(
+            'This opens a session for this device only. You can sign out in the app at any time, or change your password in Settings to end every session.',
+          )}
         </p>
       </div>
     </AuthLayout>

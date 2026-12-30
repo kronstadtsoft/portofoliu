@@ -3,6 +3,7 @@ import { FailureNotice, SubmitRow } from '../components/form'
 import { HoldingFields } from '../components/holding-form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { AccentLink, PageHeading } from '../components/ui'
+import { rich, t } from '../i18n/text'
 import { accountOptions, getSettings, listAccounts } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -15,7 +16,7 @@ import type { Route } from './+types/holdings.new'
 const NO_MANUAL_VALUE = { amount: null, asOf: null }
 
 export function meta() {
-  return [{ title: 'Add holding — Portofoliu' }]
+  return [{ title: t('Add holding — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -58,11 +59,12 @@ export default function NewHolding({ loaderData, actionData }: Route.ComponentPr
   const draft = actionData?.draft ?? loaderData.draft
   return (
     <div className="max-w-xl space-y-6">
-      <PageHeading kicker="New holding" title="Add holding" />
+      <PageHeading kicker={t('New holding')} title={t('Add holding')} />
 
       <p className="text-sm leading-relaxed text-ink-soft">
-        In a bank or brokerage account, or held directly.{' '}
-        <AccentLink to="/accounts">Manage accounts</AccentLink>
+        {rich('In a bank or brokerage account, or held directly. <a>Manage accounts</a>', {
+          a: (inner) => <AccentLink to="/accounts">{inner}</AccentLink>,
+        })}
       </p>
 
       <Form method="post" className="space-y-5">
@@ -73,7 +75,7 @@ export default function NewHolding({ loaderData, actionData }: Route.ComponentPr
           accounts={loaderData.accounts}
           baseCurrency={loaderData.baseCurrency}
         />
-        <SubmitRow label="Add holding" busyLabel="Adding…" cancelTo="/holdings" />
+        <SubmitRow label={t('Add holding')} busyLabel={t('Adding…')} cancelTo="/holdings" />
       </Form>
     </div>
   )

@@ -5,6 +5,7 @@ import { AuthErrorBoundary, AuthLayout, AuthOutcome } from '../components/auth-l
 import { MISMATCH_MESSAGE, PasswordField } from '../components/password-field'
 import { checkedLabel, TurnstileField } from '../components/turnstile'
 import { AccentLink, AddressField, Button, Field, FormAlert, Notice } from '../components/ui'
+import { said, t } from '../i18n/text'
 import { currentUser } from '../lib/cms.server'
 import {
   isDeadLink,
@@ -30,30 +31,30 @@ const problemFor = (value: string | null): string | null =>
 
 function titleOf(state: { hasToken: boolean; link: string | null; resent: boolean }): string {
   if (state.resent) {
-    return 'Check your inbox'
+    return t('Check your inbox')
   }
   if (!state.hasToken) {
-    return 'Open the link from your email'
+    return t('Open the link from your email')
   }
   if (state.link === null) {
-    return 'Set your password'
+    return t('Set your password')
   }
-  return state.link === 'expired' ? 'That link has expired' : 'That link did not work'
+  return state.link === 'expired' ? t('That link has expired') : t('That link did not work')
 }
 
 function deadLinkLede(state: { hasToken: boolean; link: string | null }): string {
   if (!state.hasToken) {
-    return 'This page sets your password only when opened from the sign-up email.'
+    return t('This page sets your password only when opened from the sign-up email.')
   }
   return state.link === 'expired'
-    ? `A link to set your password works for ${SIGNUP_LINK_HOURS} hours.`
-    : 'The link was already used, or it is not one of ours.'
+    ? t('A link to set your password works for {SIGNUP_LINK_HOURS} hours.', { SIGNUP_LINK_HOURS })
+    : t('The link was already used, or it is not one of ours.')
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
   return [
     {
-      title: `${loaderData === undefined ? 'Set your password' : titleOf(loaderData)} — Portofoliu`,
+      title: `${loaderData === undefined ? t('Set your password') : titleOf(loaderData)} — Portofoliu`,
     },
   ]
 }
@@ -112,7 +113,7 @@ function ResendForm({ siteKey, error }: { siteKey: string | null; error: string 
   return (
     <Form method="post" className="space-y-5">
       <Field
-        label="Email"
+        label={t('Email')}
         name="email"
         type="email"
         autoComplete="email"
@@ -121,7 +122,7 @@ function ResendForm({ siteKey, error }: { siteKey: string | null; error: string 
       <TurnstileField siteKey={siteKey} action="resend-verification" onWaiting={setWaiting} />
       {error === null ? null : <Notice tone="alert">{error}</Notice>}
       <Button disabled={busy}>
-        {checkedLabel({ waiting, busy }, 'Send a new link', 'Sending…')}
+        {checkedLabel({ waiting, busy }, t('Send a new link'), t('Sending…'))}
       </Button>
     </Form>
   )
@@ -135,10 +136,14 @@ export default function Verify({ loaderData, actionData }: Route.ComponentProps)
   if (loaderData.resent) {
     return (
       <AuthOutcome
-        title="Check your inbox"
-        lede="If that address has a membership still waiting for its password, a link is in its inbox or on its way."
-        note="We send one at most every ten minutes, so look for an earlier one too: the newest email holds the link that works. If nothing arrives, the membership may already be set up. Sign in, or reset the password."
-        footer={<AccentLink to="/login">Back to sign in</AccentLink>}
+        title={t('Check your inbox')}
+        lede={t(
+          'If that address has a membership still waiting for its password, a link is in its inbox or on its way.',
+        )}
+        note={t(
+          'We send one at most every ten minutes, so look for an earlier one too: the newest email holds the link that works. If nothing arrives, the membership may already be set up. Sign in, or reset the password.',
+        )}
+        footer={<AccentLink to="/login">{t('Back to sign in')}</AccentLink>}
       />
     )
   }
@@ -148,12 +153,13 @@ export default function Verify({ loaderData, actionData }: Route.ComponentProps)
       <AuthLayout
         title={titleOf(loaderData)}
         lede={deadLinkLede(loaderData)}
-        footer={<AccentLink to="/login">Back to sign in</AccentLink>}
+        footer={<AccentLink to="/login">{t('Back to sign in')}</AccentLink>}
       >
         <div className="mt-8 space-y-5">
           <Notice>
-            A link works once. If you already chose a password, sign in. Otherwise ask for a new
-            link below.
+            {t(
+              'A link works once. If you already chose a password, sign in. Otherwise ask for a new link below.',
+            )}
           </Notice>
           <ResendForm siteKey={loaderData.siteKey} error={resendError} />
         </div>
@@ -163,44 +169,53 @@ export default function Verify({ loaderData, actionData }: Route.ComponentProps)
 
   return (
     <AuthLayout
-      title="Set your password"
-      lede="The last step of joining. Pick a long password, or let your password manager make one."
-      footer={<AccentLink to="/login">Already set it? Sign in</AccentLink>}
+      title={t('Set your password')}
+      lede={t(
+        'The last step of joining. Pick a long password, or let your password manager make one.',
+      )}
+      footer={<AccentLink to="/login">{t('Already set it? Sign in')}</AccentLink>}
     >
       {loaderData.signedInAs === null ? null : (
         <div className="mt-8">
           <Notice>
-            You are signed in as {loaderData.signedInAs}. Setting this password signs you in as{' '}
-            {loaderData.email ?? 'the new member'} instead.
+            {loaderData.email === null
+              ? t(
+                  'You are signed in as {signedInAs}. Setting this password signs you in as the new member instead.',
+                  { signedInAs: loaderData.signedInAs },
+                )
+              : t(
+                  'You are signed in as {signedInAs}. Setting this password signs you in as {email} instead.',
+                  { signedInAs: loaderData.signedInAs, email: loaderData.email },
+                )}
           </Notice>
         </div>
       )}
       <Form method="post" action={loaderData.completeTo} className="mt-8 space-y-5">
         <AddressField email={loaderData.email} />
         <Field
-          label="Name"
+          label={t('Name')}
           name="name"
           autoComplete="name"
           required={false}
-          placeholder="Optional"
+          placeholder={t('Optional')}
         />
         <PasswordField
-          label="Password"
+          label={t('Password')}
           name="password"
           autoComplete="new-password"
-          hint={PASSWORD_RULE}
+          hint={said(PASSWORD_RULE)}
           rule={{ email: loaderData.email }}
         />
         <PasswordField
-          label="Repeat the password"
+          label={t('Repeat the password')}
           name="confirmation"
           autoComplete="new-password"
           matches="password"
         />
         {loaderData.problem === null ? null : (
-          <FormAlert key={loaderData.problem}>{loaderData.problem}</FormAlert>
+          <FormAlert key={loaderData.problem}>{said(loaderData.problem)}</FormAlert>
         )}
-        <Button disabled={busy}>{busy ? 'Finishing…' : 'Finish joining'}</Button>
+        <Button disabled={busy}>{busy ? t('Finishing…') : t('Finish joining')}</Button>
       </Form>
     </AuthLayout>
   )

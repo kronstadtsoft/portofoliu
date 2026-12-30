@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useMemo, useState } from 'react'
+import { t } from '../i18n/text'
 import { hideAmountsCookie } from '../lib/hide-amounts'
 
 interface Amounts {
@@ -44,7 +45,7 @@ export function Masked({ className = '' }: { className?: string }) {
   return (
     <span className={className}>
       <span aria-hidden={true}>{MASK}</span>
-      <span className="sr-only">amount hidden</span>
+      <span className="sr-only">{t('amount hidden')}</span>
     </span>
   )
 }
@@ -53,7 +54,7 @@ export function HideAmountsButton({ className }: { className: string }) {
   const { hidden, toggle } = useAmounts()
   return (
     <button type="button" onClick={toggle} className={className}>
-      {hidden ? 'Show amounts' : 'Hide amounts'}
+      {hidden ? t('Show amounts') : t('Hide amounts')}
     </button>
   )
 }

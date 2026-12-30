@@ -12,6 +12,7 @@ import {
   type NetWorthBreakdown,
   type NetWorthFxRate,
   type NetWorthHolding,
+  type PaidDividend,
   previousDayClose,
   type StockSplit,
 } from '@portfolio/shared'
@@ -44,6 +45,7 @@ interface Portfolio {
   readonly fxRates: readonly NetWorthFxRate[]
   readonly quotesInPlay: readonly CurrencyCode[]
   readonly splits: ReadonlyMap<string, StockSplit>
+  readonly dividends: ReadonlyMap<string, PaidDividend>
 }
 
 const toNetWorthHolding = (holding: HoldingDoc): NetWorthHolding => {
@@ -87,6 +89,7 @@ const readPortfolio = async (
     fxRates: market.fxRates,
     quotesInPlay,
     splits: market.splits,
+    dividends: market.dividends,
     breakdown: computeNetWorth({
       baseCurrency,
       holdings: rows,

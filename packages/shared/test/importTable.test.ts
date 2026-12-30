@@ -53,6 +53,17 @@ describe('reading a list', () => {
     ])
   })
 
+  it('knows a debt by its Romanian and English names', () => {
+    const { rows } = read(
+      'Denumire;Tip;Valoare\nA;Datorii;1\nB;Împrumut;1\nC;Credit ipotecar;1\nD;Ipotecă;1\n' +
+        'E;Datorie;1\nF;Leasing auto;1\nG;Overdraft;1\nH;Obligațiuni;1\n',
+    )
+    expect(rows.map((row) => row['kind'])).toEqual([
+      ...Array.from({ length: 7 }, () => 'liability'),
+      'bond',
+    ])
+  })
+
   it('keeps the first row of a list without headings', () => {
     const { table } = read('AAPL\t10\nMSFT\t5')
     expect(table).toEqual({
@@ -241,5 +252,25 @@ describe('reading a list', () => {
 
   it('has nothing to say about an empty text', () => {
     expect(readImportTable(' \n ')).toEqual({ headers: [], rows: [] })
+  })
+})
+
+describe('a figure written as a formula', () => {
+  const columns = { name: 0, quantity: 1, value: 2 }
+  const headers = ['Name', 'Quantity', 'Value']
+
+  it('is exact, whatever the mark of the figures beside it', () => {
+    const row = ['=7.25', '1.500', '=2.5 lei']
+    expect(guessDecimalMark({ headers, rows: [row] }, columns)).toBeNull()
+    expect(
+      importRowFrom(row, headers, { columns, decimalMark: ',', currency: 'EUR' }),
+    ).toMatchObject({ name: '7.25', quantity: 1500, manualValue: { amount: 2.5, currency: 'RON' } })
+  })
+
+  it.each(['=1,500', '=1.500,25', '=1 500,5', '=A1'])('is not read from %s', (text) => {
+    const row = ['Gold', text, '1']
+    expect(
+      importRowFrom(row, headers, { columns, decimalMark: ',', currency: 'EUR' }),
+    ).toMatchObject({ quantity: text })
   })
 })

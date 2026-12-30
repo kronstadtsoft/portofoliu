@@ -108,6 +108,19 @@ export function DisplayHeading({
   )
 }
 
+/** Secondary text: what a figure means, or what to know about it. */
+export function Note({ children }: { readonly children: ReactNode }) {
+  const c = useColors()
+  return (
+    <Text
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
+      style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
+    >
+      {children}
+    </Text>
+  )
+}
+
 export function Card({
   children,
   style,
@@ -138,14 +151,18 @@ export function MonoText({
   children,
   style,
   numberOfLines,
+  selectable = false,
 }: {
   readonly children: ReactNode
   readonly style?: StyleProp<TextStyle>
   readonly numberOfLines?: number
+  /** Lets a long press copy the text. */
+  readonly selectable?: boolean
 }) {
   const c = useColors()
   return (
     <Text
+      selectable={selectable}
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       numberOfLines={numberOfLines}
       style={[
@@ -237,10 +254,13 @@ export function Button({
 
 export function Chip({
   label,
+  accessibilityLabel = label,
   selected,
   onPress,
 }: {
   readonly label: string
+  /** For a chip that says too little without the name of its group. */
+  readonly accessibilityLabel?: string
   readonly selected: boolean
   readonly onPress: () => void
 }) {
@@ -248,7 +268,7 @@ export function Chip({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected }}
       hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
       onPress={() => {
@@ -403,7 +423,13 @@ export type FieldProps = TextInputProps & {
   readonly keepWith?: RefObject<ViewHandle | null>
 }
 
-type Reveal = (field: TextInputHandle, grownBy: number, keepWith: ViewHandle | null) => void
+type Reveal = (
+  field: TextInputHandle,
+  grownBy: number,
+  /** The cursor is after the last character, so the foot of the box is the line being typed. */
+  atEnd: boolean,
+  keepWith: ViewHandle | null,
+) => void
 
 /** How a field asks the screen it is on to scroll it above the keyboard. */
 const RevealContext = createContext<Reveal | null>(null)
@@ -416,19 +442,28 @@ const RevealContext = createContext<Reveal | null>(null)
 function useKeepInSight(
   field: RefObject<TextInputHandle | null>,
   multiline: boolean,
+  length: number,
   keepWith: RefObject<ViewHandle | null> | undefined,
-): Pick<TextInputProps, 'onFocus' | 'onContentSizeChange'> {
+  /** What the thing kept with the field says, so that a change of it is followed. */
+  said: string | undefined,
+): Pick<TextInputProps, 'onFocus' | 'onContentSizeChange' | 'onSelectionChange'> {
   const reveal = useContext(RevealContext)
   const height = useRef<number | null>(null)
+  const atEnd = useRef(false)
 
   const show = useCallback(
     (grownBy: number): void => {
       if (field.current?.isFocused()) {
-        reveal?.(field.current, grownBy, keepWith?.current ?? null)
+        reveal?.(field.current, grownBy, atEnd.current, keepWith?.current ?? null)
       }
     },
     [field, keepWith, reveal],
   )
+
+  // What is kept with a field can appear, or grow, while the field is in use. On Android the room
+  // above the keyboard is also only known once the page has shrunk, and `show` changes with it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the text is what triggers it.
+  useEffect(() => show(0), [said, show])
 
   const followed = multiline || keepWith !== undefined
   useEffect(() => {
@@ -443,7 +478,20 @@ function useKeepInSight(
     return followed ? { onFocus: () => show(0) } : {}
   }
   return {
-    onFocus: () => show(0),
+    onFocus: () => {
+      // Where the last visit left the cursor says nothing about this one.
+      atEnd.current = false
+      show(0)
+    },
+    onSelectionChange: ({ nativeEvent }) => {
+      const { start, end } = nativeEvent.selection
+      // A selected range has its start to show as well, so only a plain cursor pulls the page down.
+      atEnd.current = start === end && end >= length
+      // iOS leaves the last line half under the keyboard until the text grows by a line.
+      if (atEnd.current) {
+        show(0)
+      }
+    },
     onContentSizeChange: ({ nativeEvent }) => {
       const next = nativeEvent.contentSize.height
       const grownBy = height.current === null ? 0 : next - height.current
@@ -459,7 +507,30 @@ export function Field({ label, hint, error, inputRef, keepWith, ...inputProps }:
   const c = useColors()
   const ownRef = useRef<TextInputHandle>(null)
   const fieldRef = inputRef ?? ownRef
-  const keepInSight = useKeepInSight(fieldRef, inputProps.multiline === true, keepWith)
+  const hintRef = useRef<ViewHandle>(null)
+  const multiline = inputProps.multiline === true
+  // iOS shows the line being typed, and leaves what the field says about it under the keyboard.
+  const shownHint = multiline || error ? undefined : hint
+  const keepInSight = useKeepInSight(
+    fieldRef,
+    multiline,
+    inputProps.value?.length ?? 0,
+    keepWith ?? (shownHint === undefined ? undefined : hintRef),
+    shownHint,
+  )
+  // Above a box of several lines, which would push it under the keyboard as it grows.
+  const hintText =
+    hint && !error ? (
+      <Text
+        ref={hintRef}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+        style={{ fontSize: 12, lineHeight: 17, color: c.inkFaint }}
+      >
+        {hint}
+      </Text>
+    ) : null
+  const hintAbove = multiline ? hintText : null
+  const hintBelow = multiline ? null : hintText
   return (
     <View style={{ gap: 6 }}>
       <Text
@@ -468,6 +539,7 @@ export function Field({ label, hint, error, inputRef, keepWith, ...inputProps }:
       >
         {label}
       </Text>
+      {hintAbove}
       <TextInput
         ref={fieldRef}
         {...keepInSight}
@@ -491,14 +563,7 @@ export function Field({ label, hint, error, inputRef, keepWith, ...inputProps }:
           inputProps.style,
         ]}
       />
-      {hint && !error ? (
-        <Text
-          maxFontSizeMultiplier={MAX_FONT_SCALE}
-          style={{ fontSize: 12, lineHeight: 17, color: c.inkFaint }}
-        >
-          {hint}
-        </Text>
-      ) : null}
+      {hintBelow}
       {error ? (
         <Text
           maxFontSizeMultiplier={MAX_FONT_SCALE}
@@ -572,14 +637,21 @@ export function SearchField({
   value,
   onChangeText,
   placeholder,
+  keepWith,
 }: {
   readonly value: string
   readonly onChangeText: (text: string) => void
   readonly placeholder: string
+  /** What the search finds, kept above the keyboard with the box. */
+  readonly keepWith?: RefObject<ViewHandle | null>
 }) {
   const c = useColors()
+  const fieldRef = useRef<TextInputHandle>(null)
+  const keepInSight = useKeepInSight(fieldRef, false, value.length, keepWith, value)
   return (
     <TextInput
+      ref={fieldRef}
+      {...keepInSight}
       accessibilityLabel={placeholder}
       value={value}
       onChangeText={onChangeText}
@@ -620,48 +692,87 @@ export function ScreenScroll({
   const [pulled, setPulled] = useState(false)
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const offset = useRef(0)
-  const height = useRef(0)
+  /** Of the page before the keyboard takes any of it. */
+  const frameHeight = useRef(0)
+
+  // Android lets the keyboard lie over the page, so the page gives up what is covered. Its own
+  // scrolling then keeps the line being typed in sight, as it would in a smaller window.
+  // The frame around it keeps its size, so what is covered can be measured again at any time.
+  const frame = useRef<ViewHandle>(null)
+  const [covered, setCovered] = useState(0)
+  const measureCovered = useCallback(() => {
+    const keyboard = Keyboard.metrics()
+    if (!keyboard) {
+      setCovered(0)
+      return
+    }
+    frame.current?.measure((_x, _y, _width, tall, _pageX, pageY) => {
+      setCovered(Math.max(0, Math.round(pageY + tall - keyboard.screenY)))
+    })
+  }, [])
+  const shrinks = Platform.OS === 'android' && keyboardAware
+  useEffect(() => {
+    if (!shrinks) {
+      return
+    }
+    const listeners = [
+      Keyboard.addListener('keyboardDidShow', measureCovered),
+      Keyboard.addListener('keyboardDidHide', measureCovered),
+    ]
+    return () => {
+      for (const listener of listeners) {
+        listener.remove()
+      }
+    }
+  }, [measureCovered, shrinks])
 
   // Measured inside the scrolled content, because positions on the window are wrong in a sheet.
   // An iPad's keyboard can float or cover only part of a sheet, so there iOS is left to itself.
-  const reveal = useCallback<Reveal>((field, grownBy, keepWith) => {
-    const content = scroll.current?.getInnerViewRef()
-    const keyboard = Keyboard.metrics()
-    if (Platform.OS !== 'ios' || Platform.isPad || !content || !keyboard) {
-      return
-    }
-    field.measureLayout(content, (_x, y, _width, fieldHeight) => {
-      const visible = height.current - keyboard.height
-      const scrollBy = (by: number) => {
-        if (by > 0) {
-          scroll.current?.scrollTo({ y: offset.current + by, animated: false })
-          // Two lines typed quickly both count, though the scroll event of the first comes later.
-          offset.current += by
-        }
-      }
-      const below = (bottom: number) => bottom + space.md - (offset.current + visible)
-      if (keepWith !== null) {
-        keepWith.measureLayout(content, (_left, top, _across, tall) => {
-          // Never so far that the field itself leaves at the top.
-          scrollBy(Math.min(below(top + tall), y - space.xxl - offset.current))
-        })
+  // A field in use asks again when what is covered changes, since `reveal` changes with it.
+  const reveal = useCallback<Reveal>(
+    (field, grownBy, atEnd, keepWith) => {
+      const content = scroll.current?.getInnerViewRef()
+      const keyboard = Keyboard.metrics()
+      if ((Platform.OS === 'ios' && Platform.isPad) || !content || !keyboard) {
         return
       }
-      // A box taller than the space left moves only with its text: the cursor may be in the middle.
-      scrollBy(fieldHeight + space.md > visible ? grownBy : below(y + fieldHeight))
-    })
-  }, [])
-  return (
+      field.measureLayout(content, (_x, y, _width, fieldHeight) => {
+        const visible = frameHeight.current - (Platform.OS === 'ios' ? keyboard.height : covered)
+        const scrollBy = (by: number) => {
+          if (by > 0) {
+            scroll.current?.scrollTo({ y: offset.current + by, animated: false })
+            // Two lines typed quickly both count, though the scroll event of the first comes later.
+            offset.current += by
+          }
+        }
+        const below = (bottom: number) => bottom + space.md - (offset.current + visible)
+        if (keepWith !== null) {
+          keepWith.measureLayout(content, (_left, top, _across, tall) => {
+            // Never so far that the field itself leaves at the top.
+            scrollBy(Math.min(below(top + tall), y - space.xxl - offset.current))
+          })
+          return
+        }
+        // A box taller than the space left moves only with its text when the cursor is in the middle.
+        const overflows = fieldHeight + space.md > visible
+        scrollBy(overflows && !atEnd ? grownBy : below(y + fieldHeight))
+      })
+    },
+    [covered],
+  )
+  const page = (
     <ScrollView
       ref={scroll}
       onLayout={({ nativeEvent }) => {
-        height.current = nativeEvent.layout.height
+        if (!shrinks) {
+          frameHeight.current = nativeEvent.layout.height
+        }
       }}
       onScroll={({ nativeEvent }) => {
         offset.current = nativeEvent.contentOffset.y
       }}
       scrollEventThrottle={16}
-      style={{ flex: 1, backgroundColor: c.paper }}
+      style={{ flex: 1, backgroundColor: c.paper, marginBottom: covered }}
       contentContainerStyle={[
         {
           padding: space.lg,
@@ -694,6 +805,20 @@ export function ScreenScroll({
     >
       <RevealContext value={keyboardAware ? reveal : null}>{children}</RevealContext>
     </ScrollView>
+  )
+  return shrinks ? (
+    <View
+      ref={frame}
+      onLayout={({ nativeEvent }) => {
+        frameHeight.current = nativeEvent.layout.height
+        measureCovered()
+      }}
+      style={{ flex: 1, backgroundColor: c.paper }}
+    >
+      {page}
+    </View>
+  ) : (
+    page
   )
 }
 

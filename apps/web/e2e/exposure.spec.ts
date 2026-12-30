@@ -1,0 +1,101 @@
+import { expect, test } from './support/fixtures'
+import {
+  createDoc,
+  createTenant,
+  destroyTenant,
+  ownerContext,
+  type Tenant,
+  tenantPage,
+} from './support/tenants'
+
+test('a member describes a fund and a stock, and sees what the money is in', async ({
+  browser,
+  playwright,
+}) => {
+  const owner = await ownerContext(playwright)
+  let tenant: Tenant | undefined
+  try {
+    tenant = await createTenant(playwright, owner, 'exposure', String(Date.now()))
+    const ids: Record<string, number> = {}
+    for (const [name, kind, amount] of [
+      ['World fund', 'fund', 900],
+      ['Oil company', 'stock', 100],
+      ['Savings', 'cash', 500],
+    ] as const) {
+      ids[name] = await createDoc(tenant.api, 'holdings', {
+        name,
+        kind,
+        valuation: 'manual',
+        quantity: 1,
+        manualValue: { amount, currency: 'EUR' },
+      })
+    }
+    const refused = await tenant.api.patch(`/api/holdings/${ids['World fund']}`, {
+      data: { sectors: { widgets: 5 } },
+    })
+    expect(refused.status()).toBe(400)
+
+    const page = await tenantPage(browser, tenant)
+    await page.goto('/')
+    await page.getByRole('link', { name: 'See its sectors and countries' }).click()
+    const toDescribe = page.getByRole('region', { name: 'To describe' })
+    await expect(toDescribe.getByRole('link')).toHaveText(['World fund', 'Oil company'])
+
+    await toDescribe.getByRole('link', { name: 'World fund' }).click()
+    await page.getByLabel('Sectors (%)').fill('Information Technology 30%\nEnergy 10%')
+    await page.getByLabel('Countries (%)').fill('United States 60\nWakanda 5')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('alert')).toContainText(
+      'No country is known by the name in “Wakanda 5”.',
+    )
+    await expect(page.getByLabel('Sectors (%)')).toHaveValue(/Information Technology 30%/u)
+    await page.getByLabel('Countries (%)').fill('United States 60\nJapan 5')
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await toDescribe.getByRole('link', { name: 'Oil company' }).click()
+    await page.getByLabel('Sector', { exact: true }).selectOption('Energy')
+    await page.getByLabel('Country', { exact: true }).selectOption('Romania')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Updated Oil company.')).toBeVisible()
+    await expect(toDescribe).toHaveCount(0)
+
+    const sectors = page.getByRole('table', { name: 'Your stocks and funds, by sector' })
+    await expect(sectors.getByRole('row', { name: /Technology/u })).toContainText('27.0%')
+    await expect(sectors.getByRole('row', { name: /Energy/u })).toContainText('19.0%')
+    await expect(sectors.getByRole('row', { name: /Not known/u })).toContainText('54.0%')
+    const countries = page.getByRole('table', { name: 'Your stocks and funds, by country' })
+    await expect(countries.getByRole('row', { name: /Romania/u })).toContainText('10.0%')
+
+    // A second holding of one symbol keeps what the first one lends, until its own list differs.
+    const twins: number[] = []
+    for (const name of ['First', 'Second']) {
+      twins.push(
+        await createDoc(tenant.api, 'holdings', {
+          name,
+          kind: 'fund',
+          valuation: 'price-feed',
+          symbol: 'ASML.AS',
+          quantity: 1,
+          ...(name === 'First' ? { sectors: { energy: 40 }, countries: { JP: 90 } } : {}),
+        }),
+      )
+    }
+    // Typing over a filled box while the page starts up can leave the old text behind the new.
+    await page.goto(`/holdings/${twins[1]}/exposure`, { waitUntil: 'networkidle' })
+    await expect(page.getByText(/for the same symbol in another holding/u)).toBeVisible()
+    await page.getByLabel('Countries (%)').fill('France 80')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Updated Second.')).toBeVisible()
+    const second = await (await tenant.api.get(`/api/holdings/${twins[1]}`)).json()
+    expect(second).toMatchObject({ sectors: null, countries: { FR: 80 } })
+
+    await page.goto(`/holdings/${ids['Savings']}/exposure`)
+    await expect(page.getByRole('heading', { name: /not found/iu })).toBeVisible()
+    await page.context().close()
+  } finally {
+    if (tenant !== undefined) {
+      await destroyTenant(owner, tenant)
+    }
+    await owner.dispose()
+  }
+})

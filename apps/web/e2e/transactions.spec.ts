@@ -1,4 +1,5 @@
 import { expect, test } from './support/fixtures'
+import { createMarketFixtures, runTeardown } from './support/market-fixtures'
 import {
   createDoc,
   createTenant,
@@ -8,8 +9,13 @@ import {
   tenantPage,
 } from './support/tenants'
 
+/** Less than a year back, so that the return stays a plain one whenever this runs. */
+const day = (daysAgo: number) =>
+  new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10)
+
 test('a member records trades and income and sees the return', async ({ browser, playwright }) => {
   const owner = await ownerContext(playwright)
+  const market = createMarketFixtures(owner)
   let tenant: Tenant | undefined
   try {
     tenant = await createTenant(playwright, owner, 'transactions', String(Date.now()))
@@ -28,7 +34,7 @@ test('a member records trades and income and sees the return', async ({ browser,
 
     // A purchase the holding already counts leaves it as it is, and explains it whole.
     await page.getByRole('link', { name: 'Record transaction' }).click()
-    await page.getByLabel('Date').fill('2026-01-05')
+    await page.getByLabel('Date').fill(day(300))
     await page.getByLabel('Quantity').fill('10')
     await page.getByLabel('Amount', { exact: true }).fill('1000')
     await page.getByLabel('The holding already includes this').check()
@@ -36,6 +42,38 @@ test('a member records trades and income and sees the return', async ({ browser,
     await expect(page.getByText('Recorded the transaction.')).toBeVisible()
     const result = page.getByRole('region', { name: 'Return' })
     await expect(result).toContainText('+20.0%')
+
+    // The index rose by half on the day of the purchase and today, so the same 1,000 made 500.
+    await expect(page.getByText('The same money in an index')).toBeHidden()
+    await market.seed('market-history', {
+      series: 'all-world',
+      days: { [day(303)]: 100, [day(1)]: 150 },
+    })
+    await page.reload()
+    const indexes = page.getByRole('region', { name: 'The same money in an index' })
+    await expect(indexes.getByRole('row', { name: /This holding/u })).toContainText('+200.00')
+    await expect(indexes.getByRole('row', { name: /FTSE All-World/u })).toContainText('+500.00')
+    await expect(indexes.getByRole('row')).toHaveCount(3)
+
+    // The same for the whole portfolio, which names what it could not count.
+    await createDoc(tenant.api, 'holdings', {
+      name: 'Old bond',
+      kind: 'bond',
+      valuation: 'manual',
+      quantity: 1,
+      manualValue: { amount: 400, currency: 'EUR' },
+    })
+    await page.goto('/')
+    await page.getByRole('link', { name: 'See what your investments returned' }).click()
+    await expect(page.getByText('1 holding counted')).toBeVisible()
+    await expect(result).toContainText('+20.0%')
+    await expect(indexes.getByRole('row', { name: /Your investments/u })).toContainText('+200.00')
+    await expect(indexes.getByRole('row', { name: /FTSE All-World/u })).toContainText('+500.00')
+    await expect(page.getByRole('region', { name: 'Not counted' })).toContainText(
+      'Old bondNo purchase recorded',
+    )
+    await page.getByRole('table', { name: 'Return by holding' }).getByRole('link').click()
+    await expect(page).toHaveURL(new RegExp(`/holdings/${fund}/transactions$`, 'u'))
 
     // A sale of more than is held is refused, and the typed figures stay.
     await page.getByRole('link', { name: 'Record transaction' }).click()
@@ -83,7 +121,12 @@ test('a member records trades and income and sees the return', async ({ browser,
     await expect(page.getByText('do not add up to the quantity')).toBeVisible()
 
     await page.setViewportSize({ width: 375, height: 800 })
-    for (const path of [`/holdings/${fund}/transactions`, '/transactions', '/transactions/new']) {
+    for (const path of [
+      `/holdings/${fund}/transactions`,
+      '/return',
+      '/transactions',
+      '/transactions/new',
+    ]) {
       await page.goto(path)
       const spill = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -94,9 +137,15 @@ test('a member records trades and income and sees the return', async ({ browser,
     }
     await page.context().close()
   } finally {
-    if (tenant !== undefined) {
-      await destroyTenant(owner, tenant)
-    }
-    await owner.dispose()
+    const made = tenant
+    await runTeardown([
+      market.cleanup,
+      async () => {
+        if (made !== undefined) {
+          await destroyTenant(owner, made)
+        }
+      },
+      () => owner.dispose(),
+    ])
   }
 })

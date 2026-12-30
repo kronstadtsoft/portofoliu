@@ -32,6 +32,7 @@ import {
   StatusPill,
   toneFor,
 } from '../components/ui'
+import { rich, said, t } from '../i18n/text'
 import { watchBlockedBecause } from '../lib/alerts'
 import {
   applyAlertIntent,
@@ -74,8 +75,8 @@ const TOO_LARGE = 413
 const NO_ERRORS = { error: null, updateError: null, zoneError: null, alert: NO_FAILURE }
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  const company = loaderData === undefined ? 'Research' : loaderData.company
-  return [{ title: `${company} — Portofoliu` }]
+  const company = loaderData === undefined ? t('Research') : loaderData.company
+  return [{ title: t('{company} — Portofoliu', { company }) }]
 }
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
@@ -147,7 +148,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
 
 export async function action(args: Route.ActionArgs) {
   if (oversizeRequest(args.request)) {
-    return data({ ...NO_ERRORS, error: OVERSIZE }, { status: TOO_LARGE })
+    return data({ ...NO_ERRORS, error: said(OVERSIZE) }, { status: TOO_LARGE })
   }
   const form = await args.request.formData()
   const intent = textOf(form, 'intent')
@@ -218,13 +219,13 @@ async function act({ request, params, context }: Route.ActionArgs, form: FormDat
   if (attached !== null) {
     return data({ ...NO_ERRORS, error: attached.message }, { status: attached.status })
   }
-  return NO_ERRORS
+  throw redirect(`/research/${id}?saved=attached`)
 }
 
 export const ErrorBoundary = RouteErrorBoundary
 
 function checklistAside(template: string | null, score: ChecklistScore): string {
-  const met = `${score.met} of ${score.total} met`
+  const met = t('{met} of {total} met', { met: score.met, total: score.total })
   return template === null ? met : `${template} · ${met}`
 }
 
@@ -246,34 +247,39 @@ function QuoteStaleFlag({
 function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['loaderData'] }) {
   const { valuation, quote, quoteSymbol, comparable, margin, upside, expectedReturn, timeZone } =
     loaderData
-  const valueLabel = upside.basis === 'ev' ? 'Expected value' : 'Intrinsic value'
+  const valueLabel = upside.basis === 'ev' ? t('Expected value') : t('Intrinsic value')
   const implausible = comparable
     ? implausibleValueNote(valuation.valuePerShare, quote?.price ?? null, valuation.currency)
     : null
   const footnotes: string[] = []
   if (valuation.methodLabel !== null) {
-    footnotes.push(valuation.methodLabel)
+    footnotes.push(said(valuation.methodLabel))
   }
   const valuedOn = formatDayOf(valuation.asOf, timeZone)
   if (valuedOn !== null) {
-    footnotes.push(`valued ${valuedOn}`)
+    footnotes.push(t('valued {day}', { day: valuedOn }))
   }
   const pricedOn = quote === null ? null : formatDayOf(quote.fetchedAt, timeZone)
   if (pricedOn !== null) {
-    footnotes.push(`priced ${pricedOn}`)
+    footnotes.push(t('priced {day}', { day: pricedOn }))
   }
   return (
     <Card className="p-6">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div>
           <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-ink-faint">
-            Margin of safety
+            {t('Margin of safety')}
           </p>
           {upside.value === null ? (
             <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
-              No value per share recorded yet.{' '}
-              <AccentLink to={`/research/${loaderData.id}/edit`}>Write one</AccentLink> and the gap
-              to the market price is drawn here.
+              {rich(
+                'No value per share recorded yet. <a>Write one</a> and the gap to the market price is drawn here.',
+                {
+                  a: (inner) => (
+                    <AccentLink to={`/research/${loaderData.id}/edit`}>{inner}</AccentLink>
+                  ),
+                },
+              )}
             </p>
           ) : (
             <>
@@ -282,7 +288,9 @@ function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['load
               >
                 {margin === null ? '—' : formatSignedPct(margin)}
               </p>
-              <p className="mt-1 text-xs text-ink-soft">{MARGIN_BASIS_TITLES[upside.basis]}</p>
+              <p className="mt-1 text-xs text-ink-soft">
+                {said(MARGIN_BASIS_TITLES[upside.basis])}
+              </p>
               <div className="mt-6">
                 {quote !== null && comparable ? (
                   <MarginBar
@@ -325,11 +333,13 @@ function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['load
         </div>
         <div className="lg:w-44 lg:border-l lg:border-hairline lg:pl-8">
           <Stat
-            label="Expected return a year"
+            label={t('Expected return a year')}
             footnote={
               expectedReturn.horizonYears === null
                 ? undefined
-                : `held for ${formatNumber(expectedReturn.horizonYears, 0)} years`
+                : t('held for {number} years', {
+                    number: formatNumber(expectedReturn.horizonYears, 0),
+                  })
             }
           >
             {expectedReturn.annualizedPct === null ? (
@@ -352,19 +362,20 @@ function ValuationPanel({ loaderData }: { loaderData: Route.ComponentProps['load
 function HeldLine({ held }: { held: Route.ComponentProps['loaderData']['held'] }) {
   return held.length === 0 ? null : (
     <p className="text-sm text-ink-soft">
-      You hold{' '}
-      {held.map((position, index) => (
-        <Fragment key={position.id}>
-          {index === 0 ? null : ', '}
-          <AccentLink to={`/holdings/${position.id}/edit`}>{position.name}</AccentLink>
-          {position.quantity === null ? null : (
-            <>
-              {' × '}
-              <Quantity quantity={position.quantity} unitMultiplier={position.unitMultiplier} />
-            </>
-          )}
-        </Fragment>
-      ))}
+      {rich('You hold {value}', {
+        value: held.map((position, index) => (
+          <Fragment key={position.id}>
+            {index === 0 ? null : ', '}
+            <AccentLink to={`/holdings/${position.id}/edit`}>{position.name}</AccentLink>
+            {position.quantity === null ? null : (
+              <>
+                {' × '}
+                <Quantity quantity={position.quantity} unitMultiplier={position.unitMultiplier} />
+              </>
+            )}
+          </Fragment>
+        )),
+      })}
     </p>
   )
 }
@@ -398,13 +409,13 @@ export default function ResearchDetail({ loaderData, actionData }: Route.Compone
 
       <div className="space-y-4">
         <PageHeading
-          kicker={ticker ?? 'Research note'}
+          kicker={ticker ?? t('Research note')}
           title={company}
           aside={
             <>
               <StatusPill status={status} />
               <ButtonLink to={`/research/${id}/edit`} variant="quiet">
-                Edit
+                {t('Edit')}
               </ButtonLink>
             </>
           }
@@ -414,7 +425,7 @@ export default function ResearchDetail({ loaderData, actionData }: Route.Compone
             to="/research"
             className="text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
           >
-            ← All research
+            {t('← All research')}
           </Link>
           <TagChips tags={tags} />
         </div>
@@ -452,12 +463,12 @@ export default function ResearchDetail({ loaderData, actionData }: Route.Compone
                 to={`/research/${id}/edit`}
                 className="underline-offset-2 hover:text-ink hover:underline"
               >
-                Edit scenarios
+                {t('Edit scenarios')}
               </Link>
             )
           }
         >
-          Scenarios
+          {t('Scenarios')}
         </SectionTitle>
         {scenarios.rows.length === 0 ? (
           <AddScenariosForm />
@@ -468,33 +479,37 @@ export default function ResearchDetail({ loaderData, actionData }: Route.Compone
 
       <ValuationTimelineSection timeline={loaderData.timeline} />
 
-      <ProseSection title="Thesis" value={thesis} />
-      <ProseSection title="Bull case" value={bullCase} />
-      <ProseSection title="Bear case" value={bearCase} />
+      <ProseSection title={t('Thesis')} value={thesis} />
+      <ProseSection title={t('Bull case')} value={bullCase} />
+      <ProseSection title={t('Bear case')} value={bearCase} />
 
       {checklist.length === 0 ? null : (
         <section>
           <SectionTitle aside={checklistAside(checklistTemplate, checklistScore)}>
-            Checklist
+            {t('Checklist')}
           </SectionTitle>
           <ChecklistGrid items={checklist} />
         </section>
       )}
 
       <section>
-        <SectionTitle>Indicators</SectionTitle>
+        <SectionTitle>{t('Indicators')}</SectionTitle>
         <IndicatorGrid items={indicators} />
       </section>
 
       <section>
-        <SectionTitle>Updates</SectionTitle>
+        <SectionTitle>{t('Updates')}</SectionTitle>
         <AddUpdateForm today={loaderData.today} error={actionData?.updateError ?? null} />
         <UpdatesTimeline updates={updates} currency={quote?.currency ?? valuation.currency ?? ''} />
       </section>
 
       <section>
-        <SectionTitle aside={artifacts.length === 0 ? undefined : `${artifacts.length} filed`}>
-          Documents
+        <SectionTitle
+          aside={
+            artifacts.length === 0 ? undefined : t('{number} filed', { number: artifacts.length })
+          }
+        >
+          {t('Documents')}
         </SectionTitle>
         <Card className="px-5 py-4">
           <ArtifactList artifacts={artifacts} />

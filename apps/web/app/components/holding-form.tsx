@@ -3,9 +3,11 @@ import {
   HOLDING_KINDS,
   HOLDING_LIFECYCLE_LABELS,
   HOLDING_LIFECYCLES,
+  type HoldingKind,
   LIABILITY_KIND,
 } from '@portfolio/shared'
 import { type ReactNode, useState } from 'react'
+import { phrase, said, t } from '../i18n/text'
 import {
   type Draft,
   defaultAccountFor,
@@ -30,18 +32,26 @@ const KIND_OPTIONS = optionsFrom(HOLDING_KINDS, HOLDING_KIND_LABELS)
 
 const LIFECYCLE_OPTIONS = optionsFrom(HOLDING_LIFECYCLES, HOLDING_LIFECYCLE_LABELS)
 
-const LIFECYCLE_HINT =
-  'Delisted stops the last price counting toward net worth. Switch to valued by hand, zero included, to record what it ended up worth. Suspended keeps valuing it. Leave it trading normally if you are unsure.'
+/** Kinds with no market that could suspend or delist them. */
+const NEVER_TRADED: ReadonlySet<string> = new Set<HoldingKind>(['cash', 'real-estate', 'liability'])
+
+const LIFECYCLE_HINT = phrase(
+  'Delisted stops the last price counting toward net worth. Switch to valued by hand, zero included, to record what it ended up worth. Suspended keeps valuing it. Leave it trading normally if you are unsure.',
+)
 
 const DIRECT_OPTION: SelectOption = { value: HELD_DIRECTLY, label: HELD_DIRECTLY_LABEL }
 
 const CHOICES = [
   {
     value: 'price-feed',
-    label: 'Priced by feed',
-    note: 'The price feed fetches the price of this symbol for you.',
+    label: phrase('Priced by feed'),
+    note: phrase('The price feed fetches the price of this symbol for you.'),
   },
-  { value: 'manual', label: 'Valued by hand', note: 'A figure you write down and revisit.' },
+  {
+    value: 'manual',
+    label: phrase('Valued by hand'),
+    note: phrase('A figure you write down and revisit.'),
+  },
 ] as const
 
 function ValuationChoice({
@@ -66,7 +76,7 @@ function ValuationChoice({
         type="radio"
         name="valuation"
         value={choice.value}
-        aria-label={choice.label}
+        aria-label={said(choice.label)}
         checked={active}
         onChange={() => {
           onPick(choice.value)
@@ -74,8 +84,8 @@ function ValuationChoice({
         className="mt-0.5 size-4 shrink-0 accent-accent"
       />
       <span>
-        <span className="block text-sm font-medium">{choice.label}</span>
-        <span className="mt-0.5 block text-xs text-ink-soft">{choice.note}</span>
+        <span className="block text-sm font-medium">{said(choice.label)}</span>
+        <span className="mt-0.5 block text-xs text-ink-soft">{said(choice.note)}</span>
       </span>
     </label>
   )
@@ -114,6 +124,8 @@ export function HoldingFields({
   const [kind, setKind] = useState(initialKind)
   const [valuation, setValuation] = useState(draft['valuation'] ?? defaultValuationFor(initialKind))
   const [pickedAccount, setPickedAccount] = useState(draft['account'])
+  const savedLifecycle = draft['lifecycle'] ?? 'active'
+  const [lifecycle, setLifecycle] = useState(savedLifecycle)
   const hydrated = useHydrated()
 
   const owed = kind === LIABILITY_KIND
@@ -126,7 +138,7 @@ export function HoldingFields({
   return (
     <>
       <SelectField
-        label="Account"
+        label={t('Account')}
         name="account"
         options={[DIRECT_OPTION, ...accounts]}
         value={pickedAccount ?? defaultAccountFor(kind, accounts)}
@@ -134,14 +146,14 @@ export function HoldingFields({
         error={errors['account']}
       />
       <TextField
-        label="Name"
+        label={t('Name')}
         name="name"
         required={true}
         defaultValue={draft['name']}
         error={errors['name']}
       />
       <SelectField
-        label="Kind"
+        label={t('Kind')}
         name="kind"
         options={KIND_OPTIONS}
         defaultValue={initialKind}
@@ -152,23 +164,27 @@ export function HoldingFields({
         }}
       />
 
-      <SelectField
-        label="Status"
-        name="lifecycle"
-        options={LIFECYCLE_OPTIONS}
-        defaultValue={draft['lifecycle'] ?? 'active'}
-        hint={LIFECYCLE_HINT}
-        error={errors['lifecycle']}
-      />
+      {NEVER_TRADED.has(kind) && savedLifecycle === 'active' ? null : (
+        <SelectField
+          label={t('Status')}
+          name="lifecycle"
+          options={LIFECYCLE_OPTIONS}
+          value={lifecycle}
+          onPick={setLifecycle}
+          hint={said(LIFECYCLE_HINT)}
+          error={errors['lifecycle']}
+        />
+      )}
 
       {owed ? (
         <p className="text-xs text-ink-soft">
-          A liability is always valued by hand — nothing prices a mortgage. Enter the balance still
-          owed as a positive figure; net worth subtracts it.
+          {t(
+            'A liability is always valued by hand — nothing prices a mortgage. Enter the balance still owed as a positive figure; net worth subtracts it.',
+          )}
         </p>
       ) : (
         <fieldset className="border-0 p-0">
-          <legend className={`mb-1.5 ${KICKER}`}>Valuation</legend>
+          <legend className={`mb-1.5 ${KICKER}`}>{t('Valuation')}</legend>
           <div className="grid gap-2 sm:grid-cols-2">
             {CHOICES.map((choice) => (
               <ValuationChoice
@@ -184,26 +200,30 @@ export function HoldingFields({
 
       <Branch shown={feed}>
         <TextField
-          label="Symbol"
+          label={t('Symbol')}
           name="symbol"
           mono={true}
           defaultValue={draft['symbol']}
-          hint="As the price feed knows it, e.g. VWRA.L. Checked against the price sources on save."
+          hint={t(
+            'As the price feed knows it, e.g. VWRA.L. Checked against the price sources on save.',
+          )}
           error={errors['symbol']}
         />
         <DecimalField
-          label="Quantity"
+          label={t('Quantity')}
           name="feedQuantity"
           required={feed}
           defaultValue={quantityOf(draft, '')}
           error={feed ? errors['quantity'] : undefined}
         />
-        <Disclosure summary="Advanced" open={multiplier !== '1'}>
+        <Disclosure summary={t('Advanced')} open={multiplier !== '1'}>
           <DecimalField
-            label="Unit multiplier"
+            label={t('Unit multiplier')}
             name="unitMultiplier"
             defaultValue={multiplier}
-            hint="value = price × quantity × multiplier. Gold held in grams against a per-ounce feed needs 0.0321507."
+            hint={t(
+              'value = price × quantity × multiplier. Gold held in grams against a per-ounce feed needs 0.0321507.',
+            )}
             error={errors['unitMultiplier']}
           />
         </Disclosure>
@@ -211,41 +231,46 @@ export function HoldingFields({
 
       <Branch shown={manual}>
         <MoneyField
-          label={owed ? 'Balance owed' : 'Current value'}
+          label={owed ? t('Balance owed') : t('Current value')}
           name="manualValue"
           amount={draft['manualValue.amount']}
           currency={draft['manualValue.currency'] ?? baseCurrency}
           hint={
             owed
-              ? 'What is still outstanding today, as a positive number.'
-              : 'What the whole holding is worth today.'
+              ? t('What is still outstanding today, as a positive number.')
+              : t('What the whole holding is worth today.')
           }
           errors={errors}
         />
-        <Disclosure summary="Advanced" open={errors['quantity'] !== undefined}>
+        <Disclosure summary={t('Advanced')} open={errors['quantity'] !== undefined}>
           <DecimalField
-            label="Quantity"
+            label={t('Quantity')}
             name="manualQuantity"
             defaultValue={quantityOf(draft, '1')}
-            hint="Left at 1 for anything valued as a whole."
+            hint={t('Left at 1 for anything valued as a whole.')}
             error={manual ? errors['quantity'] : undefined}
           />
         </Disclosure>
       </Branch>
 
-      <Disclosure summary="Cost basis" open={cost !== ''}>
+      <Disclosure summary={t('Cost basis')} open={cost !== ''}>
         <MoneyField
-          label="Cost basis"
+          label={t('Cost basis')}
           name="costBasis"
           amount={cost}
           currency={draft['costBasis.currency'] ?? baseCurrency}
-          hint="Total paid, not per unit."
+          hint={t('Total paid, not per unit.')}
           errors={errors}
         />
       </Disclosure>
 
-      <Disclosure summary="Notes" open={notes !== ''}>
-        <TextareaField label="Notes" name="notes" defaultValue={notes} error={errors['notes']} />
+      <Disclosure summary={t('Notes')} open={notes !== ''}>
+        <TextareaField
+          label={t('Notes')}
+          name="notes"
+          defaultValue={notes}
+          error={errors['notes']}
+        />
       </Disclosure>
     </>
   )

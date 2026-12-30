@@ -4,9 +4,16 @@ import {
   CURRENT_UPDATED_AT,
   EXPECTED_UPDATED_AT_HEADER,
   FRONT_DOOR_HEADER,
+  type HistoryReview,
+  historyAnswersOf,
+  historyFields,
   MARKET_LATEST_PATH,
   MEMBER_SURFACE,
   sha256Hex,
+  TWO_STEP_EXPIRED_CODE,
+  TWO_STEP_REQUIRED_CODE,
+  TWO_STEP_TOO_MANY_CODE,
+  TWO_STEP_WRONG_CODE,
 } from '@portfolio/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleMobileApi } from '../app/lib/mobile-api.server'
@@ -74,11 +81,18 @@ const env = (overrides: Record<string, unknown> = {}): Env =>
     ...overrides,
   }) as unknown as Env
 
+const background: Promise<unknown>[] = []
+
+const execution = {
+  waitUntil: (work: Promise<unknown>) => background.push(work),
+} as unknown as ExecutionContext
+
 const send = (splat: string, init: RequestInit = {}, configured = env()): Promise<Response> =>
   handleMobileApi(
     configured,
     new Request(`https://portofoliu.app/api/mobile/${splat}`, init),
     splat.split('?')[0] ?? '',
+    execution,
   )
 
 const post = (splat: string, body: unknown, configured = env()): Promise<Response> =>
@@ -116,6 +130,7 @@ beforeEach(() => {
     limit.mockResolvedValue({ success: true })
   }
   calls = []
+  background.length = 0
   answers = {
     'GET /api/users/me': () => Response.json({ user: ACTIVE_USER }),
     'GET /api/user-settings/mine': () =>
@@ -154,14 +169,143 @@ describe('signing in on the phone', () => {
     expect((await post('auth/login', credentials)).status).toBe(401)
   })
 
-  it('asks for the browser when the address has been tried too often', async () => {
-    addressLimit.mockResolvedValue({ success: false })
+  describe('of a member with two-step sign-in', () => {
+    const refusedWith = (status: number, data: Record<string, unknown>) => () =>
+      Response.json({ errors: [{ message: 'Why.', data }] }, { status })
 
-    const response = await post('auth/login', credentials)
+    it('hands the app the challenge, and no session', async () => {
+      answers['POST /api/users/login'] = refusedWith(401, {
+        code: TWO_STEP_REQUIRED_CODE,
+        challenge: 'sealed',
+      })
 
-    expect(response.status).toBe(429)
-    expect(await response.json()).toMatchObject({ code: 'challenge-required' })
-    expect(calls).toEqual([])
+      const response = await post('auth/login', credentials)
+
+      expect(response.status).toBe(401)
+      const body = (await response.json()) as Record<string, unknown>
+      expect(body).toMatchObject({ code: TWO_STEP_REQUIRED_CODE, challenge: 'sealed' })
+      expect(body['token']).toBeUndefined()
+      expect(body['error']).toContain('Continue in browser')
+    })
+
+    it('ends the sign-in with the challenge and a code', async () => {
+      answers['POST /api/users/two-step-login'] = () =>
+        Response.json({ token: 'session-jwt', exp: EXP, user: ACTIVE_USER })
+
+      const response = await post('auth/two-step', { challenge: 'sealed', code: '123456' })
+
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({ token: 'session-jwt', user: { id: 7 } })
+      expect(sent()).toEqual([
+        {
+          method: 'POST',
+          path: '/api/users/two-step-login',
+          body: { challenge: 'sealed', code: '123456' },
+        },
+      ])
+    })
+
+    it.each([
+      [401, TWO_STEP_WRONG_CODE, 401],
+      [429, TWO_STEP_TOO_MANY_CODE, 429],
+      [401, TWO_STEP_EXPIRED_CODE, 401],
+      [403, ACCOUNT_SUSPENDED_CODE, 403],
+      [500, 'something-else', 502],
+    ])('tells a %i with %s apart', async (status, code, told) => {
+      answers['POST /api/users/two-step-login'] = refusedWith(status, { code })
+
+      const response = await post('auth/two-step', { challenge: 'sealed', code: '123456' })
+
+      expect(response.status).toBe(told)
+      expect(await response.json()).toMatchObject({
+        code: code === 'something-else' ? 'unavailable' : code,
+      })
+    })
+
+    it('asks the CMS nothing without a code', async () => {
+      expect((await post('auth/two-step', { challenge: 'sealed', code: ' ' })).status).toBe(400)
+      expect(sent()).toEqual([])
+    })
+  })
+
+  describe('once the address has been tried too often', () => {
+    const guarded = env({ TURNSTILE_SITE_KEY: 'site-key', TURNSTILE_SECRET: 'turnstile-secret' })
+    const verdict = (result: Record<string, unknown>) => {
+      const siteverify = vi.fn((_url: string, _init: RequestInit) =>
+        Promise.resolve(Response.json(result)),
+      )
+      vi.stubGlobal('fetch', siteverify)
+      return siteverify
+    }
+
+    beforeEach(() => {
+      addressLimit.mockResolvedValue({ success: false })
+      answers['POST /api/users/login'] = () =>
+        Response.json({ token: 'session-jwt', exp: EXP, user: ACTIVE_USER })
+    })
+
+    it('signs in with a passed human check, and keeps its token from the CMS', async () => {
+      const siteverify = verdict({
+        success: true,
+        action: 'login',
+        hostname: 'portofoliu.app',
+      })
+
+      const response = await post('auth/login', { ...credentials, humanCheck: 'one-time' }, guarded)
+
+      expect(response.status).toBe(200)
+      expect(String(siteverify.mock.calls[0]?.[1].body)).toContain('response=one-time')
+      expect(sent()).toEqual([{ method: 'POST', path: '/api/users/login', body: credentials }])
+    })
+
+    it.each([
+      ['Cloudflare refuses it', { success: false }],
+      [
+        'it was made for another form',
+        { success: true, action: 'signup', hostname: 'portofoliu.app' },
+      ],
+      [
+        'it was made on another site',
+        { success: true, action: 'login', hostname: 'example.invalid' },
+      ],
+    ])('never tries the password when %s', async (_why, result) => {
+      verdict(result)
+
+      const response = await post('auth/login', { ...credentials, humanCheck: 'one-time' }, guarded)
+
+      expect(response.status).toBe(403)
+      expect(await response.json()).toMatchObject({ code: 'challenge-failed' })
+      expect(calls).toEqual([])
+    })
+
+    it('asks for the check when the token is missing or is not text', async () => {
+      const siteverify = verdict({ success: true })
+
+      for (const humanCheck of [undefined, '', 7, { token: 'x' }]) {
+        const response = await post('auth/login', { ...credentials, humanCheck }, guarded)
+        expect(response.status).toBe(429)
+        expect(await response.json()).toMatchObject({ code: 'challenge-required' })
+      }
+      expect(siteverify).not.toHaveBeenCalled()
+      expect(calls).toEqual([])
+    })
+
+    it('stays shut when the check is not configured', async () => {
+      const response = await post('auth/login', { ...credentials, humanCheck: 'one-time' })
+
+      expect(response.status).toBe(503)
+      expect(calls).toEqual([])
+    })
+
+    it('still counts a passed check against the limit of the connection', async () => {
+      loginLimit.mockResolvedValue({ success: false })
+      const siteverify = verdict({ success: true })
+
+      const response = await post('auth/login', { ...credentials, humanCheck: 'one-time' }, guarded)
+
+      expect(response.status).toBe(429)
+      expect(siteverify).not.toHaveBeenCalled()
+    })
   })
 
   it('exchanges a PKCE-verified code for a session token', async () => {
@@ -331,6 +475,32 @@ describe('writes from the phone', () => {
     ])
   })
 
+  it('find a transaction that a lost answer left behind, and never write over it', async () => {
+    const entry = {
+      holding: 4,
+      type: 'buy',
+      date: '2026-12-10T00:00:00.000Z',
+      quantity: 1,
+      amount: 80,
+      currency: 'EUR',
+      notes: null,
+      changesHolding: false,
+      requestId: '4b1c0f9e-7f6a-4a34-9f0e-3a4c5d6e7f80',
+    }
+    answers['POST /api/transactions'] = () =>
+      Response.json({ errors: [{ message: 'Value must be unique' }] }, { status: 400 })
+    answers['GET /api/transactions'] = page([{ ...entry, id: 12 }])
+
+    const again = await asMember('POST', 'transactions', entry)
+    expect(again.status).toBe(201)
+    expect(await again.json()).toMatchObject({ doc: { id: 12 } })
+
+    const other = await asMember('POST', 'transactions', { ...entry, amount: 90 })
+    expect(other.status).toBe(400)
+    expect(await other.json()).toMatchObject({ error: expect.stringContaining('already saved') })
+    expect(sent().some(({ method }) => method === 'PATCH')).toBe(false)
+  })
+
   it('save over the record when a second attempt loses the race to create it', async () => {
     let reads = 0
     answers['GET /api/events'] = () => {
@@ -404,6 +574,39 @@ describe('writes from the phone', () => {
       path: '/api/user-settings/31',
       body: { baseCurrency: 'RON' },
     })
+  })
+
+  it('refresh prices when a save brings a symbol or a currency without a price', async () => {
+    const saved = () => Response.json({ doc: { id: 12 } })
+    answers['POST /api/holdings'] = saved
+    answers['PATCH /api/holdings/12'] = saved
+    answers['PATCH /api/research/3'] = saved
+    answers['PATCH /api/user-settings/31'] = saved
+    const refreshes = async (method: string, path: string, body: unknown) => {
+      background.length = 0
+      expect((await asMember(method, path, body)).ok).toBe(true)
+      return background.length
+    }
+
+    expect(await refreshes('POST', 'holdings', { valuation: 'price-feed', symbol: 'TLV.RO' })).toBe(
+      1,
+    )
+    expect(await refreshes('PATCH', 'holdings/12', { symbol: 'VWCE.DE' })).toBe(1)
+    expect(await refreshes('PATCH', 'holdings/12', { closedAt: null })).toBe(1)
+    expect(await refreshes('PATCH', 'research/3', { quoteSymbol: 'AAPL' })).toBe(1)
+    expect(await refreshes('PATCH', 'settings', { baseCurrency: 'RON' })).toBe(1)
+
+    expect(await refreshes('PATCH', 'holdings/12', { quantity: 3 })).toBe(0)
+    expect(await refreshes('PATCH', 'holdings/12', { valuation: 'manual', symbol: null })).toBe(0)
+    expect(await refreshes('PATCH', 'settings', { baseCurrency: 'EUR' })).toBe(0)
+    expect(refreshLimit).toHaveBeenCalledWith({ key: 'refresh-auto:7' })
+  })
+
+  it('leave prices alone when the save was refused', async () => {
+    answers['POST /api/holdings'] = () => Response.json({ errors: [] }, { status: 400 })
+
+    expect((await asMember('POST', 'holdings', { symbol: 'TLV.RO' })).status).toBe(400)
+    expect(background).toEqual([])
   })
 })
 
@@ -500,6 +703,33 @@ describe('a research note on the phone', () => {
     })
   })
 
+  it('answers 404 without logging an error when confirming the buy zone of a missing note', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      const missing = await asMember('POST', 'research/99/confirm-zone')
+
+      expect(missing.status).toBe(404)
+      expect(await missing.json()).toEqual({
+        code: 'not-found',
+        error: 'Research note not found.',
+      })
+      expect(sent().map(({ method }) => method)).toEqual(['GET'])
+      expect(errorLog).not.toHaveBeenCalled()
+    } finally {
+      errorLog.mockRestore()
+    }
+  })
+
+  it('answers 400 when confirming the buy zone of a note with no buy zone', async () => {
+    answers['GET /api/research/4'] = () => Response.json({ id: 4, buyZone: null })
+    const noZone = await asMember('POST', 'research/4/confirm-zone')
+
+    expect(noZone.status).toBe(400)
+    expect(await noZone.json()).toEqual({
+      error: 'There is no buy zone on this note to confirm.',
+    })
+  })
+
   it('takes a document for this note', async () => {
     answers['POST /api/artifacts'] = () => Response.json({ doc: { id: 9 } }, { status: 201 })
     const form = new FormData()
@@ -533,6 +763,11 @@ describe('a research note on the phone', () => {
     expect(response.headers.get('Content-Type')).toBe('application/pdf')
     expect(response.headers.get('Content-Disposition')).toContain('filename="asml-2026.pdf"')
     expect(await response.text()).toBe('%PDF-1.4 sample')
+
+    answers['GET /api/artifacts/file/rand-9.pdf'] = () => new Response('busy', { status: 503 })
+    const busy = await asMember('GET', 'artifacts/9/file')
+    expect(busy.status).toBe(502)
+    expect(await busy.json()).toMatchObject({ code: 'unavailable' })
   })
 
   it('deletes the document that was asked for', async () => {
@@ -660,6 +895,455 @@ describe('what the phone reads', () => {
     })
   })
 
+  it('reads what a holding earned with its transactions, and hides one that is not theirs', async () => {
+    answers['GET /api/transactions'] = page([
+      {
+        id: 9,
+        holding: 4,
+        type: 'buy',
+        date: '2026-06-01T00:00:00.000Z',
+        quantity: 1,
+        amount: 80,
+        currency: 'EUR',
+        changesHolding: false,
+      },
+    ])
+
+    answers['GET /api/market-history'] = page([
+      { series: 'world', days: { '2026-06-01': 100, [NOW.toISOString().slice(0, 10)]: 150 } },
+    ])
+
+    const response = await asMember('GET', 'holdings/4/transactions')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      name: 'Cash',
+      currency: 'EUR',
+      byHand: true,
+      count: 1,
+      entries: [{ id: 9, day: '2026-06-01', amount: 80 }],
+      read: { ok: true, performance: { invested: 80, unrealised: 20 } },
+      indexes: [{ series: 'world', total: 40 }],
+    })
+    expect((await asMember('GET', 'holdings/99/transactions')).status).toBe(404)
+  })
+
+  it('lists the splits its units went through, and no other', async () => {
+    const splitAt = '2026-08-10T14:30:00.000Z'
+    answers['GET /api/holdings'] = page([
+      { ...holding, splitRatios: { '2020-08-31T14:30:00.000Z': 4, [splitAt]: 10 } },
+    ])
+    const [first, second] = ['2026-06-01', '2026-09-01'].map((day, at) => ({
+      id: at + 1,
+      holding: 4,
+      type: 'buy',
+      date: `${day}T00:00:00.000Z`,
+      quantity: 1,
+      amount: 80,
+      currency: 'EUR',
+      changesHolding: false,
+    }))
+    const splitsWith = async (entries: unknown[]) => {
+      answers['GET /api/transactions'] = page(entries)
+      const body = (await (await asMember('GET', 'holdings/4/transactions')).json()) as {
+        splits: unknown
+      }
+      return body.splits
+    }
+
+    expect(await splitsWith([second, first])).toEqual([{ at: splitAt, ratio: 10 }])
+    expect(await splitsWith([second])).toEqual([])
+    expect(await splitsWith([])).toEqual([])
+    expect(await splitsWith([{ ...first, date: '2026-08-10T00:00:00.000Z' }])).toEqual([])
+
+    answers['GET /api/holdings'] = page([
+      { ...holding, closedAt: '2026-07-01T00:00:00.000Z', splitRatios: { [splitAt]: 10 } },
+    ])
+    expect(await splitsWith([first])).toEqual([])
+
+    // Closed by hand after the split, once with no sale recorded and once long after it was sold.
+    answers['GET /api/holdings'] = page([
+      { ...holding, closedAt: '2026-10-01T00:00:00.000Z', splitRatios: { [splitAt]: 10 } },
+    ])
+    expect(await splitsWith([first])).toEqual([{ at: splitAt, ratio: 10 }])
+    const sale = { ...first, id: 3, type: 'sell', date: '2026-07-01T00:00:00.000Z' }
+    const dividend = { ...first, id: 4, type: 'dividend', date: '2026-08-20T00:00:00.000Z' }
+    expect(await splitsWith([{ ...dividend, quantity: null }, sale, first])).toEqual([])
+  })
+
+  it('names why a trade was refused, so that the phone can say it in Romanian', async () => {
+    const message = 'That is more units than the holding has.'
+    answers['POST /api/transactions'] = () =>
+      Response.json(
+        {
+          errors: [
+            {
+              name: 'ValidationError',
+              message: 'The following field is invalid: quantity',
+              data: { errors: [{ code: 'trade-too-many', path: 'quantity', message }] },
+            },
+          ],
+        },
+        { status: 400 },
+      )
+    const response = await asMember('POST', 'transactions', { type: 'sell', quantity: 9 })
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({
+      code: 'trade-too-many',
+      error: message,
+      fields: { quantity: message },
+    })
+  })
+
+  it('imports a list the member checked, and refuses one it cannot read', async () => {
+    const recorded: unknown[] = []
+    answers['GET /api/transactions'] = page([])
+    answers['GET /api/holdings'] = page([
+      { id: 4, name: 'Vanguard', symbol: 'VWCE.DE', kind: 'etf', quantity: 5, valuation: 'market' },
+    ])
+    answers['POST /api/transactions/import'] = () => {
+      const { body } = calls.at(-1) as CmsCall
+      const { entries } = body as { entries: { requestId: string }[] }
+      recorded.push(...entries)
+      return Response.json({ outcomes: entries.map(({ requestId }) => ({ requestId })) })
+    }
+    const sendForm = (fields: readonly (readonly [string, string])[]) => {
+      const form = new FormData()
+      for (const [name, value] of fields) {
+        form.append(name, value)
+      }
+      return asMember('POST', 'transactions/import', form)
+    }
+    const text = [
+      'Date;Type;Symbol;Quantity;Total;Currency',
+      '2025-03-14;Buy;VWCE;3;300,50;EUR',
+      '2025-04-15;Buy;VWCE;2;210,25;EUR',
+      '2025-05-16;Buy;ZZZZ;2;50,25;EUR',
+    ].join('\n')
+
+    const first = (await (
+      await sendForm([
+        ['intent', 'check'],
+        ['text', text],
+      ])
+    ).json()) as {
+      state: string
+      review: HistoryReview
+    }
+    expect(first.state).toBe('review')
+    expect(first.review.rows.map(({ state }) => state)).toEqual(['new', 'new', 'no-holding'])
+    expect(first.review.instruments.map(({ holdingId }) => holdingId)).toEqual([4, null])
+
+    const answersOf = { ...historyAnswersOf(first.review), leftOut: [1] }
+    const saved = await sendForm(historyFields(first.review, answersOf, 'save'))
+    expect(await saved.json()).toEqual({ state: 'saved', count: 1 })
+    expect(recorded).toMatchObject([
+      {
+        holding: 4,
+        type: 'buy',
+        quantity: 3,
+        amount: 300.5,
+        requestId: `${first.review.importId}:0`,
+      },
+    ])
+
+    // The other name was picked after the check, so the rows are shown again before a save.
+    const picked = { ...answersOf, holdings: { ...answersOf.holdings, zzzz: 4 } }
+    const again = (await (await sendForm(historyFields(first.review, picked, 'save'))).json()) as {
+      notice: unknown
+      review: HistoryReview
+    }
+    expect(again.notice).toEqual({ code: 'read-again' })
+    expect(again.review.rows.map(({ state }) => state)).toEqual(['new', 'left-out', 'new'])
+    expect(recorded).toHaveLength(1)
+
+    const none = { ...historyAnswersOf(first.review), leftOut: [0, 1] }
+    expect(await (await sendForm(historyFields(first.review, none, 'save'))).json()).toMatchObject({
+      notice: { code: 'import-nothing' },
+    })
+
+    // The answer to that save was lost: its row is there now, though another one is still left out.
+    answers['GET /api/transactions'] = page([
+      {
+        id: 1,
+        holding: 4,
+        type: 'buy',
+        date: '2025-03-14T00:00:00.000Z',
+        quantity: 3,
+        amount: 300.5,
+        currency: 'EUR',
+      },
+    ])
+    expect(
+      await (await sendForm(historyFields(first.review, answersOf, 'save'))).json(),
+    ).toMatchObject({ notice: { code: 'import-recorded' } })
+
+    // A ledger that stops answering leaves the rows to save again, and says which.
+    answers['GET /api/transactions'] = page([])
+    answers['POST /api/transactions/import'] = () => {
+      throw new Error('no answer')
+    }
+    const unsaved = (await (
+      await sendForm(historyFields(first.review, answersOf, 'save'))
+    ).json()) as { notice: unknown; review: HistoryReview }
+    expect(unsaved.notice).toEqual({ code: 'partly-saved', saved: 0, of: 1 })
+    expect(unsaved.review.rows[0]?.failure?.code).toBe('row-not-saved')
+    expect(unsaved.review.importId).toBe(first.review.importId)
+
+    const refused = await sendForm([
+      ['intent', 'check'],
+      ['text', ' '],
+    ])
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toMatchObject({ code: 'import-empty' })
+  })
+
+  it('names an attached document as it was called on the phone', async () => {
+    answers['POST /api/artifacts'] = () => Response.json({ doc: { id: 9 } }, { status: 201 })
+    const form = new FormData()
+    form.append('type', 'other')
+    form.append('file', new File(['x'], 'raport%20anual.pdf', { type: 'application/pdf' }))
+
+    expect((await asMember('POST', 'research/3/artifacts', form)).status).toBe(201)
+    const { body } = calls.at(-1) as CmsCall
+    expect(((body as FormData).get('file') as File).name).toBe('raport anual.pdf')
+  })
+
+  it('has no transactions to show for a debt', async () => {
+    answers['GET /api/holdings'] = page([{ ...holding, kind: 'liability' }])
+    answers['GET /api/transactions'] = page([])
+
+    expect((await asMember('GET', 'holdings/4/transactions')).status).toBe(404)
+  })
+
+  it('dates a hand-written value by the clock of the server', async () => {
+    answers['GET /api/holdings/4'] = () => Response.json(holding)
+    answers['PATCH /api/holdings/4'] = () => Response.json({ doc: { id: 4 } })
+
+    const response = await asMember(
+      'POST',
+      'holdings/4/confirm-value',
+      {},
+      { 'x-expected-updated-at': 'opened' },
+    )
+
+    expect(response.status).toBe(200)
+    expect(sent().at(-1)).toEqual({
+      method: 'PATCH',
+      path: '/api/holdings/4',
+      body: { manualValue: { amount: 100, currency: 'EUR', asOf: NOW.toISOString() } },
+    })
+    expect(calls.at(-1)?.headers.get('x-expected-updated-at')).toBe('opened')
+    expect((await asMember('POST', 'holdings/99/confirm-value', {})).status).toBe(404)
+  })
+
+  describe('sectors and countries', () => {
+    const fund = {
+      id: 4,
+      name: 'World',
+      kind: 'etf',
+      symbol: 'VWCE.DE',
+      quantity: 1,
+      valuation: 'manual',
+      manualValue: { amount: 1000, currency: 'EUR', asOf: '2026-12-14T00:00:00.000Z' },
+      sectors: { technology: 25 },
+      countries: null,
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    }
+    const stock = { ...fund, id: 5, name: 'Siemens', kind: 'stock', symbol: 'SIE.DE' }
+
+    beforeEach(() => {
+      answers['GET /api/holdings'] = page([
+        fund,
+        { ...stock, sectors: null, countries: { DE: 100 } },
+        { ...stock, id: 6, name: 'Bond', kind: 'bond', symbol: null },
+      ])
+      answers['GET /api/accounts'] = page([])
+      answers[`GET ${MARKET_LATEST_PATH}`] = () => Response.json(MARKET)
+      answers['PATCH /api/holdings/4'] = () => Response.json({ doc: { id: 4 } })
+    })
+
+    it('names the parts in the language of the phone', async () => {
+      const body = await (await asMember('GET', 'exposure?lang=ro')).json()
+      expect(body).toMatchObject({
+        currency: 'EUR',
+        total: 2000,
+        sectors: {
+          parts: [{ key: 'technology', value: 250, label: 'Tehnologie' }],
+          unknown: 1750,
+        },
+        countries: { parts: [{ key: 'DE', value: 1000, label: 'Germania' }], unknown: 1000 },
+        missing: [
+          { id: 4, name: 'World', value: 1000, lacks: ['countries'] },
+          { id: 5, name: 'Siemens', value: 1000, lacks: ['sectors'] },
+        ],
+      })
+    })
+
+    it('opens a fund as a list and a company as a choice', async () => {
+      expect(await (await asMember('GET', 'holdings/4/exposure')).json()).toEqual({
+        id: 4,
+        name: 'World',
+        isStock: false,
+        updatedAt: fund.updatedAt,
+        written: [
+          { field: 'sectors', text: 'Technology 25', borrowed: false, options: null },
+          { field: 'countries', text: '', borrowed: false, options: null },
+        ],
+      })
+      const company = (await (await asMember('GET', 'holdings/5/exposure?lang=ro')).json()) as {
+        written: { text: string; options: unknown[] }[]
+      }
+      expect(company.written[1]?.text).toBe('DE')
+      expect(company.written[1]?.options).toContainEqual({
+        value: 'DE',
+        label: 'Germania',
+        also: ['DE'],
+      })
+      expect((await asMember('GET', 'holdings/6/exposure')).status).toBe(404)
+    })
+
+    it('saves what was written on the version it was opened on', async () => {
+      const saved = await asMember(
+        'POST',
+        'holdings/4/exposure',
+        { sectors: 'Tehnologie 25,5', countries: '' },
+        { [EXPECTED_UPDATED_AT_HEADER]: fund.updatedAt },
+      )
+      expect(saved.status).toBe(200)
+      const last = calls.at(-1)
+      expect(last?.body).toEqual({ sectors: { technology: 25.5 }, countries: null })
+      expect(last?.headers.get(EXPECTED_UPDATED_AT_HEADER)).toBe(fund.updatedAt)
+    })
+
+    it('leaves a list lent by another holding where it is', async () => {
+      const lent = { 'lent-sectors': 'Tehnologie 25', countries: 'Japonia 5' }
+      await asMember('POST', 'holdings/4/exposure', { ...lent, sectors: 'Tehnologie 25' })
+      expect(calls.at(-1)?.body).toEqual({ countries: { JP: 5 } })
+      const cleared = await asMember('POST', 'holdings/4/exposure', { ...lent, sectors: '' })
+      expect(await cleared.json()).toMatchObject({ code: 'exposure-lent' })
+    })
+
+    it.each([
+      ['Narnia 5', 'exposure-name', 'Narnia 5'],
+      ['Japan 500', 'exposure-share', 'Japan 500'],
+      ['Japan 5 6', 'exposure-numbers', 'Japan 5 6'],
+      ['Japan 5\nJapan 6', 'exposure-repeated', 'Japan 6'],
+      ['Japan 60\nChina 70', 'exposure-sum-countries', '130'],
+    ])('says why it cannot read %j', async (countries, code, about) => {
+      const refused = await asMember('POST', 'holdings/4/exposure', { sectors: '', countries })
+      expect(refused.status).toBe(400)
+      expect(await refused.json()).toMatchObject({ code, about })
+    })
+
+    it('never takes a missing list for an empty one', async () => {
+      const refused = await asMember('POST', 'holdings/4/exposure', { sectors: 'Energy 5' })
+      expect(refused.status).toBe(400)
+      expect(sent()).toEqual([])
+    })
+  })
+
+  it('lists the dividends to record, and skips the one the member names', async () => {
+    const paying = {
+      ...holding,
+      kind: 'stock',
+      symbol: 'KO',
+      valuation: 'price-feed',
+      quantity: 10,
+      createdAt: '2026-01-02T09:00:00.000Z',
+    }
+    answers['GET /api/holdings/4'] = () => Response.json(paying)
+    answers['GET /api/holdings'] = page([paying])
+    answers['GET /api/transactions'] = page([])
+    answers['PATCH /api/holdings/4'] = () => Response.json({ doc: { id: 4 } })
+    answers[`GET ${MARKET_LATEST_PATH}`] = () =>
+      Response.json({
+        prices: [
+          {
+            symbol: 'KO',
+            price: 60,
+            currency: 'USD',
+            dividendDay: '2026-12-01T00:00:00.000Z',
+            dividendAmount: 0.5,
+          },
+        ],
+        fxRates: [],
+      })
+    const due = { holdingId: 4, day: '2026-12-01', perUnit: 0.5, units: 10, amount: 5 }
+    for (const screen of ['holdings', 'holdings/4/transactions']) {
+      expect(await (await asMember('GET', screen)).json()).toMatchObject({ dividends: [due] })
+    }
+    expect(await (await asMember('GET', 'dashboard')).json()).toMatchObject({ dividendCount: 1 })
+
+    const skip = (day: unknown) => asMember('POST', 'holdings/4/skip-dividend', { day })
+    expect((await skip('2026-12-01')).status).toBe(200)
+    expect(calls.at(-1)?.body).toEqual({ dividendSkipped: '2026-12-01T00:00:00.000Z' })
+    const other = await skip('2026-11-01')
+    expect(await other.json()).toMatchObject({ code: 'dividend-not-listed' })
+    expect((await skip(5)).status).toBe(400)
+
+    answers['GET /api/transactions'] = () => new Response('down', { status: 500 })
+    expect(await (await asMember('GET', 'holdings')).json()).toMatchObject({ dividends: [] })
+  })
+
+  it('takes the answer to a split, and says when there is none to answer', async () => {
+    const splitAt = '2026-12-10T14:30:00.000Z'
+    const priced = {
+      ...holding,
+      symbol: 'NVDA',
+      valuation: 'price-feed',
+      quantity: 5,
+      createdAt: '2026-01-02T09:00:00.000Z',
+    }
+    answers['GET /api/holdings/4'] = () => Response.json(priced)
+    answers[`GET ${MARKET_LATEST_PATH}`] = () =>
+      Response.json({
+        prices: [{ symbol: 'NVDA', price: 10, currency: 'USD', splitAt, splitRatio: 10 }],
+        fxRates: [],
+      })
+    answers['PATCH /api/holdings/4'] = () => Response.json({ doc: { id: 4 } })
+    answers['GET /api/holdings'] = page([priced])
+    const waiting = {
+      holdingId: 4,
+      name: 'Cash',
+      symbol: 'NVDA',
+      splitAt,
+      ratio: 10,
+      quantity: 5,
+      adjusted: 50,
+    }
+    for (const screen of ['dashboard', 'holdings']) {
+      expect(await (await asMember('GET', screen)).json()).toMatchObject({ splits: [waiting] })
+    }
+    const answer = (body: unknown) => asMember('POST', 'holdings/4/split', body)
+
+    expect((await answer({ splitAt, quantity: 5, answer: 'applied' })).status).toBe(200)
+    expect(sent().at(-1)?.body).toEqual({
+      quantity: 50,
+      splitDecisions: { [splitAt]: 'applied' },
+      splitRatios: { [splitAt]: 10 },
+    })
+
+    const gone = await answer({
+      splitAt: '2026-11-10T14:30:00.000Z',
+      quantity: 5,
+      answer: 'kept',
+    })
+    expect(gone.status).toBe(400)
+    expect(await gone.json()).toMatchObject({ code: 'split-stale' })
+    // The quantity was edited after the phone drew the question: 50 more would count it twice.
+    const old = await answer({ splitAt, quantity: 0.5, answer: 'applied' })
+    expect(await old.json()).toMatchObject({ code: 'split-stale' })
+    answers['PATCH /api/holdings/4'] = () =>
+      Response.json(
+        { errors: [{ message: 'Newer.', data: { currentUpdatedAt: 'newer' } }] },
+        { status: 409 },
+      )
+    const raced = await answer({ splitAt, quantity: 5, answer: 'applied' })
+    expect(await raced.json()).toMatchObject({ code: 'split-stale' })
+    expect((await answer({ splitAt, quantity: 5, answer: 'undo' })).status).toBe(400)
+  })
+
   it('says why a holding cannot be watched, and hides one that is not the member’s', async () => {
     answers['GET /api/holdings/4'] = () => Response.json(holding)
 
@@ -707,6 +1391,50 @@ describe('what the phone reads', () => {
         'where[type][equals]': 'earnings',
       }),
     )
+  })
+
+  it('answers the return of the whole portfolio', async () => {
+    answers['GET /api/holdings'] = page([])
+    answers['GET /api/transactions'] = page([])
+    answers['GET /api/market-history'] = page([])
+    const response = await asMember('GET', 'return')
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ whole: null, counted: [], leftOut: [] })
+  })
+
+  it('leaves the daily figures, which the phone does not show, out of the return', async () => {
+    answers['GET /api/transactions'] = page([
+      {
+        id: 9,
+        holding: 4,
+        type: 'buy',
+        date: '2026-06-01T00:00:00.000Z',
+        quantity: 1,
+        amount: 80,
+        currency: 'EUR',
+      },
+    ])
+    answers['GET /api/market-history'] = page([])
+    const response = await asMember('GET', 'return')
+    expect(await response.json()).toMatchObject({ overTime: null })
+    expect(calls.map(({ path }) => path)).not.toContain('/api/price-history')
+  })
+
+  it('sends every open event for reminders with the view the phone opens with, and no other', async () => {
+    answers['GET /api/events'] = page([
+      { id: 14, title: 'Results', date: '2027-10-21T00:00:00.000Z', type: 'earnings' },
+    ])
+
+    const response = await asMember('GET', 'calendar')
+
+    expect(await response.json()).toMatchObject({ reminders: [{ id: 14 }] })
+    const open = calls.find(({ search }) => 'where[done][not_equals]' in search)?.search
+    expect(open).toMatchObject({ limit: '30', sort: 'date' })
+
+    for (const view of ['type=earnings', 'month=2027-10']) {
+      const other = await asMember('GET', `calendar?${view}`)
+      expect(await other.json()).not.toHaveProperty('reminders')
+    }
   })
 
   it('opens one event with the holding and note it belongs to', async () => {

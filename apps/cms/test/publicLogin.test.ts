@@ -30,6 +30,12 @@ const OWNER = { id: 1, email: 'owner@e2e.invalid', role: 'owner', status: 'activ
 
 type LoginArgs = Parameters<CollectionBeforeOperationHook>[0]
 
+// Answers that this owner has no second step.
+const noTwoStep = {
+  prepare: () => ({ bind: () => ({}) }),
+  batch: () => Promise.resolve([{ meta: { changes: 0 }, results: [] }]),
+}
+
 const signIn = async (email: string, stored: unknown, headers = new Headers()) => {
   const lookups: unknown[] = []
   const args = { data: { email, password: 'a guess at the password' } }
@@ -44,6 +50,7 @@ const signIn = async (email: string, stored: unknown, headers = new Headers()) =
           headers,
           payload: {
             db: {
+              client: noTwoStep,
               findOne: (query: unknown) => {
                 lookups.push(query)
                 return Promise.resolve(stored)

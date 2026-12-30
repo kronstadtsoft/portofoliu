@@ -136,7 +136,7 @@ the cron expression:
 | Cron                 | Job            | Runs                                      |
 | -------------------- | -------------- | ----------------------------------------- |
 | `4,19,34,49 * * * *` | `refresh`      | The price refresh below.                  |
-| `7 3 * * *`          | `housekeeping` | The daily CMS chores: erasure replay, price-fetch-log prune, market-data thinning, account retention. |
+| `7 3 * * *`          | `housekeeping` | The daily CMS chores: erasure replay, price-fetch-log prune, market-data thinning, account retention, expired connections. Then the index and rate history (`market-history`) and the daily prices of each symbol held (`price-history`). |
 | `11 6 * * 1`         | `report`       | The weekly price-failure report to R2 (`OPS`). |
 
 The nightly D1 backup runs in its own worker, `portfolio-backup`, on `12 3 * * *` (declared in
@@ -857,6 +857,13 @@ Each call erases up to ten accounts and answers `remaining` in the `erasure repl
 Repeat until it is `0`. The same call also runs the other housekeeping chores. It runs every
 night before the backup as well, so a missed step closes within a day, but until it does a
 restored account breaches an erasure request. A Time Travel restore needs the same step.
+
+**8. Look at two-step sign-in.** The restore brings back the `two_step` rows of the dump. A member
+who set it up again after the dump has an app and recovery codes that no longer match, and a
+recovery code used after the dump works again. A member who turned it on after the dump is without
+it, and their account opens with the password alone: tell the members affected. A member who turned it off is asked for a code. The
+list is in the admin, under Two-step sign-in. Delete the row of a member who writes that they cannot
+sign in, once you know who they are, and tell them to turn it on again.
 
 Restoring **over** the live database is not supported: the dump carries `CREATE TABLE` for
 every table, which collides with the tables already there. Create, verify, repoint.

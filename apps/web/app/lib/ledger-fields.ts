@@ -14,7 +14,9 @@ import {
   toHoldingLifecycle,
   type ValuationSource,
 } from '@portfolio/shared'
+import { phrase } from '../i18n/text'
 import { asText } from './cms-json'
+import { locale } from './formats'
 import type { FormFailure } from './payload-errors'
 import type { AccountOption } from './select-options'
 
@@ -34,7 +36,7 @@ export function defaultValuationFor(kind: string): ValuationSource {
 
 export const HELD_DIRECTLY = ''
 
-export const HELD_DIRECTLY_LABEL = 'Held directly'
+export const HELD_DIRECTLY_LABEL = phrase('Held directly')
 
 const DIRECT_KINDS: ReadonlySet<HoldingKind> = new Set<HoldingKind>([
   'real-estate',
@@ -58,6 +60,7 @@ const SAVED_KINDS = [
   'logged',
   'confirmed',
   'removed',
+  'attached',
 ] as const
 
 export type SavedKind = (typeof SAVED_KINDS)[number]
@@ -121,7 +124,7 @@ export function numberOf(form: FormData, name: string, field: string = name): nu
     return null
   }
   if (entry.ambiguous !== null && !form.getAll(ECHOED_FIELD).includes(name)) {
-    throw new FieldProblem(field, ambiguityRefusal(entry.value, entry.ambiguous))
+    throw new FieldProblem(field, ambiguityRefusal(entry.value, entry.ambiguous, locale()))
   }
   return entry.value
 }
@@ -185,7 +188,10 @@ interface Money {
 
 function moneyOf(form: FormData, name: string): Money {
   const amount = numberOf(form, `${name}.amount`)
-  return { amount, currency: amount === null ? null : currencyOf(form, `${name}.currency`) }
+  return {
+    amount,
+    currency: amount === null ? null : currencyOf(form, `${name}.currency`),
+  }
 }
 
 export interface StoredManualValue {
@@ -202,8 +208,9 @@ function manualValueOf(form: FormData, stored: StoredManualValue, now: Date): Mo
   return { ...money, asOf: unchanged ? stored.asOf : now.toISOString() }
 }
 
-export const QUANTITY_REQUIRED =
-  'Enter how many you hold. A priced holding is valued at price × quantity.'
+export const QUANTITY_REQUIRED = phrase(
+  'Enter how many you hold. A priced holding is valued at price × quantity.',
+)
 
 function feedQuantityOf(form: FormData): number {
   const quantity = numberOf(form, 'feedQuantity', 'quantity')

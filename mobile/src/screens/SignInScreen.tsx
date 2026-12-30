@@ -15,9 +15,9 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useI18n } from '@/i18n'
-import { ApiError } from '@/lib/api'
+import { ApiError, TwoStepRequired } from '@/lib/api'
 import { DEFAULT_ORIGIN, isDevRuntime, PRIVACY_URL, TERMS_URL } from '@/lib/config'
-import { errorText } from '@/lib/errors'
+import { errorText, signInErrorText } from '@/lib/errors'
 import { closeKeyboard } from '@/lib/keyboard'
 import { useSession } from '@/lib/session'
 import type { SocialProvidersStatus } from '@/lib/types'
@@ -33,6 +33,8 @@ import {
   Wordmark,
 } from '@/ui/primitives'
 import { fonts, MAX_FONT_SCALE, radius, space, TOUCH, useColors } from '@/ui/theme'
+import { CodeStep } from './CodeStep'
+import { HumanCheck } from './HumanCheck'
 
 export function SignInScreen() {
   const c = useColors()
@@ -41,8 +43,9 @@ export function SignInScreen() {
   const {
     api,
     signIn,
-    signInWithBrowser,
+    finishTwoStep,
     signInWithSocial,
+    startDemo,
     openSignUp,
     openForgotPassword,
     notice,
@@ -53,7 +56,6 @@ export function SignInScreen() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
-  const [browserBusy, setBrowserBusy] = useState(false)
   const [socialBusy, setSocialBusy] = useState<SocialProvider | null>(null)
   const [providers, setProviders] = useState<SocialProvidersStatus>({
     google: false,
@@ -62,7 +64,8 @@ export function SignInScreen() {
   })
   const [appleNativeAvailable, setAppleNativeAvailable] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [challengeRequired, setChallengeRequired] = useState(false)
+  const [checkingHuman, setCheckingHuman] = useState(false)
+  const [challenge, setChallenge] = useState<string | null>(null)
 
   const emailRef = useRef<TextInputHandle>(null)
   const passwordRef = useRef<TextInputHandle>(null)
@@ -110,7 +113,7 @@ export function SignInScreen() {
   const showWebApple = !showNativeApple && providers.appleWeb
   const showApple = showNativeApple || showWebApple
   const showGoogle = providers.google
-  const anyBusy = busy || browserBusy || socialBusy !== null
+  const anyBusy = busy || socialBusy !== null
 
   const noticeText =
     notice === 'suspended'
@@ -119,10 +122,9 @@ export function SignInScreen() {
         ? t.auth.sessionEnded
         : null
 
-  async function handleSignIn() {
+  async function handleSignIn(humanCheck?: string) {
     clearNotice()
     setError(null)
-    setChallengeRequired(false)
     if (!email.trim() || !password) {
       setError(t.auth.missingCredentials)
       // The message is at the top, out of sight while the keyboard is up.
@@ -132,36 +134,19 @@ export function SignInScreen() {
     setBusy(true)
     await closeKeyboard(emailRef.current, passwordRef.current)
     try {
-      await signIn(origin, email.trim(), password)
+      await signIn(origin, email.trim(), password, humanCheck)
       setPassword('')
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message)
-        if (err.code === 'challenge-required') {
-          setChallengeRequired(true)
-        }
+      if (err instanceof ApiError && err.code === 'challenge-required') {
+        setCheckingHuman(true)
+      } else if (err instanceof TwoStepRequired) {
+        setPassword('')
+        setChallenge(err.challenge)
       } else {
         setError(errorText(err, t))
       }
     } finally {
       setBusy(false)
-    }
-  }
-
-  async function handleBrowserSignIn() {
-    clearNotice()
-    setError(null)
-    setBrowserBusy(true)
-    await closeKeyboard(emailRef.current, passwordRef.current)
-    try {
-      await signInWithBrowser(origin)
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : ''
-      if (msg !== 'browserCancelled') {
-        setError(msg || t.auth.browserCancelled)
-      }
-    } finally {
-      setBrowserBusy(false)
     }
   }
 
@@ -174,13 +159,26 @@ export function SignInScreen() {
     try {
       await signInWithSocial(origin, provider)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : ''
-      if (msg !== 'browserCancelled') {
-        setError(msg || t.auth.socialFailed)
+      if (err instanceof TwoStepRequired) {
+        setChallenge(err.challenge)
+        return
       }
+      setError(signInErrorText(err, t, t.auth.socialFailed))
     } finally {
       setSocialBusy(null)
     }
+  }
+
+  if (challenge !== null) {
+    return (
+      <CodeStep
+        onCode={(code) => finishTwoStep(origin, challenge, code)}
+        onRestart={(reason) => {
+          setChallenge(null)
+          setError(reason)
+        }}
+      />
+    )
   }
 
   return (
@@ -367,19 +365,10 @@ export function SignInScreen() {
           <Button
             label={busy ? t.auth.signingIn : t.auth.signInButton}
             busy={busy}
-            disabled={browserBusy || socialBusy !== null}
+            disabled={socialBusy !== null}
             onPress={() => void handleSignIn()}
             ref={submitRef}
           />
-
-          {challengeRequired ? (
-            <Button
-              label={t.auth.continueInBrowser}
-              variant="quiet"
-              busy={browserBusy}
-              onPress={() => void handleBrowserSignIn()}
-            />
-          ) : null}
 
           <Pressable
             accessibilityRole="link"
@@ -396,14 +385,6 @@ export function SignInScreen() {
         </Card>
 
         <View style={{ gap: space.sm, alignItems: 'center' }}>
-          <Button
-            label={t.auth.continueInBrowser}
-            variant="quiet"
-            busy={browserBusy}
-            disabled={busy || socialBusy !== null}
-            onPress={() => void handleBrowserSignIn()}
-            style={{ width: '100%' }}
-          />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: TOUCH }}>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 14, color: c.inkSoft }}>
               {t.auth.signUpPrompt}
@@ -422,37 +403,63 @@ export function SignInScreen() {
             </Pressable>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Pressable
-              accessibilityRole="link"
+            <FooterLink
+              label={t.auth.privacy}
               onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_URL)}
-              style={{ minHeight: TOUCH, justifyContent: 'center' }}
-            >
-              <Text
-                maxFontSizeMultiplier={MAX_FONT_SCALE}
-                style={{ fontSize: 13, color: c.inkFaint }}
-              >
-                {t.auth.privacy}
-              </Text>
-            </Pressable>
+            />
             <Text style={{ color: c.inkFaint }}>·</Text>
-            <Pressable
-              accessibilityRole="link"
+            <FooterLink
+              label={t.auth.terms}
               onPress={() => void WebBrowser.openBrowserAsync(TERMS_URL)}
-              style={{ minHeight: TOUCH, justifyContent: 'center' }}
-            >
-              <Text
-                maxFontSizeMultiplier={MAX_FONT_SCALE}
-                style={{ fontSize: 13, color: c.inkFaint }}
-              >
-                {t.auth.terms}
-              </Text>
-            </Pressable>
+            />
           </View>
+          {/* Kept quiet for members, but visible: App Review signs in through it, by this label. */}
+          <FooterLink role="button" label={t.auth.tryDemo} disabled={anyBusy} onPress={startDemo} />
         </View>
 
         <Disclaimer text={t.disclaimer} />
       </ScreenScroll>
+      {checkingHuman ? (
+        <HumanCheck
+          origin={origin}
+          onPassed={(token) => {
+            setCheckingHuman(false)
+            void handleSignIn(token)
+          }}
+          onFailed={() => {
+            setCheckingHuman(false)
+            setError(t.auth.humanCheckFailed)
+          }}
+          onCancel={() => setCheckingHuman(false)}
+        />
+      ) : null}
     </SafeAreaView>
+  )
+}
+
+function FooterLink({
+  label,
+  onPress,
+  role = 'link',
+  disabled = false,
+}: {
+  readonly label: string
+  readonly onPress: () => void
+  readonly role?: 'link' | 'button'
+  readonly disabled?: boolean
+}) {
+  const c = useColors()
+  return (
+    <Pressable
+      accessibilityRole={role}
+      disabled={disabled}
+      onPress={onPress}
+      style={{ minHeight: TOUCH, justifyContent: 'center' }}
+    >
+      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 13, color: c.inkFaint }}>
+        {label}
+      </Text>
+    </Pressable>
   )
 }
 

@@ -48,7 +48,7 @@ values, differ on every machine, and fail CI's drift gate. The secrets are decla
 | Cron                 | Job            | What it does |
 | -------------------- | -------------- | ------------ |
 | `4,19,34,49 * * * *` | `refresh`      | The fleet refresh, then the `refresh` heartbeat and the operator alert review. |
-| `7 3 * * *`          | `housekeeping` | Asks the CMS, in order, to replay the erasure ledger, prune `price-fetch-log`, thin old market data, and purge accounts past their retention; then records the `housekeeping` heartbeat and reports any chore failure or `207` as `housekeeping-failed`. |
+| `7 3 * * *`          | `housekeeping` | Asks the CMS, in order, to replay the erasure ledger, prune `price-fetch-log`, thin old market data, and purge accounts past their retention; then writes the index and rate history and the daily prices of each symbol held; then records the `housekeeping` heartbeat and reports any chore failure or `207` as `housekeeping-failed`. |
 | `11 6 * * 1`         | `report`       | The weekly price-failure report, then the `report` heartbeat. |
 
 `jobs.ts` maps each cron string to its job. The minutes sit off the `:00/:15/:30/:45` grid and
@@ -199,8 +199,9 @@ account, and each account's summary carries the error.
 accounts, ordered by oldest per-symbol attempt so neither a busy account nor a repeatedly
 failing symbol starves others, up to 100 held and 50 watched per account and 500 per run. Held
 symbols beyond the cap are counted as `deferredHeldCount` (which marks the run degraded) and
-wait for a later run. A watched symbol that fails three runs in a row backs off exponentially,
-up to a day; a held symbol never backs off. Quote fetches and CMS writes run under bounded
+wait for a later run. A watched symbol that fails three fleet runs in a row backs off
+exponentially, up to a day (member refreshes read the backoff but never write it); a held symbol
+never backs off. Quote fetches and CMS writes run under bounded
 concurrency pools with stagger and one retry on transient failures.
 
 **Accounts run in a pool of three** (`TENANT_CONCURRENCY`). A Worker invocation has six

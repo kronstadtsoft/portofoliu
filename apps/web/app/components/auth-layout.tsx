@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { isRouteErrorResponse, useRouteError } from 'react-router'
+import { rich, said, spoken, t } from '../i18n/text'
+import { LanguageLinks } from './language-links'
 import { Colophon, Wordmark } from './shell'
 import { AccentLink, Notice } from './ui'
 
@@ -20,12 +22,12 @@ export function AuthLayout({
         <Wordmark />
         <div>
           <p className="font-display text-5xl font-medium leading-[1.08] tracking-tightest">
-            The quiet ledger of
-            <br />
-            everything you own.
+            {rich('The quiet ledger of{br}everything you own.', { br: <br /> })}
           </p>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-ink-soft">
-            Net worth across brokers, currencies and continents. Research with a margin of safety.
+            {t(
+              'Net worth across brokers, currencies and continents. Research with a margin of safety.',
+            )}
           </p>
         </div>
         <Colophon />
@@ -35,12 +37,13 @@ export function AuthLayout({
           <div className="mb-8 lg:hidden">
             <Wordmark />
           </div>
-          <h1 className="font-display text-2xl font-medium tracking-tightest">{title}</h1>
-          <p className="mt-1 text-sm leading-relaxed text-ink-soft">{lede}</p>
+          <h1 className="font-display text-2xl font-medium tracking-tightest">{said(title)}</h1>
+          <p className="mt-1 text-sm leading-relaxed text-ink-soft">{spoken(lede)}</p>
           {children}
           {footer === undefined ? null : (
             <div className="mt-8 border-t border-hairline pt-5 text-sm text-ink-soft">{footer}</div>
           )}
+          <LanguageLinks className="mt-8 text-xs" />
         </div>
       </section>
     </main>
@@ -77,20 +80,24 @@ export function AuthErrorBoundary() {
   if (refused) {
     return (
       <AuthOutcome
-        title="That request was refused"
-        lede="It did not come from this site."
-        note="A sign-in or password form only works when it is submitted from a page on this site. Open the page again and retry from there."
-        footer={<AccentLink to="/login">Back to sign in</AccentLink>}
+        title={t('That request was refused')}
+        lede={t('It did not come from this site.')}
+        note={t(
+          'A sign-in or password form only works when it is submitted from a page on this site. Open the page again and retry from there.',
+        )}
+        footer={<AccentLink to="/login">{t('Back to sign in')}</AccentLink>}
       />
     )
   }
 
   return (
     <AuthOutcome
-      title="This is on us"
-      lede="The sign-in service did not answer."
-      note="Nothing was changed and nothing was sent. Try again in a moment; if it keeps happening, it is on our side, not yours."
-      footer={<AccentLink to="/login">Back to sign in</AccentLink>}
+      title={t('This is on us')}
+      lede={t('The sign-in service did not answer.')}
+      note={t(
+        'Nothing was changed and nothing was sent. Try again in a moment; if it keeps happening, it is on our side, not yours.',
+      )}
+      footer={<AccentLink to="/login">{t('Back to sign in')}</AccentLink>}
     />
   )
 }

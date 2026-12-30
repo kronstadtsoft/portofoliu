@@ -170,6 +170,7 @@ describe('Dashboard surfacing', () => {
           quantity: 5,
           createdAt: '2026-01-01T00:00:00.000Z',
           splitDecisions: {},
+          splitRatios: {},
         },
         {
           id: 2,
@@ -181,6 +182,7 @@ describe('Dashboard surfacing', () => {
           quantity: 5,
           createdAt: '2026-01-01T00:00:00.000Z',
           splitDecisions: {},
+          splitRatios: {},
         },
         {
           id: 3,

@@ -1,4 +1,11 @@
 import { expect, test } from './support/fixtures'
+import {
+  createDoc,
+  deleteDoc,
+  ownerContext,
+  TENANT_EMAIL_DOMAIN,
+  TENANT_PASSWORD,
+} from './support/tenants'
 import { landingHeadline } from './support/views'
 
 const NO_SESSION = { cookies: [], origins: [] }
@@ -42,5 +49,42 @@ test.describe('the dev session', () => {
 
     await page.goto('/holdings')
     await expect(page).toHaveURL('/login?next=%2Fholdings')
+  })
+})
+
+test.describe('a member who has not confirmed the address', () => {
+  test.use({ storageState: NO_SESSION })
+
+  test('is told to confirm it, and only with the right password', async ({ page, playwright }) => {
+    const owner = await ownerContext(playwright)
+    const email = `e2e-unconfirmed-${Date.now()}@${TENANT_EMAIL_DOMAIN}`
+    const id = await createDoc(owner, 'users', {
+      email,
+      password: TENANT_PASSWORD,
+      role: 'member',
+      status: 'active',
+      _verified: false,
+    })
+    try {
+      const signIn = async (password: string): Promise<void> => {
+        await page.goto('/login')
+        await page.getByLabel('Email').fill(email)
+        await page.getByLabel('Password', { exact: true }).fill(password)
+        await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+      }
+      await signIn('not the password at all')
+      await expect(page.getByText('Wrong email or password.')).toBeVisible()
+      await signIn(TENANT_PASSWORD)
+      await expect(page.getByText('Confirm your email address first.')).toBeVisible()
+
+      const onPhone = await page.request.post('/api/mobile/auth/login', {
+        data: { email, password: TENANT_PASSWORD },
+      })
+      expect(onPhone.status()).toBe(403)
+      expect(await onPhone.json()).toMatchObject({ code: 'email-unconfirmed' })
+    } finally {
+      await deleteDoc(owner, 'users', id)
+      await owner.dispose()
+    }
   })
 })

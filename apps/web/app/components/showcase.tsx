@@ -12,6 +12,7 @@ import researchDarkUrl from '../assets/showcase/research-dark.webp?url'
 import researchDarkMobileUrl from '../assets/showcase/research-dark-mobile.webp?url'
 import researchLightUrl from '../assets/showcase/research-light.webp?url'
 import researchLightMobileUrl from '../assets/showcase/research-light-mobile.webp?url'
+import { phrase, rich, said, t } from '../i18n/text'
 import { CLAUDE_DIRECTORY_LABEL, CLAUDE_DIRECTORY_URL } from '../lib/assistant'
 import { AccentLink, KICKER } from './ui'
 
@@ -35,10 +36,13 @@ interface ScreenTab {
 const SCREEN_TABS: readonly ScreenTab[] = [
   {
     id: 'net-worth',
-    label: 'Net worth',
-    caption:
+    label: phrase('Net worth'),
+    caption: phrase(
       'Total net worth in your base currency, gross assets vs debt, category breakdown, and a daily trend series.',
-    alt: 'Portofoliu Net worth screen showing 188,198 EUR net worth, 260,198 EUR gross assets, -72,000 EUR owed, and category allocation across property, equities, cash and gold.',
+    ),
+    alt: phrase(
+      'Portofoliu Net worth screen showing 188,198 EUR net worth, 260,198 EUR gross assets, -72,000 EUR owed, and category allocation across property, equities, cash and gold.',
+    ),
     desktopLight: dashboardLightUrl,
     desktopDark: dashboardDarkUrl,
     mobileLight: dashboardLightMobileUrl,
@@ -50,10 +54,13 @@ const SCREEN_TABS: readonly ScreenTab[] = [
   },
   {
     id: 'holdings',
-    label: 'Holdings',
-    caption:
+    label: phrase('Holdings'),
+    caption: phrase(
       'Multi-broker and multi-currency positions grouped by account or category, including global ETFs, US/EU stocks and BVB (.RO) tickers.',
-    alt: 'Portofoliu Holdings screen grouped by account showing property and Interactive Brokers positions with valuations, cost basis and portfolio weights.',
+    ),
+    alt: phrase(
+      'Portofoliu Holdings screen grouped by account showing property and Interactive Brokers positions with valuations, cost basis and portfolio weights.',
+    ),
     desktopLight: holdingsLightUrl,
     desktopDark: holdingsDarkUrl,
     mobileLight: holdingsLightMobileUrl,
@@ -65,10 +72,13 @@ const SCREEN_TABS: readonly ScreenTab[] = [
   },
   {
     id: 'research',
-    label: 'Research',
-    caption:
+    label: phrase('Research'),
+    caption: phrase(
       'Keep your thesis, DCF or multiples estimate, margin of safety, Bear/Base/Bull scenarios, buy zone, and price alerts beside each position.',
-    alt: 'Portofoliu Research note for ASML Holding showing +16.9% margin of safety, +12.5% expected return, and DCF intrinsic value of 780.00 EUR against latest price 648.50 EUR.',
+    ),
+    alt: phrase(
+      'Portofoliu Research note for ASML Holding showing +16.9% margin of safety, +12.5% expected return, and DCF intrinsic value of 780.00 EUR against latest price 648.50 EUR.',
+    ),
     desktopLight: researchLightUrl,
     desktopDark: researchDarkUrl,
     mobileLight: researchLightMobileUrl,
@@ -82,9 +92,10 @@ const SCREEN_TABS: readonly ScreenTab[] = [
 
 const CLAUDE_TAB = {
   id: 'claude' as const,
-  label: 'With Claude',
-  caption:
+  label: phrase('With Claude'),
+  caption: phrase(
     'Connect Claude, ChatGPT or any MCP client over OAuth 2.1 with read-only or read-write consent. It never moves money.',
+  ),
 }
 
 const ALL_TABS: readonly { readonly id: ShowcaseTabId; readonly label: string }[] = [
@@ -95,26 +106,26 @@ const ALL_TABS: readonly { readonly id: ShowcaseTabId; readonly label: string }[
 const DEMO_BUY_ZONES = [
   {
     symbol: 'ASML.AS',
-    name: 'ASML Holding',
+    name: phrase('ASML Holding'),
     price: '648.50 EUR',
     target: '780.00 EUR',
-    zone: 'In zone · 580-665',
+    zone: phrase('In zone · 580-665'),
     inZone: true,
   },
   {
     symbol: 'TLV.RO',
-    name: 'Banca Transilvania',
+    name: phrase('Banca Transilvania'),
     price: '28.40 RON',
     target: '33.50 RON',
-    zone: 'In zone · 25-29',
+    zone: phrase('In zone · 25-29'),
     inZone: true,
   },
   {
     symbol: 'SPGI',
-    name: 'S&P Global',
+    name: phrase('S&P Global'),
     price: '502.40 USD',
     target: '545.00 USD',
-    zone: 'Above · 440-485',
+    zone: phrase('Above · 440-485'),
     inZone: false,
   },
 ] as const
@@ -145,7 +156,7 @@ function ScreenPreview({ tab }: { tab: ScreenTab }) {
       />
       <img
         src={tab.desktopLight}
-        alt={tab.alt}
+        alt={said(tab.alt)}
         width={tab.desktopWidth}
         height={tab.desktopHeight}
         decoding="async"
@@ -161,7 +172,7 @@ function ClaudePreview() {
     <div className="bg-surface px-5 py-6 sm:px-8 sm:py-8">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-4">
         <p className="text-xs font-medium text-ink-soft">
-          Claude · Portofoliu connector (read-only scope)
+          {t('Claude · Portofoliu connector (read-only scope)')}
         </p>
         <code className="rounded border border-hairline bg-paper px-2.5 py-1 font-mono text-[11px] text-ink-faint">
           {MCP_URL.replace('https://', '')}
@@ -170,33 +181,40 @@ function ClaudePreview() {
 
       <div className="mt-5 space-y-5">
         <div className="ml-auto max-w-xl rounded-lg border border-hairline bg-paper px-4 py-3 text-sm leading-relaxed text-ink">
-          What is my net worth in EUR after debt, and are any of my researched stocks in their buy
-          zone?
+          {t(
+            'What is my net worth in EUR after debt, and are any of my researched stocks in their buy zone?',
+          )}
         </div>
 
         <div className="inline-flex max-w-full items-baseline gap-2 rounded-md border border-hairline bg-paper px-3 py-1.5 font-mono text-xs text-ink-soft">
           <span className="shrink-0 font-semibold text-accent" aria-hidden="true">
             ✓
           </span>
-          <span>Called portfolio_summary · list_research</span>
+          <span>{t('Called portfolio_summary · list_research')}</span>
         </div>
 
         <div className="space-y-4 text-sm leading-relaxed text-ink">
           <p>
-            Your net worth is <strong className="tnum font-mono font-medium">188,198 EUR</strong> (
-            <span className="tnum font-mono">260,198 EUR</span> gross assets minus your{' '}
-            <span className="tnum font-mono">72,000 EUR</span> mortgage). All 10 holdings are
-            valued: 0 stale, 0 unvalued.
+            {rich(
+              'Your net worth is <b>188,198 EUR</b> (<span>260,198 EUR</span> gross assets minus your <span2>72,000 EUR</span2> mortgage). All 10 holdings are valued: 0 stale, 0 unvalued.',
+              {
+                b: (inner) => <strong className="tnum font-mono font-medium">{inner}</strong>,
+                span: (inner) => <span className="tnum font-mono">{inner}</span>,
+                span2: (inner) => <span className="tnum font-mono">{inner}</span>,
+              },
+            )}
           </p>
 
           <div className="overflow-x-auto rounded-md border border-hairline bg-paper">
             <table className="w-full border-collapse text-left font-mono text-xs">
               <thead>
                 <tr className="border-b border-hairline text-[10px] uppercase tracking-[0.14em] text-ink-faint">
-                  <th className="px-2.5 py-2.5 font-medium sm:px-3.5">Symbol</th>
-                  <th className="px-2.5 py-2.5 font-medium sm:px-3.5">Price</th>
-                  <th className="px-3.5 py-2.5 font-medium max-sm:hidden">Target</th>
-                  <th className="px-2.5 py-2.5 text-right font-medium sm:px-3.5">Buy zone</th>
+                  <th className="px-2.5 py-2.5 font-medium sm:px-3.5">{t('Symbol')}</th>
+                  <th className="px-2.5 py-2.5 font-medium sm:px-3.5">{t('Price')}</th>
+                  <th className="px-3.5 py-2.5 font-medium max-sm:hidden">{t('Target')}</th>
+                  <th className="px-2.5 py-2.5 text-right font-medium sm:px-3.5">
+                    {t('Buy zone')}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hairline">
@@ -221,18 +239,21 @@ function ClaudePreview() {
           </div>
 
           <p className="text-ink-soft">
-            Both <strong className="font-medium text-ink">ASML Holding</strong> (16.9% margin of
-            safety) and <strong className="font-medium text-ink">Banca Transilvania</strong> (15.2%
-            margin of safety) sit inside your saved buy zones. S&amp;P Global is 3.6% above its
-            upper edge.
+            {rich(
+              'Both <b>ASML Holding</b> (16.9% margin of safety) and <b2>Banca Transilvania</b2> (15.2% margin of safety) sit inside your saved buy zones. S&P Global is 3.6% above its upper edge.',
+              {
+                b: (inner) => <strong className="font-medium text-ink">{inner}</strong>,
+                b2: (inner) => <strong className="font-medium text-ink">{inner}</strong>,
+              },
+            )}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-hairline pt-4 text-sm">
           <AccentLink href={CLAUDE_DIRECTORY_URL} external={true}>
-            {CLAUDE_DIRECTORY_LABEL}
+            {said(CLAUDE_DIRECTORY_LABEL)}
           </AccentLink>
-          <AccentLink to="/assistants">ChatGPT, Claude Code and Cursor setup</AccentLink>
+          <AccentLink to="/assistants">{t('ChatGPT, Claude Code and Cursor setup')}</AccentLink>
         </div>
       </div>
     </div>
@@ -273,10 +294,10 @@ export function ProductShowcase() {
   return (
     <figure aria-labelledby={`${baseId}-caption`}>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <p className={KICKER}>Inside the ledger · invented demo figures</p>
+        <p className={KICKER}>{t('Inside the ledger · invented demo figures')}</p>
         <div
           role="tablist"
-          aria-label="Product screens"
+          aria-label={t('Product screens')}
           className="flex flex-wrap items-center gap-0.5 rounded-lg border border-hairline bg-surface p-1 sm:gap-1"
         >
           {ALL_TABS.map((tab, index) => {
@@ -298,7 +319,7 @@ export function ProductShowcase() {
                     : 'text-ink-soft hover:bg-accent-wash/60 hover:text-ink'
                 }`}
               >
-                {tab.label}
+                {said(tab.label)}
               </button>
             )
           })}
@@ -320,8 +341,8 @@ export function ProductShowcase() {
         id={`${baseId}-caption`}
         className="mt-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-xs leading-relaxed text-ink-faint"
       >
-        <span>{activeCaption}</span>
-        <span>Every member’s ledger starts empty. Demo figures are invented.</span>
+        <span>{said(activeCaption)}</span>
+        <span>{t('Every member’s ledger starts empty. Demo figures are invented.')}</span>
       </figcaption>
     </figure>
   )

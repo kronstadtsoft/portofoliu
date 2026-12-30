@@ -10,7 +10,7 @@ catalog:
   '@types/react-dom': ^19.2.4
   react: ^19.2.9
   react-dom: ^19.2.9
-  typescript: 7.0.2
+  typescript: 7.1.2
   vitest: ^4.1.12
   wrangler: 4.148.0
 
@@ -43,7 +43,7 @@ catalogs:
 overrides:
   'dompurify@<3.5.0': '^3.5.0'
   'nanoid@<3.3.17': '^3.3.17'
-  'esbuild@<0.25.0': '^0.25.0'
+  'esbuild@<0.25.0': '^0.28.0'
   'sharp@<0.35.5': '^0.35.5'
   'undici@>=7.0.0 <7.30.1': '^7.30.1'
   'ws@>=8.0.0 <8.23.0': '^8.23.0'
@@ -64,6 +64,10 @@ overrides:
   'semver@>=6.0.0 <6.3.2': '^6.3.2'
   'terser@>=5.0.0 <5.51.3': '^5.51.3'
   'vite@>=8.2.0 <8.2.5': '^8.2.5'
+
+# pdfjs-dist asks for it to draw pages in Node. Here it only reads text, in the browser.
+ignoredOptionalDependencies:
+  - '@napi-rs/canvas'
 
 allowBuilds:
   '@tailwindcss/oxide': true

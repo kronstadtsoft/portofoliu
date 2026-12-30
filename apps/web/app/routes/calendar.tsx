@@ -10,6 +10,7 @@ import {
   TypeFilter,
   type UpcomingEventView,
 } from '../components/calendar-grid'
+import { ExpectedDividendsSection } from '../components/expected-dividends'
 import { RouteErrorBoundary } from '../components/route-error'
 import {
   AccentLink,
@@ -19,17 +20,21 @@ import {
   PageHeading,
   SavedNotice,
 } from '../components/ui'
+import { rich, t } from '../i18n/text'
 import {
+  isoDay,
   monthWindow,
   parseMonth,
   parseType,
   shapeCalendar,
   UPCOMING_LIMIT,
 } from '../lib/calendar-data'
+import { readMonthEvents } from '../lib/calendar-data.server'
 import { CALENDAR_LINK_ID } from '../lib/calendar-feed'
 import { asNumber, asRecord, query } from '../lib/cms-json'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
+import { readExpectedDividends } from '../lib/expected-dividends.server'
 import { startOfDayIn } from '../lib/formats'
 import { savedOf } from '../lib/ledger-fields'
 import { memberTimeZone } from '../lib/member-settings.server'
@@ -43,12 +48,10 @@ import {
 import type { Route } from './+types/calendar'
 
 export function meta() {
-  return [{ title: 'Calendar — Portofoliu' }]
+  return [{ title: t('Calendar — Portofoliu') }]
 }
 
 const ID_PATTERN = /^\d+$/
-
-const GRID_LIMIT = 200
 
 const FORBIDDEN = 403
 
@@ -61,13 +64,13 @@ function noticeFor(params: URLSearchParams, days: readonly CalendarDayView[]): s
     return null
   }
   if (saved.kind === 'deleted') {
-    return 'Deleted the event.'
+    return t('Deleted the event.')
   }
   const title = days.flatMap((day) => day.events).find((event) => event.id === saved.id)?.title
   if (title === undefined) {
     return null
   }
-  return saved.kind === 'added' ? `Added ${title}.` : `Updated ${title}.`
+  return saved.kind === 'added' ? t('Added {title}.', { title }) : t('Updated {title}.', { title })
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -82,17 +85,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const { start, end } = monthWindow(ref)
   const typed = type === null ? {} : { 'where[type][equals]': type }
 
-  const [gridBody, upcomingBody, countBody] = await Promise.all([
-    cms.read(
-      `/api/events?${query({
-        depth: '1',
-        sort: 'date',
-        limit: String(GRID_LIMIT),
-        'where[date][greater_than_equal]': start,
-        'where[date][less_than]': end,
-        ...typed,
-      })}`,
-    ),
+  const [gridBody, upcomingBody, countBody, expected] = await Promise.all([
+    readMonthEvents(cms, { start, end }, typed),
     cms.read(
       `/api/events?${query({
         depth: '1',
@@ -103,6 +97,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       })}`,
     ),
     cms.read(`/api/events?${query({ depth: '0', limit: '1' })}`),
+    type === null || type === 'ex-dividend' ? readExpectedDividends(cms, isoDay(now)) : null,
   ])
 
   const shaped = shapeCalendar({
@@ -113,7 +108,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     upcomingBody,
     totalCount: asNumber(asRecord(countBody)?.['totalDocs']) ?? 0,
   })
-  return { ...shaped, notice: noticeFor(params, shaped.days) }
+  return { ...shaped, expected, notice: noticeFor(params, shaped.days) }
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -123,7 +118,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   const id = String(form.get('id') ?? '')
   const done = String(form.get('done') ?? '') === 'true'
   if (!ID_PATTERN.test(id)) {
-    return data({ error: 'That event id makes no sense.' }, { status: 400 })
+    return data({ error: t('That event id makes no sense.') }, { status: 400 })
   }
   const response = await cms.fetch(`/api/events/${id}`, {
     method: 'PATCH',
@@ -150,8 +145,8 @@ function DoneToggle({ event }: { event: UpcomingEventView }) {
       <button
         type="submit"
         aria-pressed={event.done}
-        aria-label={`Done — ${event.title}`}
-        className={`grid size-4 place-items-center rounded-[4px] border text-[10px] leading-none transition-colors ${
+        aria-label={t('Done — {title}', { title: event.title })}
+        className={`relative grid size-5 place-items-center rounded-[4px] border text-xs after:absolute after:-inset-2.5 after:content-[''] leading-none transition-colors ${
           event.done
             ? 'border-accent bg-accent text-on-accent'
             : 'border-hairline text-transparent hover:border-accent'
@@ -195,9 +190,13 @@ function UpcomingRow({ event }: { event: UpcomingEventView }) {
 
 function EmptyCalendar({ addTo }: { addTo: string }) {
   return (
-    <EmptyState title="No events yet" action={<ButtonLink to={addTo}>Add event</ButtonLink>}>
-      A results day, a dividend date, a checkpoint you set yourself — whatever you add lands in this
-      grid and in the list below.
+    <EmptyState
+      title={t('No events yet')}
+      action={<ButtonLink to={addTo}>{t('Add event')}</ButtonLink>}
+    >
+      {t(
+        'A results day, a dividend date, a checkpoint you set yourself — whatever you add lands in this grid and in the list below.',
+      )}
     </EmptyState>
   )
 }
@@ -211,12 +210,14 @@ export default function Calendar({ actionData, loaderData }: Route.ComponentProp
   const { month, monthLabel, type } = loaderData
   const addTo = addHref(month, loaderData.thisMonth)
   const empty = loaderData.totalCount === 0
+  const expected = loaderData.expected?.dividends ?? []
+  const expectedHere = expected.some(({ day }) => day.startsWith(month))
   const error = actionData === undefined ? null : actionData.error
   return (
     <div className="space-y-6">
       <PageHeading
-        kicker="Dates to watch"
-        title="Calendar"
+        kicker={t('Dates to watch')}
+        title={t('Calendar')}
         aside={
           <>
             <MonthNav
@@ -226,7 +227,7 @@ export default function Calendar({ actionData, loaderData }: Route.ComponentProp
               thisMonth={loaderData.thisMonth}
               type={type}
             />
-            <ButtonLink to={addTo}>Add event</ButtonLink>
+            <ButtonLink to={addTo}>{t('Add event')}</ButtonLink>
           </>
         }
       />
@@ -242,22 +243,28 @@ export default function Calendar({ actionData, loaderData }: Route.ComponentProp
 
       {error === null ? null : <Notice tone="alert">{error}</Notice>}
 
-      <MonthGrid days={loaderData.days} label={`${monthLabel} calendar`} />
+      <MonthGrid
+        days={loaderData.days}
+        expected={expected}
+        label={t('{monthLabel} calendar', { monthLabel })}
+      />
 
       <div className="sm:hidden">
-        <MonthList days={loaderData.days} />
+        <MonthList days={loaderData.days} expected={expected} />
       </div>
 
       {empty ? <EmptyCalendar addTo={addTo} /> : null}
 
-      {!empty && loaderData.monthCount === 0 ? (
-        <p className="text-sm text-ink-faint">Nothing in this month.</p>
+      {!(empty || expectedHere) && loaderData.monthCount === 0 ? (
+        <p className="text-sm text-ink-faint">{t('Nothing in this month.')}</p>
       ) : null}
 
       <section className="space-y-1 pt-2">
-        <h2 className="font-display text-xl font-medium tracking-tightest">Upcoming</h2>
+        <h2 className="font-display text-xl font-medium tracking-tightest">{t('Upcoming')}</h2>
         {loaderData.upcoming.length === 0 ? (
-          <p className="pt-2 text-sm text-ink-faint">Nothing scheduled from today onwards.</p>
+          <p className="pt-2 text-sm text-ink-faint">
+            {t('Nothing scheduled from today onwards.')}
+          </p>
         ) : (
           <ul>
             {loaderData.upcoming.map((event) => (
@@ -268,9 +275,12 @@ export default function Calendar({ actionData, loaderData }: Route.ComponentProp
       </section>
 
       <p className="text-sm text-ink-soft">
-        See these in your own calendar app:{' '}
-        <AccentLink to={`/settings#${CALENDAR_LINK_ID}`}>make a calendar link</AccentLink>.
+        {rich('See these in your own calendar app: <a>make a calendar link</a>.', {
+          a: (inner) => <AccentLink to={`/settings#${CALENDAR_LINK_ID}`}>{inner}</AccentLink>,
+        })}
       </p>
+
+      {loaderData.expected === null ? null : <ExpectedDividendsSection {...loaderData.expected} />}
     </div>
   )
 }

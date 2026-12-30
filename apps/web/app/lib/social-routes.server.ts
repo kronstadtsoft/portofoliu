@@ -14,7 +14,13 @@ import {
   socialCsrfFromCookie,
 } from './cookies.server'
 import { log } from './log.server'
-import { mobileCallbackUrl, parseMobileAuthParams, sealMobileAuthCode } from './mobile-auth.server'
+import {
+  mobileAuthPath,
+  mobileCallbackUrl,
+  parseMobileAuthParams,
+  sealMobileAuthCode,
+} from './mobile-auth.server'
+import { toSecondStep } from './second-step.server'
 import {
   buildAppleAuthorizeUrl,
   buildGoogleAuthorizeUrl,
@@ -23,6 +29,7 @@ import {
   exchangeGoogleCode,
   openSocialState,
   randomOAuthToken,
+  type SocialAuthState,
   sealSocialState,
   socialProvidersOf,
 } from './social-auth.server'
@@ -37,6 +44,9 @@ function withinSocialLimit(env: Env, request: Request, action: string): Promise<
     log,
   })
 }
+
+/** What Google and Apple answer when the member turned back. Any other error is a failure. */
+const CANCELLATIONS: readonly string[] = ['access_denied', 'user_cancelled_authorize']
 
 function withSocialReason(next: string, reason: SocialReason): string {
   const url = new URL(next, 'https://next.invalid')
@@ -157,6 +167,16 @@ export async function startSocialOAuth(
   return redirect(authorizeUrl, { headers })
 }
 
+// A sign-in for the app that needs a code cannot go straight back to it: the code page is in this
+// browser, and the page after it hands the session over, as after a password.
+const afterSignIn = (state: SocialAuthState): string => {
+  if (state.mode === 'mobile' && state.mobileChallenge && state.mobileState) {
+    return mobileAuthPath(state.mobileChallenge, state.mobileState)
+  }
+  const next = safeNext(state.next)
+  return state.member === null ? next : withSocialReason(next, 'confirmed')
+}
+
 export async function finishSocialOAuth(
   provider: SocialProvider,
   request: Request,
@@ -198,7 +218,12 @@ export async function finishSocialOAuth(
     return failRedirect('rate-limited', 'rate_limited')
   }
   if (params.errorParam) {
-    return failRedirect('cancelled', 'access_denied')
+    if (CANCELLATIONS.includes(params.errorParam)) {
+      return failRedirect('cancelled', 'access_denied')
+    }
+    // The value itself comes from the browser, so it stays out of the log.
+    log('warn', 'a sign-in provider answered with an error', { provider })
+    return failRedirect('failed', 'provider_error')
   }
   if (state === null || !params.code) {
     return failRedirect('failed', 'invalid_state')
@@ -261,6 +286,9 @@ export async function finishSocialOAuth(
     member: state.member,
   })
   if (!outcome.ok) {
+    if (outcome.kind === 'two-step') {
+      return toSecondStep(outcome.challenge, afterSignIn(state), clearHeaders())
+    }
     if (outcome.kind === 'other-member') {
       return failRedirect('other-member', 'sign_in_failed')
     }
@@ -297,9 +325,5 @@ export async function finishSocialOAuth(
   }
 
   headers.append('Set-Cookie', sessionCookie(outcome.token, outcome.exp))
-  const next = safeNext(state.next)
-  return redirect(state.member === null ? next : withSocialReason(next, 'confirmed'), {
-    status: 303,
-    headers,
-  })
+  return redirect(afterSignIn(state), { status: 303, headers })
 }

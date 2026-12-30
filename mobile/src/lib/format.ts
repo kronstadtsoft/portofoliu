@@ -1,8 +1,8 @@
-import type { ValuationIssue } from '@portfolio/shared'
+import type { LabelLocale, ValuationIssue } from '@portfolio/shared'
 
 const MINUS = '\u2212'
 
-export type LocaleCode = 'en' | 'ro'
+export type LocaleCode = LabelLocale
 
 function intlLocale(locale: LocaleCode): string {
   return locale === 'ro' ? 'ro-RO' : 'en-IE'

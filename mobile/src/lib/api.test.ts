@@ -165,4 +165,48 @@ describe('mobile API client', () => {
       },
     })
   })
+
+  test('hands on the challenge of a two-step sign-in, and ends it with a code', async () => {
+    const requests: { path: string; body: unknown }[] = []
+    const client = createApiClient({
+      getSession: () => null,
+      onSessionUpdated: () => undefined,
+      onSessionEnded: () => undefined,
+      fetchImpl: (input, init) => {
+        const { pathname: path } = new URL(input)
+        const body = JSON.parse(String(init?.body)) as { code?: string }
+        requests.push({ path, body })
+        if (path !== '/api/mobile/auth/two-step') {
+          return Promise.resolve(
+            Response.json(
+              { code: 'two-step-required', challenge: 'sealed', error: 'A code.' },
+              { status: 401 },
+            ),
+          )
+        }
+        return Promise.resolve(
+          body.code === '123456'
+            ? Response.json({ token: 'tok-2fa', exp: 2_000_000_000, user: USER })
+            : Response.json({ code: 'two-step-wrong-code', error: 'Wrong.' }, { status: 401 }),
+        )
+      },
+    })
+    const origin = 'https://portofoliu.app'
+    const asked = { name: 'TwoStepRequired', challenge: 'sealed', code: 'two-step-required' }
+
+    await expect(client.login(origin, USER.email, 'pass')).rejects.toMatchObject(asked)
+    await expect(
+      client.loginWithAppleNative(origin, { identityToken: 'eyJ.sig', rawNonce: 'nonce' }),
+    ).rejects.toMatchObject(asked)
+    await expect(client.finishTwoStep(origin, 'sealed', '000000')).rejects.toMatchObject({
+      code: 'two-step-wrong-code',
+    })
+
+    const session = await client.finishTwoStep(origin, 'sealed', '123456')
+    expect(session).toEqual({ origin, token: 'tok-2fa', exp: 2_000_000_000, user: USER })
+    expect(requests.at(-1)).toEqual({
+      path: '/api/mobile/auth/two-step',
+      body: { challenge: 'sealed', code: '123456' },
+    })
+  })
 })

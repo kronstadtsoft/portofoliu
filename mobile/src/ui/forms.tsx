@@ -25,27 +25,38 @@ export function useRequestId(): string {
   return id
 }
 
+interface Refusal {
+  readonly problems: DraftProblems
+  /** A reason that belongs to no single field. */
+  readonly reason: string | null
+  /** What was refused. The refusal goes once the member changes it. */
+  readonly draft: object
+}
+
+const NOTHING_REFUSED: Refusal = { problems: {}, reason: null, draft: {} }
+
 /** Runs one write at a time and keeps its failure where the form can show it. */
 export function useWrite(draft: object) {
   const { t } = useI18n()
   const invalidate = useInvalidateLedger()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [refused, setRefused] = useState<{
-    readonly problems: DraftProblems
-    readonly draft: object
-  }>({ problems: {}, draft })
+  const [refused, setRefused] = useState<Refusal>(NOTHING_REFUSED)
 
-  async function run(write: () => Promise<void>) {
+  /** `writes` is false for a question that cannot have changed the ledger, whatever it answers. */
+  async function run(write: () => Promise<void>, { writes = true } = {}) {
     setBusy(true)
     setError(null)
+    setRefused(NOTHING_REFUSED)
     await closeKeyboard()
     try {
       await write()
     } catch (err) {
       setError(errorText(err, t))
       // The write may have reached the record all the same, or met a newer version of it.
-      void invalidate()
+      if (writes) {
+        void invalidate()
+      }
     } finally {
       setBusy(false)
     }
@@ -53,7 +64,7 @@ export function useWrite(draft: object) {
 
   /** Writes what an editor read from its fields, or marks the fields that stop it. */
   function save(read: SaveBody, write: (body: Record<string, unknown>) => Promise<void>) {
-    setRefused({ problems: read.ok ? {} : read.problems, draft })
+    setRefused({ problems: read.ok ? {} : read.problems, reason: null, draft })
     if (read.ok) {
       void run(() => write(read.body))
     } else {
@@ -79,10 +90,35 @@ export function useWrite(draft: object) {
     ])
   }
 
-  /** Stops a save for a reason that belongs to no single field. */
-  const refuse = (reason: string) => setError(reason)
+  /** Takes back what the last attempt said, for an editor that starts over. */
+  const clear = () => setError(null)
 
-  return { busy, error, problem, run, save, refuse, confirm }
+  /** Stops a save for a reason that belongs to no single field, until any field changes. */
+  function refuse(reason: string) {
+    setError(null)
+    setRefused({ problems: {}, reason, draft })
+  }
+  // By value, since an editor may build its draft again on every render.
+  const standing =
+    refused.reason !== null && JSON.stringify(refused.draft) === JSON.stringify(draft)
+
+  /** Closes a saved editor without waiting for the screens behind it to read the record again. */
+  function leave() {
+    void invalidate()
+    router.back()
+  }
+
+  return {
+    busy,
+    error: error ?? (standing ? refused.reason : null),
+    problem,
+    run,
+    save,
+    refuse,
+    clear,
+    confirm,
+    leave,
+  }
 }
 
 /**
@@ -95,6 +131,8 @@ export function EditorScreen({
   busy,
   ready = true,
   onSave,
+  saveLabel,
+  busyLabel,
   children,
   actions,
 }: {
@@ -104,6 +142,8 @@ export function EditorScreen({
   /** False until the record being edited has loaded, so a save cannot replace it with blanks. */
   readonly ready?: boolean
   readonly onSave: () => void
+  readonly saveLabel?: string
+  readonly busyLabel?: string
   readonly children: ReactNode
   readonly actions?: ReactNode
 }) {
@@ -137,7 +177,7 @@ export function EditorScreen({
         {children}
         {error === null ? null : <Notice tone="alert">{error}</Notice>}
         <Button
-          label={busy ? t.common.saving : t.common.save}
+          label={busy ? (busyLabel ?? t.common.saving) : (saveLabel ?? t.common.save)}
           busy={busy}
           disabled={!ready}
           onPress={onSave}

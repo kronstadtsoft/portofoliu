@@ -1,9 +1,11 @@
-import { FRONT_DOOR_HEADER } from '@portfolio/shared'
+import { EMAIL_UNCONFIRMED_CODE, FRONT_DOOR_HEADER } from '@portfolio/shared'
 import {
   AuthenticationError,
   type CollectionBeforeChangeHook,
   type CollectionBeforeOperationHook,
   type CollectionBeforeValidateHook,
+  LockedAuth,
+  UnverifiedEmail,
 } from 'payload'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -18,6 +20,7 @@ import {
 } from '../src/auth/credentialGuards'
 import { PASSWORD_HASH_ITERATIONS } from '../src/auth/passwordCheck'
 import { CHANGING_PASSWORD, RESETTING_PASSWORD } from '../src/auth/passwordContext'
+import { nameUnconfirmedLogin } from '../src/auth/unconfirmed'
 import { Users } from '../src/collections/Users'
 import { derived } from './fakes/pbkdf2'
 
@@ -206,6 +209,12 @@ describe('account recovery over HTTP', () => {
 
 type LoginArgs = Parameters<CollectionBeforeOperationHook>[0]
 
+// Answers that this owner has no second step.
+const noTwoStep = {
+  prepare: () => ({ bind: () => ({}) }),
+  batch: () => Promise.resolve([{ meta: { changes: 0 }, results: [] }]),
+}
+
 const publicLogin = (
   data: Record<string, unknown>,
   stored: unknown,
@@ -224,6 +233,7 @@ const publicLogin = (
         headers,
         payload: {
           db: {
+            client: noTwoStep,
             findOne: (query: unknown) => {
               lookups.push(query)
               return Promise.resolve(stored)
@@ -299,6 +309,17 @@ describe('signing in on the public CMS origin', () => {
   it('is wired ahead of the login, with no account lock left to trip', () => {
     expect(Users.hooks?.beforeOperation).toContain(refusePublicMemberLogin)
     expect(Users.auth).toMatchObject({ maxLoginAttempts: 0 })
-    expect(Users.hooks?.afterError).toBeUndefined()
+    expect(Users.hooks?.afterError).toEqual([nameUnconfirmedLogin])
+  })
+
+  it('names an unconfirmed address, and leaves every other refusal as Payload wrote it', () => {
+    const answerTo = (error: Error) =>
+      nameUnconfirmedLogin({ error } as unknown as Parameters<typeof nameUnconfirmedLogin>[0])
+
+    expect(answerTo(new UnverifiedEmail({}))).toMatchObject({
+      response: { errors: [{ data: { code: EMAIL_UNCONFIRMED_CODE } }] },
+    })
+    expect(answerTo(new AuthenticationError())).toBeUndefined()
+    expect(answerTo(new LockedAuth())).toBeUndefined()
   })
 })

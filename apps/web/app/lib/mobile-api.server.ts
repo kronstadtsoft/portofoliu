@@ -4,17 +4,34 @@ import {
   CURRENT_UPDATED_AT,
   clientBucketOf,
   dailyMovement,
+  EMAIL_UNCONFIRMED_CODE,
   EXPECTED_UPDATED_AT_HEADER,
+  EXPOSURE_FIELDS,
+  exposureLabel,
+  type LabelLocale,
+  LIABILITY_KIND,
+  lentName,
   MCP_URL,
+  namedSplit,
   oldestOf,
+  TWO_STEP_EXPIRED_CODE,
+  TWO_STEP_REQUIRED_CODE,
+  TWO_STEP_TOO_MANY_CODE,
+  TWO_STEP_WRONG_CODE,
   withinRateLimit,
 } from '@portfolio/shared'
 import { holdingUnwatched, watchBlockedBecause } from './alerts'
-import { confirmBuyZone, readAlertBoard, readAlertInbox, readHoldingAlerts } from './alerts.server'
+import {
+  confirmBuyZoneDoc,
+  readAlertBoard,
+  readAlertInbox,
+  readHoldingAlerts,
+} from './alerts.server'
 import { apiKeySection, apiKeyUsageQuery } from './api-keys'
-import { parseMonth, parseType, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
+import { parseMonth, parseType, readEvents, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
+import { readMonthEvents } from './calendar-data.server'
 import { asUser, type CmsUser, cmsFetch, cmsOrigin, firstError } from './cms.server'
-import { login } from './cms-auth.server'
+import { finishSecondStep, login } from './cms-auth.server'
 import {
   eventSubjects,
   getSettings,
@@ -26,8 +43,12 @@ import {
 } from './cms-docs.server'
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { CMS_COOKIE } from './cookies.server'
+import { dividendsIfRead, skipDividend } from './dividends.server'
+import { exposureIn } from './exposure'
+import { readExposure, readHoldingExposure } from './exposure.server'
 import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
 import { historyOf, historyRangeOf, rangeStart, readFrom } from './history'
+import { importHistoryData } from './history-import.server'
 import { groupModeOf, shapeHoldings } from './holdings-data'
 import { lastConfirmedAt } from './last-confirmed'
 import { todayIso } from './ledger-fields'
@@ -42,8 +63,8 @@ import {
   openMobileAuthCode,
   verifyMobileUser,
 } from './mobile-auth.server'
-import { failureText, readFailure, WRITE_FALLBACK } from './payload-errors'
-import { computePortfolio, refreshPrices } from './portfolio.server'
+import { type FormFailure, failureText, readFailure, WRITE_FALLBACK } from './payload-errors'
+import { computePortfolio, refreshAfterSave, refreshPrices } from './portfolio.server'
 import { artifactName, shapeResearchDetail } from './research-detail'
 import { quoteSymbolsOf, shapeResearchList } from './research-list'
 import { readResearchList } from './research-list.server'
@@ -55,6 +76,10 @@ import {
   socialProvidersOf,
   verifyAppleNativeSignIn,
 } from './social-auth.server'
+import { answerSplit } from './split-answer.server'
+import { pendingSplits, SPLIT_REFUSAL_MESSAGE } from './split-notices'
+import { readHoldingTransactions, readWholeReturn, recordOnce } from './transactions.server'
+import { TURNSTILE_UNCONFIGURED_MESSAGE, verifyTurnstile } from './turnstile.server'
 
 const UNKNOWN_CLIENT = 'unknown'
 
@@ -80,9 +105,9 @@ const TOO_MANY_REQUESTS = 429
 
 const BAD_GATEWAY = 502
 
-const EPOCH = '1970-01-01T00:00:00.000Z'
+const SERVICE_UNAVAILABLE = 503
 
-const GRID_LIMIT = 200
+const EPOCH = '1970-01-01T00:00:00.000Z'
 
 const API_KEYS_QUERY = '/api/api-keys?depth=0&limit=50&sort=-createdAt'
 
@@ -97,6 +122,8 @@ interface AuthedContext {
   readonly user: CmsUser
   readonly cms: MobileCmsReader
   readonly url: URL
+  /** Keeps the worker running for work that the answer does not wait for. */
+  readonly background: ExecutionContext
 }
 
 async function readJsonBody(request: Request): Promise<Record<string, unknown> | null> {
@@ -136,6 +163,44 @@ async function checkAddressBusy(env: Env, email: string): Promise<boolean> {
   return !within
 }
 
+/** Past the address limit a sign-in needs a token from `/human-check`, spent on this one try. */
+async function humanCheckRefusal(
+  env: Env,
+  request: Request,
+  token: unknown,
+): Promise<Response | null> {
+  const outcome = await verifyTurnstile(
+    env,
+    request,
+    typeof token === 'string' ? token : '',
+    'login',
+  )
+  switch (outcome) {
+    case 'ok':
+      return null
+    case 'missing':
+      // Builds up to 0.1.0 (104) show this text and offer the browser; later ones open the check.
+      return mobileJson(
+        {
+          code: 'challenge-required',
+          error:
+            'This address has been tried several times in the last minute. Complete sign-in in the browser to continue.',
+        },
+        TOO_MANY_REQUESTS,
+      )
+    case 'unconfigured':
+      return mobileJson(
+        { code: 'challenge-unavailable', error: TURNSTILE_UNCONFIGURED_MESSAGE },
+        SERVICE_UNAVAILABLE,
+      )
+    default:
+      return mobileJson(
+        { code: 'challenge-failed', error: 'The human check did not pass. Sign in again.' },
+        FORBIDDEN,
+      )
+  }
+}
+
 // ---- Unauthenticated auth routes -------------------------------------------------------------
 
 async function handleLogin(env: Env, request: Request): Promise<Response> {
@@ -144,7 +209,10 @@ async function handleLogin(env: Env, request: Request): Promise<Response> {
   }
   if (!(await checkIpLimit(env, request, 'LOGIN_LIMITER', 'login'))) {
     return mobileJson(
-      { error: 'Too many sign-in attempts from this connection. Wait a minute and try again.' },
+      {
+        code: 'too-many-attempts',
+        error: 'Too many sign-in attempts from this connection. Wait a minute and try again.',
+      },
       TOO_MANY_REQUESTS,
     )
   }
@@ -155,26 +223,75 @@ async function handleLogin(env: Env, request: Request): Promise<Response> {
     return mobileJson({ error: 'Enter your email address and password.' }, BAD_REQUEST)
   }
   if (await checkAddressBusy(env, email)) {
-    return mobileJson(
-      {
-        code: 'challenge-required',
-        error:
-          'This address has been tried several times in the last minute. Complete sign-in in the browser to continue.',
-      },
-      TOO_MANY_REQUESTS,
-    )
+    const refused = await humanCheckRefusal(env, request, body?.['humanCheck'])
+    if (refused !== null) {
+      return refused
+    }
   }
   const result = await login(env, email, password)
   if (!result.ok) {
+    if (result.kind === 'two-step') {
+      return secondStepAnswer(result.challenge)
+    }
     if (result.kind === 'suspended') {
       return mobileJson({ code: ACCOUNT_SUSPENDED_CODE, error: result.message }, FORBIDDEN)
     }
+    if (result.kind === 'unconfirmed') {
+      return mobileJson({ code: EMAIL_UNCONFIRMED_CODE, error: result.message }, FORBIDDEN)
+    }
     return mobileJson(
-      { error: result.message },
+      {
+        code: result.kind === 'unavailable' ? 'unavailable' : 'wrong-credentials',
+        error: result.message,
+      },
       result.kind === 'unavailable' ? BAD_GATEWAY : UNAUTHORIZED,
     )
   }
   return mobileJson({ token: result.token, exp: result.exp, user: result.user }, OK)
+}
+
+// An app from before two-step sign-in shows this sentence and has no field for the code; its
+// browser sign-in asks for one.
+const SECOND_STEP_IN_APP =
+  'This membership uses two-step sign-in. Enter the code from your authenticator app, or choose ' +
+  '“Continue in browser” if this version of the app does not ask for it.'
+
+const secondStepAnswer = (challenge: string): Response =>
+  mobileJson({ code: TWO_STEP_REQUIRED_CODE, challenge, error: SECOND_STEP_IN_APP }, UNAUTHORIZED)
+
+const SECOND_STEP_REFUSALS = {
+  'wrong-code': { code: TWO_STEP_WRONG_CODE, status: UNAUTHORIZED },
+  'too-many': { code: TWO_STEP_TOO_MANY_CODE, status: TOO_MANY_REQUESTS },
+  expired: { code: TWO_STEP_EXPIRED_CODE, status: UNAUTHORIZED },
+  suspended: { code: ACCOUNT_SUSPENDED_CODE, status: FORBIDDEN },
+  unavailable: { code: 'unavailable', status: BAD_GATEWAY },
+} as const
+
+async function handleSecondStep(env: Env, request: Request): Promise<Response> {
+  if (request.method !== 'POST') {
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  if (!(await checkIpLimit(env, request, 'LOGIN_LIMITER', 'two-step'))) {
+    return mobileJson(
+      {
+        code: 'too-many-attempts',
+        error: 'Too many attempts from this connection. Wait a minute and try again.',
+      },
+      TOO_MANY_REQUESTS,
+    )
+  }
+  const body = await readJsonBody(request)
+  const challenge = typeof body?.['challenge'] === 'string' ? body['challenge'] : ''
+  const code = typeof body?.['code'] === 'string' ? body['code'] : ''
+  if (challenge === '' || code.trim() === '') {
+    return mobileJson({ error: 'Enter the code from your authenticator app.' }, BAD_REQUEST)
+  }
+  const done = await finishSecondStep(env, challenge, code)
+  if (done.ok) {
+    return mobileJson({ token: done.token, exp: done.exp, user: done.user }, OK)
+  }
+  const { code: refusal, status } = SECOND_STEP_REFUSALS[done.kind]
+  return mobileJson({ code: refusal, error: done.message }, status)
 }
 
 async function handleExchange(env: Env, request: Request): Promise<Response> {
@@ -183,7 +300,10 @@ async function handleExchange(env: Env, request: Request): Promise<Response> {
   }
   if (!(await checkIpLimit(env, request, 'LOGIN_LIMITER', 'mobile-exchange'))) {
     return mobileJson(
-      { error: 'Too many attempts from this connection. Wait a minute and try again.' },
+      {
+        code: 'too-many-attempts',
+        error: 'Too many attempts from this connection. Wait a minute and try again.',
+      },
       TOO_MANY_REQUESTS,
     )
   }
@@ -192,14 +312,20 @@ async function handleExchange(env: Env, request: Request): Promise<Response> {
   const verifier = typeof body?.['codeVerifier'] === 'string' ? body['codeVerifier'] : ''
   const opened = await openMobileAuthCode(env.SIGNUP_SECRET ?? '', code, verifier, new Date())
   if (opened === null) {
-    return mobileJson({ error: 'That sign-in code is invalid or expired.' }, UNAUTHORIZED)
+    return mobileJson(
+      { code: 'sign-in-expired', error: 'That sign-in code is invalid or expired.' },
+      UNAUTHORIZED,
+    )
   }
   const state = await verifyMobileUser(env, opened.token)
   if (state.kind !== 'user') {
     return authFailureResponse(state)
   }
   if (state.user.id !== opened.userId) {
-    return mobileJson({ error: 'That sign-in code is invalid or expired.' }, UNAUTHORIZED)
+    return mobileJson(
+      { code: 'sign-in-expired', error: 'That sign-in code is invalid or expired.' },
+      UNAUTHORIZED,
+    )
   }
   return mobileJson({ token: opened.token, exp: opened.exp, user: state.user }, OK)
 }
@@ -217,7 +343,10 @@ async function handleAppleNativeLogin(env: Env, request: Request): Promise<Respo
   }
   if (!(await checkIpLimit(env, request, 'LOGIN_LIMITER', 'mobile-apple'))) {
     return mobileJson(
-      { error: 'Too many sign-in attempts from this connection. Wait a minute and try again.' },
+      {
+        code: 'too-many-attempts',
+        error: 'Too many sign-in attempts from this connection. Wait a minute and try again.',
+      },
       TOO_MANY_REQUESTS,
     )
   }
@@ -247,7 +376,7 @@ async function handleAppleNativeLogin(env: Env, request: Request): Promise<Respo
   })
   if (verified === null) {
     return mobileJson(
-      { error: 'Could not verify your Apple sign-in token. Try again.' },
+      { code: 'apple-unverified', error: 'Could not verify your Apple sign-in token. Try again.' },
       UNAUTHORIZED,
     )
   }
@@ -261,6 +390,9 @@ async function handleAppleNativeLogin(env: Env, request: Request): Promise<Respo
     member: null,
   })
   if (!outcome.ok) {
+    if (outcome.kind === 'two-step') {
+      return secondStepAnswer(outcome.challenge)
+    }
     if (outcome.kind === 'suspended') {
       return mobileJson({ code: ACCOUNT_SUSPENDED_CODE, error: outcome.message }, FORBIDDEN)
     }
@@ -268,7 +400,10 @@ async function handleAppleNativeLogin(env: Env, request: Request): Promise<Respo
       return mobileJson({ code: 'registration-full', error: outcome.message }, CONFLICT)
     }
     return mobileJson(
-      { error: outcome.message },
+      {
+        code: outcome.kind === 'unavailable' ? 'unavailable' : undefined,
+        error: outcome.message,
+      },
       outcome.kind === 'unavailable' ? BAD_GATEWAY : BAD_REQUEST,
     )
   }
@@ -283,14 +418,20 @@ async function handleRefresh(ctx: AuthedContext): Promise<Response> {
   }
   const response = await ctx.cms.fetch('/api/users/refresh-token', { method: 'POST' })
   if (!response.ok) {
-    return mobileJson({ error: 'Your session ended. Sign in again.' }, UNAUTHORIZED)
+    return mobileJson(
+      { code: 'session-ended', error: 'Your session ended. Sign in again.' },
+      UNAUTHORIZED,
+    )
   }
   const body = asRecord(await response.json().catch(() => null))
   const refreshedToken = body?.['refreshedToken']
   const exp = body?.['exp']
   const user = asUser(body?.['user']) ?? ctx.user
   if (typeof refreshedToken !== 'string' || typeof exp !== 'number') {
-    return mobileJson({ error: 'Your session could not be renewed.' }, BAD_GATEWAY)
+    return mobileJson(
+      { code: 'unavailable', error: 'Your session could not be renewed.' },
+      BAD_GATEWAY,
+    )
   }
   return mobileJson({ token: refreshedToken, exp, user }, OK)
 }
@@ -307,6 +448,13 @@ async function handleLogout(ctx: AuthedContext): Promise<Response> {
 }
 
 // ---- Ledger reads and mutations --------------------------------------------------------------
+
+const refusalBody = (failure: FormFailure) => ({
+  about: failure.about,
+  code: failure.code,
+  error: failureText(failure, WRITE_FALLBACK),
+  fields: failure.fields,
+})
 
 async function forwardWrite(
   ctx: AuthedContext,
@@ -340,9 +488,8 @@ async function forwardWrite(
     )
   }
   if (!response.ok) {
-    const failure = await readFailure(response, WRITE_FALLBACK)
     return mobileJson(
-      { error: failureText(failure, WRITE_FALLBACK), fields: failure.fields },
+      refusalBody(await readFailure(response, WRITE_FALLBACK)),
       response.status >= 400 && response.status < 600 ? response.status : BAD_REQUEST,
     )
   }
@@ -365,6 +512,7 @@ async function handleDashboard(ctx: AuthedContext): Promise<Response> {
   const lastConfirmed = breakdown.holdings.map((holding) => lastConfirmedAt(holding, manualAsOf))
   const day = dailyMovement(breakdown, previousClose)
   const accountNames = new Map(portfolio.accounts.map((account) => [account.id, account.name]))
+  const dividends = await dividendsIfRead(ctx.cms, portfolio)
 
   return mobileJson({
     user: ctx.user,
@@ -406,7 +554,59 @@ async function handleDashboard(ctx: AuthedContext): Promise<Response> {
       staleSince: formatSince(lastConfirmedAt(holding, manualAsOf), timeZone),
     })),
     accounts: portfolio.accounts,
+    dividendCount: dividends.length,
+    splits: pendingSplits(portfolio.holdings, portfolio.splits),
   })
+}
+
+/** Names are written here in the language of the phone, whose engine cannot name countries. */
+const labelLocaleOf = ({ url }: AuthedContext): LabelLocale =>
+  url.searchParams.get('lang') === 'ro' ? 'ro' : 'en'
+
+async function handleExposure(ctx: AuthedContext): Promise<Response> {
+  const locale = labelLocaleOf(ctx)
+  const { currency, split } = await readExposure(ctx.cms)
+  const named = namedSplit(split, (field, key) => exposureLabel(field, key, locale))
+  return mobileJson({ ...named, currency })
+}
+
+async function handleHoldingExposure(ctx: AuthedContext, id: string): Promise<Response> {
+  const found = await readHoldingExposure(ctx.cms, id, labelLocaleOf(ctx))
+  return found === null
+    ? mobileJson({ code: 'not-found', error: 'Holding not found.' }, NOT_FOUND)
+    : mobileJson(found)
+}
+
+/** Both lists come as text, each with the list lent by another holding when it had one. */
+async function handleExposureSave(ctx: AuthedContext, id: string): Promise<Response> {
+  const body = (await readJsonBody(ctx.request)) ?? {}
+  const form = new FormData()
+  for (const field of EXPOSURE_FIELDS) {
+    const text = body[field]
+    const lent = body[lentName(field)]
+    if (typeof text !== 'string') {
+      return mobileJson({ error: 'Send both lists as text.' }, BAD_REQUEST)
+    }
+    form.set(field, text)
+    if (typeof lent === 'string') {
+      form.set(lentName(field), lent)
+    }
+  }
+  const read = exposureIn(form)
+  return read.ok
+    ? forwardWrite(ctx, `/api/holdings/${id}`, 'PATCH', read.value)
+    : mobileJson(refusalBody(read.failure), BAD_REQUEST)
+}
+
+async function handleDividendSkip(ctx: AuthedContext, id: string): Promise<Response> {
+  const day = asText((await readJsonBody(ctx.request))?.['day'])
+  if (day === null) {
+    return mobileJson({ error: 'Send the day of the dividend.' }, BAD_REQUEST)
+  }
+  const failure = await skipDividend(ctx.cms, id, day)
+  return failure === null
+    ? mobileJson({ ok: true }, OK)
+    : mobileJson(refusalBody(failure), BAD_REQUEST)
 }
 
 async function handleHoldingsGet(ctx: AuthedContext): Promise<Response> {
@@ -416,9 +616,12 @@ async function handleHoldingsGet(ctx: AuthedContext): Promise<Response> {
     noteIdsBySymbol(ctx.cms),
   ])
   const shaped = shapeHoldings(portfolio, mode, notes)
+  const dividends = await dividendsIfRead(ctx.cms, portfolio)
   return mobileJson({
     shaped,
     holdings: portfolio.holdings,
+    dividends,
+    splits: pendingSplits(portfolio.holdings, portfolio.splits),
     accounts: portfolio.accounts,
     baseCurrency: portfolio.breakdown.baseCurrency,
     timeZone: portfolio.timeZone,
@@ -446,7 +649,7 @@ async function handleResearchList(ctx: AuthedContext): Promise<Response> {
 async function handleResearchDetail(ctx: AuthedContext, id: string): Promise<Response> {
   const doc = asRecord(await ctx.cms.readMaybe(`/api/research/${id}?depth=1`))
   if (doc === null) {
-    return mobileJson({ error: 'Research note not found.' }, NOT_FOUND)
+    return mobileJson({ code: 'not-found', error: 'Research note not found.' }, NOT_FOUND)
   }
   const now = new Date()
   const quoteSymbol = asText(doc['quoteSymbol'])
@@ -505,20 +708,96 @@ async function handleHoldingAlerts(ctx: AuthedContext, id: string): Promise<Resp
     getSettings(ctx.cms),
   ])
   if (doc === null) {
-    return mobileJson({ error: 'Holding not found.' }, NOT_FOUND)
+    return mobileJson({ code: 'not-found', error: 'Holding not found.' }, NOT_FOUND)
   }
   const { board, currency, price } = await readHoldingAlerts(ctx.cms, id, doc)
+  const unwatched = holdingUnwatched(doc)
   return mobileJson({
     name: asText(doc['name']) ?? '',
     alerts: {
       rows: board.rows,
       hasZone: false,
-      unwatched: holdingUnwatched(doc),
+      // The installed apps have no words for a delisted holding.
+      unwatched: unwatched === 'delisted' ? 'no-feed' : unwatched,
       currency: currency ?? settings.baseCurrency,
       price,
     },
     timeZone: settings.timeZone,
   })
+}
+
+const TRANSACTIONS_SHOWN = 200
+
+async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promise<Response> {
+  const found = await readHoldingTransactions(ctx.cms, id)
+  if (found === null || found.holding.kind === LIABILITY_KIND) {
+    return mobileJson({ code: 'not-found', error: 'Holding not found.' }, NOT_FOUND)
+  }
+  const { holding, entries, currency, today, read, indexes, splits, dividends } = found
+  return mobileJson({
+    name: holding.name,
+    currency,
+    byHand: holding.valuation === 'manual',
+    value: holding.manualValue,
+    updatedAt: holding.updatedAt,
+    splits,
+    dividends,
+    today,
+    read,
+    indexes,
+    entries: entries.slice(0, TRANSACTIONS_SHOWN),
+    count: entries.length,
+  })
+}
+
+/** Dates the hand-written value now, by this clock: the phone's own may run behind the trade's. */
+async function handleValueConfirm(ctx: AuthedContext, id: string): Promise<Response> {
+  const path = `/api/holdings/${id}`
+  const holding = asRecord(await ctx.cms.readMaybe(`${path}?depth=0`))
+  const value = asRecord(holding?.['manualValue'])
+  return value === null
+    ? mobileJson({ code: 'not-found', error: 'Holding not found.' }, NOT_FOUND)
+    : forwardWrite(ctx, path, 'PATCH', {
+        manualValue: { ...value, asOf: new Date().toISOString() },
+      })
+}
+
+/** A trade changes its holding, so a repeated one must be found, never written over. */
+async function recordTransaction(
+  ctx: AuthedContext,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const saved = await recordOnce(ctx.cms, body)
+  return saved.ok
+    ? mobileJson({ doc: saved.value }, CREATED)
+    : mobileJson(refusalBody(saved.failure), BAD_REQUEST)
+}
+
+const SPLIT_ANSWERS = { applied: 'split-apply', kept: 'split-keep' } as const
+
+/** What the member says about a stock split. Taking an answer back needs the website. */
+async function handleSplitAnswer(ctx: AuthedContext, id: string): Promise<Response> {
+  const { splitAt, answer, quantity } = (await readJsonBody(ctx.request)) ?? {}
+  if (
+    typeof splitAt !== 'string' ||
+    typeof quantity !== 'number' ||
+    (answer !== 'applied' && answer !== 'kept')
+  ) {
+    return mobileJson(
+      { error: 'Send the time of the split, the quantity shown and an answer.' },
+      BAD_REQUEST,
+    )
+  }
+  const answered = await answerSplit(ctx.cms, id, splitAt, SPLIT_ANSWERS[answer], quantity)
+  if (answered.ok) {
+    return mobileJson({ ok: true }, OK)
+  }
+  return 'reason' in answered
+    ? mobileJson(
+        { code: `split-${answered.reason}`, error: SPLIT_REFUSAL_MESSAGE[answered.reason] },
+        BAD_REQUEST,
+      )
+    : mobileJson(refusalBody(answered.failure), BAD_REQUEST)
 }
 
 async function handleResearchUpdateLog(ctx: AuthedContext, id: string): Promise<Response> {
@@ -536,7 +815,7 @@ async function handleResearchUpdateLog(ctx: AuthedContext, id: string): Promise<
   const append = async (attempts: number): Promise<Response> => {
     const existing = asRecord(await ctx.cms.readMaybe(`/api/research/${id}?depth=0`))
     if (existing === null) {
-      return mobileJson({ error: 'Research note not found.' }, NOT_FOUND)
+      return mobileJson({ code: 'not-found', error: 'Research note not found.' }, NOT_FOUND)
     }
     const previous = Array.isArray(existing['updates']) ? existing['updates'] : []
     const response = await forwardWrite(
@@ -553,6 +832,15 @@ async function handleResearchUpdateLog(ctx: AuthedContext, id: string): Promise<
   return append(LOG_ATTEMPTS)
 }
 
+/** The phone sends the name of a file percent-encoded: `raport%20anual.pdf`. */
+function sentName(name: string): string {
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return name
+  }
+}
+
 async function handleResearchArtifactUpload(ctx: AuthedContext, id: string): Promise<Response> {
   if (oversizeRequest(ctx.request)) {
     return mobileJson({ error: OVERSIZE }, TOO_LARGE)
@@ -563,11 +851,45 @@ async function handleResearchArtifactUpload(ctx: AuthedContext, id: string): Pro
   } catch {
     return mobileJson({ error: 'Invalid multipart upload.' }, BAD_REQUEST)
   }
+  const file = form.get('file')
+  if (file instanceof File) {
+    form.set('file', file, sentName(file.name))
+  }
   const refusal = await attachArtifact(ctx.cms, id, form)
   if (refusal !== null) {
     return mobileJson({ error: refusal.message }, refusal.status)
   }
   return mobileJson({ ok: true }, CREATED)
+}
+
+async function handleHistoryImport(ctx: AuthedContext): Promise<Response> {
+  if (oversizeRequest(ctx.request)) {
+    return mobileJson({ code: 'import-too-large', error: OVERSIZE }, TOO_LARGE)
+  }
+  let form: FormData
+  try {
+    form = await ctx.request.formData()
+  } catch {
+    return mobileJson({ error: 'Invalid multipart upload.' }, BAD_REQUEST)
+  }
+  // A save goes in parts. One that gets no answer must not hide that the parts before it were saved.
+  const cms = {
+    ...ctx.cms,
+    fetch: async (path: string, init?: RequestInit) => {
+      try {
+        return await ctx.cms.fetch(path, init)
+      } catch (error) {
+        if (error instanceof MobileApiError && error.code === 'unavailable') {
+          return new Response(null, { status: error.status })
+        }
+        throw error
+      }
+    },
+  }
+  const answer = await importHistoryData(cms, form)
+  return 'state' in answer
+    ? mobileJson(answer)
+    : mobileJson({ code: answer.code, error: answer.message }, BAD_REQUEST)
 }
 
 function artifactFilePath(doc: Record<string, unknown>, origin: string): string | null {
@@ -590,18 +912,24 @@ function artifactFilePath(doc: Record<string, unknown>, origin: string): string 
 async function handleArtifactFileDownload(ctx: AuthedContext, id: string): Promise<Response> {
   const doc = asRecord(await ctx.cms.readMaybe(`/api/artifacts/${id}?depth=0`))
   if (doc === null) {
-    return mobileJson({ error: 'Document not found.' }, NOT_FOUND)
+    return mobileJson({ code: 'not-found', error: 'Document not found.' }, NOT_FOUND)
   }
   const path = artifactFilePath(doc, cmsOrigin(ctx.env))
   if (path === null) {
-    return mobileJson({ error: 'Document not found.' }, NOT_FOUND)
+    return mobileJson({ code: 'not-found', error: 'Document not found.' }, NOT_FOUND)
   }
   const fileResponse = await ctx.cms.fetch(path)
   if (fileResponse.status === FORBIDDEN) {
     return mobileJson({ error: 'Forbidden.' }, FORBIDDEN)
   }
+  if (fileResponse.status === NOT_FOUND) {
+    return mobileJson({ code: 'not-found', error: 'Document not found.' }, NOT_FOUND)
+  }
   if (!fileResponse.ok || fileResponse.body === null) {
-    return mobileJson({ error: 'Document not found.' }, NOT_FOUND)
+    return mobileJson(
+      { code: 'unavailable', error: 'The document could not be read. Try again in a moment.' },
+      BAD_GATEWAY,
+    )
   }
   const filename = artifactName(doc, id)
   const ascii = filename.replaceAll(/[^\x20-\x7E]/g, '_').replaceAll(/["\\]/g, '_')
@@ -624,6 +952,9 @@ async function handleArtifactFileDownload(ctx: AuthedContext, id: string): Promi
   return new Response(fileResponse.body, { status: OK, headers })
 }
 
+/** More than a phone schedules at once, so that it always has enough. */
+const REMINDER_LIMIT = 30
+
 async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
   const settings = await getSettings(ctx.cms)
   const now = new Date(startOfDayIn(new Date(), settings.timeZone))
@@ -633,17 +964,11 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
   const end = new Date(Date.UTC(ref.year, ref.month + 1, 1)).toISOString()
   const typed = type === null ? {} : { 'where[type][equals]': type }
 
-  const [gridBody, upcomingBody, countBody, subjects] = await Promise.all([
-    ctx.cms.read(
-      `/api/events?${query({
-        depth: '1',
-        sort: 'date',
-        limit: String(GRID_LIMIT),
-        'where[date][greater_than_equal]': start,
-        'where[date][less_than]': end,
-        ...typed,
-      })}`,
-    ),
+  // The phone keeps its reminders from the view it opens with, not from a month or a type.
+  const remind = !(ctx.url.searchParams.has('month') || ctx.url.searchParams.has('type'))
+
+  const [gridBody, upcomingBody, openBody, countBody, subjects] = await Promise.all([
+    readMonthEvents(ctx.cms, { start, end }, typed),
     ctx.cms.read(
       `/api/events?${query({
         depth: '1',
@@ -653,6 +978,17 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
         ...typed,
       })}`,
     ),
+    remind
+      ? ctx.cms.read(
+          `/api/events?${query({
+            depth: '1',
+            sort: 'date',
+            limit: String(REMINDER_LIMIT),
+            'where[date][greater_than_equal]': now.toISOString(),
+            'where[done][not_equals]': 'true',
+          })}`,
+        )
+      : null,
     ctx.cms.read(`/api/events?${query({ depth: '0', limit: '1' })}`),
     eventSubjects(ctx.cms),
   ])
@@ -668,6 +1004,8 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
   return mobileJson({
     ...shaped,
     monthEvents: docsOf(gridBody),
+    // Every event the phone can remind of, where `upcoming` is only the first few to show.
+    ...(remind ? { reminders: readEvents(openBody) } : {}),
     subjects,
     timeZone: settings.timeZone,
   })
@@ -676,7 +1014,7 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
 async function handleEventGet(ctx: AuthedContext, id: string): Promise<Response> {
   const doc = asRecord(await ctx.cms.readMaybe(`/api/events/${id}?depth=0`))
   if (doc === null) {
-    return mobileJson({ error: 'Event not found.' }, NOT_FOUND)
+    return mobileJson({ code: 'not-found', error: 'Event not found.' }, NOT_FOUND)
   }
   const rawDate = asText(doc['date'])
   return mobileJson({
@@ -719,7 +1057,9 @@ async function handleSettingsPatch(ctx: AuthedContext): Promise<Response> {
   if (current.id === null) {
     return mobileJson({ error: 'Valuation settings are not provisioned yet.' }, BAD_REQUEST)
   }
-  return forwardWrite(ctx, `/api/user-settings/${current.id}`, 'PATCH', body)
+  const saved = await forwardWrite(ctx, `/api/user-settings/${current.id}`, 'PATCH', body)
+  const currency = body['baseCurrency']
+  return refreshedAfter(ctx, saved, currency !== undefined && currency !== current.baseCurrency)
 }
 
 async function handleExport(ctx: AuthedContext): Promise<Response> {
@@ -734,7 +1074,7 @@ async function handleExport(ctx: AuthedContext): Promise<Response> {
   })
   if (!allowed) {
     return mobileJson(
-      { error: 'One export at a time. Wait a minute and try again.' },
+      { code: 'export-busy', error: 'One export at a time. Wait a minute and try again.' },
       TOO_MANY_REQUESTS,
     )
   }
@@ -743,7 +1083,10 @@ async function handleExport(ctx: AuthedContext): Promise<Response> {
     getSettings(ctx.cms),
   ])
   if (!archive.ok || archive.body === null) {
-    return mobileJson({ error: 'The export archive could not be built.' }, BAD_GATEWAY)
+    return mobileJson(
+      { code: 'export-failed', error: 'The export archive could not be built.' },
+      BAD_GATEWAY,
+    )
   }
   const day = todayIso(settings.timeZone)
   return new Response(archive.body, {
@@ -767,6 +1110,7 @@ async function handleDeleteMembership(ctx: AuthedContext): Promise<Response> {
   if (confirmEmail.toLowerCase() !== ctx.user.email.trim().toLowerCase()) {
     return mobileJson(
       {
+        code: 'confirm-email',
         error: 'Type the email address you sign in with to confirm.',
         fields: { confirmEmail: 'That does not match your sign-in email.' },
       },
@@ -779,6 +1123,7 @@ async function handleDeleteMembership(ctx: AuthedContext): Promise<Response> {
     if (currentPassword === '') {
       return mobileJson(
         {
+          code: 'confirm-password',
           error: 'Type your current password to confirm.',
           fields: { currentPassword: 'Type the password you use now.' },
         },
@@ -871,9 +1216,29 @@ async function createOnce(
   return response.ok ? response : ((await overEarlier().catch(() => null)) ?? response)
 }
 
+/**
+ * Whether a save can leave a symbol without a price. The phone sends the changed fields of a
+ * record it opened, so a symbol here is a new one, and a holding without a closing day reopened.
+ */
+const needsPrices = (slug: string, body: Record<string, unknown>): boolean =>
+  slug === 'research'
+    ? asText(body['quoteSymbol']) !== null
+    : slug === 'holdings' &&
+      (asText(body['symbol']) !== null ||
+        body['valuation'] === 'price-feed' ||
+        body['closedAt'] === null)
+
+/** The answer to a save, with a price refresh behind it when the save calls for one. */
+function refreshedAfter(ctx: AuthedContext, saved: Response, needed: boolean): Response {
+  if (saved.ok && needed) {
+    ctx.background.waitUntil(refreshAfterSave(ctx.env, ctx.user.id))
+  }
+  return saved
+}
+
 async function handleCollection(
   ctx: AuthedContext,
-  slug: 'accounts' | 'holdings' | 'research' | 'events' | 'alerts' | 'api-keys',
+  slug: 'accounts' | 'holdings' | 'research' | 'events' | 'alerts' | 'transactions' | 'api-keys',
   id: string | undefined,
 ): Promise<Response> {
   if (id !== undefined && !NUMERIC_ID.test(id)) {
@@ -886,7 +1251,9 @@ async function handleCollection(
       if (body === null) {
         return mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
       }
-      return createOnce(ctx, slug, body)
+      return slug === 'transactions'
+        ? recordTransaction(ctx, body)
+        : refreshedAfter(ctx, await createOnce(ctx, slug, body), needsPrices(slug, body))
     }
     return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
   }
@@ -895,7 +1262,8 @@ async function handleCollection(
     if (body === null) {
       return mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
     }
-    return forwardWrite(ctx, `/api/${slug}/${id}`, 'PATCH', body)
+    const saved = await forwardWrite(ctx, `/api/${slug}/${id}`, 'PATCH', body)
+    return refreshedAfter(ctx, saved, needsPrices(slug, body))
   }
   if (method === 'DELETE') {
     return forwardWrite(ctx, `/api/${slug}/${id}`, 'DELETE')
@@ -923,6 +1291,12 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   if (head === 'dashboard' && second === undefined && method === 'GET') {
     return handleDashboard(ctx)
   }
+  if (head === 'return' && second === undefined && method === 'GET') {
+    return mobileJson(await readWholeReturn(ctx.cms))
+  }
+  if (head === 'exposure' && second === undefined && method === 'GET') {
+    return handleExposure(ctx)
+  }
   if (head === 'refresh-prices' && second === undefined && method === 'POST') {
     const result = await refreshPrices(ctx.env, ctx.user.id)
     return mobileJson(result, result.state === 'failed' ? BAD_REQUEST : OK)
@@ -942,8 +1316,28 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
     if (second === undefined && method === 'GET') {
       return handleHoldingsGet(ctx)
     }
-    if (second !== undefined && NUMERIC_ID.test(second) && third === 'alerts' && method === 'GET') {
-      return handleHoldingAlerts(ctx, second)
+    if (second !== undefined && NUMERIC_ID.test(second)) {
+      if (third === 'alerts' && method === 'GET') {
+        return handleHoldingAlerts(ctx, second)
+      }
+      if (third === 'transactions' && method === 'GET') {
+        return handleHoldingTransactions(ctx, second)
+      }
+      if (third === 'confirm-value' && method === 'POST') {
+        return handleValueConfirm(ctx, second)
+      }
+      if (third === 'split' && method === 'POST') {
+        return handleSplitAnswer(ctx, second)
+      }
+      if (third === 'skip-dividend' && method === 'POST') {
+        return handleDividendSkip(ctx, second)
+      }
+      if (third === 'exposure' && method === 'GET') {
+        return handleHoldingExposure(ctx, second)
+      }
+      if (third === 'exposure' && method === 'POST') {
+        return handleExposureSave(ctx, second)
+      }
     }
     return handleCollection(ctx, 'holdings', second)
   }
@@ -962,7 +1356,11 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
         return handleResearchDetail(ctx, second)
       }
       if (third === 'confirm-zone' && method === 'POST') {
-        const refused = await confirmBuyZone(ctx.cms, second)
+        const doc = asRecord(await ctx.cms.readMaybe(`/api/research/${second}?depth=0`))
+        if (doc === null) {
+          return mobileJson({ code: 'not-found', error: 'Research note not found.' }, NOT_FOUND)
+        }
+        const refused = await confirmBuyZoneDoc(ctx.cms, second, doc)
         return refused === null
           ? mobileJson({ ok: true }, OK)
           : mobileJson({ error: refused }, BAD_REQUEST)
@@ -987,6 +1385,12 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   }
   if (head === 'alerts') {
     return handleCollection(ctx, 'alerts', second)
+  }
+  if (head === 'transactions' && second === 'import' && method === 'POST') {
+    return handleHistoryImport(ctx)
+  }
+  if (head === 'transactions') {
+    return handleCollection(ctx, 'transactions', second)
   }
   if (head === 'calendar' && second === undefined && method === 'GET') {
     return handleCalendarGet(ctx)
@@ -1022,11 +1426,15 @@ export async function handleMobileApi(
   env: Env,
   request: Request,
   splat: string,
+  background: ExecutionContext,
 ): Promise<Response> {
   const segments = splat.split('/').filter(Boolean)
   if (segments[0] === 'auth' && segments.length === 2) {
     if (segments[1] === 'login') {
       return handleLogin(env, request)
+    }
+    if (segments[1] === 'two-step') {
+      return handleSecondStep(env, request)
     }
     if (segments[1] === 'exchange') {
       return handleExchange(env, request)
@@ -1054,6 +1462,7 @@ export async function handleMobileApi(
         env,
         request,
         token,
+        background,
         user: state.user,
         cms: cmsReaderForToken(env, token),
         url: new URL(request.url),
@@ -1068,6 +1477,9 @@ export async function handleMobileApi(
       )
     }
     log('error', 'mobile api error', { path: splat, detail: String(error) })
-    return mobileJson({ error: 'Something went wrong on our side. Try again.' }, BAD_GATEWAY)
+    return mobileJson(
+      { code: 'server-error', error: 'Something went wrong on our side. Try again.' },
+      BAD_GATEWAY,
+    )
   }
 }

@@ -2,6 +2,7 @@ import { SOCIAL_PROVIDER_LABELS, withinRateLimit } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import { CALENDAR_FEED_LEDE, CalendarFeed } from '../components/calendar-feed'
 import { FailureNotice, SubmitRow } from '../components/form'
+import { LanguageLinks } from '../components/language-links'
 import { RouteErrorBoundary } from '../components/route-error'
 import {
   ApiKeyFields,
@@ -16,6 +17,7 @@ import {
 } from '../components/settings-ui'
 import { socialNoteOf } from '../components/social-auth'
 import { AccentLink, Button, FormNotice, Notice, PageHeading, SavedNotice } from '../components/ui'
+import { phrase, said, t } from '../i18n/text'
 import { API_KEYS_LEDE, apiKeySection, apiKeyUsageQuery, type MintedKey } from '../lib/api-keys'
 import {
   ASSISTANT_SECTION_CONNECTED,
@@ -34,14 +36,15 @@ import { log } from '../lib/log.server'
 import { draftOf, type FormFailure, failureText, NO_FAILURE } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
 import { requireRowId } from '../lib/row.server'
+import { toSecondStep } from '../lib/second-step.server'
 import { timeZoneOptions } from '../lib/select-options'
 import { requireActiveUser } from '../lib/session.server'
 import {
   DELETION_LEDE,
   EXPORT_LEDE,
-  EXPORT_REFUSALS,
+  exportRefusal,
   isExportRefusal,
-  MISSING_SETTINGS,
+  missingSettings,
   readSettings,
   readSettingsTags,
   settingsDraft,
@@ -60,30 +63,31 @@ import {
   saveTag,
 } from '../lib/settings-write.server'
 import { webProvidersOf } from '../lib/social-auth.server'
+import { TWO_STEP_LEDE, TWO_STEP_TITLE } from '../lib/two-step'
+import { twoStepStatus } from '../lib/two-step.server'
 import type { Route } from './+types/settings'
 
 const BAD_REQUEST = 400
 
 const OK = 200
 
-const LINKS_TOO_FAST = 'Please wait a minute before making another link.'
+const LINKS_TOO_FAST = phrase('Please wait a minute before making another link.')
 
 const API_KEYS_QUERY = '/api/api-keys?depth=0&limit=50&sort=-createdAt'
 
 const SAVED_COPY = {
-  ledger: 'Saved.',
-  tag: 'Saved the tag.',
-  'tag-removed': 'Removed the tag.',
-  'api-key-removed': 'Removed the key.',
-  'calendar-feed-ended': 'The calendar link no longer works.',
-  password: 'Password changed. Every other device was signed out.',
-  'password-disconnected':
-    'Password changed. Every other device was signed out, and your API keys, calendar link and ' +
-    'assistant connections were removed. Create a key or reconnect an assistant when you need one again.',
-  'password-partial':
-    'Password changed. Every other device was signed out and your API keys and calendar link were removed, so no ' +
-    'assistant can reach your ledger. The assistant connections themselves could not be closed ' +
-    'just now, so an assistant may still list Portofoliu until you remove it there.',
+  ledger: phrase('Saved.'),
+  tag: phrase('Saved the tag.'),
+  'tag-removed': phrase('Removed the tag.'),
+  'api-key-removed': phrase('Removed the key.'),
+  'calendar-feed-ended': phrase('The calendar link no longer works.'),
+  password: phrase('Password changed. Every other device was signed out.'),
+  'password-disconnected': phrase(
+    'Password changed. Every other device was signed out, and your API keys, calendar link and assistant connections were removed. Create a key or reconnect an assistant when you need one again.',
+  ),
+  'password-partial': phrase(
+    'Password changed. Every other device was signed out and your API keys and calendar link were removed, so no assistant can reach your ledger. The assistant connections themselves could not be closed just now, so an assistant may still list Portofoliu until you remove it there.',
+  ),
 } as const
 
 type SavedKey = keyof typeof SAVED_COPY
@@ -109,12 +113,12 @@ const IDLE: ActionState = {
 }
 
 export function meta() {
-  return [{ title: 'Settings — Portofoliu' }]
+  return [{ title: t('Settings — Portofoliu') }]
 }
 
 function exportRefusalFor(params: URLSearchParams): string | null {
   const reason = params.get('export')
-  return isExportRefusal(reason) ? EXPORT_REFUSALS[reason] : null
+  return isExportRefusal(reason) ? exportRefusal(reason) : null
 }
 
 function noticeFor(params: URLSearchParams, baseCurrency: string): string | null {
@@ -122,21 +126,24 @@ function noticeFor(params: URLSearchParams, baseCurrency: string): string | null
   if (saved === null || !(saved in SAVED_COPY)) {
     return null
   }
-  const copy = SAVED_COPY[saved as SavedKey]
-  return saved === 'ledger' ? `${copy} Every total is converted to ${baseCurrency}.` : copy
+  const copy = said(SAVED_COPY[saved as SavedKey])
+  return saved === 'ledger'
+    ? t('{copy} Every total is converted to {baseCurrency}.', { copy, baseCurrency })
+    : copy
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const now = new Date()
-  const [mine, tagDocs, keyPage, usagePage, linkPage, user] = await Promise.all([
+  const [mine, tagDocs, keyPage, usagePage, linkPage, user, twoStep] = await Promise.all([
     cms.read('/api/user-settings/mine'),
     listTags(cms),
     cms.read(API_KEYS_QUERY),
     cms.read(apiKeyUsageQuery(now)),
     cms.read('/api/calendar-links?depth=0&limit=1'),
     currentUser(env, request),
+    twoStepStatus(cms),
   ])
   const settings = readSettings(mine)
   const params = new URL(request.url).searchParams
@@ -152,6 +159,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     hasPassword: user?.hasPassword !== false,
     providers: user?.providers ?? [],
     signInProviders: webProvidersOf(env, user?.providers ?? []),
+    twoStepOn: twoStep.on,
     socialNote: socialNoteOf(params),
     notice: noticeFor(params, settings.baseCurrency),
     exportRefusal: exportRefusalFor(params),
@@ -200,6 +208,13 @@ async function signedBackIn(
   saved: PasswordSaved,
 ): Promise<Response> {
   const signedIn = await login(env, email, String(form.get('newPassword') ?? ''))
+  if (!signedIn.ok && signedIn.kind === 'two-step') {
+    return toSecondStep(
+      signedIn.challenge,
+      `/settings?saved=${saved}`,
+      new Headers({ 'Set-Cookie': clearedSessionCookie() }),
+    )
+  }
   if (!signedIn.ok) {
     return redirect('/login?reset=done', { headers: { 'Set-Cookie': clearedSessionCookie() } })
   }
@@ -315,7 +330,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   return data<ActionState>(
-    { ...IDLE, failure: { message: 'That form said nothing to do.', fields: {} } },
+    { ...IDLE, failure: { message: t('That form said nothing to do.'), fields: {} } },
     { status: BAD_REQUEST },
   )
 }
@@ -341,7 +356,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
 
   return (
     <div className="max-w-xl space-y-7">
-      <PageHeading kicker="Your membership" title="Settings" />
+      <PageHeading kicker={t('Your membership')} title={t('Settings')} />
 
       {loaderData.socialNote === null ? null : (
         <SavedNotice to="/settings">{loaderData.socialNote}</SavedNotice>
@@ -351,8 +366,17 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
       )}
 
       <SettingsSection
-        title="Valuation"
-        lede="The currency every total is converted into, and how long a figure stays believable."
+        title={t('Language')}
+        lede={t('The language of this website in this browser. The phone app has its own.')}
+      >
+        <LanguageLinks className="text-sm" />
+      </SettingsSection>
+
+      <SettingsSection
+        title={t('Valuation')}
+        lede={t(
+          'The currency every total is converted into, and how long a figure stays believable.',
+        )}
       >
         {loaderData.provisioned ? (
           <Form method="post" className="space-y-5">
@@ -360,41 +384,47 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
             <FailureNotice failure={ledger} />
             <LedgerFields draft={draft} errors={ledger.fields} timeZones={loaderData.timeZones} />
             <div className="border-t border-hairline pt-5">
-              <Button>Save valuation settings</Button>
+              <Button>{t('Save valuation settings')}</Button>
             </div>
           </Form>
         ) : (
-          <Notice title="Nothing to change yet">{MISSING_SETTINGS}</Notice>
+          <Notice title={t('Nothing to change yet')}>{missingSettings()}</Notice>
         )}
       </SettingsSection>
 
       <SettingsSection
-        title="Tags"
-        lede="The labels on research notes. Renaming one renames it everywhere it is used."
+        title={t('Tags')}
+        lede={t('The labels on research notes. Renaming one renames it everywhere it is used.')}
       >
         <TagList tags={loaderData.tags} refused={refusedTag} />
       </SettingsSection>
 
       <SettingsSection
-        title="Checklists"
-        lede="The templates a research note answers. A note copies one when it is attached, so editing a template never rewrites a note already written."
+        title={t('Checklists')}
+        lede={t(
+          'The templates a research note answers. A note copies one when it is attached, so editing a template never rewrites a note already written.',
+        )}
       >
         <p className="text-sm text-ink-soft">
-          <AccentLink to="/templates">Manage checklist templates</AccentLink>
+          <AccentLink to="/templates">{t('Manage checklist templates')}</AccentLink>
         </p>
       </SettingsSection>
 
       <SettingsSection
-        title="Security"
+        title={t('Security')}
         lede={
           loaderData.hasPassword
-            ? 'Changing the password signs out every other device. This one stays signed in.'
-            : 'You signed in with Apple or Google. You can also set a password below to sign in with email.'
+            ? t('Changing the password signs out every other device. This one stays signed in.')
+            : t(
+                'You signed in with Apple or Google. You can also set a password below to sign in with email.',
+              )
         }
       >
         {loaderData.providers.length > 0 ? (
           <div className="mb-5 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-            <span className="font-mono uppercase tracking-wider text-ink-faint">Connected:</span>
+            <span className="font-mono uppercase tracking-wider text-ink-faint">
+              {t('Connected:')}
+            </span>
             {loaderData.providers.map((provider) => (
               <span
                 key={provider}
@@ -415,24 +445,32 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
             reauthProviders={loaderData.signInProviders}
           />
           <SubmitRow
-            label={loaderData.hasPassword ? 'Change password' : 'Set password'}
-            busyLabel={loaderData.hasPassword ? 'Changing…' : 'Setting…'}
+            label={loaderData.hasPassword ? t('Change password') : t('Set password')}
+            busyLabel={loaderData.hasPassword ? t('Changing…') : t('Setting…')}
             cancelTo="/"
             intent="password"
           />
         </Form>
       </SettingsSection>
 
-      <SettingsSection title="Your assistant" lede={ASSISTANT_SECTION_LEDE}>
+      <SettingsSection title={said(TWO_STEP_TITLE)} lede={said(TWO_STEP_LEDE)}>
         <p className="text-sm text-ink-soft">
-          <AccentLink to="/assistant">{ASSISTANT_TITLE}</AccentLink>
+          <AccentLink to="/settings/two-step">
+            {loaderData.twoStepOn ? t('It is on. Manage it') : t('It is off. Turn it on')}
+          </AccentLink>
+        </p>
+      </SettingsSection>
+
+      <SettingsSection title={t('Your assistant')} lede={said(ASSISTANT_SECTION_LEDE)}>
+        <p className="text-sm text-ink-soft">
+          <AccentLink to="/assistant">{said(ASSISTANT_TITLE)}</AccentLink>
         </p>
         {loaderData.apiKeys.connected ? (
-          <p className="text-sm text-ink-soft">{ASSISTANT_SECTION_CONNECTED}</p>
+          <p className="text-sm text-ink-soft">{said(ASSISTANT_SECTION_CONNECTED)}</p>
         ) : null}
       </SettingsSection>
 
-      <SettingsSection title="API keys" lede={API_KEYS_LEDE}>
+      <SettingsSection title={t('API keys')} lede={said(API_KEYS_LEDE)}>
         {minted === null ? null : <MintedKeyNotice minted={minted} />}
         <Form method="post" className="space-y-5">
           <input type="hidden" name="intent" value="api-key-create" />
@@ -446,7 +484,11 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
         <ApiKeyList section={loaderData.apiKeys} timeZone={loaderData.timeZone} />
       </SettingsSection>
 
-      <SettingsSection id={CALENDAR_LINK_ID} title="Calendar link" lede={CALENDAR_FEED_LEDE}>
+      <SettingsSection
+        id={CALENDAR_LINK_ID}
+        title={t('Calendar link')}
+        lede={said(CALENDAR_FEED_LEDE)}
+      >
         <CalendarFeed
           url={state.feedUrl}
           link={loaderData.calendarLink}
@@ -454,14 +496,14 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
         />
       </SettingsSection>
 
-      <SettingsSection title="Download your data" lede={EXPORT_LEDE}>
+      <SettingsSection title={t('Download your data')} lede={said(EXPORT_LEDE)}>
         <FormNotice message={loaderData.exportRefusal} />
         <form method="post" action="/settings/export">
-          <Button variant="quiet">Download my data</Button>
+          <Button variant="quiet">{t('Download my data')}</Button>
         </form>
       </SettingsSection>
 
-      <SettingsSection title="Delete this membership" lede={DELETION_LEDE}>
+      <SettingsSection title={t('Delete this membership')} lede={said(DELETION_LEDE)}>
         <Form method="post" className="space-y-5">
           <input type="hidden" name="intent" value="delete-account" />
           <FailureNotice failure={account} />

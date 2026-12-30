@@ -1,6 +1,7 @@
-import { RESEARCH_STATUS_LABELS, type ResearchStatus } from '@portfolio/shared'
+import { priceDigits, RESEARCH_STATUS_LABELS, type ResearchStatus } from '@portfolio/shared'
 import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react'
 import { Link, useNavigation } from 'react-router'
+import { said, spoken, t } from '../i18n/text'
 import { formatNumber, formatSignedPct, rounded, type Since } from '../lib/formats'
 import { Masked, useAmounts } from './amounts'
 
@@ -39,7 +40,7 @@ export function AccentLink({
   return external ? (
     <a href={href} target="_blank" rel="noopener noreferrer" className={ACCENT_LINK}>
       {children} <span aria-hidden="true">↗</span>
-      <span className="sr-only"> (opens in a new tab)</span>
+      <span className="sr-only"> {t('(opens in a new tab)')}</span>
     </a>
   ) : (
     <a href={href} className={ACCENT_LINK}>
@@ -106,8 +107,8 @@ export function Notice({
       role={tone === 'alert' ? 'alert' : undefined}
       className={`rounded-md border bg-surface px-5 py-4 ${NOTICE_TONES[tone]}`}
     >
-      {title === undefined ? null : <p className={`mb-1 ${KICKER}`}>{title}</p>}
-      <div className="max-w-lg text-sm leading-relaxed">{children}</div>
+      {title === undefined ? null : <p className={`mb-1 ${KICKER}`}>{said(title)}</p>}
+      <div className="max-w-lg text-sm leading-relaxed">{spoken(children)}</div>
     </div>
   )
 }
@@ -156,8 +157,9 @@ export function Money({
   market?: boolean
 }) {
   const { hidden } = useAmounts()
+  const digits = whole ? 0 : market ? priceDigits(amount) : 2
   const figure =
-    hidden && !market ? <Masked /> : formatNumber(owed ? -Math.abs(amount) : amount, whole ? 0 : 2)
+    hidden && !market ? <Masked /> : formatNumber(owed ? -Math.abs(amount) : amount, digits)
   const face = display ? 'font-display' : 'font-mono'
   const code = display
     ? 'ml-2 font-mono text-base font-medium text-ink-faint sm:text-lg'
@@ -231,15 +233,17 @@ export function StatusPill({ status }: { status: ResearchStatus }) {
     <span
       className={`inline-flex rounded-full border border-transparent px-2.5 py-0.5 text-xs font-medium ${PILL_TONES[status]}`}
     >
-      {RESEARCH_STATUS_LABELS[status]}
+      {said(RESEARCH_STATUS_LABELS[status])}
     </span>
   )
 }
 
 export function StaleFlag({
   since,
-  label = 'not refreshed since',
-  title = `Stale. No refresh has succeeded since ${since.stamp}. The figure may be out of date.`,
+  label = t('not refreshed since'),
+  title = t('Stale. No refresh has succeeded since {stamp}. The figure may be out of date.', {
+    stamp: since.stamp,
+  }),
 }: {
   since: Since
   label?: string
@@ -279,6 +283,43 @@ export function useBusy(intent?: string): boolean {
   return posting && (intent === undefined || navigation.formData?.get('intent') === intent)
 }
 
+export interface Choice {
+  readonly key: string
+  readonly name: string
+  readonly to: string
+}
+
+/** A row of links that change what one part of the page shows. */
+export function ChoiceLinks({
+  label,
+  choices,
+  chosen,
+}: {
+  label: string
+  choices: readonly Choice[]
+  chosen: string
+}) {
+  return (
+    <nav aria-label={label} className="flex flex-wrap gap-x-1 gap-y-1" data-print="hide">
+      {choices.map(({ key, name, to }) => (
+        <Link
+          key={key}
+          to={to}
+          preventScrollReset={true}
+          aria-current={key === chosen ? 'page' : undefined}
+          className={`relative rounded-[5px] px-2 py-1 text-xs whitespace-nowrap after:absolute after:-inset-y-2 after:inset-x-0 after:content-[''] ${
+            key === chosen
+              ? 'bg-accent-wash font-medium text-accent'
+              : 'text-ink-soft hover:text-ink'
+          }`}
+        >
+          {name}
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
 export function Button({
   variant = 'primary',
   type = 'submit',
@@ -298,16 +339,20 @@ export function ButtonLink({
   to,
   variant = 'primary',
   reloadDocument = false,
+  label,
   children,
 }: {
   to: string
   variant?: ButtonVariant
   reloadDocument?: boolean
+  /** The spoken name, where several links on a page read the same. */
+  label?: string
   children: ReactNode
 }) {
   return (
     <Link
       to={to}
+      aria-label={label}
       reloadDocument={reloadDocument}
       className={`inline-block ${BUTTON_BASE} ${BUTTON_TONES[variant]}`}
     >
@@ -394,7 +439,7 @@ export function AddressField({ email }: { email: string | null }) {
     <HiddenUsername value="" />
   ) : (
     <Field
-      label="Email"
+      label={t('Email')}
       name="username"
       type="email"
       autoComplete="username"
@@ -429,7 +474,7 @@ export function SavedNotice({ to, children }: { to: string; children: ReactNode 
     <div className="flex flex-wrap items-baseline justify-between gap-4 rounded-md border border-hairline bg-surface px-5 py-4">
       <p className="text-sm leading-relaxed text-ink-soft">{children}</p>
       <Link to={to} className={QUIET_LINK}>
-        Dismiss
+        {t('Dismiss')}
       </Link>
     </div>
   )

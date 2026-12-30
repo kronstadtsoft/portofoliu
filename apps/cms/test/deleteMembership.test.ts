@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { INVALID_CURRENT_PASSWORD_CODE } from '../src/auth/currentPassword'
 import { deleteMembership, farewell } from '../src/auth/deleteMembership'
 import { Users } from '../src/collections/Users'
+import { SYSTEM_ERASURE } from '../src/hooks/erasureLedger'
 import { HELD_PASSWORD, STORED_PASSWORD } from './fakes/password'
 
 const BOB = 2
@@ -72,9 +73,14 @@ describe('deleting one own membership', () => {
 })
 
 describe('the farewell mail', () => {
-  const sent = (doc: Record<string, unknown>, sendEmail: () => Promise<unknown>) => {
+  const sent = (
+    doc: Record<string, unknown>,
+    sendEmail: () => Promise<unknown>,
+    context: Record<string, unknown> = {},
+  ) => {
     const logged: unknown[] = []
     const req = {
+      context,
       payload: { logger: { error: (entry: unknown) => logged.push(entry) }, sendEmail },
     } as unknown as PayloadRequest
     farewell({ doc, id: BOB, req } as unknown as Parameters<typeof farewell>[0])
@@ -98,6 +104,21 @@ describe('the farewell mail', () => {
       calls += 1
       return Promise.resolve()
     })
+    await settled()
+
+    expect(calls).toBe(0)
+  })
+
+  it('writes nothing for a system erasure such as an erasure-ledger replay or retention purge', async () => {
+    let calls = 0
+    sent(
+      { ...member, _verified: true },
+      () => {
+        calls += 1
+        return Promise.resolve()
+      },
+      { [SYSTEM_ERASURE]: true },
+    )
     await settled()
 
     expect(calls).toBe(0)

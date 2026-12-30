@@ -3,6 +3,7 @@ import { ConfirmDelete, EditedFrom, FailureNotice, SubmitRow } from '../componen
 import { ResearchFields } from '../components/research-form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { AccentLink, PageHeading } from '../components/ui'
+import { phrase, t } from '../i18n/text'
 import { readBuyZone } from '../lib/buy-zone'
 import { listTemplates } from '../lib/checklist-templates.server'
 import { getSettings, listTags } from '../lib/cms-docs.server'
@@ -30,7 +31,11 @@ import { requireRow, requireRowId } from '../lib/row.server'
 import type { Route } from './+types/research.$id.edit'
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: `${loaderData === undefined ? 'Research' : loaderData.company} — Portofoliu` }]
+  return [
+    {
+      title: `${loaderData === undefined ? t('Research') : loaderData.company} — Portofoliu`,
+    },
+  ]
 }
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
@@ -46,7 +51,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   ])
   return {
     id,
-    company: asText(doc['company']) ?? `Research ${id}`,
+    company: asText(doc['company']) ?? t('Research {id}', { id }),
     draft: researchDraft(doc),
     tags: readTags(tagDocs),
     tagIds: readTags(doc['tags']).map((tag) => tag.id),
@@ -118,9 +123,9 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
 
 export const ErrorBoundary = RouteErrorBoundary
 
-const DELETE_ADVICE =
-  'Delete a note written by mistake or twice. To stop following a company, set the status to ' +
-  'Passed instead: the note and its reasoning stay.'
+const DELETE_ADVICE = phrase(
+  'Delete a note written by mistake or twice. To stop following a company, set the status to Passed instead: the note and its reasoning stay.',
+)
 
 export default function EditResearch({ loaderData, actionData }: Route.ComponentProps) {
   const failure = actionData?.failure ?? NO_FAILURE
@@ -129,9 +134,9 @@ export default function EditResearch({ loaderData, actionData }: Route.Component
   return (
     <div className="max-w-2xl space-y-7">
       <PageHeading
-        kicker="Research note"
+        kicker={t('Research note')}
         title={loaderData.company}
-        aside={<AccentLink to="/policy">Methodology</AccentLink>}
+        aside={<AccentLink to="/policy">{t('Methodology')}</AccentLink>}
       />
 
       <Form method="post" className="space-y-7" key={loaderData.id}>
@@ -150,11 +155,15 @@ export default function EditResearch({ loaderData, actionData }: Route.Component
           templates={loaderData.templates}
           zoneStamp={loaderData.zoneStamp}
         />
-        <SubmitRow label="Save note" busyLabel="Saving…" cancelTo={`/research/${loaderData.id}`} />
+        <SubmitRow
+          label={t('Save note')}
+          busyLabel={t('Saving…')}
+          cancelTo={`/research/${loaderData.id}`}
+        />
       </Form>
 
       <ConfirmDelete
-        summary="Delete this note"
+        summary={t('Delete this note')}
         advice={DELETE_ADVICE}
         lines={loaderData.deleteLines}
       />

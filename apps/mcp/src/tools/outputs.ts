@@ -64,6 +64,118 @@ const methodologyOutput = z.looseObject({
   note: z.string().optional(),
 })
 
+const rateBasis = z.enum(['money-weighted-per-year', 'total-since-first-transaction'])
+
+const returnOutput = z.looseObject({
+  holdingId: z.number().int(),
+  name: z.string(),
+  transactions: z.number().int(),
+  return: z
+    .looseObject({
+      currency: z.string(),
+      invested: z.number(),
+      total: z.number(),
+      ratePct: nullableNumber,
+      rateBasis,
+      since: z.string(),
+    })
+    .nullable(),
+  sameMoneyInIndex: z
+    .array(z.looseObject({ name: z.string(), total: z.number(), ratePct: nullableNumber }))
+    .optional(),
+  note: z.string().optional(),
+})
+
+const portfolioReturnOutput = z.looseObject({
+  currency: z.string(),
+  return: z
+    .looseObject({
+      invested: z.number(),
+      value: z.number(),
+      total: z.number(),
+      ratePct: nullableNumber,
+      rateBasis,
+      since: z.string(),
+    })
+    .nullable(),
+  holdings: z.array(
+    z.looseObject({
+      holdingId: z.number().int(),
+      name: z.string(),
+      total: z.number(),
+      ratePct: nullableNumber,
+      rateBasis,
+    }),
+  ),
+  holdingsCounted: z.number().int(),
+  staleHoldings: z.number().int(),
+  notCounted: z.array(
+    z.looseObject({ holdingId: z.number().int(), name: z.string(), reason: z.string() }),
+  ),
+  holdingsNotCounted: z.number().int(),
+  reasons: z.record(z.string(), z.string()),
+  sameMoneyInIndex: z.array(
+    z.looseObject({ name: z.string(), total: z.number(), ratePct: nullableNumber }),
+  ),
+  timeWeighted: z
+    .looseObject({
+      holdingsCounted: z.number().int(),
+      until: z.string().nullable(),
+      withoutDailyPrices: z.array(z.looseObject({ holdingId: z.number().int(), name: z.string() })),
+      periods: z.array(
+        z.looseObject({
+          period: z.string(),
+          since: z.string(),
+          totalPct: z.number(),
+          perYearPct: nullableNumber,
+          indexes: z.array(
+            z.looseObject({ name: z.string(), totalPct: z.number(), perYearPct: nullableNumber }),
+          ),
+        }),
+      ),
+    })
+    .nullable(),
+})
+
+const exposureSide = z.looseObject({
+  parts: z.array(
+    z.looseObject({ key: z.string(), name: z.string(), value: z.number(), sharePct: z.number() }),
+  ),
+  unknown: z.looseObject({ value: z.number(), sharePct: z.number() }),
+})
+
+const exposureOutput = z.looseObject({
+  baseCurrency: z.string(),
+  total: z.number(),
+  sectors: exposureSide,
+  countries: exposureSide,
+  notDescribed: z.array(
+    z.looseObject({
+      holdingId: z.number().int(),
+      name: z.string(),
+      value: z.number(),
+      lacks: z.array(z.string()),
+    }),
+  ),
+  holdingsNotDescribed: z.number().int(),
+  holdingsWithoutValue: z.number().int(),
+})
+
+const dividendsOutput = z.looseObject({
+  dividends: z.array(
+    z.looseObject({
+      holdingId: z.number().int(),
+      name: z.string(),
+      exDividendDay: z.string(),
+      units: z.number().nullable(),
+      perUnit: z.number().nullable(),
+      amountBeforeTax: z.number().nullable(),
+      currency: z.string(),
+    }),
+  ),
+  total: z.number().int(),
+})
+
 const writeOutput = z.looseObject({
   saved: z.literal(true),
   operation: z.enum(['created', 'already-created', 'updated']),
@@ -91,21 +203,83 @@ const importOutput = z.looseObject({
   note: z.string(),
 })
 
+const importTransactionsOutput = z.looseObject({
+  saved: z.boolean(),
+  planKey: z.string().optional(),
+  counts: z.looseObject({
+    new: z.number().int(),
+    alreadyRecorded: z.number().int(),
+    problem: z.number().int(),
+  }),
+  holdings: z
+    .array(
+      z.looseObject({
+        holdingId: z.number().int(),
+        newTransactions: z.number().int(),
+        returnKnown: z.boolean(),
+      }),
+    )
+    .optional(),
+  alreadyRecordedRows: z.array(z.number().int()),
+  problems: z.array(z.looseObject({ row: z.number().int(), problem: z.string() })),
+  failures: z.array(z.looseObject({ row: z.number().int(), failure: z.string() })).optional(),
+  note: z.string(),
+})
+
 const deleteOutput = z.looseObject({
   deleted: z.literal(true),
   collection: z.string(),
   id: z.number().int(),
 })
 
+const expectedIncomeOutput = z.looseObject({
+  currency: z.string(),
+  total: z.number(),
+  yieldPct: nullableNumber,
+  yieldOnCostPct: nullableNumber,
+  months: z.array(z.looseObject({ month: z.string(), amount: z.number() })),
+  dividends: z.array(
+    z.looseObject({
+      holdingId: z.number().int(),
+      name: z.string(),
+      day: z.string(),
+      amount: z.number(),
+    }),
+  ),
+  dividendsCounted: z.number().int(),
+  holdings: z.array(
+    z.looseObject({
+      holdingId: z.number().int(),
+      name: z.string(),
+      basis: z.enum(['dividends', 'recorded']),
+      payments: nullableNumber,
+      perUnit: nullableNumber,
+      currency: z.string().nullable(),
+      amount: z.number(),
+      yieldPct: nullableNumber,
+      yieldOnCostPct: nullableNumber,
+    }),
+  ),
+  holdingsCounted: z.number().int(),
+  unknown: z.array(z.looseObject({ holdingId: z.number().int(), name: z.string() })),
+  holdingsUnknown: z.number().int(),
+})
+
 export {
   alertsOutput,
   deleteOutput,
+  dividendsOutput,
+  expectedIncomeOutput,
+  exposureOutput,
   fxOutput,
   historyOutput,
   holdingsOutput,
   importOutput,
+  importTransactionsOutput,
   methodologyOutput,
+  portfolioReturnOutput,
   researchNoteOutput,
+  returnOutput,
   rowPage,
   summaryOutput,
   writeOutput,

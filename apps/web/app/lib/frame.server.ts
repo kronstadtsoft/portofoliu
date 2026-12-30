@@ -27,6 +27,8 @@ export function documentPolicy(nonce: string, pathname: string): string {
     "img-src 'self' data:",
     "font-src 'self'",
     "connect-src 'self'",
+    // The worker that reads a PDF in the import pages.
+    "worker-src 'self'",
     'frame-src https://challenges.cloudflare.com',
     "manifest-src 'self'",
     CONSENT_PATH.test(pathname) ? CONSENT_FORM_ACTION : "form-action 'self'",

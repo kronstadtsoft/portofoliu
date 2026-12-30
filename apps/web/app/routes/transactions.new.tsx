@@ -1,38 +1,61 @@
 import { data, Form, redirect } from 'react-router'
+import { DividendFacts } from '../components/dividends'
 import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { TransactionFields } from '../components/transaction-form'
 import { ButtonLink, EmptyState, PageHeading } from '../components/ui'
-import { getSettings, listHoldings, readMarket } from '../lib/cms-docs.server'
+import { rich, t } from '../i18n/text'
+import { getSettings, listAccounts, listHoldings, readMarket } from '../lib/cms-docs.server'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
+import { dividendsToRecord } from '../lib/dividends.server'
 import { type Draft, todayIso } from '../lib/ledger-fields'
 import { draftOf, NO_FAILURE } from '../lib/payload-errors'
-import { holdingChoices, newEntryIn, onForm } from '../lib/transactions'
+import {
+  distinctNames,
+  dividendDraft,
+  holdingChoices,
+  newEntryIn,
+  onForm,
+} from '../lib/transactions'
 import { recordOnce } from '../lib/transactions.server'
 import type { Route } from './+types/transactions.new'
 
 export function meta() {
-  return [{ title: 'Record a transaction — Portofoliu' }]
+  return [{ title: t('Record a transaction — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
-  const [settings, holdings, { prices }] = await Promise.all([
+  const [settings, holdings, accounts, market] = await Promise.all([
     getSettings(cms),
     listHoldings(cms),
+    listAccounts(cms),
     readMarket(cms, 'mine', { rates: false }),
   ])
-  const choices = holdingChoices(holdings, ({ symbol }) =>
-    symbol === null ? null : (prices.get(symbol)?.currency ?? null),
+  const choices = holdingChoices(holdings, distinctNames(holdings, accounts), ({ symbol }) =>
+    symbol === null ? null : (market.prices.get(symbol)?.currency ?? null),
   )
-  const asked = new URL(request.url).searchParams.get('holding')
+  const { searchParams } = new URL(request.url)
+  const asked = searchParams.get('holding')
+  const today = todayIso(settings.timeZone)
+  const day = searchParams.get('dividend')
+  const dividends =
+    day === null
+      ? []
+      : await dividendsToRecord(
+          cms,
+          holdings.filter(({ id }) => String(id) === asked),
+          market,
+          today,
+        )
   return {
     choices,
     picked: choices.find(({ value }) => value === asked)?.value ?? null,
     baseCurrency: settings.baseCurrency,
-    today: todayIso(settings.timeZone),
+    today,
+    dividend: dividends.find((one) => one.day === day) ?? null,
     requestId: crypto.randomUUID(),
   }
 }
@@ -58,25 +81,38 @@ export async function action({ request, context }: Route.ActionArgs) {
 export const ErrorBoundary = RouteErrorBoundary
 
 export default function NewTransaction({ loaderData, actionData }: Route.ComponentProps) {
-  const { choices, picked, baseCurrency, today, requestId } = loaderData
+  const { choices, picked, baseCurrency, today, dividend, requestId } = loaderData
   const failure = actionData?.failure ?? NO_FAILURE
-  const opening: Draft = { date: today, holding: picked ?? '' }
+  const opening: Draft = {
+    date: today,
+    holding: picked ?? '',
+    ...(dividend === null ? {} : dividendDraft(dividend)),
+  }
   const draft: Draft = actionData?.draft ?? opening
   return (
     <div className="max-w-xl space-y-6">
-      <PageHeading kicker="New" title="Record a transaction" />
+      <PageHeading kicker={t('New')} title={t('Record a transaction')} />
       {choices.length === 0 ? (
         <EmptyState
-          title="Nothing to record it on"
-          action={<ButtonLink to="/holdings/new">Add a holding</ButtonLink>}
+          title={t('Nothing to record it on')}
+          action={<ButtonLink to="/holdings/new">{t('Add a holding')}</ButtonLink>}
         >
-          A transaction belongs to a holding. Add the holding first.
+          {t('A transaction belongs to a holding. Add the holding first.')}
         </EmptyState>
       ) : (
         <>
           <p className="text-sm leading-relaxed text-ink-soft">
-            Something that already happened: a purchase, a sale, or income that reached you. Nothing
-            is bought or sold here.
+            {dividend === null ? (
+              t(
+                'Something that already happened: a purchase, a sale, or income that reached you. Nothing is bought or sold here.',
+              )
+            ) : (
+              <>
+                {rich('{dividendFacts} Enter what reached you, and the day it did.', {
+                  dividendFacts: <DividendFacts dividend={dividend} />,
+                })}
+              </>
+            )}
           </p>
           <Form method="post" className="space-y-5">
             <FailureNotice failure={failure} />
@@ -88,8 +124,8 @@ export default function NewTransaction({ loaderData, actionData }: Route.Compone
               holdings={choices}
             />
             <SubmitRow
-              label="Record transaction"
-              busyLabel="Recording…"
+              label={t('Record transaction')}
+              busyLabel={t('Recording…')}
               cancelTo={picked === null ? '/transactions' : `/holdings/${picked}/transactions`}
             />
           </Form>

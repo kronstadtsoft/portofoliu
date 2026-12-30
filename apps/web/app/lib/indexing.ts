@@ -2,6 +2,9 @@ export const INDEXABLE_PAGES = ['/welcome', '/assistants', '/privacy', '/terms']
 
 export type IndexablePage = (typeof INDEXABLE_PAGES)[number]
 
+export const isIndexable = (pathname: string): boolean =>
+  INDEXABLE_PAGES.some((path) => path === pathname)
+
 export const CRAWLER_FILES = ['/robots.txt', '/sitemap.xml', '/llms.txt'] as const
 
 // Publicly reachable auth and status screens stay crawlable so search engines can read
@@ -22,6 +25,7 @@ export const DISALLOWED_PREFIXES = [
   '/logout',
   '/dev-login',
   '/version',
+  '/sample',
   '/accounts',
   '/holdings',
   '/research',
@@ -30,12 +34,15 @@ export const DISALLOWED_PREFIXES = [
   '/calendar',
   '/targets',
   '/transactions',
+  '/return',
+  '/exposure',
   '/settings',
   '/assistant',
   '/connect',
   '/artifacts',
   '/design',
   '/mobile-auth',
+  '/human-check',
   '/api/mobile',
   '/auth',
 ] as const
@@ -47,6 +54,7 @@ const SESSIONLESS_PATHS: readonly string[] = [
   '/logout',
   '/dev-login',
   '/version',
+  '/sample',
   '/api/mobile',
   '/auth',
 ]

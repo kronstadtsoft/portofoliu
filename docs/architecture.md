@@ -229,6 +229,74 @@ The numbers sit far above ordinary use and far below what costs anything: 200 MB
 10 GB free tier is fifty tenants before the bucket bills. They live in code, not in the schema,
 so raising one is a redeploy, not a migration.
 
+## The sample portfolio
+
+`/sample` sets a session cookie, and from then on `cmsReader` in `apps/web` answers from an
+invented ledger (`app/lib/sample/`) in place of the CMS. Every page therefore works at its own
+address, and a new page needs no sample version, only rows in `ledger.server.ts` if it reads a
+collection that has none. The reader understands the filters the pages use and throws on any other.
+
+A session always wins over the cookie. `refuseSampleWrites` stops every form before its action
+runs, so a visitor cannot make the server look up a price. The pages about a membership (settings,
+assistant, connect) are not part of the sample and ask for a sign-in as usual.
+
+## Two languages
+
+The website is in English and Romanian. [ADR-021](adr/021-the-website-in-romanian.md) has the
+reasons. `workers/app.ts` finds the language of each request and keeps it in an
+`AsyncLocalStorage`, so a loader, an action and the page itself all read it from
+`currentLanguage()`. The browser reads it from `<html lang>`.
+
+| To show | Use |
+|---|---|
+| A text on a page or in an answer of the server | `t('…', { name })` |
+| A text with a link or an element in it | `rich('… <a>…</a>', { a: … })` |
+| A number with its noun | `counted(n, 'holding', 'holdings')` |
+| A text in a constant, written down before there is a page | `phrase('…')`, then `said(…)` where it is shown |
+| An answer of the CMS or a label of `packages/shared` | `said(…)`, with its Romanian in `ro/answers.ts` |
+
+A Romanian text writes `{count:de}` where the noun after the number may need its "de", as in
+"20 de rânduri".
+
+Never call `t` at the top of a module: it runs once, before any request. Never pass what a member
+wrote through `said`: a holding named "Cash" would change its name.
+
+## Files in the imports
+
+The imports of holdings and of past transactions read one kind of input: rows of text, with a tab,
+a comma or a semicolon between the columns. A file of another kind becomes such text first, in
+`apps/web/app/lib/list-upload.server.ts`, so every later step and the phone app are the same for
+all of them. The first bytes of the file decide its kind, because brokers often give a web page or
+plain text the name `.xls`.
+
+- **Excel (`.xlsx`).** `unzip.server.ts` and `workbook.server.ts` read the visible sheets in the
+  worker with `DecompressionStream`, without a library. Dates come out as `2026-12-28`. A figure
+  that Excel stores is exact, and the text says so as a formula would, `=7.25`: it is never read
+  with another decimal mark, and it settles nothing about figures in the same list that were typed
+  as text, such as `1.500`. The words that only the format of the cell shows go beside the
+  figure, so that `150 zł` is never taken for 150 in the member's own currency. A formula that
+  failed stays as its error, so that its row is reported.
+- **A web page with tables.** Each table counts as a sheet, and tables with the same headings, such
+  as one for each account, count as one.
+- **Older Excel files and files with a password.** They are refused with the way out.
+- **PDF.** It is read in the browser with `pdfjs-dist`, which loads only when a PDF is chosen, and
+  the file is never sent. A PDF has places on a page and no cells, so `pdf-list.ts` looks for the
+  row of headings that the import knows, finds the columns from the cells of all rows, and then
+  matches the two. Matching each figure with the closest heading is not enough: figures stand at
+  the right of a column whose heading often stands at its left, next to the following one.
+  A currency beside a figure, or in a title such as `Positions in GBP`, goes with its rows, and a
+  table of the same kind with other headings is named on the page as not read.
+  The result goes into the box for a pasted list, where the member can compare it with the
+  statement. Two figures that cannot be told apart are written `10 / 150`, so that the row is
+  reported and never read as one figure. A scanned page has no text and is refused.
+
+In a file with several sheets, `fitsHoldings` and `fitsHistory` choose the one to read by its
+headings, and the page names it. A sheet of closed positions is not taken for the open ones.
+
+A file can come from anyone who has an account, so the reader only moves forward through it and
+stops at the first tag that never ends (`markup.ts`). A workbook stops at 2 MB, everything it
+unpacks to at 16 MB, and the text of the list at the same size as pasted text.
+
 ## Builds need no credentials
 
 Builds, typechecks, type generation and tests run without Cloudflare credentials. No top-level
@@ -449,6 +517,8 @@ always pass. `turnstile.server.ts` accepts a testing-key result only under
 
 **Rotation.** Rotating `PAYLOAD_SECRET` invalidates every session and every Payload API key,
 because the stored keys are encrypted with it; re-issue `AGENT_API_KEY` in the same window.
+It also ends the codes of every authenticator app set up for two-step sign-in. A member's recovery
+codes still work; for a member without one, delete their row in the admin's `two-step` list.
 A secret shared by two workers is rotated on both, back to back; between the two `put`s, the
 calls that depend on it fail.
 

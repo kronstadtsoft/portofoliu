@@ -5,10 +5,14 @@ import {
   hexDigestsMatch,
   isSocialProvider,
   OTHER_MEMBER_CODE,
+  openJson,
   REGISTRATION_FULL_CODE,
   type SocialProvider,
+  sealJson,
 } from '@portfolio/shared'
+import { t } from '../i18n/text'
 import { asUser, type CmsUser, cmsFetch, firstError } from './cms.server'
+import { type SecondStep, secondStepOf } from './cms-auth.server'
 import { log } from './log.server'
 import { jwtExpiryOf, pkceChallengeOf } from './mobile-auth.server'
 
@@ -30,10 +34,9 @@ const APPLE_ISSUER = 'https://appleid.apple.com'
 const STATE_TTL_MS = 10 * 60 * 1000
 const JWKS_TTL_MS = 10 * 60 * 1000
 const CLOCK_SKEW_SECONDS = 60
-const IV_BYTES = 12
 const KEY_SALT = 'portofoliu-social-auth-salt-v1'
-const STATE_KEY_INFO = 'portofoliu-social-state-v1'
-const REVOCATION_KEY_INFO = 'portofoliu-apple-revocation-v1'
+const STATE_SEAL = { salt: KEY_SALT, info: 'portofoliu-social-state-v1' } as const
+const REVOCATION_SEAL = { salt: KEY_SALT, info: 'portofoliu-apple-revocation-v1' } as const
 
 export interface SocialProvidersStatus {
   readonly google: boolean
@@ -68,66 +71,7 @@ export function webProvidersOf(
   return linked.filter((provider) => (provider === 'google' ? google : appleWeb))
 }
 
-// ---- AES-256-GCM sealing (OAuth state & Apple refresh tokens) --------------------------------
-
-async function deriveAesKey(secret: string, info: string): Promise<CryptoKey> {
-  const encoder = new TextEncoder()
-  const baseKey = await crypto.subtle.importKey('raw', encoder.encode(secret), 'HKDF', false, [
-    'deriveKey',
-  ])
-  return crypto.subtle.deriveKey(
-    {
-      name: 'HKDF',
-      hash: 'SHA-256',
-      salt: encoder.encode(KEY_SALT),
-      info: encoder.encode(info),
-    },
-    baseKey,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt'],
-  )
-}
-
-async function sealJson(secret: string, info: string, value: unknown): Promise<string> {
-  if (secret === '') {
-    throw new Error('SIGNUP_SECRET is required for social sign-in.')
-  }
-  const key = await deriveAesKey(secret, info)
-  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES))
-  const plain = new TextEncoder().encode(JSON.stringify(value))
-  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain))
-  const combined = new Uint8Array(iv.byteLength + cipher.byteLength)
-  combined.set(iv, 0)
-  combined.set(cipher, iv.byteLength)
-  return base64url(combined)
-}
-
-async function openJson(
-  secret: string,
-  info: string,
-  sealed: string,
-): Promise<Record<string, unknown> | null> {
-  if (secret === '' || sealed === '') {
-    return null
-  }
-  try {
-    const raw = bytesFromBase64(sealed)
-    if (raw.byteLength <= IV_BYTES) {
-      return null
-    }
-    const iv = raw.slice(0, IV_BYTES)
-    const cipher = raw.slice(IV_BYTES)
-    const key = await deriveAesKey(secret, info)
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher)
-    const parsed: unknown = JSON.parse(new TextDecoder().decode(plain))
-    return typeof parsed === 'object' && parsed !== null
-      ? (parsed as Record<string, unknown>)
-      : null
-  } catch {
-    return null
-  }
-}
+// ---- Sealed OAuth state and Apple refresh tokens ---------------------------------------------
 
 export interface SocialAuthState {
   readonly provider: SocialProvider
@@ -152,7 +96,7 @@ export function sealSocialState(
   now: Date = new Date(),
 ): Promise<string> {
   const iat = now.getTime()
-  return sealJson(secret, STATE_KEY_INFO, {
+  return sealJson(secret, STATE_SEAL, {
     p: state.provider,
     n: state.nonce,
     v: state.verifier,
@@ -173,7 +117,7 @@ export async function openSocialState(
   expectedProvider: SocialProvider,
   now: Date = new Date(),
 ): Promise<SocialAuthState | null> {
-  const data = await openJson(secret, STATE_KEY_INFO, sealed)
+  const data = await openJson(secret, STATE_SEAL, sealed)
   if (data === null) {
     return null
   }
@@ -224,7 +168,7 @@ export function sealAppleRevocationToken(
   secret: string,
   payload: { readonly refreshToken: string; readonly clientId: string },
 ): Promise<string> {
-  return sealJson(secret, REVOCATION_KEY_INFO, {
+  return sealJson(secret, REVOCATION_SEAL, {
     rt: payload.refreshToken,
     cid: payload.clientId,
   })
@@ -234,7 +178,7 @@ export async function openAppleRevocationToken(
   secret: string,
   sealed: string,
 ): Promise<{ readonly refreshToken: string; readonly clientId: string } | null> {
-  const data = await openJson(secret, REVOCATION_KEY_INFO, sealed)
+  const data = await openJson(secret, REVOCATION_SEAL, sealed)
   if (data === null) {
     return null
   }
@@ -754,6 +698,7 @@ export async function verifyAppleNativeSignIn(
 // ---- CMS OAuth login bridge ------------------------------------------------------------------
 
 export type SocialCmsOutcome =
+  | SecondStep
   | { readonly ok: true; readonly token: string; readonly exp: number; readonly user: CmsUser }
   | {
       readonly ok: false
@@ -781,12 +726,16 @@ export async function completeSocialLogin(
     })
     if (!response.ok) {
       const err = await firstError(response)
+      const second = secondStepOf(err)
+      if (second !== null) {
+        return second
+      }
       const code = typeof err.data?.['code'] === 'string' ? err.data['code'] : null
       if (code === ACCOUNT_SUSPENDED_CODE) {
         return {
           ok: false,
           kind: 'suspended',
-          message: err.message || 'This membership is suspended and cannot sign in.',
+          message: err.message || t('This membership is suspended and cannot sign in.'),
         }
       }
       if (code === OTHER_MEMBER_CODE) {
@@ -796,13 +745,13 @@ export async function completeSocialLogin(
         return {
           ok: false,
           kind: 'full',
-          message: err.message || 'Registration is full for now.',
+          message: err.message || t('Registration is full for now.'),
         }
       }
       return {
         ok: false,
         kind: response.status >= 500 ? 'unavailable' : 'refused',
-        message: err.message || 'Could not sign in just now. Try again.',
+        message: err.message || t('Could not sign in just now. Try again.'),
       }
     }
     const body = (await response.json()) as Record<string, unknown>
@@ -812,7 +761,7 @@ export async function completeSocialLogin(
       return {
         ok: false,
         kind: 'unavailable',
-        message: 'Could not complete sign-in just now. Try again.',
+        message: t('Could not complete sign-in just now. Try again.'),
       }
     }
     const exp = typeof body['exp'] === 'number' ? body['exp'] : jwtExpiryOf(token)
@@ -821,7 +770,7 @@ export async function completeSocialLogin(
     return {
       ok: false,
       kind: 'unavailable',
-      message: 'The ledger service could not be reached. Try again in a moment.',
+      message: t('The ledger service could not be reached. Try again in a moment.'),
     }
   }
 }

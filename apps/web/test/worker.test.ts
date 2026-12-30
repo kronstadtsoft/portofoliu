@@ -133,6 +133,20 @@ describe('final Worker responses', () => {
     expect(Object.fromEntries(response.headers)).toMatchObject(PRIVATE_HEADERS)
   })
 
+  it('remembers the language that a link asks for, and drops it from the address', async () => {
+    const response = await serve('/settings?lang=ro')
+    expect(response.status).toBe(302)
+    expect(response.headers.get('Location')).toMatch(/\/settings$/u)
+    expect(response.headers.getSetCookie().join()).toContain('__Host-lang=ro;')
+  })
+
+  it('ends the look around in the sample with the first request that carries a session', async () => {
+    const cookies = async (Cookie: string) =>
+      (await serve('/settings', { headers: { Cookie } })).headers.getSetCookie().join()
+    expect(await cookies(`${SESSION.Cookie}; __Host-sample=1`)).toContain('__Host-sample=;')
+    expect(await cookies(SESSION.Cookie)).not.toContain('__Host-sample')
+  })
+
   it('keeps an explicit public caching policy', async () => {
     const response = await serve('/robots.txt')
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=3600')

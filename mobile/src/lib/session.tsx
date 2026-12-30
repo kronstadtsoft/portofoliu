@@ -16,9 +16,11 @@ import {
 } from 'react'
 import { AppState, Platform } from 'react-native'
 import * as v from 'valibot'
-import { type ApiClient, createApiClient } from './api'
+import { createDemo, DEMO_SESSION, isDemo } from '@/demo/backend'
+import { type ApiClient, ApiError, createApiClient, type FetchLike } from './api'
 import { clearCache } from './cache'
 import { CALLBACK_URI, DEFAULT_ORIGIN, normalizeOrigin } from './config'
+import { CANCELLED, signInCodeOf } from './errors'
 import { isFirstStartOfInstall } from './install'
 import { createPkcePair, randomToken } from './pkce'
 import { resetPrivacyPrefs } from './privacy'
@@ -54,6 +56,12 @@ const BiometricSchema = v.boolean()
 
 export type SessionStatus = 'booting' | 'signed-out' | 'locked' | 'signed-in'
 
+/** The words on the system's own prompt, in the language of the app. */
+export interface BiometricPrompt {
+  readonly promptMessage: string
+  readonly cancelLabel: string
+}
+
 export interface SessionContextValue {
   readonly status: SessionStatus
   readonly session: AuthSession | null
@@ -61,18 +69,27 @@ export interface SessionContextValue {
   readonly biometricEnabled: boolean
   readonly biometricAvailable: boolean
   readonly api: ApiClient
-  readonly signIn: (origin: string, email: string, password: string) => Promise<void>
-  readonly signInWithBrowser: (origin: string) => Promise<void>
+  /** `humanCheck` is the token of a passed human check, needed after `challenge-required`. */
+  readonly signIn: (
+    origin: string,
+    email: string,
+    password: string,
+    humanCheck?: string,
+  ) => Promise<void>
+  /** Ends a sign-in that threw `TwoStepRequired`. */
+  readonly finishTwoStep: (origin: string, challenge: string, code: string) => Promise<void>
   readonly signInWithSocial: (origin: string, provider: SocialProvider) => Promise<void>
   readonly reauthAppleForDeletion: () => Promise<{
     readonly identityToken: string
     readonly rawNonce: string
   } | null>
+  /** Opens a ledger of invented data that never leaves the phone and is never stored. */
+  readonly startDemo: () => void
   readonly openSignUp: (origin: string) => Promise<void>
   readonly openForgotPassword: (origin: string) => Promise<void>
   readonly signOut: (notice?: string | null) => Promise<void>
-  readonly setBiometricEnabled: (enabled: boolean) => Promise<boolean>
-  readonly unlockWithBiometrics: () => Promise<boolean>
+  readonly setBiometricEnabled: (enabled: boolean, prompt: BiometricPrompt) => Promise<boolean>
+  readonly unlockWithBiometrics: (prompt: BiometricPrompt) => Promise<boolean>
   readonly clearNotice: () => void
   readonly updateUser: (user: MobileUser) => void
 }
@@ -93,9 +110,12 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   const biometricRef = useRef(false)
   biometricRef.current = biometricEnabled
 
+  const demoRef = useRef<FetchLike | null>(null)
+
   const purgeLocal = useCallback(
     async (reasonNotice: string | null) => {
       sessionRef.current = null
+      demoRef.current = null
       setSession(null)
       setStatus('signed-out')
       setNotice(reasonNotice)
@@ -109,6 +129,8 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   const api = useMemo(
     () =>
       createApiClient({
+        // Chosen by address, because a request for the member who just left can still be under way.
+        fetchImpl: (url, init) => ((isDemo(url) ? demoRef.current : null) ?? fetch)(url, init),
         getSession: () => sessionRef.current,
         onSessionUpdated: (updated) => {
           sessionRef.current = updated
@@ -162,7 +184,9 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       setBiometricEnabledState(bioOn)
 
       if (stored === null) {
+        // A demo that was open when the app closed leaves its saved figures and reminders behind.
         clearCache()
+        void cancelAllPortofoliuReminders()
         setStatus('signed-out')
         return
       }
@@ -227,8 +251,8 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     return () => subscription.remove()
   }, [])
 
-  const establishSession = useCallback(
-    async (next: AuthSession) => {
+  const openLedger = useCallback(
+    (next: AuthSession) => {
       // Wipe any previous account's snapshots before mounting the new ledger.
       clearCache()
       queryClient.clear()
@@ -236,14 +260,34 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       setSession(next)
       setNotice(null)
       setStatus('signed-in')
-      await writeSecureJson(SESSION_KEY, next)
     },
     [queryClient],
   )
 
+  const establishSession = useCallback(
+    async (next: AuthSession) => {
+      openLedger(next)
+      await writeSecureJson(SESSION_KEY, next)
+    },
+    [openLedger],
+  )
+
+  const startDemo = useCallback(() => {
+    demoRef.current = createDemo()
+    openLedger(DEMO_SESSION)
+  }, [openLedger])
+
   const signIn = useCallback(
-    async (origin: string, email: string, password: string) => {
-      const next = await api.login(origin || DEFAULT_ORIGIN, email, password)
+    async (origin: string, email: string, password: string, humanCheck?: string) => {
+      const next = await api.login(origin || DEFAULT_ORIGIN, email, password, humanCheck)
+      await establishSession(next)
+    },
+    [api, establishSession],
+  )
+
+  const finishTwoStep = useCallback(
+    async (origin: string, challenge: string, code: string) => {
+      const next = await api.finishTwoStep(origin || DEFAULT_ORIGIN, challenge, code)
       await establishSession(next)
     },
     [api, establishSession],
@@ -264,32 +308,13 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
         preferEphemeralSession: Platform.OS === 'ios',
       })
       if (result.type !== 'success' || !result.url) {
-        throw new Error('browserCancelled')
+        throw new Error(CANCELLED)
       }
-      const parsed = new URL(result.url)
-      const returnedState = parsed.searchParams.get('state')
-      const error = parsed.searchParams.get('error')
-      const code = parsed.searchParams.get('code')
-      if (error === 'account_suspended') {
-        throw new Error('This membership is suspended and cannot be used.')
-      }
-      if (error === 'registration_full') {
-        throw new Error('Registration is full for now.')
-      }
-      if (error || !code || returnedState !== state) {
-        throw new Error('browserCancelled')
-      }
+      const code = signInCodeOf(result.url, state)
       const next = await api.exchangePkce(safeOrigin, code, verifier)
       await establishSession(next)
     },
     [api, establishSession],
-  )
-
-  const signInWithBrowser = useCallback(
-    async (origin: string) => {
-      await completeBrowserPkce(origin, '/mobile-auth')
-    },
-    [completeBrowserPkce],
   )
 
   const signInWithSocial = useCallback(
@@ -319,12 +344,12 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
               err !== null &&
               (err as { code?: unknown }).code === 'ERR_REQUEST_CANCELED'
             ) {
-              throw new Error('browserCancelled')
+              throw new Error(CANCELLED)
             }
             throw err
           }
           if (!credential.identityToken) {
-            throw new Error('Apple did not return an identity token. Try again.')
+            throw new ApiError('Apple did not return an identity token.', 401, 'apple-unverified')
           }
           const fullName = [credential.fullName?.givenName, credential.fullName?.familyName]
             .filter((part): part is string => typeof part === 'string' && part.trim() !== '')
@@ -387,33 +412,30 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     async (reasonNotice: string | null = null) => {
       const previous = sessionRef.current
       await purgeLocal(reasonNotice)
-      if (previous !== null) {
+      if (previous !== null && !isDemo(previous.origin)) {
         void api.revokeSession(previous)
       }
     },
     [api, purgeLocal],
   )
 
-  const setBiometricEnabled = useCallback(async (enabled: boolean): Promise<boolean> => {
-    if (enabled) {
-      const auth = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Enable biometric lock for Portofoliu',
-        cancelLabel: 'Cancel',
-      })
-      if (!auth.success) {
-        return false
+  const setBiometricEnabled = useCallback(
+    async (enabled: boolean, prompt: BiometricPrompt): Promise<boolean> => {
+      if (enabled) {
+        const auth = await LocalAuthentication.authenticateAsync(prompt)
+        if (!auth.success) {
+          return false
+        }
       }
-    }
-    setBiometricEnabledState(enabled)
-    await writeSecureJson(BIOMETRIC_KEY, enabled)
-    return true
-  }, [])
+      setBiometricEnabledState(enabled)
+      await writeSecureJson(BIOMETRIC_KEY, enabled)
+      return true
+    },
+    [],
+  )
 
-  const unlockWithBiometrics = useCallback(async (): Promise<boolean> => {
-    const auth = await LocalAuthentication.authenticateAsync({
-      promptMessage: 'Unlock Portofoliu',
-      cancelLabel: 'Cancel',
-    })
+  const unlockWithBiometrics = useCallback(async (prompt: BiometricPrompt): Promise<boolean> => {
+    const auth = await LocalAuthentication.authenticateAsync(prompt)
     if (auth.success) {
       setStatus('signed-in')
       return true
@@ -443,9 +465,10 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       biometricAvailable,
       api,
       signIn,
-      signInWithBrowser,
+      finishTwoStep,
       signInWithSocial,
       reauthAppleForDeletion,
+      startDemo,
       openSignUp,
       openForgotPassword,
       signOut,
@@ -462,9 +485,10 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       biometricAvailable,
       api,
       signIn,
-      signInWithBrowser,
+      finishTwoStep,
       signInWithSocial,
       reauthAppleForDeletion,
+      startDemo,
       openSignUp,
       openForgotPassword,
       signOut,

@@ -9,6 +9,8 @@ interface PriceInput {
   readonly checkedAt: string
   readonly splitAt?: string
   readonly splitRatio?: number
+  readonly dividendDay?: string
+  readonly dividendAmount?: number
 }
 
 interface FxRateInput {

@@ -14,6 +14,7 @@ const TOOLS = [
   'list_alerts',
   'upsert_holding',
   'import_holdings',
+  'import_transactions',
   'upsert_account',
   'record_research_note',
   'manage_alert',

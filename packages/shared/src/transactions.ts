@@ -1,6 +1,7 @@
 import { calendarDay } from './closeDate'
 import { roundTo } from './conversion'
-import { MS_PER_DAY } from './time'
+import type { StockSplit } from './market'
+import { MS_PER_DAY, utcDay } from './time'
 import type { CurrencyCode } from './types'
 
 const DAYS_PER_YEAR = 365.25
@@ -13,6 +14,9 @@ const QUANTITY_DIGITS = 10
 
 /** Far below any unit a member can hold, and above what adding decimals in binary loses. */
 const QUANTITY_SLACK = 1e-9
+
+/** A quantity is rounded to eight decimals when a split is applied to it. */
+const SPLIT_SLACK = 1e-7
 
 export const TRANSACTION_TYPES = ['buy', 'sell', 'dividend', 'interest', 'fee'] as const
 
@@ -122,6 +126,10 @@ export interface Performance {
   readonly rate: number | null
   readonly yearly: boolean
   readonly since: string
+  /** The day the figures reach: today, or the last entry when nothing is held. */
+  readonly until: string
+  /** The day of the last trade when nothing is held any more, or null while something is. */
+  readonly soldOn: string | null
 }
 
 export type PerformanceRead =
@@ -195,7 +203,8 @@ export const moneyWeightedRate = (flows: readonly Flow[]): number | null => {
   return (near + far) / 2
 }
 
-const signed = ({ type, amount }: Transaction): number =>
+/** What an entry moved: paid in below zero, received above it. */
+export const signed = ({ type, amount }: Transaction): number =>
   type === 'buy' || type === 'fee' ? -amount : amount
 
 interface Walked {
@@ -208,7 +217,7 @@ interface Walked {
  * The units and average cost the trades lead to, or null when they sell what was not bought. A
  * sale recorded before a purchase of the same day waits for it when it needs those units.
  */
-const walk = (entries: readonly Transaction[]): Walked | null => {
+const walk = (entries: readonly Transaction[], slack = QUANTITY_SLACK): Walked | null => {
   let waiting: Transaction[] = []
   let held = 0
   let cost = 0
@@ -220,7 +229,7 @@ const walk = (entries: readonly Transaction[]): Walked | null => {
       cost += amount
       return true
     }
-    if (units > held + QUANTITY_SLACK) {
+    if (units > held + slack) {
       return false
     }
     const sold = averageCost(cost, units, held)
@@ -241,17 +250,94 @@ const walk = (entries: readonly Transaction[]): Walked | null => {
   return waiting.length === 0 ? { held, cost, realised } : null
 }
 
-const sumOf = (entries: readonly Transaction[], wanted: (type: TransactionType) => boolean) =>
-  entries.reduce((sum, { type, amount }) => sum + (wanted(type) ? amount : 0), 0)
+export const sumOf = (
+  entries: readonly Transaction[],
+  wanted: (type: TransactionType) => boolean,
+) => entries.reduce((sum, { type, amount }) => sum + (wanted(type) ? amount : 0), 0)
 
-const closeTo = (left: number, right: number): boolean =>
-  Math.abs(left - right) <= QUANTITY_SLACK * Math.max(1, Math.abs(right))
+const closeTo = (left: number, right: number, slack: number): boolean =>
+  Math.abs(left - right) <= slack * Math.max(1, Math.abs(right))
+
+/** The trades from before each split, in the units there are after it. The amounts stay. */
+const inUnitsAfter = (
+  entries: readonly Transaction[],
+  splits: readonly StockSplit[],
+): readonly Transaction[] =>
+  entries.map((entry) => ({
+    ...entry,
+    quantity:
+      entry.quantity === null
+        ? null
+        : splits
+            .filter(({ at }) => entry.day < utcDay(Date.parse(at)))
+            .reduce((units, { ratio }) => units * ratio, entry.quantity),
+  }))
+
+interface Explained extends Walked {
+  readonly trades: readonly Transaction[]
+  readonly nothingLeft: boolean
+}
+
+/**
+ * The trades as they were written, or else in the units after the latest split, the latest two,
+ * and so on: a member copies them from old statements, or from a broker that has restated them for
+ * the splits of its time. They have to lead to what is held, so the reading that does is right.
+ */
+const explain = (
+  entries: readonly Transaction[],
+  quantity: number,
+  splits: readonly StockSplit[],
+): Explained | null => {
+  const reach = (trades: readonly Transaction[], slack: number): Explained | null => {
+    const walked = walk(trades, slack)
+    return walked !== null && closeTo(walked.held, quantity, slack)
+      ? { ...walked, trades, nothingLeft: walked.held <= slack }
+      : null
+  }
+  let explained = reach(entries, QUANTITY_SLACK)
+  for (let from = splits.length - 1; explained === null && from >= 0; from -= 1) {
+    explained = reach(inUnitsAfter(entries, splits.slice(from)), SPLIT_SLACK)
+  }
+  return explained
+}
+
+/** The entries in the units that are held now, or null when they do not lead to what is held. */
+export const inUnitsHeld = (
+  transactions: readonly Transaction[],
+  { quantity, splits }: Pick<Held, 'quantity' | 'splits'>,
+): readonly Transaction[] | null => explain(inOrder(transactions), quantity, splits)?.trades ?? null
+
+/** Whether a return over these days is stated per year. */
+export const spansYear = (since: string, until: string): boolean =>
+  dayNumber(until) - dayNumber(since) >= DAYS_PER_YEAR
+
+/**
+ * The rate that the entries and a last value make, in percent: money-weighted per year when it is
+ * a yearly one, and otherwise everything gained on what was paid in.
+ */
+export const ratePctOf = (
+  entries: readonly Transaction[],
+  { invested, until, yearly }: Pick<Performance, 'invested' | 'until' | 'yearly'>,
+  value: number,
+): number | null => {
+  if (!yearly) {
+    const total = entries.reduce((sum, entry) => sum + signed(entry), value)
+    return invested > 0 ? (total / invested) * PERCENT : null
+  }
+  const rate = moneyWeightedRate([
+    ...entries.map((entry) => ({ day: dayNumber(entry.day), amount: signed(entry) })),
+    { day: dayNumber(until), amount: value },
+  ])
+  return rate === null ? null : rate * PERCENT
+}
 
 /** What is held now: nothing once the holding is closed, whatever quantity it still records. */
 export interface Held {
   readonly quantity: number
   /** A stock split the member has not answered: the price is per new unit, the quantity old. */
   readonly splitPending: boolean
+  /** The splits so far, the oldest first, for trades written in the units from before them. */
+  readonly splits: readonly StockSplit[]
   /** A value written by hand before the last trade, so it is the value of other units. */
   readonly outdated: boolean
   /** The value of the holding in the currency of the entries, or null when it is not known. */
@@ -264,7 +350,7 @@ export interface Held {
  */
 export const performanceOf = (
   transactions: readonly Transaction[],
-  { quantity, splitPending, outdated, valueIn }: Held,
+  { quantity, splitPending, splits, outdated, valueIn }: Held,
   today: string,
 ): PerformanceRead => {
   const entries = inOrder(transactions)
@@ -279,11 +365,11 @@ export const performanceOf = (
   if (splitPending) {
     return { ok: false, gap: 'split' }
   }
-  const walked = walk(entries)
-  if (walked === null || !closeTo(walked.held, quantity)) {
+  const walked = explain(entries, quantity, splits)
+  if (walked === null) {
     return { ok: false, gap: 'quantity' }
   }
-  const nothingLeft = walked.held <= QUANTITY_SLACK
+  const { nothingLeft } = walked
   if (outdated && !nothingLeft) {
     return { ok: false, gap: 'outdated' }
   }
@@ -298,13 +384,7 @@ export const performanceOf = (
   const total = walked.realised + unrealised + income - fees
   const last = entries.at(-1)?.day ?? since
   const until = nothingLeft || last > today ? last : today
-  const yearly = dayNumber(until) - dayNumber(since) >= DAYS_PER_YEAR
-  const flows = [
-    ...entries.map((entry) => ({ day: dayNumber(entry.day), amount: signed(entry) })),
-    { day: dayNumber(until), amount: value },
-  ]
-  const plain = invested > 0 ? total / invested : null
-  const rate = yearly ? moneyWeightedRate(flows) : plain
+  const yearly = spansYear(since, until)
   return {
     ok: true,
     performance: {
@@ -315,9 +395,13 @@ export const performanceOf = (
       realised: roundTo(walked.realised, CENTS),
       unrealised: roundTo(unrealised, CENTS),
       total: roundTo(total, CENTS),
-      rate: rate === null ? null : rate * PERCENT,
+      rate: ratePctOf(entries, { invested, until, yearly }, value),
       yearly,
       since,
+      until,
+      soldOn: nothingLeft
+        ? (entries.filter(({ type }) => isTrade(type)).at(-1)?.day ?? since)
+        : null,
     },
   }
 }

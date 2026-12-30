@@ -38,6 +38,7 @@ describe('readSettings', () => {
     expect(
       readSettings({
         id: 4,
+        updatedAt: '2026-12-20T10:00:00.000Z',
         baseCurrency: 'GBP',
         priceStaleAfterMinutes: 90,
         fxStaleAfterHours: 24,
@@ -50,6 +51,7 @@ describe('readSettings', () => {
       }),
     ).toEqual({
       id: 4,
+      updatedAt: '2026-12-20T10:00:00.000Z',
       baseCurrency: 'GBP',
       priceStaleAfterMinutes: 90,
       fxStaleAfterHours: 24,

@@ -1,21 +1,23 @@
 import {
-  ALERT_RULE_LABELS,
   ALERT_RULES,
   type AlertRule,
   alertSubjectPath,
   type FiredAlertLine,
   MIN_ALERT_COOLDOWN_HOURS,
+  readFiredSentence,
 } from '@portfolio/shared'
+import { currentLanguage } from '../i18n/language'
+import { counted, phrase, type Text, t } from '../i18n/text'
 import type { AlertObstacle } from './alert-health'
 import { asFlag, asNumber, asRecord, asText, docsOf } from './cms-json'
-import { formatNumber } from './formats'
+import { formatNumber, locale } from './formats'
 
 // A threshold is shown as written: a sub-cent level for a penny stock or a coin must not
 // read as 0.00.
-const THRESHOLD_FORMAT = new Intl.NumberFormat('en-IE', {
+const THRESHOLD_DIGITS = {
   minimumFractionDigits: 2,
   maximumFractionDigits: 8,
-})
+}
 
 const PCT_DIGITS = 1
 
@@ -83,7 +85,7 @@ export const EMPTY_INBOX: AlertInbox = { rows: [], more: 0, unavailable: false }
 
 export const UNREADABLE_INBOX: AlertInbox = { rows: [], more: 0, unavailable: true }
 
-export const INBOX_UNAVAILABLE = 'Alerts could not be read just now. Nothing has been lost.'
+export const INBOX_UNAVAILABLE = phrase('Alerts could not be read just now. Nothing has been lost.')
 
 const asRule = (value: unknown): AlertRule | null =>
   ALERT_RULES.includes(value as AlertRule) ? (value as AlertRule) : null
@@ -137,7 +139,7 @@ export function readInboxLines(body: unknown, now: Date): readonly InboxLine[] {
         price: asNumber(doc['price']),
         currency: asText(doc['currency']) ?? '',
         firedAt,
-        ago: timeAgo(firedAt, now) ?? 'at an unknown time',
+        ago: timeAgo(firedAt, now) ?? t('at an unknown time'),
         manageAt: manageAt(doc['alert']),
       },
     ]
@@ -148,20 +150,11 @@ export function totalOf(body: unknown, fallback: number): number {
   return asNumber(asRecord(body)?.['totalDocs']) ?? fallback
 }
 
-const SLOTS: Record<AlertRule, string | null> = {
-  'enters-buy-zone': null,
-  'crosses-above': 'a price',
-  'crosses-below': 'a price',
-  'day-move-exceeds-pct': 'a %',
-}
-
-const lowered = (label: string): string => label.charAt(0).toLowerCase() + label.slice(1)
-
 function thresholdText(rule: AlertRule, threshold: number, currency: string): string {
   if (rule === 'day-move-exceeds-pct') {
     return `${formatNumber(Math.abs(threshold), PCT_DIGITS)}%`
   }
-  const amount = THRESHOLD_FORMAT.format(threshold)
+  const amount = threshold.toLocaleString(locale(), THRESHOLD_DIGITS)
   return currency === '' ? amount : `${amount} ${currency}`
 }
 
@@ -171,16 +164,36 @@ export interface AlertRuleInput {
   readonly currency: string
 }
 
-export function alertSentence(alert: AlertRuleInput): string {
-  const label = lowered(ALERT_RULE_LABELS[alert.rule])
-  const slot = SLOTS[alert.rule]
-  if (slot === null) {
-    return `Alerts when the price ${label}.`
-  }
-  if (alert.threshold === null) {
-    return `Alerts when the price ${label} — no number is written, so it never fires.`
-  }
-  return `Alerts when the price ${label.replace(slot, thresholdText(alert.rule, alert.threshold, alert.currency))}.`
+const SENTENCES: Record<AlertRule, { readonly set: Text; readonly unset: Text }> = {
+  'enters-buy-zone': {
+    set: phrase('Alerts when the price enters the buy zone.'),
+    unset: phrase('Alerts when the price enters the buy zone.'),
+  },
+  'crosses-above': {
+    set: phrase('Alerts when the price crosses above {threshold}.'),
+    unset: phrase(
+      'Alerts when the price crosses above a price — no number is written, so it never fires.',
+    ),
+  },
+  'crosses-below': {
+    set: phrase('Alerts when the price crosses below {threshold}.'),
+    unset: phrase(
+      'Alerts when the price crosses below a price — no number is written, so it never fires.',
+    ),
+  },
+  'day-move-exceeds-pct': {
+    set: phrase('Alerts when the price moves more than {threshold} from the previous close.'),
+    unset: phrase(
+      'Alerts when the price moves more than a % from the previous close — no number is written, so it never fires.',
+    ),
+  },
+}
+
+export function alertSentence({ rule, threshold, currency }: AlertRuleInput): string {
+  const { set, unset } = SENTENCES[rule]
+  return threshold === null
+    ? t(unset)
+    : t(set, { threshold: thresholdText(rule, threshold, currency) })
 }
 
 export function wholeCooldownHours(hours: number): number {
@@ -191,17 +204,23 @@ export function cooldownPhrase(hours: number): string {
   const whole = wholeCooldownHours(hours)
   if (whole % HOURS_A_WEEK === 0) {
     const weeks = whole / HOURS_A_WEEK
-    return weeks === 1 ? 'at most once a week' : `at most once every ${weeks} weeks`
+    return weeks === 1
+      ? t('at most once a week')
+      : t('at most once every {time}', { time: counted(weeks, 'week', 'weeks') })
   }
   if (whole % HOURS_A_DAY === 0) {
     const days = whole / HOURS_A_DAY
-    return days === 1 ? 'at most once a day' : `at most once every ${days} days`
+    return days === 1
+      ? t('at most once a day')
+      : t('at most once every {time}', { time: counted(days, 'day', 'days') })
   }
-  return whole === 1 ? 'at most once an hour' : `at most once every ${whole} hours`
+  return whole === 1
+    ? t('at most once an hour')
+    : t('at most once every {time}', { time: counted(whole, 'hour', 'hours') })
 }
 
-const counted = (value: number, unit: string): string =>
-  `${value} ${unit}${value === 1 ? '' : 's'} ago`
+const ago = (value: number, one: Text, many: Text): string =>
+  t('{time} ago', { time: counted(value, one, many) })
 
 export function timeAgo(iso: string | null, now: Date): string | null {
   if (iso === null) {
@@ -212,44 +231,60 @@ export function timeAgo(iso: string | null, now: Date): string | null {
     return null
   }
   if (since < MINUTE_MS) {
-    return 'just now'
+    return t('just now')
   }
   if (since < HOUR_MS) {
-    return counted(Math.floor(since / MINUTE_MS), 'minute')
+    return ago(Math.floor(since / MINUTE_MS), 'minute', 'minutes')
   }
   if (since < DAY_MS) {
-    return counted(Math.floor(since / HOUR_MS), 'hour')
+    return ago(Math.floor(since / HOUR_MS), 'hour', 'hours')
   }
-  return counted(Math.floor(since / DAY_MS), 'day')
+  return ago(Math.floor(since / DAY_MS), 'day', 'days')
 }
 
 export function lastFiredPhrase(iso: string | null, now: Date): string {
-  const ago = timeAgo(iso, now)
-  return ago === null ? 'has not fired yet' : `last fired ${ago}`
+  const last = timeAgo(iso, now)
+  return last === null ? t('has not fired yet') : t('last fired {ago}', { ago: last })
 }
 
-export const NO_SYMBOL_TO_WATCH =
-  'This note carries no symbol, so there is no price to watch it against.'
+export const NO_SYMBOL_TO_WATCH = phrase(
+  'This note carries no symbol, so there is no price to watch it against.',
+)
 
-export const NO_FEED_TO_WATCH =
-  'This holding has no price feed, so there is no price to watch it against.'
+export const NO_FEED_TO_WATCH = phrase(
+  'This holding has no price feed, so there is no price to watch it against.',
+)
 
-export const CLOSED_HOLDING =
-  'This holding is closed, so its alerts no longer run. Reopen it to watch the price again.'
+export const CLOSED_HOLDING = phrase(
+  'This holding is closed, so its alerts no longer run. Reopen it to watch the price again.',
+)
+
+export const DELISTED_HOLDING = phrase(
+  'This holding is marked delisted, so no new price comes in. Change its status to watch the price again.',
+)
 
 export function watchBlockedBecause(hasSymbol: boolean): string | null {
   return hasSymbol ? null : NO_SYMBOL_TO_WATCH
 }
 
 /** Why no alert can watch a holding, or null when one can. */
-export function holdingUnwatched(doc: Record<string, unknown>): 'closed' | 'no-feed' | null {
+export function holdingUnwatched(
+  doc: Record<string, unknown>,
+): 'closed' | 'delisted' | 'no-feed' | null {
   if (asText(doc['closedAt']) !== null) {
     return 'closed'
   }
-  return doc['valuation'] === 'price-feed' && asText(doc['symbol']) !== null ? null : 'no-feed'
+  if (doc['valuation'] !== 'price-feed' || asText(doc['symbol']) === null) {
+    return 'no-feed'
+  }
+  return doc['lifecycle'] === 'delisted' ? 'delisted' : null
 }
 
-const UNWATCHED_TEXT = { closed: CLOSED_HOLDING, 'no-feed': NO_FEED_TO_WATCH }
+const UNWATCHED_TEXT = {
+  closed: CLOSED_HOLDING,
+  delisted: DELISTED_HOLDING,
+  'no-feed': NO_FEED_TO_WATCH,
+}
 
 export function holdingWatchBlockedBecause(doc: Record<string, unknown>): string | null {
   const unwatched = holdingUnwatched(doc)
@@ -257,9 +292,35 @@ export function holdingWatchBlockedBecause(doc: Record<string, unknown>): string
 }
 
 export function subjectNoun(field: AlertSubjectField): string {
-  return field === 'research' ? 'note' : 'holding'
+  return field === 'research' ? t('note') : t('holding')
 }
 
 export function zoneAlertBlockedBecause(hasZone: boolean): string | null {
-  return hasZone ? null : 'Write a buy zone first and this alert can watch the price against it.'
+  return hasZone ? null : t('Write a buy zone first and this alert can watch the price against it.')
+}
+
+const FIRED: Record<AlertRule, Text> = {
+  'enters-buy-zone': phrase('{symbol} entered the buy zone at {price}'),
+  'crosses-above': phrase('{symbol} crossed above {value} at {price}'),
+  'crosses-below': phrase('{symbol} crossed below {value} at {price}'),
+  'day-move-exceeds-pct': phrase('{symbol} moved {value}% from the previous close, at {price}'),
+}
+
+const figure = (written: string): string =>
+  Number(written).toLocaleString(locale(), { maximumFractionDigits: 8 })
+
+/** A stored alert in the language of the page. One that was written another way stays as it is. */
+export function firedLine(message: string): string {
+  const fired = readFiredSentence(message)
+  if (fired === null) {
+    return message
+  }
+  const { rule, symbol, price, currency, value = '' } = fired
+  return currentLanguage() === 'en'
+    ? message
+    : t(FIRED[rule], {
+        symbol,
+        price: `${figure(price)} ${currency}`,
+        value: value === '' ? '' : figure(value),
+      })
 }

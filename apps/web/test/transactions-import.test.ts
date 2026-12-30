@@ -1,0 +1,242 @@
+import {
+  historyHoldingField,
+  type LedgerTransaction,
+  newEntriesIn,
+  planHistory,
+} from '@portfolio/shared'
+import { describe, expect, it } from 'vitest'
+import type { HoldingDoc } from '../app/lib/cms-docs.server'
+import {
+  historySelects,
+  historySummary,
+  type ReadHistory,
+  readFrom,
+  readHistory,
+} from '../app/lib/transactions-import'
+
+const holding = (id: number, over: Partial<HoldingDoc>): HoldingDoc => ({
+  id,
+  name: `Holding ${id}`,
+  accountId: null,
+  kind: 'stock',
+  valuation: 'price-feed',
+  lifecycle: 'active',
+  symbol: null,
+  unitMultiplier: null,
+  quantity: 5,
+  costBasis: null,
+  manualValue: null,
+  manualValueAsOf: null,
+  closedAt: null,
+  createdAt: null,
+  updatedAt: null,
+  splitDecisions: {},
+  splitRatios: {},
+  sectors: null,
+  countries: null,
+  dividendSkipped: null,
+  ...over,
+})
+
+const HOLDINGS = [
+  holding(1, { symbol: 'VWCE.DE', name: 'All-World' }),
+  holding(2, { symbol: 'NVDA', name: 'Nvidia' }),
+  holding(3, { name: 'Loan', kind: 'liability' }),
+]
+
+const LIST = [
+  'Date,Type,Symbol,Name,Quantity,Amount,Currency',
+  '2025-03-03,Sell,VWCE,,2,260,EUR',
+  '2025-03-03,Buy,VWCE,,2,250,EUR',
+  '2025-02-14,Buy,VWCE,,5,643.5,EUR',
+  '2025-02-14,Buy,,Nvidia,1,100,USD',
+  '2025-02-13,Buy,MSFT,Microsoft,1,400,USD',
+  '2025-02-12,Deposit,,,,1000,EUR',
+].join('\n')
+
+/** The form as the page drawn from a list posts it, with what the member changed on it. */
+const posted = (
+  list: ReadHistory,
+  changes: Record<string, string> = {},
+  leftOut: readonly number[] = [],
+): FormData => {
+  const form = new FormData()
+  const { reading } = list
+  const fields: Record<string, string> = {
+    readFrom: readFrom(reading.columns),
+    decimalMark: reading.decimalMark ?? '',
+    guessedMark: list.guessedMark ?? '',
+    dayOrder: reading.dayOrder ?? '',
+    guessedOrder: list.guessedOrder ?? '',
+    currency: reading.currency,
+    ...Object.fromEntries(historySelects(list).map(({ name, value }) => [name, value])),
+    ...Object.fromEntries(
+      list.instruments.map(({ holdingId }, place) => [
+        historyHoldingField(place),
+        String(holdingId ?? ''),
+      ]),
+    ),
+    ...changes,
+  }
+  for (const [name, value] of Object.entries(fields)) {
+    form.set(name, value)
+  }
+  for (const { key } of list.instruments) {
+    form.append('instrument', key)
+  }
+  for (const { at, state } of planHistory(list.rows, [])) {
+    if (state === 'new' || state === 'left-out') {
+      form.append('offered', String(at))
+      if (!leftOut.includes(at)) {
+        form.append('include', String(at))
+      }
+    }
+  }
+  return form
+}
+
+const read = (form = new FormData(), text = LIST) => readHistory(form, text, 'EUR', HOLDINGS)
+
+const states = (list: ReadHistory, recorded: readonly LedgerTransaction[] = []) =>
+  planHistory(list.rows, recorded).map(({ state }) => state)
+
+const entry = (over: Partial<LedgerTransaction>): LedgerTransaction => ({
+  id: 1,
+  holdingId: 1,
+  type: 'buy',
+  day: '2025-02-14',
+  quantity: 5,
+  amount: 643.5,
+  currency: 'EUR',
+  changesHolding: true,
+  notes: null,
+  recordedAt: null,
+  updatedAt: null,
+  ...over,
+})
+
+describe('a history of transactions', () => {
+  it('finds the holding by its symbol without the market, or by its name', () => {
+    const list = read()
+    expect(list.instruments).toEqual([
+      { key: 'vwce', label: 'VWCE', rows: 3, holdingId: 1 },
+      { key: 'nvidia', label: 'Nvidia', rows: 1, holdingId: 2 },
+      { key: 'msft', label: 'MSFT · Microsoft', rows: 1, holdingId: null },
+    ])
+    expect(states(list)).toEqual(['new', 'new', 'new', 'new', 'no-holding', 'type'])
+    expect(historySummary(planHistory(list.rows, []))).toBe(
+      '4 new transactions, 1 row without a holding, 1 row that is not imported',
+    )
+  })
+
+  it('does not choose between two holdings of one symbol, unless one is closed', () => {
+    const twin = holding(4, { symbol: 'VWCE.DE' })
+    const idOf = (other: HoldingDoc) =>
+      readHistory(new FormData(), LIST, 'EUR', [...HOLDINGS, other]).instruments[0]?.holdingId
+    expect(idOf(twin)).toBeNull()
+    expect(idOf({ ...twin, closedAt: '2025-01-01' })).toBe(1)
+  })
+
+  it('keeps what the member picked and left out, and offers rows of a new holding', () => {
+    const form = posted(
+      read(),
+      { [historyHoldingField(2)]: '2', [historyHoldingField(1)]: '' },
+      [0],
+    )
+    expect(states(read(form))).toEqual(['left-out', 'new', 'new', 'no-holding', 'new', 'type'])
+  })
+
+  it('never takes a debt or an unknown holding from the form', () => {
+    expect(
+      read(posted(read(), { [historyHoldingField(0)]: '3' })).instruments[0]?.holdingId,
+    ).toBeNull()
+    expect(
+      read(posted(read(), { [historyHoldingField(0)]: '99' })).instruments[0]?.holdingId,
+    ).toBeNull()
+  })
+
+  it('leaves alone what is recorded, once for each time it is', () => {
+    const [head = '', first = '', ...rest] = LIST.split('\n')
+    const list = read(new FormData(), [head, first, first, ...rest].join('\n'))
+    const sale = { type: 'sell', day: '2025-03-03', quantity: 2, amount: 260 } as const
+    // The list starts with the latest, so the second of the two is the one saved first.
+    expect(states(list, [entry(sale)]).slice(0, 2)).toEqual(['new', 'recorded'])
+    expect(states(list, [entry(sale), entry({ ...sale, id: 2 })]).slice(0, 2)).toEqual([
+      'recorded',
+      'recorded',
+    ])
+    // The member left one of them out, so the recorded one is the other.
+    const ticked = read(posted(list, {}, [1]), [head, first, first, ...rest].join('\n'))
+    expect(states(ticked, [entry(sale)]).slice(0, 2)).toEqual(['recorded', 'left-out'])
+    expect(states(list, [entry({ ...sale, holdingId: 2 })]).slice(0, 2)).toEqual(['new', 'new'])
+  })
+
+  it('does not take one share class or market for another', () => {
+    const idFor = (listed: string, held: string, name = '') =>
+      readHistory(
+        new FormData(),
+        `Date,Type,Symbol,Name,Quantity,Amount\n2025-01-03,Buy,${listed},${name},1,10`,
+        'EUR',
+        [holding(1, { symbol: held, name: name || 'Held' })],
+      ).instruments[0]?.holdingId
+    expect(idFor('BRK.B', 'BRK.A')).toBeNull()
+    expect(idFor('VOD.L', 'VOD.DE')).toBeNull()
+    expect(idFor('VOD', 'VOD.L')).toBe(1)
+    expect(idFor('T', 'T.TO')).toBeNull()
+    expect(idFor('BRK.B', 'BRK.A', 'Berkshire')).toBeNull()
+  })
+
+  it('offers a holding for rows without a name, and refuses a day to come', () => {
+    const list = read(new FormData(), 'Date,Type,Amount\n2025-01-03,Fee,2\n2999-01-03,Fee,2')
+    expect(list.instruments).toMatchObject([{ label: 'Rows without a name', rows: 1 }])
+    expect(states(list)).toEqual(['no-holding', 'date'])
+  })
+
+  it('saves the oldest first and turns the order of a day around with the list', () => {
+    expect(newEntriesIn(planHistory(read().rows, [])).map(({ at }) => at)).toEqual([2, 3, 1, 0])
+    const [head = '', ...lines] = LIST.split('\n')
+    const oldestFirst = [head, ...lines.reverse()].join('\n')
+    const list = read(new FormData(), oldestFirst)
+    expect(newEntriesIn(planHistory(list.rows, [])).map(({ at }) => at)).toEqual([2, 3, 4, 5])
+  })
+
+  it('saves the trades of one day by their times, or by how the days of the list run', () => {
+    const order = (...lines: readonly string[]) =>
+      newEntriesIn(
+        planHistory(
+          read(new FormData(), ['Date,Time,Type,Symbol,Quantity,Amount', ...lines].join('\n')).rows,
+          [],
+        ),
+      ).map(({ at }) => at)
+    const buy = 'Buy,NVDA,1,100'
+    expect(order(`2025-03-03,15:00,${buy}`, `2025-03-03,09:30,${buy}`)).toEqual([1, 0])
+    // The midnight of a spreadsheet is no time, and a dividend without one takes nothing away.
+    expect(
+      order(
+        `2025-03-03 00:00:00,15:00,${buy}`,
+        '2025-03-03 00:00:00,,Dividend,NVDA,,5',
+        `2025-03-03 00:00:00,09:30,${buy}`,
+      ).filter((at) => at !== 1),
+    ).toEqual([2, 0])
+    // Grouped by what was bought, latest first in each group. The jumps between groups say nothing.
+    const other = 'Buy,VWCE.DE,1,100'
+    expect(
+      order(
+        `2025-01-05,,${buy}`,
+        `2025-01-05,,${buy}`,
+        `2025-03-10,,${other}`,
+        `2025-03-10,,${other}`,
+        `2025-03-02,,${other}`,
+      ),
+    ).toEqual([1, 0, 4, 3, 2])
+  })
+
+  it('takes the order of day and month from the member', () => {
+    const text = 'Date,Type,Symbol,Quantity,Amount\n03/04/2025,Buy,NVDA,1,100'
+    const list = read(new FormData(), text)
+    expect(states(list)).toEqual(['date'])
+    const fixed = read(posted(list, { dayOrder: 'day-first' }), text)
+    expect(states(fixed)).toEqual(['new'])
+    expect(fixed.rows[0]?.read).toMatchObject({ day: '2025-04-03' })
+  })
+})

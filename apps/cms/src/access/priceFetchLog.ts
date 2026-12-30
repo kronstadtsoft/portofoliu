@@ -49,7 +49,7 @@ const asWhere = (value: unknown): Where | null =>
 //   IN lists) or use `/api/market/latest` (which binds one JSON array via `json_each`).
 const MAX_ACCESS_SYMBOLS = IN_VALUES_PER_QUERY
 
-type SymbolCollection = 'price-fetch-log' | 'prices'
+type SymbolCollection = 'price-fetch-log' | 'price-history' | 'prices'
 
 // The symbol set the request's own filter restricts every row to: a top-level `symbol`
 // constraint, or one inside a top-level `and` with no top-level `or` that could widen it.
@@ -130,6 +130,8 @@ const readOwnSymbolLog: Access = readOwnSymbol('price-fetch-log')
 
 const readOwnSymbolPrices: Access = readOwnSymbol('prices')
 
+const readOwnSymbolHistory: Access = readOwnSymbol('price-history')
+
 const FAILURE_KINDS = [
   'unknown-currency',
   'unsupported',
@@ -162,6 +164,7 @@ export {
   MAX_ACCESS_SYMBOLS,
   memberMessage,
   readOwnSymbol,
+  readOwnSymbolHistory,
   readOwnSymbolLog,
   readOwnSymbolPrices,
   redactForMembers,

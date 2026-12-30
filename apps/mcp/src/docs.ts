@@ -4,14 +4,19 @@ import {
   type AllocationTargets,
   CURRENCY_CODES,
   type CurrencyCode,
+  canonicalTimeZone,
   DEFAULT_USER_SETTINGS,
+  type ExposureShares,
+  exposureOf,
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
   readPages,
   readTargets,
   type SplitDecisions,
+  type SplitRatios,
   splitDecisionsOf,
+  splitRatiosOf,
   toHoldingLifecycle,
   VALUATION_SOURCES,
   type ValuationSource,
@@ -47,6 +52,7 @@ interface Money {
 
 interface SettingsDoc {
   readonly baseCurrency: CurrencyCode
+  readonly timeZone: string
   readonly priceStaleAfterMinutes: number
   readonly fxStaleAfterHours: number
   readonly manualValueStaleAfterDays: number
@@ -80,6 +86,10 @@ interface HoldingDoc {
   readonly notes: string | null
   readonly createdAt: string | null
   readonly splitDecisions: SplitDecisions
+  readonly splitRatios: SplitRatios
+  readonly dividendSkipped: string | null
+  readonly sectors: ExposureShares | null
+  readonly countries: ExposureShares | null
 }
 
 const asCurrency = (value: unknown): CurrencyCode | null =>
@@ -148,6 +158,10 @@ const toHolding = (record: Record<string, unknown>): readonly HoldingDoc[] => {
           notes: asText(record['notes']),
           createdAt: asIsoDate(record['createdAt']),
           splitDecisions: splitDecisionsOf(record['splitDecisions']),
+          splitRatios: splitRatiosOf(record['splitRatios']),
+          dividendSkipped: asIsoDate(record['dividendSkipped']),
+          sectors: exposureOf('sectors', record['sectors']),
+          countries: exposureOf('countries', record['countries']),
         },
       ]
 }
@@ -157,6 +171,8 @@ const readSettings = async (cms: KeyedCms): Promise<SettingsDoc> => {
 
   return {
     baseCurrency: asCurrency(record?.['baseCurrency']) ?? DEFAULT_USER_SETTINGS.baseCurrency,
+    timeZone:
+      canonicalTimeZone(asText(record?.['timeZone']) ?? '') ?? DEFAULT_USER_SETTINGS.timeZone,
     priceStaleAfterMinutes:
       asNumber(record?.['priceStaleAfterMinutes']) ?? DEFAULT_USER_SETTINGS.priceStaleAfterMinutes,
     fxStaleAfterHours:
@@ -213,18 +229,20 @@ const listHoldings = (
 ): Promise<Listed<HoldingDoc>> =>
   listed(cms, '/api/holdings', { ...where, ...pageParams(window), sort: 'name,id' }, toHolding)
 
+const listAllHoldings = (
+  cms: KeyedCms,
+  where: Record<string, string> = {},
+): Promise<Listed<HoldingDoc>> =>
+  listedAll(cms, '/api/holdings', { ...where, sort: 'name,id' }, toHolding)
+
 const listOpenHoldings = (cms: KeyedCms): Promise<Listed<HoldingDoc>> =>
-  listedAll(
-    cms,
-    '/api/holdings',
-    { 'where[closedAt][exists]': 'false', sort: 'name,id' },
-    toHolding,
-  )
+  listAllHoldings(cms, { 'where[closedAt][exists]': 'false' })
 
 export type { HoldingDoc, Listed, Money, SettingsDoc }
 export {
   asCurrency,
   listAccounts,
+  listAllHoldings,
   listed,
   listedAll,
   listHoldings,

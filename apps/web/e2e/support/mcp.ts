@@ -16,6 +16,12 @@ export const READ_TOOLS = [
   'net_worth_history',
   'list_accounts',
   'list_holdings',
+  'list_transactions',
+  'holding_return',
+  'portfolio_return',
+  'portfolio_exposure',
+  'dividends_to_record',
+  'expected_income',
   'list_fx_rates',
   'list_price_log',
   'list_research',
@@ -28,11 +34,14 @@ export const READ_TOOLS = [
 export const WRITE_TOOLS = [
   'upsert_holding',
   'import_holdings',
+  'record_transaction',
+  'import_transactions',
   'upsert_account',
   'record_research_note',
   'log_research_update',
   'answer_checklist',
   'upsert_calendar_event',
+  'set_allocation_targets',
   'manage_alert',
   'delete_alert',
 ] as const
@@ -76,6 +85,9 @@ export async function registerClient(
   redirectUri: string,
 ): Promise<string> {
   const response = await api.post('/register', {
+    // An address of its own, as each member has: the worker takes five registrations a minute from
+    // one. Only a local worker believes this header. Cloudflare sets it on public traffic.
+    headers: { 'CF-Connecting-IP': `2001:db8:${randomBytes(2).toString('hex')}::1` },
     data: {
       client_name: clientName,
       redirect_uris: [redirectUri],

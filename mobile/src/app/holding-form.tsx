@@ -1,9 +1,9 @@
-import { HOLDING_KINDS, isLiabilityKind } from '@portfolio/shared'
+import { HOLDING_KINDS, hasExposure, isLiabilityKind } from '@portfolio/shared'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo } from 'react'
 import { Text, View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
-import { useHoldingsQuery, useInvalidateLedger } from '@/hooks/useLedger'
+import { useHoldingsQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { deviceDecimalMark } from '@/lib/decimalMark'
@@ -25,7 +25,6 @@ export default function HoldingFormScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
   const { api } = useSession()
-  const invalidate = useInvalidateLedger()
   const params = useLocalSearchParams<{ id?: string }>()
   const editId = params.id ? Number(params.id) : null
   const mark = deviceDecimalMark()
@@ -48,17 +47,11 @@ export default function HoldingFormScreen() {
     stored,
     (sent, from) => holdingSave(sent, from, mark, new Date()),
   )
-  const { busy, error, problem, run, save, confirm } = useWrite(draft)
+  const { busy, error, problem, run, save, confirm, leave } = useWrite(draft)
   const requestId = useRequestId()
 
   const liability = isLiabilityKind(draft.kind)
   const valuation = valuationOf(draft)
-
-  // The record is saved by now, so the editor closes without waiting for the screens behind it.
-  function leave() {
-    void invalidate()
-    router.back()
-  }
 
   function handleSave() {
     save(read(), async (body) => {
@@ -76,11 +69,31 @@ export default function HoldingFormScreen() {
       title={editId === null ? t.holdings.newHolding : t.holdings.editHolding}
       error={error}
       busy={busy}
-      ready={editId === null || opened !== null}
+      ready={
+        editId === null
+          ? holdingsQuery.data !== undefined || holdingsQuery.isError
+          : opened !== null
+      }
       onSave={handleSave}
       actions={
         editId !== null && existing ? (
           <>
+            {isLiabilityKind(existing.kind) ? null : (
+              <Button
+                label={t.transactions.title}
+                variant="quiet"
+                disabled={busy}
+                onPress={() => router.push(`/holding-transactions?id=${editId}`)}
+              />
+            )}
+            {hasExposure(existing.kind) ? (
+              <Button
+                label={t.exposure.title}
+                variant="quiet"
+                disabled={busy}
+                onPress={() => router.push(`/exposure-form?id=${editId}`)}
+              />
+            ) : null}
             <Button
               label={t.alerts.title}
               variant="quiet"

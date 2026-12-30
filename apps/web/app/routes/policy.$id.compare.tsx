@@ -3,6 +3,7 @@ import { SelectField } from '../components/form'
 import { isRichTextEmpty, RichText } from '../components/richtext'
 import { RouteErrorBoundary } from '../components/route-error'
 import { AccentLink, Button, Card, EmptyState, KICKER, PageHeading } from '../components/ui'
+import { t } from '../i18n/text'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatStamp } from '../lib/formats'
@@ -34,8 +35,8 @@ function sideOf(
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  const title = loaderData === undefined ? 'Methodology' : loaderData.title
-  return [{ title: `${title} — compare — Portofoliu` }]
+  const title = loaderData === undefined ? t('Methodology') : loaderData.title
+  return [{ title: t('{title} — compare — Portofoliu', { title }) }]
 }
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
@@ -60,11 +61,11 @@ export const ErrorBoundary = RouteErrorBoundary
 function Column({ side, timeZone }: { side: Side; timeZone: string }) {
   return (
     <Card className="min-w-0 px-5 py-4">
-      <p className={KICKER}>{formatStamp(side.savedAt, timeZone) ?? 'Undated'}</p>
+      <p className={KICKER}>{formatStamp(side.savedAt, timeZone) ?? t('Undated')}</p>
       <p className="mt-1 text-sm text-ink-soft">{side.title}</p>
       <div className="mt-4 border-t border-hairline pt-4">
         {isRichTextEmpty(side.body) ? (
-          <p className="text-sm text-ink-faint">This version was empty.</p>
+          <p className="text-sm text-ink-faint">{t('This version was empty.')}</p>
         ) : (
           <RichText value={side.body} />
         )}
@@ -78,20 +79,20 @@ export default function ComparePolicy({ loaderData }: Route.ComponentProps) {
   return (
     <div className="space-y-7">
       <PageHeading
-        kicker="Methodology"
+        kicker={t('Methodology')}
         title={loaderData.title}
-        aside={<AccentLink to={`/policy/${id}/history`}>Back to history</AccentLink>}
+        aside={<AccentLink to={`/policy/${id}/history`}>{t('Back to history')}</AccentLink>}
       />
       {left === null || right === null ? (
-        <EmptyState title="Nothing to compare">
-          This document has no saved versions to set side by side yet.
+        <EmptyState title={t('Nothing to compare')}>
+          {t('This document has no saved versions to set side by side yet.')}
         </EmptyState>
       ) : (
         <>
           <Form method="get" className="flex flex-wrap items-end gap-4">
             <div className="min-w-44 flex-1">
               <SelectField
-                label="Left"
+                label={t('Left')}
                 name="a"
                 options={options}
                 defaultValue={String(left.id)}
@@ -100,14 +101,14 @@ export default function ComparePolicy({ loaderData }: Route.ComponentProps) {
             </div>
             <div className="min-w-44 flex-1">
               <SelectField
-                label="Right"
+                label={t('Right')}
                 name="b"
                 options={options}
                 defaultValue={String(right.id)}
                 required={true}
               />
             </div>
-            <Button variant="quiet">Compare</Button>
+            <Button variant="quiet">{t('Compare')}</Button>
           </Form>
           <div className="grid gap-5 lg:grid-cols-2">
             <Column side={left} timeZone={timeZone} />

@@ -155,3 +155,35 @@ describe('list_accounts filtering', () => {
     expect(answer.truncated).toBe(false)
   })
 })
+
+describe('portfolio_exposure', () => {
+  it('says what the funds are in, and what nobody described', async () => {
+    const fund = { ...holding(1, 3, null), kind: 'etf', symbol: 'WRLD' }
+    const { tools } = toolsAnswering(
+      row([
+        fund,
+        { ...fund, id: 2, closedAt: NOW, sectors: { energy: 40 }, countries: { US: 100 } },
+        { ...holding(3, 3, null), kind: 'stock' },
+        holding(4, 3, null),
+      ]),
+    )
+
+    expect(jsonOf(await called(tools, 'portfolio_exposure', {}))).toEqual({
+      baseCurrency: 'EUR',
+      total: 200,
+      sectors: {
+        parts: [{ key: 'energy', name: 'Energy', value: 40, sharePct: 20 }],
+        unknown: { value: 160, sharePct: 80 },
+      },
+      countries: {
+        parts: [{ key: 'US', name: 'United States', value: 100, sharePct: 50 }],
+        unknown: { value: 100, sharePct: 50 },
+      },
+      notDescribed: [
+        { holdingId: 3, name: 'Holding 3', value: 100, lacks: ['sectors', 'countries'] },
+      ],
+      holdingsNotDescribed: 1,
+      holdingsWithoutValue: 0,
+    })
+  })
+})

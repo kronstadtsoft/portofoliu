@@ -1,9 +1,17 @@
 import { createRequestHandler, RouterContextProvider, type ServerBuild } from 'react-router'
+import { withoutLanguage } from '../app/i18n/language'
+import { inLanguageOf } from '../app/i18n/language.server'
 import { cloudflareContext } from '../app/lib/context'
-import { setsSessionCookie } from '../app/lib/cookies.server'
+import {
+  clearedSampleCookie,
+  hasSampleCookie,
+  languageCookie,
+  setsSessionCookie,
+  tokenFromCookie,
+} from '../app/lib/cookies.server'
 import { secureResponse } from '../app/lib/frame.server'
 import { rejectCrossOrigin } from '../app/lib/guard.server'
-import { markUnindexed } from '../app/lib/indexing'
+import { isIndexable, markUnindexed } from '../app/lib/indexing'
 import { slideSession } from '../app/lib/session.server'
 
 const mode = import.meta.env.MODE
@@ -45,9 +53,26 @@ export default {
     const slid = await slideSession(env, request)
     const context = new RouterContextProvider()
     context.set(cloudflareContext, { env, ctx })
-    const response = await handleRoute(slid.request, context)
+    const plain = isIndexable(new URL(request.url).pathname) ? null : withoutLanguage(request)
+    const response =
+      plain === null
+        ? await inLanguageOf(request, () => handleRoute(slid.request, context))
+        : new Response(null, { status: 302, headers: { Location: plain } })
     if (slid.setCookie !== null && !setsSessionCookie(response.headers)) {
       response.headers.append('Set-Cookie', slid.setCookie)
+    }
+    const language = languageCookie(request)
+    if (language !== null) {
+      response.headers.append('Set-Cookie', language)
+    }
+    // A session ends the look around in the sample, which would otherwise come back once the
+    // session runs out. The request that signs in with Apple does not carry the sample's cookie,
+    // so the next one, which carries both, clears it.
+    if (
+      hasSampleCookie(request) &&
+      (tokenFromCookie(request) !== null || setsSessionCookie(response.headers))
+    ) {
+      response.headers.append('Set-Cookie', clearedSampleCookie())
     }
     return markUnindexed(request, secureResponse(request, response))
   },

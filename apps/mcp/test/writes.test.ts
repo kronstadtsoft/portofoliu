@@ -128,6 +128,27 @@ describe('write tools', () => {
     expect(cms.calls[0]?.body).toEqual({ name: 'Gold', kind: 'gold', account: 3 })
   })
 
+  it('writes sectors and countries as shares, and clears them with null', async () => {
+    const { cms, tools } = toolsAnswering(emptyAnswer)
+    await called(tools, 'upsert_holding', {
+      id: 12,
+      sectors: [
+        { key: 'technology', pct: 20.1 },
+        { key: 'energy', pct: 4 },
+        { key: 'technology', pct: 5.2 },
+      ],
+      countries: null,
+    })
+
+    expect(cms.calls.at(-1)?.body).toEqual({
+      sectors: { technology: 25.3, energy: 4 },
+      countries: null,
+    })
+    await expect(
+      called(tools, 'upsert_holding', { id: 12, countries: [{ key: 'USA', pct: 5 }] }),
+    ).rejects.toThrow()
+  })
+
   it('hands an agent the reason a symbol was refused, not Payload’s generic sentence', async () => {
     const { tools } = toolsAnswering(() => refusedSymbol(BOGUS))
     const answer = await called(tools, 'upsert_holding', {

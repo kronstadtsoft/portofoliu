@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigation } from 'react-router'
-import { TURNSTILE_FIELD, type TurnstileAction } from '../lib/turnstile'
+import { rich, t } from '../i18n/text'
+import { TURNSTILE_FIELD, TURNSTILE_SCRIPT_URL, type TurnstileAction } from '../lib/turnstile'
 import { KICKER, Notice } from './ui'
-
-const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
 
 interface RenderOptions {
   readonly sitekey: string
@@ -30,13 +29,15 @@ declare global {
 }
 
 function loadScript(onReady: () => void): void {
-  const existing = document.querySelector<HTMLScriptElement>(`script[src="${SCRIPT_URL}"]`)
+  const existing = document.querySelector<HTMLScriptElement>(
+    `script[src="${TURNSTILE_SCRIPT_URL}"]`,
+  )
   if (existing !== null) {
     existing.addEventListener('load', onReady)
     return
   }
   const script = document.createElement('script')
-  script.src = SCRIPT_URL
+  script.src = TURNSTILE_SCRIPT_URL
   script.async = true
   script.defer = true
   script.addEventListener('load', onReady)
@@ -57,7 +58,7 @@ export function checkedLabel(
   sending: string,
 ): string {
   if (state.waiting) {
-    return 'Checking…'
+    return t('Checking…')
   }
   return state.busy ? sending : idle
 }
@@ -186,16 +187,17 @@ export function TurnstileField({
 
   if (siteKey === null) {
     return (
-      <Notice tone="alert" title="Bot protection">
-        This form is closed until its human check is configured. Nothing you type here would be
-        sent.
+      <Notice tone="alert" title={t('Bot protection')}>
+        {t(
+          'This form is closed until its human check is configured. Nothing you type here would be sent.',
+        )}
       </Notice>
     )
   }
 
   return (
     <div>
-      {interactive ? <span className={`mb-1.5 block ${KICKER}`}>Human check</span> : null}
+      {interactive ? <span className={`mb-1.5 block ${KICKER}`}>{t('Human check')}</span> : null}
       <div
         ref={holder}
         className={interactive ? 'min-h-[65px] overflow-hidden rounded-md' : 'overflow-hidden'}
@@ -203,16 +205,24 @@ export function TurnstileField({
       <input type="hidden" name={TURNSTILE_FIELD} value={token} readOnly={true} />
       <noscript>
         <Notice tone="alert">
-          This form needs JavaScript for its human check. Turn JavaScript on and reload the page.
+          {t(
+            'This form needs JavaScript for its human check. Turn JavaScript on and reload the page.',
+          )}
         </Notice>
       </noscript>
       {state === 'failed' ? (
         <div className="mt-2">
           <Notice tone="alert">
-            The human check could not finish. Nothing was sent.{' '}
-            <button type="button" className="underline underline-offset-2" onClick={retry}>
-              Run it again
-            </button>
+            {rich(
+              'The human check could not finish. Nothing was sent. <button>Run it again</button>',
+              {
+                button: (inner) => (
+                  <button type="button" className="underline underline-offset-2" onClick={retry}>
+                    {inner}
+                  </button>
+                ),
+              },
+            )}
           </Notice>
         </div>
       ) : null}

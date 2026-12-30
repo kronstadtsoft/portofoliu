@@ -1,22 +1,20 @@
-import {
-  CURRENCY_CODES,
-  type CurrencyCode,
-  type LedgerUpsideBasis,
-  REAUTH_REQUIRED_CODE,
-} from '@portfolio/shared'
+import { CURRENCY_CODES, REAUTH_REQUIRED_CODE } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import * as Sharing from 'expo-sharing'
 import * as WebBrowser from 'expo-web-browser'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { isDemo } from '@/demo/backend'
+import { useDraft } from '@/hooks/useDraft'
 import { useInvalidateLedger, useSettingsQuery } from '@/hooks/useLedger'
 import { fill, type LangChoice, setLangChoice, useI18n, useLangChoice } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { setThemeChoice, type ThemeChoice, useThemeChoice } from '@/lib/appearance'
 import { shareableFile } from '@/lib/cache'
 import { ASSISTANTS_URL, PRIVACY_URL, TERMS_URL } from '@/lib/config'
-import { errorText } from '@/lib/errors'
+import { BLANK_SETTINGS_DRAFT, settingsDraftOf, settingsSave } from '@/lib/drafts'
+import { errorText, signInErrorText } from '@/lib/errors'
 import { closeKeyboard } from '@/lib/keyboard'
 import { setAppSwitcherShield, useAppSwitcherShield } from '@/lib/privacy'
 import {
@@ -61,6 +59,7 @@ export default function SettingsScreen() {
   const invalidate = useInvalidateLedger()
   const userHasPassword = session?.user.hasPassword !== false
   const linkedProviders = session?.user.providers ?? []
+  const inDemo = session !== null && isDemo(session.origin)
 
   const themeChoice = useThemeChoice()
   const langChoice = useLangChoice()
@@ -70,12 +69,16 @@ export default function SettingsScreen() {
   const query = useSettingsQuery()
   const data = query.data
 
-  const [baseCurrency, setBaseCurrency] = useState<CurrencyCode>('EUR')
-  const [upsideBasis, setUpsideBasis] = useState<LedgerUpsideBasis>('point')
-  const [priceStale, setPriceStale] = useState('120')
-  const [fxStale, setFxStale] = useState('36')
-  const [manualStale, setManualStale] = useState('180')
-  const [seeded, setSeeded] = useState(false)
+  const settings = data?.settings
+  const storedSettings = useMemo(
+    () =>
+      settings === undefined
+        ? null
+        : { draft: settingsDraftOf(settings), updatedAt: settings.updatedAt ?? null },
+    [settings],
+  )
+  const valuation = useDraft(BLANK_SETTINGS_DRAFT, storedSettings, settingsSave)
+  const { draft, update } = valuation
 
   const [savingSettings, setSavingSettings] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -96,46 +99,22 @@ export default function SettingsScreen() {
     return () => clearTimeout(timer)
   }, [feedback])
 
-  useEffect(() => {
-    if (seeded || !data) {
-      return
-    }
-    setBaseCurrency(data.settings.baseCurrency)
-    setUpsideBasis(data.settings.ledgerUpsideBasis)
-    setPriceStale(String(data.settings.priceStaleAfterMinutes))
-    setFxStale(String(data.settings.fxStaleAfterHours))
-    setManualStale(String(data.settings.manualValueStaleAfterDays))
-    setSeeded(true)
-  }, [seeded, data])
-
   const fail = (err: unknown) => setFeedback({ tone: 'alert', text: errorText(err, t) })
 
   async function handleSaveValuation() {
     setFeedback(null)
-    const pMin = Number.parseInt(priceStale, 10)
-    const fxH = Number.parseInt(fxStale, 10)
-    const mDays = Number.parseInt(manualStale, 10)
-    if (
-      !Number.isInteger(pMin) ||
-      pMin < 1 ||
-      !Number.isInteger(fxH) ||
-      fxH < 1 ||
-      !Number.isInteger(mDays) ||
-      mDays < 1
-    ) {
+    const save = valuation.read()
+    if (!save.ok) {
       setFeedback({ tone: 'alert', text: t.settings.badThresholds })
       return
     }
     setSavingSettings(true)
     await closeKeyboard()
     try {
-      await api.updateSettings({
-        baseCurrency,
-        ledgerUpsideBasis: upsideBasis,
-        priceStaleAfterMinutes: pMin,
-        fxStaleAfterHours: fxH,
-        manualValueStaleAfterDays: mDays,
-      })
+      if (Object.keys(save.body).length > 0) {
+        await api.updateSettings(save.body)
+        valuation.saved()
+      }
       await invalidate()
       setFeedback({ tone: 'info', text: t.settings.saved })
     } catch (err) {
@@ -314,8 +293,8 @@ export default function SettingsScreen() {
                 <Chip
                   key={code}
                   label={code}
-                  selected={baseCurrency === code}
-                  onPress={() => setBaseCurrency(code)}
+                  selected={draft.baseCurrency === code}
+                  onPress={() => update({ baseCurrency: code })}
                 />
               ))}
             </ScrollView>
@@ -331,38 +310,39 @@ export default function SettingsScreen() {
             <View style={styles.chipWrap}>
               <Chip
                 label={t.settings.pointEstimate}
-                selected={upsideBasis === 'point'}
-                onPress={() => setUpsideBasis('point')}
+                selected={draft.upsideBasis === 'point'}
+                onPress={() => update({ upsideBasis: 'point' })}
               />
               <Chip
                 label={t.settings.scenarioEv}
-                selected={upsideBasis === 'ev'}
-                onPress={() => setUpsideBasis('ev')}
+                selected={draft.upsideBasis === 'ev'}
+                onPress={() => update({ upsideBasis: 'ev' })}
               />
             </View>
           </View>
 
           <Field
             label={t.settings.priceStaleMinutes}
-            value={priceStale}
-            onChangeText={setPriceStale}
+            value={draft.priceStale}
+            onChangeText={(priceStale) => update({ priceStale })}
             keyboardType="number-pad"
           />
           <Field
             label={t.settings.fxStaleHours}
-            value={fxStale}
-            onChangeText={setFxStale}
+            value={draft.fxStale}
+            onChangeText={(fxStale) => update({ fxStale })}
             keyboardType="number-pad"
           />
           <Field
             label={t.settings.manualStaleDays}
-            value={manualStale}
-            onChangeText={setManualStale}
+            value={draft.manualStale}
+            onChangeText={(manualStale) => update({ manualStale })}
             keyboardType="number-pad"
           />
           <Button
             label={savingSettings ? t.common.saving : t.common.save}
             busy={savingSettings}
+            disabled={valuation.opened === null}
             onPress={() => void handleSaveValuation()}
           />
         </Card>
@@ -429,7 +409,12 @@ export default function SettingsScreen() {
               value={biometricEnabled}
               disabled={!biometricAvailable}
               trackColor={{ false: c.hairline, true: c.accent }}
-              onValueChange={(val) => void setBiometricEnabled(val)}
+              onValueChange={(val) =>
+                void setBiometricEnabled(val, {
+                  promptMessage: t.auth.lockPrompt,
+                  cancelLabel: t.common.cancel,
+                })
+              }
             />
           </View>
 
@@ -585,9 +570,13 @@ export default function SettingsScreen() {
               maxFontSizeMultiplier={MAX_FONT_SCALE}
               style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
             >
-              {t.settings.assistantHint}
+              {inDemo ? t.demo.assistantHint : t.settings.assistantHint}
             </Text>
-            <MonoText style={{ fontSize: 12, color: c.accent }}>{data.mcpUrl}</MonoText>
+            {inDemo ? null : (
+              <MonoText selectable={true} style={{ fontSize: 12, color: c.accent }}>
+                {data.mcpUrl}
+              </MonoText>
+            )}
             <Button
               label={t.settings.setupGuide}
               variant="quiet"
@@ -687,7 +676,9 @@ export default function SettingsScreen() {
                 maxFontSizeMultiplier={MAX_FONT_SCALE}
                 style={{ fontSize: 12, lineHeight: 17, color: c.inkSoft }}
               >
-                {t.settings.deletePasswordlessHint}
+                {inDemo
+                  ? fill(t.demo.deleteHint, { email: session.user.email })
+                  : t.settings.deletePasswordlessHint}
               </Text>
               {linkedProviders.map((prov) => (
                 <Button
@@ -700,9 +691,9 @@ export default function SettingsScreen() {
                       void signInWithSocial(session.origin, prov)
                         .then(() => setFeedback({ tone: 'info', text: t.settings.reverifySuccess }))
                         .catch((err) => {
-                          const msg = err instanceof Error ? err.message : ''
-                          if (msg !== 'browserCancelled') {
-                            setFeedback({ tone: 'alert', text: msg || t.auth.socialFailed })
+                          const text = signInErrorText(err, t, t.auth.socialFailed)
+                          if (text !== null) {
+                            setFeedback({ tone: 'alert', text })
                           }
                         })
                     }

@@ -6,6 +6,7 @@ import {
   type ValuationStamp,
 } from '@portfolio/shared'
 import type { ReactNode } from 'react'
+import { phrase, said, t } from '../i18n/text'
 import type { TemplateChoice } from '../lib/checklist-templates'
 import type { Draft } from '../lib/ledger-fields'
 import type { FieldErrors } from '../lib/payload-errors'
@@ -30,7 +31,7 @@ import { KICKER } from './ui'
 const STATUS_OPTIONS = optionsFrom(RESEARCH_STATUSES, RESEARCH_STATUS_LABELS)
 
 const METHOD_OPTIONS: readonly SelectOption[] = [
-  { value: '', label: 'Not chosen' },
+  { value: '', label: phrase('Not chosen') },
   ...optionsFrom(VALUATION_METHODS, VALUATION_METHOD_LABELS),
 ]
 
@@ -80,10 +81,10 @@ export function TagPicker({
 }) {
   return (
     <fieldset className="border-0 p-0">
-      <legend className={`mb-1.5 ${KICKER}`}>Tags</legend>
+      <legend className={`mb-1.5 ${KICKER}`}>{t('Tags')}</legend>
       {tags.length === 0 ? (
         <p className="mb-2.5 text-xs text-ink-faint">
-          No tags yet. Name one below and it is created with this note.
+          {t('No tags yet. Name one below and it is created with this note.')}
         </p>
       ) : (
         <div className="mb-3 flex flex-wrap gap-1.5">
@@ -93,11 +94,11 @@ export function TagPicker({
         </div>
       )}
       <TextField
-        label="New tag"
+        label={t('New tag')}
         name="newTag"
         defaultValue={draft['newTag']}
-        placeholder="Optional"
-        hint="Created and attached when you save. Separate several with commas."
+        placeholder={t('Optional')}
+        hint={t('Created and attached when you save. Separate several with commas.')}
         error={error}
       />
     </fieldset>
@@ -107,11 +108,11 @@ export function TagPicker({
 function FormattedProse({ section }: { section: ProseSection }) {
   return (
     <div className="space-y-2">
-      <p className={KICKER}>{section.label}</p>
+      <p className={KICKER}>{said(section.label)}</p>
       <div className="rounded-md border border-hairline bg-surface px-5 py-4">
         <RichText value={section.doc} className="max-w-prose" />
       </div>
-      <p className="max-w-prose text-xs leading-relaxed text-ink-faint">{FORMATTED_NOTE}</p>
+      <p className="max-w-prose text-xs leading-relaxed text-ink-faint">{said(FORMATTED_NOTE)}</p>
     </div>
   )
 }
@@ -129,18 +130,18 @@ export function ProseFields({
     <>
       {sections.map((section) =>
         section.editable ? (
-          <Section key={section.key} title={section.label}>
+          <Section key={section.key} title={said(section.label)}>
             <TextareaField
-              label={section.label}
+              label={said(section.label)}
               name={section.key}
               rows={8}
               defaultValue={draft[section.key] ?? section.text}
-              hint={PROSE_HINTS[section.key]}
+              hint={said(PROSE_HINTS[section.key])}
               error={errors[section.key]}
             />
           </Section>
         ) : (
-          <Section key={section.key} title={section.label}>
+          <Section key={section.key} title={said(section.label)}>
             <FormattedProse section={section} />
           </Section>
         ),
@@ -155,7 +156,7 @@ export function IndicatorFields({ draft, errors }: { draft: Draft; errors: Field
       {INDICATOR_FIELDS.map((field) => (
         <DecimalField
           key={field.key}
-          label={INDICATOR_FORM_LABELS[field.key]}
+          label={said(INDICATOR_FORM_LABELS[field.key])}
           name={`indicators.${field.key}`}
           defaultValue={draft[`indicators.${field.key}`]}
           error={errors[`indicators.${field.key}`]}
@@ -190,7 +191,7 @@ export function ResearchFields({
     <>
       <div className="space-y-5">
         <TextField
-          label="Company"
+          label={t('Company')}
           name="company"
           required={true}
           defaultValue={draft['company']}
@@ -198,23 +199,23 @@ export function ResearchFields({
         />
         <div className="grid gap-5 sm:grid-cols-3">
           <TextField
-            label="Ticker"
+            label={t('Ticker')}
             name="ticker"
             mono={true}
             defaultValue={draft['ticker']}
-            hint="How you refer to it, e.g. ASML"
+            hint={t('How you refer to it, e.g. ASML')}
             error={errors['ticker']}
           />
           <TextField
-            label="Symbol"
+            label={t('Symbol')}
             name="quoteSymbol"
             mono={true}
             defaultValue={draft['quoteSymbol']}
-            hint="As the price feed knows it, e.g. ASML.AS. Leave empty for no live price."
+            hint={t('As the price feed knows it, e.g. ASML.AS. Leave empty for no live price.')}
             error={errors['quoteSymbol']}
           />
           <SelectField
-            label="Status"
+            label={t('Status')}
             name="status"
             options={STATUS_OPTIONS}
             defaultValue={draft['status'] ?? 'watchlist'}
@@ -223,19 +224,19 @@ export function ResearchFields({
         </div>
         <TagPicker tags={tags} checked={checked} draft={draft} error={errors['tags']} />
         <TextareaField
-          label="Description"
+          label={t('Description')}
           name="description"
           defaultValue={draft['description']}
-          hint="One paragraph: what the business actually does."
+          hint={t('One paragraph: what the business actually does.')}
           error={errors['description']}
         />
       </div>
 
       <ProseFields sections={sections} draft={draft} errors={errors} />
 
-      <Section title="Valuation">
+      <Section title={t('Valuation')}>
         <MoneyField
-          label="Intrinsic value"
+          label={t('Intrinsic value')}
           name="intrinsicValue"
           field="valuePerShare"
           amount={draft['intrinsicValue.valuePerShare']}
@@ -244,44 +245,44 @@ export function ResearchFields({
           errors={errors}
         />
         <SelectField
-          label="Method"
+          label={t('Method')}
           name="intrinsicValue.method"
           options={METHOD_OPTIONS}
           defaultValue={draft['intrinsicValue.method'] ?? ''}
           error={errors['intrinsicValue.method']}
         />
         <TextareaField
-          label="Valuation notes"
+          label={t('Valuation notes')}
           name="intrinsicValue.notes"
           rows={2}
           defaultValue={draft['intrinsicValue.notes']}
           error={errors['intrinsicValue.notes']}
         />
         <TextField
-          label="Revision note"
+          label={t('Revision note')}
           name="revisionReason"
           defaultValue={draft['revisionReason']}
-          placeholder="Optional"
-          hint={REVISION_REASON_HINT}
+          placeholder={t('Optional')}
+          hint={said(REVISION_REASON_HINT)}
           error={errors['revisionReason']}
         />
         <div className="grid gap-5 sm:grid-cols-2">
           <DecimalField
-            label="Expected return %"
+            label={t('Expected return %')}
             name="expectedReturn.annualizedPct"
             defaultValue={draft['expectedReturn.annualizedPct']}
-            hint="Annualized."
+            hint={t('Annualized.')}
             error={errors['expectedReturn.annualizedPct']}
           />
           <DecimalField
-            label="Horizon years"
+            label={t('Horizon years')}
             name="expectedReturn.horizonYears"
             defaultValue={draft['expectedReturn.horizonYears']}
             error={errors['expectedReturn.horizonYears']}
           />
         </div>
         <TextareaField
-          label="Expected return notes"
+          label={t('Expected return notes')}
           name="expectedReturn.notes"
           rows={2}
           defaultValue={draft['expectedReturn.notes']}
@@ -289,24 +290,26 @@ export function ResearchFields({
         />
       </Section>
 
-      <Section title="Buy zone">
+      <Section title={t('Buy zone')}>
         <BuyZoneFields draft={draft} errors={errors} stamp={zoneStamp} currency={shownCurrency} />
-        <p className="max-w-prose text-xs leading-relaxed text-ink-faint">{BUY_ZONE_HINT}</p>
+        <p className="max-w-prose text-xs leading-relaxed text-ink-faint">{said(BUY_ZONE_HINT)}</p>
       </Section>
 
-      <Section title="Scenarios">
+      <Section title={t('Scenarios')}>
         <p className="max-w-prose text-sm leading-relaxed text-ink-soft">
-          What a share is worth in each outcome, in {shownCurrency}. Probabilities need not sum to
-          100 — the note says so when they do not.
+          {t(
+            'What a share is worth in each outcome, in {shownCurrency}. Probabilities need not sum to 100 — the note says so when they do not.',
+            { shownCurrency },
+          )}
         </p>
         <ScenarioFields draft={draft} errors={errors} />
       </Section>
 
-      <Section title="Checklist">
+      <Section title={t('Checklist')}>
         <ChecklistFields draft={draft} errors={errors} templates={templates} />
       </Section>
 
-      <Section title="Indicators">
+      <Section title={t('Indicators')}>
         <IndicatorFields draft={draft} errors={errors} />
       </Section>
     </>

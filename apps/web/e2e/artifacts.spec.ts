@@ -75,6 +75,7 @@ test.describe('a document on a research note', () => {
     await documents.getByLabel('Notes').fill(ARTIFACT_NOTES)
     await documents.getByRole('button', { name: 'Attach document' }).click()
 
+    await expect(page.getByText(`Attached the document to ${RESEARCH_NOTE}.`)).toBeVisible()
     const link = documents.getByRole('link', { name: filename })
     await expect(link).toBeVisible()
     await expect(documents.locator('li')).toHaveCount(1)

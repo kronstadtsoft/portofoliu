@@ -1,7 +1,7 @@
-import { TRANSACTION_TYPE_LABELS } from '@portfolio/shared'
+import { type LedgerTransaction, TRANSACTION_TYPE_LABELS } from '@portfolio/shared'
 import { Link } from 'react-router'
+import { said, t } from '../i18n/text'
 import { formatDay } from '../lib/formats'
-import type { TransactionDoc } from '../lib/transactions'
 import { Quantity } from './holdings-ledger'
 import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from './table'
 import { Card, Dash, Money } from './ui'
@@ -11,20 +11,20 @@ export function TransactionsTable({
   entries,
   names = null,
 }: {
-  entries: readonly TransactionDoc[]
+  entries: readonly LedgerTransaction[]
   names?: ReadonlyMap<number, string> | null
 }) {
   return (
     <Card className="px-4 pb-1 sm:px-5">
-      <Ledger label="Transactions">
+      <Ledger label={t('Transactions')}>
         <LedgerHead>
-          <Th>Date</Th>
-          <Th>{names === null ? 'Type' : 'Transaction'}</Th>
+          <Th>{t('Date')}</Th>
+          <Th>{names === null ? t('Type') : t('Transaction')}</Th>
           <Th align="right" collapse="sm">
-            Quantity
+            {t('Quantity')}
           </Th>
           <Th align="right" flush={true}>
-            Amount
+            {t('Amount')}
           </Th>
         </LedgerHead>
         <LedgerBody>
@@ -39,7 +39,7 @@ export function TransactionsTable({
                 </Link>
               </Td>
               <Td>
-                {TRANSACTION_TYPE_LABELS[entry.type]}
+                {said(TRANSACTION_TYPE_LABELS[entry.type])}
                 {entry.quantity === null ? null : (
                   <span className={`text-ink-soft ${FOLDED.sm}`}>
                     {' '}
@@ -51,7 +51,8 @@ export function TransactionsTable({
                     to={`/holdings/${entry.holdingId}/transactions`}
                     className="block text-xs text-ink-soft underline-offset-2 [overflow-wrap:anywhere] hover:underline"
                   >
-                    {names.get(entry.holdingId) ?? `Holding ${entry.holdingId}`}
+                    {names.get(entry.holdingId) ??
+                      t('Holding {holdingId}', { holdingId: entry.holdingId })}
                   </Link>
                 )}
                 {entry.notes === null ? null : (

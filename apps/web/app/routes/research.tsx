@@ -19,6 +19,7 @@ import {
   StatusPill,
   toneFor,
 } from '../components/ui'
+import { counted, rich, said, t } from '../i18n/text'
 import type { BuyZoneGap } from '../lib/buy-zone'
 import { getSettings, latestPrices } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
@@ -38,7 +39,7 @@ import { readResearchList } from '../lib/research-list.server'
 import type { Route } from './+types/research'
 
 export function meta() {
-  return [{ title: 'Research — Portofoliu' }]
+  return [{ title: t('Research — Portofoliu') }]
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -110,7 +111,9 @@ function SortLink({
       <span aria-hidden={true} className={active ? '' : 'opacity-0'}>
         {sort.desc ? '↓' : '↑'}
       </span>
-      {active ? <span className="sr-only">{sort.desc ? 'descending' : 'ascending'}</span> : null}
+      {active ? (
+        <span className="sr-only">{sort.desc ? t('descending') : t('ascending')}</span>
+      ) : null}
     </Link>
   )
 }
@@ -123,8 +126,8 @@ function PriceCell({ entry, timeZone }: { entry: Entry; timeZone: string }) {
         className="text-ink-faint"
         title={
           quoteSymbol === null
-            ? 'Give the note a symbol to price it'
-            : `Waiting for the first price on ${quoteSymbol}`
+            ? t('Give the note a symbol to price it')
+            : t('Waiting for the first price on {quoteSymbol}', { quoteSymbol })
         }
       >
         —
@@ -140,7 +143,9 @@ function PriceCell({ entry, timeZone }: { entry: Entry; timeZone: string }) {
         currency={lastPrice.currency}
         className="text-sm"
       />
-      {tradedOn === null ? null : <span className="text-xs text-ink-faint">traded {tradedOn}</span>}
+      {tradedOn === null ? null : (
+        <span className="text-xs text-ink-faint">{t('traded {tradedOn}', { tradedOn })}</span>
+      )}
     </span>
   )
 }
@@ -158,22 +163,25 @@ function QuoteStaleFlag({ entry, timeZone }: { entry: Entry; timeZone: string })
 function ZoneCell({ gap }: { gap: BuyZoneGap | null }) {
   if (gap === null) {
     return (
-      <span className="text-ink-faint" title="Needs a buy zone and a price in the same currency">
+      <span
+        className="text-ink-faint"
+        title={t('Needs a buy zone and a price in the same currency')}
+      >
         —
       </span>
     )
   }
   if (gap.inside) {
     return (
-      <span className="text-sm text-up" title="The latest price sits inside the buy zone">
-        In zone
+      <span className="text-sm text-up" title={t('The latest price sits inside the buy zone')}>
+        {t('In zone')}
       </span>
     )
   }
   return (
     <span
       className={`tnum font-mono text-sm ${toneFor(gap.pct)}`}
-      title="From the latest price to the nearest edge of the buy zone"
+      title={t('From the latest price to the nearest edge of the buy zone')}
     >
       {formatSignedPct(gap.pct)}
     </span>
@@ -186,12 +194,14 @@ function FoldedZone({ gap }: { gap: BuyZoneGap | null }) {
     return null
   }
   if (gap.inside) {
-    return <span className="text-up">in buy zone</span>
+    return <span className="text-up">{t('in buy zone')}</span>
   }
   return (
     <span className="text-ink-faint">
-      <span className={`tnum font-mono ${toneFor(gap.pct)}`}>{formatSignedPct(gap.pct)}</span> vs
-      zone
+      {rich('<span>{signedPct}</span> vs zone', {
+        span: (inner) => <span className={`tnum font-mono ${toneFor(gap.pct)}`}>{inner}</span>,
+        signedPct: formatSignedPct(gap.pct),
+      })}
     </span>
   )
 }
@@ -200,8 +210,8 @@ function FoldedZone({ gap }: { gap: BuyZoneGap | null }) {
 function MarginLabel() {
   return (
     <span>
-      <span className="sm:hidden">Margin</span>
-      <span className="max-sm:hidden">Margin of safety</span>
+      <span className="sm:hidden">{t('Margin')}</span>
+      <span className="max-sm:hidden">{t('Margin of safety')}</span>
     </span>
   )
 }
@@ -220,9 +230,9 @@ function FilterBar({
   const filtering = filters.status !== '' || filters.tag !== '' || filters.query !== ''
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
-      <nav aria-label="Filter by status" className="flex flex-wrap gap-1">
+      <nav aria-label={t('Filter by status')} className="flex flex-wrap gap-1">
         <Link to={queryString(params, { status: '' })} className={tabClass(filters.status === '')}>
-          All
+          {t('All')}
         </Link>
         {RESEARCH_STATUSES.map((status) => (
           <Link
@@ -230,7 +240,7 @@ function FilterBar({
             to={queryString(params, { status })}
             className={tabClass(filters.status === status)}
           >
-            {RESEARCH_STATUS_LABELS[status]}
+            {said(RESEARCH_STATUS_LABELS[status])}
           </Link>
         ))}
       </nav>
@@ -240,23 +250,23 @@ function FilterBar({
           <input type="hidden" name="status" value={filters.status} />
         )}
         <label className="block flex-1 basis-full sm:basis-auto">
-          <span className="sr-only">Search company or ticker</span>
+          <span className="sr-only">{t('Search company or ticker')}</span>
           <input
             type="search"
             name="q"
             defaultValue={filters.query}
-            placeholder="Company or ticker"
+            placeholder={t('Company or ticker')}
             className={`w-full sm:w-44 ${SEARCH_INPUT}`}
           />
         </label>
         <label className="block">
-          <span className="sr-only">Filter by tag</span>
+          <span className="sr-only">{t('Filter by tag')}</span>
           <select
             name="tag"
             defaultValue={filters.tag}
             className="rounded-md border border-hairline bg-surface px-2.5 py-1.5 text-sm transition-colors"
           >
-            <option value="">All tags</option>
+            <option value="">{t('All tags')}</option>
             {tags.map((tag) => (
               <option key={tag.id} value={String(tag.id)}>
                 {tag.name}
@@ -268,11 +278,11 @@ function FilterBar({
           type="submit"
           className="rounded-md border border-hairline px-3 py-1.5 text-sm text-ink-soft transition-colors hover:border-ink-faint hover:text-ink"
         >
-          Apply
+          {t('Apply')}
         </button>
         {filtering ? (
           <Link to="/research" className={QUIET_LINK}>
-            Clear
+            {t('Clear')}
           </Link>
         ) : null}
       </Form>
@@ -284,20 +294,22 @@ function NothingHere({ total }: { total: number }) {
   return (
     <EmptyState
       className="text-center"
-      title={total === 0 ? 'No research notes yet' : 'No notes match these filters'}
+      title={total === 0 ? t('No research notes yet') : t('No notes match these filters')}
       action={
         total === 0 ? (
-          <ButtonLink to="/research/new">Write the first note</ButtonLink>
+          <ButtonLink to="/research/new">{t('Write the first note')}</ButtonLink>
         ) : (
           <Link to="/research" className="text-sm text-accent underline underline-offset-2">
-            Clear the filters
+            {t('Clear the filters')}
           </Link>
         )
       }
     >
       {total === 0
-        ? 'A note carries a thesis, a checklist and a value per share. It is worth starting one long before it is finished.'
-        : 'Widen the status, tag or search and the list fills back in.'}
+        ? t(
+            'A note carries a thesis, a checklist and a value per share. It is worth starting one long before it is finished.',
+          )
+        : t('Widen the status, tag or search and the list fills back in.')}
     </EmptyState>
   )
 }
@@ -319,19 +331,26 @@ export default function Research({ loaderData }: Route.ComponentProps) {
   return (
     <div className="space-y-6">
       <PageHeading
-        kicker="Research notes"
-        title="Research"
+        kicker={t('Research notes')}
+        title={t('Research')}
         aside={
           <>
             <span className="tnum font-mono text-xs text-ink-faint">
-              {entries.length === total ? total : `${entries.length} of ${total}`} notes
+              {entries.length === total
+                ? counted(total, 'note', 'notes')
+                : t('{shown} of {count}', {
+                    shown: entries.length,
+                    count: counted(total, 'note', 'notes'),
+                  })}
             </span>
-            <ButtonLink to="/research/new">New note</ButtonLink>
+            <ButtonLink to="/research/new">{t('New note')}</ButtonLink>
           </>
         }
       />
 
-      {loaderData.deleted ? <SavedNotice to="/research">Deleted the note.</SavedNotice> : null}
+      {loaderData.deleted ? (
+        <SavedNotice to="/research">{t('Deleted the note.')}</SavedNotice>
+      ) : null}
 
       <FilterBar filters={filters} sort={sort} params={params} tags={tags} />
 
@@ -339,15 +358,15 @@ export default function Research({ loaderData }: Route.ComponentProps) {
         <NothingHere total={total} />
       ) : (
         <Card className="px-4 sm:px-5">
-          <Ledger label="Research notes">
+          <Ledger label={t('Research notes')}>
             <LedgerHead>
               <Th>
-                <SortLink label="Company" column="company" sort={sort} params={params} />
+                <SortLink label={t('Company')} column="company" sort={sort} params={params} />
               </Th>
-              <Th collapse="lg">Status</Th>
+              <Th collapse="lg">{t('Status')}</Th>
               <Th align="right" collapse="lg">
                 <SortLink
-                  label="Checklist"
+                  label={t('Checklist')}
                   column="score"
                   sort={sort}
                   params={params}
@@ -356,7 +375,7 @@ export default function Research({ loaderData }: Route.ComponentProps) {
               </Th>
               <Th align="right" collapse="lg">
                 <SortLink
-                  label="Expected"
+                  label={t('Expected')}
                   column="return"
                   sort={sort}
                   params={params}
@@ -364,10 +383,16 @@ export default function Research({ loaderData }: Route.ComponentProps) {
                 />
               </Th>
               <Th align="right" collapse="sm">
-                Price
+                {t('Price')}
               </Th>
               <Th align="right" collapse="lg">
-                <SortLink label="Vs zone" column="zone" sort={sort} params={params} align="right" />
+                <SortLink
+                  label={t('Vs zone')}
+                  column="zone"
+                  sort={sort}
+                  params={params}
+                  align="right"
+                />
               </Th>
               <Th align="right" flush={true}>
                 <SortLink
@@ -399,13 +424,18 @@ export default function Research({ loaderData }: Route.ComponentProps) {
                       <StatusPill status={entry.status} />
                       {entry.scoreTotal === 0 ? null : (
                         <span className="text-ink-faint">
-                          checklist{' '}
-                          <ScoreBadge score={{ met: entry.score, total: entry.scoreTotal }} />
+                          {rich('checklist {scoreBadge}', {
+                            scoreBadge: (
+                              <ScoreBadge score={{ met: entry.score, total: entry.scoreTotal }} />
+                            ),
+                          })}
                         </span>
                       )}
                       {entry.expectedReturn === null ? null : (
                         <span className={`tnum font-mono ${toneFor(entry.expectedReturn)}`}>
-                          {formatSignedPct(entry.expectedReturn)} a year
+                          {t('{signedPct} a year', {
+                            signedPct: formatSignedPct(entry.expectedReturn),
+                          })}
                         </span>
                       )}
                       <FoldedZone gap={entry.zone} />
@@ -428,7 +458,7 @@ export default function Research({ loaderData }: Route.ComponentProps) {
                     ) : (
                       <span
                         className={`tnum font-mono text-sm ${toneFor(entry.expectedReturn)}`}
-                        title="Expected annualized return"
+                        title={t('Expected annualized return')}
                       >
                         {formatSignedPct(entry.expectedReturn)}
                       </span>
@@ -442,17 +472,20 @@ export default function Research({ loaderData }: Route.ComponentProps) {
                   </Td>
                   <Td align="right" flush={true}>
                     {entry.margin === null ? (
-                      <span className="text-ink-faint" title="Needs a price and a value per share">
+                      <span
+                        className="text-ink-faint"
+                        title={t('Needs a price and a value per share')}
+                      >
                         —
                       </span>
                     ) : (
                       <span
                         className={`tnum font-mono text-sm ${toneFor(entry.margin)}`}
-                        title={MARGIN_BASIS_TITLES[entry.marginBasis]}
+                        title={said(MARGIN_BASIS_TITLES[entry.marginBasis])}
                       >
                         {formatNumber(entry.margin, 1)}%
                         {entry.marginBasis === 'ev' ? (
-                          <span className="ml-1 text-[0.7em] text-ink-faint">EV</span>
+                          <span className="ml-1 text-[0.7em] text-ink-faint">{t('EV')}</span>
                         ) : null}
                       </span>
                     )}

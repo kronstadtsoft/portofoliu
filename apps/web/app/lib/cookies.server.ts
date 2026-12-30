@@ -1,4 +1,6 @@
-import { SESSION_SECONDS, SIGNUP_LINK_HOURS } from '@portfolio/shared'
+import { SESSION_SECONDS, SIGNUP_LINK_HOURS, TWO_STEP_CHALLENGE_SECONDS } from '@portfolio/shared'
+import { askedLanguage, keptLanguage, LANGUAGE_COOKIE } from '../i18n/language'
+import { cookieValue } from './cookie-value'
 import { HIDE_AMOUNTS_COOKIE } from './hide-amounts'
 
 const SESSION_COOKIE = '__Host-payload-token'
@@ -8,6 +10,8 @@ const SIGNUP_COOKIE = '__Host-signup-token'
 const SIGNUP_COOKIE_MAX_AGE = SIGNUP_LINK_HOURS * 60 * 60
 const SOCIAL_CSRF_COOKIE = '__Host-social-csrf'
 const SOCIAL_CSRF_MAX_AGE = 10 * 60
+const TWO_STEP_COOKIE = '__Host-two-step'
+const SAMPLE_COOKIE = '__Host-sample'
 const MIN_SESSION_SECONDS = 60
 
 export const CMS_COOKIE = 'payload-token'
@@ -15,26 +19,36 @@ export const CMS_COOKIE = 'payload-token'
 const attributes = (maxAge: number): string =>
   `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`
 
-function cookieValue(request: Request, wanted: string): string | null {
-  const header = request.headers.get('Cookie')
-  if (header === null) {
-    return null
-  }
-  for (const part of header.split(';')) {
-    const [name, ...rest] = part.trim().split('=')
-    if (name === wanted) {
-      return rest.join('=')
-    }
-  }
-  return null
-}
-
 export function tokenFromCookie(request: Request): string | null {
   return cookieValue(request, SESSION_COOKIE)
 }
 
 export function hidesAmounts(request: Request): boolean {
   return cookieValue(request, HIDE_AMOUNTS_COOKIE) === '1'
+}
+
+/** Whether this browser is looking around in the sample ledger. */
+export function hasSampleCookie(request: Request): boolean {
+  return cookieValue(request, SAMPLE_COOKIE) === '1'
+}
+
+/** Kept until the browser closes. It holds the choice and nothing about the visitor. */
+export function sampleCookie(): string {
+  return `${SAMPLE_COOKIE}=1; HttpOnly; Secure; SameSite=Lax; Path=/`
+}
+
+const YEAR_SECONDS = 365 * 24 * 60 * 60
+
+/** Remembers the language that a link asked for, or null when there is nothing new to remember. */
+export function languageCookie(request: Request): string | null {
+  const asked = askedLanguage(request)
+  return asked === null || asked === keptLanguage(request)
+    ? null
+    : `${LANGUAGE_COOKIE}=${asked}; ${attributes(YEAR_SECONDS)}`
+}
+
+export function clearedSampleCookie(): string {
+  return `${SAMPLE_COOKIE}=; ${attributes(0)}`
 }
 
 function linkToken(request: Request, name: string): string | null {
@@ -95,6 +109,19 @@ export function signupTokenCookie(token: string): string {
 
 export function clearedSignupTokenCookie(): string {
   return `${SIGNUP_COOKIE}=; ${attributes(0)}`
+}
+
+export function challengeFromCookie(request: Request): string | null {
+  return linkToken(request, TWO_STEP_COOKIE)
+}
+
+/** Remembers, for ten minutes, that this browser did the first step of a sign-in. */
+export function challengeCookie(challenge: string): string {
+  return `${TWO_STEP_COOKIE}=${encodeURIComponent(challenge)}; ${attributes(TWO_STEP_CHALLENGE_SECONDS)}`
+}
+
+export function clearedChallengeCookie(): string {
+  return `${TWO_STEP_COOKIE}=; ${attributes(0)}`
 }
 
 export function socialCsrfFromCookie(request: Request): string | null {

@@ -116,7 +116,7 @@ describe('GET /robots.txt', () => {
 })
 
 describe('GET /sitemap.xml', () => {
-  it('lists exactly the four public pages as absolute URLs', async () => {
+  it('lists exactly the four public pages, two of them in Romanian too', async () => {
     const response = sitemapLoader()
     const body = await response.text()
 
@@ -125,7 +125,9 @@ describe('GET /sitemap.xml', () => {
     expect(body).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">')
     expect([...body.matchAll(/<loc>([^<]+)<\/loc>/gu)].map((match) => match[1])).toEqual([
       `${ORIGIN}/welcome`,
+      `${ORIGIN}/welcome?lang=ro`,
       `${ORIGIN}/assistants`,
+      `${ORIGIN}/assistants?lang=ro`,
       `${ORIGIN}/privacy`,
       `${ORIGIN}/terms`,
     ])

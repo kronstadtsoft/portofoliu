@@ -43,6 +43,9 @@ running the specs that cover your change locally gives faster feedback.
 
 - **One change per pull request**, branched from `main`, with a title that says what changes.
 - **Explain why** in the description, and say how you tested it.
+- **A text on the website comes in English and Romanian.** See "Two languages" in
+  [`docs/architecture.md`](docs/architecture.md#two-languages). If you do not speak Romanian, say so
+  in the pull request.
 - **Tests come with the change.** A bug fix carries the test that would have caught it.
 - **Migrations:** create them with `pnpm --filter cms run payload migrate:create` and read the
   [migration rules](docs/operations.md#migration-rules) first. D1 differs from local SQLite in

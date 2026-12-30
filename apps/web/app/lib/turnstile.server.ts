@@ -1,5 +1,6 @@
 import { WEB_ORIGIN } from '@portfolio/shared'
-import { TURNSTILE_FIELD, type TurnstileAction } from './turnstile'
+import { phrase } from '../i18n/text'
+import type { TurnstileAction } from './turnstile'
 
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 
@@ -9,15 +10,17 @@ const MAX_TOKEN_LENGTH = 2048
 
 export type TurnstileOutcome = 'ok' | 'failed' | 'missing' | 'unconfigured'
 
-export const TURNSTILE_FAILED_MESSAGE =
-  'The human check did not pass. Reload the page and try once more.'
+export const TURNSTILE_FAILED_MESSAGE = phrase(
+  'The human check did not pass. Reload the page and try once more.',
+)
 
-export const TURNSTILE_PENDING_MESSAGE =
-  'The human check has not finished yet. Wait a second and press again.'
+export const TURNSTILE_PENDING_MESSAGE = phrase(
+  'The human check has not finished yet. Wait a second and press again.',
+)
 
-export const TURNSTILE_UNCONFIGURED_MESSAGE =
-  'This form is closed because its bot protection is not configured on this deployment. ' +
-  'Nothing was sent.'
+export const TURNSTILE_UNCONFIGURED_MESSAGE = phrase(
+  'This form is closed because its bot protection is not configured on this deployment. Nothing was sent.',
+)
 
 interface SiteverifyResult {
   readonly success?: unknown
@@ -77,7 +80,7 @@ async function siteverify(
 export async function verifyTurnstile(
   env: Env,
   request: Request,
-  form: FormData,
+  token: string,
   action: TurnstileAction,
 ): Promise<TurnstileOutcome> {
   const secret = env.TURNSTILE_SECRET ?? ''
@@ -85,7 +88,6 @@ export async function verifyTurnstile(
     return 'unconfigured'
   }
 
-  const token = String(form.get(TURNSTILE_FIELD) ?? '')
   if (token === '') {
     return 'missing'
   }

@@ -58,6 +58,24 @@ export const Prices: CollectionConfig = {
       },
     },
     {
+      name: 'dividendDay',
+      type: 'date',
+      admin: {
+        description:
+          'The latest ex-dividend day the source reported, kept for about three months: a dividend ' +
+          'often arrives weeks after it.',
+      },
+    },
+    {
+      name: 'dividendAmount',
+      type: 'number',
+      validate: positiveNumber('Dividend', { required: false }),
+      admin: {
+        description:
+          'For one unit, in the currency of the price, before tax. Empty when its unit is in doubt.',
+      },
+    },
+    {
       name: 'checkedAt',
       type: 'date',
       required: true,

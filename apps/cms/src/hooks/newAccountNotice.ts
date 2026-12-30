@@ -17,7 +17,10 @@ const notifyOwnersOfNewAccount = async (req: PayloadRequest, member: User): Prom
       limit: OWNER_LOOKUP_LIMIT,
       overrideAccess: true,
       req,
-      where: { role: { equals: 'owner' } },
+      select: { email: true },
+      where: {
+        and: [{ role: { equals: 'owner' } }, { status: { equals: 'active' } }],
+      },
     })
     for (const recipient of owners.docs) {
       await sendEmail(

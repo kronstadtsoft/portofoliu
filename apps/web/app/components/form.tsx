@@ -1,6 +1,15 @@
 import { ambiguityNote, ECHOED_FIELD, echoOf, parseDecimal } from '@portfolio/shared'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ChangeEventHandler,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Form, Link } from 'react-router'
+import { rich, said, t } from '../i18n/text'
+import { locale } from '../lib/formats'
 import { type Draft, EDITED_FROM } from '../lib/ledger-fields'
 import { type FieldErrors, type FormFailure, failureLines } from '../lib/payload-errors'
 import { CURRENCY_OPTIONS, type SelectGroup, type SelectOption } from '../lib/select-options'
@@ -47,7 +56,7 @@ export function FieldError({ id, message }: { id: string; message: string | unde
   }
   return (
     <p id={id} className="mt-1.5 text-xs text-down">
-      {message}
+      {said(message)}
     </p>
   )
 }
@@ -140,7 +149,7 @@ export function TextField({
 function optionTags(options: readonly SelectOption[]) {
   return options.map((option) => (
     <option key={option.value} value={option.value}>
-      {option.label}
+      {option.own === true ? option.label : said(option.label)}
     </option>
   ))
 }
@@ -197,13 +206,18 @@ export function TextareaField({ rows = 3, ...props }: FieldProps & { rows?: numb
   )
 }
 
-export function FileField({ accept, ...props }: FieldProps & { accept: string }) {
+export function FileField({
+  accept,
+  onChange,
+  ...props
+}: FieldProps & { accept: string; onChange?: ChangeEventHandler<HTMLInputElement> }) {
   return (
     <Shell {...props}>
       <input
         {...ariaOf(props)}
         type="file"
         accept={accept}
+        onChange={onChange}
         className={controlClass(props.error !== undefined)}
       />
     </Shell>
@@ -222,7 +236,7 @@ function DecimalEcho({ id, raw }: { id: string; raw: string }) {
   if (entry.kind === 'invalid') {
     return (
       <p id={id} aria-live="polite" className="mt-1.5 text-xs text-down">
-        {entry.reason}
+        {said(entry.reason)}
       </p>
     )
   }
@@ -233,13 +247,16 @@ function DecimalEcho({ id, raw }: { id: string; raw: string }) {
         aria-live="polite"
         className="mt-1.5 rounded-md border border-flag px-3 py-2 text-xs font-medium text-flag-ink"
       >
-        {ambiguityNote(entry.value, entry.ambiguous)}
+        {said(ambiguityNote(entry.value, entry.ambiguous, locale()))}
       </p>
     )
   }
   return (
     <p id={id} aria-live="polite" className="mt-1.5 text-xs text-ink-faint">
-      Read as <span className="tnum font-medium text-ink-soft">{echoOf(entry.value)}</span>
+      {rich('Read as <span>{echoOf}</span>', {
+        span: (inner) => <span className="tnum font-medium text-ink-soft">{inner}</span>,
+        echoOf: echoOf(entry.value, locale()),
+      })}
     </p>
   )
 }
@@ -447,7 +464,7 @@ export function MoneyField({
         <select
           key={currency}
           name={`${name}.currency`}
-          aria-label={`${label} currency`}
+          aria-label={t('{label} currency', { label })}
           defaultValue={currency}
           className={`${CONTROL_BASE} ${borderClass(currencyError !== undefined)} w-24 shrink-0`}
         >
@@ -498,13 +515,15 @@ export function FailureNotice({ failure }: { failure: FormFailure }) {
       className="rounded-md border border-flag/70 bg-surface px-5 py-4 text-ink-soft outline-none"
     >
       {lines.length === 1 ? (
-        <p className="max-w-lg text-sm leading-relaxed">{lines[0]}</p>
+        <p className="max-w-lg text-sm leading-relaxed">{said(lines[0] ?? '')}</p>
       ) : (
         <>
-          <p className="max-w-lg text-sm leading-relaxed">That was not saved, for these reasons:</p>
+          <p className="max-w-lg text-sm leading-relaxed">
+            {t('That was not saved, for these reasons:')}
+          </p>
           <ul className="mt-2 max-w-lg list-disc space-y-1 pl-5 text-sm leading-relaxed">
             {lines.map((line) => (
-              <li key={line}>{line}</li>
+              <li key={line}>{said(line)}</li>
             ))}
           </ul>
         </>
@@ -564,16 +583,16 @@ export function ConfirmDelete({
         {summary}
       </summary>
       <div className="mt-4 max-w-md space-y-3 text-sm leading-relaxed">
-        {advice === undefined ? null : <p className="text-ink">{advice}</p>}
+        {advice === undefined ? null : <p className="text-ink">{said(advice)}</p>}
         {lines.map((line) => (
           <p key={line} className="text-ink-soft">
-            {line}
+            {said(line)}
           </p>
         ))}
         <Form method="post">
           <input type="hidden" name="intent" value="delete" />
           <Button variant="quiet" className="text-down hover:border-down">
-            Yes, delete it
+            {t('Yes, delete it')}
           </Button>
         </Form>
       </div>
@@ -585,7 +604,7 @@ export function SubmitRow({
   label,
   busyLabel,
   cancelTo,
-  cancelLabel = 'Cancel',
+  cancelLabel = t('Cancel'),
   intent,
 }: {
   label: string

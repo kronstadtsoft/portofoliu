@@ -72,6 +72,8 @@ export interface Config {
     snapshots: Snapshot;
     prices: Price;
     'fx-rates': FxRate;
+    'market-history': MarketHistory;
+    'price-history': PriceHistory;
     'price-fetch-log': PriceFetchLog;
     tags: Tag;
     research: Research;
@@ -85,6 +87,7 @@ export interface Config {
     'api-keys': ApiKey;
     'api-key-usage': ApiKeyUsage;
     'calendar-links': CalendarLink;
+    'two-step': TwoStep;
     transactions: Transaction;
     users: User;
     'payload-kv': PayloadKv;
@@ -102,6 +105,8 @@ export interface Config {
     snapshots: SnapshotsSelect<false> | SnapshotsSelect<true>;
     prices: PricesSelect<false> | PricesSelect<true>;
     'fx-rates': FxRatesSelect<false> | FxRatesSelect<true>;
+    'market-history': MarketHistorySelect<false> | MarketHistorySelect<true>;
+    'price-history': PriceHistorySelect<false> | PriceHistorySelect<true>;
     'price-fetch-log': PriceFetchLogSelect<false> | PriceFetchLogSelect<true>;
     tags: TagsSelect<false> | TagsSelect<true>;
     research: ResearchSelect<false> | ResearchSelect<true>;
@@ -115,6 +120,7 @@ export interface Config {
     'api-keys': ApiKeysSelect<false> | ApiKeysSelect<true>;
     'api-key-usage': ApiKeyUsageSelect<false> | ApiKeyUsageSelect<true>;
     'calendar-links': CalendarLinksSelect<false> | CalendarLinksSelect<true>;
+    'two-step': TwoStepSelect<false> | TwoStepSelect<true>;
     transactions: TransactionsSelect<false> | TransactionsSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -326,6 +332,46 @@ export interface Holding {
     | number
     | boolean
     | null;
+  /**
+   * Shares after each answered split for each share before it, keyed by the split time. Prices forget a split after about a month, and a return still needs its ratio.
+   */
+  splitRatios?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * The latest ex-dividend day the member said not to record. Earlier ones stay quiet too.
+   */
+  dividendSkipped?: string | null;
+  /**
+   * Percent of the holding in each sector, by the names the app uses.
+   */
+  sectors?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Percent of the holding in each country, by its two-letter code.
+   */
+  countries?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   notes?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -400,6 +446,14 @@ export interface Price {
    */
   splitRatio?: number | null;
   /**
+   * The latest ex-dividend day the source reported, kept for about three months: a dividend often arrives weeks after it.
+   */
+  dividendDay?: string | null;
+  /**
+   * For one unit, in the currency of the price, before tax. Empty when its unit is in doubt.
+   */
+  dividendAmount?: number | null;
+  /**
    * The last refresh that confirmed this price, which is what staleness is measured against.
    */
   checkedAt: string;
@@ -428,6 +482,67 @@ export interface FxRate {
    * The last refresh that confirmed this rate, which is what staleness is measured against.
    */
   checkedAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-history".
+ */
+export interface MarketHistory {
+  id: number;
+  /**
+   * An index the app compares with, or EUR- and a currency.
+   */
+  series: string;
+  /**
+   * A value for each day that has one, by YYYY-MM-DD.
+   */
+  days:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "price-history".
+ */
+export interface PriceHistory {
+  id: number;
+  symbol: string;
+  currency:
+    'EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK';
+  /**
+   * The close of each day that has one, by YYYY-MM-DD, for one unit of today: later splits are taken out, dividends are not.
+   */
+  days:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Each dividend for one unit of today, by its ex-dividend day, or null when its amount is in doubt. Empty until the first night that reads them.
+   */
+  payouts?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1001,6 +1116,31 @@ export interface CalendarLink {
   createdAt: string;
 }
 /**
+ * Members who sign in with a code from an app as well, or began to set it up. Deleting a row turns it off for that member.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "two-step".
+ */
+export interface TwoStep {
+  id: number;
+  /**
+   * The account that signs in with a second step.
+   */
+  owner: number | User;
+  /**
+   * When it was turned on. Empty while it is being set up.
+   */
+  confirmedAt?: string | null;
+  secret: string;
+  recoveryCodes?: string | null;
+  lastStep: number;
+  recoveredSession?: string | null;
+  attempts: number;
+  windowStartedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "transactions".
  */
@@ -1134,6 +1274,10 @@ export interface HoldingsSelect<T extends boolean = true> {
       };
   closedAt?: T;
   splitDecisions?: T;
+  splitRatios?: T;
+  dividendSkipped?: T;
+  sectors?: T;
+  countries?: T;
   notes?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -1165,6 +1309,8 @@ export interface PricesSelect<T extends boolean = true> {
   fetchedAt?: T;
   splitAt?: T;
   splitRatio?: T;
+  dividendDay?: T;
+  dividendAmount?: T;
   checkedAt?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -1181,6 +1327,28 @@ export interface FxRatesSelect<T extends boolean = true> {
   source?: T;
   fetchedAt?: T;
   checkedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "market-history_select".
+ */
+export interface MarketHistorySelect<T extends boolean = true> {
+  series?: T;
+  days?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "price-history_select".
+ */
+export interface PriceHistorySelect<T extends boolean = true> {
+  symbol?: T;
+  currency?: T;
+  days?: T;
+  payouts?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1457,6 +1625,22 @@ export interface ApiKeyUsageSelect<T extends boolean = true> {
 export interface CalendarLinksSelect<T extends boolean = true> {
   owner?: T;
   tokenHash?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "two-step_select".
+ */
+export interface TwoStepSelect<T extends boolean = true> {
+  owner?: T;
+  confirmedAt?: T;
+  secret?: T;
+  recoveryCodes?: T;
+  lastStep?: T;
+  recoveredSession?: T;
+  attempts?: T;
+  windowStartedAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }

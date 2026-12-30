@@ -94,6 +94,7 @@ that declares `Sec-Fetch-Site: cross-site` without an `Origin`.
 | `POST /forgot-password` | Always |
 | `POST /verify` (resend the link) | Always |
 | `POST /login` | Only after repeated tries on one address (`'busy-address'`) |
+| `POST /api/mobile/auth/login` | The same, with the token in `humanCheck` |
 | `POST /verify/complete`, `POST /reset-password` | Never: both need a token this app put in an HttpOnly cookie |
 
 The three actions that send an email are always challenged, because each reaches
@@ -116,6 +117,9 @@ How the pieces fit:
   (`response-field: false` stops Turnstile adding a second one). The declarative
   `<div class="cf-turnstile">` does not survive SSR here: Turnstile mutates the form during
   hydration, React regenerates the tree and throws away the input holding the token.
+- `/human-check` (`lib/human-check.server.ts`) is the widget alone, for the mobile app's web view. It
+  posts the token to the app, which sends it with the sign-in
+  ([ADR-012](../../docs/adr/012-human-check-inside-the-app.md)).
 - The widget resets after any submission that does not navigate away. The token is verified
   before the route reads its own fields, so a rejected submission has already spent it.
 - `lib/turnstile.server.ts` verifies with `siteverify`: `success` must be true, the action must
@@ -226,7 +230,7 @@ route placed outside it gets no session check. Outside it: `/welcome`, the auth 
 (`/login`, `/logout`, `/signup`, `/verify`, `/verify/complete`, `/forgot-password`,
 `/reset-password`, `/account-suspended`, `/farewell`), the public pages (`/privacy`, `/terms`,
 `/assistants`), the crawler files (`/robots.txt`, `/sitemap.xml`, `/llms.txt`,
-`/.well-known/openai-apps-challenge`), `/version` and `/dev-login`.
+`/.well-known/openai-apps-challenge`), `/human-check`, `/version` and `/dev-login`.
 
 Resource routes inside the layout (`/settings/export`, `/artifacts/:id/file`) run no parent
 loader, so each does its own session check.

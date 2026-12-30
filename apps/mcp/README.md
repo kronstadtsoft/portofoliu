@@ -246,6 +246,12 @@ operation discovering that.
 | `net_worth_history` | `read` | The stored daily series over a window |
 | `list_accounts` | `read` | Paged with `cursor` |
 | `list_holdings` | `read` | Paged; `query`, `kind` and `accountId` narrow it. `gain` is value less recorded cost |
+| `list_transactions` | `read` | Paged; recorded trades, income and fees, narrowed by holding, type and days |
+| `holding_return` | `read` | What one holding earned, or why its records cannot say |
+| `portfolio_return` | `read` | What all holdings earned together, what each added, which could not be counted, and the time-weighted return over periods beside the indexes |
+| `portfolio_exposure` | `read` | Which sectors and countries the stocks and funds are in, and how much nobody described |
+| `dividends_to_record` | `read` | Dividends that holdings have probably paid and nobody recorded, with an estimate before tax |
+| `expected_income` | `read` | What the holdings would bring in a year if each pays as in its last one, by holding and month, about when each dividend comes, and the yield on value and on cost |
 | `list_fx_rates` | `read` | The stored rates behind converted figures, with the member's staleness threshold |
 | `list_price_log` | `read` | Fetch attempts for the member's symbols |
 | `list_research` | `read` | Paged |
@@ -255,11 +261,14 @@ operation discovering that.
 | `list_alerts` | `read` | Rules, and recent alert events paged separately |
 | `upsert_holding` | `read-write` | Create or update; also switches valuation mode and sets `lifecycle` |
 | `import_holdings` | `read-write` | Up to 100 rows for one account. A first call previews; the `planKey` it returns saves the same rows |
+| `record_transaction` | `read-write` | Create or correct. A new trade says whether it changes its holding |
+| `import_transactions` | `read-write` | Up to 200 past transactions that the holdings already include. A first call previews; the `planKey` it returns saves the same rows |
 | `upsert_account` | `read-write` | Create or update; archiving closes the account's open holdings |
 | `record_research_note` | `read-write` | Create or update |
 | `log_research_update` | `read-write` | Appends one dated entry to a note's log |
 | `answer_checklist` | `read-write` | Ticks or clears items by key; the rest keep their answers |
 | `upsert_calendar_event` | `read-write` | Create or update |
+| `set_allocation_targets` | `read-write` | Replaces the whole set of targets, or removes it with `null` |
 | `manage_alert` | `read-write` | One rule, one subject: `researchId` or `holdingId` |
 | `delete_alert` | `read-write` | The only tool that deletes. Needs `confirm: true` |
 

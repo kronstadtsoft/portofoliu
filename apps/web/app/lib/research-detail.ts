@@ -7,6 +7,7 @@ import {
   type ValuationMethod,
 } from '@portfolio/shared'
 import type { ArtifactRow, IndicatorItem, ResearchUpdate } from '../components/research-ui'
+import { phrase, said, t } from '../i18n/text'
 import { buyZoneGap, readBuyZone } from './buy-zone'
 import { checklistScore, readChecklistItems } from './checklist-items'
 import { asArray, asNumber, asRecord, asText, docsOf } from './cms-json'
@@ -60,7 +61,7 @@ function readArtifacts(value: unknown): readonly ArtifactRow[] {
         {
           id,
           type,
-          typeLabel: ARTIFACT_TYPE_LABELS[type as ArtifactType] ?? type,
+          typeLabel: said(ARTIFACT_TYPE_LABELS[type as ArtifactType] ?? type),
           year: asNumber(doc['year']),
           filename: artifactName(doc, id),
           filesize: asNumber(doc['filesize']),
@@ -71,9 +72,11 @@ function readArtifacts(value: unknown): readonly ArtifactRow[] {
     .sort((left, right) => (right.year ?? 0) - (left.year ?? 0) || right.id - left.id)
 }
 
-export const ZONE_CONFIRMED = 'The zone now carries the current valuation.'
+export const ZONE_CONFIRMED = phrase('The zone now carries the current valuation.')
 
-export const ZONE_CONFIRMED_ALERT_LIVE = `${ZONE_CONFIRMED} The buy zone alert is live again.`
+export const ZONE_CONFIRMED_ALERT_LIVE = phrase(
+  'The zone now carries the current valuation. The buy zone alert is live again.',
+)
 
 export function savedNoticeFor(
   params: URLSearchParams,
@@ -88,20 +91,23 @@ export function savedNoticeFor(
   const warning =
     unverifiedSymbol === null
       ? ''
-      : ` ${unverifiedSymbol} could not be checked because price sources were unreachable — double-check the symbol if no price arrives.`
+      : ` ${t('{symbol} could not be checked because price sources were unreachable — double-check the symbol if no price arrives.', { symbol: unverifiedSymbol })}`
   if (saved.kind === 'added') {
-    return `Filed ${company}.${warning}`
+    return t('Filed {company}.{warning}', { company, warning })
   }
   if (saved.kind === 'updated') {
-    return `Saved ${company}.${warning}`
+    return t('Saved {company}.{warning}', { company, warning })
   }
   if (saved.kind === 'confirmed') {
-    return zoneAlertLive ? ZONE_CONFIRMED_ALERT_LIVE : ZONE_CONFIRMED
+    return said(zoneAlertLive ? ZONE_CONFIRMED_ALERT_LIVE : ZONE_CONFIRMED)
   }
   if (saved.kind === 'removed') {
-    return `Deleted a document from ${company}.`
+    return t('Deleted a document from {company}.', { company })
   }
-  return saved.kind === 'logged' ? `Logged an update to ${company}.` : null
+  if (saved.kind === 'attached') {
+    return t('Attached the document to {company}.', { company })
+  }
+  return saved.kind === 'logged' ? t('Logged an update to {company}.', { company }) : null
 }
 
 export function uncomparedBecause(
@@ -109,12 +115,16 @@ export function uncomparedBecause(
   quoteSymbol: string | null,
 ): string {
   if (quoteCurrency !== null) {
-    return ` — the latest price is in ${quoteCurrency}, so the two are not compared.`
+    return t(' — the latest price is in {quoteCurrency}, so the two are not compared.', {
+      quoteCurrency,
+    })
   }
   if (quoteSymbol === null) {
-    return ' — this note carries no symbol, so nothing is compared.'
+    return t(' — this note carries no symbol, so nothing is compared.')
   }
-  return ` — no price for ${quoteSymbol} has arrived yet, so nothing is compared.`
+  return t(' — no price for {quoteSymbol} has arrived yet, so nothing is compared.', {
+    quoteSymbol,
+  })
 }
 
 export interface ResearchStaleness {
@@ -146,7 +156,7 @@ export function shapeResearchDetail(
 
   return {
     id,
-    company: asText(doc['company']) ?? 'Untitled',
+    company: asText(doc['company']) ?? t('Untitled'),
     ticker: asText(doc['ticker']),
     quoteSymbol: asText(doc['quoteSymbol']),
     status: readStatus(doc['status']),

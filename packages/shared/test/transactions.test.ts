@@ -4,6 +4,7 @@ import {
   moneyWeightedRate,
   performanceOf,
   positionAfter,
+  type StockSplit,
   type Transaction,
   type TransactionType,
 } from '../src'
@@ -23,6 +24,7 @@ const entry = (
 const worth = (quantity: number, value: number | null) => ({
   quantity,
   splitPending: false,
+  splits: [] as readonly StockSplit[],
   outdated: false,
   valueIn: () => value,
 })
@@ -141,6 +143,8 @@ describe('what a holding gained', () => {
         rate: 37.5,
         yearly: false,
         since: '2026-01-10',
+        until: TODAY,
+        soldOn: null,
       },
     })
   })
@@ -164,6 +168,74 @@ describe('what a holding gained', () => {
     const sold = entry('sell', '2026-02-01', 110, 1)
     const read = performanceOf([sold, entry('buy', '2026-02-01', 100, 1)], worth(0, null), TODAY)
     expect(read.ok && read.performance.realised).toBe(10)
+  })
+
+  describe('after a stock split', () => {
+    const splits = [{ at: '2026-06-10T13:30:00.000Z', ratio: 10 }]
+    const read = (entries: readonly Transaction[], quantity: number, value = 1200, over = splits) =>
+      performanceOf(entries, { ...worth(quantity, value), splits: over }, TODAY)
+
+    it('reads the trades from before it in the units from after it', () => {
+      const answer = read(
+        [entry('buy', '2026-01-10', 1000, 10), entry('sell', '2026-07-01', 600, 50)],
+        50,
+        700,
+      )
+      expect(answer.ok && answer.performance).toMatchObject({
+        invested: 1000,
+        realised: 100,
+        unrealised: 200,
+      })
+    })
+
+    it('counts a trade on the day of the split in the new units', () => {
+      const answer = read(
+        [entry('buy', '2026-01-10', 1000, 10), entry('buy', '2026-06-10', 100, 10)],
+        110,
+      )
+      expect(answer.ok && answer.performance.unrealised).toBe(100)
+    })
+
+    it('takes trades that a broker has already restated as they are', () => {
+      const answer = read([entry('buy', '2026-01-10', 1000, 100)], 100)
+      expect(answer.ok && answer.performance.unrealised).toBe(200)
+    })
+
+    it('applies each of two splits only to what came before it', () => {
+      const answer = read(
+        [entry('buy', '2026-01-10', 500, 10), entry('buy', '2026-04-10', 500, 10)],
+        120,
+        1200,
+        [
+          { at: '2026-03-10T13:30:00.000Z', ratio: 5 },
+          { at: '2026-06-10T13:30:00.000Z', ratio: 2 },
+        ],
+      )
+      expect(answer.ok && answer.performance.unrealised).toBe(200)
+    })
+
+    it('takes trades restated for the first of two splits, before the second', () => {
+      const answer = read([entry('buy', '2026-01-10', 1000, 50)], 100, 1200, [
+        { at: '2026-03-10T13:30:00.000Z', ratio: 5 },
+        { at: '2026-06-10T13:30:00.000Z', ratio: 2 },
+      ])
+      expect(answer.ok && answer.performance.unrealised).toBe(200)
+    })
+
+    it('allows for the rounding of a reverse split, also once everything is sold', () => {
+      const thirds = [{ at: '2026-06-10T13:30:00.000Z', ratio: 1 / 3 }]
+      const bought = entry('buy', '2026-01-10', 1000, 10)
+      expect(read([bought], 3.333_333_33, 1200, thirds).ok).toBe(true)
+      const sold = read([bought, entry('sell', '2026-07-01', 1100, 3.333_333_33)], 0, 0, thirds)
+      expect(sold.ok && sold.performance).toMatchObject({ realised: 100, soldOn: '2026-07-01' })
+    })
+
+    it('states no return when neither reading leads to what is held', () => {
+      expect(read([entry('buy', '2026-01-10', 1000, 10)], 70)).toEqual({
+        ok: false,
+        gap: 'quantity',
+      })
+    })
   })
 
   it('states nothing it cannot stand behind', () => {

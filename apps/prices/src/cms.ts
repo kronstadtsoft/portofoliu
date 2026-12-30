@@ -1,4 +1,14 @@
-import { CMS_ORIGIN, isTimeout, parseJson } from '@portfolio/shared'
+import {
+  asFiniteNumber,
+  asNonEmptyString,
+  asRecord,
+  CMS_ORIGIN,
+  type CurrencyCode,
+  type DaySeries,
+  isTimeout,
+  type Payouts,
+  parseJson,
+} from '@portfolio/shared'
 import { type AlertsApi, alertsApi } from './cmsAlerts'
 import type { FetchLogInput, FxRateInput, PriceInput, SnapshotInput } from './cmsInputs'
 import {
@@ -11,6 +21,7 @@ import {
   type StoredMarket,
 } from './cmsQuery'
 import {
+  allDocs,
   type FetchLogDoc,
   type FxRateDoc,
   firstDoc,
@@ -40,6 +51,11 @@ interface Sent {
   readonly text: string
 }
 
+interface StoredHistory {
+  readonly id: number
+  readonly symbol: string
+}
+
 interface CmsClient extends AlertsApi {
   readonly listUserSettings: (owner?: number | null) => Promise<readonly UserSettingsDoc[]>
   readonly listOpenHoldings: (
@@ -62,6 +78,23 @@ interface CmsClient extends AlertsApi {
   readonly getSnapshotForDate: (owner: number, date: string) => Promise<SnapshotDoc | null>
   readonly createSnapshot: (input: SnapshotInput) => Promise<SnapshotDoc>
   readonly updateSnapshot: (id: number, input: SnapshotInput) => Promise<SnapshotDoc>
+  /** The id of every stored daily series, by its name. */
+  readonly listHistoryIds: () => Promise<ReadonlyMap<string, number>>
+  /** Writes a daily series whole, over the row `id` when there is one. */
+  readonly writeHistory: (id: number | undefined, series: string, days: DaySeries) => Promise<void>
+  /** Every symbol a holding follows or followed, sold ones included. */
+  readonly listHeldSymbols: () => Promise<readonly string[]>
+  /** The stored daily prices, without their days, the oldest first. */
+  readonly listPriceHistories: () => Promise<readonly StoredHistory[]>
+  readonly writePriceHistory: (
+    id: number | undefined,
+    history: {
+      readonly symbol: string
+      readonly currency: CurrencyCode
+      readonly days: DaySeries
+      readonly payouts: Payouts
+    },
+  ) => Promise<void>
   readonly logFetch: (entry: FetchLogInput) => Promise<void>
   readonly listFetchFailuresSince: (since: string) => Promise<readonly FetchLogDoc[]>
 }
@@ -223,6 +256,67 @@ const createCmsClient = (cms: Fetcher, apiKey: string, deadline?: AbortSignal): 
     updateSnapshot: (id, input) =>
       write('PATCH', `/api/snapshots/${id}`, input, toSnapshot, `the update to snapshot ${id}`),
 
+    listHistoryIds: async () =>
+      new Map(
+        allDocs(
+          await request('GET', '/api/market-history?depth=0&limit=100&select[series]=true'),
+        ).flatMap((doc) => {
+          const record = asRecord(doc)
+          const series = asNonEmptyString(record?.['series'])
+          const id = asFiniteNumber(record?.['id'])
+
+          return series === undefined || id === undefined ? [] : [[series, id] as const]
+        }),
+      ),
+
+    // `select` keeps the answer from sending the whole series back.
+    writeHistory: async (id, series, days) => {
+      const path = `/api/market-history${id === undefined ? '' : `/${id}`}?select[series]=true`
+
+      await request(id === undefined ? 'POST' : 'PATCH', path, { series, days })
+    },
+
+    listHeldSymbols: async () => {
+      const docs = await readAllPages(request, 'holdings', {
+        'where[valuation][equals]': 'price-feed',
+        'where[symbol][exists]': 'true',
+        'select[symbol]': 'true',
+        depth: '0',
+        sort: 'id',
+      })
+
+      return [
+        ...new Set(
+          docs.flatMap((doc) => {
+            const symbol = asNonEmptyString(asRecord(doc)?.['symbol'])?.trim()
+
+            return symbol === undefined || symbol === '' ? [] : [symbol]
+          }),
+        ),
+      ]
+    },
+
+    listPriceHistories: async () =>
+      (
+        await readAllPages(request, 'price-history', {
+          'select[symbol]': 'true',
+          depth: '0',
+          sort: 'updatedAt',
+        })
+      ).flatMap((doc) => {
+        const record = asRecord(doc)
+        const symbol = asNonEmptyString(record?.['symbol'])
+        const id = asFiniteNumber(record?.['id'])
+
+        return symbol === undefined || id === undefined ? [] : [{ id, symbol }]
+      }),
+
+    writePriceHistory: async (id, history) => {
+      const path = `/api/price-history${id === undefined ? '' : `/${id}`}?select[symbol]=true`
+
+      await request(id === undefined ? 'POST' : 'PATCH', path, history)
+    },
+
     logFetch: async (entry) => {
       await request('POST', '/api/price-fetch-log', entry)
     },
@@ -242,5 +336,5 @@ const createCmsClient = (cms: Fetcher, apiKey: string, deadline?: AbortSignal): 
 }
 
 export type { ConfirmBatchResult } from './cmsQuery'
-export type { CmsClient, ConfirmableCollection }
+export type { CmsClient, ConfirmableCollection, StoredHistory }
 export { CmsError, createCmsClient }

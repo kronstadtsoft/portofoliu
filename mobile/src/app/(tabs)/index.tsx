@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons'
-import { categoryValue, currencySplit, isLiabilityKind } from '@portfolio/shared'
+import { categoryValue, currencySplit, hasExposure, isLiabilityKind } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { isDemo } from '@/demo/backend'
 import { useDashboardQuery, useInvalidateLedger } from '@/hooks/useLedger'
-import { counted, useI18n } from '@/i18n'
-import { alertScreen } from '@/lib/alerts'
+import { counted, fill, useI18n } from '@/i18n'
+import { alertScreen, firedText } from '@/lib/alerts'
 import { errorText } from '@/lib/errors'
 import {
   formatIsoDay,
@@ -34,6 +35,7 @@ import {
   Kicker,
   LoadingState,
   MonoText,
+  Note,
   Notice,
   SavedCopy,
   ScreenScroll,
@@ -48,7 +50,7 @@ const RANGES: readonly HistoryRange[] = ['30d', 'ytd', '1y', 'all']
 export default function NetWorthScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
-  const { api } = useSession()
+  const { api, session, signOut } = useSession()
   const invalidate = useInvalidateLedger()
   const hideAmounts = useHideAmounts()
 
@@ -65,11 +67,13 @@ export default function NetWorthScreen() {
   async function handleRefreshPrices() {
     setRefreshingPrices(true)
     setRefreshMsg(null)
+    const refreshTexts: Readonly<Record<string, string>> = t.dashboard.refreshed
     try {
       const res = await api.refreshPrices()
       setRefreshMsg({
-        tone: res.state === 'ok' ? 'info' : res.state === 'skipped' ? 'warn' : 'alert',
-        text: res.message,
+        tone: res.state === 'ok' || res.state === 'sample' ? 'info' : 'warn',
+        // The server names the symbols, but only in English.
+        text: locale === 'en' ? res.message : (refreshTexts[res.state] ?? res.message),
       })
       await invalidate()
     } catch (err) {
@@ -86,8 +90,8 @@ export default function NetWorthScreen() {
     try {
       await api.acknowledgeAlert(id)
       await invalidate()
-    } catch {
-      // Refetch will restore accurate inbox state.
+    } catch (error) {
+      setRefreshMsg({ tone: 'alert', text: errorText(error, t) })
     }
   }
 
@@ -103,10 +107,24 @@ export default function NetWorthScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
         <ErrorState query={query} />
+        {range === '30d' ? null : (
+          <View style={{ paddingHorizontal: space.lg }}>
+            <Button
+              label={t.dashboard.ranges['30d']}
+              variant="quiet"
+              onPress={() => setRange('30d')}
+            />
+          </View>
+        )}
       </SafeAreaView>
     )
   }
 
+  const history = data?.history ?? null
+  /** Days of the period with no point on the graph, whatever the reason. */
+  const left = history === null ? 0 : history.missing + history.incomplete + history.excluded
+  const splitSymbols = [...new Set((data?.splits ?? []).map(({ symbol }) => symbol))]
+  const dividendCount = data?.dividendCount ?? 0
   const empty = !data || data.holdings.length === 0
 
   const slices: DonutSlice[] = data
@@ -190,7 +208,40 @@ export default function NetWorthScreen() {
           }
         />
 
+        {session !== null && isDemo(session.origin) ? (
+          <View style={{ gap: space.sm }}>
+            <Notice title={t.demo.title}>{t.demo.body}</Notice>
+            <Button label={t.demo.leave} variant="quiet" onPress={() => void signOut(null)} />
+          </View>
+        ) : null}
+
         {refreshMsg ? <Notice tone={refreshMsg.tone}>{refreshMsg.text}</Notice> : null}
+
+        {splitSymbols.length > 0 ? (
+          <View style={{ gap: space.sm }}>
+            <Notice title={counted(t.splits.waiting, splitSymbols.length)} tone="warn">
+              {fill(t.splits.waitingBody, { symbols: splitSymbols.join(', ') })}
+            </Notice>
+            <Button
+              label={t.splits.open}
+              variant="quiet"
+              onPress={() => router.push('/holdings')}
+            />
+          </View>
+        ) : null}
+
+        {dividendCount > 0 ? (
+          <View style={{ gap: space.sm }}>
+            <Notice title={counted(t.dividends.waiting, dividendCount)}>
+              {t.dividends.waitingBody}
+            </Notice>
+            <Button
+              label={t.splits.open}
+              variant="quiet"
+              onPress={() => router.push('/holdings')}
+            />
+          </View>
+        ) : null}
 
         {empty ? (
           <Card style={{ gap: space.md }}>
@@ -361,7 +412,7 @@ export default function NetWorthScreen() {
                         maxFontSizeMultiplier={MAX_FONT_SCALE}
                         style={{ fontSize: 14, color: c.ink }}
                       >
-                        {alert.message}
+                        {firedText(alert.message, t, locale)}
                       </Text>
                       {alert.firedAt ? (
                         <Text
@@ -471,7 +522,9 @@ export default function NetWorthScreen() {
                 </View>
               </View>
 
-              {data.history && data.history.points.length >= 2 ? (
+              {query.isPlaceholderData ? (
+                <Note>{t.common.loading}</Note>
+              ) : data.history && data.history.points.length >= 2 ? (
                 <>
                   <TrendChart
                     points={data.history.points}
@@ -511,7 +564,28 @@ export default function NetWorthScreen() {
                   {data.history === null ? t.dashboard.trendFailed : t.dashboard.noTrendYet}
                 </Text>
               )}
+              {left === 0 || query.isPlaceholderData ? null : (
+                <Text
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  style={{ fontSize: 12, lineHeight: 17, color: c.inkSoft }}
+                >
+                  {counted(t.dashboard.trendMissing, left)}
+                </Text>
+              )}
             </Card>
+
+            <Button
+              label={t.wholeReturn.open}
+              variant="quiet"
+              onPress={() => router.push('/return')}
+            />
+            {data?.byKind.some(({ kind, value }) => hasExposure(kind) && value > 0) ? (
+              <Button
+                label={t.exposure.open}
+                variant="quiet"
+                onPress={() => router.push('/exposure')}
+              />
+            ) : null}
 
             {/* Largest holdings */}
             <Card style={{ gap: space.sm }}>

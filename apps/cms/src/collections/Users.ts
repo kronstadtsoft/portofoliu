@@ -33,7 +33,7 @@ import {
 } from '../auth/credentialGuards'
 import { deleteMembership, farewell, ownerOrConfirmedSelf } from '../auth/deleteMembership'
 import { exportAccount } from '../auth/exportAccount'
-import { oauthLogin } from '../auth/oauthLogin'
+import { oauthLogin, twoStepLogin } from '../auth/oauthLogin'
 import {
   endAccessOnReset,
   endResetLink,
@@ -54,6 +54,7 @@ import {
   resendVerification,
 } from '../auth/signup'
 import { accountSuspended } from '../auth/suspended'
+import { nameUnconfirmedLogin } from '../auth/unconfirmed'
 import { refuseUndeliverableAddress } from '../email/deliverable'
 import { artifactBucket, database, erasureLedger, mcpGrantErasure } from '../env'
 import { toOptions } from '../fields/options'
@@ -204,10 +205,12 @@ export const Users: CollectionConfig = {
     changePassword,
     deleteMembership,
     oauthLogin,
+    twoStepLogin,
   ],
   hooks: {
     afterChange: [provisionWhenUsable, endSessionsOnSuspension, announceNewAccount, noticeOfChange],
     afterDelete: [farewell],
+    afterError: [nameUnconfirmedLogin],
     afterOperation: [noticeOfReset],
     beforeChange: [
       refuseMemberCredentialWrites,

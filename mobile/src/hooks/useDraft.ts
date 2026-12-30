@@ -11,7 +11,11 @@ export function useDraft<T extends object>(
   readDraft: (draft: T, opened: T | null) => SaveBody,
 ) {
   const [opened, setOpened] = useState<OpenedDraft<T> | null>(stored)
-  const [draft, setDraft] = useState<T>(stored?.draft ?? blank)
+  const [edited, setDraft] = useState<T>(stored?.draft ?? blank)
+  // A new record starts from the blank as it is now, since its currency can arrive after the form.
+  const [typed, setTyped] = useState<Partial<T>>({})
+  const draft = opened === null ? { ...blank, ...typed } : edited
+  const [savedOver, setSavedOver] = useState<string | null>(null)
   const [sent, setSent] = useState<readonly T[]>([])
 
   useEffect(() => {
@@ -26,21 +30,32 @@ export function useDraft<T extends object>(
     if (own) {
       setOpened(stored)
       setSent([])
-    } else if (shouldFollow(stored, opened, draft)) {
+    } else if (shouldFollow(stored, opened, draft, savedOver)) {
       setOpened(stored)
       setDraft(stored.draft)
     }
-  }, [stored, opened, draft, sent, readDraft])
+  }, [stored, opened, draft, sent, savedOver, readDraft])
 
   return {
     draft,
     opened,
-    update: (patch: Partial<T>) => setDraft((prev) => ({ ...prev, ...patch })),
+    update: (patch: Partial<T>) => {
+      setTyped((prev) => ({ ...prev, ...patch }))
+      setDraft((prev) => ({ ...prev, ...patch }))
+    },
+    /** For an editor that stays open: what was saved is no longer the member's change. */
+    saved: () => {
+      setOpened((from) => from && { ...from, draft })
+      setSavedOver(stored?.updatedAt ?? null)
+      setSent([])
+    },
     /** What to save now. A draft that can be saved is remembered as sent. */
     read: (): SaveBody => {
       const now = readDraft(draft, opened?.draft ?? null)
       if (now.ok) {
         setSent((earlier) => [...earlier, draft])
+        // A second try has to send the same record, so the blank can no longer change it.
+        setTyped(draft)
       }
       return now
     },

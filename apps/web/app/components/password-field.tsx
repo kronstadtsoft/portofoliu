@@ -1,8 +1,9 @@
 import { PASSWORD_RULES_ATTRIBUTE, type PasswordContext, passwordProblem } from '@portfolio/shared'
 import { useEffect, useId, useRef, useState } from 'react'
+import { phrase, said, t } from '../i18n/text'
 import { KICKER } from './ui'
 
-export const MISMATCH_MESSAGE = 'Those two passwords are not the same.'
+export const MISMATCH_MESSAGE = phrase('Those two passwords are not the same.')
 
 const ROOMY = 'px-3.5 py-2.5'
 
@@ -55,7 +56,7 @@ export function PasswordField({
 
   const check = (field: HTMLInputElement) => {
     const found = problemOf(field, rule, matches)
-    field.setCustomValidity(found ?? '')
+    field.setCustomValidity(found === null ? '' : said(found))
     setProblem(found)
   }
 
@@ -125,8 +126,8 @@ export function PasswordField({
           onClick={() => setShown((value) => !value)}
           className="absolute inset-y-0 right-0 rounded-r-md px-3 text-xs font-medium text-ink-soft transition-colors hover:text-ink"
         >
-          {shown ? 'Hide' : 'Show'}
-          <span className="sr-only"> password</span>
+          {shown ? t('Hide') : t('Show')}
+          <span className="sr-only"> {t('password')}</span>
         </button>
       </div>
       {hint === undefined ? null : (
@@ -136,7 +137,7 @@ export function PasswordField({
       )}
       {message === null ? null : (
         <p id={messageId} className="mt-1.5 text-xs text-down">
-          {message}
+          {said(message)}
         </p>
       )}
     </div>

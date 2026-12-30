@@ -11,6 +11,7 @@ import {
 } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Form } from 'react-router'
+import { phrase, said, t } from '../i18n/text'
 import {
   API_KEY_LABEL_LABEL,
   API_KEY_REMOVE_NOTE,
@@ -87,39 +88,39 @@ export function LedgerFields({
   return (
     <>
       <SelectField
-        label="Base currency"
+        label={t('Base currency')}
         name="baseCurrency"
         options={CURRENCY_OPTIONS}
         defaultValue={draft['baseCurrency']}
-        hint={CURRENCY_WARNING}
+        hint={said(CURRENCY_WARNING)}
         error={errors['baseCurrency']}
       />
       {THRESHOLD_FIELDS.map((field) => (
         <NumberField
           key={field.name}
-          label={field.label}
+          label={said(field.label)}
           name={field.name}
           step="1"
           min={1}
           defaultValue={draft[field.name]}
-          hint={field.hint}
+          hint={said(field.hint)}
           error={errors[field.name]}
         />
       ))}
       <SelectField
-        label="Upside basis"
+        label={t('Upside basis')}
         name="ledgerUpsideBasis"
         options={UPSIDE_BASIS_OPTIONS}
         defaultValue={draft['ledgerUpsideBasis']}
-        hint={UPSIDE_BASIS_HINT}
+        hint={said(UPSIDE_BASIS_HINT)}
         error={errors['ledgerUpsideBasis']}
       />
       <SelectField
-        label="Time zone"
+        label={t('Time zone')}
         name="timeZone"
         options={timeZones}
         defaultValue={draft['timeZone']}
-        hint={TIME_ZONE_HINT}
+        hint={said(TIME_ZONE_HINT)}
         error={errors['timeZone']}
       />
       <ResearchFields draft={draft} errors={errors} />
@@ -130,22 +131,22 @@ export function LedgerFields({
 function ResearchFields({ draft, errors }: { draft: Draft; errors: FieldErrors }) {
   return (
     <fieldset className="space-y-5 border-0 border-t border-hairline p-0 pt-5">
-      <legend className={`px-0 ${KICKER}`}>Research</legend>
+      <legend className={`px-0 ${KICKER}`}>{t('Research')}</legend>
       <NumberField
-        label={ANCHORING_THRESHOLD_LABEL}
+        label={said(ANCHORING_THRESHOLD_LABEL)}
         name="anchoringStreakThreshold"
         step="1"
         min={MIN_ANCHORING_STREAK}
         max={MAX_ANCHORING_STREAK}
         defaultValue={draft['anchoringStreakThreshold']}
-        hint={ANCHORING_THRESHOLD_HINT}
+        hint={said(ANCHORING_THRESHOLD_HINT)}
         error={errors['anchoringStreakThreshold']}
       />
       <CheckboxField
-        label={ANCHORING_FLAG_LABEL}
+        label={said(ANCHORING_FLAG_LABEL)}
         name="anchoringFlagEnabled"
         defaultChecked={draft['anchoringFlagEnabled'] === 'true'}
-        hint={ANCHORING_FLAG_HINT}
+        hint={said(ANCHORING_FLAG_HINT)}
       />
     </fieldset>
   )
@@ -173,7 +174,7 @@ function TagRow({ tag, refused }: { tag: SettingsTag; refused: TagFailure | null
             name="color"
             type="color"
             defaultValue={color}
-            aria-label={`Colour — ${tag.name}`}
+            aria-label={t('Colour — {name}', { name: tag.name })}
             className="size-8 shrink-0 cursor-pointer rounded-md border border-hairline bg-surface p-1"
           />
           <input
@@ -182,27 +183,29 @@ function TagRow({ tag, refused }: { tag: SettingsTag; refused: TagFailure | null
             type="text"
             required={true}
             defaultValue={name}
-            aria-label={`Name — ${tag.name}`}
+            aria-label={t('Name — {name}', { name: tag.name })}
             aria-invalid={error === undefined ? undefined : true}
             className={controlClass(error !== undefined, 'min-w-40 flex-1')}
           />
-          <Button variant="quiet">Save</Button>
+          <Button variant="quiet">{t('Save')}</Button>
         </Form>
         <details className="shrink-0">
-          <summary className={REMOVE_SUMMARY}>Remove</summary>
+          <summary className={REMOVE_SUMMARY}>{t('Remove')}</summary>
           <div className="mt-2.5 space-y-2.5">
-            <p className="max-w-sm text-xs leading-relaxed text-ink-soft">{TAG_DELETE_NOTE}</p>
+            <p className="max-w-sm text-xs leading-relaxed text-ink-soft">
+              {said(TAG_DELETE_NOTE)}
+            </p>
             <Form method="post">
               <input type="hidden" name="intent" value="tag-delete" />
               <input type="hidden" name="id" value={tag.id} />
               <Button variant="quiet" className="text-down hover:border-down">
-                Yes, remove {tag.name}
+                {t('Yes, remove {name}', { name: tag.name })}
               </Button>
             </Form>
           </div>
         </details>
       </div>
-      {error === undefined ? null : <p className="mt-1.5 text-xs text-down">{error}</p>}
+      {error === undefined ? null : <p className="mt-1.5 text-xs text-down">{said(error)}</p>}
     </li>
   )
 }
@@ -217,7 +220,7 @@ export function TagList({
   if (tags.length === 0) {
     return (
       <p className="text-sm text-ink-faint">
-        No tags yet. They are created from a research note, and appear here once one exists.
+        {t('No tags yet. They are created from a research note, and appear here once one exists.')}
       </p>
     )
   }
@@ -234,41 +237,44 @@ export function MintedKeyNotice({ minted }: { minted: MintedKey }) {
   return (
     <div className="rounded-md border border-accent/40 bg-accent-wash px-5 py-4">
       <p className={`mb-2 ${KICKER}`}>
-        {minted.label} — {API_KEY_SCOPE_LABELS[minted.scope]}
+        {minted.label} — {said(API_KEY_SCOPE_LABELS[minted.scope])}
       </p>
       <code className={CODE_VALUE}>{minted.key}</code>
-      <p className="mt-2.5 max-w-lg text-xs leading-relaxed text-ink-soft">{MINTED_ONCE}</p>
+      <p className="mt-2.5 max-w-lg text-xs leading-relaxed text-ink-soft">{said(MINTED_ONCE)}</p>
     </div>
   )
 }
 
-const FRESH_SIGN_IN_NOTE =
-  'You sign in with Apple or Google, so no password is needed. Confirm with a new sign-in ' +
-  'first, then finish here within five minutes.'
+const FRESH_SIGN_IN_NOTE = phrase(
+  'You sign in with Apple or Google, so no password is needed. Confirm with a new sign-in first, then finish here within five minutes.',
+)
 
 /** What proves it is the member: the password, or a new sign-in for one who has none. */
-function ProofField({
+export function ProofField({
   hasPassword,
   providers,
+  next = '/settings',
   hint,
   error,
 }: {
   hasPassword: boolean
   providers: readonly SocialProvider[]
+  /** The page a member who signs in again comes back to. */
+  next?: string
   hint?: string
   error: string | undefined
 }) {
   return hasPassword ? (
     <PasswordField
-      label="Current password"
+      label={t('Current password')}
       name="currentPassword"
       autoComplete="current-password"
       hint={hint}
       error={error}
     />
   ) : (
-    <SignInAgain providers={providers} next="/settings">
-      {FRESH_SIGN_IN_NOTE}
+    <SignInAgain providers={providers} next={next}>
+      {said(FRESH_SIGN_IN_NOTE)}
     </SignInAgain>
   )
 }
@@ -286,29 +292,34 @@ export function ApiKeyFields({
   return (
     <>
       <TextField
-        label={API_KEY_LABEL_LABEL}
+        label={said(API_KEY_LABEL_LABEL)}
         name="label"
         required={true}
-        placeholder="Laptop scripts"
-        hint={`A name only you see. It tells you which key to remove later. At most ${MAX_API_KEY_LABEL} characters.`}
+        placeholder={t('Laptop scripts')}
+        hint={t(
+          'A name only you see. It tells you which key to remove later. At most {MAX_API_KEY_LABEL} characters.',
+          { MAX_API_KEY_LABEL },
+        )}
         error={errors['label']}
       />
       <SelectField
-        label={API_KEY_SCOPE_LABEL}
+        label={said(API_KEY_SCOPE_LABEL)}
         name="scope"
         options={API_KEY_SCOPE_OPTIONS}
         defaultValue="read"
-        hint="A read-only key is refused every write. Neither scope reaches another member’s ledger."
+        hint={t(
+          'A read-only key is refused every write. Neither scope reaches another member’s ledger.',
+        )}
         error={errors['scope']}
       />
       <ProofField
         hasPassword={hasPassword}
         providers={reauthProviders}
-        hint="A new key can read your ledger, so it takes your password."
+        hint={t('A new key can read your ledger, so it takes your password.')}
         error={errors['currentPassword']}
       />
       <div className="border-t border-hairline pt-5">
-        <Button disabled={busy}>{busy ? 'Creating…' : 'Create a key'}</Button>
+        <Button disabled={busy}>{busy ? t('Creating…') : t('Create a key')}</Button>
       </div>
     </>
   )
@@ -324,28 +335,30 @@ function ApiKeyRowItem({ apiKey, timeZone }: { apiKey: ApiKeyRow; timeZone: stri
             {apiKey.label}
             <span className="ml-2 text-xs text-ink-faint">
               {apiKey.scope === null
-                ? UNRECOGNISED_SCOPE_LABEL
-                : API_KEY_SCOPE_LABELS[apiKey.scope]}
+                ? said(UNRECOGNISED_SCOPE_LABEL)
+                : said(API_KEY_SCOPE_LABELS[apiKey.scope])}
             </span>
           </p>
           {apiKey.connection ? (
-            <p className="mt-1 text-xs text-accent">{MCP_CONNECTION_TAG}</p>
+            <p className="mt-1 text-xs text-accent">{said(MCP_CONNECTION_TAG)}</p>
           ) : null}
           <p className="mt-1 font-mono text-xs text-ink-faint">{apiKey.keyPrefix}…</p>
           <p className="mt-1 text-xs text-ink-soft">
-            {lastUsed === null ? 'Never used' : `Last used ${lastUsed}`}
+            {lastUsed === null ? t('Never used') : t('Last used {lastUsed}', { lastUsed })}
             <span className="text-ink-faint"> · {operationsNote(apiKey.operationsToday)}</span>
           </p>
         </div>
         <details className="shrink-0">
-          <summary className={REMOVE_SUMMARY}>Remove</summary>
+          <summary className={REMOVE_SUMMARY}>{t('Remove')}</summary>
           <div className="mt-2.5 space-y-2.5">
-            <p className="max-w-sm text-xs leading-relaxed text-ink-soft">{API_KEY_REMOVE_NOTE}</p>
+            <p className="max-w-sm text-xs leading-relaxed text-ink-soft">
+              {said(API_KEY_REMOVE_NOTE)}
+            </p>
             <Form method="post">
               <input type="hidden" name="intent" value="api-key-delete" />
               <input type="hidden" name="id" value={apiKey.id} />
               <Button variant="quiet" className="text-down hover:border-down">
-                Yes, remove {apiKey.label}
+                {t('Yes, remove {label}', { label: apiKey.label })}
               </Button>
             </Form>
           </div>
@@ -360,7 +373,7 @@ export function ApiKeyList({ section, timeZone }: { section: ApiKeySection; time
     <div className="space-y-2.5">
       {section.keys.length === 0 ? (
         <p className="text-sm text-ink-faint">
-          No keys yet. A key lets a program use your ledger without your password.
+          {t('No keys yet. A key lets a program use your ledger without your password.')}
         </p>
       ) : (
         <ul>
@@ -370,12 +383,14 @@ export function ApiKeyList({ section, timeZone }: { section: ApiKeySection; time
         </ul>
       )}
       {section.connected ? (
-        <p className="max-w-lg text-xs leading-relaxed text-ink-soft">{MCP_CONNECTION_NOTE}</p>
+        <p className="max-w-lg text-xs leading-relaxed text-ink-soft">
+          {said(MCP_CONNECTION_NOTE)}
+        </p>
       ) : null}
       <p className="max-w-lg text-xs leading-relaxed text-ink-faint">
         {planNote(section.plan, section.operationsToday)}
       </p>
-      <p className="max-w-lg text-xs leading-relaxed text-ink-faint">{LAST_USED_NOTE}</p>
+      <p className="max-w-lg text-xs leading-relaxed text-ink-faint">{said(LAST_USED_NOTE)}</p>
     </div>
   )
 }
@@ -395,12 +410,12 @@ export function DeleteAccountFields({
   return (
     <>
       <TextField
-        label={DELETION_LABEL}
+        label={said(DELETION_LABEL)}
         name="confirmEmail"
         type="email"
         autoComplete="off"
         required={true}
-        hint={`Type ${email} to confirm.`}
+        hint={t('Type {email} to confirm.', { email })}
         error={errors['confirmEmail']}
       />
       <ProofField
@@ -410,7 +425,7 @@ export function DeleteAccountFields({
       />
       <div className="border-t border-hairline pt-5">
         <Button variant="quiet" disabled={busy} className="text-down hover:border-down">
-          {busy ? 'Deleting…' : 'Delete this membership'}
+          {busy ? t('Deleting…') : t('Delete this membership')}
         </Button>
       </div>
     </>
@@ -437,25 +452,27 @@ export function PasswordFields({
         error={errors['currentPassword']}
       />
       <PasswordField
-        label="New password"
+        label={t('New password')}
         name="newPassword"
         autoComplete="new-password"
-        hint={PASSWORD_RULE}
+        hint={said(PASSWORD_RULE)}
         rule={{ email }}
         error={errors['newPassword']}
       />
       <PasswordField
-        label="Repeat the new password"
+        label={t('Repeat the new password')}
         name="confirmation"
         autoComplete="new-password"
         matches="newPassword"
         error={errors['confirmation']}
       />
       <CheckboxField
-        label="Also disconnect assistants, API keys and the calendar link"
+        label={t('Also disconnect assistants, API keys and the calendar link')}
         name="disconnect"
         defaultChecked={true}
-        hint="Recommended if you think someone else knew the old password. Every other device is signed out either way."
+        hint={t(
+          'Recommended if you think someone else knew the old password. Every other device is signed out either way.',
+        )}
       />
     </>
   )

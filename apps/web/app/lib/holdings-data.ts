@@ -7,14 +7,14 @@ import {
   HOLDING_KIND_LABELS,
   type HoldingKind,
   type HoldingValuation,
-  holdingCount,
   isLiabilityKind,
   pendingSplitOf,
   type ValuationIssue,
 } from '@portfolio/shared'
 import type { HoldingGroupView, HoldingRowView, StaleDetail } from '../components/holdings-ledger'
+import { said, t } from '../i18n/text'
 import type { AccountDoc, HoldingDoc } from './cms-docs.server'
-import { formatDay, formatSince, formatStamp, ISSUE_LABELS } from './formats'
+import { formatDay, formatSince, formatStamp, holdingCount, ISSUE_LABELS } from './formats'
 import { lastConfirmedAt } from './last-confirmed'
 import { HELD_DIRECTLY_LABEL } from './ledger-fields'
 import type { Portfolio } from './portfolio.server'
@@ -120,7 +120,7 @@ function toRow(
     staleSince,
     staleDetails,
     flags: [
-      ...(valuation?.value === null ? ['Not valued'] : []),
+      ...(valuation?.value === null ? [t('Not valued')] : []),
       ...issues.map((issue) => ISSUE_LABELS[issue]),
     ],
     issues,
@@ -128,8 +128,8 @@ function toRow(
     closedOn: formatDay(holding.closedAt),
     closedAt: holding.closedAt,
     about: [
-      account === null ? HELD_DIRECTLY_LABEL : `${account.name} ${account.institution ?? ''}`,
-      HOLDING_KIND_LABELS[holding.kind],
+      account === null ? said(HELD_DIRECTLY_LABEL) : `${account.name} ${account.institution ?? ''}`,
+      said(HOLDING_KIND_LABELS[holding.kind]),
     ].join(' '),
     noteId: holding.symbol === null ? null : (notes.get(holding.symbol) ?? null),
   }
@@ -143,10 +143,10 @@ function accountMeta(account: AccountDoc): string[] {
   }
   const label = ACCOUNT_TYPE_LABELS[account.type as AccountType]
   if (label !== undefined) {
-    parts.push(label)
+    parts.push(said(label))
   }
   if (account.archived) {
-    parts.push('Archived')
+    parts.push(t('Archived'))
   }
   return parts
 }
@@ -156,11 +156,11 @@ const DIRECT_KEY = 'account:direct'
 /** The phone app reads what a group is from its key, so installed builds rely on this form. */
 function bucketOf(holding: HoldingParsed, mode: GroupMode): { key: string; title: string } {
   if (mode === 'category') {
-    return { key: `kind:${holding.kind}`, title: HOLDING_KIND_LABELS[holding.kind] }
+    return { key: `kind:${holding.kind}`, title: said(HOLDING_KIND_LABELS[holding.kind]) }
   }
   const { account } = holding
   return account === null
-    ? { key: DIRECT_KEY, title: HELD_DIRECTLY_LABEL }
+    ? { key: DIRECT_KEY, title: said(HELD_DIRECTLY_LABEL) }
     : { key: `account:${account.id}`, title: account.name }
 }
 

@@ -14,6 +14,7 @@ import {
   QUIET_LINK,
   SavedNotice,
 } from '../components/ui'
+import { counted, rich, said, t } from '../i18n/text'
 import { type AccountDoc, listAccounts } from '../lib/cms-docs.server'
 import { asRelationId } from '../lib/cms-json'
 import { type CmsReader, cmsReader, readAllPages } from '../lib/cms-read.server'
@@ -22,7 +23,7 @@ import { savedOf } from '../lib/ledger-fields'
 import type { Route } from './+types/accounts'
 
 export function meta() {
-  return [{ title: 'Accounts — Portofoliu' }]
+  return [{ title: t('Accounts — Portofoliu') }]
 }
 
 async function holdingCounts(cms: CmsReader): Promise<ReadonlyMap<number, number>> {
@@ -53,7 +54,7 @@ function toRow(account: AccountDoc, counts: ReadonlyMap<number, number>): Accoun
   return {
     id: account.id,
     name: account.name,
-    typeLabel: ACCOUNT_TYPE_LABELS[account.type as AccountType] ?? '—',
+    typeLabel: said(ACCOUNT_TYPE_LABELS[account.type as AccountType] ?? '—'),
     currency: account.currency,
     institution: account.institution,
     holdings: counts.get(account.id) ?? 0,
@@ -66,13 +67,13 @@ function noticeFor(params: URLSearchParams, accounts: readonly AccountDoc[]): st
     return null
   }
   if (saved.kind === 'deleted') {
-    return 'Deleted the account.'
+    return t('Deleted the account.')
   }
   const name = accounts.find((account) => account.id === saved.id)?.name
   if (name === undefined) {
     return null
   }
-  return saved.kind === 'added' ? `Added ${name}.` : `Updated ${name}.`
+  return saved.kind === 'added' ? t('Added {name}.', { name }) : t('Updated {name}.', { name })
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -95,12 +96,12 @@ function AccountTable({ rows, label }: { rows: readonly AccountRow[]; label: str
     <Card className="px-4 sm:px-5">
       <Ledger label={label}>
         <LedgerHead>
-          <Th>Account</Th>
-          <Th collapse="lg">Type</Th>
-          <Th collapse="lg">Institution</Th>
-          <Th align="right">Holdings</Th>
+          <Th>{t('Account')}</Th>
+          <Th collapse="lg">{t('Type')}</Th>
+          <Th collapse="lg">{t('Institution')}</Th>
+          <Th align="right">{t('Holdings')}</Th>
           <Th align="right">
-            <span className="sr-only">Actions</span>
+            <span className="sr-only">{t('Actions')}</span>
           </Th>
         </LedgerHead>
         <LedgerBody>
@@ -124,10 +125,10 @@ function AccountTable({ rows, label }: { rows: readonly AccountRow[]; label: str
               <Td align="right">
                 <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 whitespace-nowrap">
                   <Link to={`/holdings/new?account=${row.id}`} className={QUIET_LINK}>
-                    Add holding
+                    {t('Add holding')}
                   </Link>
                   <Link to={`/accounts/${row.id}/edit`} className={QUIET_LINK}>
-                    Edit
+                    {t('Edit')}
                   </Link>
                 </span>
               </Td>
@@ -144,33 +145,37 @@ export default function Accounts({ loaderData }: Route.ComponentProps) {
   return (
     <div className="space-y-6">
       <PageHeading
-        title="Accounts"
-        aside={<ButtonLink to="/accounts/new">Add account</ButtonLink>}
+        title={t('Accounts')}
+        aside={<ButtonLink to="/accounts/new">{t('Add account')}</ButtonLink>}
       />
 
       {notice === null ? null : <SavedNotice to="/accounts">{notice}</SavedNotice>}
 
       <p className="text-sm text-ink-soft">
-        An account is where a holding sits: a broker, a bank. Anything held directly needs none.{' '}
-        <AccentLink to="/holdings">Back to holdings</AccentLink>
+        {rich(
+          'An account is where a holding sits: a broker, a bank. Anything held directly needs none. <a>Back to holdings</a>',
+          { a: (inner) => <AccentLink to="/holdings">{inner}</AccentLink> },
+        )}
       </p>
 
       {open.length === 0 ? (
         <EmptyState
-          title="No accounts yet"
-          action={<ButtonLink to="/accounts/new">Create an account</ButtonLink>}
+          title={t('No accounts yet')}
+          action={<ButtonLink to="/accounts/new">{t('Create an account')}</ButtonLink>}
         >
-          Create one and it appears here. Holdings held directly need none.
+          {t('Create one and it appears here. Holdings held directly need none.')}
         </EmptyState>
       ) : (
-        <AccountTable rows={open} label="Accounts" />
+        <AccountTable rows={open} label={t('Accounts')} />
       )}
 
       {archived.length === 0 ? null : (
         <QuietSection
-          summary={`Archived · ${archived.length} account${archived.length === 1 ? '' : 's'}`}
+          summary={t('Archived · {count}', {
+            count: counted(archived.length, 'account', 'accounts'),
+          })}
         >
-          <AccountTable rows={archived} label="Archived accounts" />
+          <AccountTable rows={archived} label={t('Archived accounts')} />
         </QuietSection>
       )}
     </div>

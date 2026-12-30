@@ -35,6 +35,13 @@ import * as migration_20261224_152712_calendar_links from './20261224_152712_cal
 import * as migration_20261224_165708_allocation_targets from './20261224_165708_allocation_targets';
 import * as migration_20261224_171132_transactions from './20261224_171132_transactions';
 import * as migration_20261224_172500_calendar_links_owner from './20261224_172500_calendar_links_owner';
+import * as migration_20261224_181818_market_history from './20261224_181818_market_history';
+import * as migration_20261226_210345_split_ratios from './20261226_210345_split_ratios';
+import * as migration_20261226_224444_exposure from './20261226_224444_exposure';
+import * as migration_20261226_233112_dividends from './20261226_233112_dividends';
+import * as migration_20261227_001850_two_step from './20261227_001850_two_step';
+import * as migration_20261227_233514_price_history from './20261227_233514_price_history';
+import * as migration_20261228_001444_price_history_payouts from './20261228_001444_price_history_payouts';
 
 export const migrations = [
   {
@@ -215,11 +222,46 @@ export const migrations = [
   {
     up: migration_20261224_171132_transactions.up,
     down: migration_20261224_171132_transactions.down,
-    name: '20261224_171132_transactions'
+    name: '20261224_171132_transactions',
   },
   {
     up: migration_20261224_172500_calendar_links_owner.up,
     down: migration_20261224_172500_calendar_links_owner.down,
-    name: '20261224_172500_calendar_links_owner'
+    name: '20261224_172500_calendar_links_owner',
+  },
+  {
+    up: migration_20261224_181818_market_history.up,
+    down: migration_20261224_181818_market_history.down,
+    name: '20261224_181818_market_history',
+  },
+  {
+    up: migration_20261226_210345_split_ratios.up,
+    down: migration_20261226_210345_split_ratios.down,
+    name: '20261226_210345_split_ratios',
+  },
+  {
+    up: migration_20261226_224444_exposure.up,
+    down: migration_20261226_224444_exposure.down,
+    name: '20261226_224444_exposure',
+  },
+  {
+    up: migration_20261226_233112_dividends.up,
+    down: migration_20261226_233112_dividends.down,
+    name: '20261226_233112_dividends',
+  },
+  {
+    up: migration_20261227_001850_two_step.up,
+    down: migration_20261227_001850_two_step.down,
+    name: '20261227_001850_two_step',
+  },
+  {
+    up: migration_20261227_233514_price_history.up,
+    down: migration_20261227_233514_price_history.down,
+    name: '20261227_233514_price_history',
+  },
+  {
+    up: migration_20261228_001444_price_history_payouts.up,
+    down: migration_20261228_001444_price_history_payouts.down,
+    name: '20261228_001444_price_history_payouts'
   },
 ];

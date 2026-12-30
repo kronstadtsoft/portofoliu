@@ -1,11 +1,15 @@
 import { describeError, type PageOptions, readPages } from '@portfolio/shared'
 import { redirect } from 'react-router'
+import { phrase } from '../i18n/text'
+import { starterWords } from '../i18n/written.server'
 import { cmsFetch, sessionState } from './cms.server'
 import { docsOf, query } from './cms-json'
 import { READ_REFUSED } from './cms-read'
 import { CMS_COOKIE, tokenFromCookie } from './cookies.server'
 import { log } from './log.server'
 import type { FormFailure } from './payload-errors'
+import { sampleReader } from './sample/reader.server'
+import { showsSample } from './sample/session.server'
 import { anonymousUrl, isSessionEnd, sessionEnded } from './session.server'
 
 const UNAUTHORIZED = 401
@@ -52,13 +56,14 @@ async function parseJson(path: string, response: Response): Promise<unknown> {
   }
 }
 
-export const SIGNED_OUT = 'You were signed out. Sign in again in another tab, then save.'
+export const SIGNED_OUT = phrase('You were signed out. Sign in again in another tab, then save.')
 
 const READING_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD'])
 
 /** A request that got no answer may still have been carried out, so this promises neither. */
-export const NO_ANSWER =
-  'Your ledger did not answer, so this may not have been saved. What you typed is still here. Try again in a moment.'
+export const NO_ANSWER = phrase(
+  'Your ledger did not answer, so this may not have been saved. What you typed is still here. Try again in a moment.',
+)
 
 // Payload's error shape, so a write helper's usual failure path shows it next to the kept draft.
 function refusalAs(message: string, status: number): Response {
@@ -91,9 +96,12 @@ export async function keepingDraft<Done, Kept>(
 /**
  * A page read whose session has ended goes to the sign-in form. A submitted form does not: its
  * writes answer 401 with SIGNED_OUT instead, and the action returns that with the draft, so
- * nothing the member typed is lost.
+ * nothing the member typed is lost. A visitor in the sample ledger reads that instead.
  */
 export function cmsReader(env: Env, request: Request): CmsReader {
+  if (showsSample(request)) {
+    return sampleReader(new Date())
+  }
   const reading = READING_METHODS.has(request.method)
   const token = tokenFromCookie(request)
   if (token === null && reading) {
@@ -156,7 +164,7 @@ export function cmsReader(env: Env, request: Request): CmsReader {
       if (!response.ok) {
         throw new CmsReadError(unreadable(path, `it answered ${response.status}`))
       }
-      return await parseJson(path, response)
+      return starterWords(path, await parseJson(path, response))
     },
     async readMaybe(path) {
       const response = await answered(path)
@@ -166,7 +174,7 @@ export function cmsReader(env: Env, request: Request): CmsReader {
       if (!response.ok) {
         throw new CmsReadError(unreadable(path, `it answered ${response.status}`))
       }
-      return await parseJson(path, response)
+      return starterWords(path, await parseJson(path, response))
     },
   }
 }

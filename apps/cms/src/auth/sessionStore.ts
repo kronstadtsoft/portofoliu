@@ -1,5 +1,10 @@
-import { AuthenticationError, type Payload } from 'payload'
+import { AuthenticationError, type Payload, type PayloadRequest } from 'payload'
+import { RESETTING_PASSWORD, TWO_STEP_CODE } from './passwordContext'
+import { clientOf, found } from './sqlClient'
 import { accountSuspended } from './suspended'
+import { sealChallenge, tooManyCodes, twoStepRequired, wrongCode } from './twoStepChallenge'
+import { noticeOfRecovery, noticeOfWrongCodes } from './twoStepNotice'
+import { checkCode } from './twoStepStore'
 
 // Payload's own session code read the whole user row and wrote all of it back, so a sign-in,
 // sign-out or refresh that overlapped a password change could restore the old hash. The patched
@@ -22,11 +27,14 @@ interface CheckedUser {
   readonly id: UserId
   readonly hash?: string | null
   readonly status?: string
+  readonly email?: string
+  readonly name?: string | null
 }
 
 interface SessionStore {
   readonly add: (args: {
     payload: Payload
+    req?: PayloadRequest
     user: CheckedUser
     session: StoredSession
   }) => Promise<void>
@@ -44,15 +52,6 @@ interface SessionStore {
   }) => Promise<void>
 }
 
-interface Statement {
-  bind: (...values: unknown[]) => Statement
-}
-
-interface SqlClient {
-  prepare: (query: string) => Statement
-  batch: (statements: Statement[]) => Promise<{ meta: { changes: number } }[]>
-}
-
 const PRUNE = 'DELETE FROM users_sessions WHERE _parent_id = ?1 AND expires_at <= ?2'
 
 // A sign-in reads the row, checks the password, then adds its session. The insert happens only
@@ -60,9 +59,20 @@ const PRUNE = 'DELETE FROM users_sessions WHERE _parent_id = ?1 AND expires_at <
 // change or a suspension that lands in between, and has already ended every session, is not
 // followed by a session that began before it. A sign-in that overlaps an opportunistic rehash
 // after an iteration change sees a changed hash and is refused once; that is accepted.
+//
+// Every way of signing in ends in this insert: the password, Apple, Google, a reset link and the
+// admin. So the second step is a condition of it, and no sign-in can leave the step out.
 const INSERT = `INSERT INTO users_sessions (_order, _parent_id, id, created_at, expires_at)
 SELECT coalesce(max(_order), 0) + 1, ?1, ?2, ?3, ?4 FROM users_sessions WHERE _parent_id = ?1
-HAVING EXISTS (SELECT 1 FROM users WHERE id = ?1 AND hash = ?5 AND status <> 'suspended')`
+HAVING EXISTS (SELECT 1 FROM users WHERE id = ?1 AND hash = ?5 AND status <> 'suspended')
+AND (?6 = 1 OR NOT EXISTS (SELECT 1 FROM two_step WHERE owner_id = ?1 AND confirmed_at IS NOT NULL))`
+
+const AWAITS_CODE = `SELECT 1 FROM users JOIN two_step ON two_step.owner_id = users.id
+WHERE users.id = ?1 AND users.hash = ?2 AND users.status <> 'suspended'
+AND two_step.confirmed_at IS NOT NULL`
+
+// Lets the session a recovery code began repair the setup, since that code may have been the last.
+const RECOVERED = 'UPDATE two_step SET recovered_session = ?2 WHERE owner_id = ?1'
 
 const CAP = `strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+${SESSION_CAP_DAYS} days')`
 
@@ -75,23 +85,77 @@ const REVOKE_ALL = 'DELETE FROM users_sessions WHERE _parent_id = ?1'
 
 const REVOKE_OLDER = 'DELETE FROM users_sessions WHERE _parent_id = ?1 AND created_at < ?2'
 
-// The D1 adapter keeps the binding (or its read-replica session) here.
-const clientOf = (payload: Payload): SqlClient =>
-  (payload.db as unknown as { client: SqlClient }).client
+type Added = Parameters<SessionStore['add']>[0]
+
+type SecondStep = 'none' | 'totp' | 'recovery'
+
+const insertSession = async (
+  { payload, user, session }: Added,
+  secondStep: SecondStep,
+): Promise<boolean> => {
+  const client = clientOf(payload)
+  const now = session.createdAt.toISOString()
+  const [, added] = await client.batch([
+    client.prepare(PRUNE).bind(user.id, now),
+    client
+      .prepare(INSERT)
+      .bind(
+        user.id,
+        session.id,
+        now,
+        session.expiresAt.toISOString(),
+        user.hash ?? null,
+        secondStep === 'none' ? 0 : 1,
+      ),
+    ...(secondStep === 'recovery' ? [client.prepare(RECOVERED).bind(user.id, session.id)] : []),
+  ])
+  return added !== undefined && added.meta.changes > 0
+}
+
+const awaitsCode = ({ payload, user }: Added): Promise<boolean> =>
+  found(payload, AWAITS_CODE, user.id, user.hash ?? null)
+
+const spendCode = async (
+  { payload, user }: Added,
+  req: PayloadRequest,
+  typed: string,
+): Promise<SecondStep> => {
+  const outcome = await checkCode(payload, Number(user.id), typed)
+  if (outcome.kind === 'gone') {
+    return 'none'
+  }
+  if (outcome.kind === 'too-many') {
+    throw tooManyCodes()
+  }
+  if (outcome.kind === 'wrong') {
+    if (outcome.last) {
+      noticeOfWrongCodes(req, user, 'sign-in')
+    }
+    throw wrongCode()
+  }
+  if (outcome.used === 'recovery') {
+    noticeOfRecovery(req, user, outcome.recoveryLeft)
+  }
+  return outcome.used
+}
 
 const usersSessionStore: SessionStore = {
-  async add({ payload, user, session }) {
-    const client = clientOf(payload)
-    const now = session.createdAt.toISOString()
-    const [, added] = await client.batch([
-      client.prepare(PRUNE).bind(user.id, now),
-      client
-        .prepare(INSERT)
-        .bind(user.id, session.id, now, session.expiresAt.toISOString(), user.hash ?? null),
-    ])
-    if (added === undefined || added.meta.changes === 0) {
-      throw user.status === 'suspended' ? accountSuspended() : new AuthenticationError()
+  async add(args) {
+    const { payload, req, user } = args
+    const typed = req?.context[TWO_STEP_CODE]
+    const secondStep =
+      req !== undefined && typeof typed === 'string' ? await spendCode(args, req, typed) : 'none'
+    if (await insertSession(args, secondStep)) {
+      return
     }
+    if (secondStep === 'none' && (await awaitsCode(args))) {
+      // A reset cannot go on to the second step: Payload answers that the password was saved, and
+      // logs this error, so it carries no challenge.
+      throw twoStepRequired(
+        req?.context[RESETTING_PASSWORD] === true ? null : await sealChallenge(payload, user),
+      )
+    }
+    throw user.status === 'suspended' ? accountSuspended() : new AuthenticationError()
   },
   async extend({ payload, userId, sid, expiresAt }) {
     const client = clientOf(payload)
@@ -114,4 +178,4 @@ const usersSessionStore: SessionStore = {
   },
 }
 
-export { SESSION_CAP_DAYS, type SessionStore, type SqlClient, usersSessionStore }
+export { SESSION_CAP_DAYS, type SessionStore, usersSessionStore }

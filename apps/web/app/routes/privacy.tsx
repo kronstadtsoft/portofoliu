@@ -66,7 +66,11 @@ export default function Privacy() {
           an encrypted revocation token used solely to revoke Apple access if you delete your
           membership. If you make a calendar link, we keep a one-way hash of it and the day it was
           made; whoever holds the link, such as the calendar service you give it to, can read the
-          titles, days and types of your calendar entries until you replace it or turn it off.
+          titles, days and types of your calendar entries until you replace it or turn it off. If
+          you set up two-step sign-in, we keep the key your authenticator app shares with us,
+          encrypted, one-way hashes of your recovery codes, and when it was turned on, until you
+          turn it off. A setup you did not finish keeps only the encrypted key, until you start
+          again.
         </LegalProse>
         <LegalProse>
           <LegalTerm>Your ledger.</LegalTerm> Everything you enter is held so it can be shown back
@@ -106,15 +110,20 @@ export default function Privacy() {
           choosing your first password, one for resetting it — each working once and cleared the
           moment it is used. If you choose Sign in with Apple or Sign in with Google on the web, a
           fourth short-lived cookie carries a random anti-forgery token during the redirect and is
-          cleared immediately on return. If you choose to hide amounts, one more cookie remembers
-          that choice on this browser for a year; it holds the choice and nothing about you. None
-          follows you anywhere. The three forms that cause an email to be sent — signing up, asking
-          for a new sign-up link, and asking for a password-reset link — also carry a Cloudflare
-          Turnstile check, the quiet box that tells people from robots, and so does the sign-in form
-          once one address has been tried several times in a minute. That count is kept for a minute
-          against a keyed hash of the address, not the address itself. Cloudflare inspects the
-          browser, and is told the address the request came from, for that purpose alone; the check
-          issues a one-time token to the form and sets no cookie of its own.
+          cleared immediately on return. If you use two-step sign-in, one more short-lived cookie
+          remembers, encrypted and for at most ten minutes, that you passed the first step. If you
+          choose to hide amounts, one more cookie remembers that choice on this browser for a year;
+          it holds the choice and nothing about you. If you open the sample portfolio before signing
+          up, one more cookie remembers that until you leave it or close the browser, and it holds
+          nothing about you either. If you choose a language, one more cookie remembers it on this
+          browser for a year, and nothing else. None follows you anywhere. The three forms that
+          cause an email to be sent — signing up, asking for a new sign-up link, and asking for a
+          password-reset link — also carry a Cloudflare Turnstile check, the quiet box that tells
+          people from robots, and so does the sign-in form once one address has been tried several
+          times in a minute. That count is kept for a minute against a keyed hash of the address,
+          not the address itself. Cloudflare inspects the browser, and is told the address the
+          request came from, for that purpose alone; the check issues a one-time token to the form
+          and sets no cookie of its own.
         </LegalProse>
       </LegalSection>
 

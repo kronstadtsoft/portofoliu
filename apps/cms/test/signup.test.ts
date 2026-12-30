@@ -58,8 +58,13 @@ const world = (people: Person[] = [], members = 0): World => ({
 const request = (state: World, body: Record<string, unknown>, frontDoor = true): PayloadRequest => {
   const payload = {
     count: () => Promise.resolve({ totalDocs: state.members }),
-    find: () =>
-      Promise.resolve({ docs: [{ id: 1, email: 'owner@portofoliu.app', role: 'owner' }] }),
+    find: (args: { where?: Where }) =>
+      Promise.resolve({
+        docs: [
+          { id: 1, email: 'owner@portofoliu.app', role: 'owner', status: 'active' },
+          { id: 2, email: 'suspended-owner@portofoliu.app', role: 'owner', status: 'suspended' },
+        ].filter((owner) => matches(owner, args.where)),
+      }),
     create: (args: { data: Record<string, unknown>; disableVerificationEmail?: boolean }) => {
       state.created.push({ ...args.data, disableVerificationEmail: args.disableVerificationEmail })
       state.people.push({ id: 99, ...(args.data as { email: string }) })

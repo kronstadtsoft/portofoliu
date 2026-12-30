@@ -1,4 +1,5 @@
 import { CURRENT_UPDATED_AT, EXPECTED_UPDATED_AT_HEADER } from '@portfolio/shared'
+import { phrase } from '../i18n/text'
 import { firstError } from './cms.server'
 import { asNumber, asRecord, asRelationId, asText } from './cms-json'
 import type { CmsReader } from './cms-read.server'
@@ -42,10 +43,9 @@ async function currentOf(response: Response): Promise<string | null> {
 }
 
 /** What an editor tells the member when the row changed in another tab after they opened it. */
-const STALE_DRAFT =
-  'This was saved somewhere else, perhaps in another tab, after you opened it, so your ' +
-  'changes were not saved. They are still in the form below. Save again to replace the ' +
-  'newer version with them, or cancel to keep the newer version.'
+const STALE_DRAFT = phrase(
+  'This was saved somewhere else, perhaps in another tab, after you opened it, so your changes were not saved. They are still in the form below. Save again to replace the newer version with them, or cancel to keep the newer version.',
+)
 
 export interface WriteOptions {
   /** The message for a refusal the CMS gave no reason for. */

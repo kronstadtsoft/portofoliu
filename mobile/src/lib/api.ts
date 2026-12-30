@@ -1,4 +1,13 @@
-import { EXPECTED_UPDATED_AT_HEADER, SESSION_SECONDS } from '@portfolio/shared'
+import {
+  EXPECTED_UPDATED_AT_HEADER,
+  type HistoryImportAnswer,
+  type LabelLocale,
+  type PortfolioReturn,
+  SESSION_SECONDS,
+  TWO_STEP_REQUIRED_CODE,
+  type UnrecordedDividend,
+} from '@portfolio/shared'
+import { File } from 'expo-file-system'
 import { Platform } from 'react-native'
 import { normalizeOrigin } from './config'
 import type {
@@ -7,10 +16,14 @@ import type {
   CalendarData,
   DashboardData,
   EventDetailView,
+  ExposureData,
   HistoryRange,
   HoldingAlertsData,
+  HoldingExposureData,
   HoldingsResponse,
+  HoldingTransactionsData,
   MobileUser,
+  PendingSplit,
   ResearchDetailData,
   ResearchListData,
   SettingsData,
@@ -21,22 +34,55 @@ const CLIENT_HEADER = `mobile/0.1.0 ${Platform.OS}`
 const REQUEST_TIMEOUT_MS = 20_000
 const EXPORT_TIMEOUT_MS = 60_000
 
+export interface PickedFile {
+  readonly uri: string
+  readonly name: string
+  readonly mimeType: string
+}
+
+/**
+ * Expo's `fetch` sends a part by its bytes, and refuses React Native's `{ uri, name, type }`. The
+ * demo reads the file from `uri` itself.
+ */
+const filePart = ({ uri, name, mimeType }: PickedFile): Blob =>
+  ({
+    uri,
+    name,
+    type: mimeType,
+    bytes: () => new File(uri).bytes(),
+  }) as unknown as Blob
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string | null
   readonly fields: Readonly<Record<string, string>>
+  /** What the words for `code` have to mention, such as a currency. */
+  readonly about: string | null
 
   constructor(
     message: string,
     status: number,
     code: string | null = null,
     fields: Readonly<Record<string, string>> = {},
+    about: string | null = null,
   ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.fields = fields
+    this.about = about
+  }
+}
+
+/** The first step of a sign-in was right. The challenge and a code from the member's app end it. */
+export class TwoStepRequired extends ApiError {
+  readonly challenge: string
+
+  constructor(message: string, status: number, challenge: string) {
+    super(message, status, TWO_STEP_REQUIRED_CODE)
+    this.name = 'TwoStepRequired'
+    this.challenge = challenge
   }
 }
 
@@ -55,6 +101,10 @@ function parseErrorPayload(body: unknown, status: number): ApiError {
     const rec = body as Record<string, unknown>
     const msg = typeof rec['error'] === 'string' ? rec['error'] : `Request failed (${status}).`
     const code = typeof rec['code'] === 'string' ? rec['code'] : null
+    const challenge = rec['challenge']
+    if (code === TWO_STEP_REQUIRED_CODE && typeof challenge === 'string') {
+      return new TwoStepRequired(msg, status, challenge)
+    }
     const rawFields = rec['fields']
     const fields: Record<string, string> = {}
     if (typeof rawFields === 'object' && rawFields !== null) {
@@ -64,7 +114,8 @@ function parseErrorPayload(body: unknown, status: number): ApiError {
         }
       }
     }
-    return new ApiError(msg, status, code, fields)
+    const about = typeof rec['about'] === 'string' ? rec['about'] : null
+    return new ApiError(msg, status, code, fields, about)
   }
   return new ApiError(`Request failed (${status}).`, status)
 }
@@ -217,6 +268,22 @@ export function createApiClient(hooks: ClientHooks) {
     return body as T
   }
 
+  /** Every way of signing in answers the same session. */
+  async function openSession(origin: string, path: string, payload: object): Promise<AuthSession> {
+    const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
+    const response = await rawRequest(safeOrigin, path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const body = await response.json().catch(() => null)
+    if (!response.ok) {
+      throw parseErrorPayload(body, response.status)
+    }
+    const data = body as { token: string; exp: number; user: MobileUser }
+    return { origin: safeOrigin, token: data.token, exp: data.exp, user: data.user }
+  }
+
   function jsonBody(body: Record<string, unknown>, expectedUpdatedAt?: string | null): RequestInit {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (expectedUpdatedAt) {
@@ -226,34 +293,22 @@ export function createApiClient(hooks: ClientHooks) {
   }
 
   return {
-    async login(origin: string, email: string, password: string): Promise<AuthSession> {
-      const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
-      const response = await rawRequest(safeOrigin, '/api/mobile/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      })
-      const body = await response.json().catch(() => null)
-      if (!response.ok) {
-        throw parseErrorPayload(body, response.status)
-      }
-      const data = body as { token: string; exp: number; user: MobileUser }
-      return { origin: safeOrigin, token: data.token, exp: data.exp, user: data.user }
+    login(
+      origin: string,
+      email: string,
+      password: string,
+      humanCheck?: string,
+    ): Promise<AuthSession> {
+      return openSession(origin, '/api/mobile/auth/login', { email, password, humanCheck })
     },
 
-    async exchangePkce(origin: string, code: string, codeVerifier: string): Promise<AuthSession> {
-      const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
-      const response = await rawRequest(safeOrigin, '/api/mobile/auth/exchange', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, codeVerifier }),
-      })
-      const body = await response.json().catch(() => null)
-      if (!response.ok) {
-        throw parseErrorPayload(body, response.status)
-      }
-      const data = body as { token: string; exp: number; user: MobileUser }
-      return { origin: safeOrigin, token: data.token, exp: data.exp, user: data.user }
+    exchangePkce(origin: string, code: string, codeVerifier: string): Promise<AuthSession> {
+      return openSession(origin, '/api/mobile/auth/exchange', { code, codeVerifier })
+    },
+
+    /** Ends a sign-in that threw `TwoStepRequired`, with a code from the app or a recovery code. */
+    finishTwoStep(origin: string, challenge: string, code: string): Promise<AuthSession> {
+      return openSession(origin, '/api/mobile/auth/two-step', { challenge, code })
     },
 
     async getAuthProviders(origin: string): Promise<SocialProvidersStatus> {
@@ -274,7 +329,7 @@ export function createApiClient(hooks: ClientHooks) {
       }
     },
 
-    async loginWithAppleNative(
+    loginWithAppleNative(
       origin: string,
       payload: {
         readonly identityToken: string
@@ -283,18 +338,7 @@ export function createApiClient(hooks: ClientHooks) {
         readonly fullName?: string | null
       },
     ): Promise<AuthSession> {
-      const safeOrigin = normalizeOrigin(origin, hooks.allowHttp)
-      const response = await rawRequest(safeOrigin, '/api/mobile/auth/apple', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      const body = await response.json().catch(() => null)
-      if (!response.ok) {
-        throw parseErrorPayload(body, response.status)
-      }
-      const data = body as { token: string; exp: number; user: MobileUser }
-      return { origin: safeOrigin, token: data.token, exp: data.exp, user: data.user }
+      return openSession(origin, '/api/mobile/auth/apple', payload)
     },
 
     async revokeSession(session: AuthSession): Promise<void> {
@@ -333,6 +377,76 @@ export function createApiClient(hooks: ClientHooks) {
 
     getHoldingAlerts(id: number): Promise<HoldingAlertsData> {
       return authedJson(`/api/mobile/holdings/${id}/alerts`)
+    },
+
+    getHoldingTransactions(id: number): Promise<HoldingTransactionsData> {
+      return authedJson(`/api/mobile/holdings/${id}/transactions`)
+    },
+
+    getWholeReturn(): Promise<PortfolioReturn> {
+      return authedJson('/api/mobile/return')
+    },
+
+    getExposure(lang: LabelLocale): Promise<ExposureData> {
+      return authedJson(`/api/mobile/exposure?lang=${lang}`)
+    },
+
+    getHoldingExposure(id: number, lang: LabelLocale): Promise<HoldingExposureData> {
+      return authedJson(`/api/mobile/holdings/${id}/exposure?lang=${lang}`)
+    },
+
+    saveHoldingExposure(
+      id: number,
+      body: Record<string, unknown>,
+      expectedUpdatedAt?: string | null,
+    ): Promise<unknown> {
+      return authedJson(`/api/mobile/holdings/${id}/exposure`, {
+        method: 'POST',
+        ...jsonBody(body, expectedUpdatedAt),
+      })
+    },
+
+    skipDividend({ holdingId, day }: UnrecordedDividend): Promise<unknown> {
+      return authedJson(`/api/mobile/holdings/${holdingId}/skip-dividend`, {
+        method: 'POST',
+        ...jsonBody({ day }),
+      })
+    },
+
+    confirmHoldingValue(id: number, expectedUpdatedAt: string | null): Promise<unknown> {
+      return authedJson(`/api/mobile/holdings/${id}/confirm-value`, {
+        method: 'POST',
+        ...jsonBody({}, expectedUpdatedAt),
+      })
+    },
+
+    answerSplit(
+      { holdingId, splitAt, quantity }: PendingSplit,
+      answer: 'applied' | 'kept',
+    ): Promise<unknown> {
+      return authedJson(`/api/mobile/holdings/${holdingId}/split`, {
+        method: 'POST',
+        ...jsonBody({ splitAt, quantity, answer }),
+      })
+    },
+
+    createTransaction(body: Record<string, unknown>): Promise<unknown> {
+      return authedJson('/api/mobile/transactions', { method: 'POST', ...jsonBody(body) })
+    },
+
+    updateTransaction(
+      id: number,
+      body: Record<string, unknown>,
+      expectedUpdatedAt?: string | null,
+    ): Promise<unknown> {
+      return authedJson(`/api/mobile/transactions/${id}`, {
+        method: 'PATCH',
+        ...jsonBody(body, expectedUpdatedAt),
+      })
+    },
+
+    deleteTransaction(id: number): Promise<unknown> {
+      return authedJson(`/api/mobile/transactions/${id}`, { method: 'DELETE' })
     },
 
     createHolding(body: Record<string, unknown>): Promise<unknown> {
@@ -445,9 +559,33 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson(`/api/mobile/alerts/${id}`, { method: 'DELETE' })
     },
 
+    /** One step of the import of past transactions: a file or a list to read, or its answers. */
+    async importHistory(
+      fields: readonly (readonly [name: string, value: string])[],
+      file: PickedFile | null = null,
+    ): Promise<HistoryImportAnswer> {
+      const form = new FormData()
+      for (const [name, value] of fields) {
+        form.append(name, value)
+      }
+      if (file !== null) {
+        form.append('file', filePart(file))
+      }
+      const response = await authedFetch(
+        '/api/mobile/transactions/import',
+        { method: 'POST', body: form },
+        EXPORT_TIMEOUT_MS,
+      )
+      const body = await response.json().catch(() => null)
+      if (!response.ok || body === null) {
+        throw parseErrorPayload(body, response.status)
+      }
+      return body as HistoryImportAnswer
+    },
+
     async uploadResearchArtifact(
       researchId: string,
-      file: { readonly uri: string; readonly name: string; readonly mimeType: string },
+      file: PickedFile,
       type: string,
       notes?: string,
     ): Promise<unknown> {
@@ -456,22 +594,12 @@ export function createApiClient(hooks: ClientHooks) {
       if (notes && notes.trim() !== '') {
         form.append('notes', notes.trim())
       }
-      // React Native FormData accepts `{ uri, name, type }` objects for native file uploads.
-      form.append('file', {
-        uri: file.uri,
-        name: file.name,
-        type: file.mimeType,
-      } as unknown as Blob)
-      const response = await authedFetch(
+      form.append('file', filePart(file))
+      return await authedJson(
         `/api/mobile/research/${encodeURIComponent(researchId)}/artifacts`,
         { method: 'POST', body: form },
         EXPORT_TIMEOUT_MS,
       )
-      const body = await response.json().catch(() => null)
-      if (!response.ok) {
-        throw parseErrorPayload(body, response.status)
-      }
-      return body
     },
 
     async downloadArtifactBytes(

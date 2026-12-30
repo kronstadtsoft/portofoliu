@@ -3,6 +3,7 @@ import { ConfirmDelete, EditedFrom, FailureNotice, SubmitRow } from '../componen
 import { RouteErrorBoundary } from '../components/route-error'
 import { TransactionFields } from '../components/transaction-form'
 import { AccentLink, PageHeading } from '../components/ui'
+import { rich, t } from '../i18n/text'
 import { asRecord, asRelationId, asText } from '../lib/cms-json'
 import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -14,7 +15,7 @@ import { correctionIn, onForm, transactionDraft } from '../lib/transactions'
 import type { Route } from './+types/transactions.$id.edit'
 
 export function meta() {
-  return [{ title: 'Transaction — Portofoliu' }]
+  return [{ title: t('Transaction — Portofoliu') }]
 }
 
 const readEntry = async (cms: CmsReader, id: string) =>
@@ -30,7 +31,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   return {
     id,
     holding,
-    name: asText(held?.['name']) ?? `Holding ${holding}`,
+    name: asText(held?.['name']) ?? t('Holding {holding}', { holding }),
     draft: transactionDraft(doc),
   }
 }
@@ -73,10 +74,12 @@ export default function EditTransaction({ loaderData, actionData }: Route.Compon
   const { holding, draft: stored } = loaderData
   return (
     <div className="max-w-xl space-y-6">
-      <PageHeading kicker="Transaction" title={loaderData.name} />
+      <PageHeading kicker={t('Transaction')} title={loaderData.name} />
       <p className="text-sm leading-relaxed text-ink-soft">
-        Correcting a transaction does not change the quantity or cost of the holding. If those are
-        wrong too, <AccentLink to={`/holdings/${holding}/edit`}>edit the holding</AccentLink>.
+        {rich(
+          'Correcting a transaction does not change the quantity or cost of the holding. If those are wrong too, <a>edit the holding</a>.',
+          { a: (inner) => <AccentLink to={`/holdings/${holding}/edit`}>{inner}</AccentLink> },
+        )}
       </p>
       <Form method="post" className="space-y-5" key={loaderData.id}>
         <FailureNotice failure={failure} />
@@ -87,14 +90,16 @@ export default function EditTransaction({ loaderData, actionData }: Route.Compon
           baseCurrency={stored['paid.currency'] ?? ''}
         />
         <SubmitRow
-          label="Save transaction"
-          busyLabel="Saving…"
+          label={t('Save transaction')}
+          busyLabel={t('Saving…')}
           cancelTo={`/holdings/${holding}/transactions`}
         />
       </Form>
       <ConfirmDelete
-        summary="Delete this transaction"
-        lines={['The entry goes for good. The quantity and cost of the holding stay as they are.']}
+        summary={t('Delete this transaction')}
+        lines={[
+          t('The entry goes for good. The quantity and cost of the holding stay as they are.'),
+        ]}
       />
     </div>
   )

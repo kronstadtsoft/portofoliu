@@ -1,9 +1,14 @@
 import {
   type CurrencyCode,
   type DecimalMark,
+  folded,
   guessColumns,
   guessCurrency,
   guessDecimalMark,
+  guessTradeColumns,
+  HOLDING_KIND_LABELS,
+  HOLDING_KINDS,
+  type HoldingKind,
   IMPORT_FIELDS,
   type ImportColumns,
   type ImportField,
@@ -14,23 +19,21 @@ import {
   importRowFrom,
   MAX_IMPORT_ROWS,
   readImportTable,
+  readTradeTable,
 } from '@portfolio/shared'
-import { counted } from './formats'
+import { counted, phrase, t } from '../i18n/text'
 import { currencyOf, HELD_DIRECTLY, textOf } from './ledger-fields'
 import type { SelectOption } from './select-options'
 
-/** A list of a hundred positions is a few kilobytes, so this is far above any real one. */
-export const MAX_LIST_BYTES = 262_144
-
 export const FIELD_LABELS: Record<ImportField, string> = {
-  name: 'Name',
-  symbol: 'Symbol',
-  kind: 'Kind',
-  quantity: 'Quantity',
-  unitCost: 'Cost per unit',
-  totalCost: 'Total cost',
-  currency: 'Currency',
-  value: 'Value',
+  name: phrase('Name'),
+  symbol: phrase('Symbol'),
+  kind: phrase('Kind'),
+  quantity: phrase('Quantity'),
+  unitCost: phrase('Cost per unit'),
+  totalCost: phrase('Total cost'),
+  currency: phrase('Currency'),
+  value: phrase('Value'),
 }
 
 const MARK_OPTIONS: readonly SelectOption[] = [
@@ -40,35 +43,36 @@ const MARK_OPTIONS: readonly SelectOption[] = [
 
 /** With no mark to go by, the member has to pick one. */
 export function markOptions(mark: DecimalMark | null): readonly SelectOption[] {
-  return mark === null ? [{ value: '', label: 'Pick one' }, ...MARK_OPTIONS] : MARK_OPTIONS
+  return mark === null ? [{ value: '', label: t('Pick one') }, ...MARK_OPTIONS] : MARK_OPTIONS
 }
 
-export const PICK_A_MARK =
-  'Some figures can be read two ways: 1.500 is a thousand and a half, or one and a half. Pick how numbers look in this list, then check again.'
+export const PICK_A_MARK = phrase(
+  'Some figures can be read two ways: 1.500 is a thousand and a half, or one and a half. Pick how numbers look in this list, then check again.',
+)
 
 export const PROBLEM_TEXT: Record<ImportProblem, string> = {
-  'no-name': 'This row has no name and no symbol.',
-  kind: 'The kind could not be read.',
-  quantity: 'The quantity is missing or could not be read.',
-  cost: 'The cost could not be read, or its currency is not supported.',
-  value: 'A holding without a symbol needs a value in a supported currency.',
-  'debt-with-symbol': 'A debt has no symbol. Leave the symbol empty.',
-  repeated: 'Another row is the same holding. Leave one out, or join them in the file.',
-  ambiguous: 'Two holdings in this account match this row. Edit the right one by hand.',
-  symbol: 'No price source knows this symbol. Many need an exchange ending, such as VWCE.DE.',
+  'no-name': phrase('This row has no name and no symbol.'),
+  kind: phrase('The kind could not be read.'),
+  quantity: phrase('The quantity is missing or could not be read.'),
+  cost: phrase('The cost could not be read, or its currency is not supported.'),
+  value: phrase('A holding without a symbol needs a value in a supported currency.'),
+  'debt-with-symbol': phrase('A debt has no symbol. Leave the symbol empty.'),
+  repeated: phrase('Another row is the same holding. Leave one out, or join them in the file.'),
+  ambiguous: phrase('Two holdings in this account match this row. Edit the right one by hand.'),
+  symbol: phrase(
+    'No price source knows this symbol. Many need an exchange ending, such as VWCE.DE.',
+  ),
 }
 
-export const EMPTY_LIST = 'Choose a file or paste a list with one holding on each row.'
+export const EMPTY_LIST = phrase('Choose a file or paste a list with one holding on each row.')
 
-export const TOO_LONG = 'That file is too large for a list of holdings.'
-
-export const NOT_TEXT =
-  'That is not a CSV file. In Excel or Google Sheets, save the sheet as CSV first.'
-
-export const NOTHING_CHOSEN = 'Every row is left out. Tick at least one to import it.'
+export const NOTHING_CHOSEN = phrase('Every row is left out. Tick at least one to import it.')
 
 export function tooManyRows(count: number): string {
-  return `That list has ${count} rows, and one import takes ${MAX_IMPORT_ROWS}. Split it into smaller files.`
+  return t(
+    'That list has {count} rows, and one import takes {MAX_IMPORT_ROWS}. Split it into smaller files.',
+    { count, MAX_IMPORT_ROWS },
+  )
 }
 
 /** A list as it stands on the page: the text, how it is read, and what the member changed. */
@@ -82,6 +86,10 @@ export interface ImportRowDraft {
   readonly at: number
   readonly name: string
   readonly symbol: string
+  /** Null when the list does not say, or says it in words that were not recognised. */
+  readonly kind: HoldingKind | null
+  /** The same before the member picked another, to tell a pick from a reading that was shown. */
+  readonly readKind: HoldingKind | null
   readonly included: boolean
 }
 
@@ -95,11 +103,20 @@ export interface ReadList {
   readonly sent: readonly Record<string, unknown>[]
 }
 
-const NOT_LISTED = ''
+export const NOT_LISTED = ''
 
 const columnName = (field: ImportField): string => `column.${field}`
 
 export const symbolName = (at: number): string => `symbol.${at}`
+
+export const kindName = (at: number): string => `kind.${at}`
+
+export const readKindName = (at: number): string => `readKind.${at}`
+
+export const IMPORT_KIND_OPTIONS: readonly SelectOption[] = [
+  { value: NOT_LISTED, label: phrase('Kind not given') },
+  ...HOLDING_KINDS.map((kind) => ({ value: kind, label: HOLDING_KIND_LABELS[kind] })),
+]
 
 function columnsIn(form: FormData): ImportColumns {
   const columns: Partial<Record<ImportField, number>> = {}
@@ -112,25 +129,40 @@ function columnsIn(form: FormData): ImportColumns {
   return columns
 }
 
+const kindOf = (value: unknown): HoldingKind | null =>
+  HOLDING_KINDS.find((kind) => kind === value) ?? null
+
 const TOTAL_ROW = /^(?:grand |sub)?total\b/iu
 
 function readRows(form: FormData, table: ImportTable, draft: ImportDraft, checked: boolean) {
   const included = new Set(form.getAll('include').map(String))
-  // The symbols on the page belong to the column they were read from. Another column starts over.
-  const typed = checked && textOf(form, 'symbolColumn') === String(draft.columns.symbol ?? '')
+  // What is on the page belongs to the column it was read from. Another column starts over.
+  const sameColumn = (field: 'symbol' | 'kind') =>
+    checked && textOf(form, `${field}Column`) === String(draft.columns[field] ?? '')
+  const symbolsTyped = sameColumn('symbol')
+  const kindsPicked = sameColumn('kind')
   return table.rows.map((row, at) => {
-    const symbol = typed ? textOf(form, symbolName(at)) : undefined
-    const read = importRowFrom(row, table.headers, draft, symbol)
-    const name = String(read['name'] || read['symbol'])
+    const symbol = symbolsTyped ? textOf(form, symbolName(at)) : undefined
+    const listed = importRowFrom(row, table.headers, draft, symbol)
+    const readKind = kindOf(listed['kind'])
+    // Only a pick stays: what the page showed is read again, since it depends on the symbol.
+    const picked =
+      kindsPicked && textOf(form, kindName(at)) !== textOf(form, readKindName(at))
+        ? kindOf(textOf(form, kindName(at)))
+        : readKind
+    const read = { ...listed, kind: picked }
+    const name = String(listed['name'] || listed['symbol'])
     return {
       read,
       row: {
         at,
         name,
-        symbol: String(read['symbol']),
+        symbol: String(listed['symbol']),
+        kind: picked,
+        readKind,
         included: checked
           ? included.has(String(at))
-          : read['symbol'] !== '' || !TOTAL_ROW.test(name),
+          : listed['symbol'] !== '' || !TOTAL_ROW.test(name),
       },
     }
   })
@@ -184,8 +216,8 @@ export function columnSelects({ columns }: ImportDraft): readonly ColumnSelect[]
 
 export function columnOptions(headers: readonly string[]): readonly SelectOption[] {
   return [
-    { value: NOT_LISTED, label: 'Not in the list' },
-    ...headers.map((label, at) => ({ value: String(at), label })),
+    { value: NOT_LISTED, label: t('Not in the list') },
+    ...headers.map((label, at) => ({ value: String(at), label, own: true as const })),
   ]
 }
 
@@ -194,10 +226,10 @@ export function planSummary(lines: readonly ImportLine[]): string {
   const count = (action: ImportLine['action']) =>
     lines.filter((line) => line.action === action).length
   const parts = [
-    [count('create'), 'new holding', 'new holdings'],
-    [count('update'), 'change', 'changes'],
-    [count('unchanged'), 'already up to date', 'already up to date'],
-    [count('problem'), 'row to fix or leave out', 'rows to fix or leave out'],
+    [count('create'), phrase('new holding'), phrase('new holdings')],
+    [count('update'), phrase('change'), phrase('changes')],
+    [count('unchanged'), phrase('already up to date'), phrase('already up to date')],
+    [count('problem'), phrase('row to fix or leave out'), phrase('rows to fix or leave out')],
   ] as const
   return parts
     .filter(([total]) => total > 0)
@@ -213,6 +245,35 @@ export function savesIn(lines: readonly ImportLine[]): number {
 export function importedNotice(params: URLSearchParams): string | null {
   const count = Number(params.get('imported'))
   return params.has('imported') && Number.isSafeInteger(count) && count > 0
-    ? `Imported ${counted(count, 'holding', 'holdings')}. New prices are on their way.`
+    ? t('Imported {count}. New prices are on their way.', {
+        count: counted(count, 'holding', 'holdings'),
+      })
     : null
 }
+
+// Sheets of closed positions and of sales name the same things as the one of what is held now.
+const NO_LONGER_HELD =
+  /\bclos(?:e|ed|ing) (?:time|date)\b|\bproceeds\b|\breali[sz](?:ed|at)|\bsale (?:price|date|value)\b|\bdate sold\b|\b(?:inchider|inchis|vanzar|vandut)/u
+
+const WITH_UNITS = 200
+
+const WITH_VALUES = 100
+
+const IS_PAST = 50
+
+/** How well a sheet fits the import of holdings, to find the right one in a file with several. */
+export function fitsHoldings(text: string): number {
+  const { headers } = readImportTable(text)
+  const columns = guessColumns(headers)
+  const trades = guessTradeColumns(readTradeTable(text))
+  const isPast =
+    headers.some((header) => NO_LONGER_HELD.test(folded(header))) ||
+    (trades.date !== undefined && trades.type !== undefined)
+  const isNamed = columns.name !== undefined || columns.symbol !== undefined
+  const holds =
+    columns.quantity === undefined ? (columns.value === undefined ? 0 : WITH_VALUES) : WITH_UNITS
+  return Object.keys(columns).length + (isNamed ? holds : 0) - (isPast ? IS_PAST : 0)
+}
+
+export const holdingsNameColumn = (headings: readonly string[]): number | undefined =>
+  guessColumns(headings).name

@@ -326,22 +326,22 @@ const refreshWithin = async (
 
   errors.push(...priceStage.errors)
 
-  const failedWatched = priceStage.unresolved.filter((symbol) => !held.has(symbol))
-  const nextBackoff = updateBackoff(priorBackoff, resolvedSymbols, failedWatched, startedAt)
+  // Fleet-global backoff and schedule state belong to fleet runs: on a member run `held` holds
+  // only that member's positions, so a member refresh reads backoff without mutating it.
+  if (owner === null) {
+    const failedWatched = priceStage.unresolved.filter((symbol) => !held.has(symbol))
+    const nextBackoff = updateBackoff(priorBackoff, resolvedSymbols, failedWatched, startedAt)
 
-  await Promise.all([
-    keepBackoff(env.OPS, priorBackoff, nextBackoff, errors),
-    ...(owner === null
-      ? [
-          keepScheduleAttempts(
-            env.OPS,
-            priorSchedule,
-            updateScheduleAttempts(priorSchedule, attemptedSymbols, startedAt),
-            errors,
-          ),
-        ]
-      : []),
-  ])
+    await Promise.all([
+      keepBackoff(env.OPS, priorBackoff, nextBackoff, errors),
+      keepScheduleAttempts(
+        env.OPS,
+        priorSchedule,
+        updateScheduleAttempts(priorSchedule, attemptedSymbols, startedAt),
+        errors,
+      ),
+    ])
+  }
 
   const fx = await clock.time('fxMs', () =>
     settleSharedFx(

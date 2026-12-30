@@ -17,6 +17,7 @@ import { Research } from '../src/collections/Research'
 import { Snapshots } from '../src/collections/Snapshots'
 import { Tags } from '../src/collections/Tags'
 import { Transactions } from '../src/collections/Transactions'
+import { TwoStep } from '../src/collections/TwoStep'
 import { UserSettings } from '../src/collections/UserSettings'
 import type { User } from '../src/payload-types'
 
@@ -50,10 +51,16 @@ const TENANT_COLLECTIONS: readonly CollectionConfig[] = [
   Snapshots,
   Tags,
   Transactions,
+  TwoStep,
   UserSettings,
 ]
 
-const READ_ONLY_TO_EVERYONE: readonly CollectionConfig[] = [ApiKeys, ApiKeyUsage, CalendarLinks]
+const READ_ONLY_TO_EVERYONE: readonly CollectionConfig[] = [
+  ApiKeys,
+  ApiKeyUsage,
+  CalendarLinks,
+  TwoStep,
+]
 
 // Snapshots are the net-worth history the prices worker writes. Nobody on the member surface
 // writes them at all, so they are left out of the own-row write checks and tested below.
@@ -63,6 +70,7 @@ const TENANT_DELETES: readonly CollectionConfig[] = TENANT_COLLECTIONS.filter(
   (collection) =>
     collection !== UserSettings &&
     collection !== ApiKeyUsage &&
+    collection !== TwoStep &&
     !WORKER_ONLY_WRITES.includes(collection),
 )
 
@@ -156,6 +164,33 @@ describe('a read the web app makes on the owners behalf', () => {
       expect(await ask(ApiKeyUsage, operation, direct(admin)), operation).toBe(false)
       expect(await ask(ApiKeyUsage, operation, direct(machine)), operation).toBe(false)
     }
+  })
+})
+
+describe('a two-step sign-in', () => {
+  it('is written only by its own endpoints, whoever asks', async () => {
+    for (const actor of [admin, member, machine]) {
+      expect(await ask(TwoStep, 'create', direct(actor))).toBe(false)
+      expect(await ask(TwoStep, 'update', direct(actor))).toBe(false)
+    }
+  })
+
+  it('is taken off by the owner for a locked-out member, and by nobody for themselves', async () => {
+    expect(await ask(TwoStep, 'delete', direct(admin))).toEqual({ owner: { not_equals: ADMIN } })
+    expect(await ask(TwoStep, 'delete', direct(member))).toBe(false)
+    expect(await ask(TwoStep, 'delete', direct(machine))).toBe(false)
+  })
+
+  it('shows its secret, its recovery codes and its counters to nobody', async () => {
+    const hidden = ['secret', 'recoveryCodes', 'lastStep', 'attempts', 'windowStartedAt']
+    for (const field of TwoStep.fields) {
+      if ('name' in field && hidden.includes(field.name)) {
+        const access = (field as { access?: { read?: (args: unknown) => unknown } }).access
+        expect(await access?.read?.({ req: direct(admin) }), field.name).toBe(false)
+        hidden.splice(hidden.indexOf(field.name), 1)
+      }
+    }
+    expect(hidden).toEqual([])
   })
 })
 

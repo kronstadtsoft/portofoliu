@@ -3,6 +3,7 @@ import { ConfirmDelete, EditedFrom, FailureNotice, SubmitRow } from '../componen
 import { RouteErrorBoundary } from '../components/route-error'
 import { TemplateFields } from '../components/template-ui'
 import { Button, PageHeading } from '../components/ui'
+import { phrase, t } from '../i18n/text'
 import { templateBody, templateDraft } from '../lib/checklist-templates'
 import { getTemplate } from '../lib/checklist-templates.server'
 import { cmsReader } from '../lib/cms-read.server'
@@ -15,12 +16,16 @@ import type { Route } from './+types/templates.$id.edit'
 
 const BAD_REQUEST = 400
 
-const DELETE_COPY =
-  'Notes that carry a copy of this checklist keep every item, tick and note — they were ' +
-  'copied when it was attached. Only the link back to this template goes. There is no undo.'
+const DELETE_COPY = phrase(
+  'Notes that carry a copy of this checklist keep every item, tick and note — they were copied when it was attached. Only the link back to this template goes. There is no undo.',
+)
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: `${loaderData === undefined ? 'Template' : loaderData.name} — Portofoliu` }]
+  return [
+    {
+      title: `${loaderData === undefined ? t('Template') : loaderData.name} — Portofoliu`,
+    },
+  ]
 }
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
@@ -48,7 +53,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   if (intent === 'duplicate') {
     const template = await getTemplate(cms, id)
     const copy = await writeDoc(cms, '/api/checklist-templates', 'POST', {
-      name: `${template.name} (copy)`,
+      name: t('{name} (copy)', { name: template.name }),
       description: template.description,
       items: [...template.items],
     })
@@ -72,7 +77,7 @@ export default function EditTemplate({ loaderData, actionData }: Route.Component
   const draft = actionData?.draft ?? loaderData.draft
   return (
     <div className="max-w-2xl space-y-7">
-      <PageHeading kicker="Checklist template" title={loaderData.name} />
+      <PageHeading kicker={t('Checklist template')} title={loaderData.name} />
 
       <Form method="post" className="space-y-7" key={loaderData.id}>
         <FailureNotice failure={failure} />
@@ -81,18 +86,20 @@ export default function EditTemplate({ loaderData, actionData }: Route.Component
           refused={actionData?.draft ?? null}
         />
         <TemplateFields draft={draft} errors={failure.fields} />
-        <SubmitRow label="Save template" busyLabel="Saving…" cancelTo="/templates" />
+        <SubmitRow label={t('Save template')} busyLabel={t('Saving…')} cancelTo="/templates" />
       </Form>
 
       <Form method="post" className="border-t border-hairline pt-5">
         <input type="hidden" name="intent" value="duplicate" />
         <p className="mb-3 max-w-prose text-sm leading-relaxed text-ink-soft">
-          A copy is the way to try a variation without disturbing the notes that answer this one.
+          {t(
+            'A copy is the way to try a variation without disturbing the notes that answer this one.',
+          )}
         </p>
-        <Button variant="quiet">Duplicate</Button>
+        <Button variant="quiet">{t('Duplicate')}</Button>
       </Form>
 
-      <ConfirmDelete summary="Delete this template" lines={[DELETE_COPY]} />
+      <ConfirmDelete summary={t('Delete this template')} lines={[DELETE_COPY]} />
     </div>
   )
 }

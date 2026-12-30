@@ -1,6 +1,7 @@
 import { TRANSACTION_TYPE_LABELS, TRANSACTION_TYPES } from '@portfolio/shared'
 import type { CollectionConfig } from 'payload'
 import { tenantAccess } from '../access/tenant'
+import { importTransactions } from '../auth/importTransactions'
 import { currencyField, toOptions } from '../fields/options'
 import { normaliseOwner, ownedByRequester, stampOwner, tenantOwnerField } from '../fields/owner'
 import { REQUEST_ID_INDEX, requestIdField } from '../fields/requestId'
@@ -16,6 +17,7 @@ export const Transactions: CollectionConfig = {
     group: 'Portfolio',
   },
   defaultSort: '-date',
+  endpoints: [importTransactions],
   hooks: {
     afterChange: [applyTrade],
     beforeChange: [stampOwner],

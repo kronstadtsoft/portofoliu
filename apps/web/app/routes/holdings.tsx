@@ -1,4 +1,4 @@
-import { chunks, holdingCount, rowCount, searchHoldings, splitOf } from '@portfolio/shared'
+import { chunks, rowCount, searchHoldings, splitOf } from '@portfolio/shared'
 import { type ReactNode, useState } from 'react'
 import { data, Form, Link, redirect } from 'react-router'
 import { useAmounts } from '../components/amounts'
@@ -16,19 +16,19 @@ import {
   QUIET_LINK,
   SavedNotice,
 } from '../components/ui'
+import { phrase, rich, said, t } from '../i18n/text'
 import {
   type HoldingDoc,
   type HoldingVersionRow,
   listHoldingVersions,
   noteIdsBySymbol,
-  readMarket,
   toHolding,
   wasSymbolUnverified,
 } from '../lib/cms-docs.server'
 import { asRecord, asRelationId } from '../lib/cms-json'
 import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { rounded } from '../lib/formats'
+import { holdingCount, rounded } from '../lib/formats'
 import { type GainTotal, type GroupMode, groupModeOf, shapeHoldings } from '../lib/holdings-data'
 import { importedNotice } from '../lib/holdings-import'
 import { savedOf, shouldRefreshHoldingReopen } from '../lib/ledger-fields'
@@ -36,9 +36,9 @@ import { writeDoc } from '../lib/ledger-write.server'
 import { failureText, WRITE_FALLBACK } from '../lib/payload-errors'
 import { computePortfolio, refreshAfterSave } from '../lib/portfolio.server'
 import { isRowId } from '../lib/row.server'
+import { answerSplit } from '../lib/split-answer.server'
 import {
-  resolveSplitAnswer,
-  type SplitAnswerRefusal,
+  SPLIT_REFUSAL_MESSAGE,
   type SplitIntent,
   type SplitNotice,
   splitNotices,
@@ -46,7 +46,7 @@ import {
 import type { Route } from './+types/holdings'
 
 export function meta() {
-  return [{ title: 'Holdings — Portofoliu' }]
+  return [{ title: t('Holdings — Portofoliu') }]
 }
 
 function noticeFor(
@@ -60,7 +60,7 @@ function noticeFor(
   }
   const saved = savedOf(params)
   if (saved?.kind === 'deleted') {
-    return 'Deleted the holding.'
+    return t('Deleted the holding.')
   }
   const holding = holdings.find((row) => row.id === saved?.id)
   if (saved === null || holding === undefined) {
@@ -69,7 +69,10 @@ function noticeFor(
   const unverifiedNote =
     unverifiedSymbol === null
       ? null
-      : `${unverifiedSymbol} could not be checked because price sources were unreachable — double-check the symbol if no price arrives.`
+      : t(
+          '{unverifiedSymbol} could not be checked because price sources were unreachable — double-check the symbol if no price arrives.',
+          { unverifiedSymbol },
+        )
   if (saved.kind === 'added') {
     if (
       holding.closedAt === null &&
@@ -78,20 +81,23 @@ function noticeFor(
       holding.symbol !== null
     ) {
       return unverifiedNote === null
-        ? `Added ${holding.name}. Price on its way.`
-        : `Added ${holding.name}. ${unverifiedNote}`
+        ? t('Added {name}. Price on its way.', { name: holding.name })
+        : t('Added {name}. {unverifiedNote}', { name: holding.name, unverifiedNote })
     }
-    return `Added ${holding.name}.`
+    return t('Added {name}.', { name: holding.name })
   }
   if (saved.kind === 'closed') {
-    return `Closed ${holding.name}. It sits in the closed section now and stops counting toward net worth.`
+    return t(
+      'Closed {name}. It sits in the closed section now and stops counting toward net worth.',
+      { name: holding.name },
+    )
   }
   if (saved.kind === 'reopened') {
-    return `Reopened ${holding.name}.`
+    return t('Reopened {name}.', { name: holding.name })
   }
   return unverifiedNote === null
-    ? `Updated ${holding.name}.`
-    : `Updated ${holding.name}. ${unverifiedNote}`
+    ? t('Updated {name}.', { name: holding.name })
+    : t('Updated {name}. {unverifiedNote}', { name: holding.name, unverifiedNote })
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
@@ -167,51 +173,6 @@ async function listVersionsForHoldings(
 
 const SPLIT_INTENTS: ReadonlySet<string> = new Set(['split-apply', 'split-keep', 'split-undo'])
 
-const SPLIT_REFUSAL_MESSAGE: Record<SplitAnswerRefusal, string> = {
-  stale: 'That split was already answered, or the holding changed. Nothing was saved.',
-  'quantity-changed':
-    'This holding’s quantity changed after the split was applied, so undoing it automatically would overwrite your later edit. Update the quantity by hand instead.',
-  'history-unavailable':
-    'This holding’s pre-split quantity could not be verified from version history, so automatic undo is unavailable. Edit the holding’s quantity by hand instead.',
-  'rounds-to-zero':
-    'Applying this reverse split would round the holding’s quantity down to 0. Edit the holding’s quantity by hand instead.',
-}
-
-async function answerSplit(cms: CmsReader, id: string, form: FormData, intent: SplitIntent) {
-  const record = asRecord(await cms.readMaybe(`/api/holdings/${id}?depth=0`))
-  const holding = record === null ? null : toHolding(record)
-  if (holding === null || holding.symbol === null) {
-    return data({ error: SPLIT_REFUSAL_MESSAGE.stale }, { status: 400 })
-  }
-  const [{ splits }, versions] = await Promise.all([
-    readMarket(cms, [holding.symbol], { rates: false }),
-    intent === 'split-undo' ? listHoldingVersions(cms, id) : Promise.resolve(null),
-  ])
-  const answer = resolveSplitAnswer(
-    holding,
-    splits.get(holding.symbol),
-    String(form.get('splitAt') ?? ''),
-    intent,
-    versions,
-  )
-  if (!answer.ok) {
-    return data({ error: SPLIT_REFUSAL_MESSAGE[answer.reason] }, { status: 400 })
-  }
-  const result = await writeDoc(
-    cms,
-    `/api/holdings/${id}`,
-    'PATCH',
-    { quantity: answer.quantity, splitDecisions: answer.splitDecisions },
-    {
-      editedFrom: holding.updatedAt ?? '',
-    },
-  )
-  if (!result.ok) {
-    return data({ error: failureText(result.failure, WRITE_FALLBACK) }, { status: 400 })
-  }
-  throw redirect('/holdings')
-}
-
 export async function action({ request, context }: Route.ActionArgs) {
   const { env, ctx } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
@@ -219,10 +180,20 @@ export async function action({ request, context }: Route.ActionArgs) {
   const id = String(form.get('id') ?? '')
   const intent = String(form.get('intent') ?? '')
   if (isRowId(id) && SPLIT_INTENTS.has(intent)) {
-    return answerSplit(cms, id, form, intent as SplitIntent)
+    const splitAt = String(form.get('splitAt') ?? '')
+    const shown = Number(form.get('quantity') ?? Number.NaN)
+    const answered = await answerSplit(cms, id, splitAt, intent as SplitIntent, shown)
+    if (answered.ok) {
+      throw redirect('/holdings')
+    }
+    const error =
+      'reason' in answered
+        ? SPLIT_REFUSAL_MESSAGE[answered.reason]
+        : failureText(answered.failure, WRITE_FALLBACK)
+    return data({ error }, { status: 400 })
   }
   if (intent !== 'reopen' || !isRowId(id)) {
-    return data({ error: 'That holding makes no sense.' }, { status: 400 })
+    return data({ error: t('That holding makes no sense.') }, { status: 400 })
   }
   const existing = asRecord(await cms.readMaybe(`/api/holdings/${id}?depth=0`))
   const result = await writeDoc(cms, `/api/holdings/${id}`, 'PATCH', { closedAt: null })
@@ -250,7 +221,7 @@ function toggleClass(active: boolean): string {
 function GroupToggle({ mode }: { mode: GroupMode }) {
   return (
     <nav
-      aria-label="Group holdings"
+      aria-label={t('Group holdings')}
       className="flex gap-0.5 rounded-md border border-hairline p-0.5"
     >
       <Link
@@ -258,29 +229,31 @@ function GroupToggle({ mode }: { mode: GroupMode }) {
         aria-current={mode === 'account' ? 'page' : undefined}
         className={toggleClass(mode === 'account')}
       >
-        By account
+        {t('By account')}
       </Link>
       <Link
         to="/holdings?group=category"
         aria-current={mode === 'category' ? 'page' : undefined}
         className={toggleClass(mode === 'category')}
       >
-        By category
+        {t('By category')}
       </Link>
     </nav>
   )
 }
 
-const GAIN_LABEL = 'Gain on cost, at today’s rates'
+const GAIN_LABEL = phrase('Gain on cost, at today’s rates')
 
 function GainSummary({ gain, baseCurrency }: { gain: GainTotal; baseCurrency: string }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
       <div>
-        <p className={KICKER}>{GAIN_LABEL}</p>
+        <p className={KICKER}>{said(GAIN_LABEL)}</p>
         <p className="mt-1 text-xs text-ink-faint">
-          Covers {gain.covered} of {holdingCount(gain.of)}: those with a cost basis in the currency
-          they are valued in, or in {baseCurrency}.
+          {t(
+            'Covers {covered} of {holdingCount}: those with a cost basis in the currency they are valued in, or in {baseCurrency}.',
+            { covered: gain.covered, holdingCount: holdingCount(gain.of), baseCurrency },
+          )}
         </p>
       </div>
       <p className="text-right">
@@ -312,6 +285,7 @@ function SplitAnswer({
     <Form method="post" className="inline">
       <input type="hidden" name="id" value={split.holdingId} />
       <input type="hidden" name="splitAt" value={split.splitAt} />
+      <input type="hidden" name="quantity" value={split.quantity} />
       <Button name="intent" value={intent} variant={intent === 'split-apply' ? 'primary' : 'quiet'}>
         {children}
       </Button>
@@ -326,31 +300,43 @@ function SplitNoticeCard({ split }: { split: SplitNotice }) {
   const tone = split.applied ? 'border-hairline' : 'border-flag/70'
   return (
     <section className={`rounded-md border bg-surface px-5 py-4 text-ink-soft ${tone}`}>
-      <h2 className={`mb-1 ${KICKER}`}>{`${split.symbol} split ${split.ratio} on ${split.day}`}</h2>
+      <h2 className={`mb-1 ${KICKER}`}>
+        {t('{symbol} split {ratio} on {day}', {
+          symbol: split.symbol,
+          ratio: split.ratio,
+          day: split.day,
+        })}
+      </h2>
       <p className="max-w-lg text-sm leading-relaxed">
         {split.applied ? (
           <>
-            {split.name} now counts {adjusted}, adjusted from {quantity} for the split.
+            {rich('{name} now counts {adjusted}, adjusted from {quantity} for the split.', {
+              name: split.name,
+              adjusted,
+              quantity,
+            })}
           </>
         ) : (
           <>
-            {split.name} was recorded with {quantity} before the split. If your broker now shows{' '}
-            {adjusted}, adjust it here; the cost basis stays the same.
+            {rich(
+              '{name} was recorded with {quantity} before the split. If your broker now shows {adjusted}, adjust it here; the cost basis stays the same.',
+              { name: split.name, quantity, adjusted },
+            )}
           </>
         )}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {split.applied ? (
           <SplitAnswer split={split} intent="split-undo">
-            {hidden ? 'Undo the split' : <>Undo: back to {quantity}</>}
+            {hidden ? t('Undo the split') : <>{rich('Undo: back to {quantity}', { quantity })}</>}
           </SplitAnswer>
         ) : (
           <>
             <SplitAnswer split={split} intent="split-apply">
-              {hidden ? 'Apply the split' : <>Make it {adjusted}</>}
+              {hidden ? t('Apply the split') : <>{rich('Make it {adjusted}', { adjusted })}</>}
             </SplitAnswer>
             <SplitAnswer split={split} intent="split-keep">
-              {hidden ? 'Keep as recorded' : <>Keep {quantity}</>}
+              {hidden ? t('Keep as recorded') : <>{rich('Keep {quantity}', { quantity })}</>}
             </SplitAnswer>
           </>
         )}
@@ -360,9 +346,9 @@ function SplitNoticeCard({ split }: { split: SplitNotice }) {
 }
 
 function stampLine(loaderData: Route.ComponentProps['loaderData']): string {
-  const parts = [`base ${loaderData.baseCurrency}`]
+  const parts = [t('base {currency}', { currency: loaderData.baseCurrency })]
   if (loaderData.lastSnapshot !== null) {
-    parts.push(`last daily total ${loaderData.lastSnapshot}`)
+    parts.push(t('last daily total {lastSnapshot}', { lastSnapshot: loaderData.lastSnapshot }))
   }
   return parts.join(' · ')
 }
@@ -380,8 +366,8 @@ function SearchBox({
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-print="hide">
       <input
         type="search"
-        aria-label="Search holdings"
-        placeholder="Search by name, symbol, account or kind"
+        aria-label={t('Search holdings')}
+        placeholder={t('Search by name, symbol, account or kind')}
         autoComplete="off"
         value={query}
         onChange={(event) => {
@@ -393,8 +379,8 @@ function SearchBox({
         {found === null
           ? null
           : found === 0
-            ? 'No holding matches'
-            : `${holdingCount(found)} found`}
+            ? t('No holding matches')
+            : t('{holdingCount} found', { holdingCount: holdingCount(found) })}
       </p>
     </div>
   )
@@ -411,31 +397,41 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
   return (
     <div className="space-y-8">
       <PageHeading
-        title="Holdings"
+        title={t('Holdings')}
         aside={
           <>
             <GroupToggle mode={mode} />
             <ButtonLink to="/holdings/import" variant="quiet">
-              Import
+              {t('Import')}
             </ButtonLink>
-            <ButtonLink to="/holdings/new">Add holding</ButtonLink>
+            <ButtonLink to="/holdings/new">{t('Add holding')}</ButtonLink>
           </>
         }
       />
 
       <p className="-mt-4 text-xs text-ink-faint">
-        {loaderData.valuedAt === null ? null : <>Valued {loaderData.valuedAt} · </>}
+        {loaderData.valuedAt === null ? null : (
+          <>{t('Valued {valuedAt} ·', { valuedAt: loaderData.valuedAt })} </>
+        )}
         {stampLine(loaderData)} ·{' '}
         <Link to="/accounts" className={QUIET_LINK}>
-          Manage accounts
+          {t('Manage accounts')}
         </Link>{' '}
         ·{' '}
         <Link to="/transactions" className={QUIET_LINK}>
-          Transactions and income
+          {t('Transactions and income')}
+        </Link>{' '}
+        ·{' '}
+        <Link to="/return" className={QUIET_LINK}>
+          {t('Return')}
+        </Link>{' '}
+        ·{' '}
+        <Link to="/exposure" className={QUIET_LINK}>
+          {t('Sectors and countries')}
         </Link>
       </p>
 
-      {actionData === undefined ? null : <Notice tone="alert">{actionData.error}</Notice>}
+      {actionData === undefined ? null : <Notice tone="alert">{said(actionData.error)}</Notice>}
 
       {loaderData.splits.map((split) => (
         <SplitNoticeCard key={`${split.holdingId}:${split.splitAt}`} split={split} />
@@ -445,11 +441,12 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
 
       {loaderData.holdingCount === 0 ? (
         <EmptyState
-          title="Nothing held yet"
-          action={<ButtonLink to="/holdings/new">Add a holding</ButtonLink>}
+          title={t('Nothing held yet')}
+          action={<ButtonLink to="/holdings/new">{t('Add a holding')}</ButtonLink>}
         >
-          Add the first holding, in a bank or brokerage account or held directly. It appears here,
-          grouped by account.
+          {t(
+            'Add the first holding, in a bank or brokerage account or held directly. It appears here, grouped by account.',
+          )}
         </EmptyState>
       ) : (
         <SearchBox query={query} onChange={setQuery} found={searching ? count : null} />
@@ -461,13 +458,13 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
           baseCurrency={baseCurrency}
           owned={loaderData.owned}
           showCost={showCost}
-          label={mode === 'category' ? 'Holdings by category' : 'Holdings by account'}
+          label={mode === 'category' ? t('Holdings by category') : t('Holdings by account')}
         />
       ) : null}
 
       {loaderData.holdingCount > 0 ? (
         <div className="flex items-baseline justify-between border-t border-hairline pt-4">
-          <span className={KICKER}>{searching ? 'Total found' : 'Total'}</span>
+          <span className={KICKER}>{searching ? t('Total found') : t('Total')}</span>
           <Money
             amount={searching ? total : loaderData.total}
             currency={baseCurrency}
@@ -480,13 +477,17 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
 
       {archivedTotal === 0 || searching ? null : (
         <p className="-mt-6 text-right text-xs text-ink-faint">
-          includes <Money amount={archivedTotal} currency={baseCurrency} /> net in archived accounts
+          {rich('includes {money} net in archived accounts', {
+            money: <Money amount={archivedTotal} currency={baseCurrency} />,
+          })}
         </p>
       )}
 
       {archivedGroups.length > 0 ? (
         <QuietSection
-          summary={`Archived accounts · ${holdingCount(rowCount(archivedGroups))}`}
+          summary={t('Archived accounts · {holdingCount}', {
+            holdingCount: holdingCount(rowCount(archivedGroups)),
+          })}
           open={searching}
         >
           <HoldingTable
@@ -494,20 +495,25 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
             baseCurrency={baseCurrency}
             owned={loaderData.owned}
             showCost={showCost}
-            label="Holdings in archived accounts"
+            label={t('Holdings in archived accounts')}
             muted={true}
           />
         </QuietSection>
       ) : null}
 
       {closedGroups.length > 0 ? (
-        <QuietSection summary={`Closed · ${holdingCount(rowCount(closedGroups))}`} open={searching}>
+        <QuietSection
+          summary={t('Closed · {holdingCount}', {
+            holdingCount: holdingCount(rowCount(closedGroups)),
+          })}
+          open={searching}
+        >
           <HoldingTable
             groups={closedGroups}
             baseCurrency={baseCurrency}
             owned={loaderData.owned}
             showCost={showCost}
-            label="Closed holdings"
+            label={t('Closed holdings')}
             muted={true}
           />
         </QuietSection>

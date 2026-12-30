@@ -2,7 +2,6 @@ import {
   currencySplit,
   type DayTotal,
   dailyMovement,
-  holdingCount,
   isLiabilityKind,
   oldestOf,
   type ValuationIssue,
@@ -21,6 +20,7 @@ import {
   Button,
   ButtonLink,
   Card,
+  ChoiceLinks,
   CurrencyChip,
   Dash,
   Delta,
@@ -32,12 +32,14 @@ import {
   StaleFlag,
   Stat,
 } from '../components/ui'
+import { counted, phrase, rich, said, t } from '../i18n/text'
 import { acknowledgeEvent, readAlertInbox } from '../lib/alerts.server'
 import { connectionQuery, hasConnection } from '../lib/api-keys'
 import { categorySlices } from '../lib/categories'
 import { listSnapshotsSince } from '../lib/cms-docs.server'
 import { type CmsReader, cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
+import { dividendsIfRead } from '../lib/dividends.server'
 import {
   formatDay,
   formatNumber,
@@ -45,6 +47,7 @@ import {
   formatSince,
   formatStamp,
   formatWeight,
+  holdingCount,
   ISSUE_LABELS,
   OWED_WEIGHT,
   type Since,
@@ -98,22 +101,22 @@ interface LedgerRow {
 
 function reasonOf(issues: readonly ValuationIssue[]): string | null {
   const blocking = issues.filter((issue) => !issue.startsWith('stale-'))
-  const spoken = (blocking.length > 0 ? blocking : issues).map((issue) => ISSUE_LABELS[issue])
+  const spoken = (blocking.length > 0 ? blocking : issues).map((issue) => said(ISSUE_LABELS[issue]))
   return spoken.length === 0 ? null : spoken.join(' · ')
 }
 
 function warningOf(issues: readonly ValuationIssue[]): string | null {
   const warnings = issues
     .filter((issue) => !issue.startsWith('stale-'))
-    .map((issue) => ISSUE_LABELS[issue])
+    .map((issue) => said(ISSUE_LABELS[issue]))
   return warnings.length === 0 ? null : warnings.join(' · ')
 }
 
 function accountLabel(accountId: number | null, names: ReadonlyMap<number, string>): string {
   if (accountId === null) {
-    return HELD_DIRECTLY_LABEL
+    return said(HELD_DIRECTLY_LABEL)
   }
-  return names.get(accountId) ?? UNNAMED_ACCOUNT
+  return names.get(accountId) ?? said(UNNAMED_ACCOUNT)
 }
 
 function toRows(
@@ -141,7 +144,7 @@ function toRows(
         value: holding.value,
         owed: isLiabilityKind(holding.kind),
         weight: isLiabilityKind(holding.kind)
-          ? OWED_WEIGHT
+          ? said(OWED_WEIGHT)
           : formatWeight(holding.value, grossAssets),
         tradedOn: tradedOn === valuedOn ? null : tradedOn,
         staleSince: formatSince(lastConfirmedAt(holding, manualAsOf), portfolio.timeZone),
@@ -167,11 +170,13 @@ function emptySplitOf(breakdown: Portfolio['breakdown']): EmptySplit {
 }
 
 const EMPTY_SPLIT: Record<EmptySplit, string> = {
-  'only-debts':
+  'only-debts': phrase(
     'The ledger holds only what is owed, which is subtracted rather than drawn. The split appears once you record something you own.',
-  unvalued:
+  ),
+  unvalued: phrase(
     'Nothing you own can be valued yet, so there is no split to show. A category appears here as soon as one of its holdings can be priced.',
-  zero: 'Everything you own is valued at zero, so there is no split to show.',
+  ),
+  zero: phrase('Everything you own is valued at zero, so there is no split to show.'),
 }
 
 function dayTile(
@@ -186,17 +191,17 @@ function dayTile(
   if (movement.changePct === null) {
     return {
       day: null,
-      dayNote: 'the earlier day was stored at zero, so there is no percentage to report',
+      dayNote: t('the earlier day was stored at zero, so there is no percentage to report'),
     }
   }
   return {
     day: movement.changePct,
-    dayNote: `vs. ${formatStamp(movement.since, timeZone) ?? movement.since}`,
+    dayNote: t('vs. {stamp}', { stamp: formatStamp(movement.since, timeZone) ?? movement.since }),
   }
 }
 
 export function meta() {
-  return [{ title: 'Net worth — Portofoliu' }]
+  return [{ title: t('Net worth — Portofoliu') }]
 }
 
 interface Rest {
@@ -227,10 +232,13 @@ function trendLabel(
   const from = formatNumber(history.points[0]?.value ?? 0, 0)
   const to = formatNumber(history.points.at(-1)?.value ?? 0, 0)
   const pct = history.changePct
-  const change =
-    pct === null ? '' : `, ${pct >= 0 ? 'up' : 'down'} ${formatNumber(Math.abs(pct), 1)}%`
-  const figures = hidden ? ' amounts hidden' : ` from ${from} to ${to} ${currency}`
-  return `Net worth over ${HISTORY_RANGE_LABELS[range].toLowerCase()}:${figures}${change}`
+  return [
+    t('Net worth, {range}', { range: said(HISTORY_RANGE_LABELS[range]) }),
+    hidden ? t('amounts hidden') : t('from {from} to {to} {currency}', { from, to, currency }),
+    ...(pct === null
+      ? []
+      : [t(pct >= 0 ? 'up {pct}%' : 'down {pct}%', { pct: formatNumber(Math.abs(pct), 1) })]),
+  ].join(', ')
 }
 
 const EPOCH = '1970-01-01T00:00:00.000Z'
@@ -272,7 +280,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   }
   const history = stored === null ? null : historyOf(stored, breakdown.baseCurrency, since)
   const total = breakdown.netWorth
-  const asOf = formatStamp(breakdown.asOf, timeZone) ?? 'an unknown time'
+  const asOf = formatStamp(breakdown.asOf, timeZone) ?? t('an unknown time')
   const manualAsOf = new Map(portfolio.holdings.map((row) => [row.id, row.manualValueAsOf]))
   const lastConfirmed = breakdown.holdings.map((holding) => lastConfirmedAt(holding, manualAsOf))
   const rows = toRows(portfolio, manualAsOf)
@@ -280,9 +288,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     (split) => !split.applied,
   )
 
+  const dividends = await dividendsIfRead(cms, portfolio)
+
   return {
     empty: false as const,
     inbox,
+    dividendCount: dividends.length,
     pendingSplits,
     baseCurrency: breakdown.baseCurrency,
     totalValue: total,
@@ -320,7 +331,9 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
   const refused = await acknowledgeEvent(cmsReader(env, request), form)
   const cleared: RefreshResult =
-    refused === null ? { state: 'ok', message: 'Cleared.' } : { state: 'failed', message: refused }
+    refused === null
+      ? { state: 'ok', message: t('Cleared.') }
+      : { state: 'failed', message: refused }
   return cleared
 }
 
@@ -333,7 +346,7 @@ function RefreshButton() {
   return (
     <Form method="post" className="contents">
       <Button variant="quiet" disabled={busy}>
-        {busy ? 'Refreshing…' : 'Refresh prices'}
+        {busy ? t('Refreshing…') : t('Refresh prices')}
       </Button>
     </Form>
   )
@@ -341,23 +354,15 @@ function RefreshButton() {
 
 function RangeLinks({ range }: { range: HistoryRange }) {
   return (
-    <nav aria-label="Trend range" className="flex flex-wrap gap-x-1 gap-y-1" data-print="hide">
-      {HISTORY_RANGES.map((option) => (
-        <Link
-          key={option}
-          to={option === '30d' ? '/' : `/?range=${option}`}
-          preventScrollReset={true}
-          aria-current={option === range ? 'page' : undefined}
-          className={`relative rounded-[5px] px-2 py-1 text-xs whitespace-nowrap after:absolute after:-inset-y-2 after:inset-x-0 after:content-[''] ${
-            option === range
-              ? 'bg-accent-wash font-medium text-accent'
-              : 'text-ink-soft hover:text-ink'
-          }`}
-        >
-          {HISTORY_RANGE_LABELS[option]}
-        </Link>
-      ))}
-    </nav>
+    <ChoiceLinks
+      label={t('Trend range')}
+      choices={HISTORY_RANGES.map((option) => ({
+        key: option,
+        name: said(HISTORY_RANGE_LABELS[option]),
+        to: option === '30d' ? '/' : `/?range=${option}`,
+      }))}
+      chosen={range}
+    />
   )
 }
 
@@ -367,17 +372,26 @@ function trendNotes(history: NonNullable<Loaded['history']>, baseCurrency: strin
   const notes: string[] = []
   if (history.missing > 0) {
     notes.push(
-      `${history.missing} of ${history.days} days have no stored total and are drawn straight across`,
+      t('{missing} of {days} days have no stored total and are drawn straight across', {
+        missing: history.missing,
+        days: history.days,
+      }),
     )
   }
   if (history.incomplete > 0) {
     notes.push(
-      `${history.incomplete} day${history.incomplete === 1 ? ' is' : 's are'} left out because a price or exchange rate was missing, which would read as a loss`,
+      t(
+        '{count} left out because a price or exchange rate was missing, which would read as a loss',
+        { count: counted(history.incomplete, 'day is', 'days are') },
+      ),
     )
   }
   if (history.excluded > 0) {
     notes.push(
-      `${history.excluded} day${history.excluded === 1 ? ' was' : 's were'} stored in another base currency and ${history.excluded === 1 ? 'is' : 'are'} left out, since comparing ${history.excluded === 1 ? 'it' : 'them'} with ${baseCurrency} would report the currency change as a gain`,
+      t(
+        '{count} stored in another base currency and left out, since a comparison with {baseCurrency} would report the currency change as a gain',
+        { count: counted(history.excluded, 'day was', 'days were'), baseCurrency },
+      ),
     )
   }
   return notes
@@ -396,8 +410,9 @@ function TrendBody({
   if (history === null) {
     return (
       <p className="max-w-sm text-sm leading-relaxed text-ink-soft">
-        The stored daily totals could not be read just now, so there is no line to draw. Net worth
-        above is unaffected.
+        {t(
+          'The stored daily totals could not be read just now, so there is no line to draw. Net worth above is unaffected.',
+        )}
       </p>
     )
   }
@@ -405,8 +420,13 @@ function TrendBody({
     return (
       <p className="max-w-sm text-sm leading-relaxed text-ink-soft">
         {range === '30d'
-          ? `The trend needs two daily totals in ${baseCurrency}. One is written each night, so a line appears after the second.`
-          : `There are not yet two daily totals in ${baseCurrency} in this range.`}
+          ? t(
+              'The trend needs two daily totals in {baseCurrency}. One is written each night, so a line appears after the second.',
+              { baseCurrency },
+            )
+          : t('There are not yet two daily totals in {baseCurrency} in this range.', {
+              baseCurrency,
+            })}
       </p>
     )
   }
@@ -419,13 +439,20 @@ function TrendBody({
         className="h-28 w-full"
       />
       <p className="text-xs text-ink-soft">
-        since {history.from}
-        {history.trimmed > 0 ? ', the first day with a value' : ''}
-        {history.changePct === null ? null : (
-          <>
-            {' · '}
-            <Delta pct={history.changePct} />
-          </>
+        {rich(
+          history.trimmed > 0
+            ? 'since {from}, the first day with a value{change}'
+            : 'since {from}{change}',
+          {
+            from: history.from,
+            change:
+              history.changePct === null ? null : (
+                <>
+                  {' · '}
+                  <Delta pct={history.changePct} />
+                </>
+              ),
+          },
         )}
       </p>
       {notes.length === 0 ? null : (
@@ -443,10 +470,13 @@ function TrendCard(props: {
   return (
     <Card className="flex flex-col gap-4 p-6 max-sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className={KICKER}>Trend</h2>
+        <h2 className={KICKER}>{t('Trend')}</h2>
         <RangeLinks range={props.range} />
       </div>
       <TrendBody {...props} />
+      <p className="text-sm" data-print="hide">
+        <AccentLink to="/return">{t('See what your investments returned')}</AccentLink>
+      </p>
     </Card>
   )
 }
@@ -475,7 +505,9 @@ function HoldingRow({ row, baseCurrency }: { row: LedgerRow; baseCurrency: strin
         </span>
         {row.staleSince === null ? null : <StaleFlag since={row.staleSince} />}
         {row.reason === null ? null : (
-          <span className="block text-xs text-flag">Unvalued: {row.reason}</span>
+          <span className="block text-xs text-flag">
+            {t('Unvalued: {reason}', { reason: row.reason })}
+          </span>
         )}
         {row.warning === null ? null : (
           <span className="block text-xs text-flag">{row.warning}</span>
@@ -494,14 +526,16 @@ function HoldingRow({ row, baseCurrency }: { row: LedgerRow; baseCurrency: strin
           <span className="inline-flex flex-col items-end gap-0.5">
             <Money market={true} amount={row.price.amount} currency={row.price.currency} />
             {row.tradedOn === null ? null : (
-              <span className="text-xs text-ink-faint">traded {row.tradedOn}</span>
+              <span className="text-xs text-ink-faint">
+                {t('traded {tradedOn}', { tradedOn: row.tradedOn })}
+              </span>
             )}
           </span>
         )}
       </Td>
       <Td align="right">
         {row.value === null ? (
-          <span className="text-flag">unvalued</span>
+          <span className="text-flag">{t('unvalued')}</span>
         ) : (
           <Money amount={row.value} currency={baseCurrency} owed={row.owed} whole={true} />
         )}
@@ -521,10 +555,12 @@ function RestRow({ rest, baseCurrency }: { rest: Rest; baseCurrency: string }) {
           to="/holdings"
           className="text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
         >
-          {rest.count} more holding{rest.count === 1 ? '' : 's'}
+          {counted(rest.count, 'more holding', 'more holdings')}
         </Link>
         {rest.unvalued === 0 ? null : (
-          <span className="ml-2 text-xs text-flag">{rest.unvalued} unvalued</span>
+          <span className="ml-2 text-xs text-flag">
+            {t('{unvalued} unvalued', { unvalued: rest.unvalued })}
+          </span>
         )}
       </td>
       <td colSpan={3} className="max-lg:hidden" />
@@ -542,7 +578,7 @@ function ActionNotice({ actionData }: { actionData: Route.ComponentProps['action
   }
   const tone =
     actionData.state === 'failed' ? 'alert' : actionData.state === 'partial' ? 'warn' : 'quiet'
-  return <Notice tone={tone}>{actionData.message}</Notice>
+  return <Notice tone={tone}>{said(actionData.message)}</Notice>
 }
 
 function PendingSplitsNotice({ splits }: { splits: readonly SplitNotice[] }) {
@@ -552,18 +588,31 @@ function PendingSplitsNotice({ splits }: { splits: readonly SplitNotice[] }) {
   const [first] = splits
   if (splits.length === 1 && first !== undefined) {
     return (
-      <Notice title="Stock split to review" tone="warn">
-        {first.symbol} split {first.ratio} on {first.day}. Review {first.name} so your share count
-        matches the new price. <AccentLink to="/holdings">Review on Holdings</AccentLink>
+      <Notice title={t('Stock split to review')} tone="warn">
+        {rich(
+          '{symbol} split {ratio} on {day}. Review {name} so your share count matches the new price. <a>Review on Holdings</a>',
+          {
+            symbol: first.symbol,
+            ratio: first.ratio,
+            day: first.day,
+            name: first.name,
+            a: (inner) => <AccentLink to="/holdings">{inner}</AccentLink>,
+          },
+        )}
       </Notice>
     )
   }
   const symbols = [...new Set(splits.map((split) => split.symbol))].join(', ')
   return (
-    <Notice title="Stock splits to review" tone="warn">
-      {splits.length} holdings have stock splits to review ({symbols}). Until you adjust or keep
-      their quantities, net worth may look off.{' '}
-      <AccentLink to="/holdings">Review on Holdings</AccentLink>
+    <Notice title={t('Stock splits to review')} tone="warn">
+      {rich(
+        '{length} holdings have stock splits to review ({symbols}). Until you adjust or keep their quantities, net worth may look off. <a>Review on Holdings</a>',
+        {
+          length: splits.length,
+          symbols,
+          a: (inner) => <AccentLink to="/holdings">{inner}</AccentLink>,
+        },
+      )}
     </Notice>
   )
 }
@@ -572,7 +621,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
   if (loaderData.empty) {
     return (
       <div className="space-y-8">
-        <PageHeading title="Net worth" />
+        <PageHeading title={t('Net worth')} />
         <ActionNotice actionData={actionData} />
         <AlertInboxCard inbox={loaderData.inbox} />
         <StartYourLedger
@@ -585,6 +634,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
   const {
     inbox,
     pendingSplits,
+    dividendCount,
     baseCurrency,
     totalValue,
     grossAssets,
@@ -609,10 +659,10 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
   return (
     <div className="space-y-8">
       <PageHeading
-        title="Net worth"
+        title={t('Net worth')}
         aside={
           <>
-            <ButtonLink to="/holdings/new">Add holding</ButtonLink>
+            <ButtonLink to="/holdings/new">{t('Add holding')}</ButtonLink>
             <RefreshButton />
           </>
         }
@@ -621,8 +671,15 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
       <ActionNotice actionData={actionData} />
 
       <PendingSplitsNotice splits={pendingSplits} />
+      {dividendCount === 0 ? null : (
+        <p className="text-sm" data-print="hide">
+          <AccentLink to="/transactions">
+            {t('{count} to record', { count: counted(dividendCount, 'dividend', 'dividends') })}
+          </AccentLink>
+        </p>
+      )}
 
-      <section aria-label="Net worth">
+      <section aria-label={t('Net worth')}>
         <p className="flex flex-wrap items-baseline gap-x-2">
           <Money
             amount={totalValue}
@@ -633,30 +690,48 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
           />
         </p>
         <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-ink-soft">
-          {staleSince === null ? <span>valued {asOf}</span> : <StaleFlag since={staleSince} />}
+          <span>{t('valued {asOf}', { asOf })}</span>
+          {staleSince === null ? null : (
+            <StaleFlag
+              since={staleSince}
+              label={t('{holdingCount} out of date, oldest from', {
+                holdingCount: holdingCount(staleCount),
+              })}
+              title={t(
+                'Counted at an old price, value or exchange rate. The oldest is from {stamp}.',
+                { stamp: staleSince.stamp },
+              )}
+            />
+          )}
           {unvaluedCount === 0 ? null : (
-            <span className="text-flag">{holdingCount(unvaluedCount)} unvalued</span>
+            <span className="text-flag">
+              {t('{holdingCount} unvalued', { holdingCount: holdingCount(unvaluedCount) })}
+            </span>
           )}
         </p>
       </section>
 
       <section className="grid grid-cols-2 gap-x-6 gap-y-5 sm:flex sm:flex-wrap sm:gap-x-12">
-        <Stat label="Day" footnote={dayNote}>
+        <Stat label={t('Day')} footnote={dayNote}>
           {day === null ? <Dash /> : <Delta pct={day} />}
         </Stat>
         {liabilities === 0 ? null : (
           <>
-            <Stat label="Gross assets">
+            <Stat label={t('Gross assets')}>
               <Money amount={grossAssets} currency={baseCurrency} whole={true} />
             </Stat>
-            <Stat label="Owed">
+            <Stat label={t('Owed')}>
               <Money amount={liabilities} currency={baseCurrency} whole={true} owed={true} />
             </Stat>
           </>
         )}
         <Stat
-          label="Holdings"
-          footnote={`${valuedCount} valued · ${unvaluedCount} unvalued · ${staleCount} stale`}
+          label={t('Holdings')}
+          footnote={t('{valuedCount} valued · {unvaluedCount} unvalued · {staleCount} stale', {
+            valuedCount,
+            unvaluedCount,
+            staleCount,
+          })}
         >
           <span className="tnum font-mono">{valuedCount + unvaluedCount}</span>
         </Stat>
@@ -666,29 +741,37 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
 
       <section className="grid gap-6 lg:grid-cols-2">
         {slices.length === 0 ? (
-          <EmptyState title="By category">{emptySplit}</EmptyState>
+          <EmptyState title={t('By category')}>{said(emptySplit)}</EmptyState>
         ) : (
           <Card className="p-6 max-sm:p-5">
-            <h2 className={KICKER}>By category</h2>
-            <div className="mt-4 flex items-center gap-6 max-sm:flex-col max-sm:items-stretch max-sm:gap-5">
+            <h2 className={KICKER}>{t('By category')}</h2>
+            <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-5 max-sm:flex-col max-sm:items-stretch">
               <div className="max-sm:self-center">
                 <Donut slices={slices} size={132} />
               </div>
-              <div className="min-w-0 flex-1">
+              <div className="flex-1 sm:min-w-64">
                 <DonutLegend slices={slices} currency={baseCurrency} />
               </div>
             </div>
             {targets === null ? (
               <p className="mt-4 text-sm" data-print="hide">
-                <AccentLink to="/targets">Set a target for each category</AccentLink>
+                <AccentLink to="/targets">{t('Set a target for each category')}</AccentLink>
+              </p>
+            ) : null}
+            {slices.some(({ key }) => key === 'equities') ? (
+              <p className="mt-2 text-sm" data-print="hide">
+                <AccentLink to="/exposure">{t('See its sectors and countries')}</AccentLink>
               </p>
             ) : null}
             {liabilities > 0 ? (
               <p className="mt-5 border-t border-hairline pt-4 text-xs text-ink-soft">
-                The categories are what you own:{' '}
-                <Money amount={grossAssets} currency={baseCurrency} /> of gross assets. Net worth is
-                that less <Money amount={liabilities} currency={baseCurrency} /> owed, which is
-                subtracted rather than drawn.
+                {rich(
+                  'The categories are what you own: {money} of gross assets. Net worth is that less {money2} owed, which is subtracted rather than drawn.',
+                  {
+                    money: <Money amount={grossAssets} currency={baseCurrency} />,
+                    money2: <Money amount={liabilities} currency={baseCurrency} />,
+                  },
+                )}
               </p>
             ) : null}
           </Card>
@@ -697,13 +780,14 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
         {targets === null ? null : <TargetsCard rows={targets} currency={baseCurrency} />}
         {currencies.every((share) => share.currency === baseCurrency) ? null : (
           <Card className="p-6 max-sm:p-5 lg:col-span-2">
-            <h2 className={KICKER}>By currency</h2>
+            <h2 className={KICKER}>{t('By currency')}</h2>
             <div className="mt-4">
               <CurrencySplit shares={currencies} currency={baseCurrency} />
             </div>
             <p className="mt-4 text-xs text-ink-faint">
-              The currency each holding is priced in. A fund priced in one currency can own assets
-              in others.
+              {t(
+                'The currency each holding is priced in. A fund priced in one currency can own assets in others.',
+              )}
             </p>
           </Card>
         )}
@@ -711,22 +795,22 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
 
       <section>
         <h2 className="mb-3 font-display text-xl font-medium tracking-tightest">
-          {rest === null ? 'Holdings' : `Largest ${rows.length} holdings`}
+          {rest === null ? t('Holdings') : t('Largest {length} holdings', { length: rows.length })}
         </h2>
         <Card className="px-4 sm:px-5">
-          <Ledger label="Holdings">
+          <Ledger label={t('Holdings')}>
             <LedgerHead>
-              <Th>Holding</Th>
-              <Th collapse="lg">Account</Th>
+              <Th>{t('Holding')}</Th>
+              <Th collapse="lg">{t('Account')}</Th>
               <Th align="right" collapse="lg">
-                Quantity
+                {t('Quantity')}
               </Th>
               <Th align="right" collapse="lg">
-                Price
+                {t('Price')}
               </Th>
-              <Th align="right">Value</Th>
+              <Th align="right">{t('Value')}</Th>
               <Th align="right" flush={true}>
-                Weight
+                {t('Weight')}
               </Th>
             </LedgerHead>
             <LedgerBody>
@@ -741,8 +825,8 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
 
       <div data-print="hide">
         <Card className="flex flex-wrap items-baseline justify-between gap-3 px-5 py-4">
-          <p className="text-sm text-ink-soft">Your methodology: the rules you invest by.</p>
-          <AccentLink to="/policy">Read it</AccentLink>
+          <p className="text-sm text-ink-soft">{t('Your methodology: the rules you invest by.')}</p>
+          <AccentLink to="/policy">{t('Read it')}</AccentLink>
         </Card>
       </div>
     </div>

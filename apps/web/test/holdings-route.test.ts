@@ -505,7 +505,12 @@ describe('holdings route notices and safe split undo', () => {
         Cookie: '__Host-payload-token=session',
         'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: new URLSearchParams({ id: '8', splitAt, intent: 'split-apply' }),
+      body: new URLSearchParams({
+        id: '8',
+        splitAt,
+        quantity: String(0.000_000_01),
+        intent: 'split-apply',
+      }),
     })
     const applyResult = await holdingsAction({
       request: applyRequest,

@@ -92,7 +92,7 @@ export default function ResearchListScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
-      <ScreenScroll onRefresh={() => query.refetch()}>
+      <ScreenScroll keyboardAware={true} onRefresh={() => query.refetch()}>
         <SavedCopy query={query} />
         <DisplayHeading
           title={t.research.title}

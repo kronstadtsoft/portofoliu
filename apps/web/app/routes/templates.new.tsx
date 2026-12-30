@@ -3,6 +3,7 @@ import { FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { TemplateFields } from '../components/template-ui'
 import { PageHeading } from '../components/ui'
+import { t } from '../i18n/text'
 import { templateBody } from '../lib/checklist-templates'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -13,7 +14,7 @@ import type { Route } from './+types/templates.new'
 const BAD_REQUEST = 400
 
 export function meta() {
-  return [{ title: 'New checklist template — Portofoliu' }]
+  return [{ title: t('New checklist template — Portofoliu') }]
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -33,11 +34,11 @@ export default function NewTemplate({ actionData }: Route.ComponentProps) {
   const failure = actionData?.failure ?? NO_FAILURE
   return (
     <div className="max-w-2xl space-y-7">
-      <PageHeading kicker="Checklists" title="New template" />
+      <PageHeading kicker={t('Checklists')} title={t('New template')} />
       <Form method="post" className="space-y-7">
         <FailureNotice failure={failure} />
         <TemplateFields draft={actionData?.draft ?? {}} errors={failure.fields} />
-        <SubmitRow label="Save template" busyLabel="Saving…" cancelTo="/templates" />
+        <SubmitRow label={t('Save template')} busyLabel={t('Saving…')} cancelTo="/templates" />
       </Form>
     </div>
   )
