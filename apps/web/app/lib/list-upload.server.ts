@@ -70,8 +70,8 @@ export interface List {
 const START_LENGTH = 20_000
 
 /** The one that fits best. Of two alike, the first, as a broker puts the main list first. */
-function bestOf(sheets: readonly Sheet[], fitOf: Fit): List {
-  const [first = { name: '', text: '' }, ...others] = sheets
+function bestOf(sheets: readonly Sheet[], fitOf: Fit): List | FormFailure {
+  const [first = { name: '', text: '', isCut: false }, ...others] = sheets
   let best = first
   let most = others.length === 0 ? 0 : fitOf(first.text.slice(0, START_LENGTH))
   for (const sheet of others) {
@@ -81,10 +81,13 @@ function bestOf(sheets: readonly Sheet[], fitOf: Fit): List {
       most = score
     }
   }
+  if (best.isCut) {
+    return refused(TOO_LONG, 'import-too-large')
+  }
   return { text: best.text, sheet: others.length === 0 || best.name === '' ? null : best.name }
 }
 
-async function listOf(file: File, fitOf: Fit): Promise<List | FormFailure> {
+async function listOf(file: File, fitOf: Fit, most: number): Promise<List | FormFailure> {
   const bytes = await file.bytes()
   if (startsWith(bytes, OLE_MARK)) {
     return refused(OLD_EXCEL, 'import-not-text')
@@ -92,12 +95,12 @@ async function listOf(file: File, fitOf: Fit): Promise<List | FormFailure> {
   if (startsWith(bytes, PDF_MARK)) {
     return refused(PDF, 'import-not-text')
   }
-  if (bytes.byteLength > MAX_WORKBOOK_BYTES) {
+  if (bytes.byteLength > Math.max(MAX_WORKBOOK_BYTES, most)) {
     return refused(TOO_LONG, 'import-too-large')
   }
   if (startsWith(bytes, ZIP_MARK)) {
     try {
-      return bestOf(await sheetsIn(bytes), fitOf)
+      return bestOf(await sheetsIn(bytes, most), fitOf)
     } catch (error) {
       log('warn', 'a workbook could not be read', { detail: describeError(error) })
       return error instanceof TooMuchInZip
@@ -109,7 +112,7 @@ async function listOf(file: File, fitOf: Fit): Promise<List | FormFailure> {
   if (EXCEL_2003.test(text.slice(0, START_LENGTH))) {
     return refused(OLD_EXCEL, 'import-not-text')
   }
-  return WEB_PAGE.test(text) ? bestOf(tablesIn(text), fitOf) : { text, sheet: null }
+  return WEB_PAGE.test(text) ? bestOf(tablesIn(text, most), fitOf) : { text, sheet: null }
 }
 
 /** The list in the chosen file, or else the one that was pasted. */
@@ -117,14 +120,16 @@ export async function listIn(
   form: FormData,
   empty: string,
   fitOf: Fit,
+  most = MAX_LIST_BYTES,
 ): Promise<List | FormFailure> {
   const file = form.get('file')
   const chosen = file instanceof File && file.size > 0 ? file : null
-  const list = chosen === null ? { text: rawText(form), sheet: null } : await listOf(chosen, fitOf)
+  const list =
+    chosen === null ? { text: rawText(form), sheet: null } : await listOf(chosen, fitOf, most)
   if (!('text' in list)) {
     return list
   }
-  if (list.text.length > MAX_LIST_BYTES) {
+  if (list.text.length > most) {
     return refused(TOO_LONG, 'import-too-large')
   }
   if (list.text.includes('\0')) {

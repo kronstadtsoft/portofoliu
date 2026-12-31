@@ -8,6 +8,8 @@ import { openZip, type PartReader, TooMuchInZip, UnreadableZip } from './unzip.s
 export interface Sheet {
   readonly name: string
   readonly text: string
+  /** Whether rows at its end are missing, so that it must not be used. */
+  readonly isCut: boolean
 }
 
 const MAX_COLUMNS = 100
@@ -16,6 +18,9 @@ const MAX_ROWS = 20_000
 
 /** Brokers send a handful. Each one is unpacked and read in full, so their number has an end. */
 const MAX_SHEETS = 40
+
+/** Of all the sheets together, since a few words can be repeated in every cell. */
+const MAX_TEXT = MAX_SHEETS * MAX_LIST_BYTES
 
 /** Pages are often laid out in tables, so the one with the list can come late. */
 const MAX_TABLES = 200
@@ -28,9 +33,14 @@ class Grid {
   readonly #rows: string[][] = []
   #row: string[] = []
   #length = 0
+  readonly #most: number
+
+  constructor(most = MAX_LIST_BYTES) {
+    this.#most = most
+  }
 
   get isFull(): boolean {
-    return this.#length > MAX_LIST_BYTES || this.#rows.length >= MAX_ROWS
+    return this.#length > this.#most || this.#rows.length >= MAX_ROWS
   }
 
   get column(): number {
@@ -69,11 +79,11 @@ class Grid {
 }
 
 /** A tab between columns, and every row as wide as the widest. One too long ends too long. */
-function tabbed(rows: readonly (readonly string[])[]): string {
-  const width = rows.reduce((most, row) => Math.max(most, row.length), 0)
+function tabbed(rows: readonly (readonly string[])[], most = MAX_LIST_BYTES): string {
+  const width = rows.reduce((widest, row) => Math.max(widest, row.length), 0)
   let text = ''
   for (const row of rows) {
-    if (text.length > MAX_LIST_BYTES) {
+    if (text.length > most) {
       break
     }
     const cells = Array.from({ length: width }, (_, at) => row[at] ?? '')
@@ -296,8 +306,8 @@ function cellText(cell: Tag, value: string, { shared, styles, epoch }: Book): st
   return style.isMoment ? momentOf(figure, epoch) : written(figure, style)
 }
 
-function gridOf(xml: string, book: Book): Grid {
-  const grid = new Grid()
+function gridOf(xml: string, book: Book, most: number): Grid {
+  const grid = new Grid(most)
   let cell: Tag | null = null
   let words = new Words(xml)
   let from: number | null = null
@@ -378,8 +388,11 @@ const sheetState = attributeReader('state')
 const sheetLink = attributeReader('\\w+:id')
 const startsIn1904 = attributeReader('date1904')
 
-/** The visible sheets of an Excel file (.xlsx). */
-export async function sheetsIn(bytes: Uint8Array): Promise<readonly Sheet[]> {
+/** The visible sheets of an Excel file (.xlsx), each read up to just over `most` characters. */
+export async function sheetsIn(
+  bytes: Uint8Array,
+  most = MAX_LIST_BYTES,
+): Promise<readonly Sheet[]> {
   const part = openZip(bytes)
   const root = await linksOf(part, '')
   const path = root.byType.get('officeDocument') ?? 'xl/workbook.xml'
@@ -407,9 +420,16 @@ export async function sheetsIn(bytes: Uint8Array): Promise<readonly Sheet[]> {
     epoch,
   }
   const sheets: Sheet[] = []
+  let read = 0
   for (const [target, name] of [...named].slice(0, MAX_SHEETS)) {
+    if (read > MAX_TEXT) {
+      throw new TooMuchInZip('the sheets are too long together')
+    }
     const xml = await part(target)
-    sheets.push({ name, text: xml === null ? '' : tabbed(gridOf(xml, book).rows) })
+    const grid = xml === null ? new Grid(most) : gridOf(xml, book, most)
+    const sheet = { name, text: tabbed(grid.rows, most), isCut: grid.isFull }
+    read += sheet.text.length
+    sheets.push(sheet)
   }
   return sheets.filter(({ text }) => text !== '')
 }
@@ -433,10 +453,14 @@ function inOneLine(text: string): string {
 
 /** Reads one table of a web page, whose cells may cover the ones to the right and below. */
 class Table {
-  readonly grid = new Grid()
+  readonly grid: Grid
   /** How many more rows each column is covered for. */
   readonly #covered: number[] = []
   #cell: { readonly tag: Tag; text: string } | null = null
+
+  constructor(most: number) {
+    this.grid = new Grid(most)
+  }
 
   add(text: string): void {
     if (this.#cell !== null && this.#cell.text.length <= MAX_LIST_BYTES) {
@@ -487,30 +511,38 @@ class Table {
 
 type Rows = readonly (readonly string[])[]
 
+interface Cells {
+  readonly rows: Rows
+  readonly isCut: boolean
+}
+
 /**
  * Puts together the tables that are one list: some brokers repeat the headings for each account,
  * and others keep them in a table of their own above the rows.
  */
-function joined(tables: readonly Rows[]): readonly Rows[] {
-  const lists: { readonly heading: string; readonly width: number; rows: Rows }[] = []
-  for (const rows of tables) {
+function joined(tables: readonly Cells[]): readonly Cells[] {
+  const lists: { readonly heading: string; readonly width: number; rows: Rows; isCut: boolean }[] =
+    []
+  for (const { rows, isCut } of tables) {
     const [first = []] = rows
     const heading = first.join('\t')
     const same = first.length > 1 ? lists.find((list) => list.heading === heading) : undefined
     const above = lists.at(-1)
     if (same !== undefined) {
       same.rows = [...same.rows, ...rows.slice(1)]
+      same.isCut ||= isCut
     } else if (above?.rows.length === 1 && above.width > 1 && above.width === first.length) {
       above.rows = [...above.rows, ...rows]
+      above.isCut ||= isCut
     } else {
-      lists.push({ heading, width: first.length, rows })
+      lists.push({ heading, width: first.length, rows, isCut })
     }
   }
-  return lists.map(({ rows }) => rows)
+  return lists
 }
 
 /** Each table of a web page. Many brokers send one under the name of an Excel file (.xls). */
-export function tablesIn(html: string): readonly Sheet[] {
+export function tablesIn(html: string, most = MAX_LIST_BYTES): readonly Sheet[] {
   const done: Table[] = []
   const open: Table[] = []
   let from = 0
@@ -524,7 +556,7 @@ export function tablesIn(html: string): readonly Sheet[] {
       table?.add(LINE)
     }
     if (tag.name === 'table' && !tag.closes && done.length + open.length < MAX_TABLES) {
-      open.push(new Table())
+      open.push(new Table(most))
     } else if (tag.name === 'table' && tag.closes) {
       done.push(...open.splice(-1))
       table?.endRow()
@@ -538,9 +570,12 @@ export function tablesIn(html: string): readonly Sheet[] {
       }
     }
   }
-  const tables = [...done, ...open].map(({ grid }) => grid.rows).filter((rows) => rows.length > 0)
-  return joined(tables).map((rows, at) => ({
+  const tables = [...done, ...open]
+    .map(({ grid }) => ({ rows: grid.rows, isCut: grid.isFull }))
+    .filter(({ rows }) => rows.length > 0)
+  return joined(tables).map(({ rows, isCut }, at) => ({
     name: t('Table {number}', { number: at + 1 }),
-    text: tabbed(rows),
+    text: tabbed(rows, most),
+    isCut,
   }))
 }

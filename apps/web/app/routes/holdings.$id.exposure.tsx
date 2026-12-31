@@ -1,27 +1,33 @@
 import { type ExposureField, exposureKeysByLabel, lentName } from '@portfolio/shared'
-import { data, Form, redirect } from 'react-router'
+import { data, Form, redirect, useNavigation } from 'react-router'
 import {
   EditedFrom,
   FailureNotice,
+  FileField,
   SelectField,
   SubmitRow,
   TextareaField,
 } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
-import { ButtonLink, PageHeading } from '../components/ui'
+import { Button, ButtonLink, Notice, PageHeading } from '../components/ui'
 import { currentLanguage } from '../i18n/language'
-import { said, t } from '../i18n/text'
+import { counted, said, t } from '../i18n/text'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { EXPOSURE_WORDS, exposureIn, NOT_KNOWN } from '../lib/exposure'
 import { readHoldingExposure } from '../lib/exposure.server'
+import { formatNumber } from '../lib/formats'
+import { type FundRead, readFund } from '../lib/fund-file.server'
 import { EDITED_FROM } from '../lib/ledger-fields'
 import { draftAfter, saveEdited } from '../lib/ledger-write.server'
+import { FUND_FILES } from '../lib/list-files'
 import { draftOf, type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { notFound, requireRowId } from '../lib/row.server'
 import type { Route } from './+types/holdings.$id.exposure'
 
 const BAD_REQUEST = 400
+
+const READ_FILE = 'read-file'
 
 export function meta() {
   return [{ title: t('Sectors and countries — Portofoliu') }]
@@ -43,6 +49,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const form = await request.formData()
   const refuse = (failure: FormFailure, draft = draftOf(form)) =>
     data({ failure, draft }, { status: BAD_REQUEST })
+  if (form.has(READ_FILE)) {
+    const read = await readFund(form)
+    return 'draft' in read ? { ...read, failure: NO_FAILURE, readAt: Date.now() } : refuse(read)
+  }
   return await keepingDraft(async () => {
     const read = exposureIn(form)
     if (!read.ok) {
@@ -67,9 +77,64 @@ const hintOf = (field: ExposureField): string =>
       })
     : t('One on each line, such as “United States 62.1”. Two-letter codes work too.')
 
+/** Reads the list of everything the fund owns into the boxes below, where the member saves it. */
+function FundFile({ isReading }: { isReading: boolean }) {
+  return (
+    <div className="space-y-3">
+      <FileField
+        label={t('File with what the fund holds')}
+        name="file"
+        accept={FUND_FILES}
+        hint={t(
+          'Most funds offer their full list of holdings as Excel or CSV on their own page. The sectors and countries are added up from it. The file is not kept.',
+        )}
+      />
+      <Button name={READ_FILE} value="yes" variant="quiet" disabled={isReading}>
+        {isReading ? t('Reading…') : t('Read the file')}
+      </Button>
+    </div>
+  )
+}
+
+const NAMES_SHOWN = 5
+
+function FundNotice({ count, share, unknown, sheet, missing }: FundRead) {
+  return (
+    <Notice>
+      {t(
+        'Added up from {count}, together {share}% of it. Compare the lists below with the page of the fund, then save.',
+        {
+          share: formatNumber(share, 1),
+          count: counted(count, 'holding of the fund', 'holdings of the fund'),
+        },
+      )}
+      {sheet === null ? null : ` ${t('Read from the sheet “{sheet}”.', { sheet })}`}
+      {missing === null
+        ? null
+        : ` ${t(
+            missing === 'sectors'
+              ? 'No known sectors were found in the file, so that box is as it was.'
+              : 'No known countries were found in the file, so that box is as it was.',
+          )}`}
+      {unknown.length === 0
+        ? null
+        : ` ${t('Not recognised, so counted as not known: {names}.', {
+            names: [
+              ...unknown.slice(0, NAMES_SHOWN),
+              ...(unknown.length > NAMES_SHOWN ? ['…'] : []),
+            ].join('; '),
+          })}`}
+    </Notice>
+  )
+}
+
 export default function HoldingExposure({ loaderData, actionData }: Route.ComponentProps) {
   const failure = actionData?.failure ?? NO_FAILURE
   const draft = actionData?.draft ?? null
+  const fund = actionData !== undefined && 'fund' in actionData ? actionData.fund : null
+  const isReading = useNavigation().formData?.has(READ_FILE) === true
+  // A box keeps its text when only its first value changes, so a list from a file starts a new one.
+  const boxKey = actionData !== undefined && 'readAt' in actionData ? actionData.readAt : ''
   const isListed = loaderData.written.some(({ options }) => options === null)
   return (
     <div className="max-w-xl space-y-6">
@@ -87,7 +152,7 @@ export default function HoldingExposure({ loaderData, actionData }: Route.Compon
           {t(
             loaderData.isStock
               ? 'Write a percentage beside each name. Anything that is missing from 100% counts as not known.'
-              : 'Paste the lists from the page of the fund, with a percentage beside each name. Anything that is missing from 100% counts as not known.',
+              : 'Read them from the file of the fund, or paste the lists from its page with a percentage beside each name. Anything that is missing from 100% counts as not known.',
           )}
         </p>
       ) : null}
@@ -98,8 +163,12 @@ export default function HoldingExposure({ loaderData, actionData }: Route.Compon
           )}
         </p>
       ) : null}
-      <Form method="post" className="space-y-5">
+      <Form method="post" encType="multipart/form-data" className="space-y-5">
         <FailureNotice failure={failure} />
+        {loaderData.isStock ? null : <FundFile isReading={isReading} />}
+        <div role="status" className="empty:hidden">
+          {fund === null ? null : <FundNotice {...fund} />}
+        </div>
         <EditedFrom opened={loaderData[EDITED_FROM]} refused={draft} />
         {loaderData.written.map(({ field, borrowed, text }) =>
           borrowed ? (
@@ -124,7 +193,7 @@ export default function HoldingExposure({ loaderData, actionData }: Route.Compon
             error: failure.fields[field],
           }
           return options === null ? (
-            <TextareaField key={field} {...props} rows={11} hint={hintOf(field)} />
+            <TextareaField key={`${field}${boxKey}`} {...props} rows={11} hint={hintOf(field)} />
           ) : (
             <SelectField
               key={field}
@@ -133,7 +202,11 @@ export default function HoldingExposure({ loaderData, actionData }: Route.Compon
             />
           )
         })}
-        <SubmitRow label={t('Save')} busyLabel={t('Saving…')} cancelTo="/exposure" />
+        <SubmitRow
+          label={t('Save')}
+          busyLabel={isReading ? t('Save') : t('Saving…')}
+          cancelTo="/exposure"
+        />
       </Form>
     </div>
   )

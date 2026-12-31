@@ -198,6 +198,10 @@ function lookupOf(field: ExposureField): ReadonlyMap<string, string> {
   return lookup
 }
 
+/** The sector or country a fund means by a name, or null when the app does not know it. */
+export const exposureKeyOf = (field: ExposureField, name: string): string | null =>
+  lookupOf(field).get(plain(name)) ?? null
+
 export type ExposureReading =
   | { readonly ok: true; readonly shares: ExposureShares | null }
   | {

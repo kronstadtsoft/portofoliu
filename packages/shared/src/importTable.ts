@@ -80,7 +80,7 @@ const splitTable = (text: string, delimiter: string): string[][] => {
 }
 
 const widthOf = (rows: readonly (readonly string[])[]): number =>
-  Math.max(0, ...rows.map((row) => row.length))
+  rows.reduce((widest, row) => Math.max(widest, row.length), 0)
 
 /** The first delimiter that splits most lines alike, or else the one that comes closest. */
 const bestSplit = (text: string): string[][] => {

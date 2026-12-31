@@ -42,6 +42,37 @@ test('a member describes a fund and a stock, and sees what the money is in', asy
     await expect(toDescribe.getByRole('link')).toHaveText(['World fund', 'Oil company'])
 
     await toDescribe.getByRole('link', { name: 'World fund' }).click()
+    const holdingsFile = (weight: number) => ({
+      name: 'fund.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        [
+          'Fund Holdings as of,"24/Dec/2026"',
+          'Ticker,Name,Sector,Asset Class,Weight (%),Location',
+          `"A","CHIPS","Information Technology","Equity","${weight}","United States"`,
+          '"B","OIL","Energy","Equity","25.50","Atlantis"',
+          '"USD","USD CASH","Cash and/or Derivatives","Cash","0.40","United States"',
+        ].join('\n'),
+      ),
+    })
+    const file = page.getByLabel('File with what the fund holds')
+    await page.getByLabel('Countries (%)').fill('Japan 7')
+    await file.setInputFiles(holdingsFile(174.1))
+    await page.getByRole('button', { name: 'Read the file' }).click()
+    await expect(page.getByRole('alert')).toContainText('do not add up to a whole fund')
+    await expect(page.getByLabel('Countries (%)')).toHaveValue('Japan 7')
+    await file.setInputFiles(holdingsFile(74.1))
+    await page.getByRole('button', { name: 'Read the file' }).click()
+    await expect(
+      page.getByText('Added up from 2 holdings of the fund, together 99.6% of it.'),
+    ).toContainText('Atlantis')
+    await expect(page.getByLabel('Sectors (%)')).toHaveValue('Technology 74.1\nEnergy 25.5')
+    await expect(page.getByLabel('Countries (%)')).toHaveValue('United States 74.1')
+    await page.screenshot({ path: test.info().outputPath('fund-file.png'), fullPage: true })
+    // Nothing is saved until the member says so.
+    await page.goto('/exposure')
+    await toDescribe.getByRole('link', { name: 'World fund' }).click()
+    await expect(page.getByLabel('Sectors (%)')).toHaveValue('')
     await page.getByLabel('Sectors (%)').fill('Information Technology 30%\nEnergy 10%')
     await page.getByLabel('Countries (%)').fill('United States 60\nWakanda 5')
     await page.getByRole('button', { name: 'Save' }).click()
