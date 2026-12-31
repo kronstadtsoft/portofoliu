@@ -164,7 +164,7 @@ const NOTHING = /^(?:n\/?a|n\.a\.?|[^\p{L}]*)$/iu
 
 /** A weight, or null for a cell without one. A minus is a loan or a hedge, and owns nothing. */
 const weightIn = (cell: string): number | null => {
-  const figure = cell.replace(/^=/u, '').replace('%', '').trim()
+  const figure = cell.replace(/^=/u, '').replaceAll('%', '').trim()
   if (/^\d(?:\.\d+)?e[-+]?\d+$/iu.test(figure)) {
     return Number(figure)
   }
