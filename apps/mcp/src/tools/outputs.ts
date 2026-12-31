@@ -159,6 +159,24 @@ const exposureOutput = z.looseObject({
   ),
   holdingsNotDescribed: z.number().int(),
   holdingsWithoutValue: z.number().int(),
+  companies: z.array(
+    z.looseObject({
+      name: z.string(),
+      value: z.number(),
+      sharePct: z.number(),
+      ownedDirectly: z.number(),
+      holdingIds: z.array(z.number().int()),
+    }),
+  ),
+  companiesCounted: z.number().int(),
+  fundOverlaps: z.array(
+    z.looseObject({
+      holdingIds: z.array(z.number().int()),
+      sharePct: z.number(),
+      companiesInBoth: z.number().int(),
+    }),
+  ),
+  fundsWithoutCompanies: z.array(z.looseObject({ holdingId: z.number().int(), name: z.string() })),
 })
 
 const dividendsOutput = z.looseObject({

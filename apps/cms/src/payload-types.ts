@@ -372,6 +372,18 @@ export interface Holding {
     | number
     | boolean
     | null;
+  /**
+   * The largest companies of a fund, from a file that the member brought.
+   */
+  contents?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   notes?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -1278,6 +1290,7 @@ export interface HoldingsSelect<T extends boolean = true> {
   dividendSkipped?: T;
   sectors?: T;
   countries?: T;
+  contents?: T;
   notes?: T;
   updatedAt?: T;
   createdAt?: T;

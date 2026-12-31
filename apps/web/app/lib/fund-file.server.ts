@@ -1,12 +1,15 @@
 import {
+  EXPOSURE_FIELDS,
   type ExposureField,
   type FundContents,
+  type FundSummary,
   fitsFundFile,
+  fundContentsOf,
   readFundFile,
 } from '@portfolio/shared'
 import { phrase } from '../i18n/text'
-import { exposureDraft } from './exposure'
-import type { Draft } from './ledger-fields'
+import { CONTENTS, exposureDraft, FORGET_CONTENTS } from './exposure'
+import { type Draft, textOf } from './ledger-fields'
 import { listIn, refused } from './list-upload.server'
 import { draftOf, type FormFailure } from './payload-errors'
 
@@ -28,10 +31,26 @@ const PROBLEMS = {
   ),
 } as const
 
-export interface FundRead extends Pick<FundContents, 'count' | 'share' | 'unknown'> {
+/** The companies of a fund, as the form carries them from the file to the save. */
+export function contentsIn(form: FormData): { readonly contents?: FundContents | null } {
+  if (form.has(FORGET_CONTENTS)) {
+    return { contents: null }
+  }
+  try {
+    const contents = fundContentsOf(JSON.parse(textOf(form, CONTENTS)))
+    return contents === null ? {} : { contents }
+  } catch {
+    // No file was read, so what is stored stays.
+    return {}
+  }
+}
+
+export interface FundRead extends Pick<FundSummary, 'count' | 'share' | 'unknown'> {
   readonly sheet: string | null
-  /** The list that the file does not have, which stays as it was. */
-  readonly missing: ExposureField | null
+  /** The lists that the file does not have, which stay as they were. */
+  readonly missing: readonly ExposureField[]
+  /** How many lines are kept with the holding once the member saves. */
+  readonly kept: number
 }
 
 /** What the form of a fund's sectors and countries should open with, from the file of the fund. */
@@ -46,17 +65,19 @@ export async function readFund(
   if (!read.ok) {
     return refused(PROBLEMS[read.reason])
   }
-  const { sectors, countries, count, share, unknown } = read
+  const { sectors, countries, contents, count, share, unknown } = read
   return {
     fund: {
       count,
       share,
       unknown,
       sheet: list.sheet,
-      missing: sectors === null ? 'sectors' : countries === null ? 'countries' : null,
+      missing: EXPOSURE_FIELDS.filter((field) => read[field] === null),
+      kept: contents?.length ?? 0,
     },
     draft: {
       ...draftOf(form),
+      [CONTENTS]: JSON.stringify(contents ?? []),
       ...(sectors === null ? {} : { sectors: exposureDraft('sectors', sectors, false) }),
       ...(countries === null ? {} : { countries: exposureDraft('countries', countries, false) }),
     },

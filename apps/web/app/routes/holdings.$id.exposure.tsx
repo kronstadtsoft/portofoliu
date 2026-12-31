@@ -1,6 +1,7 @@
 import { type ExposureField, exposureKeysByLabel, lentName } from '@portfolio/shared'
 import { data, Form, redirect, useNavigation } from 'react-router'
 import {
+  CheckboxField,
   EditedFrom,
   FailureNotice,
   FileField,
@@ -12,12 +13,13 @@ import { RouteErrorBoundary } from '../components/route-error'
 import { Button, ButtonLink, Notice, PageHeading } from '../components/ui'
 import { currentLanguage } from '../i18n/language'
 import { counted, said, t } from '../i18n/text'
+import { listFundContents } from '../lib/cms-docs.server'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { EXPOSURE_WORDS, exposureIn, NOT_KNOWN } from '../lib/exposure'
+import { CONTENTS, EXPOSURE_WORDS, exposureIn, FORGET_CONTENTS, NOT_KNOWN } from '../lib/exposure'
 import { readHoldingExposure } from '../lib/exposure.server'
 import { formatNumber } from '../lib/formats'
-import { type FundRead, readFund } from '../lib/fund-file.server'
+import { contentsIn, type FundRead, readFund } from '../lib/fund-file.server'
 import { EDITED_FROM } from '../lib/ledger-fields'
 import { draftAfter, saveEdited } from '../lib/ledger-write.server'
 import { FUND_FILES } from '../lib/list-files'
@@ -35,12 +37,21 @@ export function meta() {
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
-  const found = await readHoldingExposure(cmsReader(env, request), requireRowId(params.id))
+  const cms = cmsReader(env, request)
+  const id = requireRowId(params.id)
+  const [found, contents] = await Promise.all([
+    readHoldingExposure(cms, id),
+    listFundContents(cms, { 'where[id][equals]': String(id) }),
+  ])
   if (found === null) {
     throw notFound()
   }
   const { updatedAt, ...holding } = found
-  return { ...holding, [EDITED_FROM]: updatedAt ?? '' }
+  return {
+    ...holding,
+    kept: contents.get(found.id)?.length ?? 0,
+    [EDITED_FROM]: updatedAt ?? '',
+  }
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -58,7 +69,12 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     if (!read.ok) {
       return refuse(read.failure)
     }
-    const saved = await saveEdited(cmsReader(env, request), `/api/holdings/${id}`, read.value, form)
+    const saved = await saveEdited(
+      cmsReader(env, request),
+      `/api/holdings/${id}`,
+      { ...read.value, ...contentsIn(form) },
+      form,
+    )
     if (!saved.ok) {
       return refuse(saved.failure, draftAfter(form, saved))
     }
@@ -86,7 +102,7 @@ function FundFile({ isReading }: { isReading: boolean }) {
         name="file"
         accept={FUND_FILES}
         hint={t(
-          'Most funds offer their full list of holdings as Excel or CSV on their own page. The sectors and countries are added up from it. The file is not kept.',
+          'Most funds offer their full list of holdings as Excel or CSV on their own page. The sectors and countries are added up from it. Only its largest companies are kept, to show what you own of each.',
         )}
       />
       <Button name={READ_FILE} value="yes" variant="quiet" disabled={isReading}>
@@ -98,7 +114,7 @@ function FundFile({ isReading }: { isReading: boolean }) {
 
 const NAMES_SHOWN = 5
 
-function FundNotice({ count, share, unknown, sheet, missing }: FundRead) {
+function FundNotice({ count, share, unknown, sheet, missing, kept }: FundRead) {
   return (
     <Notice>
       {t(
@@ -109,13 +125,17 @@ function FundNotice({ count, share, unknown, sheet, missing }: FundRead) {
         },
       )}
       {sheet === null ? null : ` ${t('Read from the sheet “{sheet}”.', { sheet })}`}
-      {missing === null
-        ? null
-        : ` ${t(
-            missing === 'sectors'
+      {missing.map(
+        (field) =>
+          ` ${t(
+            field === 'sectors'
               ? 'No known sectors were found in the file, so that box is as it was.'
               : 'No known countries were found in the file, so that box is as it was.',
-          )}`}
+          )}`,
+      )}
+      {kept === 0
+        ? ` ${t('It names no companies, so none are counted from it.')}`
+        : ` ${t('Saving also keeps {count} from it.', { count: counted(kept, 'company', 'companies') })}`}
       {unknown.length === 0
         ? null
         : ` ${t('Not recognised, so counted as not known: {names}.', {
@@ -202,6 +222,17 @@ export default function HoldingExposure({ loaderData, actionData }: Route.Compon
             />
           )
         })}
+        <input type="hidden" name={CONTENTS} value={draft?.[CONTENTS] ?? ''} />
+        {loaderData.kept > 0 && fund === null ? (
+          <CheckboxField
+            name={FORGET_CONTENTS}
+            label={t('Forget the companies of this fund')}
+            hint={t('{count} kept from its file. To renew them, read a newer file.', {
+              count: counted(loaderData.kept, 'company', 'companies'),
+            })}
+            defaultChecked={draft !== null && FORGET_CONTENTS in draft}
+          />
+        ) : null}
         <SubmitRow
           label={t('Save')}
           busyLabel={isReading ? t('Save') : t('Saving…')}

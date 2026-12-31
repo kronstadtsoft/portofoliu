@@ -2,11 +2,13 @@ import {
   closeDateProblem,
   EXPOSURE_SHAPES,
   type ExposureField,
+  FUND_CONTENTS_SHAPE,
   HOLDING_KIND_LABELS,
   HOLDING_KINDS,
   HOLDING_LIFECYCLE_LABELS,
   HOLDING_LIFECYCLES,
   isExposure,
+  isFundContents,
   isSplitDecisions,
   isSplitRatios,
   LIABILITY_SIGN_RULE,
@@ -62,6 +64,8 @@ export const Holdings: CollectionConfig = {
   slug: 'holdings',
   endpoints: [importHoldings],
   access: tenantAccess,
+  // Calendar entries and alerts show the name of a holding, never everything a fund owns.
+  defaultPopulate: { contents: false },
   admin: {
     defaultColumns: ['name', 'account', 'kind', 'valuation', 'symbol', 'quantity', 'owner'],
     group: 'Portfolio',
@@ -247,6 +251,15 @@ export const Holdings: CollectionConfig = {
     },
     exposureField('sectors', 'Percent of the holding in each sector, by the names the app uses.'),
     exposureField('countries', 'Percent of the holding in each country, by its two-letter code.'),
+    {
+      name: 'contents',
+      type: 'json',
+      validate: (value: unknown) =>
+        value === null || value === undefined || isFundContents(value) ? true : FUND_CONTENTS_SHAPE,
+      admin: {
+        description: 'The largest companies of a fund, from a file that the member brought.',
+      },
+    },
     {
       name: 'notes',
       type: 'textarea',

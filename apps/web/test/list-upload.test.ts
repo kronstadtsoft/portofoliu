@@ -225,8 +225,12 @@ describe('the holdings of a fund', () => {
 
   it('can be longer than a statement, which stays within its own limit', async () => {
     expect(await readFile(fund(4000))).toEqual({
-      fund: { count: 4000, share: 100, unknown: [], sheet: null, missing: null },
-      draft: { sectors: 'Energy 100', countries: 'Japan 100' },
+      fund: { count: 4000, share: 100, unknown: [], sheet: null, missing: [], kept: 1 },
+      draft: {
+        contents: expect.stringMatching(/^\[\{"name":"A company [^{]*"weight":100\}\]$/u),
+        sectors: 'Energy 100',
+        countries: 'Japan 100',
+      },
     })
     expect(await listed(fund(4000), fitsHistory)).toMatchObject({ code: 'import-too-large' })
   })

@@ -25,6 +25,12 @@ describe('readFundFile', () => {
       share: 12.3,
       sectors: { technology: 11, financials: 1.3 },
       countries: { US: 11.3, NL: 1 },
+      contents: [
+        { name: 'NVIDIA CORP', weight: 5.1, ticker: 'NVDA' },
+        { name: 'APPLE INC', weight: 4.9, ticker: 'AAPL' },
+        { name: 'JPMORGAN CHASE', weight: 1.3, ticker: 'JPM' },
+        { name: 'ASML HOLDING NV', weight: 1, ticker: 'ASML' },
+      ],
       unknown: [],
     })
   })
@@ -66,7 +72,7 @@ describe('readFundFile', () => {
         'Four,1,-',
         'Five,2,N.A.',
       ),
-    ).toEqual({
+    ).toMatchObject({
       ok: true,
       count: 3,
       share: 95,
@@ -128,7 +134,7 @@ describe('readFundFile', () => {
     expect(read('Name,Weight,Country', `A${third}`, `B${third}`, `C${third}`)).toMatchObject({
       countries: { US: 100 },
     })
-    expect(read('Name,Weight,Country', 'A,60,Welt', 'B,40,Erde')).toEqual({
+    expect(read('Code,Weight,Country', 'A,60,Welt', 'B,40,Erde')).toEqual({
       ok: false,
       reason: 'names',
     })

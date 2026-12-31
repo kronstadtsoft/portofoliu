@@ -3,6 +3,7 @@ import {
   currencySeries,
   DEFAULT_ALERT_COOLDOWN_HOURS,
   DEFAULT_USER_SETTINGS,
+  type FundContents,
   firedSentence,
   type HoldingKind,
   lexicalFromText,
@@ -106,6 +107,7 @@ interface SampleHolding {
   readonly notes?: string
   readonly sectors?: Readonly<Record<string, number>>
   readonly countries?: Readonly<Record<string, number>>
+  readonly contents?: FundContents
 }
 
 const HOLDINGS: readonly SampleHolding[] = [
@@ -130,6 +132,16 @@ const HOLDINGS: readonly SampleHolding[] = [
       'real-estate': 2,
     },
     countries: { US: 64, JP: 6, GB: 4, CA: 3, FR: 3, CH: 2, DE: 2 },
+    // Invented companies, two of which are also owned directly.
+    contents: [
+      { name: 'Harbor Software', weight: 6.2, ticker: 'HRBR' },
+      { name: 'Lumen Devices', weight: 5.4 },
+      { name: 'Cedar Bank', weight: 3.1 },
+      { name: 'Orchard Pharma', weight: 2.6 },
+      { name: 'Northwind Rail', weight: 1.9, ticker: 'NWR' },
+      { name: 'Meridian Foods', weight: 1.4 },
+      { name: 'Summit Energy', weight: 1.2 },
+    ],
   },
   {
     name: 'Northwind Rail',

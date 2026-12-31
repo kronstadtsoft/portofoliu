@@ -184,6 +184,38 @@ describe('portfolio_exposure', () => {
       ],
       holdingsNotDescribed: 1,
       holdingsWithoutValue: 0,
+      companies: [
+        { name: 'Holding 3', value: 100, sharePct: 50, ownedDirectly: 100, holdingIds: [3] },
+      ],
+      companiesCounted: 1,
+      fundOverlaps: [],
+      fundsWithoutCompanies: [{ holdingId: 1, name: 'Holding 1' }],
+    })
+  })
+
+  it('adds up a company across a fund and a share, and compares two funds', async () => {
+    const fund = { ...holding(1, 3, null), kind: 'etf', symbol: 'WRLD' }
+    const chips = { name: 'CHIPS INC', weight: 10 }
+    const { tools } = toolsAnswering(
+      row([
+        { ...fund, contents: [chips, { name: 'Oil', weight: 5 }] },
+        {
+          ...fund,
+          id: 2,
+          symbol: 'TECH',
+          contents: [{ ...chips, name: 'Chips Corp.', weight: 30 }],
+        },
+        { ...holding(3, 3, null), kind: 'stock', name: 'Chips' },
+      ]),
+    )
+
+    expect(jsonOf(await called(tools, 'portfolio_exposure', {}))).toMatchObject({
+      companies: [
+        { name: 'Chips', value: 140, ownedDirectly: 100, holdingIds: [1, 2, 3] },
+        { name: 'Oil', value: 5, ownedDirectly: 0, holdingIds: [1] },
+      ],
+      fundOverlaps: [{ holdingIds: [1, 2], sharePct: 10, companiesInBoth: 1 }],
+      fundsWithoutCompanies: [],
     })
   })
 })

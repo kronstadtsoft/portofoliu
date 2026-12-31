@@ -7,6 +7,9 @@ import {
   DEFAULT_USER_SETTINGS,
   type ExposureShares,
   exposureOf,
+  FUND_CONTENTS_QUERY,
+  type FundContents,
+  fundContentsById,
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
@@ -25,6 +28,7 @@ import {
   toHoldingLifecycle,
   VALUATION_SOURCES,
   type ValuationSource,
+  WITHOUT_FUND_CONTENTS,
 } from '@portfolio/shared'
 import { t } from '../i18n/text'
 import { asFlag, asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
@@ -167,11 +171,29 @@ export function toHolding(record: Record<string, unknown>): HoldingDoc | null {
 }
 
 export async function listHoldings(cms: CmsReader): Promise<readonly HoldingDoc[]> {
-  const { docs } = await readAllPages(cms, '/api/holdings', { depth: '0', sort: 'name,id' })
+  const { docs } = await readAllPages(cms, '/api/holdings', {
+    depth: '0',
+    sort: 'name,id',
+    // As long as the rest of the ledger together, and only the page about companies reads it.
+    ...WITHOUT_FUND_CONTENTS,
+  })
   return docs.flatMap((doc) => {
     const holding = toHolding(doc)
     return holding === null ? [] : [holding]
   })
+}
+
+/** What each fund owns, by the id of the holding, for the funds whose file the member brought. */
+export async function listFundContents(
+  cms: CmsReader,
+  only: Readonly<Record<string, string>> = {},
+): Promise<ReadonlyMap<number, FundContents>> {
+  const { docs } = await readAllPages(cms, '/api/holdings', {
+    depth: '0',
+    ...FUND_CONTENTS_QUERY,
+    ...only,
+  })
+  return fundContentsById(docs)
 }
 
 export async function listAccounts(cms: CmsReader): Promise<readonly AccountDoc[]> {
@@ -266,6 +288,7 @@ export async function holdingsOnSymbol(
     const { docs } = await readAllPages(cms, '/api/holdings', {
       depth: '0',
       sort: 'name,id',
+      ...WITHOUT_FUND_CONTENTS,
       'where[symbol][equals]': symbol,
       'where[closedAt][exists]': 'false',
     })
@@ -375,6 +398,8 @@ export async function listHoldingVersions(
         depth: '0',
         sort: '-updatedAt',
         limit: String(HOLDING_VERSIONS_LIMIT),
+        'select[version][quantity]': 'true',
+        'select[version][splitDecisions]': 'true',
         'where[parent][equals]': String(id),
       })}`,
     )

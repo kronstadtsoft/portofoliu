@@ -8,6 +8,9 @@ import {
   DEFAULT_USER_SETTINGS,
   type ExposureShares,
   exposureOf,
+  FUND_CONTENTS_QUERY,
+  type FundContents,
+  fundContentsById,
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
@@ -20,6 +23,7 @@ import {
   toHoldingLifecycle,
   VALUATION_SOURCES,
   type ValuationSource,
+  WITHOUT_FUND_CONTENTS,
 } from '@portfolio/shared'
 import type { KeyedCms } from './cms'
 import {
@@ -227,16 +231,32 @@ const listHoldings = (
   window: Window,
   where: Record<string, string> = {},
 ): Promise<Listed<HoldingDoc>> =>
-  listed(cms, '/api/holdings', { ...where, ...pageParams(window), sort: 'name,id' }, toHolding)
+  listed(
+    cms,
+    '/api/holdings',
+    { ...where, ...WITHOUT_FUND_CONTENTS, ...pageParams(window), sort: 'name,id' },
+    toHolding,
+  )
 
 const listAllHoldings = (
   cms: KeyedCms,
   where: Record<string, string> = {},
 ): Promise<Listed<HoldingDoc>> =>
-  listedAll(cms, '/api/holdings', { ...where, sort: 'name,id' }, toHolding)
+  listedAll(
+    cms,
+    '/api/holdings',
+    { ...where, ...WITHOUT_FUND_CONTENTS, sort: 'name,id' },
+    toHolding,
+  )
 
 const listOpenHoldings = (cms: KeyedCms): Promise<Listed<HoldingDoc>> =>
   listAllHoldings(cms, { 'where[closedAt][exists]': 'false' })
+
+/** What each fund owns, by the id of the holding, where the member brought its file. */
+const readFundContents = async (cms: KeyedCms): Promise<ReadonlyMap<number, FundContents>> =>
+  fundContentsById(
+    (await listedAll(cms, '/api/holdings', FUND_CONTENTS_QUERY, (record) => [record])).rows,
+  )
 
 export type { HoldingDoc, Listed, Money, SettingsDoc }
 export {
@@ -247,6 +267,7 @@ export {
   listedAll,
   listHoldings,
   listOpenHoldings,
+  readFundContents,
   readPage,
   readSettings,
   toAccount,
