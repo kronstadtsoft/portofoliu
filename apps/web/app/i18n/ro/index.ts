@@ -1676,6 +1676,23 @@ export const RO = {
   'Sectors and countries — Portofoliu': 'Sectoare și țări — Portofoliu',
   'Your stocks and funds, by sector': 'Acțiunile și fondurile tale, pe sectoare',
   'Your stocks and funds, by country': 'Acțiunile și fondurile tale, pe țări',
+  'What your funds have in common': 'Ce au în comun fondurile tale',
+  'No company is among the largest of two of your funds.':
+    'Nicio companie nu este printre cele mai mari din două dintre fondurile tale.',
+  '{one} and {other}': '{one} și {other}',
+  'company in both': 'companie în ambele',
+  'companies in both': 'companii în ambele',
+  'The part of each fund that is in the same companies, at the smaller of the two weights. Only the largest companies of each are compared, so the real figure can be higher.':
+    'Partea din fiecare fond care se află în aceleași companii, la ponderea mai mică dintre cele două. Se compară doar companiile cele mai mari din fiecare, deci cifra reală poate fi mai mare.',
+  'Companies you own the most of': 'Companiile din care deții cel mai mult',
+  'What you own of each company, directly and through funds':
+    'Cât deții din fiecare companie, direct și prin fonduri',
+  'Owned directly': 'Deținută direct',
+  'In {names}': 'În {names}',
+  '{money} directly, the rest through funds': '{money} direct, restul prin fonduri',
+  'Everything else': 'Tot restul',
+  'Read the file with what a fund holds, and its companies are counted here. These have none yet:':
+    'Citește fișierul cu deținerile unui fond, iar companiile lui se numără aici. Acestea nu au încă:',
   'To describe': 'De completat',
   'The page of a fund lists its sectors and countries, and you can paste them. A connected assistant can do it for you too.':
     'Pagina unui fond îi arată sectoarele și țările, iar tu le poți lipi aici. O poate face și un asistent conectat.',
@@ -1732,8 +1749,8 @@ export const RO = {
   'One on each line, such as “United States 62.1”. Two-letter codes work too.':
     'Câte una pe rând, de exemplu „Statele Unite 62,1”. Merg și codurile din două litere.',
   'File with what the fund holds': 'Fișierul cu deținerile fondului',
-  'Most funds offer their full list of holdings as Excel or CSV on their own page. The sectors and countries are added up from it. The file is not kept.':
-    'Majoritatea fondurilor oferă pe pagina lor lista completă a deținerilor, ca fișier Excel sau CSV. Sectoarele și țările se adună din ea. Fișierul nu este păstrat.',
+  'Most funds offer their full list of holdings as Excel or CSV on their own page. The sectors and countries are added up from it. Only its largest companies are kept, to show what you own of each.':
+    'Cele mai multe fonduri oferă pe pagina lor lista completă a deținerilor, ca Excel sau CSV. Din ea se adună sectoarele și țările. Se păstrează doar companiile cele mai mari, ca să vezi cât deții din fiecare.',
   'Reading…': 'Se citește…',
   'Read the file': 'Citește fișierul',
   'Added up from {count}, together {share}% of it. Compare the lists below with the page of the fund, then save.':
@@ -1745,6 +1762,9 @@ export const RO = {
     'În fișier nu s-au găsit sectoare cunoscute, așa că acea casetă a rămas cum era.',
   'No known countries were found in the file, so that box is as it was.':
     'În fișier nu s-au găsit țări cunoscute, așa că acea casetă a rămas cum era.',
+  'Saving also keeps {count} from it.': 'La salvare se păstrează și {count} din el.',
+  company: 'companie',
+  companies: 'companii',
   'Not recognised, so counted as not known: {names}.':
     'Nerecunoscute, deci socotite ca necunoscute: {names}.',
   'Write a percentage beside each name. Anything that is missing from 100% counts as not known.':
@@ -1755,6 +1775,9 @@ export const RO = {
     'Le-ai scris pentru același simbol, la altă deținere. Ce modifici aici contează doar pentru deținerea aceasta.',
   Sector: 'Sector',
   Country: 'Țară',
+  'Forget the companies of this fund': 'Uită companiile acestui fond',
+  '{count} kept from its file. To renew them, read a newer file.':
+    '{count} din fișierul lui. Ca să le actualizezi, citește un fișier mai nou.',
 
   // routes/holdings.$id.transactions.tsx
   '{name}: transactions': '{name}: tranzacții',

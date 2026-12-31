@@ -120,6 +120,54 @@ test('a member describes a fund and a stock, and sees what the money is in', asy
     const second = await (await tenant.api.get(`/api/holdings/${twins[1]}`)).json()
     expect(second).toMatchObject({ sectors: null, countries: { FR: 80 } })
 
+    // The companies of the two funds are kept once the member saves, and shown beside the shares.
+    const chips = await createDoc(tenant.api, 'holdings', {
+      name: 'Chips',
+      kind: 'stock',
+      valuation: 'manual',
+      quantity: 1,
+      manualValue: { amount: 50, currency: 'EUR' },
+    })
+    const tech = await createDoc(tenant.api, 'holdings', {
+      name: 'Tech fund',
+      kind: 'fund',
+      valuation: 'manual',
+      quantity: 1,
+      manualValue: { amount: 100, currency: 'EUR' },
+    })
+    for (const [id, weight] of [
+      [ids['World fund'], 74.1],
+      [tech, 20],
+    ] as const) {
+      await page.goto(`/holdings/${id}/exposure`, { waitUntil: 'networkidle' })
+      await file.setInputFiles(holdingsFile(weight))
+      await page.getByRole('button', { name: 'Read the file' }).click()
+      await expect(page.getByText('Saving also keeps 2 companies from it.')).toBeVisible()
+      await page.getByRole('button', { name: 'Save' }).click()
+      await expect(page.getByText(/^Updated /u)).toBeVisible()
+    }
+    const companies = page.getByRole('region', { name: 'Companies you own the most of' })
+    await expect(companies.getByRole('row', { name: /Chips/u })).toContainText('737')
+    await expect(companies.getByRole('row', { name: /Chips/u })).toContainText('directly, the rest through funds')
+    await expect(companies.getByRole('listitem').first()).toHaveText(
+      /Tech fund and World fund|World fund and Tech fund/u,
+    )
+    await expect(companies.getByRole('listitem').first()).toContainText('45.5%')
+    await page.screenshot({ path: test.info().outputPath('companies.png'), fullPage: true })
+    const listed = await (
+      await tenant.api.get(`/api/holdings/${chips}?select[contents]=false`)
+    ).json()
+    expect(listed).not.toHaveProperty('contents')
+
+    // Saving without a file keeps them, and the member can have them forgotten.
+    await page.goto(`/holdings/${tech}/exposure`, { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(companies.getByText('45.5%')).toBeVisible()
+    await page.goto(`/holdings/${tech}/exposure`, { waitUntil: 'networkidle' })
+    await page.getByLabel('Forget the companies of this fund').check()
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(companies.getByRole('link', { name: 'Tech fund' })).toBeVisible()
+
     await page.goto(`/holdings/${ids['Savings']}/exposure`)
     await expect(page.getByRole('heading', { name: /not found/iu })).toBeVisible()
     await page.context().close()

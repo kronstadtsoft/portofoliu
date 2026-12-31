@@ -3,10 +3,11 @@ import {
   exposureSplit,
   hasExposure,
   type LabelLocale,
+  lookThrough,
   sharesFor,
 } from '@portfolio/shared'
 import { currentLanguage } from '../i18n/language'
-import { listHoldings } from './cms-docs.server'
+import { listFundContents, listHoldings } from './cms-docs.server'
 import type { CmsReader } from './cms-read.server'
 import { exposureDraft, exposureOptions, isWhole } from './exposure'
 import { computePortfolio } from './portfolio.server'
@@ -16,11 +17,55 @@ import { distinctNames } from './transactions'
 export async function readExposure(cms: CmsReader) {
   const { breakdown, holdings, accounts } = await computePortfolio(cms)
   const names = distinctNames(holdings, accounts)
-  const split = exposureSplit(
-    holdings.map((holding) => ({ ...holding, name: names.get(holding.id) ?? holding.name })),
-    new Map(breakdown.holdings.map(({ holdingId, value }) => [holdingId, value])),
-  )
-  return { currency: breakdown.baseCurrency, names, split }
+  const named = holdings.map((holding) => ({
+    ...holding,
+    name: names.get(holding.id) ?? holding.name,
+  }))
+  const values = new Map(breakdown.holdings.map(({ holdingId, value }) => [holdingId, value]))
+  return {
+    currency: breakdown.baseCurrency,
+    names,
+    split: exposureSplit(named, values),
+    named,
+    values,
+  }
+}
+
+const COMPANIES_SHOWN = 15
+
+const OVERLAPS_SHOWN = 10
+
+/** The same, with the companies that the money is in through the funds. */
+export async function readExposurePage(cms: CmsReader) {
+  const [{ currency, names, split, named, values }, contents] = await Promise.all([
+    readExposure(cms),
+    listFundContents(cms),
+  ])
+  const look = lookThrough(named, values, contents)
+  const nameOf = (id: number): string => names.get(id) ?? ''
+  return {
+    currency,
+    names,
+    split,
+    look: {
+      hasFunds: look.compared + look.unread.length > 0,
+      compared: look.compared,
+      unread: look.unread,
+      companies: look.companies.slice(0, COMPANIES_SHOWN).map((company) => ({
+        name: company.name,
+        value: company.value,
+        direct: company.direct,
+        within: company.holdingIds.map(nameOf),
+      })),
+      overlaps: look.overlaps
+        .slice(0, OVERLAPS_SHOWN)
+        .map(({ holdingIds: [one, other], ...rest }) => ({
+          ...rest,
+          one: nameOf(one),
+          other: nameOf(other),
+        })),
+    },
+  }
 }
 
 /** What an editor of one holding's shares opens with, or null when it has none to write. */

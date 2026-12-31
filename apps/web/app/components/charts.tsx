@@ -147,6 +147,8 @@ export interface BarRow {
   readonly key: string
   readonly name: string
   readonly value: number
+  /** A line under the name. */
+  readonly note?: ReactNode
   /** For the part that stands for what is not known. */
   readonly faint?: boolean
 }
@@ -172,12 +174,17 @@ export function ShareBars({
       caption={caption}
       heading={heading}
       currency={currency}
-      rows={rows.map(({ key, name, value, faint = false }) => ({
+      rows={rows.map(({ key, name, value, note, faint = false }) => ({
         key,
         value,
         label: (
           <span className={codes ? 'flex w-full items-center gap-3' : 'block space-y-1'}>
-            <span className={codes ? 'w-9 font-mono text-xs' : 'block'}>{name}</span>
+            <span className={codes ? 'w-9 font-mono text-xs' : 'block [overflow-wrap:anywhere]'}>
+              {name}
+              {note === undefined ? null : (
+                <span className="block text-xs text-ink-faint">{note}</span>
+              )}
+            </span>
             <span
               aria-hidden={true}
               className="block h-2 flex-1 rounded-sm bg-hairline forced-color-adjust-none"

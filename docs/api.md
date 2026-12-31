@@ -514,7 +514,7 @@ the number that surprises people, so it is stated first and with the actual figu
 | `list_holdings` | **3** — settings, the page of holdings asked for, and the market read |
 | `holding_return` | **5** — settings, the holding, the market read, its transactions and, when it has a return, the index history, with one more per 1,000 transactions |
 | `portfolio_return` | **6** — settings, every holding, the market read, every transaction, the index history and the daily prices, with one more per 1,000 holdings or transactions and per 25 traded symbols |
-| `portfolio_exposure` | **3** — settings, every holding and the market read, with one more per 1,000 holdings |
+| `portfolio_exposure` | **4** — settings, every holding, the market read and the companies of the funds, with one more per 1,000 holdings |
 | `dividends_to_record` | **3** — settings, every open holding and the market read. **+1** for the transactions when a holding has a recent dividend, and one more per 50 such holdings |
 | `expected_income` | **5** — settings, every open holding, the market read, the recorded income and the stored dividends, with one more per 1,000 holdings or transactions and per 25 symbols |
 | `list_fx_rates` | **3** with `inPlayOnly` (the default) — settings, the open holdings and the market read, because which currencies are in play is not known until the held symbols' prices are. **2** with `inPlayOnly: false` — settings and one market read that names no symbol, which answers the newest rate of every stored pair |
@@ -841,6 +841,8 @@ The positions. Versioned — every save keeps a revision.
 | `costBasis`      | money group  | `{amount, currency, asOf}`. Total paid, not per unit. Never negative. |
 | `manualValue`    | money group  | `manual` only, and **required** there. Never negative — on a `liability` it is the positive balance owed. |
 | `closedAt`       | date         | Set to retire the position. Kept for history, excluded from totals. |
+| `sectors` `countries` | json    | Percent of the holding in each, for a stock or a fund. What is missing from 100 is not known. |
+| `contents`       | json         | The largest companies of a fund, at most 250 of `{name, weight, isin?, ticker?}`, weights in percent. Long, so a list that does not need it asks with `select[contents]=false`. |
 | `notes`          | textarea     |                                                          |
 
 `valuation` is the single switch that decides how a holding is valued, and it is

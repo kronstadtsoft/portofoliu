@@ -4,10 +4,19 @@ import { parseDecimal } from './decimal'
 import type { ExposureField, ExposureShares } from './exposure'
 import { sharesFit } from './exposure'
 import { exposureKeyOf } from './exposureText'
+import { type FundContents, isFundContents, largestCompanies } from './fundContents'
 import { plain, readImportTable, unnamed } from './importTable'
 
 /** The list of everything a fund owns, as its house publishes it for download. */
-const FUND_COLUMNS = ['weight', 'name', 'sectors', 'countries', 'assetClass'] as const
+const FUND_COLUMNS = [
+  'weight',
+  'name',
+  'sectors',
+  'countries',
+  'assetClass',
+  'isin',
+  'ticker',
+] as const
 
 type FundColumn = (typeof FUND_COLUMNS)[number]
 
@@ -86,6 +95,8 @@ const HEADINGS: Readonly<Record<FundColumn, readonly string[]>> = {
     'clasa de active',
     'tip instrument',
   ],
+  isin: ['isin', 'isin code', 'security isin', 'cod isin'],
+  ticker: ['ticker', 'issuer ticker', 'ticker symbol', 'trading symbol', 'symbol', 'simbol'],
 }
 
 // Without the percent sign these are amounts of money.
@@ -176,7 +187,7 @@ const weightIn = (cell: string): number | null => {
 /** A cell that says there is no weight worth a figure. */
 const NO_WEIGHT = /^(?:[^\p{L}\d]*|n\/?a|n\.a\.?|[<=]*-?[−\d.,\s]+(?:e[-+]?\d+)?%?)$/iu
 
-export interface FundContents {
+export interface FundSummary {
   readonly ok: true
   /** How many companies or bonds have a weight. */
   readonly count: number
@@ -185,12 +196,14 @@ export interface FundContents {
   /** Null when the list names none that the app knows. */
   readonly sectors: ExposureShares | null
   readonly countries: ExposureShares | null
+  /** Null for a list without names, and for a fund of bonds, whose names are of single loans. */
+  readonly contents: FundContents | null
   /** Names of sectors and countries that the app does not know, the heaviest first. */
   readonly unknown: readonly string[]
 }
 
 export type FundReading =
-  | FundContents
+  | FundSummary
   | { readonly ok: false; readonly reason: 'headings' | 'weights' | 'lines' | 'names' }
 
 const WHOLE = 100
@@ -205,6 +218,10 @@ const LEAST_PERCENT = 5
 
 interface Line {
   readonly weight: number
+  readonly name: string
+  readonly isin: string
+  readonly ticker: string
+  readonly isFund: boolean
   readonly isWritten: boolean
   readonly sectors: string
   readonly countries: string
@@ -281,6 +298,10 @@ export function readFundFile(text: string): FundReading {
     return [
       {
         weight,
+        name: cell(row, 'name'),
+        isin: cell(row, 'isin').toUpperCase(),
+        ticker: cell(row, 'ticker').toUpperCase(),
+        isFund,
         isWritten: written.includes('%'),
         // By its class, which no sector or country goes by, so that the member reads about it.
         sectors: isFund ? assetClass : sectors,
@@ -321,19 +342,40 @@ export function readFundFile(text: string): FundReading {
   }
   const sectors = sharesOf('sectors')
   const countries = sharesOf('countries')
-  if (sectors === null && countries === null) {
+  const companies =
+    isBonds || columns.name === undefined
+      ? []
+      : largestCompanies(
+          owned
+            .filter(({ isFund }) => !isFund)
+            .map(({ name, weight, isin, ticker }) => ({
+              name,
+              weight: weight * scale,
+              ...(isin === '' ? {} : { isin }),
+              ...(ticker === '' ? {} : { ticker }),
+            })),
+        )
+  const contents = companies.length === 0 ? null : companies
+  if (sectors === null && countries === null && contents === null) {
     return { ok: false, reason: 'names' }
   }
-  if (![sectors, countries].every((shares) => sharesFit(shares ?? {}))) {
+  if (
+    ![sectors, countries].every((shares) => sharesFit(shares ?? {})) ||
+    !isFundContents(companies)
+  ) {
     return { ok: false, reason: 'weights' }
   }
-  const described = owned.filter((line) => line.sectors !== '' || line.countries !== '')
+  const described = owned.filter(
+    ({ sectors: sector, countries: country, isFund }) =>
+      sector !== '' || country !== '' || (sectors === null && countries === null && !isFund),
+  )
   return {
     ok: true,
     count: described.length,
     share: Math.min(roundTo(weightOf(described) * scale, 1), WHOLE),
     sectors: withinWhole(sectors),
     countries: withinWhole(countries),
+    contents,
     unknown: [...unknown].sort(([, one], [, other]) => other - one).map(([name]) => name),
   }
 }

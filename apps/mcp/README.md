@@ -249,7 +249,7 @@ operation discovering that.
 | `list_transactions` | `read` | Paged; recorded trades, income and fees, narrowed by holding, type and days |
 | `holding_return` | `read` | What one holding earned, or why its records cannot say |
 | `portfolio_return` | `read` | What all holdings earned together, what each added, which could not be counted, and the time-weighted return over periods beside the indexes |
-| `portfolio_exposure` | `read` | Which sectors and countries the stocks and funds are in, and how much nobody described |
+| `portfolio_exposure` | `read` | Which sectors and countries the stocks and funds are in, how much nobody described, and which companies the money is in directly and through funds |
 | `dividends_to_record` | `read` | Dividends that holdings have probably paid and nobody recorded, with an estimate before tax |
 | `expected_income` | `read` | What the holdings would bring in a year if each pays as in its last one, by holding and month, about when each dividend comes, and the yield on value and on cost |
 | `list_fx_rates` | `read` | The stored rates behind converted figures, with the member's staleness threshold |

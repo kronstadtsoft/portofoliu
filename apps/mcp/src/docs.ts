@@ -8,6 +8,8 @@ import {
   DEFAULT_USER_SETTINGS,
   type ExposureShares,
   exposureOf,
+  type FundContents,
+  fundContentsOf,
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
@@ -222,21 +224,49 @@ const listAccounts = (
 ): Promise<Listed<AccountDoc>> =>
   listed(cms, '/api/accounts', { ...where, ...pageParams(window), sort: 'name,id' }, toAccount)
 
+/** Everything a fund owns is longer than the rest of the row, and one tool reads it. */
+const WITHOUT_CONTENTS = { 'select[contents]': 'false' } as const
+
 const listHoldings = (
   cms: KeyedCms,
   window: Window,
   where: Record<string, string> = {},
 ): Promise<Listed<HoldingDoc>> =>
-  listed(cms, '/api/holdings', { ...where, ...pageParams(window), sort: 'name,id' }, toHolding)
+  listed(
+    cms,
+    '/api/holdings',
+    { ...where, ...WITHOUT_CONTENTS, ...pageParams(window), sort: 'name,id' },
+    toHolding,
+  )
 
 const listAllHoldings = (
   cms: KeyedCms,
   where: Record<string, string> = {},
 ): Promise<Listed<HoldingDoc>> =>
-  listedAll(cms, '/api/holdings', { ...where, sort: 'name,id' }, toHolding)
+  listedAll(cms, '/api/holdings', { ...where, ...WITHOUT_CONTENTS, sort: 'name,id' }, toHolding)
 
 const listOpenHoldings = (cms: KeyedCms): Promise<Listed<HoldingDoc>> =>
   listAllHoldings(cms, { 'where[closedAt][exists]': 'false' })
+
+/** What each open fund owns, by the id of the holding, where the member brought its file. */
+const readFundContents = async (cms: KeyedCms): Promise<ReadonlyMap<number, FundContents>> => {
+  const { rows } = await listedAll(
+    cms,
+    '/api/holdings',
+    {
+      'where[kind][in]': 'etf,fund',
+      'where[contents][exists]': 'true',
+      'select[contents]': 'true',
+      sort: 'id',
+    },
+    (record) => {
+      const id = asNumber(record['id'])
+      const contents = fundContentsOf(record['contents'])
+      return id === null || contents === null ? [] : [[id, contents] as const]
+    },
+  )
+  return new Map(rows)
+}
 
 export type { HoldingDoc, Listed, Money, SettingsDoc }
 export {
@@ -247,6 +277,7 @@ export {
   listedAll,
   listHoldings,
   listOpenHoldings,
+  readFundContents,
   readPage,
   readSettings,
   toAccount,

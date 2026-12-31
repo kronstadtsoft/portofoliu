@@ -7,6 +7,8 @@ import {
   DEFAULT_USER_SETTINGS,
   type ExposureShares,
   exposureOf,
+  type FundContents,
+  fundContentsOf,
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
@@ -167,11 +169,38 @@ export function toHolding(record: Record<string, unknown>): HoldingDoc | null {
 }
 
 export async function listHoldings(cms: CmsReader): Promise<readonly HoldingDoc[]> {
-  const { docs } = await readAllPages(cms, '/api/holdings', { depth: '0', sort: 'name,id' })
+  const { docs } = await readAllPages(cms, '/api/holdings', {
+    depth: '0',
+    sort: 'name,id',
+    // As long as the rest of the ledger together, and only the page about companies reads it.
+    'select[contents]': 'false',
+  })
   return docs.flatMap((doc) => {
     const holding = toHolding(doc)
     return holding === null ? [] : [holding]
   })
+}
+
+/** What each fund owns, by the id of the holding, for the funds whose file the member brought. */
+export async function listFundContents(
+  cms: CmsReader,
+  only: Readonly<Record<string, string>> = {},
+): Promise<ReadonlyMap<number, FundContents>> {
+  const { docs } = await readAllPages(cms, '/api/holdings', {
+    depth: '0',
+    sort: 'id',
+    'where[kind][in]': 'etf,fund',
+    'where[contents][exists]': 'true',
+    'select[contents]': 'true',
+    ...only,
+  })
+  return new Map(
+    docs.flatMap((doc) => {
+      const id = asNumber(doc['id'])
+      const contents = fundContentsOf(doc['contents'])
+      return id === null || contents === null ? [] : [[id, contents] as const]
+    }),
+  )
 }
 
 export async function listAccounts(cms: CmsReader): Promise<readonly AccountDoc[]> {

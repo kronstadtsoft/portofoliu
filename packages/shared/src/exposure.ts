@@ -132,7 +132,7 @@ export interface ExposureSplit {
   readonly unvalued: number
 }
 
-const symbolOf = ({ symbol }: ExposedHolding): string => (symbol ?? '').trim().toUpperCase()
+export const symbolOf = ({ symbol }: ExposedHolding): string => (symbol ?? '').trim().toUpperCase()
 
 /** The same share held in two accounts needs to be described once. */
 export function sharesFor(

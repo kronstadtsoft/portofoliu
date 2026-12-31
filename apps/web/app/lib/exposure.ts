@@ -19,6 +19,11 @@ import type { SelectOption } from './select-options'
 
 const WHOLE = 100
 
+/** The entries of the form with the companies of a fund. */
+export const CONTENTS = 'contents'
+
+export const FORGET_CONTENTS = 'forget-contents'
+
 export const NOT_KNOWN = phrase('Not known')
 
 export const EXPOSURE_WORDS: Record<ExposureField, { readonly one: Text; readonly heading: Text }> =

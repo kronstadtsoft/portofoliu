@@ -278,8 +278,14 @@ plain text the name `.xls`.
   failed stays as its error, so that its row is reported.
 - **The holdings of a fund.** The page about the sectors and countries of a fund reads its file the
   same way, with a limit sixteen times as high, and `fundFile.ts` in `packages/shared` adds up the
-  weights. The result fills the form and nothing is saved from the file itself. The member brings
-  the file because the houses do not allow another service to fetch and show their data.
+  weights. The result fills the form, and nothing is stored until the member saves it. The member
+  brings the file because the houses do not allow another service to fetch and show their data.
+  The 250 largest companies are saved in `contents` on the holding. They are not a collection of
+  their own, so that access, export, history and erasure cover them without more rules, and every
+  list of holdings leaves the field out. `fundContents.ts` adds up what the member owns of each
+  company and what two funds have in common. The houses print one company in several ways, so a
+  company is known by its name without the legal form and the class of shares, or by its ISIN. A
+  ticker alone never counts, since `SAN` is one company in Madrid and another in Paris.
 - **A web page with tables.** Each table counts as a sheet, and tables with the same headings, such
   as one for each account, count as one.
 - **Older Excel files and files with a password.** They are refused with the way out.
