@@ -199,7 +199,12 @@ describe('portfolio_exposure', () => {
     const { tools } = toolsAnswering(
       row([
         { ...fund, contents: [chips, { name: 'Oil', weight: 5 }] },
-        { ...fund, id: 2, symbol: 'TECH', contents: [{ ...chips, name: 'Chips Corp.', weight: 30 }] },
+        {
+          ...fund,
+          id: 2,
+          symbol: 'TECH',
+          contents: [{ ...chips, name: 'Chips Corp.', weight: 30 }],
+        },
         { ...holding(3, 3, null), kind: 'stock', name: 'Chips' },
       ]),
     )

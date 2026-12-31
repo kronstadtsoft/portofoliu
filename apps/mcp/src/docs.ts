@@ -8,8 +8,9 @@ import {
   DEFAULT_USER_SETTINGS,
   type ExposureShares,
   exposureOf,
+  FUND_CONTENTS_QUERY,
   type FundContents,
-  fundContentsOf,
+  fundContentsById,
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
@@ -22,6 +23,7 @@ import {
   toHoldingLifecycle,
   VALUATION_SOURCES,
   type ValuationSource,
+  WITHOUT_FUND_CONTENTS,
 } from '@portfolio/shared'
 import type { KeyedCms } from './cms'
 import {
@@ -224,9 +226,6 @@ const listAccounts = (
 ): Promise<Listed<AccountDoc>> =>
   listed(cms, '/api/accounts', { ...where, ...pageParams(window), sort: 'name,id' }, toAccount)
 
-/** Everything a fund owns is longer than the rest of the row, and one tool reads it. */
-const WITHOUT_CONTENTS = { 'select[contents]': 'false' } as const
-
 const listHoldings = (
   cms: KeyedCms,
   window: Window,
@@ -235,7 +234,7 @@ const listHoldings = (
   listed(
     cms,
     '/api/holdings',
-    { ...where, ...WITHOUT_CONTENTS, ...pageParams(window), sort: 'name,id' },
+    { ...where, ...WITHOUT_FUND_CONTENTS, ...pageParams(window), sort: 'name,id' },
     toHolding,
   )
 
@@ -243,30 +242,21 @@ const listAllHoldings = (
   cms: KeyedCms,
   where: Record<string, string> = {},
 ): Promise<Listed<HoldingDoc>> =>
-  listedAll(cms, '/api/holdings', { ...where, ...WITHOUT_CONTENTS, sort: 'name,id' }, toHolding)
+  listedAll(
+    cms,
+    '/api/holdings',
+    { ...where, ...WITHOUT_FUND_CONTENTS, sort: 'name,id' },
+    toHolding,
+  )
 
 const listOpenHoldings = (cms: KeyedCms): Promise<Listed<HoldingDoc>> =>
   listAllHoldings(cms, { 'where[closedAt][exists]': 'false' })
 
-/** What each open fund owns, by the id of the holding, where the member brought its file. */
-const readFundContents = async (cms: KeyedCms): Promise<ReadonlyMap<number, FundContents>> => {
-  const { rows } = await listedAll(
-    cms,
-    '/api/holdings',
-    {
-      'where[kind][in]': 'etf,fund',
-      'where[contents][exists]': 'true',
-      'select[contents]': 'true',
-      sort: 'id',
-    },
-    (record) => {
-      const id = asNumber(record['id'])
-      const contents = fundContentsOf(record['contents'])
-      return id === null || contents === null ? [] : [[id, contents] as const]
-    },
+/** What each fund owns, by the id of the holding, where the member brought its file. */
+const readFundContents = async (cms: KeyedCms): Promise<ReadonlyMap<number, FundContents>> =>
+  fundContentsById(
+    (await listedAll(cms, '/api/holdings', FUND_CONTENTS_QUERY, (record) => [record])).rows,
   )
-  return new Map(rows)
-}
 
 export type { HoldingDoc, Listed, Money, SettingsDoc }
 export {

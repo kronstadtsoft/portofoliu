@@ -7,8 +7,9 @@ import {
   DEFAULT_USER_SETTINGS,
   type ExposureShares,
   exposureOf,
+  FUND_CONTENTS_QUERY,
   type FundContents,
-  fundContentsOf,
+  fundContentsById,
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingLifecycle,
@@ -27,6 +28,7 @@ import {
   toHoldingLifecycle,
   VALUATION_SOURCES,
   type ValuationSource,
+  WITHOUT_FUND_CONTENTS,
 } from '@portfolio/shared'
 import { t } from '../i18n/text'
 import { asFlag, asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
@@ -173,7 +175,7 @@ export async function listHoldings(cms: CmsReader): Promise<readonly HoldingDoc[
     depth: '0',
     sort: 'name,id',
     // As long as the rest of the ledger together, and only the page about companies reads it.
-    'select[contents]': 'false',
+    ...WITHOUT_FUND_CONTENTS,
   })
   return docs.flatMap((doc) => {
     const holding = toHolding(doc)
@@ -188,19 +190,10 @@ export async function listFundContents(
 ): Promise<ReadonlyMap<number, FundContents>> {
   const { docs } = await readAllPages(cms, '/api/holdings', {
     depth: '0',
-    sort: 'id',
-    'where[kind][in]': 'etf,fund',
-    'where[contents][exists]': 'true',
-    'select[contents]': 'true',
+    ...FUND_CONTENTS_QUERY,
     ...only,
   })
-  return new Map(
-    docs.flatMap((doc) => {
-      const id = asNumber(doc['id'])
-      const contents = fundContentsOf(doc['contents'])
-      return id === null || contents === null ? [] : [[id, contents] as const]
-    }),
-  )
+  return fundContentsById(docs)
 }
 
 export async function listAccounts(cms: CmsReader): Promise<readonly AccountDoc[]> {
@@ -295,6 +288,7 @@ export async function holdingsOnSymbol(
     const { docs } = await readAllPages(cms, '/api/holdings', {
       depth: '0',
       sort: 'name,id',
+      ...WITHOUT_FUND_CONTENTS,
       'where[symbol][equals]': symbol,
       'where[closedAt][exists]': 'false',
     })
@@ -404,6 +398,8 @@ export async function listHoldingVersions(
         depth: '0',
         sort: '-updatedAt',
         limit: String(HOLDING_VERSIONS_LIMIT),
+        'select[version][quantity]': 'true',
+        'select[version][splitDecisions]': 'true',
         'where[parent][equals]': String(id),
       })}`,
     )

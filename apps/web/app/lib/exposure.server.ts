@@ -17,16 +17,15 @@ import { distinctNames } from './transactions'
 export async function readExposure(cms: CmsReader) {
   const { breakdown, holdings, accounts } = await computePortfolio(cms)
   const names = distinctNames(holdings, accounts)
-  const named = holdings.map((holding) => ({
-    ...holding,
-    name: names.get(holding.id) ?? holding.name,
-  }))
   const values = new Map(breakdown.holdings.map(({ holdingId, value }) => [holdingId, value]))
   return {
     currency: breakdown.baseCurrency,
     names,
-    split: exposureSplit(named, values),
-    named,
+    split: exposureSplit(
+      holdings.map((holding) => ({ ...holding, name: names.get(holding.id) ?? holding.name })),
+      values,
+    ),
+    holdings,
     values,
   }
 }
@@ -37,11 +36,12 @@ const OVERLAPS_SHOWN = 10
 
 /** The same, with the companies that the money is in through the funds. */
 export async function readExposurePage(cms: CmsReader) {
-  const [{ currency, names, split, named, values }, contents] = await Promise.all([
+  const [{ currency, names, split, holdings, values }, contents] = await Promise.all([
     readExposure(cms),
     listFundContents(cms),
   ])
-  const look = lookThrough(named, values, contents)
+  // By the names as written, since a company is known by them and not by the account they are in.
+  const look = lookThrough(holdings, values, contents)
   const nameOf = (id: number): string => names.get(id) ?? ''
   return {
     currency,
@@ -50,7 +50,7 @@ export async function readExposurePage(cms: CmsReader) {
     look: {
       hasFunds: look.compared + look.unread.length > 0,
       compared: look.compared,
-      unread: look.unread,
+      unread: look.unread.map(({ id }) => ({ id, name: nameOf(id) })),
       companies: look.companies.slice(0, COMPANIES_SHOWN).map((company) => ({
         name: company.name,
         value: company.value,

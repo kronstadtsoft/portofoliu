@@ -1692,7 +1692,7 @@ export const RO = {
   '{money} directly, the rest through funds': '{money} direct, restul prin fonduri',
   'Everything else': 'Tot restul',
   'Read the file with what a fund holds, and its companies are counted here. These have none yet:':
-    'Citește fișierul cu deținerile unui fond, iar companiile lui se numără aici. Acestea nu au încă:',
+    'Citește fișierul cu deținerile unui fond, iar companiile lui se numără aici. Pentru acestea nu s-a citit încă niciun fișier:',
   'To describe': 'De completat',
   'The page of a fund lists its sectors and countries, and you can paste them. A connected assistant can do it for you too.':
     'Pagina unui fond îi arată sectoarele și țările, iar tu le poți lipi aici. O poate face și un asistent conectat.',
@@ -1762,6 +1762,8 @@ export const RO = {
     'În fișier nu s-au găsit sectoare cunoscute, așa că acea casetă a rămas cum era.',
   'No known countries were found in the file, so that box is as it was.':
     'În fișier nu s-au găsit țări cunoscute, așa că acea casetă a rămas cum era.',
+  'It names no companies, so none are counted from it.':
+    'Nu numește nicio companie, așa că din el nu se numără niciuna.',
   'Saving also keeps {count} from it.': 'La salvare se păstrează și {count} din el.',
   company: 'companie',
   companies: 'companii',

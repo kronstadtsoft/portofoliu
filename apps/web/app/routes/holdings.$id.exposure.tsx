@@ -134,7 +134,7 @@ function FundNotice({ count, share, unknown, sheet, missing, kept }: FundRead) {
           )}`,
       )}
       {kept === 0
-        ? null
+        ? ` ${t('It names no companies, so none are counted from it.')}`
         : ` ${t('Saving also keeps {count} from it.', { count: counted(kept, 'company', 'companies') })}`}
       {unknown.length === 0
         ? null

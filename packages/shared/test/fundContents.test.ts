@@ -26,35 +26,79 @@ const list = (...rows: readonly (readonly [string, number, string?, string?])[])
 
 const values = (...all: readonly (readonly [number, number | null])[]) => new Map(all)
 
-describe('largestCompanies', () => {
-  it('adds up the classes of shares of one company, as each fund house prints them', () => {
-    for (const names of [
-      ['ALPHABET INC CLASS A', 'ALPHABET INC CLASS C'],
-      ['Alphabet Inc-CL A', 'Alphabet, Inc. Class C'],
-      ['Novo Nordisk A/S Class B', 'NOVO NORDISK AS'],
-      ['The Coca-Cola Co.', 'COCA COLA COMPANY'],
-      ['Amazon.com Inc.', 'AMAZON COM INC'],
-      ['Sanofi S.A.', 'SANOFI SA'],
-    ]) {
-      expect(largestCompanies(names.map((name) => ({ name, weight: 2 })))).toEqual([
-        { name: names[0], weight: 4 },
-      ])
-    }
+/** How many companies some names are, each in a fund of its own. */
+const companiesIn = (...lists: readonly FundContents[]): number =>
+  lookThrough(
+    lists.map((_, at) => holding(at, `Fund ${at}`, 'etf')),
+    values(...lists.map((_, at) => [at, 100 - at] as const)),
+    new Map(lists.map((lines, at) => [at, lines])),
+  ).companies.length
+
+const orders = <T>(all: readonly T[]): readonly (readonly T[])[] =>
+  all.length < 2
+    ? [all]
+    : all.flatMap((one, at) =>
+        orders([...all.slice(0, at), ...all.slice(at + 1)]).map((rest) => [one, ...rest]),
+      )
+
+describe('the names of companies', () => {
+  it.each([
+    ['ALPHABET INC CLASS A', 'Alphabet Inc-CL C', 'Alphabet Inc. Class C Capital Stock'],
+    ['Novo Nordisk A/S Class B', 'NOVO NORDISK A/S-B', 'Novo Nordisk'],
+    ['ATLAS COPCO AB-A SHS', 'ATLAS COPCO CLASS A'],
+    ['The Coca-Cola Co.', 'COCA COLA COMPANY', 'Coca-Cola Co/The'],
+    ['Home Depot Inc/The', 'HOME DEPOT INC'],
+    ['Eli Lilly and Company', 'ELI LILLY & CO', 'Eli Lilly'],
+    ['Amazon.com Inc.', 'AMAZON COM INC'],
+    ['ROCHE HOLDING PAR AG', 'Roche Holding AG'],
+    ['SIEMENS N AG', 'Siemens AG'],
+    ['Ørsted A/S', 'ORSTED A/S'],
+    ['CHINA CONSTRUCTION BANK CORP H', 'China Construction Bank Corporation Class H'],
+  ])('are one for %s', (...names) => {
+    expect(companiesIn(...names.map((name) => list([name, 2])))).toBe(1)
   })
 
-  it('keeps companies apart whose names only look alike', () => {
-    const apart = list(
-      ['Banco Santander SA', 3, 'SAN'],
-      ['Sanofi SA', 2, 'SAN'],
-      ['AB', 1.5],
-      ['A', 1.4],
-      ['B', 1.3],
-      ['Vitamin C', 1.2],
-      ['Vitamin', 1.1],
-      ['腾讯控股', 1],
-      ['阿里巴巴', 0.9],
-    )
-    expect(largestCompanies(apart)).toEqual(apart)
+  it.each([
+    ['MERCK & CO INC', 'MERCK KGAA'],
+    ['Merck & Co., Inc.', 'MERCK'],
+    ['Banco Santander SA', 'Sanofi SA'],
+    ['AB', 'A'],
+    ['Vitamin C', 'Vitamin'],
+    ['腾讯控股', '阿里巴巴'],
+  ])('are two for %s and %s', (one, other) => {
+    expect(companiesIn(list([one, 2, 'SAN']), list([other, 1, 'SAN']))).toBe(2)
+  })
+
+  it('are two when their codes are of two countries, unless one is a receipt', () => {
+    const parent = list(['Siemens AG', 2, 'SIE', 'DE0007236101'])
+    expect(companiesIn(parent, list(['Siemens Ltd', 1, 'SIEM', 'INE003A01024']))).toBe(2)
+    const taiwan = list(['TSMC Ltd', 2, '2330', 'TW0002330008'])
+    expect(companiesIn(taiwan, list(['TSMC ADR', 1, 'TSM', 'US8740391003']))).toBe(1)
+  })
+
+  it('link two names by one code in every order of the funds', () => {
+    const three = [
+      list(['LVMH MOET HENNESSY', 10, 'MC', 'FR0000121014']),
+      list(['LVMH', 8, 'MC', 'FR0000121014']),
+      list(['LVMH', 50]),
+    ]
+    for (const order of orders(three)) {
+      expect(companiesIn(...order)).toBe(1)
+    }
+  })
+})
+
+describe('largestCompanies', () => {
+  it('adds up the lines of one share, and keeps two classes with their own codes', () => {
+    expect(
+      largestCompanies(
+        list(
+          ['ALPHABET INC CLASS A', 3, 'GOOGL'],
+          ['ALPHABET INC CLASS C', 2, 'GOOG'],
+          ['ALPHABET INC CLASS A', 1, 'GOOGL'],
+        ),
+      ),
+    ).toEqual(list(['ALPHABET INC CLASS A', 4, 'GOOGL'], ['ALPHABET INC CLASS C', 2, 'GOOG']))
   })
 
   it('stops at the most that is kept, and drops a code that is none', () => {
@@ -162,18 +206,47 @@ describe('lookThrough', () => {
     expect(look.overlaps).toEqual([{ holdingIds: [1, 2], share: 9, companies: 2 }])
   })
 
-  it('knows a company by its code when two houses print two names', () => {
+  it('knows a share by its symbol when the member writes another name', () => {
+    const fund = list(
+      ['ALPHABET INC CLASS A', 3, 'GOOGL'],
+      ['ALPHABET INC CLASS C', 2, 'GOOG'],
+      ['BERKSHIRE HATHAWAY INC CLASS B', 1, 'BRKB'],
+      ['MERCK & CO INC', 1, 'MRK'],
+      ['MERCK', 1, 'MRK'],
+    )
     const look = lookThrough(
-      [holding(1, 'A', 'etf'), holding(2, 'B', 'etf'), holding(3, 'C', 'etf')],
-      values([1, 100], [2, 90], [3, 80]),
+      [
+        holding(1, 'World', 'etf'),
+        holding(2, 'Alphabet C', 'stock', 'GOOG'),
+        holding(3, 'Berkshire Hathaway B', 'stock', 'BRK-B'),
+        holding(4, 'Merck', 'stock', 'MRK'),
+        holding(5, 'Merck', 'stock', 'MRK.DE'),
+        holding(6, 'Banca Transilvania', 'stock', 'TLV.RO'),
+        holding(7, 'My bank', 'stock', 'TLV.RO'),
+      ],
+      values([1, 100], [2, 60], [3, 50], [4, 40], [5, 30], [6, 20], [7, 1]),
+      new Map([[1, fund]]),
+    )
+    expect(look.companies.map(({ name, value }) => [name, value])).toEqual([
+      ['Alphabet C', 65],
+      ['Berkshire Hathaway B', 51],
+      ['Merck', 41],
+      ['Merck', 31],
+      ['Banca Transilvania', 21],
+    ])
+  })
+
+  it('counts no more than the fund is worth, and asks for no file that was read', () => {
+    const look = lookThrough(
+      [holding(1, 'World', 'etf'), holding(2, 'Bonds', 'fund')],
+      values([1, 1010], [2, 500]),
       new Map([
-        [1, list(['LVMH MOET HENNESSY', 10, 'MC', 'FR0000121014'])],
-        [2, list(['LVMH', 8, 'MC', 'FR0000121014'])],
-        [3, list(['LVMH', 50])],
+        [1, list(['A', 60], ['B', 41])],
+        [2, []],
       ]),
     )
-    expect(look.companies).toHaveLength(1)
-    expect(look.overlaps.map(({ share }) => share)).toEqual([10, 8, 8])
+    expect(look.companies.map(({ value }) => Math.round(value))).toEqual([600, 410])
+    expect(look).toMatchObject({ compared: 1, unread: [] })
   })
 
   it('counts one fund in two accounts once, and lends its list by the symbol', () => {

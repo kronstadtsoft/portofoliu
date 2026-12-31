@@ -284,8 +284,10 @@ plain text the name `.xls`.
   their own, so that access, export, history and erasure cover them without more rules, and every
   list of holdings leaves the field out. `fundContents.ts` adds up what the member owns of each
   company and what two funds have in common. The houses print one company in several ways, so a
-  company is known by its name without the legal form and the class of shares, or by its ISIN. A
-  ticker alone never counts, since `SAN` is one company in Madrid and another in Paris.
+  company is known by its name without the legal form and the class of shares, or by its ISIN, and
+  all lists are linked before anything is added up. Equal names with ISINs of two countries are two
+  companies. The ticker of a share that the member owns counts only when the first word of the name
+  is the same too, since `SAN` is one company in Madrid and another in Paris.
 - **A web page with tables.** Each table counts as a sheet, and tables with the same headings, such
   as one for each account, count as one.
 - **Older Excel files and files with a password.** They are refused with the way out.

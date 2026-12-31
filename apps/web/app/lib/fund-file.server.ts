@@ -49,7 +49,7 @@ export interface FundRead extends Pick<FundSummary, 'count' | 'share' | 'unknown
   readonly sheet: string | null
   /** The lists that the file does not have, which stay as they were. */
   readonly missing: readonly ExposureField[]
-  /** How many companies are kept with the holding once the member saves. */
+  /** How many lines are kept with the holding once the member saves. */
   readonly kept: number
 }
 
@@ -77,7 +77,7 @@ export async function readFund(
     },
     draft: {
       ...draftOf(form),
-      [CONTENTS]: contents === null ? '' : JSON.stringify(contents),
+      [CONTENTS]: JSON.stringify(contents ?? []),
       ...(sectors === null ? {} : { sectors: exposureDraft('sectors', sectors, false) }),
       ...(countries === null ? {} : { countries: exposureDraft('countries', countries, false) }),
     },

@@ -121,7 +121,7 @@ test('a member describes a fund and a stock, and sees what the money is in', asy
     expect(second).toMatchObject({ sectors: null, countries: { FR: 80 } })
 
     // The companies of the two funds are kept once the member saves, and shown beside the shares.
-    const chips = await createDoc(tenant.api, 'holdings', {
+    await createDoc(tenant.api, 'holdings', {
       name: 'Chips',
       kind: 'stock',
       valuation: 'manual',
@@ -148,16 +148,25 @@ test('a member describes a fund and a stock, and sees what the money is in', asy
     }
     const companies = page.getByRole('region', { name: 'Companies you own the most of' })
     await expect(companies.getByRole('row', { name: /Chips/u })).toContainText('737')
-    await expect(companies.getByRole('row', { name: /Chips/u })).toContainText('directly, the rest through funds')
+    await expect(companies.getByRole('row', { name: /Chips/u })).toContainText(
+      'directly, the rest through funds',
+    )
     await expect(companies.getByRole('listitem').first()).toHaveText(
       /Tech fund and World fund|World fund and Tech fund/u,
     )
     await expect(companies.getByRole('listitem').first()).toContainText('45.5%')
     await page.screenshot({ path: test.info().outputPath('companies.png'), fullPage: true })
     const listed = await (
-      await tenant.api.get(`/api/holdings/${chips}?select[contents]=false`)
+      await tenant.api.get(`/api/holdings/${tech}?select[contents]=false`)
     ).json()
     expect(listed).not.toHaveProperty('contents')
+    const versions = await (
+      await tenant.api.get(
+        `/api/holdings/versions?where[parent][equals]=${tech}&select[version][quantity]=true&select[version][splitDecisions]=true`,
+      )
+    ).json()
+    expect(versions.docs[0].version).toMatchObject({ quantity: 1 })
+    expect(versions.docs[0].version).not.toHaveProperty('contents')
 
     // Saving without a file keeps them, and the member can have them forgotten.
     await page.goto(`/holdings/${tech}/exposure`, { waitUntil: 'networkidle' })
