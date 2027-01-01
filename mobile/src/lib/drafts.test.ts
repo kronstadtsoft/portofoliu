@@ -13,6 +13,7 @@ import {
   newTransactionDraft,
   numberText,
   type OpenedDraft,
+  rebased,
   researchDraftOf,
   researchSave,
   type SettingsDraft,
@@ -255,6 +256,51 @@ describe('a record that refreshes behind its editor', () => {
     expect(shouldFollow(v2, v1, { name: 'A' })).toBe(true)
     expect(shouldFollow(v2, v1, { name: 'Mine' })).toBe(false)
     expect(shouldFollow(v1, v1, { name: 'A' })).toBe(false)
+  })
+})
+
+describe('a draft moved onto a newer version', () => {
+  test('keeps what the member changed and follows the rest', () => {
+    const opened = { title: 'Old', status: 'draft', text: 'One' }
+    const draft = { ...opened, text: 'Mine' }
+    const newer = { title: 'New', status: 'current', text: 'Theirs' }
+    expect(rebased(draft, opened, newer)).toEqual({ ...newer, text: 'Mine' })
+  })
+
+  test('keeps the currency an amount was typed in', () => {
+    const opened = {
+      manualAmount: '100',
+      manualCurrency: 'EUR',
+      costAmount: '5',
+      costCurrency: 'EUR',
+    }
+    const newer = {
+      manualAmount: '500',
+      manualCurrency: 'RON',
+      costAmount: '25',
+      costCurrency: 'RON',
+    }
+    expect(rebased({ ...opened, manualAmount: '110' }, opened, newer)).toEqual({
+      ...newer,
+      manualAmount: '110',
+      manualCurrency: 'EUR',
+    })
+  })
+})
+
+describe('amounts in one currency', () => {
+  test('follow the newer version one by one', () => {
+    const opened = {
+      valuePerShare: '100',
+      buyZoneLow: '50',
+      buyZoneHigh: '60',
+      zoneCurrency: 'EUR',
+    }
+    const newer = { ...opened, valuePerShare: '120', buyZoneHigh: '70' }
+    expect(rebased({ ...opened, buyZoneLow: '55' }, opened, newer)).toEqual({
+      ...newer,
+      buyZoneLow: '55',
+    })
   })
 })
 

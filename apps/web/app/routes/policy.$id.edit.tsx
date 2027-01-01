@@ -28,7 +28,7 @@ const BAD_REQUEST = 400
 const STATUS_OPTIONS = optionsFrom(POLICY_STATUSES, POLICY_STATUS_LABELS)
 
 const BODY_HINT = phrase(
-  'A blank line starts a new paragraph. A line beginning "## " is a heading, "### " a smaller one.',
+  'A blank line starts a new paragraph. A line on its own, with a blank line before and after it, is a heading if it begins with "## ", and a smaller one with "### ".',
 )
 
 const FORMATTED_NOTE = phrase(

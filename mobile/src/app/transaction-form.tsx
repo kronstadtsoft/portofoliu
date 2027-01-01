@@ -68,7 +68,7 @@ function TransactionFormScreen() {
   const isGone = params.dividend !== undefined && isRead && listed === undefined
   const hidden = useHideAmounts()
   const facts = useDividendFacts()
-  const { draft, opened, update, read } = useDraft(
+  const { draft, opened, held, update, read } = useDraft(
     {
       ...newTransactionDraft(data?.today ?? localDay(new Date()), data?.currency ?? 'EUR'),
       ...(params.dividend === undefined ? {} : dividendDraft(dividend, mark, hidden)),
@@ -76,7 +76,7 @@ function TransactionFormScreen() {
     stored,
     (sent, from) => transactionSave(sent, from, mark),
   )
-  const { busy, error, problem, save, confirm, leave } = useWrite(draft)
+  const { busy, error, guard, problem, save, confirm, leave } = useWrite(draft, held)
   const requestId = useRequestId()
   const trade = isTrade(draft.type)
   const holdingNote = draft.included
@@ -99,6 +99,7 @@ function TransactionFormScreen() {
       title={editId === null ? t.transactions.record : t.transactions.edit}
       error={error ?? (data === undefined && isError ? errorText(unread, t) : null)}
       busy={busy}
+      guard={guard}
       ready={editId === null ? data !== undefined : opened !== null}
       onSave={handleSave}
       actions={

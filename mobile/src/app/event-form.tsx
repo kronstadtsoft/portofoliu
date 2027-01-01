@@ -89,7 +89,7 @@ function EventFormScreen() {
     queryFn: () => api.getEvent(editId as number),
   })
   const existing = editId === null ? null : (eventQuery.data ?? null)
-  const { draft, opened, update, read } = useDraft<EventDraft>(
+  const { draft, opened, held, update, read } = useDraft<EventDraft>(
     { title: '', date: today, type: 'checkpoint', subject: '', notes: '' },
     existing === null
       ? null
@@ -103,7 +103,7 @@ function EventFormScreen() {
     ...listed.filter((option) => option.value === linked),
     ...listed.filter((option) => option.value !== linked),
   ]
-  const { busy, error, problem, save, confirm, leave } = useWrite(draft)
+  const { busy, error, guard, problem, save, confirm, leave } = useWrite(draft, held)
   const requestId = useRequestId()
 
   function handleSave() {
@@ -122,6 +122,7 @@ function EventFormScreen() {
       title={editId === null ? t.calendar.newEvent : t.calendar.editEvent}
       error={error}
       busy={busy}
+      guard={guard}
       ready={editId === null || opened !== null}
       onSave={handleSave}
       actions={

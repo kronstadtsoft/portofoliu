@@ -20,7 +20,7 @@ import {
   maxRichTextBytes,
 } from '../fields/sizeCaps'
 import { MAX_VERSIONS_PER_DOC } from '../fields/versions'
-import { stampBuyZone } from '../hooks/buyZone'
+import { dropSpentReason, stampBuyZone } from '../hooks/buyZone'
 import { removeDependents } from '../hooks/ledgerDelete'
 import { capDocuments, capQuoteSymbols } from '../hooks/quota'
 import { refuseStaleWrite } from '../hooks/staleWrite'
@@ -44,7 +44,7 @@ export const Research: CollectionConfig = {
   hooks: {
     afterChange: [recordUnverifiedQuoteSymbol],
     beforeDelete: [removeDependents('research')],
-    beforeChange: [stampOwner, stampBuyZone],
+    beforeChange: [stampOwner, stampBuyZone, dropSpentReason],
     beforeValidate: [
       normaliseOwner,
       refuseStaleWrite,

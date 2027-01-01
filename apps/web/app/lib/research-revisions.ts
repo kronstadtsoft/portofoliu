@@ -36,6 +36,8 @@ export interface RevisionTimelineData {
   readonly revisions: readonly RevisionPoint[]
   readonly prices: readonly PricePoint[]
   readonly currency: string
+  /** Earlier values were in another currency, so `revisions` leaves them out. */
+  readonly otherCurrency: boolean
   readonly streak: number
   readonly flagged: boolean
   readonly truncated: boolean
@@ -60,8 +62,11 @@ function shiftDays(iso: string, days: number): string | null {
 }
 
 /** The revisions in the currency of now: values in two currencies are not on one scale. */
-export function revisionSeries(rows: readonly ResearchVersionRow[]): readonly RevisionPoint[] {
+export function revisionHistory(
+  rows: readonly ResearchVersionRow[],
+): Pick<RevisionTimelineData, 'revisions' | 'otherCurrency'> {
   const points: RevisionPoint[] = []
+  let otherCurrency = false
   let previous: number | null = null
   let previousCurrency: string | null = null
   for (const row of rows) {
@@ -69,6 +74,7 @@ export function revisionSeries(rows: readonly ResearchVersionRow[]): readonly Re
     const currency = asText(asRecord(row.doc['intrinsicValue'])?.['currency'])
     if (currency !== null) {
       if (previousCurrency !== null && currency !== previousCurrency) {
+        otherCurrency ||= points.length > 0
         points.length = 0
         previous = null
       }
@@ -84,7 +90,7 @@ export function revisionSeries(rows: readonly ResearchVersionRow[]): readonly Re
       previous = effective.value
     }
   }
-  return points
+  return { revisions: points, otherCurrency }
 }
 
 export function dailyPrices(rows: readonly PriceRow[]): readonly PricePoint[] {

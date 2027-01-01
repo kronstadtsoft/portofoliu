@@ -432,6 +432,8 @@ export const RO = {
 
   // components/revision-timeline.tsx
   'No reason given': 'Fără motiv scris',
+  'The values from before the change of currency are not shown: they are not on the same scale.':
+    'Valorile dinainte de schimbarea monedei nu apar: nu se pot compara cu cele de acum.',
   'The valuation has not moved yet. Revisions appear here once it does.':
     'Evaluarea nu s-a schimbat încă. Revizuirile apar aici după ce se schimbă.',
   'This note has more saved versions than the timeline reads, so anything older than what is drawn here is missing.':
@@ -2008,8 +2010,8 @@ export const RO = {
   Compare: 'Compară',
 
   // routes/policy.$id.edit.tsx
-  'A blank line starts a new paragraph. A line beginning "## " is a heading, "### " a smaller one.':
-    'Un rând gol începe un paragraf nou. Un rând care începe cu „## ” este un titlu, iar cu „### ” unul mai mic.',
+  'A blank line starts a new paragraph. A line on its own, with a blank line before and after it, is a heading if it begins with "## ", and a smaller one with "### ".':
+    'Un rând gol începe un paragraf nou. Un rând singur, cu câte un rând gol înainte și după, este un titlu dacă începe cu „## ” și un titlu mai mic dacă începe cu „### ”.',
   "This document carries formatting the in-app editor can't hold yet, so the text stays as written and only the title and the status are editable here.":
     'Documentul are formatare pe care editorul de aici nu o poate păstra încă, deci textul rămâne cum este scris și poți modifica doar titlul și starea.',
   'Delete this document': 'Șterge documentul',

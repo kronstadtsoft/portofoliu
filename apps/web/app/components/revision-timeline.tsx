@@ -8,9 +8,11 @@ import { Card, Money } from './ui'
 
 export const NO_REASON = phrase('No reason given')
 
-export const NOT_MOVED = phrase(
-  'The valuation has not moved yet. Revisions appear here once it does.',
+export const OTHER_CURRENCY = phrase(
+  'The values from before the change of currency are not shown: they are not on the same scale.',
 )
+
+const NOT_MOVED = phrase('The valuation has not moved yet. Revisions appear here once it does.')
 
 export const TRUNCATED = phrase(
   'This note has more saved versions than the timeline reads, so anything older than what is drawn here is missing.',
@@ -83,7 +85,9 @@ export function RevisionTimeline({ timeline }: { timeline: RevisionTimelineData 
   if (revisions.length < 2) {
     return (
       <div>
-        <p className="max-w-prose text-sm leading-relaxed text-ink-soft">{said(NOT_MOVED)}</p>
+        <p className="max-w-prose text-sm leading-relaxed text-ink-soft">
+          {said(timeline.otherCurrency ? OTHER_CURRENCY : NOT_MOVED)}
+        </p>
         {truncated ? <TruncatedNotice /> : null}
       </div>
     )
@@ -104,6 +108,9 @@ export function RevisionTimeline({ timeline }: { timeline: RevisionTimelineData 
           <RevisionRow key={line.date} line={line} currency={currency} />
         ))}
       </ul>
+      {timeline.otherCurrency ? (
+        <p className="mt-3 text-xs leading-relaxed text-ink-faint">{said(OTHER_CURRENCY)}</p>
+      ) : null}
       {truncated ? <TruncatedNotice /> : null}
     </Card>
   )

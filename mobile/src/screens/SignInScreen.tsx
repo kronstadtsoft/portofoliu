@@ -385,7 +385,17 @@ export function SignInScreen() {
         </Card>
 
         <View style={{ gap: space.sm, alignItems: 'center' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: TOUCH }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'center',
+              columnGap: 6,
+              minHeight: TOUCH,
+              paddingHorizontal: space.md,
+            }}
+          >
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 14, color: c.inkSoft }}>
               {t.auth.signUpPrompt}
             </Text>

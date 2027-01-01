@@ -17,6 +17,7 @@ import type {
   LedgerUpsideBasis,
   NoMovement,
   PerformanceRead,
+  PolicyStatus,
   PushPlatform,
   ReceivedIncome,
   ResearchStatus,
@@ -407,7 +408,47 @@ export interface ActivityData {
   readonly expected: ExpectedIncome | null
 }
 
+export interface ValueRevision {
+  readonly date: string
+  readonly value: number
+  readonly basis: LedgerUpsideBasis
+  readonly reason: string | null
+}
+
+export interface MethodologyDoc {
+  readonly id: number
+  readonly title: string
+  readonly status: PolicyStatus
+  readonly body: unknown
+  readonly updatedAt: string | null
+}
+
+export interface MethodologyData {
+  /** The one changed last comes first. */
+  readonly documents: readonly MethodologyDoc[]
+  readonly timeZone: string
+}
+
+export interface MethodologyHistory {
+  readonly document: MethodologyDoc
+  /** Newest first. The first one is the document as it is now. */
+  readonly versions: readonly (Omit<MethodologyDoc, 'updatedAt'> & {
+    readonly savedAt: string | null
+  })[]
+  readonly timeZone: string
+}
+
 export interface ResearchDetailData {
+  /** What the value per share was, oldest first. An answer kept from before has none. */
+  readonly timeline?: {
+    readonly revisions: readonly ValueRevision[]
+    readonly currency: string
+    /** Earlier values were in another currency and are left out. */
+    readonly otherCurrency: boolean
+    readonly streak: number
+    readonly flagged: boolean
+    readonly truncated: boolean
+  }
   readonly id: string
   readonly company: string
   readonly ticker: string | null

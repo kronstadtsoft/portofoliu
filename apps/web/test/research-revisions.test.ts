@@ -6,10 +6,12 @@ import {
   priceSeriesFor,
   type ResearchVersionRow,
   type RevisionPoint,
-  revisionSeries,
+  revisionHistory,
   seriesWindowStart,
   utcDay,
 } from '../app/lib/research-revisions'
+
+const revisionSeries = (rows: readonly ResearchVersionRow[]) => revisionHistory(rows).revisions
 
 const version = (savedAt: string, doc: Record<string, unknown>): ResearchVersionRow => ({
   savedAt,
@@ -239,5 +241,26 @@ describe('anchoringStreak', () => {
   it('has no verdict to give on a single revision', () => {
     expect(anchoringStreak([revision(40, 100)], rising, 3)).toEqual({ streak: 0, flagged: false })
     expect(anchoringStreak([], rising, 3)).toEqual({ streak: 0, flagged: false })
+  })
+})
+
+describe('a change of currency in the history', () => {
+  const told = (...values: readonly (readonly [number | null, string])[]) =>
+    revisionHistory(
+      values.map(([valuePerShare, currency], day) =>
+        version(`2026-01-0${day + 1}T00:00:00.000Z`, {
+          intrinsicValue: { valuePerShare, currency },
+        }),
+      ),
+    ).otherCurrency
+
+  it('is told once it left a value out', () => {
+    expect(told([100, 'USD'], [100, 'RON'])).toBe(true)
+    expect(told([100, 'USD'], [null, 'RON'])).toBe(true)
+  })
+
+  it('is not told when every value is there', () => {
+    expect(told([100, 'RON'], [120, 'RON'])).toBe(false)
+    expect(told([null, 'USD'], [100, 'RON'])).toBe(false)
   })
 })

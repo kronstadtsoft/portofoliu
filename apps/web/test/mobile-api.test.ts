@@ -13,6 +13,7 @@ import {
   holdingsFields,
   MARKET_LATEST_PATH,
   MEMBER_SURFACE,
+  POLICY_TITLE,
   sha256Hex,
   TWO_STEP_EXPIRED_CODE,
   TWO_STEP_REQUIRED_CODE,
@@ -20,6 +21,8 @@ import {
   TWO_STEP_WRONG_CODE,
 } from '@portfolio/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { inLanguageOf } from '../app/i18n/language.server'
+import { WRITTEN } from '../app/i18n/ro/written'
 import { handleMobileApi } from '../app/lib/mobile-api.server'
 import { pkceChallengeOf, sealMobileAuthCode } from '../app/lib/mobile-auth.server'
 import { clearJwksCache } from '../app/lib/social-auth.server'
@@ -815,6 +818,57 @@ describe('a research note on the phone', () => {
   })
 })
 
+describe('the methodology on the phone', () => {
+  const DOC = {
+    id: 5,
+    title: 'Rules',
+    status: 'current',
+    body: null,
+    updatedAt: '2026-12-01',
+    owner: 7,
+  }
+
+  it('lists the documents, and gives one with the versions it had', async () => {
+    answers['GET /api/policies'] = page([DOC])
+    answers['GET /api/policies/5'] = () => Response.json(DOC)
+    answers['GET /api/policies/versions'] = page([
+      { id: 9, parent: 5, updatedAt: '2026-12-01', version: { ...DOC, title: 'Old' } },
+    ])
+
+    const list = await asMember('GET', 'methodology')
+    expect(await list.json()).toMatchObject({ documents: [{ id: 5, title: 'Rules' }] })
+    const one = await asMember('GET', 'methodology/5')
+    expect(await one.json()).toMatchObject({
+      document: { id: 5, status: 'current' },
+      versions: [{ id: 9, title: 'Old', savedAt: '2026-12-01' }],
+    })
+    expect((await asMember('GET', 'methodology/6')).status).toBe(404)
+
+    // The outline is stored in English for everyone, and read in the language of the phone.
+    answers['GET /api/policies/5'] = () => Response.json({ ...DOC, title: POLICY_TITLE })
+    const url = 'https://portofoliu.app/api/mobile/methodology/5?lang=ro'
+    const romanian = await inLanguageOf(new Request(url), () =>
+      asMember('GET', 'methodology/5?lang=ro'),
+    )
+    expect(await romanian.json()).toMatchObject({ document: { title: WRITTEN[POLICY_TITLE] } })
+  })
+
+  it('starts, saves and deletes a document, and refuses an edit of an older one', async () => {
+    answers['POST /api/policies'] = () => Response.json({ doc: { id: 6 } }, { status: 201 })
+    const started = await asMember('POST', 'methodology', { start: 'blank' })
+    expect([started.status, await started.json()]).toEqual([201, { id: 6 }])
+
+    answers['PATCH /api/policies/6'] = () =>
+      Response.json({ errors: [{ message: 'changed', data: {} }] }, { status: 409 })
+    const stale = await asMember('PATCH', 'methodology/6', { title: 'New' })
+    expect([stale.status, await stale.json()]).toMatchObject([409, { code: 'stale-write' }])
+
+    answers['DELETE /api/policies/6'] = () => Response.json({ id: 6 })
+    expect((await asMember('DELETE', 'methodology/6')).status).toBe(200)
+    expect((await asMember('PUT', 'methodology/6', {})).status).toBe(405)
+  })
+})
+
 describe('what the phone reads', () => {
   const holding = {
     id: 4,
@@ -896,6 +950,29 @@ describe('what the phone reads', () => {
       today: '2026-12-15',
     })
     expect((await asMember('GET', 'research/99')).status).toBe(404)
+  })
+
+  it('tells how the value of a company changed, and opens the note when that cannot be read', async () => {
+    const valued = (id: number, day: string, valuePerShare: number, revisionReason: string) => ({
+      id,
+      parent: 3,
+      updatedAt: `${day}T00:00:00.000Z`,
+      version: {
+        ...note,
+        intrinsicValue: { valuePerShare, currency: 'EUR', asOf: `${day}T00:00:00.000Z` },
+        revisionReason,
+      },
+    })
+    answers['GET /api/research/3'] = () => Response.json(note)
+    expect(await (await asMember('GET', 'research/3')).json()).not.toHaveProperty('timeline')
+
+    answers['GET /api/research/versions'] = page([
+      valued(2, '2026-11-01', 800, 'Orders grew'),
+      valued(1, '2026-10-01', 700, 'First look'),
+    ])
+    expect(await (await asMember('GET', 'research/3')).json()).toMatchObject({
+      timeline: { revisions: [{ value: 700 }, { value: 800, reason: 'Orders grew' }] },
+    })
   })
 
   it('reads the alerts on a holding against its latest price', async () => {

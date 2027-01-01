@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo } from 'react'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
-import { useInvalidateLedger, useResearchDetailQuery, useSettingsQuery } from '@/hooks/useLedger'
+import { useResearchDetailQuery, useSettingsQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { deviceDecimalMark } from '@/lib/decimalMark'
@@ -33,7 +33,6 @@ export default perRecord(ResearchFormScreen)
 function ResearchFormScreen() {
   const { t, locale } = useI18n()
   const { api } = useSession()
-  const invalidate = useInvalidateLedger()
   const params = useLocalSearchParams<{ id?: string }>()
   const editId = params.id ?? ''
   const mark = deviceDecimalMark()
@@ -49,12 +48,12 @@ function ResearchFormScreen() {
   )
   const settings = useSettingsQuery()
   const baseCurrency = settings.data?.settings.baseCurrency
-  const { draft, opened, update, read } = useDraft(
+  const { draft, opened, held, update, read } = useDraft(
     newResearchDraft(baseCurrency ?? 'EUR'),
     stored,
     (sent, from) => researchSave(sent, from, mark, new Date()),
   )
-  const { busy, error, problem, save, confirm } = useWrite(draft)
+  const { busy, error, guard, problem, save, confirm, leave } = useWrite(draft, held)
   const requestId = useRequestId()
   const formatted = useMemo(() => formattedProse(existing), [existing])
 
@@ -76,8 +75,7 @@ function ResearchFormScreen() {
       } else if (Object.keys(body).length > 0) {
         await api.updateResearch(editId, body, opened?.updatedAt)
       }
-      void invalidate()
-      router.back()
+      leave()
     })
   }
 
@@ -88,6 +86,7 @@ function ResearchFormScreen() {
       title={editId ? t.research.editNote : t.research.newNote}
       error={error}
       busy={busy}
+      guard={guard}
       ready={editId === '' ? baseCurrency !== undefined || settings.isError : opened !== null}
       onSave={handleSave}
       actions={
@@ -102,8 +101,8 @@ function ResearchFormScreen() {
                 fill(t.common.deleteResearch, { name: existing.company }),
                 async () => {
                   await api.deleteResearch(editId)
-                  void invalidate()
-                  router.replace('/(tabs)/research')
+                  // The note under this editor is gone too.
+                  leave(() => router.dismiss(2))
                 },
               )
             }
@@ -161,7 +160,7 @@ function ResearchFormScreen() {
           value={draft[field]}
           onChangeText={(text) => update({ [field]: text })}
           multiline={true}
-          {...(formatted.includes(field)
+          {...(formatted.includes(field) && draft[field] === opened?.draft[field]
             ? { editable: false, hint: t.research.formattedProse }
             : {})}
         />

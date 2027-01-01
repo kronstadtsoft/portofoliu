@@ -1,5 +1,20 @@
 import { useEffect, useState } from 'react'
-import { holdsSent, type OpenedDraft, type SaveBody, shouldFollow } from '@/lib/drafts'
+import {
+  holdsSent,
+  type OpenedDraft,
+  rebased,
+  type SaveBody,
+  same,
+  shouldFollow,
+} from '@/lib/drafts'
+
+/** What an editor's frame needs to know about its draft. */
+export interface HeldDraft {
+  /** The member changed something that is not saved. */
+  readonly unsaved: boolean
+  /** The ways on once the record has a newer version than the draft was opened on. */
+  readonly newer: { readonly take: () => void; readonly keep: () => void } | null
+}
 
 /**
  * An editor's draft, with the stored version it was opened on. `readDraft` turns a draft into what
@@ -38,9 +53,27 @@ export function useDraft<T extends object>(
     }
   }, [stored, opened, draft, sent, savedOver, leftToSave])
 
+  const held: HeldDraft = {
+    unsaved: !same(draft, opened?.draft ?? blank),
+    newer:
+      stored === null || opened === null || stored.updatedAt === opened.updatedAt
+        ? null
+        : {
+            take: () => {
+              setOpened(stored)
+              setDraft(stored.draft)
+            },
+            keep: () => {
+              setOpened(stored)
+              setDraft(rebased(draft, opened.draft, stored.draft))
+            },
+          },
+  }
+
   return {
     draft,
     opened,
+    held,
     update: (patch: Partial<T>) => {
       setTyped((prev) => ({ ...prev, ...patch }))
       setDraft((prev) => ({ ...prev, ...patch }))

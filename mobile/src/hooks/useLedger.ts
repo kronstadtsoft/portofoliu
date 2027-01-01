@@ -145,6 +145,26 @@ export function useResearchDetailQuery(id: string) {
   })
 }
 
+export function useMethodologyQuery() {
+  const { api, session } = useSession()
+  const { locale } = useI18n()
+  return useQuery({
+    queryKey: ['methodology', session?.user.id, locale],
+    enabled: session !== null,
+    queryFn: () => api.getMethodology(locale),
+  })
+}
+
+export function useMethodologyHistoryQuery(id: number) {
+  const { api, session } = useSession()
+  const { locale } = useI18n()
+  return useQuery({
+    queryKey: ['methodology', session?.user.id, locale, id],
+    enabled: session !== null && id > 0,
+    queryFn: () => api.getMethodologyHistory(id, locale),
+  })
+}
+
 export function useHoldingAlertsQuery(id: number) {
   const { api, session } = useSession()
   return useQuery({
@@ -304,6 +324,7 @@ export function useInvalidateLedger() {
       queryClient.invalidateQueries({ queryKey: ['research'] }),
       queryClient.invalidateQueries({ queryKey: ['research-detail'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-alerts'] }),
+      queryClient.invalidateQueries({ queryKey: ['methodology'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-transactions'] }),
       queryClient.invalidateQueries({ queryKey: ['whole-return'] }),
       queryClient.invalidateQueries({ queryKey: ['activity'] }),

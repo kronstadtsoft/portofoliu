@@ -55,11 +55,14 @@ import type {
   HoldingRowView,
   HoldingsResponse,
   HoldingTransactionsData,
+  MethodologyDoc,
+  MethodologyHistory,
   RawHoldingDoc,
   ResearchDetailData,
   ResearchEntry,
   ResearchListData,
   SinceStamp,
+  ValueRevision,
 } from '@/lib/types'
 import {
   type DayTotal,
@@ -639,6 +642,37 @@ export function holdingAlertsOf(store: DemoStore, holding: RawHoldingDoc): Holdi
   }
 }
 
+/** The value per share of a note as one line of its timeline. */
+export function revisionOf(note: StoredNote): ValueRevision | null {
+  const worth = effectiveValuation({ ...note })
+  return worth === null
+    ? null
+    : { ...worth, date: note.intrinsicValue.asOf ?? note.updatedAt, reason: note.revisionReason }
+}
+
+/** The documents as they are now, the one changed last first. */
+export function methodologyOf(store: DemoStore): readonly MethodologyDoc[] {
+  const latest = new Map(store.methodology.map((version) => [version.parent, version]))
+  return [...latest.values()]
+    .sort((left, right) => right.savedAt.localeCompare(left.savedAt))
+    .map(({ parent, title, status, body, savedAt }) => ({
+      id: parent,
+      title,
+      status,
+      body,
+      updatedAt: savedAt,
+    }))
+}
+
+export const methodologyHistoryOf = (
+  store: DemoStore,
+  document: MethodologyDoc,
+): MethodologyHistory => ({
+  document,
+  versions: store.methodology.filter(({ parent }) => parent === document.id).reverse(),
+  timeZone: store.settings.timeZone,
+})
+
 export function researchDetailOf(
   store: DemoStore,
   note: StoredNote,
@@ -647,6 +681,7 @@ export function researchDetailOf(
   const { price, upside, comparable, margin, zone, score } = worthOf(store, note)
   const { buyZone, intrinsicValue, zoneStamp } = note
   const worth = effectiveValuation({ ...note })
+  const present = revisionOf(note)
   const hasZone = buyZone.low !== null || buyZone.high !== null
   return {
     id: String(note.id),
@@ -661,6 +696,14 @@ export function researchDetailOf(
     bearCase: note.bearCase,
     updatedAt: note.updatedAt,
     rawMethod: null,
+    timeline: {
+      revisions: [...note.earlierValues, ...(present === null ? [] : [present])],
+      currency: intrinsicValue.currency ?? '',
+      otherCurrency: note.otherCurrency,
+      streak: 0,
+      flagged: false,
+      truncated: false,
+    },
     valuation: { ...intrinsicValue, methodLabel: null, notes: null },
     quote: quoteOf(price),
     comparable,

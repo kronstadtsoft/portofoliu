@@ -105,6 +105,12 @@ export default function ResearchListScreen() {
           }
         />
 
+        <Button
+          label={t.methodology.open}
+          variant="quiet"
+          onPress={() => router.push('/methodology')}
+        />
+
         <SearchField
           value={search}
           onChangeText={setSearch}
@@ -190,7 +196,7 @@ export default function ResearchListScreen() {
               <Card key={entry.id} style={{ gap: space.sm }}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`${entry.company}. ${t.holdings.openNote}`}
+                  accessibilityHint={t.holdings.openNote}
                   onPress={() => router.push(`/research/${entry.id}`)}
                   style={{ gap: space.sm }}
                 >

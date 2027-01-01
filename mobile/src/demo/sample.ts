@@ -15,6 +15,7 @@ import {
   type NetWorthFxRate,
   type NetWorthPrice,
   type PayoutHistory,
+  POLICY_TITLE,
   type ResearchStatus,
   researchAlertsPath,
   roundTo,
@@ -24,12 +25,14 @@ import type {
   AccountItem,
   AlertRow,
   EventDetailView,
+  MethodologyDoc,
   MobileUser,
   RawHoldingDoc,
   ResearchChecklistRow,
   ResearchDetailData,
   ResearchScenarioRow,
   SettingsData,
+  ValueRevision,
 } from '@/lib/types'
 
 /**
@@ -87,12 +90,24 @@ export interface StoredNote {
   }
   /** The valuation the buy zone was set against. */
   readonly zoneStamp: ValuationStamp | null
+  /** The values per share before this one, oldest first. */
+  readonly earlierValues: readonly ValueRevision[]
+  readonly revisionReason: string | null
+  /** The currency of its last value, kept while it has none. */
+  readonly valuedIn: string | null
+  /** It was once valued in another currency. */
+  readonly otherCurrency: boolean
   readonly scenarios: readonly (Omit<ResearchScenarioRow, 'id'> & { readonly id?: string })[]
   readonly expectedReturn: ResearchDetailData['expectedReturn']
   readonly checklistItems: readonly ResearchChecklistRow[]
   readonly indicators: ResearchDetailData['indicators']
   readonly updates: ResearchDetailData['updates']
   readonly updatedAt: string
+}
+
+export interface StoredVersion extends Omit<MethodologyDoc, 'updatedAt'> {
+  readonly parent: number
+  readonly savedAt: string
 }
 
 export interface StoredEvent extends Omit<EventDetailView, 'holdingId' | 'researchId'> {
@@ -112,6 +127,8 @@ export interface DemoStore {
   holdings: RawHoldingDoc[]
   notes: StoredNote[]
   events: StoredEvent[]
+  /** Every save of the methodology, oldest first. The last one of a document is the document. */
+  methodology: StoredVersion[]
   alerts: StoredAlert[]
   inbox: FiredAlertLine[]
   artifacts: StoredArtifact[]
@@ -144,6 +161,10 @@ export const BLANK_NOTE: Omit<StoredNote, 'id' | 'updatedAt'> = {
   intrinsicValue: { valuePerShare: null, currency: null, asOf: null },
   buyZone: { low: null, high: null, currency: null },
   zoneStamp: null,
+  earlierValues: [],
+  revisionReason: null,
+  valuedIn: null,
+  otherCurrency: false,
   scenarios: [],
   expectedReturn: { annualizedPct: null, horizonYears: null, notes: null },
   checklistItems: [],
@@ -352,6 +373,33 @@ export function sampleLedger(now: Date): DemoStore {
         ...byHand(74_500, 'EUR', 12),
       }),
     ],
+    methodology: [
+      {
+        id: 1,
+        text:
+          'I buy businesses I can explain, at a price that leaves room for me to be wrong.\n\n' +
+          'No single company is more than a fifth of what I own.',
+        days: -380,
+      },
+      {
+        id: 2,
+        text:
+          'I buy businesses I can explain, at a price that leaves room for me to be wrong.\n\n' +
+          '## Position sizing\n\n' +
+          'No single company is more than a tenth of what I own. Most of the money sits in one ' +
+          'broad fund.\n\n' +
+          '## Sell rules\n\n' +
+          'I sell when the reason I bought is gone, not when the price falls.',
+        days: -60,
+      },
+    ].map(({ id, text, days }) => ({
+      id,
+      parent: 1,
+      title: POLICY_TITLE,
+      status: 'current' as const,
+      body: lexicalFromText(text),
+      savedAt: at(days),
+    })),
     notes: [
       note(1, {
         company: 'Northwind Rail',
@@ -366,6 +414,11 @@ export function sampleLedger(now: Date): DemoStore {
         bullCase: lexicalFromText('More freight moves from roads to rail.'),
         bearCase: lexicalFromText('A long strike, or a recession that empties the trains.'),
         intrinsicValue: { valuePerShare: 88, currency: 'EUR', asOf: at(-40) },
+        earlierValues: [
+          { date: at(-400), value: 74, basis: 'point', reason: null },
+          { date: at(-210), value: 81, basis: 'point', reason: 'The new terminal opened early.' },
+        ],
+        revisionReason: 'Volumes grew faster than I assumed.',
         buyZone: {
           low: 52,
           high: 66,

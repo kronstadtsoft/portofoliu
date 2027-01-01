@@ -7,7 +7,7 @@ import {
   priceSeriesFor,
   type ResearchVersionRow,
   type RevisionTimelineData,
-  revisionSeries,
+  revisionHistory,
   seriesWindowStart,
 } from './research-revisions'
 
@@ -82,6 +82,8 @@ export interface TimelineRequest {
   readonly ownerId: number | null
   readonly quoteSymbol: string | null
   readonly currency: string
+  /** False where nothing uses the prices, which are many rows. */
+  readonly withPrices?: boolean
   readonly settings?: Pick<SettingsDoc, 'anchoringStreakThreshold' | 'anchoringFlagEnabled'>
 }
 
@@ -93,10 +95,13 @@ export async function readRevisionTimeline(
     listResearchVersions(cms, request.id, request.ownerId),
     request.settings === undefined ? getSettings(cms) : Promise.resolve(request.settings),
   ])
-  const revisions = revisionSeries(history.rows)
+  const { revisions, otherCurrency } = revisionHistory(history.rows)
   const [first] = revisions
   const rows =
-    request.quoteSymbol === null || first === undefined || revisions.length < 2
+    request.withPrices === false ||
+    request.quoteSymbol === null ||
+    first === undefined ||
+    revisions.length < 2
       ? []
       : await listPriceSeries(cms, request.quoteSymbol, seriesWindowStart(first.date, new Date()))
   const prices = priceSeriesFor(rows, request.currency)
@@ -105,6 +110,7 @@ export async function readRevisionTimeline(
     revisions,
     prices,
     currency: request.currency,
+    otherCurrency,
     streak: verdict.streak,
     flagged: settings.anchoringFlagEnabled && verdict.flagged,
     truncated: history.truncated,

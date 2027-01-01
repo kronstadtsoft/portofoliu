@@ -6,6 +6,7 @@ import {
   hexDigestsMatch,
   SESSION_SECONDS,
 } from '@portfolio/shared'
+import { starterWords } from '../i18n/written.server'
 import { asUser, type CmsUser, cmsFetch } from './cms.server'
 import { CMS_COOKIE } from './cookies.server'
 
@@ -208,7 +209,7 @@ export function cmsReaderForToken(env: Env, token: string): MobileCmsReader {
         throw unreadable(path, response.status)
       }
       try {
-        return await response.json()
+        return starterWords(path, await response.json())
       } catch {
         throw new MobileApiError(
           'The ledger returned an unreadable response.',
@@ -229,7 +230,7 @@ export function cmsReaderForToken(env: Env, token: string): MobileCmsReader {
         throw unreadable(path, response.status)
       }
       try {
-        return await response.json()
+        return starterWords(path, await response.json())
       } catch {
         throw new MobileApiError(
           'The ledger returned an unreadable response.',
