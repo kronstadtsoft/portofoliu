@@ -18,7 +18,9 @@ import { draftOf, type FormFailure } from './payload-errors'
 
 const EMPTY = phrase('Choose the file with what the fund holds.')
 
-const TOO_LARGE = phrase('That file is too large. The file of a fund can have 4 MB.')
+const TOO_LARGE = phrase(
+  'That file is too large. The file of a fund can have 4 MB and 20,000 rows.',
+)
 
 const PROBLEMS = {
   headings: phrase(

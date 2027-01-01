@@ -370,7 +370,11 @@ function ReviewStep({
     !changed &&
     (nothingNewIn(review) ||
       (offeredRows(review).length === 0 && historyCounts(review.rows).recorded > 0))
-  const missing = (['date', 'type'] as const).filter((field) => review.columns[field] === undefined)
+  // A list without types can still be read, by the sign of its quantities.
+  const unread = { date: true, type: review.rows.every(({ state }) => state === 'type') }
+  const missing = (['date', 'type'] as const).filter(
+    (field) => review.columns[field] === undefined && unread[field],
+  )
   const unsure = review.dayOrder === null || review.decimalMark === null
   const saves = offeredRows(review).filter(({ at }) => !answers.leftOut.includes(at)).length
   const check = () => send(historyFields(review, answers, 'check'))
@@ -408,7 +412,9 @@ function ReviewStep({
       {missing.length === 0 ? null : (
         <Notice tone="warn">
           {fill(words.notTrades, {
-            missing: missing.map((field) => `“${words.field[field]}”`).join(', '),
+            missing: missing
+              .map((field) => fill(words.quoted, { name: words.field[field] }))
+              .join(', '),
           })}
         </Notice>
       )}

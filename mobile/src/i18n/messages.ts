@@ -74,8 +74,8 @@ export const en = {
       'file-unreadable': 'That file could not be opened. Choose it again, or another one.',
       'import-empty': 'Choose a file, or paste a list with its row of headings.',
       'import-too-large':
-        'That file is too large. A list of text can have 256 KB, and an Excel file 2 MB. Save it as Excel, or leave out what you do not need.',
-      'fund-too-large': 'That file is too large. The file of a fund can have 4 MB.',
+        'That file is too large. A list can have 256 KB of text, also inside an Excel file, and an Excel file can have 2 MB. Leave out the rows or columns you do not need.',
+      'fund-too-large': 'That file is too large. The file of a fund can have 4 MB and 20,000 rows.',
       'import-not-text':
         'That file cannot be read. Choose a CSV file, or an Excel file (.xlsx) without a password. Save an older Excel file as .xlsx first.',
       'import-too-many':
@@ -466,6 +466,7 @@ export const en = {
       'The total is what a purchase cost with its fees, or what a sale brought after them. Pick a fee only when the total leaves it out.',
     feesNotAdded:
       'Not added to the amounts: {columns}. That is right when the total already includes them.',
+    quoted: '“{name}”',
     notTrades:
       'No column with {missing} was found, so this may not be a list of transactions. If it is, show below where to find it.',
     pickOrder:
@@ -611,7 +612,7 @@ export const en = {
       title: 'Over time',
       failed:
         'The return over time cannot be shown right now, because the daily prices did not load.',
-      notChanged: 'The new choice did not load, so this is still the one before it.',
+      notChanged: 'The latest figures did not load, so these are the ones from before.',
       none: 'No holding has daily prices to follow yet. For a holding with a price symbol they arrive overnight, and then this part shows how your investments did over a month, a year and longer.',
       own: 'Your investments',
       period: 'Period',
@@ -1049,8 +1050,9 @@ export const ro: Messages = {
       'file-unreadable': 'Fișierul nu a putut fi deschis. Alege-l din nou sau alege altul.',
       'import-empty': 'Alege un fișier sau lipește o listă, cu rândul de titluri.',
       'import-too-large':
-        'Fișierul este prea mare. O listă text poate avea 256 KB, iar un fișier Excel 2 MB. Salvează-l ca Excel sau lasă deoparte ce nu îți trebuie.',
-      'fund-too-large': 'Fișierul este prea mare. Fișierul unui fond poate avea 4 MB.',
+        'Fișierul este prea mare. O listă poate avea 256 KB de text, și într-un fișier Excel, iar fișierul Excel poate avea 2 MB. Lasă deoparte rândurile sau coloanele de care nu ai nevoie.',
+      'fund-too-large':
+        'Fișierul este prea mare. Fișierul unui fond poate avea 4 MB și 20.000 de rânduri.',
       'import-not-text':
         'Fișierul nu poate fi citit. Alege un fișier CSV sau un fișier Excel (.xlsx) fără parolă. Un fișier Excel mai vechi trebuie salvat întâi ca .xlsx.',
       'import-too-many':
@@ -1458,6 +1460,7 @@ export const ro: Messages = {
     totalNote:
       'Totalul este cât a costat o cumpărare cu comisioane sau cât a adus o vânzare după ele. Alege un comision doar când totalul nu îl cuprinde.',
     feesNotAdded: 'Neadăugate la sume: {columns}. Este corect când totalul le cuprinde deja.',
+    quoted: '„{name}”',
     notTrades:
       'Nu am găsit nicio coloană cu {missing}, așa că poate nu este o listă de tranzacții. Dacă este, arată mai jos unde se află.',
     pickOrder:
@@ -1640,7 +1643,7 @@ export const ro: Messages = {
       title: 'În timp',
       failed:
         'Randamentul în timp nu poate fi afișat acum, fiindcă prețurile zilnice nu s-au încărcat.',
-      notChanged: 'Noua alegere nu s-a încărcat, așa că o vezi tot pe cea dinainte.',
+      notChanged: 'Cifrele noi nu s-au încărcat, așa că le vezi pe cele dinainte.',
       none: 'Nicio deținere nu are încă prețuri zilnice. Pentru o deținere cu simbol, ele sosesc peste noapte, iar aici apare apoi cum au mers investițiile tale într-o lună, într-un an și mai mult.',
       own: 'Investițiile tale',
       period: 'Perioada',

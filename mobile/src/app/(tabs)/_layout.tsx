@@ -31,7 +31,7 @@ export default function TabLayout() {
           borderTopColor: c.hairline,
           borderTopWidth: StyleSheet.hairlineWidth * 2,
         },
-        tabBarAllowFontScaling: Platform.OS === 'ios',
+        tabBarAllowFontScaling: false,
         tabBarLabelStyle: {
           fontSize: 11 * grows,
           fontWeight: '600',
