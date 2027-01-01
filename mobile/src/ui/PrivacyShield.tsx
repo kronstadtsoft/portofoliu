@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { AppState, Platform, StyleSheet, View } from 'react-native'
 import { useAppSwitcherShield } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
+import { Cover } from './Cover'
 import { Wordmark } from './primitives'
 import { useColors } from './theme'
 
@@ -56,26 +57,18 @@ export function PrivacyShield() {
   }
 
   return (
-    <View
-      accessible={true}
-      accessibilityLabel="Portofoliu privacy cover"
-      style={[styles.cover, { backgroundColor: c.paper }]}
-    >
-      <Wordmark size={30} />
-    </View>
+    <Cover>
+      <View
+        accessible={true}
+        accessibilityLabel="Portofoliu"
+        style={[styles.cover, { backgroundColor: c.paper }]}
+      >
+        <Wordmark size={30} />
+      </View>
+    </Cover>
   )
 }
 
 const styles = StyleSheet.create({
-  cover: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 9999,
-    elevation: 9999,
-  },
+  cover: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 })

@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react'
-import { Text, View } from 'react-native'
+import { BackHandler, Keyboard, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useI18n } from '@/i18n'
 import { useSession } from '@/lib/session'
@@ -20,6 +20,16 @@ export function BiometricGate() {
   useEffect(() => {
     void unlock()
   }, [unlock])
+
+  // The ledger may lie open under this screen: its keyboard goes, and Back must not reach it.
+  useEffect(() => {
+    Keyboard.dismiss()
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      BackHandler.exitApp()
+      return true
+    })
+    return () => back.remove()
+  }, [])
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }}>
