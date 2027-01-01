@@ -29,6 +29,21 @@ describe('readPages', () => {
     expect(truncated).toBe(true)
   })
 
+  it('asks for several pages at once when it knows how many there are, and keeps their order', async () => {
+    let open = 0
+    let most = 0
+    const { payloads } = await readPages(async ({ page }) => {
+      open += 1
+      most = Math.max(most, open)
+      await Promise.resolve()
+      open -= 1
+      return { page: Number(page), hasNextPage: Number(page) < 15, totalPages: 15 }
+    })
+
+    expect(payloads).toMatchObject(Array.from({ length: 15 }, (_, index) => ({ page: index + 1 })))
+    expect(most).toBe(6)
+  })
+
   it('stops at totalPages when a page keeps saying there is a next one', async () => {
     const { payloads, truncated } = await readPages(() =>
       Promise.resolve({ hasNextPage: true, totalPages: 2 }),

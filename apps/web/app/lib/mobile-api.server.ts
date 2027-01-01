@@ -27,6 +27,7 @@ import {
   TWO_STEP_WRONG_CODE,
   withinRateLimit,
 } from '@portfolio/shared'
+import { activityFilterOf } from './activity-filter'
 import { holdingUnwatched, watchBlockedBecause } from './alerts'
 import {
   confirmBuyZoneDoc,
@@ -1451,7 +1452,10 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
     return mobileJson({ overTime: shownOverTime(overTime, ctx.url.searchParams) })
   }
   if (head === 'activity' && second === undefined && method === 'GET') {
-    return mobileJson(await readAllTransactions(ctx.cms, ctx.url.searchParams.has('all')))
+    const { searchParams } = ctx.url
+    return mobileJson(
+      await readAllTransactions(ctx.cms, searchParams.has('all'), activityFilterOf(searchParams)),
+    )
   }
   if (head === 'exposure' && second === undefined && method === 'GET') {
     return handleExposure(ctx)

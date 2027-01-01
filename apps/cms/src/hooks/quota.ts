@@ -38,7 +38,7 @@ const MEMBER_DOCUMENT_QUOTAS: Record<QuotaCollection, number> = {
   policies: 20,
   research: 200,
   tags: 100,
-  transactions: 2000,
+  transactions: 10_000,
 }
 
 const MEMBER_RESEARCH_QUOTE_SYMBOLS = 100

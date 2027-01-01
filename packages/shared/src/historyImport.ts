@@ -9,8 +9,8 @@ import {
 import type { ReturnGap, TransactionType } from './transactions'
 import type { CurrencyCode } from './types'
 
-/** Five hundred trades with long names come to about half of this. */
-export const MAX_LIST_BYTES = 262_144
+/** Two thousand trades with long names come to about this. */
+export const MAX_LIST_BYTES = 524_288
 
 /** The broadest funds have some 13,000 lines, which is far longer than any statement. */
 export const MAX_FUND_FILE_BYTES = 4 * 1024 * 1024

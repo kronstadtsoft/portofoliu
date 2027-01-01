@@ -256,7 +256,7 @@ describe('who may import, and into what', () => {
     ['an account id that is not one', { accountId: '10', rows: ROWS }, 404],
     ['an archived account', { accountId: 11, rows: ROWS }, 400],
     ['no rows', { rows: [] }, 400],
-    ['too many rows', { rows: Array.from({ length: 101 }, () => ROWS[0]) }, 400],
+    ['too many rows', { rows: Array.from({ length: 201 }, () => ROWS[0]) }, 400],
   ])('refuses %s', async (_what, body, status) => {
     expect((await staged().send(body)).status).toBe(status)
   })

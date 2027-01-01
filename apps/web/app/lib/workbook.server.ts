@@ -20,7 +20,7 @@ const MAX_ROWS = 20_000
 const MAX_SHEETS = 40
 
 /** Of all the sheets together, since a few words can be repeated in every cell. */
-const MAX_TEXT = MAX_SHEETS * MAX_LIST_BYTES
+const MAX_TEXT = 10 * 1024 * 1024
 
 /** Pages are often laid out in tables, so the one with the list can come late. */
 const MAX_TABLES = 200

@@ -1,5 +1,5 @@
 import { EXPOSURE_FIELDS, type ExposureField, exposureLabel } from '@portfolio/shared'
-import { ShareBars } from '../components/charts'
+import { CurrencySplit, ShareBars } from '../components/charts'
 import { RouteErrorBoundary } from '../components/route-error'
 import {
   AccentLink,
@@ -26,10 +26,13 @@ export function meta() {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
-  const { currency, names, split, look } = await readExposurePage(cmsReader(env, request))
+  const { currency, currencies, names, split, look } = await readExposurePage(
+    cmsReader(env, request),
+  )
   const saved = savedOf(new URL(request.url).searchParams)
   return {
     currency,
+    currencies,
     split,
     look,
     savedName: names.get(saved?.id ?? 0) ?? null,
@@ -207,7 +210,7 @@ function Missing({ split, currency }: { split: Split; currency: string }) {
 }
 
 export default function Exposure({ loaderData }: Route.ComponentProps) {
-  const { split, look, labels, currency, savedName } = loaderData
+  const { split, look, labels, currency, currencies, savedName } = loaderData
   return (
     <div className="space-y-8">
       <PageHeading kicker={t('Holdings')} title={t('Sectors and countries')} />
@@ -235,6 +238,21 @@ export default function Exposure({ loaderData }: Route.ComponentProps) {
             {EXPOSURE_FIELDS.map((field) => (
               <Side key={field} field={field} split={split} labels={labels} currency={currency} />
             ))}
+            <Card className="p-6 max-sm:p-5">
+              <h2 className={KICKER}>{t('By currency')}</h2>
+              <div className="mt-4">
+                <CurrencySplit
+                  shares={currencies}
+                  currency={currency}
+                  caption={t('Your stocks and funds, by currency')}
+                />
+              </div>
+              <p className="mt-4 text-xs text-ink-faint">
+                {t(
+                  'The currency each holding is priced in. A fund priced in one currency can own assets in others.',
+                )}
+              </p>
+            </Card>
           </div>
           {look.hasFunds ? <Companies look={look} total={split.total} currency={currency} /> : null}
           <Missing split={split} currency={currency} />

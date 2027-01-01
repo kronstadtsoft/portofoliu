@@ -75,14 +75,15 @@ const NOT_SAVED = 'This row could not be saved.'
 const OUT_OF_TIME = 'Not saved: the import ran out of time. Import the rows again to finish.'
 
 /** Together well under the time the callers wait. */
-const SYMBOL_CHECKS_MS = 10_000
+const SYMBOL_CHECKS_MS = 18_000
 
 const SAVES_MS = 15_000
 
 const log = workerLog('portfolio-cms')
 
 // A member who fixes one row at a time checks a list often, so a call is cheap. What must stay
-// rare is a call that asks the price sources about many symbols, so those count for more.
+// rare is a call that asks the price sources about many symbols, so those count for more. The limit
+// lets a full list of new symbols be checked, corrected, checked and saved within one minute.
 const SYMBOLS_PER_CALL = 10
 
 const importLimiter = (): RateLimit | undefined => {

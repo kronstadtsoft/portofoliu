@@ -1088,8 +1088,8 @@ export const RO = {
     'Înregistrarea a fost salvată în altă parte, poate în altă filă, după ce ai deschis-o, deci modificările tale nu s-au salvat. Sunt încă în formularul de mai jos. Salvează din nou ca să înlocuiești versiunea mai nouă sau anulează ca să o păstrezi.',
 
   // lib/list-upload.server.ts
-  'That file is too large. A list can have 256 KB of text, also inside an Excel file, and an Excel file can have 2 MB. Leave out the rows or columns you do not need.':
-    'Fișierul este prea mare. O listă poate avea 256 KB de text, și într-un fișier Excel, iar fișierul Excel poate avea 2 MB. Lasă deoparte rândurile sau coloanele de care nu ai nevoie.',
+  'That file is too large. A list can have 512 KB of text, also inside an Excel file, and an Excel file can have 2 MB. Leave out the rows or columns you do not need.':
+    'Fișierul este prea mare. O listă poate avea 512 KB de text, și într-un fișier Excel, iar fișierul Excel poate avea 2 MB. Lasă deoparte rândurile sau coloanele de care nu ai nevoie.',
   'That file has headings but no holdings under them, so nothing was read from it.':
     'Fișierul are capete de coloană, dar nicio deținere sub ele, așa că nu s-a citit nimic din el.',
   'That file is too large. The file of a fund can have 4 MB and 20,000 rows.':
@@ -1712,6 +1712,7 @@ export const RO = {
   'Sectors and countries — Portofoliu': 'Sectoare și țări — Portofoliu',
   'Your stocks and funds, by sector': 'Acțiunile și fondurile tale, pe sectoare',
   'Your stocks and funds, by country': 'Acțiunile și fondurile tale, pe țări',
+  'Your stocks and funds, by currency': 'Acțiunile și fondurile tale, pe monede',
   'What your funds have in common': 'Ce au în comun fondurile tale',
   'No company is among the largest of two of your funds.':
     'Nicio companie nu este printre cele mai mari din două dintre fondurile tale.',
@@ -2103,6 +2104,14 @@ export const RO = {
   'Company or ticker': 'Companie sau ticker',
   'Filter by tag': 'Filtrează după etichetă',
   'All tags': 'Toate etichetele',
+  'Find transactions': 'Caută tranzacții',
+  'Holding or symbol': 'Deținere sau simbol',
+  'All types': 'Toate tipurile',
+  From: 'De la',
+  To: 'Până la',
+  'No transaction matches.': 'Nicio tranzacție nu se potrivește.',
+  'transaction matches': 'tranzacție se potrivește',
+  'transactions match': 'tranzacții se potrivesc',
   Apply: 'Aplică',
   Clear: 'Golește',
   'No research notes yet': 'Nicio notă de cercetare încă',

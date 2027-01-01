@@ -42,7 +42,7 @@ export function cmsOrigin(env: Env): string {
 const CMS_TIMEOUT_MS = 10_000
 
 // Building an export archive or erasing a membership walks every row the member owns, and an
-// import looks up and saves up to a hundred holdings, or fifty transactions.
+// import looks up and saves up to two hundred holdings, or fifty transactions.
 const SLOW_PATHS: ReadonlySet<string> = new Set([
   '/api/users/export',
   '/api/users/delete-membership',

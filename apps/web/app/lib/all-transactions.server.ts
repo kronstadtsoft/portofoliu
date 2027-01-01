@@ -1,9 +1,10 @@
 import { factorsTo, receivedIncome } from '@portfolio/shared'
+import { type ActivityFilter, activityWhere, NO_FILTER, ofNamed } from './activity-filter'
 import type { CmsReader } from './cms-read.server'
 import { dividendsToRecord } from './dividends.server'
 import { todayIso } from './ledger-fields'
 import { computePortfolio } from './portfolio.server'
-import { withDistinctNames } from './transactions'
+import { ENTRIES_SHOWN, withDistinctNames } from './transactions'
 import {
   incomeFilter,
   latestTransactions,
@@ -12,15 +13,22 @@ import {
 } from './transactions.server'
 
 /** The transactions and income of every holding, as the page and the phone show them. */
-export async function readAllTransactions(cms: CmsReader, all: boolean) {
-  const [read, received, latest] = await Promise.all([
+export async function readAllTransactions(
+  cms: CmsReader,
+  all: boolean,
+  filter: ActivityFilter = NO_FILTER,
+) {
+  const where = activityWhere(filter)
+  const [read, received, found] = await Promise.all([
     computePortfolio(cms),
     listTransactions(cms, incomeFilter),
-    all
-      ? listTransactions(cms).then((entries) => ({ entries, count: entries.length }))
-      : latestTransactions(cms),
+    all || filter.query !== ''
+      ? listTransactions(cms, where).then((entries) => ({ entries, count: entries.length }))
+      : latestTransactions(cms, where),
   ])
   const portfolio = { ...read, holdings: withDistinctNames(read.holdings, read.accounts) }
+  const named =
+    filter.query === '' ? null : ofNamed(filter.query, portfolio.holdings, found.entries)
   const { baseCurrency } = portfolio.breakdown
   const today = todayIso(portfolio.timeZone)
   const [dividends, expected] = await Promise.all([
@@ -28,7 +36,8 @@ export async function readAllTransactions(cms: CmsReader, all: boolean) {
     readExpected(cms, portfolio, received),
   ])
   return {
-    ...latest,
+    entries: named === null ? found.entries : all ? named : named.slice(0, ENTRIES_SHOWN),
+    count: named?.length ?? found.count,
     baseCurrency,
     dividends,
     names: portfolio.holdings.map(({ id, name }): readonly [number, string] => [id, name]),
