@@ -917,10 +917,7 @@ function expectedOf(store: DemoStore, now: Date): ExpectedIncome | null {
 }
 
 /** The expected dividends that the calendar lists, as the website works them out. */
-function expectedDividendsOf(
-  store: DemoStore,
-  now: Date,
-): NonNullable<CalendarData['expected']> | null {
+function expectedDividendsOf(store: DemoStore, now: Date): CalendarData['expected'] {
   const expected = expectedOf(store, now)
   const today = dayIn(now, store.settings.timeZone)
   const announced = store.events.flatMap(({ type, holding, date }) =>

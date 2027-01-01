@@ -50,7 +50,8 @@ export default function CalendarScreen() {
   const query = useCalendarQuery(month, type || undefined)
   const data = query.data
   // They come with the view the tab opens with, and stay while the member looks at other months.
-  const expected = useCalendarQuery().data?.expected
+  const opening = useCalendarQuery()
+  const expected = opening.data?.expected
 
   async function handleExportToCalendar(ev: CalendarEventView, dateIso: string) {
     void Haptics.selectionAsync()
@@ -101,7 +102,7 @@ export default function CalendarScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
-      <ScreenScroll onRefresh={() => query.refetch()}>
+      <ScreenScroll onRefresh={() => Promise.all([query.refetch(), opening.refetch()])}>
         <SavedCopy query={query} />
         <DisplayHeading
           title={t.calendar.title}

@@ -8,11 +8,7 @@ import { FullWindowOverlay } from 'react-native-screens'
  */
 export function Cover({ children }: { readonly children: ReactNode }) {
   const cover = <View style={styles.cover}>{children}</View>
-  return Platform.OS === 'ios' ? (
-    <FullWindowOverlay unstable_accessibilityContainerViewIsModal={true}>{cover}</FullWindowOverlay>
-  ) : (
-    cover
-  )
+  return Platform.OS === 'ios' ? <FullWindowOverlay>{cover}</FullWindowOverlay> : cover
 }
 
 const styles = StyleSheet.create({

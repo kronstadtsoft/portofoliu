@@ -6,6 +6,9 @@ import { type CurrencyCode, HOLDING_KINDS, type HoldingKind, LIABILITY_KIND } fr
 /** The most rows one import takes, so that it ends within the time a request has. */
 const MAX_IMPORT_ROWS = 200
 
+/** The same for transactions. A save stops in time, so a long history can take more than one. */
+const MAX_TRADE_ROWS = 2000
+
 const ISO_DAY_LENGTH = '2026-12-24'.length
 
 const MAX_HOLDING_NAME = 200
@@ -333,6 +336,7 @@ export {
   MAX_HOLDING_AMOUNT,
   MAX_HOLDING_NAME,
   MAX_IMPORT_ROWS,
+  MAX_TRADE_ROWS,
   planImport,
   readImportRow,
   samePosition,

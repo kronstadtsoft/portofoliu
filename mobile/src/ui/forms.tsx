@@ -2,11 +2,10 @@ import { CURRENCY_CODES, type CurrencyCode } from '@portfolio/shared'
 import * as Crypto from 'expo-crypto'
 import { router, Stack, useIsFocused, usePreventRemove } from 'expo-router'
 import { type ReactNode, useEffect, useState } from 'react'
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { HeldDraft } from '@/hooks/useDraft'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
-import type { Messages } from '@/i18n/messages'
 import { ApiError } from '@/lib/api'
 import { readDecimal } from '@/lib/decimalMark'
 import type { DraftProblems, SaveBody } from '@/lib/drafts'
@@ -15,6 +14,7 @@ import { formatQuantity } from '@/lib/format'
 import { closeKeyboard } from '@/lib/keyboard'
 import { Button, Chip, Field, type FieldProps, Note, Notice, ScreenScroll } from './primitives'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from './theme'
+import { useAsk } from './useAsk'
 
 /** The value at a field's path, such as `scenarios.0.value`. */
 const valueAt = (draft: unknown, path: string): unknown =>
@@ -40,11 +40,14 @@ const NOTHING_REFUSED: Refusal = { problems: {}, reason: null, draft: {} }
 
 const NOTHING_HELD: HeldDraft = { unsaved: false, newer: null }
 
-function askToDiscard(t: Messages, discard: () => void) {
-  Alert.alert(t.common.unsavedTitle, t.common.unsavedBody, [
-    { text: t.common.keepEditing, style: 'cancel' },
-    { text: t.common.discard, style: 'destructive', onPress: discard },
-  ])
+function useAskToDiscard(): (discard: () => void) => void {
+  const { t } = useI18n()
+  const ask = useAsk()
+  return (discard) =>
+    ask(t.common.unsavedTitle, t.common.unsavedBody, [
+      { text: t.common.keepEditing, style: 'cancel' },
+      { text: t.common.discard, style: 'destructive', onPress: discard },
+    ])
 }
 
 interface Failure {
@@ -56,6 +59,8 @@ interface Failure {
 /** Runs one write at a time and keeps its failure where the form can show it. */
 export function useWrite(draft: object, held: HeldDraft = NOTHING_HELD) {
   const { t } = useI18n()
+  const ask = useAsk()
+  const askToDiscard = useAskToDiscard()
   const invalidate = useInvalidateLedger()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<Failure | null>(null)
@@ -111,7 +116,7 @@ export function useWrite(draft: object, held: HeldDraft = NOTHING_HELD) {
   }
 
   function confirm(title: string, message: string, write: () => Promise<void>, label?: string) {
-    Alert.alert(title, message, [
+    ask(title, message, [
       { text: t.common.cancel, style: 'cancel' },
       {
         text: label ?? t.common.delete,
@@ -153,7 +158,7 @@ export function useWrite(draft: object, held: HeldDraft = NOTHING_HELD) {
   }
 
   /** For a button that closes the editor without saving what is typed in it. */
-  const orKeepEditing = (then: () => void) => () => (held.unsaved ? askToDiscard(t, then) : then())
+  const orKeepEditing = (then: () => void) => () => (held.unsaved ? askToDiscard(then) : then())
 
   return {
     busy,
@@ -203,11 +208,12 @@ export function EditorScreen({
 }) {
   const c = useColors()
   const { t } = useI18n()
+  const askToDiscard = useAskToDiscard()
   const [discarded, setDiscarded] = useState(false)
   usePreventRemove(guard.unsaved && !discarded, ({ repeat }) => {
     // A running save closes the editor itself.
     if (!busy) {
-      askToDiscard(t, () => {
+      askToDiscard(() => {
         setDiscarded(true)
         repeat()
       })

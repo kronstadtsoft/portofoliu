@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker'
 import * as Haptics from 'expo-haptics'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useInvalidateLedger, useResearchDetailQuery } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
 import { LABELS, labelOf } from '@/i18n/labels'
@@ -35,12 +35,14 @@ import {
 } from '@/ui/primitives'
 import { useWayOut } from '@/ui/SheetScreen'
 import { fonts, MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
+import { useAsk } from '@/ui/useAsk'
 
 export default perRecord(ResearchDetailScreen)
 
 function ResearchDetailScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
+  const ask = useAsk()
   const { api } = useSession()
   const invalidate = useInvalidateLedger()
   const params = useLocalSearchParams<{ id?: string; at?: string }>()
@@ -201,7 +203,7 @@ function ResearchDetailScreen() {
   }
 
   function handleDeleteArtifact(artifactId: number) {
-    Alert.alert(t.common.delete, t.research.documentDeleteTitle, [
+    ask(t.common.delete, t.research.documentDeleteTitle, [
       { text: t.common.cancel, style: 'cancel' },
       {
         text: t.common.delete,

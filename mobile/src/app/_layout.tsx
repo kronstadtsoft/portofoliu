@@ -95,7 +95,7 @@ function PushAlerts() {
 
   useEffect(() => {
     const link = pushedLink(tapped?.notification.request.content.data)
-    // Until the app is in front, the biometric lock may still close what would open here.
+    // Until the app is in front, a lock at its start may still keep the ledger from opening.
     if (link === null || !active) {
       return
     }

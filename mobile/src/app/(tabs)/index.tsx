@@ -487,14 +487,12 @@ export default function NetWorthScreen() {
                 label={t.wholeReturn.title}
                 variant="quiet"
                 compact={true}
-                accessibilityLabel={t.wholeReturn.open}
                 onPress={() => router.push('/return')}
               />
               <Button
                 label={t.activity.title}
                 variant="quiet"
                 compact={true}
-                accessibilityLabel={t.activity.open}
                 onPress={() => router.push('/activity')}
               />
               {data.byKind.some(({ kind, value }) => hasExposure(kind) && value > 0) ? (
@@ -502,7 +500,6 @@ export default function NetWorthScreen() {
                   label={t.exposure.title}
                   variant="quiet"
                   compact={true}
-                  accessibilityLabel={t.exposure.open}
                   onPress={() => router.push('/exposure')}
                 />
               ) : null}

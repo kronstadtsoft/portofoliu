@@ -96,14 +96,15 @@ function EventFormScreen() {
     queryFn: () => api.getEvent(editId as number),
   })
   const existing = editId === null ? null : (eventQuery.data ?? null)
+  const dividendSubject = params.dividend === undefined ? null : `holding:${params.dividend}`
   const { draft, opened, held, update, read } = useDraft<EventDraft>(
-    params.dividend === undefined
+    dividendSubject === null
       ? { title: '', date: today, type: 'checkpoint', subject: '', notes: '' }
       : {
           title: fill(t.calendar.dividendTitle, { name: params.name ?? '' }),
           date: today,
           type: 'ex-dividend',
-          subject: `holding:${params.dividend}`,
+          subject: dividendSubject,
           notes: '',
         },
     existing === null
@@ -113,8 +114,7 @@ function EventFormScreen() {
   )
   // The one on record comes first, since the row scrolls and would hide it. It stays put while the
   // member picks another.
-  const linked =
-    params.dividend === undefined ? opened?.draft.subject : `holding:${params.dividend}`
+  const linked = dividendSubject ?? opened?.draft.subject
   const subjects = [
     ...listed.filter((option) => option.value === linked),
     ...listed.filter((option) => option.value !== linked),
@@ -161,7 +161,7 @@ function EventFormScreen() {
         ) : null
       }
     >
-      {params.dividend === undefined ? null : <Notice>{t.calendar.estimatedDay}</Notice>}
+      {dividendSubject === null ? null : <Notice>{t.calendar.estimatedDay}</Notice>}
       <Field
         label={t.calendar.eventTitle}
         value={draft.title}

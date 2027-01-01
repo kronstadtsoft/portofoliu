@@ -25,6 +25,7 @@ import {
   layoutFor,
   learntLayout,
   learntSymbols,
+  MAX_TRADE_ROWS,
   MS_PER_DAY,
   NO_IMPORT_MEMORY,
   type PlannedRow,
@@ -51,9 +52,6 @@ import {
   newHoldingsIn,
 } from './new-holdings'
 import type { SelectOption } from './select-options'
-
-/** A save stops in time and says what is left, so a long history can take more than one. */
-export const MAX_TRADE_ROWS = 2000
 
 const FIELD_LABELS: Record<TradeField, string> = {
   date: phrase('Date'),

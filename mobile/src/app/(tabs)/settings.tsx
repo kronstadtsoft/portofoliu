@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics'
 import * as Sharing from 'expo-sharing'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
+import { Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { isDemo } from '@/demo/backend'
 import { useDraft } from '@/hooks/useDraft'
@@ -42,12 +42,14 @@ import {
   StatusBadge,
 } from '@/ui/primitives'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
+import { useAsk } from '@/ui/useAsk'
 
 const CONFIRMATION_MS = 8000
 
 export default function SettingsScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
+  const ask = useAsk()
   const {
     api,
     session,
@@ -171,7 +173,7 @@ export default function SettingsScreen() {
   }
 
   function handleDisconnectKey(id: number, label: string) {
-    Alert.alert(t.settings.disconnect, fill(t.settings.disconnectNamed, { name: label }), [
+    ask(t.settings.disconnect, fill(t.settings.disconnectNamed, { name: label }), [
       { text: t.common.cancel, style: 'cancel' },
       {
         text: t.settings.disconnect,
@@ -198,7 +200,7 @@ export default function SettingsScreen() {
       })
       return
     }
-    Alert.alert(t.settings.deleteConfirmTitle, t.settings.deleteConfirmBody, [
+    ask(t.settings.deleteConfirmTitle, t.settings.deleteConfirmBody, [
       { text: t.common.cancel, style: 'cancel' },
       {
         text: t.settings.deleteButton,
