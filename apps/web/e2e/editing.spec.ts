@@ -123,6 +123,8 @@ test.describe('editing the ledger in the app', () => {
     await expect(page.getByLabel('Kind')).toHaveValue('etf')
     await expect(page.getByRole('radio', { name: 'Priced by feed' })).toBeChecked()
     await expect(page.getByLabel('Symbol')).toHaveValue('CSPX.L')
+    // Outside the account, whose holdings a later test counts.
+    await page.getByLabel('Account').selectOption('Held directly')
     await page.locator('#feedQuantity').fill('3')
     await page.getByRole('button', { name: 'Add holding' }).click()
     await expect(page.getByText('Added iShares Core S&P 500.')).toBeVisible()
