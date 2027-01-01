@@ -9,8 +9,8 @@ import {
   newEntriesIn,
   type PlannedRow,
   planHistory,
-  readFactorOn,
   readingKey,
+  readOutlookRates,
   type TradeOutlook,
 } from '@portfolio/shared'
 import { accountOptions } from './cms-docs.server'
@@ -69,10 +69,7 @@ async function reviewOf(
   const rows = planHistory(list.rows, recorded)
   const added = newEntriesIn(rows)
   const names = distinctNames(portfolio.holdings, portfolio.accounts)
-  const factorOn = await readFactorOn(
-    (path) => cms.read(path),
-    [...recorded, ...added.map((entry) => ({ ...entry, id: 0 }))],
-  )
+  const factorOn = await readOutlookRates((path) => cms.read(path), recorded, added)
   const outlooks = historyOutlooks(
     portfolio.holdings.map((holding) => ({
       ...holding,

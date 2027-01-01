@@ -66,7 +66,7 @@ export const GAP_LINES: Record<ReturnGap, string> = {
 /** The same reasons, short enough to stand beside the name of a holding. */
 export const LEFT_OUT_LINES: Record<LeftOutGap, string> = {
   'no-trades': phrase('No purchase recorded'),
-  currencies: phrase('Transactions in more than one currency'),
+  currencies: phrase('Transactions in several currencies, without a rate for one of their days'),
   split: phrase('A stock split waits for your answer on the Holdings page'),
   quantity: phrase('Purchases and sales do not add up to its quantity'),
   outdated: phrase('Its value was written before the last trade'),

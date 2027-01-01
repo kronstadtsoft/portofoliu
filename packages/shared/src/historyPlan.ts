@@ -1,5 +1,5 @@
 import type { HistoryRowState } from './historyImport'
-import type { FactorOn } from './indexReturn'
+import { type FactorOn, readFactorOn } from './indexReturn'
 import { asArray, asNonEmptyString, asRecord } from './json'
 import {
   heldOf,
@@ -151,6 +151,21 @@ export const readingKey = (rows: readonly HistoryRow[]): Promise<string> =>
   sha256Hex(JSON.stringify(rows.map(({ holdingId, read }) => [holdingId, read])))
 
 /** What the trades of one holding say once the list is saved with those already recorded. */
+/** The rates that `historyOutlooks` needs, for the holdings that get new entries. */
+export const readOutlookRates = (
+  read: (path: string) => Promise<unknown>,
+  recorded: readonly LedgerTransaction[],
+  added: readonly NewEntry[],
+): Promise<FactorOn | null> => {
+  const entries = [...recorded, ...added]
+  return readFactorOn(
+    read,
+    [...new Set(added.map(({ holdingId }) => holdingId))].map((id) =>
+      entries.flatMap(({ holdingId, currency }) => (holdingId === id ? [currency] : [])),
+    ),
+  )
+}
+
 export interface TradeOutlook {
   readonly holdingId: number
   readonly name: string

@@ -8,6 +8,31 @@ import type { TradeField } from './tradeTable'
  */
 type Headings<Field extends string> = Readonly<Partial<Record<Field, readonly string[]>>>
 
+/** What `inContext` calls a column headed `Valeur` or `Valor` that names a security. */
+const SECURITY_VALUE = 'valeur mobiliere'
+
+const PRICE = /^(?:precio|prezzo|cotizacion|quotazione)\b/u
+
+const COUNTED =
+  /^(?:quantite|qte|nombre d|nb |cantidad|titulos|participaciones|acciones|numero de |n[º.] ?(?:de )?(?:titulos|acciones))/u
+
+/**
+ * The names of the columns with the two words settled that only their place explains. `Número` is
+ * a quantity right before a price, and an order number elsewhere. `Valeur` is the security before
+ * the quantity, and an amount after it.
+ */
+const inContext = (names: readonly string[]): readonly string[] =>
+  names.map((name, at) => {
+    if (name === 'numero' && PRICE.test(names[at + 1] ?? '')) {
+      return 'cantidad'
+    }
+    const counted = names.findIndex(
+      (other, place) =>
+        COUNTED.test(other) || (other === 'numero' && PRICE.test(names[place + 1] ?? '')),
+    )
+    return (name === 'valeur' || name === 'valor') && at < counted ? SECURITY_VALUE : name
+  })
+
 const SECURITY = {
   symbol: ['symbole', 'symbool', 'simbolo', 'tickersymbol', 'kurzel'],
   isin: ['isin-code', 'code isin', 'codice isin', 'codigo isin'],
@@ -37,8 +62,7 @@ const SECURITY = {
     'instrumento',
     'descripcion',
     'activo',
-    'valeur',
-    'valor',
+    SECURITY_VALUE,
   ],
   quantity: [
     'stuck',
@@ -61,13 +85,27 @@ const SECURITY = {
     'quantita',
     'numero azioni',
     'numero quote',
+    'numero titoli',
+    'numero di titoli',
+    'numero di azioni',
+    'numero di quote',
+    'n. titoli',
+    'n. azioni',
+    'nb titres',
+    'nb de titres',
     'cantidad',
     'titulos',
     'participaciones',
     'acciones',
-    'numero',
+    'numero de titulos',
+    'numero de acciones',
+    'numero de participaciones',
+    'nº titulos',
+    'nº de titulos',
+    'nº acciones',
+    'n. titulos',
   ],
-  // After the others: in Romanian and Italian it is the currency, in German the day of value.
+  // `Valuta` comes last: in Romanian and Italian it is the currency, in German the day of value.
   currency: ['wahrung', 'handelswahrung', 'devise', 'munt', 'munteenheid', 'divisa', 'valuta'],
 } as const
 
@@ -320,4 +358,4 @@ const FOREIGN_TRADE_HEADINGS: Headings<TradeField> = {
   ],
 }
 
-export { FOREIGN_HEADINGS, FOREIGN_TRADE_HEADINGS }
+export { FOREIGN_HEADINGS, FOREIGN_TRADE_HEADINGS, inContext }

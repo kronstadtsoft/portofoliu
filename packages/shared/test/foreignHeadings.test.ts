@@ -157,3 +157,165 @@ describe('a list of holdings in another language', () => {
     })
   })
 })
+
+describe('headings that could be taken for another field', () => {
+  it.each([
+    'Número;Fecha operación;Operación;Valor;Número de títulos;Precio;Importe neto;Divisa',
+    'Numero;Data operazione;Operazione;Titolo;N. titoli;Prezzo;Importo netto;Divisa',
+  ])('keeps the number of the order out of %s', (head) => {
+    expect(trades(head, '10234;14/02/2025;Compra;Apple;5;128,50;643,50;EUR')[0]).toMatchObject({
+      name: 'Apple',
+      read: BOUGHT,
+    })
+  })
+
+  it('reads the quantity that DEGIRO heads with Número, right before the price', () => {
+    expect(
+      trades(
+        'Fecha;Producto;Número;Precio;Total',
+        '14-02-2025;Apple;5;128,50;-643,50',
+        '15-02-2025;Apple;-5;128,50;643,50',
+      )[0]?.read,
+    ).toEqual(BOUGHT)
+  })
+
+  it.each(['Valuta', 'Valuta instrumentului', 'Valuta pozitiei', 'Valuta cost'])(
+    'reads the currency under %s in a Romanian list',
+    (head) => {
+      expect(
+        positions(
+          `Simbol;Denumire;Cantitate;Pret mediu;Valoare;${head}`,
+          'AAPL;Apple;5;100;600;USD',
+        ),
+      ).toMatchObject([{ costBasis: { amount: 500, currency: 'USD' } }])
+    },
+  )
+
+  it('does not take the German day of value for the currency', () => {
+    expect(
+      trades('Buchungstag;Valuta;Typ;Stück;Betrag', '14.02.2025;16.02.2025;Kauf;5;643,50')[0]?.read,
+    ).toEqual(BOUGHT)
+  })
+
+  it.each([
+    ['Titel', 'Stück', 'Kaufwert/Stück'],
+    ['Producto', 'Títulos', 'Coste/acción'],
+    ['Producto', 'Títulos', 'Coste (por título)'],
+    ['Titel', 'Stück', 'Wert (%)'],
+    ['Titel', 'Stück', 'Bestand in EUR'],
+    ['Titel', 'Stück', 'Anteile (%)'],
+  ])('leaves out %s;%s;%s', (...head) => {
+    expect(guessColumns(head)).toEqual({ name: 0, quantity: 1 })
+  })
+
+  it('tells a security from an amount under Valeur by its place', () => {
+    expect(guessColumns(['Valeur', 'Quantité', 'Cours'])).toEqual({ name: 0, quantity: 1 })
+    expect(guessColumns(['Symbole', 'Quantité', 'PRU', 'Valeur'])).toEqual({
+      symbol: 0,
+      quantity: 1,
+      unitCost: 2,
+      value: 3,
+    })
+  })
+
+  it.each([
+    ['Liquid alternatives', undefined],
+    ['Corporate Actions', undefined],
+    ['Liquidités', 'cash'],
+    ['Liquidität', 'cash'],
+  ])('reads the kind %s as %s', (word, kind) => {
+    expect(positions('Nom;Type;Quantité', `X;${word};1`)[0]).toMatchObject(
+      kind === undefined ? { name: 'X' } : { kind },
+    )
+    expect(positions("Nom;Type d'actif;Quantité", `X;${word};1`)[0]?.['kind']).toBe(kind)
+  })
+})
+
+describe('words that change what happened', () => {
+  const typeOf = (word: string, state = 'Ausgeführt') => {
+    const read = trades('Datum;Typ;Stück;Betrag;Status', `14.02.2025;${word};5;643,50;${state}`)[0]
+      ?.read
+    return typeof read === 'object' ? read.type : read
+  }
+
+  it.each([
+    [
+      'dividend',
+      [
+        'Dividende nach Steuern',
+        'Dividend na belasting',
+        'Dividendo al netto delle imposte',
+        "Dividende net d'impôts",
+      ],
+    ],
+    [
+      'fee',
+      [
+        'Impôt sur dividende',
+        'Retenue à la source dividende',
+        'Prélèvement dividende',
+        'Prélèvements sociaux',
+        'Roerende voorheffing dividend',
+        'Solidaritätszuschlag Dividende',
+        'Impôts sur intérêts',
+        'Intérêts débiteurs',
+      ],
+    ],
+    [
+      'buy',
+      [
+        'Reinversión de dividendos',
+        'Dividendo reinvertido',
+        'Wiederanlage Dividende',
+        'Herbelegging dividend',
+        'Wertpapierkauf',
+      ],
+    ],
+    ['sell', ['Kaufoption verkauft']],
+    [
+      'type',
+      [
+        'Steuererstattung',
+        'Steuerrückerstattung',
+        'Gebührenerstattung',
+        'Rimborso imposte',
+        'Remboursement de frais',
+        'Devolución de retención',
+        'Teruggave dividendbelasting',
+        'Corrección compra',
+        'Extourne achat',
+        'Rettifica acquisto',
+        'Rückbuchung Dividende',
+        'Terugboeking dividend',
+        'Correzione dividendo',
+        'Riacquisto',
+        'A',
+        'K',
+        'Prélèvement SEPA',
+      ],
+    ],
+  ])('reads as %s: %s', (type, words) => {
+    expect(words.map((word) => [word, typeOf(word)])).toEqual(words.map((word) => [word, type]))
+  })
+
+  it('leaves out an order that was not carried out', () => {
+    const states = [
+      'Pendiente',
+      'En attente',
+      'Ausstehend',
+      'Offen',
+      'Nicht ausgeführt',
+      'No ejecutada',
+      'Non exécuté',
+      'Ineseguito',
+      'Verfallen',
+      'Vervallen',
+      'Scaduto',
+      'Caducada',
+      'Gestrichen',
+      'Gelöscht',
+    ]
+    expect(states.filter((state) => typeOf('Kauf', state) !== 'type')).toEqual([])
+    expect(typeOf('Kauf')).toBe('buy')
+  })
+})

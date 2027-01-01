@@ -1,6 +1,6 @@
 import { normalizeMinorUnits, toCurrencyCode } from './currencies'
 import { type DecimalMark, parseDecimal } from './decimal'
-import { FOREIGN_HEADINGS } from './foreignHeadings'
+import { FOREIGN_HEADINGS, inContext } from './foreignHeadings'
 import { isinIn } from './isin'
 import { folded } from './textSearch'
 import type { CurrencyCode, HoldingKind } from './types'
@@ -222,7 +222,7 @@ const plain = (text: string): string => folded(text).replace(/\s+/gu, ' ').trim(
 
 interface Heading {
   readonly words: string
-  /** Matches a heading that says more, as in `Average price (EUR)` or `Symbol/ISIN`. */
+  /** Matches a heading that says more, as in `Average price (EUR)` or `Symbol/ISIN`: in `more`. */
   readonly start: RegExp
 }
 
@@ -230,6 +230,11 @@ interface HeadingSearch<Field extends string> {
   readonly field: Field
   readonly headings: readonly Heading[]
 }
+
+const freely = (words: string): Heading => ({
+  words,
+  start: new RegExp(`^${words}\\b(?<more>.*)`, 'u'),
+})
 
 /** The fields in the order they are looked for, each with the headings it goes by. */
 const searchFor = <Field extends string>(
@@ -240,12 +245,20 @@ const searchFor = <Field extends string>(
   [...new Set(order)].map((field) => ({
     field,
     headings: [
-      ...headings[field].map((words) => ({ words, start: new RegExp(`^${words}\\b`, 'u') })),
+      ...headings[field].map(freely),
       // Only a currency or a mark may follow, as in `Wert in EUR`: `Numero` starts an order number.
-      ...(foreign[field] ?? []).map((words) => ({
-        words,
-        start: new RegExp(`^${words} ?(?:[([/].*|(?:(?:in|en) )?[a-z]{3}|[€$£])$`, 'u'),
-      })),
+      // Romanian shares `valuta`, and goes on after it: `Valuta instrumentului`.
+      ...(foreign[field] ?? []).map((words) =>
+        words === 'valuta'
+          ? freely(words)
+          : {
+              words,
+              start: new RegExp(
+                `^${words}(?<more> ?(?:[([/].*|(?:(?:in|en) )?[a-z]{3}|[€$£]))$`,
+                'u',
+              ),
+            },
+      ),
     ],
   }))
 
@@ -260,7 +273,14 @@ const SEARCH_ORDER = searchFor(
 const ABOUT_THE_FIELD =
   /%|\b(?:id|type|tip|date|data|currency|moneda|code|cod|number|percent|procent|change|gain)\b/u
 
-const PER_UNIT = /\bper\b|\/ ?(?:share|unit)|\bpe (?:unitate|actiune)\b/u
+const PER_UNIT =
+  /\b(?:per|pro)\b(?! ?\d)|\/ ?(?:share|unit|stuck|stk|anteil|titre|action|part|aandeel|stuk|azione|titolo|quota|accion|titulo|participacion)|\bpe (?:unitate|actiune)\b|\bpar (?:titre|action|part)\b|\bpor (?:titulo|accion|participacion)\b/u
+
+/** A figure for all the units, which a heading with the words for one unit does not hold. */
+const OF_ALL_UNITS: ReadonlySet<string> = new Set(['totalCost', 'value', 'amount'])
+
+// `Bestand in EUR` is what the units are worth, not how many there are.
+const IN_MONEY = /[€$£]|\b(?:eur|usd|gbp|chf|ron|sek|nok|dkk|pln|huf|czk)\b/u
 
 /** The columns a heading row names, each field and each column used once. */
 const columnsNamed = <Field extends string>(
@@ -268,7 +288,7 @@ const columnsNamed = <Field extends string>(
   search: readonly HeadingSearch<Field>[],
   isOther: (field: Field, name: string) => boolean = () => false,
 ): Partial<Record<Field, number>> => {
-  const names = headers.map(plain)
+  const names = inContext(headers.map(plain))
   const found: Partial<Record<Field, number>> = {}
   const used = new Set<number>()
   const claim = (matches: (name: string, heading: Heading, field: Field) => boolean) => {
@@ -287,12 +307,15 @@ const columnsNamed = <Field extends string>(
     }
   }
   claim((name, { words }) => name === words)
-  claim(
-    (name, { start }, field) =>
-      start.test(name) &&
-      !ABOUT_THE_FIELD.test(name.replace(start, '')) &&
-      !(field === 'totalCost' && PER_UNIT.test(name)),
-  )
+  claim((name, { start }, field) => {
+    const more = start.exec(name)?.groups?.['more']
+    return (
+      more !== undefined &&
+      !ABOUT_THE_FIELD.test(more) &&
+      !(OF_ALL_UNITS.has(field) && PER_UNIT.test(name)) &&
+      !(field === 'quantity' && IN_MONEY.test(more))
+    )
+  })
   return found
 }
 
@@ -514,11 +537,14 @@ const KIND_WORDS: readonly (readonly [RegExp, HoldingKind])[] = [
   [/fund|fond/u, 'fund'],
   [/bond|obligat|obbligaz|obligac|anleihe|\bbonos?\b|titlu|treasur/u, 'bond'],
   [
-    /stock|equit|share|actiun|\bactions?\b|aktie|aandeel|aandel|azion|accion|depositary|^[ag]dr$|^stk$|^cs$/u,
+    /stock|equit|share|actiun|^actions?\b|aktie|aandeel|aandel|azion|accion|depositary|^[ag]dr$|^stk$|^cs$/u,
     'stock',
   ],
   [/crypto|cripto|krypto|coin/u, 'crypto'],
-  [/cash|numerar|deposit|depozit|liquid|contant|efectivo|especes|tagesgeld|festgeld/u, 'cash'],
+  [
+    /cash|numerar|deposit|depozit|\bliquid(?:it|ez|idad|e mid)|contant|efectivo|especes|tagesgeld|festgeld/u,
+    'cash',
+  ],
   [/gold|\b(?:aur|goud|oro)\b|^or$/u, 'gold'],
   [
     /loan|debt|liabilit|mortgage|overdraft|credit|datori|imprumut|ipotec|leasing|kredit|darlehen|hypothe|emprunt|lening|prestit|mutuo|prestam|hipotec/u,

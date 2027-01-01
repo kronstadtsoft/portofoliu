@@ -384,6 +384,19 @@ export interface Held {
 const hasSeveral = (entries: readonly Transaction[]): boolean =>
   new Set(entries.map(({ currency }) => currency)).size > 1
 
+/** The entries in this currency, each at the rate of its day. Null when one has no rate. */
+export const convertedTo = <Entry extends Transaction>(
+  currency: CurrencyCode,
+  entries: readonly Entry[],
+  factorOn: FactorOn,
+): readonly Entry[] | null => {
+  const converted = entries.flatMap((entry) => {
+    const factor = factorOn(entry.currency, currency, entry.day)
+    return factor === null ? [] : [{ ...entry, amount: entry.amount * factor, currency }]
+  })
+  return converted.length === entries.length ? converted : null
+}
+
 /**
  * The entries in the currency of the first purchase, each at the rate of its own day, so that what
  * a currency gained or lost is part of the return. Null when a day has no rate.
@@ -396,11 +409,7 @@ export const inOneCurrency = <Entry extends Transaction>(
   if (currency === undefined || !hasSeveral(entries)) {
     return entries
   }
-  const converted = entries.flatMap((entry) => {
-    const factor = factorOn?.(entry.currency, currency, entry.day) ?? null
-    return factor === null ? [] : [{ ...entry, amount: entry.amount * factor, currency }]
-  })
-  return converted.length === entries.length ? converted : null
+  return factorOn === null ? null : convertedTo(currency, entries, factorOn)
 }
 
 /**

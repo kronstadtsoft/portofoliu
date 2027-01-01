@@ -262,7 +262,10 @@ const leavesFeesOut = (table: ImportTable, columns: TradeColumns): boolean | nul
 /** The columns a history names. A column of fees counts only when the amount leaves them out. */
 const guessTradeColumns = (table: ImportTable): TradeColumns => {
   const { headers } = table
-  const { fee, ...columns } = namedIn(headers)
+  const { fee, currency, ...others } = namedIn(headers)
+  // In German `Valuta` is the day of value.
+  const isDay = table.rows.some((row) => readDay(row[currency ?? -1] ?? '', 'day-first') !== null)
+  const columns = currency === undefined || isDay ? others : { ...others, currency }
   const amount = columns.amount === undefined ? '' : (headers[columns.amount] ?? '')
   if (fee === undefined) {
     return columns
@@ -452,14 +455,18 @@ const TIME_COLUMN = /^(?:time|trade time|execution time|ora|uhrzeit|zeit|heure|t
 
 // A trade that was undone or never done, money that came back, or a balance.
 const NO_TRADE =
-  /^(?:saldo|solde)\b|annul|korrekt|korrig|abgelehnt|abgebrochen|rejet|refus|geweiger|rifiut|rechaz|cancel|anula|storn|revers|correct|corecti|reject|respins|expir|fail|esuat|pending|refund|rebate|ramburs|\(ca\.?\)|\bsold (?:initial|final|precedent|anterior|curent|disponibil)/u
+  /^(?:saldo|solde)\b|annul|erstatt|rimbors|rembours|reembols|devoluc|teruggave|terugbetal|correz|correcc|rettific|rectific|extourne|ruckbuch|terugboek|korrekt|korrig|abgelehnt|abgebrochen|rejet|refus|geweiger|rifiut|rechaz|cancel|anula|storn|revers|correct|corecti|reject|respins|expir|fail|esuat|pending|refund|rebate|ramburs|\(ca\.?\)|\bsold (?:initial|final|precedent|anterior|curent|disponibil)/u
+
+// What the state of an order that was not carried out says. Too common to be looked for elsewhere.
+const NOT_DONE =
+  /pendiente|en attente|en cours|in attesa|in behandeling|ausstehend|\boffen|\bnicht\b|\bno\b|\bnon\b|\bniet\b|ineseguit|verfallen|vervallen|scadut|caducad|gestrichen|geloscht/u
 
 // Interactive Brokers repeats under a sale each lot that it closed.
 const LOT_ROW = /^(?:closed.?lot|wash sale)s?$/u
 
 // What a dividend says about its tax does not make it one.
 const ON_ITS_TAX =
-  /\b(?:tax.exempt(?:ed)?|tax.free|(?:net|after|before) (?:of )?tax|non.?taxable|scutit)\b/u
+  /\b(?:tax.exempt(?:ed)?|tax.free|(?:net|after|before) (?:of )?tax|(?:vor|nach) steuern?|(?:voor|na) belasting|net(?:te)? d.impots?|(?:avant|apres) impots?|al netto (?:delle imposte|della ritenuta)|(?:antes|despues) de impuestos|non.?taxable|scutit)\b/u
 
 // The first match counts, so a tax on a dividend is not income and a reinvested one is a purchase.
 // `You sold` comes before the name of what was sold, which can have any other word in it.
@@ -483,10 +490,10 @@ const TYPE_WORDS: readonly (readonly [RegExp, TransactionType])[] = [
     'sell',
   ],
   [
-    /\btax|withh|impozit|\bfees?\b|commission|comision|steuer|gebuhr|belasting|impost|impuesto|retencion|ritenuta|\b(?:frais|kosten|spese|gastos)\b/u,
+    /\btax|withh|impozit|\bfees?\b|commission|comision|steuer|gebuhr|belasting|impost|impuesto|retencion|ritenuta|\bimpots?\b|\bretenues?\b|\bprelevements? (?:socia|fisca|forfait|liberatoire|.*divid)|precompte|voorheffing|solidaritatszuschlag|debiteur|sollzins|debetrente|\b(?:frais|kosten|spese|gastos)\b/u,
     'fee',
   ],
-  [/reinvest|^drip$/u, 'buy'],
+  [/reinver|reinvest|wiederanlage|herbeleg|^drip$/u, 'buy'],
   [/divid|distribution|ausschuttung|ertragsgutschrift|distribuzione/u, 'dividend'],
   [
     /\binterest\b|dobanda|dobanzi|coupon|cupon|\bzins|\binteret|\brente\b|\binteress[ie]\b|\binteres(?:es)?\b|cedol/u,
@@ -494,7 +501,7 @@ const TYPE_WORDS: readonly (readonly [RegExp, TransactionType])[] = [
   ],
   [/rascumpar|redemption/u, 'sell'],
   [
-    /^[abck]$|\bbuy\b|(?:\b|wertpapier|aktien)kauf|\b(?:aan)?koop\b|\bachat|acquist|\bcompra|sparplan|bought|purchase|cumpar|achizit/u,
+    /^[bc]$|\bbuy\b|(?:\b|wertpapier|aktien)kauf\b|\b(?:aan)?koop\b|\bachat|\bacquist|\bcompra|sparplan|bought|purchase|cumpar|achizit/u,
     'buy',
   ],
   [
@@ -560,7 +567,8 @@ const tradeRowFrom = (
     const undone = row.some(
       (text, at) =>
         LOT_ROW.test(plain(text)) ||
-        (STATUS.test(plain(headers[at] ?? '')) && NO_TRADE.test(plain(text))),
+        (STATUS.test(plain(headers[at] ?? '')) &&
+          [NO_TRADE, NOT_DONE].some((words) => words.test(plain(text)))),
     )
     if (type === null || undone) {
       return 'type'

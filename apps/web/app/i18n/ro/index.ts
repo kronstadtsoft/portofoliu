@@ -1382,7 +1382,8 @@ export const RO = {
   'No return is shown because the holding has no current value in the currency of its transactions.':
     'Randamentul nu apare, fiindcă deținerea nu are o valoare curentă în moneda tranzacțiilor.',
   'No purchase recorded': 'Nicio cumpărare înregistrată',
-  'Transactions in more than one currency': 'Tranzacții în mai multe monede',
+  'Transactions in several currencies, without a rate for one of their days':
+    'Tranzacții în mai multe monede, fără curs pentru una dintre zile',
   'A stock split waits for your answer on the Holdings page':
     'O divizare de acțiuni așteaptă răspunsul tău în pagina Dețineri',
   'Purchases and sales do not add up to its quantity':

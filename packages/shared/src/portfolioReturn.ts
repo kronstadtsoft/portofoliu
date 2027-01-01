@@ -21,6 +21,7 @@ import {
   returnOverTime,
 } from './returnOverTime'
 import {
+  convertedTo,
   inUnitsHeld,
   isIncome,
   type Performance,
@@ -106,14 +107,10 @@ const partOf = (
   if (value === null) {
     return { gap: 'rate' }
   }
-  const converted: Transaction[] = []
   // Each entry in the units of now: its money is the same, and the daily prices are for those.
-  for (const entry of inUnitsHeld(entries, held) ?? entries) {
-    const factor = factorOn(entry.currency, baseCurrency, entry.day)
-    if (factor === null) {
-      return { gap: 'rate' }
-    }
-    converted.push({ ...entry, amount: entry.amount * factor, currency: baseCurrency })
+  const converted = convertedTo(baseCurrency, inUnitsHeld(entries, held) ?? entries, factorOn)
+  if (converted === null) {
+    return { gap: 'rate' }
   }
   const { id: holdingId, name } = holding
   const valued = market.breakdown.holdings.find((row) => row.holdingId === holdingId)

@@ -42,6 +42,7 @@ function ReturnCard({ performance }: { readonly performance: Performance }) {
       <Figure label={words.unrealised} {...gained(performance.unrealised)} />
       <Figure label={words.income} value={money(performance.income, currency)} />
       {fees === 0 ? null : <Figure label={words.fees} value={money(fees, currency)} />}
+      {performance.converted === true ? <Note>{fill(words.converted, { currency })}</Note> : null}
     </Card>
   )
 }

@@ -676,7 +676,7 @@ export const en = {
     notCounted: 'Not counted',
     gap: {
       'no-trades': 'No purchase recorded',
-      currencies: 'Transactions in more than one currency',
+      currencies: 'Transactions in several currencies, without a rate for one of their days',
       split: 'A stock split waits for your answer in Holdings',
       quantity: 'Purchases and sales do not add up to its quantity',
       outdated: 'Its value was written before the last trade',
@@ -872,6 +872,8 @@ export const en = {
     income: 'Income',
     fees: 'Separate fees',
     notTax: 'Against the average cost. Not a tax figure.',
+    converted:
+      'In {currency}. Amounts in another currency are converted at the rate of their day, so exchange rates are part of the return.',
     sameMoney: 'The same money in an index',
     fromFund: 'Read from a fund, with its costs: {names}.',
     sameMoneyNote:
@@ -1766,7 +1768,7 @@ export const ro: Messages = {
     notCounted: 'Neincluse',
     gap: {
       'no-trades': 'Nicio achiziție înregistrată',
-      currencies: 'Tranzacții în mai multe monede',
+      currencies: 'Tranzacții în mai multe monede, fără curs pentru una dintre zile',
       split: 'O divizare de acțiuni așteaptă răspunsul tău în Dețineri',
       quantity: 'Cumpărările și vânzările nu dau cantitatea deținută',
       outdated: 'Valoarea a fost scrisă înainte de ultima tranzacție',
@@ -1975,6 +1977,8 @@ export const ro: Messages = {
     income: 'Venituri',
     fees: 'Comisioane separate',
     notTax: 'Față de costul mediu. Nu este o cifră fiscală.',
+    converted:
+      'În {currency}. Sumele în altă monedă sunt convertite la cursul din ziua lor, deci cursul valutar face parte din randament.',
     sameMoney: 'Aceiași bani într-un indice',
     fromFund: 'Citite dintr-un fond, cu costurile lui: {names}.',
     sameMoneyNote:

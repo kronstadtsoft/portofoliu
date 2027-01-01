@@ -12,7 +12,7 @@ import {
   parseMarket,
   pendingSplitOf,
   positionAfter,
-  seriesFor,
+  rateSeriesFor,
   splitDecisionsOf,
   TRANSACTION_TYPES,
   type TradeProblem,
@@ -197,7 +197,7 @@ const paidAs = async (
     overrideAccess: true,
     pagination: false,
     req,
-    where: { series: { in: [...seriesFor(currency, into)] } },
+    where: { series: { in: [...rateSeriesFor([currency, into])] } },
   })
   const factor = factorOnDay(docs)(currency, into, day.slice(0, ISO_DAY_LENGTH))
   return factor === null ? null : { amount: amount * factor, currency: into }

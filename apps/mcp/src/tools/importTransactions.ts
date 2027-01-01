@@ -13,6 +13,7 @@ import {
   type PlannedRow,
   planHistory,
   readingKey,
+  readOutlookRates,
   saveHistory,
   TRANSACTION_TYPES,
   type TradeOutlook,
@@ -222,6 +223,7 @@ const importRows = async (
     recorded: recorded.rows,
     added: fresh,
     today: dayIn(new Date(), portfolio.settings.timeZone),
+    factorOn: await readOutlookRates((path) => cms.read(path), recorded.rows, fresh),
   })
 
   return {
