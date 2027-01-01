@@ -591,6 +591,11 @@ export default function NetWorthScreen() {
               variant="quiet"
               onPress={() => router.push('/return')}
             />
+            <Button
+              label={t.activity.open}
+              variant="quiet"
+              onPress={() => router.push('/activity')}
+            />
             {data?.byKind.some(({ kind, value }) => hasExposure(kind) && value > 0) ? (
               <Button
                 label={t.exposure.open}

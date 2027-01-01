@@ -31,6 +31,7 @@ import {
   readAlertInbox,
   readHoldingAlerts,
 } from './alerts.server'
+import { readAllTransactions } from './all-transactions.server'
 import { apiKeySection, apiKeyUsageQuery } from './api-keys'
 import { parseMonth, parseType, readEvents, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
 import { readMonthEvents } from './calendar-data.server'
@@ -1328,6 +1329,9 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   if (head === 'return' && second === 'over-time' && third === undefined && method === 'GET') {
     const { overTime } = await readWholeReturn(ctx.cms, { overTime: true })
     return mobileJson({ overTime: shownOverTime(overTime, ctx.url.searchParams) })
+  }
+  if (head === 'activity' && second === undefined && method === 'GET') {
+    return mobileJson(await readAllTransactions(ctx.cms, ctx.url.searchParams.has('all')))
   }
   if (head === 'exposure' && second === undefined && method === 'GET') {
     return handleExposure(ctx)

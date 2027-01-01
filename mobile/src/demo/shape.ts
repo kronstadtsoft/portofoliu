@@ -9,6 +9,7 @@ import {
   EXPOSURE_FIELDS,
   type ExposureField,
   effectiveValuation,
+  expectedIncome,
   expectedScenarioValue,
   exposureSplit,
   factorsTo,
@@ -20,6 +21,7 @@ import {
   isPriceAlertRule,
   isTrade,
   type LabelLocale,
+  type LedgerTransaction,
   MS_PER_DAY,
   matchesSearch,
   type NetWorthBreakdown,
@@ -30,11 +32,13 @@ import {
   type PriceHistories,
   performanceOf,
   portfolioReturnOf,
+  receivedIncome,
   SECTOR_LABELS,
   sharesFor,
   unrecordedDividends,
 } from '@portfolio/shared'
 import type {
+  ActivityData,
   AlertBoard,
   AlertObstacle,
   CalendarData,
@@ -82,7 +86,12 @@ const WEEK = 7
 
 const TRANSACTIONS_SHOWN = 200
 
+const ACTIVITY_SHOWN = 50
+
 const DIRECT = 'account:direct'
+
+const latestFirst = (entries: readonly LedgerTransaction[]): readonly LedgerTransaction[] =>
+  [...entries].sort((left, right) => right.day.localeCompare(left.day) || right.id - left.id)
 
 const day = (iso: string): string => iso.slice(0, 10)
 
@@ -769,9 +778,9 @@ export function transactionsOf(
 ): HoldingTransactionsData {
   const breakdown = valued(store, now)
   const today = dayIn(now, store.settings.timeZone)
-  const entries = store.transactions
-    .filter(({ holdingId }) => holdingId === holding.id)
-    .sort((left, right) => right.day.localeCompare(left.day) || right.id - left.id)
+  const entries = latestFirst(
+    store.transactions.filter(({ holdingId }) => holdingId === holding.id),
+  )
   const native = breakdown.holdings.find(
     ({ holdingId }) => holdingId === holding.id,
   )?.nativeCurrency
@@ -834,6 +843,29 @@ function demoCloses(store: DemoStore, today: string): PriceHistories {
       return [[symbol, { currency: quote.currency, days: { ...days, [today]: quote.price } }]]
     }),
   )
+}
+
+export function activityOf(store: DemoStore, all: boolean, now: Date): ActivityData {
+  const breakdown = valued(store, now)
+  const { baseCurrency } = breakdown
+  const today = dayIn(now, store.settings.timeZone)
+  const entries = latestFirst(store.transactions)
+  const holdings = store.holdings.map((holding) => ({ ...holding, ...NO_SPLITS, createdAt: null }))
+  return {
+    baseCurrency,
+    dividends: dividendsOf(store, now),
+    entries: all ? entries : entries.slice(0, ACTIVITY_SHOWN),
+    count: entries.length,
+    names: store.holdings.map(({ id, name }) => [id, name]),
+    income: receivedIncome(entries, factorsTo(store.fxRates, baseCurrency), today),
+    expected: expectedIncome(
+      holdings,
+      entries,
+      { breakdown, fxRates: store.fxRates, splits: new Map() },
+      store.payouts,
+      today,
+    ),
+  }
 }
 
 /** The demo has no history of rates, so each trade counts at the rate of today. */

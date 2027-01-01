@@ -232,6 +232,19 @@ describe('the demo ledger', () => {
     expect(data.history?.points).toHaveLength(0)
   })
 
+  test('lists every transaction, with the income that came and that is expected', async () => {
+    const data = await open().getActivity(false)
+    expect(data.count).toBe(5)
+    expect(data.entries[0]?.type).toBe('dividend')
+    expect(data.income?.lastYear).toBe(216)
+    expect(data.expected?.holdings.map(({ name }) => name)).toEqual([
+      'Northwind Rail',
+      'Harbor Software',
+    ])
+    expect(data.expected?.holdings[0]?.amount).toBeCloseTo(180 * 2.45)
+    expect(data.expected?.unknown.map(({ name }) => name)).toEqual(['Government bond 2031'])
+  })
+
   test('follows the return from day to day, with prices that agree with the trades', async () => {
     const api = open()
     const { overTime } = await api.getReturnOverTime({ period: '3m' })

@@ -29,6 +29,7 @@ import {
   sampleLedger,
 } from './sample'
 import {
+  activityOf,
   calendarOf,
   dashboardOf,
   eventOf,
@@ -469,6 +470,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
           ? { overTime: shownOverTime(overTime, params) }
           : { ...whole, overTime: null },
       )
+    }
+    if (head === 'activity') {
+      return json(activityOf(store, params.has('all'), clock()))
     }
     if (head === 'instruments') {
       return json({ matches: demoListings(params.get('q') ?? '') })

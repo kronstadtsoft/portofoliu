@@ -1453,6 +1453,29 @@ describe('what the phone reads', () => {
     expect(calls.map(({ path }) => path)).not.toContain('/api/price-history')
   })
 
+  it('lists the transactions and income of every holding', async () => {
+    answers['GET /api/transactions'] = page([
+      {
+        id: 9,
+        holding: 4,
+        type: 'dividend',
+        date: new Date(NOW.getTime() - 50 * 86_400_000).toISOString(),
+        quantity: null,
+        amount: 12,
+        currency: 'EUR',
+      },
+    ])
+    answers['GET /api/price-history'] = page([])
+    const response = await asMember('GET', 'activity')
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      entries: [{ id: 9, holdingId: 4 }],
+      names: [[4, holding.name]],
+      income: { lastYear: 12, byHolding: [{ holdingId: 4, amount: 12 }] },
+      expected: { dividends: [] },
+    })
+  })
+
   it('follows the return from day to day when the phone asks for it', async () => {
     answers['GET /api/transactions'] = page([])
     answers['GET /api/market-history'] = page([])

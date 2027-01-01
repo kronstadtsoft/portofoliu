@@ -184,6 +184,16 @@ export function useReturnOverTimeQuery(asked: {
   })
 }
 
+export function useActivityQuery(all: boolean) {
+  const { api, session } = useSession()
+  return useQuery({
+    queryKey: ['activity', session?.user.id, all],
+    enabled: session !== null,
+    placeholderData: keepPreviousData,
+    queryFn: () => api.getActivity(all),
+  })
+}
+
 export function useExposureQuery() {
   const { api, session } = useSession()
   const { locale } = useI18n()
@@ -285,6 +295,7 @@ export function useInvalidateLedger() {
       queryClient.invalidateQueries({ queryKey: ['holding-alerts'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-transactions'] }),
       queryClient.invalidateQueries({ queryKey: ['whole-return'] }),
+      queryClient.invalidateQueries({ queryKey: ['activity'] }),
       queryClient.invalidateQueries({ queryKey: ['exposure'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-exposure'] }),
       queryClient.invalidateQueries({ queryKey: ['calendar'] }),

@@ -1,21 +1,20 @@
-import type { LedgerTransaction, Performance } from '@portfolio/shared'
+import type { Performance } from '@portfolio/shared'
 import { router, useLocalSearchParams } from 'expo-router'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Text } from 'react-native'
 import { useHoldingTransactionsQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
-import { LABELS } from '@/i18n/labels'
-import { formatIsoDay, formatQuantity, formatSignedPct } from '@/lib/format'
-import { useHideAmounts } from '@/lib/privacy'
+import { formatIsoDay, formatSignedPct } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import type { HoldingTransactionsData } from '@/lib/types'
 import { DividendsCard } from '@/screens/DividendsCard'
 import { splitLine } from '@/screens/SplitCard'
+import { EntryRow } from '@/ui/EntryRow'
 import { useWrite } from '@/ui/forms'
 import { perRecord } from '@/ui/perRecord'
-import { Button, Card, DisplayHeading, MonoText, Note, Notice } from '@/ui/primitives'
+import { Button, Card, DisplayHeading, Note, Notice } from '@/ui/primitives'
 import { Figure, IndexCard, RATE_DIGITS, useMoney, useTone } from '@/ui/returns'
 import { SheetScreen } from '@/ui/SheetScreen'
-import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
+import { MAX_FONT_SCALE, space, useColors } from '@/ui/theme'
 
 function ReturnCard({ performance }: { readonly performance: Performance }) {
   const { t, locale } = useI18n()
@@ -86,61 +85,6 @@ function ReturnPart({ id, data }: { readonly id: number; readonly data: HoldingT
   )
 }
 
-function EntryRow({
-  entry,
-  first,
-}: {
-  readonly entry: LedgerTransaction
-  readonly first: boolean
-}) {
-  const c = useColors()
-  const { t, locale } = useI18n()
-  const money = useMoney()
-  const hidden = useHideAmounts()
-  const { id, holdingId, quantity, notes } = entry
-  // Units times a public price would give the hidden amount away.
-  const units =
-    quantity === null || hidden
-      ? ''
-      : ` · ${t.transactions.quantity} ${formatQuantity(quantity, locale)}`
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityHint={t.transactions.edit}
-      onPress={() => router.push(`/transaction-form?holding=${holdingId}&id=${id}`)}
-      style={({ pressed }) => [
-        styles.entry,
-        { borderTopColor: c.hairline, opacity: pressed ? 0.7 : 1 },
-        first && styles.first,
-      ]}
-    >
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text
-          maxFontSizeMultiplier={MAX_FONT_SCALE}
-          style={{ fontSize: 15, fontWeight: '600', color: c.ink }}
-        >
-          {LABELS[locale].transactionType[entry.type]}
-        </Text>
-        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 12, color: c.inkSoft }}>
-          {`${formatIsoDay(entry.day, locale)}${units}`}
-        </Text>
-        {notes === null ? null : (
-          <Text
-            maxFontSizeMultiplier={MAX_FONT_SCALE}
-            numberOfLines={2}
-            style={{ fontSize: 12, color: c.inkSoft }}
-          >
-            {notes}
-          </Text>
-        )}
-      </View>
-      <MonoText style={{ fontSize: 14, textAlign: 'right' }}>
-        {money(entry.amount, entry.currency)}
-      </MonoText>
-    </Pressable>
-  )
-}
-
 function Ledger({ id, data }: { readonly id: number; readonly data: HoldingTransactionsData }) {
   const c = useColors()
   const { t, locale } = useI18n()
@@ -188,15 +132,3 @@ function HoldingTransactionsScreen() {
     </SheetScreen>
   )
 }
-
-const styles = StyleSheet.create({
-  first: { borderTopWidth: 0 },
-  entry: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    minHeight: TOUCH,
-    paddingVertical: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-})

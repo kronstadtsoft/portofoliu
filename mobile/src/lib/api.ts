@@ -16,6 +16,7 @@ import { attachmentName } from './attachmentName'
 import { normalizeOrigin } from './config'
 import type {
   AccountItem,
+  ActivityData,
   AuthSession,
   CalendarData,
   DashboardData,
@@ -394,6 +395,10 @@ export function createApiClient(hooks: ClientHooks) {
 
     getWholeReturn(): Promise<PortfolioReturn> {
       return authedJson('/api/mobile/return')
+    },
+
+    getActivity(all: boolean): Promise<ActivityData> {
+      return authedJson(`/api/mobile/activity${all ? '?all=1' : ''}`)
     },
 
     /** One period as a line, beside one index. Null when the daily prices did not load. */

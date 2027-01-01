@@ -5,6 +5,7 @@ import type {
   ApiPlan,
   CurrencyCode,
   EventType,
+  ExpectedIncome,
   ExposureField,
   ExposurePart,
   ExposureSplit,
@@ -17,6 +18,7 @@ import type {
   NoMovement,
   PerformanceRead,
   PushPlatform,
+  ReceivedIncome,
   ResearchStatus,
   SocialProvider,
   StockSplit,
@@ -368,6 +370,20 @@ export interface HoldingTransactionsData {
   /** The latest entries; `count` says how many there are in all. */
   readonly entries: readonly LedgerTransaction[]
   readonly count: number
+}
+
+/** The transactions and income of every holding. */
+export interface ActivityData {
+  readonly baseCurrency: CurrencyCode
+  readonly dividends: readonly UnrecordedDividend[]
+  /** The latest entries, or all of them when asked; `count` says how many there are. */
+  readonly entries: readonly LedgerTransaction[]
+  readonly count: number
+  /** The name of each holding by its id. */
+  readonly names: readonly (readonly [number, string])[]
+  readonly income: ReceivedIncome | null
+  /** Null when it could not be worked out. Its `dividends` stay on the server. */
+  readonly expected: ExpectedIncome | null
 }
 
 export interface ResearchDetailData {

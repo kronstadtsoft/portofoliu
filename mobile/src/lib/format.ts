@@ -110,6 +110,13 @@ export function formatIsoDay(iso: string | null, locale: LocaleCode = 'en'): str
   }).format(date)
 }
 
+/** A month written as `2027-01`, in words. */
+export function formatIsoMonth(month: string, locale: LocaleCode): string {
+  return dates(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(`${month}-01T00:00:00.000Z`),
+  )
+}
+
 /** When a reading dates from. A value the member dated carries a day, stored as its midnight UTC. */
 export function sinceDay(
   since: { readonly at?: string; readonly day: string },

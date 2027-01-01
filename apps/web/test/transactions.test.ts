@@ -2,6 +2,7 @@ import {
   type CurrencyCode,
   type LedgerTransaction,
   ledgerTransactionOf,
+  receivedIncome,
   type TransactionType,
 } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
@@ -10,7 +11,7 @@ import {
   correctionIn,
   distinctNames,
   holdingChoices,
-  incomeOf,
+  incomeRows,
   newEntryIn,
   onForm,
   savedLine,
@@ -126,7 +127,7 @@ describe('income', () => {
     currency === 'EUR' ? 1 : currency === 'USD' ? 0.5 : null
 
   it('adds up by year and by holding, at one rate per currency', () => {
-    const income = incomeOf(
+    const income = receivedIncome(
       [
         entry('dividend', '2026-06-01', 100, 'USD'),
         entry('interest', '2026-01-01', 20, 'EUR', 8),
@@ -135,11 +136,10 @@ describe('income', () => {
         entry('buy', '2026-02-01', 999),
         entry('dividend', '2026-02-01', 40, 'JPY'),
       ],
-      names,
       factorOf,
       '2026-12-24',
     )
-    expect(income).toEqual({
+    expect(incomeRows(income, names)).toEqual({
       lastYear: 73,
       byYear: [
         { key: '2026', label: '2026', amount: 70 },
@@ -155,11 +155,12 @@ describe('income', () => {
 
   it('waits for the day that income is dated', () => {
     const early = [entry('dividend', '2026-12-24', 5), entry('dividend', '2026-12-25', 9)]
-    expect(incomeOf(early, names, factorOf, '2026-12-24')).toMatchObject({ lastYear: 5 })
+    expect(receivedIncome(early, factorOf, '2026-12-24')).toMatchObject({ lastYear: 5 })
   })
 
   it('is absent when nothing was received', () => {
-    expect(incomeOf([entry('buy', '2026-02-01', 9)], names, factorOf, '2026-12-24')).toBeNull()
+    const bought = [entry('buy', '2026-02-01', 9)]
+    expect(incomeRows(receivedIncome(bought, factorOf, '2026-12-24'), names)).toBeNull()
   })
 })
 

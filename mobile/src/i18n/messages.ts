@@ -563,6 +563,42 @@ export const en = {
       rate: 'No exchange rate for today or for one of its days',
     } as Record<LeftOutGap, string>,
   },
+  activity: {
+    title: 'Transactions and income',
+    open: 'See your transactions and income',
+    empty:
+      'Record what you bought, sold and received in dividends and interest, from a holding or from a file. This screen then shows it all together.',
+    received: 'Income in the last 12 months',
+    receivedNote: 'Dividends and interest you recorded, at today’s exchange rates.',
+    unconverted: {
+      one: '{n} entry is left out because no exchange rate is stored.',
+      other: '{n} entries are left out because no exchange rate is stored.',
+    } as CountMessage,
+    byYear: 'By year',
+    byHolding: 'By holding, last 12 months',
+    expected: 'Expected in the next 12 months',
+    expectedNote:
+      'An estimate before tax, at today’s exchange rates: what you hold now, if each holding pays the same as in its last year. A company can change or stop its dividend.',
+    nothing: 'There is nothing to estimate from yet.',
+    yields: 'Yield {now}, on cost {cost}',
+    yieldNow: 'Yield {now}',
+    recorded: 'What you recorded in the last 12 months',
+    payments: {
+      one: '{n} dividend, {perUnit} a unit',
+      other: '{n} dividends, {perUnit} a unit',
+    } as CountMessage,
+    byMonth: 'By month',
+    byMonthNote:
+      'A dividend is in the month of its ex-dividend day. The money usually comes some weeks later.',
+    unknown: {
+      one: '{n} holding is not in these figures',
+      other: '{n} holdings are not in these figures',
+    } as CountMessage,
+    unknownNote:
+      'Nothing is known about what they pay: the source has no dividends for them or no amount to trust, as for shares priced in pence, or a stock split is recent. New holdings are read during the night. Income you record for them counts here.',
+    all: 'All transactions',
+    more: 'Show more',
+  },
   exposure: {
     title: 'Sectors and countries',
     open: 'See your sectors and countries',
@@ -1405,6 +1441,45 @@ export const ro: Messages = {
       value: 'Nicio valoare curentă',
       rate: 'Lipsește cursul de azi sau cel dintr-una dintre zile',
     },
+  },
+  activity: {
+    title: 'Tranzacții și venituri',
+    open: 'Vezi tranzacțiile și veniturile',
+    empty:
+      'Înregistrează ce ai cumpărat, ce ai vândut și ce ai încasat din dividende și dobânzi, dintr-o deținere sau dintr-un fișier. Aici apar apoi toate la un loc.',
+    received: 'Venituri în ultimele 12 luni',
+    receivedNote: 'Dividendele și dobânzile înregistrate de tine, la cursul de azi.',
+    unconverted: {
+      one: '{n} înregistrare nu este inclusă, fiindcă lipsește cursul.',
+      other: '{n} înregistrări nu sunt incluse, fiindcă lipsește cursul.',
+      many: '{n} de înregistrări nu sunt incluse, fiindcă lipsește cursul.',
+    },
+    byYear: 'Pe ani',
+    byHolding: 'Pe dețineri, în ultimele 12 luni',
+    expected: 'Așteptat în următoarele 12 luni',
+    expectedNote:
+      'O estimare înainte de impozit, la cursul de azi: ce deții acum, dacă fiecare deținere plătește ca în ultimul an. O companie își poate schimba sau opri dividendul.',
+    nothing: 'Nu există încă date pentru o estimare.',
+    yields: 'Randament {now}, față de cost {cost}',
+    yieldNow: 'Randament {now}',
+    recorded: 'Ce ai înregistrat în ultimele 12 luni',
+    payments: {
+      one: '{n} dividend, {perUnit} pe unitate',
+      other: '{n} dividende, {perUnit} pe unitate',
+      many: '{n} de dividende, {perUnit} pe unitate',
+    },
+    byMonth: 'Pe luni',
+    byMonthNote:
+      'Un dividend apare în luna zilei ex-dividend. Banii vin de obicei cu câteva săptămâni mai târziu.',
+    unknown: {
+      one: '{n} deținere în afara acestor cifre',
+      other: '{n} dețineri în afara acestor cifre',
+      many: '{n} de dețineri în afara acestor cifre',
+    },
+    unknownNote:
+      'Nu se știe nimic despre ce plătesc: sursa nu are dividende pentru ele sau nu are o sumă de încredere, ca la acțiunile cu preț în pence, ori acțiunea s-a divizat de curând. Deținerile noi sunt citite noaptea. Veniturile pe care le înregistrezi pentru ele contează aici.',
+    all: 'Toate tranzacțiile',
+    more: 'Arată mai multe',
   },
   exposure: {
     title: 'Sectoare și țări',
