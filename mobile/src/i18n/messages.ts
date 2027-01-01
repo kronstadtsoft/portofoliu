@@ -425,6 +425,8 @@ export const en = {
     zoneStale: 'Buy zone is stale — valuation changed since this zone was set.',
     scenarios: 'Scenarios',
     probWarning: 'Scenario probabilities do not sum to 100%; expected value is normalised.',
+    signs:
+      '**bold**, *italic*, [words](https://…). A line that begins with “## ” is a heading, with “- ” a list and with “> ” a quote.',
     thesis: 'Thesis',
     bullCase: 'Bull case',
     bearCase: 'Bear case',
@@ -807,7 +809,7 @@ export const en = {
     archives: 'Saving this one as current archives the one that was current before.',
     text: 'Text',
     textHint:
-      'A blank line starts a new paragraph. A line on its own, with a blank line before and after it, is a heading if it begins with “## ”, and a smaller one with “### ”.',
+      'A blank line starts a new paragraph. A line on its own, with a blank line before and after it, is a heading if it begins with “## ”, and a smaller one with “### ”. Lines that begin with “- ” or “> ” make a list or a quote, and **bold**, *italic* and [words](https://…) work inside a line.',
     formatted:
       'This document has formatting that cannot be edited here, so the text stays as it is. You can change the title and the status.',
     remove:
@@ -959,6 +961,9 @@ export const en = {
       interest: 'What reached you, after any tax withheld.',
       fee: 'A fee that is not part of a purchase or a sale.',
     } as Record<TransactionType, string>,
+    tax: 'Tax withheld',
+    taxHint: 'Optional, in the same currency. It is not part of the amount above.',
+    taxOf: 'tax {amount}',
     holding: 'The holding',
     changes: 'Change it too',
     included: 'Already counts this',
@@ -1046,6 +1051,9 @@ export const en = {
     date: 'Date (YYYY-MM-DD)',
     type: 'Type',
     subject: 'Linked holding or note',
+    repeats: 'Repeats',
+    repeatsNever: 'Does not repeat',
+    repeatsNote: 'When you mark it done, the next one is added to the calendar.',
     notes: 'Notes',
     nothingInMonth: 'No events in this month.',
     noUpcoming: 'No upcoming events scheduled.',
@@ -1558,6 +1566,8 @@ export const ro: Messages = {
     zoneStale: 'Zona este învechită — evaluarea s-a schimbat de când a fost stabilită.',
     scenarios: 'Scenarii',
     probWarning: 'Probabilitățile nu însumează 100%; valoarea așteptată este normalizată.',
+    signs:
+      '**aldin**, *cursiv*, [cuvinte](https://…). Un rând care începe cu „## ” este un titlu, cu „- ” o listă și cu „> ” un citat.',
     thesis: 'Teză',
     bullCase: 'Scenariu optimist',
     bearCase: 'Scenariu pesimist',
@@ -1980,7 +1990,7 @@ export const ro: Messages = {
     archives: 'Dacă îl salvezi drept curent, cel curent până acum se arhivează.',
     text: 'Text',
     textHint:
-      'Un rând gol începe un paragraf nou. Un rând singur, cu câte un rând gol înainte și după, este un titlu dacă începe cu „## ” și un titlu mai mic dacă începe cu „### ”.',
+      'Un rând gol începe un paragraf nou. Un rând singur, cu câte un rând gol înainte și după, este un titlu dacă începe cu „## ” și un titlu mai mic dacă începe cu „### ”. Rândurile care încep cu „- ” sau „> ” fac o listă sau un citat, iar într-un rând poți scrie **aldin**, *cursiv* și [cuvinte](https://…).',
     formatted:
       'Documentul are formatare care nu se poate modifica aici, deci textul rămâne cum este. Poți schimba titlul și starea.',
     remove: '„{name}” și toate versiunile anterioare se șterg definitiv. Nu poți reveni.',
@@ -2143,6 +2153,9 @@ export const ro: Messages = {
       interest: 'Cât ai primit, după impozitul reținut.',
       fee: 'Un comision care nu ține de o cumpărare sau de o vânzare.',
     },
+    tax: 'Impozit reținut',
+    taxHint: 'Opțional, în aceeași monedă. Nu face parte din suma de mai sus.',
+    taxOf: 'impozit {amount}',
     holding: 'Deținerea',
     changes: 'Se modifică și ea',
     included: 'O include deja',
@@ -2244,6 +2257,9 @@ export const ro: Messages = {
     date: 'Dată (AAAA-LL-ZZ)',
     type: 'Tip',
     subject: 'Deținere sau notă asociată',
+    repeats: 'Se repetă',
+    repeatsNever: 'Nu se repetă',
+    repeatsNote: 'Când îl marchezi ca încheiat, următorul se adaugă în calendar.',
     notes: 'Notițe',
     nothingInMonth: 'Niciun eveniment în această lună.',
     noUpcoming: 'Nu există evenimente viitoare.',

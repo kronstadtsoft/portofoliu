@@ -5,6 +5,7 @@ import {
   type DecimalMark,
   effectiveValuation,
   type HoldingKind,
+  isIncome,
   isLiabilityKind,
   isPlainLexical,
   isTrade,
@@ -336,6 +337,8 @@ export interface TransactionDraft {
   readonly quantity: string
   readonly amount: string
   readonly currency: CurrencyCode
+  /** Kept back from income, on top of the amount. */
+  readonly taxWithheld: string
   /** The holding already counts this trade, so recording it changes nothing else. */
   readonly included: boolean
   readonly notes: string
@@ -347,6 +350,7 @@ export const newTransactionDraft = (day: string, currency: CurrencyCode): Transa
   quantity: '',
   amount: '',
   currency,
+  taxWithheld: '',
   included: false,
   notes: '',
 })
@@ -372,6 +376,7 @@ export const transactionDraftOf = (
   quantity: numberText(entry.quantity, mark),
   amount: totalText(entry.amount, mark),
   currency: entry.currency,
+  taxWithheld: totalText(entry.taxWithheld ?? null, mark),
   included: !entry.changesHolding,
   notes: entry.notes ?? '',
 })
@@ -392,6 +397,9 @@ function readTransaction(draft: TransactionDraft, mark: DecimalMark): FormRead {
       ? read.requiredNumber('amount', draft.amount, 'total')
       : read.positiveNumber('amount', draft.amount, 'total'),
     currency: draft.currency,
+    taxWithheld: isIncome(draft.type)
+      ? read.number('taxWithheld', draft.taxWithheld, 'total')
+      : null,
     notes: orNull(draft.notes),
   }
   return { body, problems: read.found }

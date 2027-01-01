@@ -11,10 +11,13 @@ import {
 } from './lexicalBlocks'
 import {
   asNode,
+  BOLD,
   childNodes,
+  ITALIC,
   isSigned,
   type Node,
   nodesOfRuns,
+  type Run,
   runsOfNode,
   runsOfText,
   textOfRuns,
@@ -152,17 +155,20 @@ function textFromLexical(doc: unknown): string {
   return blocksOfLexical(doc).map(textOfBlock).join(PARAGRAPH_BREAK).trim()
 }
 
-export type { Block, LexicalDoc, LexicalNode, PlainHeadingTag }
+export type { Block, LexicalDoc, LexicalNode, PlainHeadingTag, Run }
 export {
+  BOLD,
   blocksOfLexical,
   blocksOfNode,
   HEADING_PREFIXES,
   headingPrefixOf,
+  ITALIC,
   isSameText,
   lexicalFromText,
   markedText,
   PARAGRAPH_BREAK,
   PLAIN_HEADING_TAGS,
+  runsOfText,
   signedText,
   textFromLexical,
 }

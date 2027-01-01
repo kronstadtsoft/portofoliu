@@ -1,7 +1,7 @@
 import type { LedgerTransaction } from '@portfolio/shared'
 import { router } from 'expo-router'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { useI18n } from '@/i18n'
+import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { formatIsoDay, formatQuantity } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
@@ -62,9 +62,14 @@ export function EntryRow({
           </Text>
         )}
       </View>
-      <MonoText style={{ fontSize: 14, textAlign: 'right' }}>
-        {money(entry.amount, entry.currency)}
-      </MonoText>
+      <View style={{ alignItems: 'flex-end', gap: 2 }}>
+        <MonoText style={{ fontSize: 14 }}>{money(entry.amount, entry.currency)}</MonoText>
+        {(entry.taxWithheld ?? null) === null ? null : (
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 12, color: c.inkSoft }}>
+            {fill(t.transactions.taxOf, { amount: money(entry.taxWithheld ?? 0, entry.currency) })}
+          </Text>
+        )}
+      </View>
     </Pressable>
   )
 }

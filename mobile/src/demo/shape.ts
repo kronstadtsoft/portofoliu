@@ -849,6 +849,7 @@ export function calendarOf(store: DemoStore, params: URLSearchParams, now: Date)
     iso: event.date,
     date: event.date,
     notes: event.notes,
+    repeats: event.repeats ?? null,
     related: relatedOf(store, event),
   })
   const events = store.events

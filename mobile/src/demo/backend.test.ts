@@ -224,6 +224,18 @@ describe('the demo ledger', () => {
     expect(month.subjects.holdings[0]?.value).toBe('holding:1')
   })
 
+  test('adds the next one of a repeating event, once', async () => {
+    const api = open()
+    const review = (await api.getCalendar()).upcoming.find(({ repeats }) => repeats !== null)
+    const { id, title, iso = '' } = review ?? { id: 0, title: '' }
+    await api.updateEvent(id, { done: true })
+    await api.updateEvent(id, { done: false })
+    await api.updateEvent(id, { done: true })
+    const same = ((await api.getCalendar()).reminders ?? []).filter((one) => one.title === title)
+    expect(same.map(({ repeats }) => repeats)).toEqual(['half-yearly'])
+    expect((same[0]?.iso ?? '') > iso).toBe(true)
+  })
+
   test('changes the base currency and removes the targets', async () => {
     const api = open()
     await api.updateSettings({ baseCurrency: 'USD', allocationTargets: null })

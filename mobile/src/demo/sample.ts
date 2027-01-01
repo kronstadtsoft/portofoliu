@@ -126,6 +126,8 @@ export interface DemoStore {
   holdings: RawHoldingDoc[]
   notes: StoredNote[]
   events: StoredEvent[]
+  /** The repeating events that have their next one, by id and day. */
+  repeated: Set<string>
   /** Every save of the methodology, oldest first. The last one of a document is the document. */
   methodology: StoredVersion[]
   alerts: StoredAlert[]
@@ -462,6 +464,7 @@ export function sampleLedger(now: Date): DemoStore {
         checklistItems: checklist([true, false, false, false]),
       }),
     ],
+    repeated: new Set(),
     events: [
       {
         id: 1,
@@ -481,6 +484,7 @@ export function sampleLedger(now: Date): DemoStore {
         type: 'checkpoint',
         done: false,
         notes: null,
+        repeats: 'half-yearly',
         holding: 7,
         research: null,
         updatedAt,
@@ -557,7 +561,7 @@ export function sampleLedger(now: Date): DemoStore {
       entry(2, 1, 410, { type: 'buy', quantity: 170, amount: 16_540 }),
       entry(3, 2, 700, { type: 'buy', quantity: 80, amount: 4080 }),
       entry(4, 2, 300, { type: 'buy', quantity: 100, amount: 5820 }),
-      entry(5, 2, 185, { type: 'dividend', quantity: null, amount: 216 }),
+      { ...entry(5, 2, 185, { type: 'dividend', quantity: null, amount: 216 }), taxWithheld: 24 },
     ],
     exposure: new Map<number, Exposure>([
       [

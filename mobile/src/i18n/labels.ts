@@ -6,7 +6,9 @@ import {
   type ApiKeyScope,
   ARTIFACT_TYPE_LABELS,
   type ArtifactType,
+  EVENT_REPEAT_LABELS,
   EVENT_TYPE_LABELS,
+  type EventRepeat,
   type EventType,
   HOLDING_KIND_LABELS,
   type HoldingKind,
@@ -26,6 +28,7 @@ interface Labels {
   readonly artifactType: Record<ArtifactType, string>
   /** The lines of the starter checklists, by their stored text. A member's own line is not here. */
   readonly checklistItem: Readonly<Record<string, string>>
+  readonly eventRepeat: Record<EventRepeat, string>
   readonly eventType: Record<EventType, string>
   readonly holdingKind: Record<HoldingKind, string>
   readonly policyStatus: Record<PolicyStatus, string>
@@ -45,6 +48,7 @@ const en: Labels = {
   apiKeyScope: API_KEY_SCOPE_LABELS,
   artifactType: ARTIFACT_TYPE_LABELS,
   checklistItem: {},
+  eventRepeat: EVENT_REPEAT_LABELS,
   eventType: EVENT_TYPE_LABELS,
   holdingKind: HOLDING_KIND_LABELS,
   policyStatus: POLICY_STATUS_LABELS,
@@ -91,6 +95,12 @@ const ro: Labels = {
     'What must go wrong to lose 50%?': 'Ce trebuie să meargă prost ca să pierzi 50%?',
     'Is a forced seller present?': 'Există un vânzător forțat?',
     'Exit or catalyst path': 'Cale de ieșire sau catalizator',
+  },
+  eventRepeat: {
+    monthly: 'În fiecare lună',
+    quarterly: 'La fiecare 3 luni',
+    'half-yearly': 'La fiecare 6 luni',
+    yearly: 'În fiecare an',
   },
   eventType: {
     earnings: 'Rezultate',

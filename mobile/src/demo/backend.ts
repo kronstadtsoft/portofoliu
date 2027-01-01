@@ -4,12 +4,14 @@ import {
   effectiveValuation,
   factorsTo,
   holdingAlertsPath,
+  isIncome,
   isPriceAlertRule,
   isTrade,
   type LabelLocale,
   type LedgerTransaction,
   lexicalFromText,
   MS_PER_DAY,
+  nextRepeat,
   POLICY_TITLE,
   policySkeletonDoc,
   positionAfter,
@@ -153,6 +155,7 @@ const BLANK_EVENT: Omit<StoredEvent, 'id' | 'updatedAt'> = {
   type: 'custom',
   done: false,
   notes: null,
+  repeats: null,
   holding: null,
   research: null,
 }
@@ -250,7 +253,8 @@ function transactionWith(entry: LedgerTransaction, body: Body, now: Date): Ledge
   if ((calendarDay(next.day) ?? 0) > now.getTime() + MS_PER_DAY) {
     throw new ApiError('That day has not come yet.', 400, 'day-ahead')
   }
-  return isTrade(next.type) ? next : { ...next, quantity: null, changesHolding: false }
+  const taxed = isIncome(next.type) ? next : { ...next, taxWithheld: null }
+  return isTrade(next.type) ? taxed : { ...taxed, quantity: null, changesHolding: false }
 }
 
 /** The holding after a trade it did not include yet. Selling the last unit closes it. */
@@ -377,8 +381,17 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
         break
       }
       case 'events': {
-        const next = { ...rowOf(store.events, id), ...eventFields(body), updatedAt }
+        const event = rowOf(store.events, id)
+        const next = { ...event, ...eventFields(body), updatedAt }
         store.events = replaced(store.events, next)
+        if (next.done && !event.done && next.repeats) {
+          const date = nextRepeat(next.date, next.repeats, updatedAt.slice(0, 10))
+          const key = `${id} ${next.date}`
+          if (!store.repeated.has(key)) {
+            store.repeated.add(key)
+            store.events.push({ ...next, id: newId(), date, done: false })
+          }
+        }
         break
       }
       case 'transactions': {

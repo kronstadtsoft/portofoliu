@@ -65,8 +65,13 @@ function Received({
         ].join(' ')}
       </Note>
       <Kicker>{words.byYear}</Kicker>
-      {byYear.map(({ year, amount }) => (
-        <Figure key={year} label={year} value={money(amount, currency)} />
+      {byYear.map(({ year, amount, tax }) => (
+        <Figure
+          key={year}
+          label={year}
+          value={money(amount, currency)}
+          {...(tax ? { note: fill(t.transactions.taxOf, { amount: money(tax, currency) }) } : {})}
+        />
       ))}
       {byHolding.length === 0 ? null : <Kicker>{words.byHolding}</Kicker>}
       {byHolding.map(({ holdingId, amount }) => (

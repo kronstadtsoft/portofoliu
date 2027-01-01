@@ -4,6 +4,7 @@ import type {
   ApiKeyScope,
   ApiPlan,
   CurrencyCode,
+  EventRepeat,
   EventType,
   ExpectedDividend,
   ExpectedIncome,
@@ -567,6 +568,8 @@ export interface EventDetailView {
   readonly type: EventType | string
   readonly done: boolean
   readonly notes: string | null
+  /** Absent from an answer cached before the server sent it. */
+  readonly repeats?: EventRepeat | null
   readonly holdingId: number | null
   readonly researchId: number | null
   readonly updatedAt?: string | null
@@ -621,6 +624,8 @@ export interface CalendarEventView {
   readonly iso?: string
   readonly date?: string
   readonly notes?: string | null
+  /** Only in the lists of what comes next. */
+  readonly repeats?: EventRepeat | null
   readonly related?: { readonly to: string; readonly label: string } | null
 }
 
