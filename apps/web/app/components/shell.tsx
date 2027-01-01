@@ -7,7 +7,7 @@ import { SampleBanner } from './sample-banner'
 import { FOOTER_LINK } from './ui'
 
 const NAV = [
-  { to: '/', label: phrase('Net worth'), also: ['/summary'] },
+  { to: '/', label: phrase('Net worth'), also: ['/summary', '/alerts'] },
   {
     to: '/holdings',
     label: phrase('Holdings'),

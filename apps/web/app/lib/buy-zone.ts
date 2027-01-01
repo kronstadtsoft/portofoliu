@@ -5,8 +5,14 @@ import {
   plainDecimal,
   type ValuationStamp,
 } from '@portfolio/shared'
+import { phrase } from '../i18n/text'
 import { asFlag, asNumber, asRecord, asText } from './cms-json'
 import { currencyOf, type Draft, numberOf, orNull, textOf } from './ledger-fields'
+
+/** Said of an alert on the zone once the value behind the zone has changed. */
+export const ZONE_STALE_ALERT = phrase(
+  'The valuation has moved since this zone was written. The buy zone alert does not fire until the zone is written again.',
+)
 
 export interface BuyZone {
   readonly low: number | null

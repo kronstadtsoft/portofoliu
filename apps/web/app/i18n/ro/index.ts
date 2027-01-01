@@ -2167,6 +2167,21 @@ export const RO = {
   // routes/summary.tsx
   '7 days': '7 zile',
   'Last month': 'Luna trecută',
+  'Alerts — Portofoliu': 'Alerte — Portofoliu',
+  'See all your alerts': 'Vezi toate alertele',
+  'Some of those alerts could not be acknowledged. The ones left are still listed.':
+    'Unele alerte nu au putut fi confirmate. Cele rămase sunt încă în listă.',
+  Fired: 'Declanșate',
+  'Acknowledge all of these': 'Confirmă-le pe toate',
+  'Nothing new has fired.': 'Nicio alertă nouă nu s-a declanșat.',
+  'Acknowledged before': 'Confirmate anterior',
+  Watching: 'Urmărite',
+  'Nothing is watched now. Add an alert on a holding or on a research note.':
+    'Nu este urmărit nimic acum. Adaugă o alertă la o deținere sau la o notă de cercetare.',
+  'No alerts yet': 'Nicio alertă încă',
+  'Choose a holding': 'Alege o deținere',
+  'Open a holding with a price feed or a research note with a symbol, and add an alert there. All of them are then listed here.':
+    'Deschide o deținere cu preț automat sau o notă de cercetare cu simbol și adaugă acolo o alertă. Toate apar apoi aici.',
   'Summary — Portofoliu': 'Rezumat — Portofoliu',
   'See what changed this week': 'Vezi ce s-a schimbat în ultima săptămână',
   'Change in net worth': 'Schimbarea averii nete',

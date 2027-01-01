@@ -1,7 +1,7 @@
 import type { ValuationStamp } from '@portfolio/shared'
 import { Form, Link } from 'react-router'
 import { phrase, rich, said, t } from '../i18n/text'
-import type { BuyZone, BuyZoneGap } from '../lib/buy-zone'
+import { type BuyZone, type BuyZoneGap, ZONE_STALE_ALERT } from '../lib/buy-zone'
 import { formatSignedPct } from '../lib/formats'
 import type { Draft } from '../lib/ledger-fields'
 import type { FieldErrors } from '../lib/payload-errors'
@@ -94,10 +94,6 @@ function GapFigure({ gap }: { gap: BuyZoneGap }) {
 }
 
 export const ZONE_STALE = phrase('The valuation has moved since this zone was written.')
-
-export const ZONE_STALE_ALERT = phrase(
-  'The valuation has moved since this zone was written. The buy zone alert does not fire until the zone is written again.',
-)
 
 function StaleLine({ id, zoneAlert }: { id: string; zoneAlert: boolean }) {
   const busy = useBusy()

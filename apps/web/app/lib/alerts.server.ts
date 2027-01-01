@@ -2,7 +2,11 @@ import {
   type AlertRule,
   currencyRequiredMessage,
   effectiveValuation,
+  holdingAlertsPath,
+  IN_VALUES_PER_QUERY,
+  inBatches,
   isPriceAlertRule,
+  researchAlertsPath,
   THRESHOLD_ALERT_RULES,
 } from '@portfolio/shared'
 import { phrase, t } from '../i18n/text'
@@ -18,7 +22,9 @@ import {
   type AlertBoard,
   type AlertDoc,
   type AlertInbox,
+  type AlertLine,
   type AlertSubject,
+  type AlertSubjectField,
   alertSentence,
   cooldownPhrase,
   holdingWatchBlockedBecause,
@@ -29,13 +35,15 @@ import {
   subjectNoun,
   totalOf,
   UNREADABLE_INBOX,
+  watchBlockedBecause,
   wholeCooldownHours,
   zoneAlertBlockedBecause,
 } from './alerts'
-import { readBuyZone } from './buy-zone'
+import { readBuyZone, ZONE_STALE_ALERT } from './buy-zone'
 import { latestPrices } from './cms-docs.server'
-import { asRecord, asText, query } from './cms-json'
-import type { CmsReader } from './cms-read.server'
+import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
+import { type CmsReader, NO_ANSWER, readAllPages, SIGNED_OUT } from './cms-read.server'
+import { locale } from './formats'
 import { currencyOf, numberOf, readForm, textOf } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
 import { type FormFailure, failureText } from './payload-errors'
@@ -45,9 +53,15 @@ const ALERTS_LIMIT = 50
 
 const INBOX_LIMIT = 5
 
+const CLEARED_LIMIT = 20
+
 const ALERT_FALLBACK = phrase('That alert was not saved.')
 
 const ACK_FALLBACK = phrase('That alert could not be cleared from the inbox.')
+
+const ACK_ALL_FALLBACK = phrase(
+  'Some of those alerts could not be acknowledged. The ones left are still listed.',
+)
 
 const ZONE_FALLBACK = phrase('That confirmation was not saved.')
 
@@ -73,6 +87,21 @@ async function alertsOn(cms: CmsReader, subject: AlertSubject): Promise<readonly
   return readAlerts(body)
 }
 
+const lineOf = (alert: AlertDoc, watch: WatchContext, now: Date): AlertLine => ({
+  id: alert.id,
+  sentence: alertSentence(alert),
+  cooldown: cooldownPhrase(alert.cooldownHours),
+  lastFired: lastFiredPhrase(alert.lastFiredAt, now),
+  paused: !alert.active,
+  warning: alertBlockedBecause(alert, watch),
+  rule: alert.rule,
+  threshold: alert.threshold,
+  currency: alert.currency,
+  cooldownHours: wholeCooldownHours(alert.cooldownHours),
+  lastFiredAt: alert.lastFiredAt,
+  obstacle: alertObstacle(alert, watch),
+})
+
 export async function readAlertBoard(
   cms: CmsReader,
   subject: AlertSubject,
@@ -83,20 +112,7 @@ export async function readAlertBoard(
   const alerts = await alertsOn(cms, subject)
   return {
     subject: subject.field,
-    rows: alerts.map((alert) => ({
-      id: alert.id,
-      sentence: alertSentence(alert),
-      cooldown: cooldownPhrase(alert.cooldownHours),
-      lastFired: lastFiredPhrase(alert.lastFiredAt, now),
-      paused: !alert.active,
-      warning: alertBlockedBecause(alert, watch),
-      rule: alert.rule,
-      threshold: alert.threshold,
-      currency: alert.currency,
-      cooldownHours: wholeCooldownHours(alert.cooldownHours),
-      lastFiredAt: alert.lastFiredAt,
-      obstacle: alertObstacle(alert, watch),
-    })),
+    rows: alerts.map((alert) => lineOf(alert, watch, now)),
     watchingZone: alerts.some((alert) => alert.rule === 'enters-buy-zone'),
     zoneAlertLive: zoneAlertLive(alerts, watch),
     blocked,
@@ -104,20 +120,142 @@ export async function readAlertBoard(
   }
 }
 
-export async function readAlertInbox(cms: CmsReader, now: Date): Promise<AlertInbox> {
+async function readFired(
+  cms: CmsReader,
+  now: Date,
+  acknowledged: boolean,
+  limit: number,
+): Promise<AlertInbox> {
   try {
     const body = await cms.read(
       `/api/alert-events?${query({
-        'where[acknowledgedAt][exists]': 'false',
+        'where[acknowledgedAt][exists]': String(acknowledged),
         depth: '1',
-        limit: String(INBOX_LIMIT),
-        sort: '-firedAt',
+        limit: String(limit),
+        sort: acknowledged ? '-acknowledgedAt,-firedAt' : '-firedAt',
       })}`,
     )
     const rows = readInboxLines(body, now)
     return { rows, more: Math.max(0, totalOf(body, rows.length) - rows.length), unavailable: false }
   } catch {
     return UNREADABLE_INBOX
+  }
+}
+
+export const readAlertInbox = (cms: CmsReader, now: Date): Promise<AlertInbox> =>
+  readFired(cms, now, false, INBOX_LIMIT)
+
+/** A holding or a note with the alerts on it. */
+export interface WatchedSubject {
+  readonly key: string
+  readonly name: string
+  /** The place on its page where its alerts are added. */
+  readonly to: string
+  readonly blocked: string | null
+  readonly rows: readonly AlertLine[]
+}
+
+export interface AlertsPage {
+  readonly inbox: AlertInbox
+  /** The ones acknowledged last. */
+  readonly cleared: AlertInbox
+  readonly watched: readonly WatchedSubject[]
+}
+
+const SUBJECTS = {
+  holding: {
+    path: '/api/holdings',
+    name: 'name',
+    symbol: 'symbol',
+    to: holdingAlertsPath,
+    blocked: holdingWatchBlockedBecause,
+  },
+  research: {
+    path: '/api/research',
+    name: 'company',
+    symbol: 'quoteSymbol',
+    to: researchAlertsPath,
+    blocked: (doc: Record<string, unknown>) =>
+      watchBlockedBecause(asText(doc['quoteSymbol']) !== null),
+  },
+} as const
+
+/** The holdings or the notes that alerts are on, by their ids. */
+async function subjectsOf(cms: CmsReader, field: AlertSubjectField, ids: readonly number[]) {
+  const bodies = await Promise.all(
+    inBatches(ids).map((some) =>
+      cms.read(
+        `${SUBJECTS[field].path}?${query({
+          'where[id][in]': some.join(','),
+          depth: '0',
+          limit: String(some.length),
+        })}`,
+      ),
+    ),
+  )
+  return bodies.flatMap(docsOf).flatMap((doc) => {
+    const id = asNumber(doc['id'])
+    return id === null ? [] : [{ field, id, doc, blocked: SUBJECTS[field].blocked(doc) }]
+  })
+}
+
+/** Every alert of a member with what it watches, and every one that fired. */
+export async function readAlertsPage(cms: CmsReader, now: Date): Promise<AlertsPage> {
+  const [{ docs }, inbox, cleared] = await Promise.all([
+    readAllPages(cms, '/api/alerts', { depth: '0', sort: 'rule,id' }),
+    readFired(cms, now, false, IN_VALUES_PER_QUERY),
+    readFired(cms, now, true, CLEARED_LIMIT),
+  ])
+  const placed = docs.flatMap((doc) => {
+    const [alert] = readAlerts({ docs: [doc] })
+    return alert === undefined
+      ? []
+      : [{ alert, holding: asRelationId(doc['holding']), research: asRelationId(doc['research']) }]
+  })
+  const idsOf = (field: AlertSubjectField) => placed.flatMap((row) => row[field] ?? [])
+  const subjects = (
+    await Promise.all([
+      subjectsOf(cms, 'holding', idsOf('holding')),
+      subjectsOf(cms, 'research', idsOf('research')),
+    ])
+  ).flat()
+  // A blocked subject is compared with no price, as on its own page.
+  const symbolOf = ({ field, doc, blocked }: (typeof subjects)[number]) =>
+    blocked === null ? asText(doc[SUBJECTS[field].symbol]) : null
+  const prices = await latestPrices(cms, [
+    ...new Set(subjects.flatMap((subject) => symbolOf(subject) ?? [])),
+  ])
+  const watched = subjects.map((subject): WatchedSubject => {
+    const { field, id, doc, blocked } = subject
+    const symbol = symbolOf(subject)
+    const quote = symbol === null ? undefined : prices.get(symbol)
+    const zone = readBuyZone(doc['buyZone'])
+    const watch = {
+      hasSymbol: symbol !== null,
+      quoteCurrency: quote?.currency ?? null,
+      quotePrice: quote?.price ?? null,
+      hasZone: zone !== null,
+      zoneCurrency: zone?.currency ?? null,
+    }
+    return {
+      key: `${field}-${id}`,
+      name: asText(doc[SUBJECTS[field].name]) ?? '',
+      to: SUBJECTS[field].to(id),
+      blocked,
+      rows: placed
+        .filter((row) => row[field] === id)
+        .map(({ alert }) => {
+          const line = lineOf(alert, watch, now)
+          const stale = alert.rule === 'enters-buy-zone' && zone?.stale === true
+          // The page of the note says this beside the zone, which is not on this page.
+          return stale ? { ...line, warning: line.warning ?? t(ZONE_STALE_ALERT) } : line
+        }),
+    }
+  })
+  return {
+    inbox,
+    cleared,
+    watched: watched.sort((left, right) => left.name.localeCompare(right.name, locale())),
   }
 }
 
@@ -255,6 +393,15 @@ export async function applyAlertIntent(
   if (intent === 'alert-threshold') {
     return await addThresholdAlert(cms, subject, form)
   }
+  return await changeAlert(cms, intent, form)
+}
+
+/** Pauses, resumes or deletes one alert, whatever it watches. */
+export async function changeAlert(
+  cms: CmsReader,
+  intent: string,
+  form: FormData,
+): Promise<FormFailure | null> {
   const id = requireRowId(textOf(form, 'alertId'))
   const saved =
     intent === 'alert-delete'
@@ -279,6 +426,26 @@ export async function acknowledgeEvent(cms: CmsReader, form: FormData): Promise<
     { fallback: ACK_FALLBACK },
   )
   return saved.ok ? null : failureText(saved.failure, ACK_FALLBACK)
+}
+
+/** Clears the alerts that were on the page, and none that fired since. */
+export async function acknowledgeEvents(cms: CmsReader, form: FormData): Promise<string | null> {
+  const ids = form
+    .getAll('eventId')
+    .slice(0, IN_VALUES_PER_QUERY)
+    .map((id) => requireRowId(typeof id === 'string' ? id : ''))
+  const saved = await writeDoc(
+    cms,
+    `/api/alert-events?${query({ 'where[id][in]': ids.join(','), depth: '0' })}`,
+    'PATCH',
+    { acknowledgedAt: new Date().toISOString() },
+  )
+  if (saved.ok) {
+    return null
+  }
+  // Each row is saved on its own, and the CMS does not say in words which ones were not.
+  const { message } = saved.failure
+  return message === SIGNED_OUT || message === NO_ANSWER ? message : ACK_ALL_FALLBACK
 }
 
 export async function confirmBuyZoneDoc(

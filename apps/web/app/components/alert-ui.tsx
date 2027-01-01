@@ -8,7 +8,7 @@ import {
   THRESHOLD_ALERT_RULES,
 } from '@portfolio/shared'
 import { useState } from 'react'
-import { Form } from 'react-router'
+import { Form, Link } from 'react-router'
 import { phrase, said, t } from '../i18n/text'
 import { type AlertBoard, type AlertLine, subjectNoun } from '../lib/alerts'
 import { type FormFailure, failureLines } from '../lib/payload-errors'
@@ -16,7 +16,7 @@ import { CURRENCY_CHOICES } from '../lib/select-options'
 import { ConfirmForm, RowForm } from './alert-forms'
 import { DecimalField, Disclosure, FailureNotice, NumberField, SelectField } from './form'
 import { SectionTitle } from './research-ui'
-import { Button, Card, useBusy } from './ui'
+import { Button, Card, QUIET_LINK, useBusy } from './ui'
 
 const RULE_OPTIONS = THRESHOLD_ALERT_RULES.map((rule) => ({
   value: rule,
@@ -40,7 +40,15 @@ export function nothingWatched(noun: string): string {
   )
 }
 
-function AlertRow({ row }: { row: AlertLine }) {
+export function AlertRow({
+  row,
+  subject,
+}: {
+  row: AlertLine
+  /** What the alert watches, on a page with more than one such thing. */
+  subject?: string
+}) {
+  const about = subject === undefined ? undefined : `${subject}, ${row.sentence}`
   return (
     <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 py-2.5">
       <div className="min-w-0">
@@ -57,12 +65,14 @@ function AlertRow({ row }: { row: AlertLine }) {
         <RowForm
           intent="alert-pause"
           alertId={row.id}
+          about={about}
           extra={{ name: 'active', value: row.paused ? 'true' : 'false' }}
         >
           {row.paused ? t('Resume') : t('Pause')}
         </RowForm>
         <ConfirmForm
           summary={t('Delete')}
+          summaryLabel={about === undefined ? undefined : `${t('Delete')}: ${about}`}
           note={said(ALERT_DELETE_NOTE)}
           confirm={t('Yes, delete this alert')}
         >
@@ -189,6 +199,13 @@ export function AlertsSection({
               <AlertRow key={row.id} row={row} />
             ))}
           </ul>
+        )}
+        {board.rows.length === 0 ? null : (
+          <p className="text-xs">
+            <Link to="/alerts" className={QUIET_LINK}>
+              {t('See all your alerts')}
+            </Link>
+          </p>
         )}
         {board.blocked === null ? (
           <AlertActions board={board} currency={currency} failure={failure} />

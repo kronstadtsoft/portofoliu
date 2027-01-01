@@ -486,6 +486,7 @@ function TrendCard(props: {
       <p className="flex flex-wrap gap-x-5 gap-y-2 text-sm" data-print="hide">
         <AccentLink to="/summary">{t('See what changed this week')}</AccentLink>
         <AccentLink to="/return">{t('See what your investments returned')}</AccentLink>
+        <AccentLink to="/alerts">{t('See all your alerts')}</AccentLink>
       </p>
     </Card>
   )
