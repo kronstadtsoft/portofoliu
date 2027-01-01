@@ -253,9 +253,10 @@ export function Button({
       {busy ? <ActivityIndicator size="small" color={fg} /> : null}
       <Text
         maxFontSizeMultiplier={MAX_FONT_SCALE}
-        numberOfLines={1}
         style={{
           color: fg,
+          flexShrink: 1,
+          textAlign: 'center',
           fontSize: compact ? 13 : 15,
           fontWeight: '600',
         }}

@@ -36,6 +36,9 @@ import { CrashScreen } from '@/ui/CrashScreen'
 import { PrivacyShield } from '@/ui/PrivacyShield'
 import { useColors } from '@/ui/theme'
 
+/** A link can open the app on a sheet. The tabs then lie under it, so that closing it leads there. */
+export const unstable_settings = { anchor: '(tabs)' }
+
 void SplashScreen.preventAutoHideAsync().catch(() => undefined)
 configureLocalNotifications()
 
@@ -229,7 +232,7 @@ function AppGate() {
       ) : null}
       {locked ? (
         <Cover>
-          <BiometricGate />
+          <BiometricGate keepsLedger={opened} />
         </Cover>
       ) : null}
       {status === 'signed-in' && remindersOn ? <ReminderSync /> : null}
