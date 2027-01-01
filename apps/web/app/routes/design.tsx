@@ -19,6 +19,14 @@ export function meta() {
   return [{ title: 'Design — Portofoliu' }]
 }
 
+/** A page for building the app, so members do not get it. */
+export function loader() {
+  if (import.meta.env.PROD) {
+    throw new Response(null, { status: 404 })
+  }
+  return null
+}
+
 /** One slice per category, so the page shows the whole palette side by side. */
 const SLICES = CATEGORIES.map((category, index) => ({
   key: category.key,

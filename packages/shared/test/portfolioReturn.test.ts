@@ -215,4 +215,27 @@ describe('readPortfolioReturn', () => {
       readPortfolioReturn(failing, [holding(1)], [entry(1, { currency: 'USD' })], worth, TODAY),
     ).rejects.toThrow('down')
   })
+
+  it('reads the rates of the currency that a share is quoted in, as no entry need be in it', async () => {
+    const asked: string[] = []
+    const read = (path: string) => {
+      const query = decodeURIComponent(path)
+      if (query.startsWith('/api/market-history')) {
+        asked.push(query)
+        return Promise.resolve({ docs: [] })
+      }
+      return Promise.resolve({
+        docs: [{ symbol: 'VOD.L', currency: 'GBP', days: { '2025-12-31': 90 } }],
+      })
+    }
+    await readPortfolioReturn(
+      read,
+      [holding(1, { symbol: 'VOD.L', valuation: 'price-feed' })],
+      [entry(1)],
+      worth,
+      TODAY,
+      { overTime: true },
+    )
+    expect(asked.at(-1)).toContain('GBP')
+  })
 })

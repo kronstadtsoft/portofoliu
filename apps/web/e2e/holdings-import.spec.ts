@@ -65,6 +65,17 @@ test('a member imports a list from a file, fixes a row and sees it in Holdings',
       '1 new holding, 1 change, 1 row to fix or leave out.',
     )
 
+    // Every column has to fit a phone, since a list that is cut off hides the amounts.
+    await page.setViewportSize({ width: 360, height: 800 })
+    await expect
+      .poll(() =>
+        page
+          .getByRole('table', { name: 'Rows in the list' })
+          .evaluate((table) => table.scrollWidth - (table.parentElement?.clientWidth ?? 0)),
+      )
+      .toBeLessThanOrEqual(1)
+    await page.setViewportSize({ width: 1280, height: 900 })
+
     // A change made after the check is checked before it is saved.
     await row(page, 'Apartament').getByRole('checkbox').uncheck()
     await page.getByRole('button', { name: 'Save 2 holdings' }).click()

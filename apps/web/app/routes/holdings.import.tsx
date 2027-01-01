@@ -362,7 +362,9 @@ function RowsTable({
     <Card className="px-4 py-2 sm:px-6">
       <Ledger label={t('Rows in the list')}>
         <LedgerHead>
-          <Th>{t('Import')}</Th>
+          <Th>
+            <span className="max-sm:sr-only">{t('Import')}</span>
+          </Th>
           <Th>{t('Holding')}</Th>
           <Th>{t('Symbol and kind')}</Th>
           <Th align="right" collapse="lg">
@@ -393,7 +395,7 @@ function RowsTable({
                     className="size-4 accent-accent"
                   />
                 </Td>
-                <Td className="min-w-28">
+                <Td className="min-w-24 [overflow-wrap:anywhere]">
                   {name}
                   <div className={`mt-1 space-y-0.5 text-xs text-ink-soft ${FOLDED.lg}`}>
                     {figures}

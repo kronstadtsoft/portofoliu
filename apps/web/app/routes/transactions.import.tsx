@@ -321,7 +321,9 @@ function RowsTable({ rows, failures }: Pick<Review, 'rows'> & Pick<Shown, 'failu
     <Card className="px-4 py-2 sm:px-6">
       <Ledger label={t('Rows in the list')}>
         <LedgerHead>
-          <Th>{t('Import')}</Th>
+          <Th>
+            <span className="max-sm:sr-only">{t('Import')}</span>
+          </Th>
           <Th>{t('Transaction')}</Th>
           <Th align="right" collapse="sm">
             {t('Quantity')}

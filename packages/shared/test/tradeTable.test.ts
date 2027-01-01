@@ -108,6 +108,16 @@ describe('a history of trades', () => {
     ])
   })
 
+  it('reads dates with dots day first, unless the list or the member says otherwise', () => {
+    const lines = ['Date;Type;Symbol;Quantity;Amount', '03.04.2025;Buy;VWCE;1;100']
+    expect(reads(lines)).toMatchObject([{ day: '2025-04-03' }])
+    expect(reads(lines, { dayOrder: 'month-first' })).toMatchObject([{ day: '2025-03-04' }])
+    expect(reads([...lines, '12.31.2025;Buy;VWCE;1;100'])).toMatchObject([
+      { day: '2025-03-04' },
+      { day: '2025-12-31' },
+    ])
+  })
+
   it.each([
     ['2025-01-03T10:00:00Z', '2025-01-03'],
     ['20250103;093000', '2025-01-03'],

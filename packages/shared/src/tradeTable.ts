@@ -315,21 +315,25 @@ const guessTradeMark = (table: ImportTable, columns: TradeColumns): DecimalMark 
 
 const SHORT_DATE = /^(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/u
 
+/** Dates with dots are the European way, unless another date in the list shows a month first. */
 const guessDayOrder = (table: ImportTable, { date }: TradeColumns): DayOrder | null => {
   const found = new Set(
-    table.rows.flatMap((row): (DayOrder | null)[] => {
+    table.rows.flatMap((row): (DayOrder | 'dotted' | null)[] => {
       const [, first, mark, second] = SHORT_DATE.exec(row[date ?? -1] ?? '') ?? []
       if (mark === undefined || first === second) {
         return []
       }
-      if (mark === '.' || Number(first) > MONTHS) {
+      if (Number(second) > MONTHS) {
+        return ['month-first']
+      }
+      if (Number(first) > MONTHS) {
         return ['day-first']
       }
-      return [Number(second) > MONTHS ? 'month-first' : null]
+      return [mark === '.' ? 'dotted' : null]
     }),
   )
   // A list with both has dates from two places, so neither order can be trusted for the rest.
-  const [known, other] = [...found].filter((order) => order !== null)
+  const [known, other] = [...found].filter((order) => order !== null && order !== 'dotted')
   return other === undefined ? (known ?? (found.has(null) ? null : 'day-first')) : null
 }
 
@@ -375,7 +379,7 @@ const readDay = (text: string, order: DayOrder | null): string | null => {
   }
   const [, first, mark, second, year = ''] = SHORT_DATE.exec(text) ?? []
   if (first !== undefined && second !== undefined) {
-    const read = mark === '.' || first === second ? 'day-first' : order
+    const read = order ?? (mark === '.' || first === second ? 'day-first' : null)
     if (read === null) {
       return null
     }

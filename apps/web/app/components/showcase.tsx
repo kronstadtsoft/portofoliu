@@ -1,32 +1,28 @@
 import { MCP_URL } from '@portfolio/shared'
 import { type KeyboardEvent, useId, useState } from 'react'
-import dashboardDarkUrl from '../assets/showcase/dashboard-dark.webp?url'
-import dashboardDarkMobileUrl from '../assets/showcase/dashboard-dark-mobile.webp?url'
-import dashboardLightUrl from '../assets/showcase/dashboard-light.webp?url'
-import dashboardLightMobileUrl from '../assets/showcase/dashboard-light-mobile.webp?url'
-import holdingsDarkUrl from '../assets/showcase/holdings-dark.webp?url'
-import holdingsDarkMobileUrl from '../assets/showcase/holdings-dark-mobile.webp?url'
-import holdingsLightUrl from '../assets/showcase/holdings-light.webp?url'
-import holdingsLightMobileUrl from '../assets/showcase/holdings-light-mobile.webp?url'
-import researchDarkUrl from '../assets/showcase/research-dark.webp?url'
-import researchDarkMobileUrl from '../assets/showcase/research-dark-mobile.webp?url'
-import researchLightUrl from '../assets/showcase/research-light.webp?url'
-import researchLightMobileUrl from '../assets/showcase/research-light-mobile.webp?url'
+import { currentLanguage } from '../i18n/language'
 import { phrase, rich, said, t } from '../i18n/text'
 import { CLAUDE_DIRECTORY_LABEL, CLAUDE_DIRECTORY_URL } from '../lib/assistant'
-import { AccentLink, KICKER } from './ui'
+import { AccentLink, KICKER, Money } from './ui'
 
 export type ShowcaseTabId = 'net-worth' | 'holdings' | 'research' | 'claude'
+
+/** Made by `scripts/build-showcase.ts`, named by screen, language and theme. */
+const PICTURES = import.meta.glob<string>('../assets/showcase/*.webp', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+})
+
+const pictureOf = (screen: string, variant: string): string =>
+  PICTURES[`../assets/showcase/${screen}-${currentLanguage()}-${variant}.webp`] ?? ''
 
 interface ScreenTab {
   readonly id: Exclude<ShowcaseTabId, 'claude'>
   readonly label: string
   readonly caption: string
   readonly alt: string
-  readonly desktopLight: string
-  readonly desktopDark: string
-  readonly mobileLight: string
-  readonly mobileDark: string
+  readonly picture: 'dashboard' | 'holdings' | 'research'
   readonly desktopWidth: number
   readonly desktopHeight: number
   readonly mobileWidth: number
@@ -41,12 +37,9 @@ const SCREEN_TABS: readonly ScreenTab[] = [
       'Total net worth in your base currency, gross assets vs debt, category breakdown, and a daily trend series.',
     ),
     alt: phrase(
-      'Portofoliu Net worth screen showing 188,198 EUR net worth, 260,198 EUR gross assets, -72,000 EUR owed, and category allocation across property, equities, cash and gold.',
+      'Portofoliu Net worth screen of a sample portfolio, with the total, the day’s move, what is owed, and the split by category.',
     ),
-    desktopLight: dashboardLightUrl,
-    desktopDark: dashboardDarkUrl,
-    mobileLight: dashboardLightMobileUrl,
-    mobileDark: dashboardDarkMobileUrl,
+    picture: 'dashboard',
     desktopWidth: 1600,
     desktopHeight: 1075,
     mobileWidth: 780,
@@ -59,12 +52,9 @@ const SCREEN_TABS: readonly ScreenTab[] = [
       'Multi-broker and multi-currency positions grouped by account or category, including global ETFs, US/EU stocks and BVB (.RO) tickers.',
     ),
     alt: phrase(
-      'Portofoliu Holdings screen grouped by account showing property and Interactive Brokers positions with valuations, cost basis and portfolio weights.',
+      'Portofoliu Holdings screen of a sample portfolio, grouped by account, with the value and the weight of each holding.',
     ),
-    desktopLight: holdingsLightUrl,
-    desktopDark: holdingsDarkUrl,
-    mobileLight: holdingsLightMobileUrl,
-    mobileDark: holdingsDarkMobileUrl,
+    picture: 'holdings',
     desktopWidth: 1600,
     desktopHeight: 1075,
     mobileWidth: 780,
@@ -77,12 +67,9 @@ const SCREEN_TABS: readonly ScreenTab[] = [
       'Keep your thesis, DCF or multiples estimate, margin of safety, Bear/Base/Bull scenarios, buy zone, and price alerts beside each position.',
     ),
     alt: phrase(
-      'Portofoliu Research note for ASML Holding showing +16.9% margin of safety, +12.5% expected return, and DCF intrinsic value of 780.00 EUR against latest price 648.50 EUR.',
+      'Portofoliu Research note for Northwind Rail, an invented company, with its margin of safety, its expected return and its buy zone.',
     ),
-    desktopLight: researchLightUrl,
-    desktopDark: researchDarkUrl,
-    mobileLight: researchLightMobileUrl,
-    mobileDark: researchDarkMobileUrl,
+    picture: 'research',
     desktopWidth: 1600,
     desktopHeight: 1175,
     mobileWidth: 780,
@@ -105,27 +92,27 @@ const ALL_TABS: readonly { readonly id: ShowcaseTabId; readonly label: string }[
 
 const DEMO_BUY_ZONES = [
   {
-    symbol: 'ASML.AS',
-    name: phrase('ASML Holding'),
-    price: '648.50 EUR',
-    target: '780.00 EUR',
-    zone: phrase('In zone · 580-665'),
+    symbol: 'NWR',
+    price: 64.8,
+    target: 88,
+    currency: 'EUR',
+    zone: phrase('In zone · 52-66'),
     inZone: true,
   },
   {
-    symbol: 'TLV.RO',
-    name: phrase('Banca Transilvania'),
-    price: '28.40 RON',
-    target: '33.50 RON',
-    zone: phrase('In zone · 25-29'),
-    inZone: true,
+    symbol: 'MDW',
+    price: 20.9,
+    target: 24,
+    currency: 'EUR',
+    zone: phrase('Above · 15-19'),
+    inZone: false,
   },
   {
-    symbol: 'SPGI',
-    name: phrase('S&P Global'),
-    price: '502.40 USD',
-    target: '545.00 USD',
-    zone: phrase('Above · 440-485'),
+    symbol: 'HRBR',
+    price: 214.5,
+    target: 205,
+    currency: 'USD',
+    zone: phrase('Above · 130-160'),
     inZone: false,
   },
 ] as const
@@ -135,27 +122,27 @@ function ScreenPreview({ tab }: { tab: ScreenTab }) {
     <picture>
       <source
         media="(max-width: 639px) and (prefers-color-scheme: dark)"
-        srcSet={tab.mobileDark}
+        srcSet={pictureOf(tab.picture, 'dark-mobile')}
         type="image/webp"
         width={tab.mobileWidth}
         height={tab.mobileHeight}
       />
       <source
         media="(max-width: 639px)"
-        srcSet={tab.mobileLight}
+        srcSet={pictureOf(tab.picture, 'light-mobile')}
         type="image/webp"
         width={tab.mobileWidth}
         height={tab.mobileHeight}
       />
       <source
         media="(prefers-color-scheme: dark)"
-        srcSet={tab.desktopDark}
+        srcSet={pictureOf(tab.picture, 'dark')}
         type="image/webp"
         width={tab.desktopWidth}
         height={tab.desktopHeight}
       />
       <img
-        src={tab.desktopLight}
+        src={pictureOf(tab.picture, 'light')}
         alt={said(tab.alt)}
         width={tab.desktopWidth}
         height={tab.desktopHeight}
@@ -196,7 +183,7 @@ function ClaudePreview() {
         <div className="space-y-4 text-sm leading-relaxed text-ink">
           <p>
             {rich(
-              'Your net worth is <b>188,198 EUR</b> (<span>260,198 EUR</span> gross assets minus your <span2>72,000 EUR</span2> mortgage). All 10 holdings are valued: 0 stale, 0 unvalued.',
+              'Your net worth is <b>200,785 EUR</b> (<span>275,285 EUR</span> gross assets minus the <span2>74,500 EUR</span2> you owe). All 8 holdings are valued. One value is old: the apartment’s, last confirmed on 16 May.',
               {
                 b: (inner) => <strong className="tnum font-mono font-medium">{inner}</strong>,
                 span: (inner) => <span className="tnum font-mono">{inner}</span>,
@@ -221,15 +208,19 @@ function ClaudePreview() {
                 {DEMO_BUY_ZONES.map((row) => (
                   <tr key={row.symbol}>
                     <td className="px-2.5 py-2.5 font-medium text-ink sm:px-3.5">{row.symbol}</td>
-                    <td className="tnum px-2.5 py-2.5 text-ink-soft sm:px-3.5">{row.price}</td>
-                    <td className="tnum px-3.5 py-2.5 text-ink-soft max-sm:hidden">{row.target}</td>
+                    <td className="tnum px-2.5 py-2.5 text-ink-soft sm:px-3.5">
+                      <Money amount={row.price} currency={row.currency} market={true} />
+                    </td>
+                    <td className="tnum px-3.5 py-2.5 text-ink-soft max-sm:hidden">
+                      <Money amount={row.target} currency={row.currency} market={true} />
+                    </td>
                     <td className="px-2.5 py-2.5 text-right sm:px-3.5">
                       {row.inZone ? (
                         <span className="inline-block whitespace-nowrap rounded-full bg-accent-wash px-2 py-0.5 text-[11px] font-medium text-accent sm:px-2.5">
-                          {row.zone}
+                          {said(row.zone)}
                         </span>
                       ) : (
-                        <span className="whitespace-nowrap text-ink-faint">{row.zone}</span>
+                        <span className="whitespace-nowrap text-ink-faint">{said(row.zone)}</span>
                       )}
                     </td>
                   </tr>
@@ -240,7 +231,7 @@ function ClaudePreview() {
 
           <p className="text-ink-soft">
             {rich(
-              'Both <b>ASML Holding</b> (16.9% margin of safety) and <b2>Banca Transilvania</b2> (15.2% margin of safety) sit inside your saved buy zones. S&P Global is 3.6% above its upper edge.',
+              '<b>Northwind Rail</b> (26.4% margin of safety) is inside your saved buy zone. <b2>Meadow Foods</b2> is 10.0% above the upper edge of its zone, and Harbor Software is 34.1% above.',
               {
                 b: (inner) => <strong className="font-medium text-ink">{inner}</strong>,
                 b2: (inner) => <strong className="font-medium text-ink">{inner}</strong>,

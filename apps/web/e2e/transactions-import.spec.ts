@@ -53,6 +53,17 @@ test('a member imports past transactions and sees the return, and a second impor
     await expect(outlook).toContainText('The trades add up. Return +')
     await expect(page.getByText('3 new transactions, 1 row without a holding')).toBeVisible()
 
+    // Every column has to fit a phone, since a list that is cut off hides the amounts.
+    await page.setViewportSize({ width: 360, height: 800 })
+    await expect
+      .poll(() =>
+        page
+          .getByRole('table', { name: 'Rows in the list' })
+          .evaluate((table) => table.scrollWidth - (table.parentElement?.clientWidth ?? 0)),
+      )
+      .toBeLessThanOrEqual(1)
+    await page.setViewportSize({ width: 1280, height: 900 })
+
     // Without the first purchase the rest cannot lead to ten units, and the page says so.
     await page.getByRole('checkbox', { name: 'Import row 1, Fond' }).uncheck()
     await page.getByRole('button', { name: 'Check again' }).click()
