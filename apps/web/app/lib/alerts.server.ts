@@ -27,6 +27,7 @@ import {
   type AlertSubjectField,
   alertSentence,
   cooldownPhrase,
+  holdingUnwatched,
   holdingWatchBlockedBecause,
   lastFiredPhrase,
   NO_SYMBOL_TO_WATCH,
@@ -146,6 +147,8 @@ async function readFired(
 export const readAlertInbox = (cms: CmsReader, now: Date): Promise<AlertInbox> =>
   readFired(cms, now, false, INBOX_LIMIT)
 
+type SubjectUnwatched = ReturnType<typeof holdingUnwatched> | 'no-symbol'
+
 /** A holding or a note with the alerts on it. */
 export interface WatchedSubject {
   readonly key: string
@@ -153,6 +156,10 @@ export interface WatchedSubject {
   /** The place on its page where its alerts are added. */
   readonly to: string
   readonly blocked: string | null
+  /** The same reason as a code, which the phone has its own words for. */
+  readonly unwatched: SubjectUnwatched
+  /** True when its buy zone alert waits for the zone to be written again. */
+  readonly zoneStale: boolean
   readonly rows: readonly AlertLine[]
 }
 
@@ -163,6 +170,7 @@ export interface AlertsPage {
   readonly watched: readonly WatchedSubject[]
   /** How far from its target a category may be. Null when nothing watches the targets. */
   readonly driftPoints: number | null
+  readonly timeZone: string
 }
 
 const SUBJECTS = {
@@ -172,6 +180,7 @@ const SUBJECTS = {
     symbol: 'symbol',
     to: holdingAlertsPath,
     blocked: holdingWatchBlockedBecause,
+    unwatched: holdingUnwatched,
   },
   research: {
     path: '/api/research',
@@ -180,6 +189,8 @@ const SUBJECTS = {
     to: researchAlertsPath,
     blocked: (doc: Record<string, unknown>) =>
       watchBlockedBecause(asText(doc['quoteSymbol']) !== null),
+    unwatched: (doc: Record<string, unknown>) =>
+      asText(doc['quoteSymbol']) === null ? ('no-symbol' as const) : null,
   },
 } as const
 
@@ -246,6 +257,8 @@ export async function readAlertsPage(cms: CmsReader, now: Date): Promise<AlertsP
       name: asText(doc[SUBJECTS[field].name]) ?? '',
       to: SUBJECTS[field].to(id),
       blocked,
+      unwatched: SUBJECTS[field].unwatched(doc),
+      zoneStale: zone?.stale === true,
       rows: placed
         .filter((row) => row[field] === id)
         .map(({ alert }) => {
@@ -260,6 +273,7 @@ export async function readAlertsPage(cms: CmsReader, now: Date): Promise<AlertsP
     inbox,
     cleared,
     driftPoints: settings.targets === null ? null : settings.driftPoints,
+    timeZone: settings.timeZone,
     watched: watched.sort((left, right) => left.name.localeCompare(right.name, locale())),
   }
 }
@@ -433,18 +447,19 @@ export async function acknowledgeEvent(cms: CmsReader, form: FormData): Promise<
   return saved.ok ? null : failureText(saved.failure, ACK_FALLBACK)
 }
 
+/** The address that changes several fired alerts at once. */
+export const alertEventsPath = (ids: readonly string[]): string =>
+  `/api/alert-events?${query({ 'where[id][in]': ids.join(','), depth: '0' })}`
+
 /** Clears the alerts that were on the page, and none that fired since. */
 export async function acknowledgeEvents(cms: CmsReader, form: FormData): Promise<string | null> {
   const ids = form
     .getAll('eventId')
     .slice(0, IN_VALUES_PER_QUERY)
     .map((id) => requireRowId(typeof id === 'string' ? id : ''))
-  const saved = await writeDoc(
-    cms,
-    `/api/alert-events?${query({ 'where[id][in]': ids.join(','), depth: '0' })}`,
-    'PATCH',
-    { acknowledgedAt: new Date().toISOString() },
-  )
+  const saved = await writeDoc(cms, alertEventsPath(ids), 'PATCH', {
+    acknowledgedAt: new Date().toISOString(),
+  })
   if (saved.ok) {
     return null
   }

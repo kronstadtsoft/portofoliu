@@ -130,6 +130,8 @@ export interface DemoStore {
   methodology: StoredVersion[]
   alerts: StoredAlert[]
   inbox: FiredAlertLine[]
+  /** The fired alerts cleared from the inbox, the last one first. */
+  cleared: FiredAlertLine[]
   artifacts: StoredArtifact[]
   transactions: LedgerTransaction[]
   /** What the member wrote for a holding, by its id. */
@@ -519,6 +521,7 @@ export function sampleLedger(now: Date): DemoStore {
         research: null,
       },
     ],
+    cleared: [],
     inbox: [
       {
         id: 1,

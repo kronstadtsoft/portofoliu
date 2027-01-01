@@ -147,11 +147,7 @@ export interface DashboardData {
     readonly trimmed: number
     readonly changePct: number | null
   } | null
-  readonly inbox: {
-    readonly rows: readonly FiredAlertLine[]
-    readonly more: number
-    readonly unavailable: boolean
-  }
+  readonly inbox: FiredAlerts
   readonly holdings: readonly DashboardHolding[]
   /** Absent from an answer cached before the server sent it. */
   readonly dividendCount?: number
@@ -315,6 +311,34 @@ export interface AlertBoard {
   /** The currency of the latest price, which a new price alert is written in. */
   readonly currency: string
   readonly price: number | null
+}
+
+/** A holding or a note with the alerts on it. */
+export interface WatchedSubject {
+  readonly key: string
+  readonly name: string
+  /** The website address of its alerts, which `alertScreen` reads. */
+  readonly to: string
+  readonly unwatched: AlertBoard['unwatched'] | 'delisted'
+  /** True when its buy zone alert waits for the zone to be written again. */
+  readonly zoneStale: boolean
+  readonly rows: readonly AlertRow[]
+}
+
+export interface FiredAlerts {
+  readonly rows: readonly FiredAlertLine[]
+  readonly more: number
+  readonly unavailable: boolean
+}
+
+export interface AlertsPageData {
+  readonly inbox: FiredAlerts
+  /** The ones acknowledged last. */
+  readonly cleared: FiredAlerts
+  readonly watched: readonly WatchedSubject[]
+  /** How far from its target a category may be. Null when nothing watches the targets. */
+  readonly driftPoints: number | null
+  readonly timeZone: string
 }
 
 export interface HoldingAlertsData {
@@ -652,6 +676,8 @@ export interface SettingsData {
     readonly timeZone: string
     /** Absent from an answer cached before the server sent it. */
     readonly targets?: AllocationTargets | null
+    /** Absent likewise. */
+    readonly driftPoints?: number | null
   }
   /** Where price alerts can be sent. Absent from an answer cached before the server sent it. */
   readonly pushPlatforms?: readonly PushPlatform[]

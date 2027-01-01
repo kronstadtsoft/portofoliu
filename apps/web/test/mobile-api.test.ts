@@ -605,6 +605,17 @@ describe('writes from the phone', () => {
     ])
   })
 
+  it('acknowledge several alerts in one request, up to what one query may name', async () => {
+    answers['PATCH /api/alert-events'] = () => Response.json({ docs: [], errors: [] })
+
+    expect((await asMember('POST', 'alerts/acknowledge', { ids: [5, 6] })).status).toBe(200)
+    for (const ids of [[], [5, '../6'], Array.from({ length: 51 }, (_, index) => index + 1)]) {
+      expect((await asMember('POST', 'alerts/acknowledge', { ids })).status).toBe(400)
+    }
+    expect(sent()).toHaveLength(1)
+    expect(sent()[0]).toMatchObject({ body: { acknowledgedAt: NOW.toISOString() } })
+  })
+
   it("change the member's own settings row", async () => {
     answers['PATCH /api/user-settings/31'] = () => Response.json({ doc: { id: 31 } })
 
@@ -922,6 +933,25 @@ describe('what the phone reads', () => {
     const research = await asMember('GET', 'research')
     expect(research.status).toBe(200)
     expect(JSON.stringify(await research.json())).toContain('ASML')
+  })
+
+  it('lists every alert under what it watches', async () => {
+    answers['GET /api/alerts'] = page([
+      { id: 11, rule: 'crosses-below', threshold: 5, currency: 'EUR', active: true, holding: 4 },
+      { id: 12, rule: 'enters-buy-zone', active: true, research: 3 },
+    ])
+
+    const response = await asMember('GET', 'alerts')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      inbox: { rows: [], more: 0 },
+      watched: [
+        { name: 'ASML', to: '/research/3#alerts', unwatched: 'no-symbol', rows: [{ id: 12 }] },
+        { name: 'Cash', unwatched: 'no-feed', zoneStale: false, rows: [{ id: 11 }] },
+      ],
+      driftPoints: null,
+    })
   })
 
   it('still lists holdings when the research notes cannot be read', async () => {

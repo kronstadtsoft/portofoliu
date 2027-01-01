@@ -19,7 +19,7 @@ export default function TargetsFormScreen() {
   const mark = deviceDecimalMark()
   const stored = useSettingsQuery().data?.settings
   const [typed, setTyped] = useState<Partial<TargetsDraft>>({})
-  const asStored = targetsDraftOf(stored?.targets, mark)
+  const asStored = targetsDraftOf(stored?.targets, stored?.driftPoints, mark)
   const draft: TargetsDraft = { ...asStored, ...typed }
   const unsaved = !same(draft, asStored)
   const { busy, error, guard, problem, save, refuse, confirm, leave } = useWrite(draft, {
@@ -59,7 +59,7 @@ export default function TargetsFormScreen() {
               confirm(
                 t.targets.remove,
                 t.targets.removeConfirm,
-                () => store({ allocationTargets: null }),
+                () => store({ allocationTargets: null, driftPoints: null }),
                 t.targets.remove,
               )
             }
@@ -83,6 +83,13 @@ export default function TargetsFormScreen() {
           placeholder="0"
         />
       ))}
+      <DecimalField
+        label={t.targets.driftPoints}
+        hint={t.targets.driftHint}
+        value={draft.driftPoints}
+        onChangeText={(text) => setTyped((now) => ({ ...now, driftPoints: text }))}
+        error={problem('driftPoints')}
+      />
     </EditorScreen>
   )
 }

@@ -1,4 +1,4 @@
-import { type AlertRule, isPriceAlertRule } from '@portfolio/shared'
+import { type AlertRule, isPriceAlertRule, TARGETS_PATH } from '@portfolio/shared'
 import { counted, fill } from '@/i18n'
 import type { Messages } from '@/i18n/messages'
 import { formatQuantity, formatStamp, type LocaleCode } from './format'
@@ -77,6 +77,9 @@ export function newAlert(rule: AlertRule, threshold: number, board: AlertBoard):
 
 /** The screen a fired alert is about, from the website address the server gives. */
 export function alertScreen(to: string | null): string | null {
+  if (to === TARGETS_PATH) {
+    return '/targets-form'
+  }
   const [, kind, id] = /^\/(research|holdings)\/(\d+)/u.exec(to ?? '') ?? []
   if (id === undefined) {
     return null

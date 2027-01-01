@@ -11,6 +11,7 @@ import {
   exposureLabel,
   type HistoryImportAnswer,
   type HoldingsImportAnswer,
+  IN_VALUES_PER_QUERY,
   isPushPlatform,
   type LabelLocale,
   LIABILITY_KIND,
@@ -31,9 +32,11 @@ import {
 import { activityFilterOf } from './activity-filter'
 import { holdingUnwatched, watchBlockedBecause } from './alerts'
 import {
+  alertEventsPath,
   confirmBuyZoneDoc,
   readAlertBoard,
   readAlertInbox,
+  readAlertsPage,
   readHoldingAlerts,
 } from './alerts.server'
 import { readAllTransactions } from './all-transactions.server'
@@ -1491,14 +1494,27 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   }
   if (head === 'alerts' && second === 'acknowledge' && method === 'POST') {
     const body = await readJsonBody(ctx.request)
-    const id = body?.['id']
-    const idStr = typeof id === 'number' || typeof id === 'string' ? String(id) : ''
-    if (!NUMERIC_ID.test(idStr)) {
+    const given = Array.isArray(body?.['ids']) ? body['ids'] : [body?.['id']]
+    const ids = given.map((id) =>
+      typeof id === 'number' || typeof id === 'string' ? String(id) : '',
+    )
+    if (
+      ids.length === 0 ||
+      ids.length > IN_VALUES_PER_QUERY ||
+      !ids.every((id) => NUMERIC_ID.test(id))
+    ) {
       return mobileJson({ error: 'Invalid alert event id.' }, BAD_REQUEST)
     }
-    return forwardWrite(ctx, `/api/alert-events/${idStr}`, 'PATCH', {
-      acknowledgedAt: new Date().toISOString(),
-    })
+    const [only] = ids
+    return forwardWrite(
+      ctx,
+      ids.length === 1 ? `/api/alert-events/${only}` : alertEventsPath(ids),
+      'PATCH',
+      { acknowledgedAt: new Date().toISOString() },
+    )
+  }
+  if (head === 'alerts' && second === undefined && method === 'GET') {
+    return mobileJson(await readAlertsPage(ctx.cms, new Date()))
   }
   if (head === 'holdings') {
     if (second === undefined && method === 'GET') {

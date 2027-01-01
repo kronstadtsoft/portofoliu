@@ -1,11 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import {
-  categoryValue,
-  currencySplit,
-  firedText,
-  hasExposure,
-  isLiabilityKind,
-} from '@portfolio/shared'
+import { categoryValue, currencySplit, hasExposure, isLiabilityKind } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
@@ -15,12 +9,12 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { isDemo } from '@/demo/backend'
 import { useDashboardQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
-import { alertScreen } from '@/lib/alerts'
 import { ASSISTANTS_URL } from '@/lib/config'
 import { errorText } from '@/lib/errors'
 import {
   formatIsoDay,
   formatMoney,
+  formatNumber,
   formatSignedPct,
   formatStamp,
   formatWeight,
@@ -32,6 +26,7 @@ import { maskMoney, toggleHideAmounts, useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import type { HistoryRange } from '@/lib/types'
 import { DonutChart, DonutLegend, type DonutSlice, TrendChart } from '@/ui/Charts'
+import { FiredAlert } from '@/ui/FiredAlert'
 import {
   Button,
   Card,
@@ -99,7 +94,7 @@ export default function NetWorthScreen() {
 
   async function handleAckAlert(id: number) {
     try {
-      await api.acknowledgeAlert(id)
+      await api.acknowledgeAlerts([id])
       await invalidate()
     } catch (error) {
       setRefreshMsg({ tone: 'alert', text: errorText(error, t) })
@@ -167,38 +162,21 @@ export default function NetWorthScreen() {
       <Card style={{ gap: space.sm }}>
         <Kicker>{t.dashboard.alerts}</Kicker>
         {data.inbox.rows.map((alert) => (
-          <View key={alert.id} style={[styles.alertRow, { borderTopColor: c.hairline }]}>
-            <Pressable
-              accessibilityRole="link"
-              disabled={alertScreen(alert.manageAt) === null}
-              onPress={() => {
-                const screen = alertScreen(alert.manageAt)
-                if (screen !== null) {
-                  router.push(screen)
-                }
-              }}
-              style={{ flex: 1, gap: 2 }}
-            >
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 14, color: c.ink }}>
-                {firedText(alert.message, locale)}
-              </Text>
-              {alert.firedAt ? (
-                <Text
-                  maxFontSizeMultiplier={MAX_FONT_SCALE}
-                  style={{ fontSize: 12, color: c.inkFaint }}
-                >
-                  {formatStamp(alert.firedAt, data.timeZone, locale)}
-                </Text>
-              ) : null}
-            </Pressable>
-            <Button
-              label={t.dashboard.clearAlert}
-              variant="quiet"
-              compact={true}
-              onPress={() => void handleAckAlert(alert.id)}
-            />
-          </View>
+          <FiredAlert
+            key={alert.id}
+            alert={alert}
+            timeZone={data.timeZone}
+            onClear={() => void handleAckAlert(alert.id)}
+          />
         ))}
+        {data.inbox.more > 0 ? (
+          <Button
+            label={fill(t.summary.more, { n: formatNumber(data.inbox.more, 0, locale) })}
+            variant="quiet"
+            compact={true}
+            onPress={() => router.push('/alerts')}
+          />
+        ) : null}
       </Card>
     ) : null
 
@@ -501,6 +479,12 @@ export default function NetWorthScreen() {
                 compact={true}
                 onPress={() => router.push('/activity')}
               />
+              <Button
+                label={t.dashboard.alerts}
+                variant="quiet"
+                compact={true}
+                onPress={() => router.push('/alerts')}
+              />
               {data.byKind.some(({ kind, value }) => hasExposure(kind) && value > 0) ? (
                 <Button
                   label={t.exposure.title}
@@ -784,14 +768,6 @@ const styles = StyleSheet.create({
     flexBasis: '45%',
     minWidth: 145,
     padding: space.md,
-  },
-  alertRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: space.sm,
-    minHeight: TOUCH,
   },
   trendHeader: {
     flexDirection: 'row',

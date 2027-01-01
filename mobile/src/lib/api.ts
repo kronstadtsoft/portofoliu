@@ -19,6 +19,7 @@ import { normalizeOrigin } from './config'
 import type {
   AccountItem,
   ActivityData,
+  AlertsPageData,
   AuthSession,
   CalendarData,
   DashboardData,
@@ -403,11 +404,15 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson('/api/mobile/refresh-prices', { method: 'POST' }, 30_000)
     },
 
-    acknowledgeAlert(id: number): Promise<unknown> {
+    acknowledgeAlerts(ids: readonly number[]): Promise<unknown> {
       return authedJson('/api/mobile/alerts/acknowledge', {
         method: 'POST',
-        ...jsonBody({ id }),
+        ...jsonBody(ids.length === 1 ? { id: ids[0] } : { ids }),
       })
+    },
+
+    getAlerts(): Promise<AlertsPageData> {
+      return authedJson('/api/mobile/alerts')
     },
 
     getHoldings(group: 'account' | 'category'): Promise<HoldingsResponse> {

@@ -182,6 +182,7 @@ export const en = {
       negative: 'This cannot be below zero.',
       'not-positive': 'This must be greater than zero.',
       'over-100': 'This cannot be above 100%.',
+      'drift-points': 'Use a whole number from 1 to 50.',
       date: 'Write a day that exists, as YYYY-MM-DD.',
     },
     deleteNamed: 'Delete "{name}"?',
@@ -313,6 +314,9 @@ export const en = {
     under: '{points} points under',
     onTarget: 'On target',
     sum: 'The shares add up to {sum}%. Make them add up to 100%.',
+    driftPoints: 'Tell me when a category is this many points from its target',
+    driftHint:
+      'From 1 to 50, or empty for never. You see it on Net worth and under Alerts, without an email, and again after 30 days if it lasts.',
     remove: 'Remove targets',
     removeConfirm: 'Net worth stops comparing your categories with them.',
   },
@@ -963,6 +967,23 @@ export const en = {
     deleteTitle: 'Delete this transaction?',
     deleteConfirm: 'The holding itself does not change.',
   },
+  allAlerts: {
+    title: 'Alerts',
+    fired: 'Fired',
+    nothingNew: 'Nothing new has fired.',
+    clearAll: 'Clear all of these',
+    cleared: 'Cleared before',
+    unavailable: 'These alerts could not be read just now. Pull down to try again.',
+    watching: 'Watching',
+    nothingWatched: 'Nothing is watched now. Add an alert on a holding or on a research note.',
+    drift: 'Alerts when a category is this many points from its target: {points}.',
+    changeTargets: 'Change targets',
+    zoneStale:
+      'The valuation has moved since the buy zone was written. Its alert does not fire until the zone is written again.',
+    none: 'No alerts yet',
+    noneHint:
+      'Open a holding with a live price or a research note with a symbol, and add an alert there. All of them are then listed here.',
+  },
   alerts: {
     title: 'Price alerts',
     lede: 'An alert reads the latest price, and fires when the price crosses the line. You get it on Net worth and by email.',
@@ -995,6 +1016,7 @@ export const en = {
       'no-symbol': 'This note has no quote symbol, so there is no price to watch.',
       'no-feed': 'This holding has no live price, so there is no price to watch.',
       closed: 'This holding is closed, so its alerts no longer run.',
+      delisted: 'This holding is delisted, so it gets no new price to watch.',
     },
     obstacle: {
       'no-zone': 'The note has no buy zone, so there is nothing to compare the price against.',
@@ -1283,6 +1305,7 @@ export const ro: Messages = {
       negative: 'Valoarea nu poate fi sub zero.',
       'not-positive': 'Valoarea trebuie să fie mai mare decât zero.',
       'over-100': 'Valoarea nu poate depăși 100%.',
+      'drift-points': 'Folosește un număr întreg de la 1 la 50.',
       date: 'Scrie o zi care există, în forma AAAA-LL-ZZ.',
     },
     deleteNamed: 'Ștergi „{name}”?',
@@ -1419,6 +1442,9 @@ export const ro: Messages = {
     under: 'cu {points} puncte sub',
     onTarget: 'La țintă',
     sum: 'Părțile însumează {sum}%. Adu-le la 100%.',
+    driftPoints: 'Anunță-mă când o categorie este la atâtea puncte de țintă',
+    driftHint:
+      'De la 1 la 50, sau gol pentru niciodată. Apare la Avere netă și la Alerte, fără e-mail, și din nou după 30 de zile dacă durează.',
     remove: 'Șterge țintele',
     removeConfirm: 'Averea netă nu va mai fi comparată cu ele.',
   },
@@ -2124,6 +2150,24 @@ export const ro: Messages = {
     deleteTitle: 'Ștergi tranzacția?',
     deleteConfirm: 'Deținerea nu se schimbă.',
   },
+  allAlerts: {
+    title: 'Alerte',
+    fired: 'Declanșate',
+    nothingNew: 'Nicio alertă nouă nu s-a declanșat.',
+    clearAll: 'Confirmă-le pe toate',
+    cleared: 'Confirmate anterior',
+    unavailable: 'Alertele nu au putut fi citite acum. Trage în jos ca să încerci din nou.',
+    watching: 'Urmărite',
+    nothingWatched:
+      'Nu este urmărit nimic acum. Adaugă o alertă la o deținere sau la o notă de cercetare.',
+    drift: 'Anunță când o categorie ajunge la această distanță de țintă, în puncte: {points}.',
+    changeTargets: 'Modifică țintele',
+    zoneStale:
+      'Evaluarea s-a schimbat de când a fost scrisă zona de cumpărare. Alerta ei nu se declanșează până când zona este scrisă din nou.',
+    none: 'Nicio alertă încă',
+    noneHint:
+      'Deschide o deținere cu preț automat sau o notă de cercetare cu simbol și adaugă acolo o alertă. Toate apar apoi aici.',
+  },
   alerts: {
     title: 'Alerte de preț',
     lede: 'O alertă citește ultimul preț și se declanșează când prețul trece de prag. O primești la Avere netă și pe e-mail.',
@@ -2168,6 +2212,7 @@ export const ro: Messages = {
       'no-symbol': 'Nota nu are simbol de preț, deci nu există un preț de urmărit.',
       'no-feed': 'Deținerea nu are preț live, deci nu există un preț de urmărit.',
       closed: 'Deținerea este închisă, deci alertele ei nu mai rulează.',
+      delisted: 'Deținerea este delistată, deci nu mai primește un preț de urmărit.',
     },
     obstacle: {
       'no-zone': 'Nota nu are zonă de cumpărare, deci prețul nu are cu ce fi comparat.',

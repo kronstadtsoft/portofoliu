@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { SUMMARY_PERIODS } from '@portfolio/shared'
+import { alertScreen } from '@/lib/alerts'
 import { type ApiClient, createApiClient } from '@/lib/api'
 import { createDemo, DEMO_SESSION, isDemo } from './backend'
 
@@ -202,7 +203,7 @@ describe('the demo ledger', () => {
     expect(alerts.rows).toHaveLength(1)
     await api.updateAlert(alerts.rows[0]?.id ?? 0, { active: false })
     expect((await api.getHoldingAlerts(1)).alerts.rows[0]?.paused).toBe(true)
-    await api.acknowledgeAlert(1)
+    await api.acknowledgeAlerts([1])
     expect((await api.getDashboard('30d')).inbox.rows).toHaveLength(0)
   })
 
@@ -443,4 +444,23 @@ test('a sale of everything, a new holding and a new value each count in the summ
     revalued.to - revalued.from,
     1,
   )
+})
+
+test('every alert is on one list, and a cleared one moves below', async () => {
+  const api = open()
+  const { inbox, watched, cleared } = await api.getAlerts()
+  expect(watched.length).toBeGreaterThan(0)
+  expect(watched.every(({ rows, to }) => rows.length > 0 && alertScreen(to) !== null)).toBe(true)
+  expect(cleared.rows).toEqual([])
+
+  const ids = inbox.rows.map(({ id }) => id)
+  await api.acknowledgeAlerts(ids)
+  const after = await api.getAlerts()
+  expect(after.inbox.rows).toEqual([])
+  expect(after.cleared.rows.map(({ id }) => id)).toEqual(ids)
+
+  await api.updateSettings({ driftPoints: 5 })
+  expect((await api.getAlerts()).driftPoints).toBe(5)
+  await api.updateSettings({ allocationTargets: null, driftPoints: null })
+  expect((await api.getAlerts()).driftPoints).toBeNull()
 })

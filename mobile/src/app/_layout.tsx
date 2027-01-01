@@ -195,6 +195,7 @@ function AppGate() {
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="holding-form" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="alerts" options={{ presentation: 'modal', title: '' }} />
             <Stack.Screen name="holding-alerts" options={{ presentation: 'modal', title: '' }} />
             <Stack.Screen
               name="holding-transactions"

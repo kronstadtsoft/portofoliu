@@ -165,6 +165,15 @@ export function useMethodologyHistoryQuery(id: number) {
   })
 }
 
+export function useAlertsQuery() {
+  const { api, session } = useSession()
+  return useQuery({
+    queryKey: ['alerts', session?.user.id],
+    enabled: session !== null,
+    queryFn: () => api.getAlerts(),
+  })
+}
+
 export function useHoldingAlertsQuery(id: number) {
   const { api, session } = useSession()
   return useQuery({
@@ -332,6 +341,7 @@ export function useInvalidateLedger() {
       queryClient.invalidateQueries({ queryKey: ['holdings'] }),
       queryClient.invalidateQueries({ queryKey: ['research'] }),
       queryClient.invalidateQueries({ queryKey: ['research-detail'] }),
+      queryClient.invalidateQueries({ queryKey: ['alerts'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-alerts'] }),
       queryClient.invalidateQueries({ queryKey: ['methodology'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-transactions'] }),

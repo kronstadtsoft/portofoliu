@@ -34,6 +34,7 @@ import {
 } from './sample'
 import {
   activityOf,
+  alertsOf,
   calendarOf,
   dashboardOf,
   eventOf,
@@ -428,6 +429,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     const page = subject === 'holding' ? holdingAlertsPath(id) : researchAlertsPath(id)
     store.alerts = store.alerts.filter((alert) => alert[subject] !== id)
     store.inbox = store.inbox.filter((fired) => fired.manageAt !== page)
+    store.cleared = store.cleared.filter((fired) => fired.manageAt !== page)
     store.events = store.events
       .filter((event) => event[subject] !== id || event[other] !== null)
       .map((event) => (event[subject] === id ? { ...event, [subject]: null } : event))
@@ -548,6 +550,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
           : wholeReturnOf(store, clock()),
       )
     }
+    if (head === 'alerts') {
+      return json(alertsOf(store))
+    }
     if (head === 'summary') {
       return json(summaryOf(store, sample, summaryPeriodOf(params.get('period')), clock()))
     }
@@ -616,7 +621,10 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       return exported()
     }
     if (head === 'alerts' && second === 'acknowledge') {
-      store.inbox = without(store.inbox, Number(body['id']))
+      const ids = new Set(Array.isArray(body['ids']) ? body['ids'] : [body['id']])
+      const fired = store.inbox.filter((alert) => ids.has(alert.id))
+      store.cleared = [...fired, ...store.cleared]
+      store.inbox = store.inbox.filter((alert) => !ids.has(alert.id))
       return json({ ok: true })
     }
     if (head === 'research' && third === 'confirm-zone') {

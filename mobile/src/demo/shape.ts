@@ -14,11 +14,13 @@ import {
   expectedIncome,
   expectedScenarioValue,
   exposureSplit,
+  type FiredAlertLine,
   factorsTo,
   gainOnCost,
   groupTotals,
   type HoldingValuation,
   heldOf,
+  holdingAlertsPath,
   isIncome,
   isLiabilityKind,
   isPriceAlertRule,
@@ -40,6 +42,7 @@ import {
   periodDays,
   portfolioReturnOf,
   receivedIncome,
+  researchAlertsPath,
   roundTo,
   SECTOR_LABELS,
   type SummaryPeriod,
@@ -53,11 +56,13 @@ import type {
   ActivityData,
   AlertBoard,
   AlertObstacle,
+  AlertsPageData,
   CalendarData,
   CalendarEventView,
   DashboardData,
   EventDetailView,
   ExposureData,
+  FiredAlerts,
   HistoryRange,
   HoldingAlertsData,
   HoldingExposureData,
@@ -74,6 +79,7 @@ import type {
   SinceStamp,
   SummaryData,
   ValueRevision,
+  WatchedSubject,
 } from '@/lib/types'
 import {
   type DayTotal,
@@ -654,6 +660,70 @@ export function holdingAlertsOf(store: DemoStore, holding: RawHoldingDoc): Holdi
   }
 }
 
+const firedOf = (rows: readonly FiredAlertLine[]): FiredAlerts => ({
+  rows,
+  more: 0,
+  unavailable: false,
+})
+
+export function alertsOf(store: DemoStore): AlertsPageData {
+  const { inbox, cleared, settings } = store
+  const holdings = store.holdings.map((holding): WatchedSubject => {
+    const { unwatched, rows } = holdingAlertsOf(store, holding).alerts
+    return {
+      key: `holding-${holding.id}`,
+      name: holding.name,
+      to: holdingAlertsPath(holding.id),
+      unwatched,
+      zoneStale: false,
+      rows,
+    }
+  })
+  const notes = store.notes.map((note): WatchedSubject => {
+    const { unwatched, rows } = noteAlertsOf(store, note)
+    return {
+      key: `research-${note.id}`,
+      name: note.company,
+      to: researchAlertsPath(note.id),
+      unwatched,
+      zoneStale: zoneSet(note) && zoneStale(note),
+      rows,
+    }
+  })
+  return {
+    inbox: firedOf(inbox),
+    cleared: firedOf(cleared.slice(0, CLEARED_SHOWN)),
+    watched: [...holdings, ...notes]
+      .filter(({ rows }) => rows.length > 0)
+      .sort((left, right) => left.name.localeCompare(right.name)),
+    driftPoints: settings.targets ? (settings.driftPoints ?? null) : null,
+    timeZone: settings.timeZone,
+  }
+}
+
+/** As many cleared alerts as the server sends. */
+const CLEARED_SHOWN = 20
+
+const zoneSet = ({ buyZone }: StoredNote): boolean => buyZone.low !== null || buyZone.high !== null
+
+/** True when the valuation is no longer the one that the zone was written for. */
+function zoneStale(note: StoredNote): boolean {
+  const worth = effectiveValuation({ ...note })
+  return worth?.value !== note.zoneStamp?.value || worth?.basis !== note.zoneStamp?.basis
+}
+
+const noteAlertsOf = (store: DemoStore, note: StoredNote): AlertBoard =>
+  boardOf(
+    store.alerts.filter((alert) => alert.research === note.id),
+    {
+      price: priceFor(store, note.quoteSymbol),
+      hasZone: zoneSet(note),
+      zoneCurrency: note.buyZone.currency,
+    },
+    note.quoteSymbol === null ? 'no-symbol' : null,
+    note.intrinsicValue.currency ?? store.settings.baseCurrency,
+  )
+
 /** The value per share of a note as one line of its timeline. */
 export function revisionOf(note: StoredNote): ValueRevision | null {
   const worth = effectiveValuation({ ...note })
@@ -691,10 +761,8 @@ export function researchDetailOf(
   now: Date,
 ): ResearchDetailData {
   const { price, upside, comparable, margin, zone, score } = worthOf(store, note)
-  const { buyZone, intrinsicValue, zoneStamp } = note
-  const worth = effectiveValuation({ ...note })
+  const { buyZone, intrinsicValue } = note
   const present = revisionOf(note)
-  const hasZone = buyZone.low !== null || buyZone.high !== null
   return {
     id: String(note.id),
     company: note.company,
@@ -720,11 +788,11 @@ export function researchDetailOf(
     quote: quoteOf(price),
     comparable,
     scenarios: scenariosOf(note, comparable ? (price?.price ?? null) : null),
-    buyZone: hasZone
+    buyZone: zoneSet(note)
       ? {
           ...buyZone,
           rationaleNote: buyZone.rationaleNote ?? null,
-          stale: worth?.value !== zoneStamp?.value || worth?.basis !== zoneStamp?.basis,
+          stale: zoneStale(note),
         }
       : null,
     zoneGap: zone,
@@ -748,12 +816,7 @@ export function researchDetailOf(
         filesize: bytes.length,
         notes,
       })),
-    alerts: boardOf(
-      store.alerts.filter((alert) => alert.research === note.id),
-      { price, hasZone, zoneCurrency: buyZone.currency },
-      note.quoteSymbol === null ? 'no-symbol' : null,
-      intrinsicValue.currency ?? store.settings.baseCurrency,
-    ),
+    alerts: noteAlertsOf(store, note),
     today: dayIn(now, store.settings.timeZone),
     timeZone: store.settings.timeZone,
   }

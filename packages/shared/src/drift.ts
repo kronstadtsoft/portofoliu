@@ -23,7 +23,8 @@ const LABELS: Record<LabelLocale, Record<CategoryKey, string>> = {
     bonds: 'Bonds',
     gold: 'Gold',
     cash: 'Cash',
-    other: 'Crypto and other',
+    crypto: 'Crypto',
+    other: 'Other',
   },
   ro: {
     equities: 'Acțiuni și fonduri',
@@ -31,7 +32,8 @@ const LABELS: Record<LabelLocale, Record<CategoryKey, string>> = {
     bonds: 'Obligațiuni',
     gold: 'Aur',
     cash: 'Numerar',
-    other: 'Cripto și altele',
+    crypto: 'Cripto',
+    other: 'Altele',
   },
 }
 

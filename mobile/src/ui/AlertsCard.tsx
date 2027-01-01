@@ -161,33 +161,66 @@ export function AlertsCard({
         </View>
       ) : null}
 
-      {board.rows.map((alert) => (
-        <AlertLine
-          key={alert.id}
-          alert={alert}
-          timeZone={timeZone}
-          busy={busy}
-          onToggle={() => void write(() => api.updateAlert(alert.id, { active: alert.paused }))}
-          onRemove={() =>
-            confirm(t.common.delete, t.alerts.remove, async () => {
-              await api.deleteAlert(alert.id)
-              await invalidate()
-            })
-          }
-        />
-      ))}
+      <AlertLines
+        rows={board.rows}
+        timeZone={timeZone}
+        busy={busy}
+        onWrite={write}
+        onConfirm={confirm}
+      />
     </Card>
   )
 }
 
+/** Alerts with their two buttons, for a screen that keeps its own `useWrite`. */
+export function AlertLines({
+  rows,
+  subject,
+  timeZone,
+  busy,
+  onWrite,
+  onConfirm,
+}: {
+  readonly rows: readonly AlertRow[]
+  /** What they watch, read out with each button where the screen lists more than one. */
+  readonly subject?: string
+  readonly timeZone: string
+  readonly busy: boolean
+  /** Makes the change and reads the ledger again. */
+  readonly onWrite: (change: () => Promise<unknown>) => Promise<void>
+  readonly onConfirm: ReturnType<typeof useWrite>['confirm']
+}) {
+  const { t } = useI18n()
+  const { api } = useSession()
+  const invalidate = useInvalidateLedger()
+  return rows.map((alert) => (
+    <AlertLine
+      key={alert.id}
+      alert={alert}
+      subject={subject}
+      timeZone={timeZone}
+      busy={busy}
+      onToggle={() => void onWrite(() => api.updateAlert(alert.id, { active: alert.paused }))}
+      onRemove={() =>
+        onConfirm(t.common.delete, t.alerts.remove, async () => {
+          await api.deleteAlert(alert.id)
+          await invalidate()
+        })
+      }
+    />
+  ))
+}
+
 function AlertLine({
   alert,
+  subject,
   timeZone,
   busy,
   onToggle,
   onRemove,
 }: {
   readonly alert: AlertRow
+  readonly subject: string | undefined
   readonly timeZone: string
   readonly busy: boolean
   readonly onToggle: () => void
@@ -197,6 +230,7 @@ function AlertLine({
   const { t, locale } = useI18n()
   const { obstacle } = alert
   const sentence = alertSentence(alert, t, locale)
+  const spoken = subject === undefined ? sentence : `${subject}, ${sentence}`
   const toggle = alert.paused ? t.alerts.resume : t.alerts.pause
   return (
     <View style={[styles.line, { borderTopColor: c.hairline }]}>
@@ -228,7 +262,7 @@ function AlertLine({
       <View style={{ flexDirection: 'row', gap: 6 }}>
         <Button
           label={toggle}
-          accessibilityLabel={`${toggle}: ${sentence}`}
+          accessibilityLabel={`${toggle}: ${spoken}`}
           variant="quiet"
           compact={true}
           disabled={busy}
@@ -236,7 +270,7 @@ function AlertLine({
         />
         <Button
           label="×"
-          accessibilityLabel={`${t.common.delete}: ${sentence}`}
+          accessibilityLabel={`${t.common.delete}: ${spoken}`}
           variant="quiet"
           compact={true}
           disabled={busy}
