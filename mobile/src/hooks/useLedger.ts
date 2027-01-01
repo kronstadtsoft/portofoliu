@@ -9,6 +9,7 @@ import type {
   DashboardData,
   HistoryRange,
   HoldingsResponse,
+  HoldingTransactionsData,
   ResearchListData,
   SettingsData,
 } from '@/lib/types'
@@ -155,8 +156,19 @@ export function useHoldingAlertsQuery(id: number) {
 
 export function useHoldingTransactionsQuery(id: number, entry?: number) {
   const { api, session } = useSession()
+  const queryClient = useQueryClient()
   return useQuery({
     queryKey: ['holding-transactions', session?.user.id, id, entry],
+    // The list the entry was opened from has it already, also without a connection.
+    placeholderData: () => {
+      const list = queryClient.getQueryData<HoldingTransactionsData>([
+        'holding-transactions',
+        session?.user.id,
+        id,
+        undefined,
+      ])
+      return list?.entries.some((one) => one.id === entry) === true ? list : undefined
+    },
     enabled: session !== null && id > 0,
     queryFn: () => api.getHoldingTransactions(id, entry),
   })

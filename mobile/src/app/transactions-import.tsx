@@ -1,7 +1,6 @@
 import {
   type HistoryAnswers,
   type HistoryImportAnswer,
-  type HistoryNotice,
   type HistoryOutlook,
   type HistoryReview,
   type HistoryReviewRow,
@@ -16,26 +15,28 @@ import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { useInvalidateLedger } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
-import { ApiError, type ImportFields, type PickedFile } from '@/lib/api'
+import { ApiError, type ImportFields } from '@/lib/api'
 import { errorText } from '@/lib/errors'
 import { formatIsoDay, formatQuantity, formatSignedPct } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
-import { EditorScreen, useWrite } from '@/ui/forms'
+import { EditorScreen } from '@/ui/forms'
 import {
   Choice,
   ColumnChoices,
   CurrencyChoice,
+  Held,
   ImportEnd,
   ImportStart,
   importStyles,
   Label,
   MarkChoice,
+  noticeText,
   SheetNote,
   Tick,
+  useImportSteps,
 } from '@/ui/listImport'
 import { Button, Card, Kicker, MonoText, Note, Notice } from '@/ui/primitives'
 import { useMoney } from '@/ui/returns'
@@ -331,11 +332,7 @@ const readingOf = ({ leftOut: _ticks, ...reading }: HistoryAnswers): string =>
     Object.values(reading.holdings),
   ])
 
-function noticeText(notice: HistoryNotice, words: Record<HistoryNotice['code'], string>): string {
-  return notice.code === 'partly-saved'
-    ? fill(words[notice.code], { saved: String(notice.saved), of: String(notice.of) })
-    : words[notice.code]
-}
+type Reviewed = Extract<HistoryImportAnswer, { state: 'review' }>
 
 function ReviewStep({
   answer,
@@ -344,7 +341,7 @@ function ReviewStep({
   send,
   restart,
 }: {
-  readonly answer: Extract<HistoryImportAnswer, { state: 'review' }>
+  readonly answer: Reviewed
   readonly busy: boolean
   readonly error: string | null
   readonly send: (fields: ImportFields) => void
@@ -402,20 +399,22 @@ function ReviewStep({
         <Notice tone="warn">{noticeText(notice, words.notice)}</Notice>
       )}
       <SheetNote sheet={review.sheet} />
-      <ReadingPart
-        review={review}
-        startOpen={unsure || (offeredRows(review).length === 0 && !nothingNew)}
-        columns={columns}
-        dayOrder={dayOrder}
-        decimalMark={decimalMark}
-        currency={currency}
-        change={change}
-      />
-      <HoldingsPart review={review} holdings={holdings} change={change} />
-      <RowsPart review={review} leftOut={leftOut} change={changeTicks} />
-      {/* Below the rows, which would move under the finger as it goes. */}
-      {changed || !sameTicks ? null : <OutlookPart outlooks={review.outlooks} />}
-      <Note>{changed ? words.changed : `${summary}.`}</Note>
+      <Held busy={busy}>
+        <ReadingPart
+          review={review}
+          startOpen={unsure || (offeredRows(review).length === 0 && !nothingNew)}
+          columns={columns}
+          dayOrder={dayOrder}
+          decimalMark={decimalMark}
+          currency={currency}
+          change={change}
+        />
+        <HoldingsPart review={review} holdings={holdings} change={change} />
+        <RowsPart review={review} leftOut={leftOut} change={changeTicks} />
+        {/* Below the rows, which would move under the finger as it goes. */}
+        {changed || !sameTicks ? null : <OutlookPart outlooks={review.outlooks} />}
+        <Note>{changed ? words.changed : `${summary}.`}</Note>
+      </Held>
     </EditorScreen>
   )
 }
@@ -424,33 +423,7 @@ export default function TransactionsImportScreen() {
   const { t } = useI18n()
   const words = t.history
   const { api } = useSession()
-  const invalidate = useInvalidateLedger()
-  const [answer, setAnswer] = useState<HistoryImportAnswer | null>(null)
-  // Each answer starts the review again, so that every choice stands as the list was read.
-  const [step, setStep] = useState(0)
-  const { busy, error, run, refuse, clear } = useWrite({})
-
-  const send = (fields: ImportFields, file: PickedFile | null = null): void => {
-    const saving = fields.some(([name, value]) => name === 'intent' && value === 'save')
-    void run(
-      async () => {
-        const next = await api.importHistory(fields, file)
-        setAnswer(next)
-        setStep((before) => before + 1)
-        const saved =
-          next.state === 'saved' || (next.notice?.code === 'partly-saved' && next.notice.saved > 0)
-        if (saved) {
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-        }
-        // Also after a save that found nothing new: an earlier one may have lost its answer.
-        if (saving) {
-          void invalidate()
-        }
-      },
-      { writes: saving },
-    )
-  }
-
+  const { answer, step, send, restart, start } = useImportSteps<Reviewed>(api.importHistory)
   if (answer?.state === 'saved') {
     return (
       <ImportEnd title={words.title}>
@@ -458,20 +431,16 @@ export default function TransactionsImportScreen() {
       </ImportEnd>
     )
   }
-  if (answer !== null) {
-    return (
-      <ReviewStep
-        key={step}
-        answer={answer}
-        busy={busy}
-        error={error}
-        send={send}
-        restart={() => {
-          clear()
-          setAnswer(null)
-        }}
-      />
-    )
-  }
-  return <ImportStart words={words} busy={busy} error={error} refuse={refuse} send={send} />
+  return answer === null ? (
+    <ImportStart words={words} {...start} />
+  ) : (
+    <ReviewStep
+      key={step}
+      answer={answer}
+      busy={start.busy}
+      error={start.error}
+      send={send}
+      restart={restart}
+    />
+  )
 }

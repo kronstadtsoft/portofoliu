@@ -79,6 +79,10 @@ export const en = {
       'import-too-many':
         'That list has more than 500 rows. Split it into smaller files, the oldest first.',
       'import-too-many-holdings': 'That list has more than 100 rows. Split it into smaller files.',
+      'import-too-often': 'Too many imports in a short time. Wait a minute and try again.',
+      'import-account-archived':
+        'That account is archived, so it cannot hold anything. Pick another one.',
+      'import-account-gone': 'That account is no longer in your ledger. Pick another one.',
       'row-changed':
         'Not saved: this holding changed while the list was being saved. Check the list again.',
       'import-sample': 'The sample cannot read files. Sign in to import your own list.',
@@ -550,7 +554,7 @@ export const en = {
     save: { one: 'Save {n} holding', other: 'Save {n} holdings' } as CountMessage,
     notice: {
       changed:
-        'Nothing was saved yet, because something changed since the last check. This is the list as it is now.',
+        'This save stopped before it began, because something changed since the last check. This is the list as it is now.',
       'import-nothing': 'Every row is left out. Tick at least one to import it.',
       'partly-saved': 'Saved {saved} of {of}. The rows below say what happened to the rest.',
     } as Record<HoldingsNotice['code'], string>,
@@ -995,6 +999,10 @@ export const ro: Messages = {
       'import-too-many':
         'Lista are peste 500 de rânduri. Împarte-o în fișiere mai mici, începând cu cel mai vechi.',
       'import-too-many-holdings': 'Lista are peste 100 de rânduri. Împarte-o în fișiere mai mici.',
+      'import-too-often':
+        'Prea multe importuri în scurt timp. Așteaptă un minut și încearcă din nou.',
+      'import-account-archived': 'Contul este arhivat, deci nu poate avea dețineri. Alege altul.',
+      'import-account-gone': 'Contul nu mai este în registrul tău. Alege altul.',
       'row-changed':
         'Nesalvat: deținerea s-a schimbat în timp ce se salva lista. Verifică lista din nou.',
       'import-sample': 'Exemplul nu poate citi fișiere. Autentifică-te ca să imporți lista ta.',
@@ -1512,7 +1520,7 @@ export const ro: Messages = {
     },
     notice: {
       changed:
-        'Nu s-a salvat nimic încă, fiindcă ceva s-a schimbat de la ultima verificare. Aceasta este lista de acum.',
+        'Salvarea s-a oprit înainte să înceapă, fiindcă ceva s-a schimbat de la ultima verificare. Aceasta este lista de acum.',
       'import-nothing': 'Toate rândurile sunt lăsate deoparte. Bifează cel puțin unul.',
       'partly-saved':
         'Salvate: {saved} din {of}. Rândurile de mai jos spun ce s-a întâmplat cu restul.',

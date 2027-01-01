@@ -119,7 +119,12 @@ export async function importHoldings(
     return { kind: 'saved', count }
   }
   // The rows are already saved, or not, whatever becomes of the check after it.
-  const checked = await ask(cms, list)
+  const checked = await ask(cms, list).catch((error: unknown): Asked => {
+    if (saved?.ok !== true) {
+      throw error
+    }
+    return { ok: false, status: 0, failure: refused(NOT_CHECKED) }
+  })
   return {
     kind: 'review',
     list,
@@ -137,16 +142,25 @@ export async function importHoldings(
 }
 
 // The ledger writes its reasons as sentences. The phone has its own words for these.
-const FAILURE_CODES: readonly (readonly [start: string, code: string])[] = [
+const REASON_CODES: readonly (readonly [start: string, code: string])[] = [
   ['This row could not be saved.', 'row-not-saved'],
   ['Not saved: the import ran out of time.', 'row-out-of-time'],
   ['Not saved: this holding changed while the import was running.', 'row-changed'],
+  ['Too many imports in a short time.', 'import-too-often'],
+  ['That account is archived', 'import-account-archived'],
+  ['No account with that id', 'import-account-gone'],
 ]
 
+const codeOf = (message: string | null): string | undefined =>
+  REASON_CODES.find(([start]) => message?.startsWith(start))?.[1]
+
+const named = (failure: FormFailure): FormFailure => {
+  const { message, code = codeOf(message) } = failure
+  return code === undefined ? failure : { ...failure, code }
+}
+
 const failureData = (message: string | undefined) =>
-  message === undefined
-    ? null
-    : { code: FAILURE_CODES.find(([start]) => message.startsWith(start))?.[1] ?? null, message }
+  message === undefined ? null : { code: codeOf(message) ?? null, message }
 
 function reviewData(
   list: ReadList,
@@ -194,11 +208,11 @@ export async function importHoldingsData(
           review: reviewData(list, sheet, null, {}),
           notice: { code: 'import-nothing' },
         }
-      : answer.failure
+      : named(answer.failure)
   }
   const { failure, notice, failures } = answer
   return answer.answer === null && notice?.code !== 'partly-saved'
-    ? failure
+    ? named(failure)
     : {
         state: 'review',
         review: reviewData(answer.list, sheet, answer.answer, failures),

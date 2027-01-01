@@ -13,6 +13,7 @@ import {
   transactionDraftOf,
   transactionSave,
 } from '@/lib/drafts'
+import { errorText } from '@/lib/errors'
 import { localDay } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
@@ -39,7 +40,12 @@ function TransactionFormScreen() {
   const holding = Number(params.holding ?? 0)
   const editId = params.id ? Number(params.id) : null
   const mark = deviceDecimalMark()
-  const { data, isFetching, isError } = useHoldingTransactionsQuery(holding, editId ?? undefined)
+  const {
+    data,
+    isFetching,
+    isError,
+    error: unread,
+  } = useHoldingTransactionsQuery(holding, editId ?? undefined)
   const existing =
     editId === null ? null : (data?.entries.find((entry) => entry.id === editId) ?? null)
 
@@ -91,7 +97,7 @@ function TransactionFormScreen() {
   return (
     <EditorScreen
       title={editId === null ? t.transactions.record : t.transactions.edit}
-      error={error}
+      error={error ?? (data === undefined && isError ? errorText(unread, t) : null)}
       busy={busy}
       ready={editId === null ? data !== undefined : opened !== null}
       onSave={handleSave}

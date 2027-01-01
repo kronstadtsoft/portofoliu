@@ -16,27 +16,30 @@ import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { useHoldingsQuery, useInvalidateLedger } from '@/hooks/useLedger'
+import { useHoldingsQuery } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
-import { ApiError, type ImportFields, type PickedFile } from '@/lib/api'
+import { ApiError, type ImportFields } from '@/lib/api'
 import { errorText } from '@/lib/errors'
 import { formatQuantity } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import type { AccountItem } from '@/lib/types'
-import { EditorScreen, useWrite } from '@/ui/forms'
+import { EditorScreen } from '@/ui/forms'
 import {
   Choice,
   ColumnChoices,
   CurrencyChoice,
+  Held,
   ImportEnd,
   ImportStart,
   importStyles,
   Label,
   MarkChoice,
+  noticeText,
   SheetNote,
   Tick,
+  useImportSteps,
 } from '@/ui/listImport'
 import { Button, Card, Field, Kicker, Note, Notice } from '@/ui/primitives'
 import { useMoney } from '@/ui/returns'
@@ -258,11 +261,7 @@ const keyOf = ({ columns, leftOut, ...others }: HoldingsAnswers): string =>
     [...leftOut].sort((a, b) => a - b),
   ])
 
-function noticeText(notice: HoldingsNotice, words: Record<HoldingsNotice['code'], string>): string {
-  return notice.code === 'partly-saved'
-    ? fill(words[notice.code], { saved: String(notice.saved), of: String(notice.of) })
-    : words[notice.code]
-}
+type Reviewed = Extract<HoldingsImportAnswer, { state: 'review' }>
 
 const COUNTED = ['create', 'update', 'unchanged', 'problem'] as const
 
@@ -343,55 +342,57 @@ function ReviewStep({
     >
       {notice === null ? null : <Notice tone="warn">{noticeText(notice, words.notice)}</Notice>}
       <SheetNote sheet={review.sheet} />
-      <AccountChoice
-        accounts={accounts}
-        value={account}
-        onChange={(next) => change({ account: next })}
-      />
-      {unsure ? <Notice tone="warn">{t.history.pickMark}</Notice> : null}
-      <Button
-        label={open ? t.history.hideReading : t.history.showReading}
-        variant="quiet"
-        onPress={() => setOpen(!open)}
-      />
-      {open ? (
-        <Card style={{ gap: space.md }}>
-          <Kicker>{t.history.reading}</Kicker>
-          <MarkChoice value={decimalMark} onChange={(mark) => change({ decimalMark: mark })} />
-          <ColumnChoices
-            fields={IMPORT_FIELDS}
-            labels={words.field}
-            headers={review.headers}
-            value={columns}
-            onChange={(next) => change({ columns: next })}
-          />
-          <CurrencyChoice value={currency} onChange={(code) => change({ currency: code })} />
+      <Held busy={busy}>
+        <AccountChoice
+          accounts={accounts}
+          value={account}
+          onChange={(next) => change({ account: next })}
+        />
+        {unsure ? <Notice tone="warn">{t.history.pickMark}</Notice> : null}
+        <Button
+          label={open ? t.history.hideReading : t.history.showReading}
+          variant="quiet"
+          onPress={() => setOpen(!open)}
+        />
+        {open ? (
+          <Card style={{ gap: space.md }}>
+            <Kicker>{t.history.reading}</Kicker>
+            <MarkChoice value={decimalMark} onChange={(mark) => change({ decimalMark: mark })} />
+            <ColumnChoices
+              fields={IMPORT_FIELDS}
+              labels={words.field}
+              headers={review.headers}
+              value={columns}
+              onChange={(next) => change({ columns: next })}
+            />
+            <CurrencyChoice value={currency} onChange={(code) => change({ currency: code })} />
+          </Card>
+        ) : null}
+        <Card style={{ paddingBottom: space.sm }}>
+          <Kicker>{t.history.rows}</Kicker>
+          {review.rows.map((row, index) => (
+            <ListRow
+              key={row.at}
+              row={row}
+              first={index === 0}
+              symbol={symbols[row.at] ?? ''}
+              kind={kinds[row.at] ?? null}
+              leftOut={leftOut.includes(row.at)}
+              onToggle={toggle}
+              onSymbol={setSymbol}
+              onKind={setKind}
+            />
+          ))}
         </Card>
-      ) : null}
-      <Card style={{ paddingBottom: space.sm }}>
-        <Kicker>{t.history.rows}</Kicker>
-        {review.rows.map((row, index) => (
-          <ListRow
-            key={row.at}
-            row={row}
-            first={index === 0}
-            symbol={symbols[row.at] ?? ''}
-            kind={kinds[row.at] ?? null}
-            leftOut={leftOut.includes(row.at)}
-            onToggle={toggle}
-            onSymbol={setSymbol}
-            onKind={setKind}
-          />
-        ))}
-      </Card>
-      {review.notListed.length === 0 ? null : (
-        <Note>{fill(words.notListed, { names: review.notListed.join(', ') })}</Note>
-      )}
-      {changed ? (
-        <Note>{t.history.changed}</Note>
-      ) : summary === '' ? null : (
-        <Note>{`${summary}.`}</Note>
-      )}
+        {review.notListed.length === 0 ? null : (
+          <Note>{fill(words.notListed, { names: review.notListed.join(', ') })}</Note>
+        )}
+        {changed ? (
+          <Note>{t.history.changed}</Note>
+        ) : summary === '' ? null : (
+          <Note>{`${summary}.`}</Note>
+        )}
+      </Held>
     </EditorScreen>
   )
 }
@@ -400,37 +401,16 @@ export default function HoldingsImportScreen() {
   const { t } = useI18n()
   const words = t.holdingsImport
   const { api } = useSession()
-  const invalidate = useInvalidateLedger()
   const query = useHoldingsQuery('account')
   const accounts = (query.data?.accounts ?? []).filter(({ archived }) => !archived)
-  const [picked, setPicked] = useState<number | null | undefined>(undefined)
-  const account = picked === undefined ? (accounts[0]?.id ?? null) : picked
-  const [answer, setAnswer] = useState<HoldingsImportAnswer | null>(null)
-  // Each answer starts the review again, so that every choice stands as the list was read.
-  const [step, setStep] = useState(0)
-  const { busy, error, run, refuse, clear } = useWrite({ account })
-
-  const send = (fields: ImportFields, file: PickedFile | null = null): void => {
-    const saving = fields.some(([name, value]) => name === 'intent' && value === 'save')
-    void run(
-      async () => {
-        const next = await api.importHoldings(fields, file)
-        setAnswer(next)
-        setStep((before) => before + 1)
-        if (
-          next.state === 'saved' ||
-          (next.notice?.code === 'partly-saved' && next.notice.saved > 0)
-        ) {
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-        }
-        if (saving) {
-          void invalidate()
-        }
-      },
-      { writes: saving },
-    )
+  const [account, setAccount] = useState<number | null | undefined>(undefined)
+  // Kept once shown, so that accounts read again cannot move a list that is being pasted.
+  if (account === undefined && query.data !== undefined) {
+    setAccount(accounts[0]?.id ?? null)
   }
-
+  const { answer, step, send, restart, start } = useImportSteps<Reviewed>(api.importHoldings, {
+    account,
+  })
   if (answer?.state === 'saved') {
     return (
       <ImportEnd title={words.title}>
@@ -445,30 +425,27 @@ export default function HoldingsImportScreen() {
         review={answer.review}
         notice={answer.notice}
         accounts={accounts}
-        busy={busy}
-        error={error}
+        busy={start.busy}
+        error={start.error}
         send={send}
         restart={() => {
-          clear()
-          setPicked(answer.review.account)
-          setAnswer(null)
+          setAccount(answer.review.account)
+          restart()
         }}
       />
     )
   }
+  const unread = query.data === undefined && query.isError ? errorText(query.error, t) : null
   return (
     <ImportStart
       words={words}
-      busy={busy}
-      error={
-        error ?? (query.data === undefined && query.isError ? errorText(query.error, t) : null)
-      }
+      {...start}
+      error={start.error ?? unread}
       // Without the accounts, the list would be taken for holdings that are in none.
-      ready={query.data !== undefined}
-      refuse={refuse}
+      ready={account !== undefined}
       send={(fields, file) => send([...fields, ['account', String(account ?? '')]], file)}
     >
-      <AccountChoice accounts={accounts} value={account} onChange={setPicked} />
+      <AccountChoice accounts={accounts} value={account ?? null} onChange={setAccount} />
       <Note>{words.accountNote}</Note>
     </ImportStart>
   )

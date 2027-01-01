@@ -5,14 +5,16 @@ import {
   MAX_WORKBOOK_BYTES,
 } from '@portfolio/shared'
 import * as DocumentPicker from 'expo-document-picker'
+import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { type ReactNode, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { isDemo } from '@/demo/backend'
+import { useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import type { ImportFields, PickedFile } from '@/lib/api'
 import { useSession } from '@/lib/session'
-import { ChipWrap, EditorScreen } from './forms'
+import { ChipWrap, EditorScreen, useWrite } from './forms'
 import { Button, Chip, Field, Note, Notice } from './primitives'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from './theme'
 
@@ -183,9 +185,78 @@ export function ImportEnd({
   )
 }
 
+type ImportAnswer<Review> =
+  | { readonly state: 'saved'; readonly count: number }
+  | (Review & { readonly state: 'review'; readonly notice: { readonly code: string } | null })
+
+/** The steps of an import: each answer of the server is the next thing to show. */
+export function useImportSteps<Review>(
+  call: (fields: ImportFields, file: PickedFile | null) => Promise<ImportAnswer<Review>>,
+  draft: object = {},
+) {
+  const invalidate = useInvalidateLedger()
+  // Kept here, so that starting over brings a pasted list back to be corrected.
+  const [text, setText] = useState('')
+  const [answer, setAnswer] = useState<ImportAnswer<Review> | null>(null)
+  // Each answer starts the review again, so that every choice stands as the list was read.
+  const [step, setStep] = useState(0)
+  const { busy, error, run, refuse, clear } = useWrite({ ...draft, text })
+
+  const send = (fields: ImportFields, file: PickedFile | null = null): void => {
+    const saving = fields.some(([name, value]) => name === 'intent' && value === 'save')
+    void run(
+      async () => {
+        const next = await call(fields, file)
+        setAnswer(next)
+        setStep((before) => before + 1)
+        if (next.state === 'saved' || (next.notice !== null && savedSome(next.notice))) {
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        }
+        // Also after a save that found nothing new: an earlier one may have lost its answer.
+        if (saving) {
+          void invalidate()
+        }
+      },
+      { writes: saving },
+    )
+  }
+
+  const restart = () => {
+    clear()
+    setAnswer(null)
+  }
+
+  return { answer, step, send, restart, start: { text, setText, busy, error, refuse, send } }
+}
+
+const savedSome = (notice: { readonly code: string; readonly saved?: number }): boolean =>
+  notice.code === 'partly-saved' && (notice.saved ?? 0) > 0
+
+/** What a notice says, with its numbers in it when it has any. */
+export function noticeText<Code extends string>(
+  notice: { readonly code: Code; readonly saved?: number; readonly of?: number },
+  words: Readonly<Record<Code, string>>,
+): string {
+  return fill(words[notice.code], { saved: String(notice.saved), of: String(notice.of) })
+}
+
+/** Takes no touch while a list is read: the answer would throw away what was changed meanwhile. */
+export function Held({ busy, children }: { readonly busy: boolean; readonly children: ReactNode }) {
+  return (
+    <View
+      pointerEvents={busy ? 'none' : 'auto'}
+      style={{ gap: space.lg, opacity: busy ? 0.55 : 1 }}
+    >
+      {children}
+    </View>
+  )
+}
+
 /** The first step of an import: a file to choose, or a list to paste. */
 export function ImportStart({
   words,
+  text,
+  setText,
   busy,
   error,
   ready = true,
@@ -194,6 +265,8 @@ export function ImportStart({
   children,
 }: {
   readonly words: { readonly title: string; readonly lede: string; readonly pasteHint: string }
+  readonly text: string
+  readonly setText: (text: string) => void
   readonly busy: boolean
   readonly error: string | null
   /** False while the screen still has to know something before it can read a list. */
@@ -204,7 +277,6 @@ export function ImportStart({
 }) {
   const { t } = useI18n()
   const { session } = useSession()
-  const [text, setText] = useState('')
 
   async function pick() {
     let picked: DocumentPicker.DocumentPickerResult

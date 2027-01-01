@@ -58,7 +58,7 @@ import { CURRENCY_OPTIONS } from '../lib/select-options'
 import type { Route } from './+types/holdings.import'
 
 const CHANGED = phrase(
-  'Nothing was saved yet, because something changed since the last check. This is the list as it is now.',
+  'This save stopped before it began, because something changed since the last check. This is the list as it is now.',
 )
 
 export function meta() {

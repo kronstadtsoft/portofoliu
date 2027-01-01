@@ -1214,6 +1214,23 @@ describe('what the phone reads', () => {
       'row-not-saved',
     ])
 
+    // The check after a save may get no answer. What was saved is still said.
+    const whole = answers['POST /api/holdings/import']
+    answers['POST /api/holdings/import'] = () => {
+      if (((calls.at(-1) as CmsCall).body as { planKey?: string }).planKey === undefined) {
+        throw new Error('no answer')
+      }
+      return Response.json(plan)
+    }
+    const unchecked = await sendForm(holdingsFields(second.review, kept, 'save'))
+    expect(await unchecked.json()).toMatchObject({
+      notice: { code: 'partly-saved', saved: 1, of: 2 },
+      review: { planKey: '' },
+    })
+    const noAnswer = await sendForm(holdingsFields(second.review, kept, 'check'))
+    expect(await noAnswer.json()).toMatchObject({ code: 'unavailable' })
+    answers['POST /api/holdings/import'] = whole
+
     plan = { ...plan, outcomes: [{ row: 1, holdingId: 4 }] }
     expect(await (await sendForm(holdingsFields(second.review, kept, 'save'))).json()).toEqual({
       state: 'saved',

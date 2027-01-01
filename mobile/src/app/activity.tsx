@@ -204,6 +204,7 @@ export default function ActivityScreen() {
   const query = useActivityQuery(false)
   const wantsAll = limit > STEP
   const all = useActivityQuery(true, wantsAll)
+  const moreFailed = wantsAll && all.isError && all.data === undefined
   return (
     <SheetScreen
       title={t.activity.title}
@@ -227,9 +228,9 @@ export default function ActivityScreen() {
                 names={names}
                 limit={limit}
                 loading={all.isFetching}
-                failed={wantsAll && all.isError}
+                failed={moreFailed}
                 onMore={() => {
-                  if (all.isError) {
+                  if (moreFailed) {
                     void all.refetch()
                   } else {
                     setLimit(limit + STEP)

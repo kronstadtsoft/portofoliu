@@ -1835,8 +1835,8 @@ export const RO = {
   // routes/holdings.import.tsx
   'The list could not be checked. Try again in a moment.':
     'Lista nu a putut fi verificată. Încearcă din nou peste câteva momente.',
-  'Nothing was saved yet, because something changed since the last check. This is the list as it is now.':
-    'Nu s-a salvat nimic încă, fiindcă ceva s-a schimbat de la ultima verificare. Aceasta este lista de acum.',
+  'This save stopped before it began, because something changed since the last check. This is the list as it is now.':
+    'Salvarea s-a oprit înainte să înceapă, fiindcă ceva s-a schimbat de la ultima verificare. Aceasta este lista de acum.',
   'Import holdings — Portofoliu': 'Importă dețineri — Portofoliu',
   'Saved {count} of {length} rows.': 'Rânduri salvate: {count} din {length}.',
   'Excel, CSV or PDF file': 'Fișier Excel, CSV sau PDF',
