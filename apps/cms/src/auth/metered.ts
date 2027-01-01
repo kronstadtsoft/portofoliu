@@ -68,10 +68,12 @@ const log = workerLog('portfolio-cms')
 
 const planOf = (holder: User): ApiPlan => (isApiPlan(holder.plan) ? holder.plan : DEFAULT_API_PLAN)
 
-const withinBurst = (plan: ApiPlan, keyId: number): Promise<boolean> => {
+const withinBurst = (plan: ApiPlan, { id, keyPrefix }: ResolvedKey['row']): Promise<boolean> => {
   const binding = limiterNameOf(plan)
+  // A new key can get the id of one just deleted, and must not inherit what that one spent.
+  const key = `${id}:${keyPrefix}`
 
-  return withinRateLimit({ binding, key: String(keyId), limiter: limiters()[binding], log })
+  return withinRateLimit({ binding, key, limiter: limiters()[binding], log })
 }
 
 const refusal = (message: string, retryAfter: number, budget: Budget, now: Date): Response =>
@@ -99,7 +101,7 @@ const judge = async (payload: Payload, hit: ResolvedKey): Promise<Metered> => {
   const budget = budgetOf(plan, used)
   const headers = meterHeaders(budgetOf(plan, used + 1), now)
   const spent = { day, headers, hit, payload }
-  if (!(await withinBurst(plan, hit.row.id))) {
+  if (!(await withinBurst(plan, hit.row))) {
     return { ...spent, refusal: refusal(burstRefusal(plan), BURST_WINDOW_SECONDS, budget, now) }
   }
   if (overBudget(budget)) {

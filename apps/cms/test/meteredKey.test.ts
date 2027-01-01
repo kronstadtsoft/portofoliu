@@ -7,9 +7,23 @@ const REMOVED = `pat_${'b'.repeat(43)}`
 
 const held = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], holderStatus: 'active' }))
 
+const spent = vi.hoisted(() => new Map<string, number>())
+
 vi.mock('@payload-config', () => ({ default: {} }))
 
-vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: () => ({ env: {} }) }))
+vi.mock('@opennextjs/cloudflare', () => ({
+  getCloudflareContext: () => ({
+    env: {
+      FREE_KEY_LIMITER: {
+        limit: ({ key }: { key: string }) => {
+          const count = (spent.get(key) ?? 0) + 1
+          spent.set(key, count)
+          return Promise.resolve({ success: count <= 2 })
+        },
+      },
+    },
+  }),
+}))
 
 vi.mock('../src/auth/meter', async (original) => ({
   ...(await original<typeof import('../src/auth/meter')>()),
@@ -40,6 +54,8 @@ const FORBIDDEN = 403
 
 const UNAUTHORIZED = 401
 
+const TOO_MANY_REQUESTS = 429
+
 const refusing = metered(() =>
   Promise.resolve(Response.json({ errors: [{ message: 'not allowed' }] }, { status: FORBIDDEN })),
 )
@@ -53,6 +69,7 @@ const asked = (token: string) =>
   )
 
 beforeEach(async () => {
+  spent.clear()
   held.holderStatus = 'active'
   held.rows = [
     {
@@ -76,6 +93,17 @@ describe('a request that carries a personal API key', () => {
 
   it('keeps an ordinary refusal at 403 when the key is held', async () => {
     expect((await asked(HELD)).status).toBe(FORBIDDEN)
+  })
+
+  it('counts a new key from zero when it has the id of a deleted one', async () => {
+    await asked(HELD)
+    await asked(HELD)
+    expect((await asked(HELD)).status).toBe(TOO_MANY_REQUESTS)
+
+    held.rows = [
+      { ...held.rows[0], keyHash: await sha256Hex(REMOVED), keyPrefix: apiKeyPrefixOf(REMOVED) },
+    ]
+    expect((await asked(REMOVED)).status).toBe(FORBIDDEN)
   })
 
   it('keeps a suspended holder at 403, because the key itself still exists', async () => {
