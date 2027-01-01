@@ -89,7 +89,7 @@ export const en = {
         'That file cannot be read. Choose a CSV file, or an Excel file (.xlsx) without a password. Save an older Excel file as .xlsx first.',
       'import-too-many':
         'That list has more than 500 rows. Split it into smaller files, the oldest first.',
-      'import-too-many-holdings': 'That list has more than 100 rows. Split it into smaller files.',
+      'import-too-many-holdings': 'That list has more than 200 rows. Split it into smaller files.',
       'fund-empty': 'That file is empty. Choose the one with what the fund holds.',
       'fund-headings':
         'No list of holdings was found in that file. It needs a column with the weight of each, and one with its sector or country.',
@@ -461,7 +461,7 @@ export const en = {
     lede: 'Bring in what you bought, sold and received in the past, from an Excel or CSV file of your broker. Your holdings stay as they are. You see every row before anything is saved.',
     pick: 'Choose a file',
     paste: 'Or paste the list',
-    pasteHint: 'Include the row with the headings. Up to 500 rows.',
+    pasteHint: 'Include the row with the headings. Up to 2000 rows.',
     check: 'Check the list',
     again: 'Check again',
     checking: 'Checking…',
@@ -550,7 +550,7 @@ export const en = {
     title: 'Import holdings',
     open: 'Import a list from your broker',
     lede: 'Bring in what you hold from an Excel or CSV file of your broker. You see what would be added and changed before anything is saved, and an import never closes a holding.',
-    pasteHint: 'Include the row with the headings. Up to 100 rows.',
+    pasteHint: 'Include the row with the headings. Up to 200 rows.',
     accountNote: 'The list is compared with the open holdings in this account.',
     field: {
       name: 'Name',
@@ -1141,7 +1141,7 @@ export const ro: Messages = {
         'Fișierul nu poate fi citit. Alege un fișier CSV sau un fișier Excel (.xlsx) fără parolă. Un fișier Excel mai vechi trebuie salvat întâi ca .xlsx.',
       'import-too-many':
         'Lista are peste 500 de rânduri. Împarte-o în fișiere mai mici, începând cu cel mai vechi.',
-      'import-too-many-holdings': 'Lista are peste 100 de rânduri. Împarte-o în fișiere mai mici.',
+      'import-too-many-holdings': 'Lista are peste 200 de rânduri. Împarte-o în fișiere mai mici.',
       'fund-empty': 'Fișierul este gol. Alege-l pe cel cu deținerile fondului.',
       'fund-headings':
         'În acel fișier nu s-a găsit o listă de dețineri. Trebuie să aibă o coloană cu ponderea fiecăreia și una cu sectorul sau țara.',
@@ -1528,7 +1528,7 @@ export const ro: Messages = {
     lede: 'Adu ce ai cumpărat, vândut și încasat în trecut, dintr-un fișier Excel sau CSV de la broker. Deținerile rămân cum sunt. Vezi fiecare rând înainte să se salveze ceva.',
     pick: 'Alege un fișier',
     paste: 'Sau lipește lista',
-    pasteHint: 'Include și rândul cu titlurile coloanelor. Cel mult 500 de rânduri.',
+    pasteHint: 'Include și rândul cu titlurile coloanelor. Cel mult 2000 de rânduri.',
     check: 'Verifică lista',
     again: 'Verifică din nou',
     checking: 'Se verifică…',
@@ -1642,7 +1642,7 @@ export const ro: Messages = {
     title: 'Importă dețineri',
     open: 'Importă o listă de la broker',
     lede: 'Adu ce deții dintr-un fișier Excel sau CSV de la broker. Vezi ce s-ar adăuga și ce s-ar schimba înainte să se salveze ceva, iar un import nu închide niciodată o deținere.',
-    pasteHint: 'Include și rândul cu titlurile coloanelor. Cel mult 100 de rânduri.',
+    pasteHint: 'Include și rândul cu titlurile coloanelor. Cel mult 200 de rânduri.',
     accountNote: 'Lista este comparată cu deținerile deschise din acest cont.',
     field: {
       name: 'Nume',
