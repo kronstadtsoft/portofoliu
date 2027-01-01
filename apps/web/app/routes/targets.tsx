@@ -91,7 +91,7 @@ export default function Targets({ loaderData, actionData }: Route.ComponentProps
           name="driftPoints"
           label={t('Tell me when a category is this many points from its target')}
           hint={t(
-            'From 1 to 50, or empty for never. It is said on Net worth and under Alerts, without an email, and again after 30 days if it lasts. While a holding has no price, nothing is compared.',
+            'From 1 to 50, or empty for never. It is said on Net worth and under Alerts, without an email, and again after 30 days if it lasts. While a holding has no value or waits for your answer on a stock split, nothing is compared.',
           )}
           defaultValue={draft['driftPoints']}
           error={failure.fields['driftPoints']}

@@ -14,9 +14,7 @@ import { type Draft, FieldProblem, type FormRead, numberOf, readForm } from './l
 const TOO_HIGH = phrase('Use a share of 100% or less.')
 
 /** What the form asks for. A category left empty or at zero has no target. */
-export function targetsIn(
-  form: FormData,
-): FormRead<{
+export function targetsIn(form: FormData): FormRead<{
   readonly allocationTargets: AllocationTargets
   readonly driftPoints: number | null
 }> {
@@ -33,7 +31,7 @@ export function targetsIn(
     }
     const driftPoints = numberOf(form, 'driftPoints')
     if (driftPoints !== null && !isDriftPoints(driftPoints)) {
-      throw new FieldProblem('driftPoints', t('Use a number from 1 to 50.'))
+      throw new FieldProblem('driftPoints', t('Use a whole number from 1 to 50.'))
     }
     return { allocationTargets: shares, driftPoints }
   })

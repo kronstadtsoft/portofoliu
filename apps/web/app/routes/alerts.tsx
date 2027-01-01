@@ -24,7 +24,6 @@ import {
 } from '../lib/alerts.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { formatNumber } from '../lib/formats'
 import { textOf } from '../lib/ledger-fields'
 import { failureLines } from '../lib/payload-errors'
 import type { Route } from './+types/alerts'
@@ -164,19 +163,20 @@ export default function Alerts({ loaderData, actionData }: Route.ComponentProps)
             <h2 className={KICKER}>{t('Watching')}</h2>
             {driftPoints === null ? null : (
               <p className="py-3 text-sm leading-relaxed">
-                {t('Alerts when a category is {points} points or more from its target.', {
-                  points: formatNumber(driftPoints, 1).replace(/[.,]0$/u, ''),
+                {t('Alerts when a category is this many points from its target: {points}.', {
+                  points: driftPoints,
                 })}{' '}
                 <Link to="/targets" className={QUIET_LINK}>
                   {t('Change targets')}
                 </Link>
               </p>
             )}
-            {watched.length === 0 && driftPoints !== null ? null : watched.length === 0 ? (
+            {watched.length > 0 || driftPoints !== null ? null : (
               <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
                 {t('Nothing is watched now. Add an alert on a holding or on a research note.')}
               </p>
-            ) : (
+            )}
+            {watched.length === 0 ? null : (
               <ul className="divide-y divide-hairline">
                 {watched.map((subject) => (
                   <Watched key={subject.key} subject={subject} />

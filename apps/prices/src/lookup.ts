@@ -271,9 +271,9 @@ const resolveWithRetry = async (
 
   // Preserve both passes in failure diagnostics while keeping successful retry outcomes clean so
   // admission does not mistake a primary retry for a fallback attempt.
-  return second.quote === null
-    ? { ...second, attempts: [...first.attempts, ...second.attempts] }
-    : second
+  return second.quote !== null
+    ? second
+    : { ...second, attempts: [...first.attempts, ...second.attempts] }
 }
 
 const settleQuotes = async (

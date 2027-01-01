@@ -2381,11 +2381,11 @@ export const RO = {
   'Save targets': 'Salvează țintele',
   'Tell me when a category is this many points from its target':
     'Anunță-mă când o categorie este la atâtea puncte de țintă',
-  'From 1 to 50, or empty for never. It is said on Net worth and under Alerts, without an email, and again after 30 days if it lasts. While a holding has no price, nothing is compared.':
-    'De la 1 la 50, sau gol pentru niciodată. Apare la Avere netă și la Alerte, fără email, și din nou după 30 de zile dacă durează. Cât timp o deținere nu are preț, nu se compară nimic.',
-  'Use a number from 1 to 50.': 'Folosește un număr de la 1 la 50.',
-  'Alerts when a category is {points} points or more from its target.':
-    'Anunță când o categorie este la cel puțin {points} puncte de țintă.',
+  'From 1 to 50, or empty for never. It is said on Net worth and under Alerts, without an email, and again after 30 days if it lasts. While a holding has no value or waits for your answer on a stock split, nothing is compared.':
+    'De la 1 la 50, sau gol pentru niciodată. Apare la Avere netă și la Alerte, fără email, și din nou după 30 de zile dacă durează. Cât timp o deținere nu are valoare sau așteaptă răspunsul tău la o divizare de acțiuni, nu se compară nimic.',
+  'Use a whole number from 1 to 50.': 'Folosește un număr întreg de la 1 la 50.',
+  'Alerts when a category is this many points from its target: {points}.':
+    'Anunță când o categorie ajunge la această distanță de țintă, în puncte: {points}.',
   'Remove the targets': 'Elimină țintele',
 
   // routes/templates.$id.edit.tsx

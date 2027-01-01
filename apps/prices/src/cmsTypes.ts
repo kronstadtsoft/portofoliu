@@ -11,6 +11,8 @@ import {
   isDriftPoints,
   type PriceSource,
   readTargets,
+  type SplitDecisions,
+  splitDecisionsOf,
   toCurrencyCode,
   toHoldingLifecycle,
   type ValuationSource,
@@ -34,6 +36,8 @@ interface HoldingDoc {
   readonly quantity: number
   readonly manualValue: CmsMoney | null
   readonly closedAt: string | null
+  readonly createdAt: string | null
+  readonly splitDecisions: SplitDecisions
 }
 
 interface BuyZone {
@@ -151,6 +155,8 @@ const toHolding = (value: unknown): HoldingDoc | null => {
     quantity: asNumber(record['quantity']),
     manualValue: toMoney(record['manualValue']),
     closedAt: asString(record['closedAt']),
+    createdAt: asString(record['createdAt']),
+    splitDecisions: splitDecisionsOf(record['splitDecisions']),
   }
 }
 

@@ -53,7 +53,7 @@ test('a member sets targets, sees the distance from them and removes them', asyn
     await expect(page.getByLabel('Cash (%)')).toHaveValue('10')
     await page.getByLabel('Tell me when a category').fill('60')
     await page.getByRole('button', { name: 'Save targets' }).click()
-    await expect(page.getByText('Use a number from 1 to 50.').first()).toBeVisible()
+    await expect(page.getByText('Use a whole number from 1 to 50.').first()).toBeVisible()
     await page.getByLabel('Tell me when a category').fill('5')
     await page.getByRole('button', { name: 'Save targets' }).click()
     await expect(page).toHaveURL('/')
@@ -64,7 +64,7 @@ test('a member sets targets, sees the distance from them and removes them', asyn
       message: 'Stocks and funds: 15.0 points above the target of 60%',
     })
     await page.goto('/alerts')
-    await expect(page.getByText('Alerts when a category is 5 points or more')).toBeVisible()
+    await expect(page.getByText('points from its target: 5.')).toBeVisible()
     await page.getByRole('link', { name: 'Manage the alert' }).click()
     await expect(page.getByLabel('Tell me when a category')).toHaveValue('5')
     await page.getByRole('button', { name: 'Remove the targets' }).click()

@@ -17,9 +17,9 @@ describe('the targets form', () => {
       ok: true,
       value: { allocationTargets: { equities: 62.5, bonds: 37.5 }, driftPoints: null },
     })
-    expect(targetsIn(form({ equities: '100', driftPoints: '2,5' }))).toMatchObject({
+    expect(targetsIn(form({ equities: '100', driftPoints: '5' }))).toMatchObject({
       ok: true,
-      value: { driftPoints: 2.5 },
+      value: { driftPoints: 5 },
     })
   })
 
@@ -37,7 +37,7 @@ describe('the targets form', () => {
     [{ cash: '-5' }, 'cash'],
     [{ gold: 'ten' }, 'gold'],
     [{ equities: '100', driftPoints: '0' }, 'driftPoints'],
-    [{ equities: '100', driftPoints: '51' }, 'driftPoints'],
+    [{ equities: '100', driftPoints: '2.5' }, 'driftPoints'],
   ])('points at the share that is wrong in %j', (values, field) => {
     expect(targetsIn(form(values))).toMatchObject({
       ok: false,

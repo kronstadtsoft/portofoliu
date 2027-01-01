@@ -55,8 +55,7 @@ interface AlertsApi {
     before: string,
   ) => Promise<ReadonlyMap<string, PriceDoc>>
   readonly alertEventExists: (alert: number, firedAt: string) => Promise<boolean>
-  readonly createAlertEvent: (input: AlertEventInput) => Promise<void>
-  readonly createDriftEvent: (input: DriftEventInput) => Promise<void>
+  readonly createAlertEvent: (input: AlertEventInput | DriftEventInput) => Promise<void>
   /** What the member was told since a moment by events without an alert. */
   readonly listUnlinkedMessages: (owner: number, since: string) => Promise<readonly string[]>
   readonly markAlertFired: (id: number, firedAt: string) => Promise<void>
@@ -124,10 +123,6 @@ const alertsApi = (request: Requester): AlertsApi => ({
   },
 
   createAlertEvent: async (input) => {
-    await request('POST', '/api/alert-events', input)
-  },
-
-  createDriftEvent: async (input) => {
     await request('POST', '/api/alert-events', input)
   },
 

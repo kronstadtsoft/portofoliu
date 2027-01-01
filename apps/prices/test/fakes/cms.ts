@@ -68,6 +68,8 @@ const holdingDoc = (over: Partial<HoldingDoc> = {}): HoldingDoc => ({
   quantity: 1,
   manualValue: null,
   closedAt: null,
+  createdAt: null,
+  splitDecisions: {},
   ...over,
 })
 
@@ -165,11 +167,12 @@ const fakeCms = (options: FakeOptions = {}): FakeCms => {
         )
       }
 
-      events.push(input)
+      if ('alert' in input) {
+        events.push(input)
+      }
 
       return Promise.resolve()
     },
-    createDriftEvent: notUsed('createDriftEvent'),
     listUnlinkedMessages: notUsed('listUnlinkedMessages'),
     markAlertFired: (id, firedAt) => {
       if (options.failMarkAlertFired === true) {

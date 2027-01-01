@@ -59,10 +59,10 @@ interface SplitHistory {
 }
 
 /** The latest split of a holding's symbol, if the holding still follows the price feed. */
-const splitOf = (
+const splitOf = <Split extends Pick<StockSplit, 'at'>>(
   { symbol, valuation, closedAt, lifecycle }: SplitCandidate,
-  splits: ReadonlyMap<string, StockSplit>,
-): StockSplit | undefined =>
+  splits: ReadonlyMap<string, Split>,
+): Split | undefined =>
   symbol === null || valuation !== 'price-feed' || closedAt !== null || lifecycle === 'delisted'
     ? undefined
     : splits.get(symbol)
@@ -71,10 +71,10 @@ const splitOf = (
  * The split a holding was recorded before and its member has not answered. Until they do, the
  * price is per new share and the quantity counts old ones, so no gain can be stated.
  */
-const pendingSplitOf = (
+const pendingSplitOf = <Split extends Pick<StockSplit, 'at'>>(
   holding: SplitCandidate,
-  splits: ReadonlyMap<string, StockSplit>,
-): StockSplit | undefined => {
+  splits: ReadonlyMap<string, Split>,
+): Split | undefined => {
   const split = splitOf(holding, splits)
 
   return split !== undefined &&

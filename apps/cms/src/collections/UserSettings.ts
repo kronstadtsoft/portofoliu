@@ -1,6 +1,7 @@
 import {
   canonicalTimeZone,
   DEFAULT_USER_SETTINGS,
+  isDriftPoints,
   isTimeZone,
   LEDGER_UPSIDE_BASES,
   LEDGER_UPSIDE_BASIS_LABELS,
@@ -47,6 +48,8 @@ const mine: Endpoint = {
 }
 
 const TARGETS_REFUSED = 'Give each category a share above zero, and make the shares add up to 100%.'
+
+const DRIFT_REFUSED = `Use a whole number from ${MIN_DRIFT_POINTS} to ${MAX_DRIFT_POINTS}.`
 
 const IMPORT_MEMORY_REFUSED = 'That is not what an import remembers.'
 
@@ -177,8 +180,8 @@ export const UserSettings: CollectionConfig = {
     {
       name: 'driftPoints',
       type: 'number',
-      min: MIN_DRIFT_POINTS,
-      max: MAX_DRIFT_POINTS,
+      validate: (value: unknown) =>
+        value === null || value === undefined || isDriftPoints(value) ? true : DRIFT_REFUSED,
       admin: {
         description:
           'How many percentage points a category may be from its target before the inbox says so. ' +

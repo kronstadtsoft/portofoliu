@@ -2,13 +2,13 @@ import type { LabelLocale } from './exposureText'
 import type { CategoryTotal } from './networth'
 import { type AllocationTargets, type CategoryKey, distanceFromTargets } from './targets'
 
-/** How many percentage points away from its target a category may be before the member is told. */
+/** How many whole percentage points away from its target a category may be before the member is told. */
 export const MIN_DRIFT_POINTS = 1
 
 export const MAX_DRIFT_POINTS = 50
 
 export const isDriftPoints = (value: unknown): value is number =>
-  typeof value === 'number' && value >= MIN_DRIFT_POINTS && value <= MAX_DRIFT_POINTS
+  Number.isInteger(value) && Number(value) >= MIN_DRIFT_POINTS && Number(value) <= MAX_DRIFT_POINTS
 
 /** A drift that lasts is said again after this long, and not before. */
 export const DRIFT_REPEAT_DAYS = 30
@@ -37,26 +37,34 @@ const LABELS: Record<LabelLocale, Record<CategoryKey, string>> = {
 
 const POINT_PLACES = 1
 
-/** One sentence for each category at least `limit` points away from its target. */
-export const driftSentences = (
-  byKind: readonly Pick<CategoryTotal, 'kind' | 'value'>[],
-  targets: AllocationTargets,
-  limit: number,
-): readonly string[] =>
-  (distanceFromTargets(byKind, targets) ?? [])
-    .filter(({ points }) => Math.abs(points) >= limit)
-    .map(
-      ({ key, points, target }) =>
-        `${LABELS.en[key]}: ${Math.abs(points).toFixed(POINT_PLACES)} points ` +
-        `${points > 0 ? 'above' : 'below'} the target of ${target}%`,
-    )
+const TARGET_PLACES = 2
 
 export interface Drift {
   readonly key: CategoryKey
+  /** As it is shown, which is also how it is compared with the limit. */
   readonly points: number
   readonly above: boolean
   readonly target: number
 }
+
+/** The categories at least `limit` points away from their targets. */
+export const driftsFrom = (
+  byKind: readonly Pick<CategoryTotal, 'kind' | 'value'>[],
+  targets: AllocationTargets,
+  limit: number,
+): readonly Drift[] =>
+  (distanceFromTargets(byKind, targets) ?? [])
+    .map(({ key, points, target }) => ({
+      key,
+      points: Number(Math.abs(points).toFixed(POINT_PLACES)),
+      above: points > 0,
+      target: Number(target.toFixed(TARGET_PLACES)),
+    }))
+    .filter(({ points }) => points >= limit)
+
+export const driftSentence = ({ key, points, above, target }: Drift): string =>
+  `${LABELS.en[key]}: ${points.toFixed(POINT_PLACES)} points ` +
+  `${above ? 'above' : 'below'} the target of ${target}%`
 
 const SENTENCE =
   /^(?<label>[^:]+): (?<points>\d{1,3}\.\d) points (?<side>above|below) the target of (?<target>\d{1,3}(?:\.\d+)?)%$/

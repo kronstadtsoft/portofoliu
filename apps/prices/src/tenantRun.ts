@@ -213,7 +213,13 @@ const runTenant = async (
   ])
 
   errors.push(...alerts.errors, ...pruned.errors)
-  await reportDrift(closing, work.settings, breakdown, shared.startedAt, errors)
+  await reportDrift(
+    closing,
+    work.settings,
+    { holdings: work.holdings, breakdown, splits: shared.splits ?? new Map() },
+    shared.startedAt,
+    errors,
+  )
 
   return {
     summary: {
