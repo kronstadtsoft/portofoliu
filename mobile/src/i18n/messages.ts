@@ -70,7 +70,7 @@ export const en = {
       'import-empty': 'Choose a file or paste a list with one transaction on each row.',
       'import-too-large': 'That file is too large.',
       'import-not-text':
-        'That is not a CSV file. In Excel or Google Sheets, save the sheet as CSV first.',
+        'That file cannot be read. Choose a CSV file, or an Excel file (.xlsx) without a password. Save an older Excel file as .xlsx first.',
       'import-too-many':
         'That list has more than 500 rows. Split it into smaller files, the oldest first.',
       'import-sample': 'The sample cannot read files. Sign in to import your own list.',
@@ -406,8 +406,8 @@ export const en = {
   history: {
     title: 'Import transactions',
     open: 'Import past transactions',
-    lede: 'Bring in what you bought, sold and received in the past, from a CSV file of your broker. Your holdings stay as they are. You see every row before anything is saved.',
-    pick: 'Choose a CSV file',
+    lede: 'Bring in what you bought, sold and received in the past, from an Excel or CSV file of your broker. Your holdings stay as they are. You see every row before anything is saved.',
+    pick: 'Choose a file',
     paste: 'Or paste the list',
     pasteHint: 'Include the row with the headings. Up to 500 rows.',
     check: 'Check the list',
@@ -835,7 +835,7 @@ export const ro: Messages = {
       'import-empty': 'Alege un fișier sau lipește o listă cu câte o tranzacție pe rând.',
       'import-too-large': 'Fișierul este prea mare.',
       'import-not-text':
-        'Acesta nu este un fișier CSV. În Excel sau Google Sheets, salvează întâi foaia ca CSV.',
+        'Fișierul nu poate fi citit. Alege un fișier CSV sau un fișier Excel (.xlsx) fără parolă. Un fișier Excel mai vechi trebuie salvat întâi ca .xlsx.',
       'import-too-many':
         'Lista are peste 500 de rânduri. Împarte-o în fișiere mai mici, începând cu cel mai vechi.',
       'import-sample': 'Exemplul nu poate citi fișiere. Autentifică-te ca să imporți lista ta.',
@@ -1185,8 +1185,8 @@ export const ro: Messages = {
   history: {
     title: 'Importă tranzacții',
     open: 'Importă tranzacțiile din trecut',
-    lede: 'Adu ce ai cumpărat, vândut și încasat în trecut, dintr-un fișier CSV de la broker. Deținerile rămân cum sunt. Vezi fiecare rând înainte să se salveze ceva.',
-    pick: 'Alege un fișier CSV',
+    lede: 'Adu ce ai cumpărat, vândut și încasat în trecut, dintr-un fișier Excel sau CSV de la broker. Deținerile rămân cum sunt. Vezi fiecare rând înainte să se salveze ceva.',
+    pick: 'Alege un fișier',
     paste: 'Sau lipește lista',
     pasteHint: 'Include și rândul cu titlurile coloanelor. Cel mult 500 de rânduri.',
     check: 'Verifică lista',
