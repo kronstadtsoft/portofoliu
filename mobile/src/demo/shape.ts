@@ -854,7 +854,7 @@ export function transactionsOf(
     updatedAt: holding.updatedAt,
     dividends: dividendsOf(store, now).filter(({ holdingId }) => holdingId === holding.id),
     today,
-    read: performanceOf(entries, held, today),
+    read: performanceOf(entries, held, today, (from, to) => factorsTo(store.fxRates, to)(from)),
     entries: entries.filter(
       (entry, index) => index < TRANSACTIONS_SHOWN || String(entry.id) === wanted,
     ),

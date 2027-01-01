@@ -55,3 +55,4 @@ data is handled today, read the published privacy notice (`/privacy`, source in
 | [019](019-a-time-weighted-return-from-daily-prices.md) | State a time-weighted return over periods from stored daily prices; replaces the reason against it in ADR-014 | Accepted (28 Dec 2026) |
 | [020](020-expected-income-from-past-dividends.md) | Estimate the income of the next twelve months from the dividends of the last year | Accepted (28 Dec 2026) |
 | [021](021-the-website-in-romanian.md) | Put the website in Romanian, with the English text as the key of its translation | Accepted (28 Dec 2026) |
+| [022](022-entries-in-several-currencies.md) | State the return of a holding with entries in several currencies, at the rate of each day; replaces the lines on one currency in ADR-010 | Accepted (1 Jan 2027) |

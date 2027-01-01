@@ -6,10 +6,9 @@ import {
   ledgerTransactionOf,
   type NewEntry,
   outcomesIn,
-  performanceOf,
   reachedHolding,
   readExpectedIncome,
-  readIndexReturns,
+  readHoldingReturn,
   readPortfolioReturn,
   type StockSplit,
   saveHistory,
@@ -73,7 +72,7 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
   const today = todayIso(timeZone)
   const quoted = breakdown.holdings.find(({ holdingId }) => holdingId === holding.id)
   const held = heldOf(holding, portfolio, entries)
-  const read = performanceOf(entries, held, today)
+  const { read, indexes } = await readHoldingReturn((path) => cms.read(path), entries, held, today)
   // Closing by hand can come long after the last sale.
   const soldOn = read.ok ? read.performance.soldOn : null
   const lastDay = soldOn ?? holding.closedAt?.slice(0, 10) ?? null
@@ -87,9 +86,7 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
     timeZone,
     read,
     splits: held.splitPending ? [] : splitsBetween(held.splits, entries.at(-1)?.day, lastDay),
-    indexes: read.ok
-      ? await readIndexReturns((path) => cms.read(path), entries, read.performance)
-      : [],
+    indexes,
   }
 }
 

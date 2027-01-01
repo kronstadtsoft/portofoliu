@@ -9,6 +9,7 @@ import {
   newEntriesIn,
   type PlannedRow,
   planHistory,
+  readFactorOn,
   readingKey,
   type TradeOutlook,
 } from '@portfolio/shared'
@@ -51,6 +52,7 @@ export interface Review {
 }
 
 async function reviewOf(
+  cms: CmsReader,
   list: ReadHistory,
   {
     portfolio,
@@ -67,13 +69,17 @@ async function reviewOf(
   const rows = planHistory(list.rows, recorded)
   const added = newEntriesIn(rows)
   const names = distinctNames(portfolio.holdings, portfolio.accounts)
+  const factorOn = await readFactorOn(
+    (path) => cms.read(path),
+    [...recorded, ...added.map((entry) => ({ ...entry, id: 0 }))],
+  )
   const outlooks = historyOutlooks(
     portfolio.holdings.map((holding) => ({
       ...holding,
       name: names.get(holding.id) ?? holding.name,
     })),
     portfolio,
-    { recorded, added, today: todayIso(portfolio.timeZone) },
+    { recorded, added, today: todayIso(portfolio.timeZone), factorOn },
   )
   return {
     list,
@@ -150,7 +156,7 @@ export async function importHistory(
   const adding = list.newHoldings.some((one) => one.adding)
   const asked = textOf(form, 'intent') === 'save'
   const unchecked = { account, planKey: '', problems: new Map() }
-  const shown = await reviewOf(list, { portfolio, recorded, importId, additions: unchecked })
+  const shown = await reviewOf(cms, list, { portfolio, recorded, importId, additions: unchecked })
   const added =
     asked &&
     textOf(form, 'readFrom') === readFrom(list.reading.columns) &&
@@ -226,7 +232,7 @@ export async function importHistory(
   return {
     kind: 'review',
     // By the same name, so that a row that is still being saved is not saved again.
-    review: await reviewOf(again, { portfolio: now, recorded: known, importId, additions }),
+    review: await reviewOf(cms, again, { portfolio: now, recorded: known, importId, additions }),
     sheet,
     notice: { code: 'partly-saved', saved: count, of: entries.length },
     failures,

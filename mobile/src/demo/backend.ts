@@ -2,6 +2,7 @@ import {
   calendarDay,
   DEFAULT_ALERT_COOLDOWN_HOURS,
   effectiveValuation,
+  factorsTo,
   holdingAlertsPath,
   isPriceAlertRule,
   isTrade,
@@ -250,7 +251,11 @@ function transactionWith(entry: LedgerTransaction, body: Body, now: Date): Ledge
 }
 
 /** The holding after a trade it did not include yet. Selling the last unit closes it. */
-function holdingAfter(holding: RawHoldingDoc, entry: LedgerTransaction): RawHoldingDoc {
+function holdingAfter(
+  holding: RawHoldingDoc,
+  entry: LedgerTransaction,
+  fxRates: DemoStore['fxRates'],
+): RawHoldingDoc {
   const { type, day, quantity, amount, currency } = entry
   if (!(entry.changesHolding && isTrade(type))) {
     return holding
@@ -263,9 +268,16 @@ function holdingAfter(holding: RawHoldingDoc, entry: LedgerTransaction): RawHold
     costBasis === null || costBasis.currency === null
       ? null
       : { amount: costBasis.amount, currency: costBasis.currency }
+  const factor = cost === null ? null : factorsTo(fxRates, cost.currency)(currency)
   const after = positionAfter(
     { quantity: holding.quantity, cost },
-    { type, quantity: quantity ?? 0, amount, currency },
+    {
+      type,
+      quantity: quantity ?? 0,
+      ...(cost === null || factor === null
+        ? { amount, currency }
+        : { amount: amount * factor, currency: cost.currency }),
+    },
   )
   if (after === 'too-many') {
     throw new ApiError('That is more units than the holding has.', 400, 'trade-too-many')
@@ -319,7 +331,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
         const holding = rowOf(store.holdings, Number(body['holding']))
         const blank = { ...BLANK_TRANSACTION, id, holdingId: holding.id }
         const written = transactionWith(blank, body, clock())
-        const changed = holdingAfter(holding, written)
+        const changed = holdingAfter(holding, written, store.fxRates)
         store.transactions.push({ ...written, recordedAt: updatedAt, updatedAt })
         store.holdings = replaced(store.holdings, { ...changed, updatedAt })
         break

@@ -43,6 +43,7 @@ const LEDGER = [
     createdAt: '2026-01-01T00:00:00.000Z',
     splitDecisions: { '2026-12-01T00:00:00.000Z': 'applied' },
   },
+  { collection: 'market-history', series: 'EUR-USD', days: { '2026-12-09': 1.25 } },
   { collection: 'prices', symbol: 'SPLT', splitAt: '2026-12-01T00:00:00.000Z', splitRatio: 2 },
 ] as unknown as readonly OwnedRow[]
 
@@ -91,6 +92,15 @@ describe('recording a trade', () => {
     ])
   })
 
+  it('adds what was paid in another currency at the rate of its day', async () => {
+    const { data, updates } = await recorded({ ...BUY, currency: 'USD' })
+    expect(data).toMatchObject({ amount: 150, currency: 'USD' })
+    expect(updates[0]?.data).toMatchObject({
+      quantity: 5,
+      costBasis: { amount: 520, currency: 'EUR' },
+    })
+  })
+
   it('takes a sale off at the average cost, whatever currency it was paid in', async () => {
     const { updates } = await recorded({ ...BUY, type: 'sell', currency: 'USD' })
     expect(updates[0]?.data).toMatchObject({ quantity: 3, costBasis: { amount: 300 } })
@@ -133,7 +143,7 @@ describe('recording a trade', () => {
 describe('refusing a trade', () => {
   it.each([
     ['more units than are held', { type: 'sell', quantity: 5 }, 'more units'],
-    ['a cost in another currency', { currency: 'USD' }, 'is in EUR'],
+    ['a cost in a currency without a rate that day', { currency: 'GBP' }, 'is in EUR'],
     ['a closed holding', { holding: 21 }, 'is closed'],
     ['a holding with a split nobody answered', { holding: 25 }, 'has split'],
     ['a debt', { holding: 22, type: 'interest' }, 'A debt has no transactions'],

@@ -81,7 +81,9 @@ const matchesClause = (row: object, clause: Where): boolean => {
     const rule = constraint as Record<string, unknown>
 
     if ('in' in rule) {
-      return (rule['in'] as readonly unknown[]).some((expected) => equalsNumber(value, expected))
+      return (rule['in'] as readonly unknown[]).some((expected) =>
+        typeof expected === 'string' ? value === expected : equalsNumber(value, expected),
+      )
     }
 
     if ('less_than' in rule) {

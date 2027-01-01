@@ -96,7 +96,7 @@ const partOf = (
   { today, factorOn }: { readonly today: string; readonly factorOn: FactorOn },
 ): PartRead => {
   const held = heldOf(holding, market, entries)
-  const read = performanceOf(entries, held, today)
+  const read = performanceOf(entries, held, today, factorOn)
   if (!read.ok) {
     return { gap: read.gap }
   }

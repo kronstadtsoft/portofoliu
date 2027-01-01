@@ -149,7 +149,7 @@ export const en = {
       'trade-too-many':
         'That is more units than the holding has. Correct the quantity, or choose “Already counts this”.',
       'trade-currency':
-        'The cost of this holding is in {about}. Enter the amount in {about}, or choose “Already counts this”.',
+        'The cost of this holding is in {about}, and no exchange rate is stored for that day. Enter the amount in {about}, or choose “Already counts this”.',
       'trade-closed':
         'This holding is closed, so a trade cannot change it. Reopen it first, or choose “Already counts this”.',
       'split-stale': 'That split was already answered, or the holding changed. Nothing was saved.',
@@ -878,7 +878,8 @@ export const en = {
       'Each amount goes in or out of the index on the same day, dividends reinvested. An index is left out when it has no prices for those days, or could not have paid what you took out. A comparison with the past, not advice.',
     gap: {
       'no-trades': 'Record what you bought to see the return, from the first purchase.',
-      currencies: 'No return is shown because the transactions are in more than one currency.',
+      currencies:
+        'No return is shown because the transactions are in more than one currency, and the exchange rate for one of their days is missing.',
       split: 'No return is shown until you answer the stock split in Holdings.',
       quantity:
         'No return is shown because the purchases and sales recorded here do not add up to the quantity of the holding.',
@@ -1188,7 +1189,7 @@ export const ro: Messages = {
       'trade-too-many':
         'Sunt mai multe unități decât ai în deținere. Corectează cantitatea sau alege „O include deja”.',
       'trade-currency':
-        'Costul acestei dețineri este în {about}. Scrie suma în {about} sau alege „O include deja”.',
+        'Costul acestei dețineri este în {about} și nu avem cursul valutar din acea zi. Scrie suma în {about} sau alege „O include deja”.',
       'trade-closed':
         'Deținerea este închisă, deci o tranzacție nu o poate modifica. Redeschide-o sau alege „O include deja”.',
       'split-stale':
@@ -1980,7 +1981,8 @@ export const ro: Messages = {
       'Fiecare sumă intră sau iese din indice în aceeași zi, cu dividendele reinvestite. Un indice lipsește când nu are prețuri pentru acele zile sau când nu ar fi putut plăti cât ai retras. O comparație cu trecutul, nu o recomandare.',
     gap: {
       'no-trades': 'Înregistrează ce ai cumpărat, de la prima achiziție, ca să vezi randamentul.',
-      currencies: 'Randamentul nu apare, fiindcă tranzacțiile sunt în mai multe monede.',
+      currencies:
+        'Randamentul nu apare, fiindcă tranzacțiile sunt în mai multe monede și lipsește cursul valutar pentru una dintre zile.',
       split: 'Randamentul nu apare până nu răspunzi la divizarea acțiunii, în Dețineri.',
       quantity:
         'Randamentul nu apare, fiindcă cumpărările și vânzările de aici nu dau cantitatea deținută.',

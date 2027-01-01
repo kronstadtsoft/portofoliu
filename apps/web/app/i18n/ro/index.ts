@@ -1369,8 +1369,10 @@ export const RO = {
   // lib/transactions.ts
   'Record what you bought to see the return: every purchase and sale, from the first one.':
     'Înregistrează ce ai cumpărat ca să vezi randamentul: fiecare cumpărare și vânzare, de la prima.',
-  'No return is shown because the transactions are in more than one currency.':
-    'Randamentul nu apare, fiindcă tranzacțiile sunt în mai multe monede.',
+  'In {currency}. Amounts in another currency are converted at the rate of their day, so exchange rates are part of the return.':
+    'În {currency}. Sumele în altă monedă sunt convertite la cursul din ziua lor, deci cursul valutar face parte din randament.',
+  'No return is shown because the transactions are in more than one currency, and the exchange rate for one of their days is missing.':
+    'Randamentul nu apare, fiindcă tranzacțiile sunt în mai multe monede și lipsește cursul valutar pentru una dintre zile.',
   'No return is shown until you answer the stock split on the Holdings page.':
     'Randamentul nu apare până nu răspunzi la divizarea acțiunii, în pagina Dețineri.',
   'No return is shown because the purchases and sales recorded here do not add up to the quantity of the holding.':
@@ -2397,8 +2399,8 @@ export const RO = {
   'The trades do not lead to the {quantity} you hold, so no return is shown until they do. Is an earlier trade missing?':
     'Tranzacțiile nu dau cantitatea de {quantity} pe care o deții, deci randamentul nu apare până atunci. Lipsește o tranzacție mai veche?',
   'No purchase yet, so no return is shown.': 'Nicio cumpărare încă, deci randamentul nu apare.',
-  'The transactions are in more than one currency, so no return is shown.':
-    'Tranzacțiile sunt în mai multe monede, deci randamentul nu apare.',
+  'The transactions are in more than one currency, and the exchange rate for one of their days is missing, so no return is shown.':
+    'Tranzacțiile sunt în mai multe monede și lipsește cursul valutar pentru una dintre zile, deci randamentul nu apare.',
   'A stock split waits for your answer on the Holdings page.':
     'O divizare de acțiuni așteaptă răspunsul tău în pagina Dețineri.',
   'The holding needs a current value before a return is shown.':

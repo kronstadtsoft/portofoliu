@@ -1,4 +1,5 @@
 import type { HistoryRowState } from './historyImport'
+import type { FactorOn } from './indexReturn'
 import { asArray, asNonEmptyString, asRecord } from './json'
 import {
   heldOf,
@@ -165,10 +166,13 @@ export function historyOutlooks(
     recorded,
     added,
     today,
+    factorOn = null,
   }: {
     readonly recorded: readonly LedgerTransaction[]
     readonly added: readonly NewEntry[]
     readonly today: string
+    /** Needed only for a holding with entries in several currencies. */
+    readonly factorOn?: FactorOn | null
   },
 ): readonly TradeOutlook[] {
   const last = Math.max(0, ...recorded.map(({ id }) => id))
@@ -195,7 +199,7 @@ export function historyOutlooks(
         name: holding.name,
         added: own.length,
         quantity: held.quantity,
-        read: performanceOf(entries, held, today),
+        read: performanceOf(entries, held, today, factorOn),
       },
     ]
   })

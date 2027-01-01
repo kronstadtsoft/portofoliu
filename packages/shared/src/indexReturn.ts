@@ -2,7 +2,16 @@ import { calendarDay } from './closeDate'
 import { roundTo } from './conversion'
 import { asArray, asFiniteNumber, asNonEmptyString, asRecord } from './json'
 import { MS_PER_DAY, utcDay } from './time'
-import { type Performance, ratePctOf, signed, type Transaction } from './transactions'
+import {
+  type Held,
+  inOneCurrency,
+  type Performance,
+  type PerformanceRead,
+  performanceOf,
+  ratePctOf,
+  signed,
+  type Transaction,
+} from './transactions'
 import type { CurrencyCode } from './types'
 
 const CENTS = 2
@@ -204,12 +213,47 @@ export const indexReturns = (
   })
 }
 
-/** The same, read from the CMS. A return stands without it, so a failed read gives none. */
-export const readIndexReturns = async (
+const currenciesOf = (entries: readonly Transaction[]): readonly CurrencyCode[] => [
+  ...new Set(entries.map(({ currency }) => currency)),
+]
+
+/**
+ * The rate of each day between the currencies of these entries. Null when they have only one, and
+ * when the rates cannot be read: a return that needs one then says that it is missing.
+ */
+export const readFactorOn = async (
   read: (path: string) => Promise<unknown>,
   entries: readonly Transaction[],
-  performance: Measured,
-): Promise<readonly IndexReturn[]> => {
-  const rows = await readMarketHistory(read, [performance.currency]).catch(() => [])
-  return indexReturns(rows, entries, performance)
+): Promise<FactorOn | null> => {
+  const currencies = currenciesOf(entries)
+  return currencies.length < 2
+    ? null
+    : await readMarketHistory(read, currencies).then(factorOnDay, () => null)
+}
+
+export interface HoldingReturn {
+  readonly read: PerformanceRead
+  /** The same money in each index. Empty when there is no return, or no index to compare with. */
+  readonly indexes: readonly IndexReturn[]
+}
+
+/**
+ * What a holding gained, and the same money in each index, with the rates and closes of the CMS.
+ * The return stands without the indexes, so a failed read leaves them out.
+ */
+export const readHoldingReturn = async (
+  read: (path: string) => Promise<unknown>,
+  entries: readonly Transaction[],
+  held: Held,
+  today: string,
+): Promise<HoldingReturn> => {
+  const rows = await readMarketHistory(read, currenciesOf(entries)).catch(() => [])
+  const factorOn = factorOnDay(rows)
+  const own = performanceOf(entries, held, today, factorOn)
+  return {
+    read: own,
+    indexes: own.ok
+      ? indexReturns(rows, inOneCurrency(entries, factorOn) ?? [], own.performance)
+      : [],
+  }
 }

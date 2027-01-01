@@ -154,6 +154,14 @@ function PerformancePanel({ performance }: { performance: Performance }) {
           <Money amount={performance.income} currency={currency} />
         </Stat>
       </div>
+      {performance.converted ? (
+        <p className="text-xs text-ink-faint">
+          {t(
+            'In {currency}. Amounts in another currency are converted at the rate of their day, so exchange rates are part of the return.',
+            { currency },
+          )}
+        </p>
+      ) : null}
     </section>
   )
 }

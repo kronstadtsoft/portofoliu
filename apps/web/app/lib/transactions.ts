@@ -48,7 +48,9 @@ export const GAP_LINES: Record<ReturnGap, string> = {
   'no-trades': phrase(
     'Record what you bought to see the return: every purchase and sale, from the first one.',
   ),
-  currencies: phrase('No return is shown because the transactions are in more than one currency.'),
+  currencies: phrase(
+    'No return is shown because the transactions are in more than one currency, and the exchange rate for one of their days is missing.',
+  ),
   split: phrase('No return is shown until you answer the stock split on the Holdings page.'),
   quantity: phrase(
     'No return is shown because the purchases and sales recorded here do not add up to the quantity of the holding.',

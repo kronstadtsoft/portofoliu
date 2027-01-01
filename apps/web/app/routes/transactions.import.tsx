@@ -405,7 +405,9 @@ function OutlookLine({ quantity, read }: Pick<TradeOutlook, 'quantity' | 'read'>
     case 'currencies':
       return (
         <span className="text-flag-ink">
-          {t('The transactions are in more than one currency, so no return is shown.')}
+          {t(
+            'The transactions are in more than one currency, and the exchange rate for one of their days is missing, so no return is shown.',
+          )}
         </span>
       )
     case 'split':
