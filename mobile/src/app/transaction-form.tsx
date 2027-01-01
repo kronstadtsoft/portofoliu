@@ -39,7 +39,7 @@ function TransactionFormScreen() {
   const holding = Number(params.holding ?? 0)
   const editId = params.id ? Number(params.id) : null
   const mark = deviceDecimalMark()
-  const { data, isFetching, isError } = useHoldingTransactionsQuery(holding)
+  const { data, isFetching, isError } = useHoldingTransactionsQuery(holding, editId ?? undefined)
   const existing =
     editId === null ? null : (data?.entries.find((entry) => entry.id === editId) ?? null)
 

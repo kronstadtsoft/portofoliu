@@ -9,7 +9,7 @@ import { useCalendarQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
 import { LABELS, labelOf } from '@/i18n/labels'
 import { errorText } from '@/lib/errors'
-import { formatIsoDay } from '@/lib/format'
+import { formatIsoDay, formatIsoMonth } from '@/lib/format'
 import { addEventToDeviceCalendar } from '@/lib/reminders'
 import { useSession } from '@/lib/session'
 import type { CalendarEventView } from '@/lib/types'
@@ -32,19 +32,6 @@ import {
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
 
 const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
-
-function localizedMonthLabel(monthIso: string, fallback: string, locale: 'en' | 'ro'): string {
-  const [y, m] = monthIso.split('-').map(Number)
-  if (!y || !m) {
-    return fallback
-  }
-  const formatted = new Intl.DateTimeFormat(locale === 'ro' ? 'ro-RO' : 'en-GB', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(y, m - 1, 1)))
-  return formatted.charAt(0).toUpperCase() + formatted.slice(1)
-}
 
 export default function CalendarScreen() {
   const c = useColors()
@@ -139,7 +126,7 @@ export default function CalendarScreen() {
               />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${localizedMonthLabel(data.month, data.monthLabel, locale)}. ${t.calendar.backToThisMonth}`}
+                accessibilityLabel={`${formatIsoMonth(data.month, locale)}. ${t.calendar.backToThisMonth}`}
                 onPress={() => setMonth(data.thisMonth)}
                 style={{ minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: space.md }}
               >
@@ -147,7 +134,7 @@ export default function CalendarScreen() {
                   maxFontSizeMultiplier={MAX_FONT_SCALE}
                   style={{ fontSize: 17, fontWeight: '600', color: c.ink }}
                 >
-                  {localizedMonthLabel(data.month, data.monthLabel, locale)}
+                  {formatIsoMonth(data.month, locale)}
                 </Text>
               </Pressable>
               <Button

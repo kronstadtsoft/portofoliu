@@ -389,8 +389,10 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson(`/api/mobile/holdings/${id}/alerts`)
     },
 
-    getHoldingTransactions(id: number): Promise<HoldingTransactionsData> {
-      return authedJson(`/api/mobile/holdings/${id}/transactions`)
+    /** The latest entries, with the one that is named even when it is older. */
+    getHoldingTransactions(id: number, entry?: number): Promise<HoldingTransactionsData> {
+      const query = entry === undefined ? '' : `?entry=${entry}`
+      return authedJson(`/api/mobile/holdings/${id}/transactions${query}`)
     },
 
     getWholeReturn(): Promise<PortfolioReturn> {

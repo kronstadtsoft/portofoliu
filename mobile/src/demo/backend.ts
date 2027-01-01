@@ -459,16 +459,15 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       }
       return json(
         third === 'transactions'
-          ? transactionsOf(store, holding, clock())
+          ? transactionsOf(store, holding, clock(), params.get('entry'))
           : holdingAlertsOf(store, holding),
       )
     }
     if (head === 'return') {
-      const { overTime, ...whole } = wholeReturnOf(store, clock())
       return json(
         second === 'over-time'
-          ? { overTime: shownOverTime(overTime, params) }
-          : { ...whole, overTime: null },
+          ? { overTime: shownOverTime(wholeReturnOf(store, clock(), true).overTime, params) }
+          : wholeReturnOf(store, clock()),
       )
     }
     if (head === 'activity') {

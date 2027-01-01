@@ -23,16 +23,17 @@ function HoldingRow({
   id,
   name,
   note,
-  value,
+  value = '›',
 }: {
   readonly id: number
   readonly name: string
   readonly note?: string
-  readonly value: string
+  readonly value?: string
 }) {
   return (
     <Pressable
       accessibilityRole="button"
+      {...(value === '›' ? { accessibilityLabel: name } : {})}
       onPress={() => router.push(`/holding-transactions?id=${id}`)}
       style={{ minHeight: TOUCH, justifyContent: 'center' }}
     >
@@ -150,7 +151,7 @@ function Expected({ expected }: { readonly expected: ExpectedIncome }) {
           <Kicker>{counted(words.unknown, unknown.length)}</Kicker>
           <Note>{words.unknownNote}</Note>
           {unknown.map(({ holdingId, name }) => (
-            <HoldingRow key={holdingId} id={holdingId} name={name} value="›" />
+            <HoldingRow key={holdingId} id={holdingId} name={name} />
           ))}
         </>
       )}
@@ -163,12 +164,14 @@ function Entries({
   names,
   limit,
   loading,
+  failed,
   onMore,
 }: {
   readonly data: ActivityData
   readonly names: Names
   readonly limit: number
   readonly loading: boolean
+  readonly failed: boolean
   readonly onMore: () => void
 }) {
   const { t } = useI18n()
@@ -186,6 +189,7 @@ function Entries({
           />
         ))}
       </Card>
+      {failed ? <Notice tone="alert">{t.activity.moreFailed}</Notice> : null}
       {shown.length >= data.count ? null : (
         <Button label={t.activity.more} variant="quiet" busy={loading} onPress={onMore} />
       )}
@@ -196,11 +200,18 @@ function Entries({
 export default function ActivityScreen() {
   const { t } = useI18n()
   const [limit, setLimit] = useState(STEP)
-  // The first screenful comes alone. The rest is read once it is asked for.
-  const query = useActivityQuery(limit > STEP)
+  // The first screenful comes alone, and stays when the rest, read once asked for, does not come.
+  const query = useActivityQuery(false)
+  const wantsAll = limit > STEP
+  const all = useActivityQuery(true, wantsAll)
   return (
-    <SheetScreen title={t.activity.title} query={query}>
-      {(data) => {
+    <SheetScreen
+      title={t.activity.title}
+      query={query}
+      onRefresh={() => Promise.all([query.refetch(), ...(wantsAll ? [all.refetch()] : [])])}
+    >
+      {(first) => {
+        const data = (wantsAll ? all.data : undefined) ?? first
         const names = new Map(data.names)
         return (
           <>
@@ -215,8 +226,15 @@ export default function ActivityScreen() {
                 data={data}
                 names={names}
                 limit={limit}
-                loading={query.isPlaceholderData}
-                onMore={() => setLimit(limit + STEP)}
+                loading={all.isFetching}
+                failed={wantsAll && all.isError}
+                onMore={() => {
+                  if (all.isError) {
+                    void all.refetch()
+                  } else {
+                    setLimit(limit + STEP)
+                  }
+                }}
               />
             )}
             <Button

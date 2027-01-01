@@ -1472,8 +1472,57 @@ describe('what the phone reads', () => {
       entries: [{ id: 9, holdingId: 4 }],
       names: [[4, holding.name]],
       income: { lastYear: 12, byHolding: [{ holdingId: 4, amount: 12 }] },
-      expected: { dividends: [] },
     })
+  })
+
+  it('adds an older entry to those of a holding when the phone opens it', async () => {
+    answers['GET /api/transactions'] = page(
+      Array.from({ length: 205 }, (_, index) => ({
+        id: 205 - index,
+        holding: 4,
+        type: 'interest',
+        date: NOW.toISOString(),
+        quantity: null,
+        amount: 1,
+        currency: 'EUR',
+      })),
+    )
+    const idsOf = async (path: string): Promise<readonly number[]> => {
+      const body = (await (await asMember('GET', path)).json()) as { entries: { id: number }[] }
+      return body.entries.map(({ id }) => id)
+    }
+    expect(await idsOf('holdings/4/transactions')).toHaveLength(200)
+    const opened = await idsOf('holdings/4/transactions?entry=2')
+    expect(opened).toHaveLength(201)
+    expect(opened.at(-1)).toBe(2)
+  })
+
+  it('leaves the days of expected dividends out, and sends every entry only when asked', async () => {
+    const past = (days: number): string => new Date(NOW.getTime() - days * 86_400_000).toISOString()
+    answers['GET /api/holdings'] = page([
+      { ...holding, kind: 'stock', valuation: 'price-feed', symbol: 'ASML.AS' },
+    ])
+    answers['GET /api/price-history'] = page([
+      {
+        symbol: 'ASML.AS',
+        currency: 'EUR',
+        payouts: { [past(200).slice(0, 10)]: 2, [past(565).slice(0, 10)]: 2 },
+        updatedAt: NOW.toISOString(),
+      },
+    ])
+    const row = { id: 9, holding: 4, type: 'buy', date: past(90), quantity: 1, amount: 9 }
+    answers['GET /api/transactions'] = () =>
+      Response.json({ docs: [{ ...row, currency: 'EUR' }], totalDocs: 70, hasNextPage: false })
+
+    const first = await (await asMember('GET', 'activity')).json()
+    expect(first).toMatchObject({
+      count: 70,
+      expected: { total: 2, holdings: [{ holdingId: 4 }], dividends: [] },
+    })
+    calls.length = 0
+    expect(await (await asMember('GET', 'activity?all=1')).json()).toMatchObject({ count: 1 })
+    const reads = calls.filter(({ path }) => path === '/api/transactions')
+    expect(reads.map(({ search }) => search['limit'])).not.toContain('50')
   })
 
   it('follows the return from day to day when the phone asks for it', async () => {

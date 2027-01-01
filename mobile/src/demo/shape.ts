@@ -775,6 +775,7 @@ export function transactionsOf(
   store: DemoStore,
   holding: RawHoldingDoc,
   now: Date,
+  wanted: string | null = null,
 ): HoldingTransactionsData {
   const breakdown = valued(store, now)
   const today = dayIn(now, store.settings.timeZone)
@@ -802,7 +803,9 @@ export function transactionsOf(
     dividends: dividendsOf(store, now).filter(({ holdingId }) => holdingId === holding.id),
     today,
     read: performanceOf(entries, held, today),
-    entries: entries.slice(0, TRANSACTIONS_SHOWN),
+    entries: entries.filter(
+      (entry, index) => index < TRANSACTIONS_SHOWN || String(entry.id) === wanted,
+    ),
     count: entries.length,
   }
 }
@@ -869,7 +872,7 @@ export function activityOf(store: DemoStore, all: boolean, now: Date): ActivityD
 }
 
 /** The demo has no history of rates, so each trade counts at the rate of today. */
-export function wholeReturnOf(store: DemoStore, now: Date): PortfolioReturn {
+export function wholeReturnOf(store: DemoStore, now: Date, overTime = false): PortfolioReturn {
   const breakdown = valued(store, now)
   const days = store.transactions.map((entry) => entry.day)
   const currencies = new Set([
@@ -877,8 +880,8 @@ export function wholeReturnOf(store: DemoStore, now: Date): PortfolioReturn {
     ...store.transactions.map(({ currency }) => currency),
   ])
   const today = dayIn(now, store.settings.timeZone)
-  const prices = demoCloses(store, today)
-  for (const { days: priced, currency } of prices.values()) {
+  const prices = overTime ? demoCloses(store, today) : null
+  for (const { days: priced, currency } of prices?.values() ?? []) {
     days.push(...Object.keys(priced))
     currencies.add(currency)
   }

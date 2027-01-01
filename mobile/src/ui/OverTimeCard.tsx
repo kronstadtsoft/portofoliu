@@ -133,11 +133,16 @@ function LineName({ name, dashed }: { readonly name: string; readonly dashed: bo
 
 function Shown({
   shown,
+  chosen,
+  loading,
   yearlyAbove,
   onPeriod,
   onIndex,
 }: {
   readonly shown: ShownOverTime
+  /** What was tapped last, ahead of its figures. */
+  readonly chosen: Pick<ShownOverTime, 'period'> & { readonly index: string | null }
+  readonly loading: boolean
   readonly yearlyAbove: boolean
   readonly onPeriod: (period: ReturnPeriodKey) => void
   readonly onIndex: (index: string) => void
@@ -161,7 +166,7 @@ function Shown({
             key={key}
             label={words.periods[key]}
             accessibilityLabel={`${words.period}: ${words.periods[key]}`}
-            selected={key === shown.period}
+            selected={key === chosen.period}
             onPress={() => onPeriod(key)}
           />
         ))}
@@ -174,7 +179,7 @@ function Shown({
               key={series}
               label={name}
               accessibilityLabel={`${words.compare} ${name}`}
-              selected={series === shown.index}
+              selected={series === chosen.index}
               onPress={() => onIndex(series)}
             />
           ))}
@@ -184,10 +189,14 @@ function Shown({
         <LineName name={words.own} dashed={false} />
         {index === null ? null : <LineName name={index} dashed={true} />}
       </View>
-      <RateChart
-        trend={shown.trend}
-        accessibilityLabel={fill(words.chart, { period: words.periods[shown.period] })}
-      />
+      {loading ? (
+        <Note>{t.common.loading}</Note>
+      ) : (
+        <RateChart
+          trend={shown.trend}
+          accessibilityLabel={fill(words.chart, { period: words.periods[shown.period] })}
+        />
+      )}
       {shown.periods.map((period) => {
         const day = formatIsoDay(period.since, locale)
         const beside = period.indexes.find(({ series }) => series === shown.index)
@@ -231,6 +240,7 @@ function WithoutPrices({ rows }: { readonly rows: ShownOverTime['withoutPrices']
         <Pressable
           key={holdingId}
           accessibilityRole="button"
+          accessibilityLabel={name}
           onPress={() => router.push(`/holding-transactions?id=${holdingId}`)}
           style={styles.row}
         >
@@ -255,21 +265,41 @@ export function OverTimeCard({
     ...(period === undefined ? {} : { period }),
     ...(index === undefined ? {} : { index }),
   })
-  const { data } = query
-  const shown = data?.overTime ?? null
+  const latest = query.data?.overTime ?? null
+  // Kept, so that a period that does not load leaves the one before it and the way back.
+  const [kept, setKept] = useState<ShownOverTime | null>(null)
+  if (latest !== null && latest !== kept) {
+    setKept(latest)
+  }
+  const shown = latest ?? kept
+  const failed = latest === null && !query.isPending
   return (
     <Card style={{ gap: space.sm }}>
       <Kicker>{t.wholeReturn.overTime.title}</Kicker>
-      {query.isLoading ? (
-        <Note>{t.common.loading}</Note>
-      ) : query.isError || shown === null ? (
+      {query.isLoading && shown === null ? <Note>{t.common.loading}</Note> : null}
+      {failed ? (
         <>
           <Note>{t.wholeReturn.overTime.failed}</Note>
-          <Button label={t.common.retry} variant="quiet" onPress={() => void query.refetch()} />
+          <Button
+            label={t.common.retry}
+            variant="quiet"
+            busy={query.isFetching}
+            onPress={() => void query.refetch()}
+          />
         </>
-      ) : (
+      ) : null}
+      {shown === null ? null : (
         <>
-          <Shown shown={shown} yearlyAbove={yearlyAbove} onPeriod={setPeriod} onIndex={setIndex} />
+          <Shown
+            shown={shown}
+            chosen={
+              failed ? shown : { period: period ?? shown.period, index: index ?? shown.index }
+            }
+            loading={query.isPlaceholderData}
+            yearlyAbove={yearlyAbove}
+            onPeriod={setPeriod}
+            onIndex={setIndex}
+          />
           <WithoutPrices rows={shown.withoutPrices} />
         </>
       )}

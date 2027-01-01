@@ -112,9 +112,11 @@ export function formatIsoDay(iso: string | null, locale: LocaleCode = 'en'): str
 
 /** A month written as `2027-01`, in words. */
 export function formatIsoMonth(month: string, locale: LocaleCode): string {
-  return dates(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+  const words = dates(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
     new Date(`${month}-01T00:00:00.000Z`),
   )
+  // Romanian writes months in lower case, but here one always starts a line.
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 /** When a reading dates from. A value the member dated carries a day, stored as its midnight UTC. */

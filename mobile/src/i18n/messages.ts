@@ -598,6 +598,7 @@ export const en = {
       'Nothing is known about what they pay: the source has no dividends for them or no amount to trust, as for shares priced in pence, or a stock split is recent. New holdings are read during the night. Income you record for them counts here.',
     all: 'All transactions',
     more: 'Show more',
+    moreFailed: 'The older transactions did not load.',
   },
   exposure: {
     title: 'Sectors and countries',
@@ -1480,6 +1481,7 @@ export const ro: Messages = {
       'Nu se știe nimic despre ce plătesc: sursa nu are dividende pentru ele sau nu are o sumă de încredere, ca la acțiunile cu preț în pence, ori acțiunea s-a divizat de curând. Deținerile noi sunt citite noaptea. Veniturile pe care le înregistrezi pentru ele contează aici.',
     all: 'Toate tranzacțiile',
     more: 'Arată mai multe',
+    moreFailed: 'Tranzacțiile mai vechi nu s-au încărcat.',
   },
   exposure: {
     title: 'Sectoare și țări',

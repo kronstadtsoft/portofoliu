@@ -747,6 +747,8 @@ async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promis
     return mobileJson({ code: 'not-found', error: 'Holding not found.' }, NOT_FOUND)
   }
   const { holding, entries, currency, today, read, indexes, splits, dividends } = found
+  // The phone opens an entry from the list of every holding, which can be older than these.
+  const wanted = ctx.url.searchParams.get('entry')
   return mobileJson({
     name: holding.name,
     currency,
@@ -758,7 +760,9 @@ async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promis
     today,
     read,
     indexes,
-    entries: entries.slice(0, TRANSACTIONS_SHOWN),
+    entries: entries.filter(
+      (entry, index) => index < TRANSACTIONS_SHOWN || String(entry.id) === wanted,
+    ),
     count: entries.length,
   })
 }

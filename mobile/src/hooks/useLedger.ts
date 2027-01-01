@@ -153,12 +153,12 @@ export function useHoldingAlertsQuery(id: number) {
   })
 }
 
-export function useHoldingTransactionsQuery(id: number) {
+export function useHoldingTransactionsQuery(id: number, entry?: number) {
   const { api, session } = useSession()
   return useQuery({
-    queryKey: ['holding-transactions', session?.user.id, id],
+    queryKey: ['holding-transactions', session?.user.id, id, entry],
     enabled: session !== null && id > 0,
-    queryFn: () => api.getHoldingTransactions(id),
+    queryFn: () => api.getHoldingTransactions(id, entry),
   })
 }
 
@@ -184,12 +184,11 @@ export function useReturnOverTimeQuery(asked: {
   })
 }
 
-export function useActivityQuery(all: boolean) {
+export function useActivityQuery(all: boolean, enabled = true) {
   const { api, session } = useSession()
   return useQuery({
     queryKey: ['activity', session?.user.id, all],
-    enabled: session !== null,
-    placeholderData: keepPreviousData,
+    enabled: enabled && session !== null,
     queryFn: () => api.getActivity(all),
   })
 }
