@@ -1,5 +1,6 @@
 import { normalizeMinorUnits, toCurrencyCode } from './currencies'
 import { type DecimalMark, parseDecimal } from './decimal'
+import { FOREIGN_HEADINGS } from './foreignHeadings'
 import { isinIn } from './isin'
 import { folded } from './textSearch'
 import type { CurrencyCode, HoldingKind } from './types'
@@ -109,7 +110,8 @@ const bestSplit = (text: string): string[][] => {
   return best.rows
 }
 
-// In English and Romanian, lower case and without accents. The first entries are the surest.
+// In English and Romanian, lower case and without accents. The first entries are the surest. Those
+// of other languages come after them, from `foreignHeadings.ts`.
 const HEADINGS: Readonly<Record<ImportField, readonly string[]>> = {
   symbol: ['symbol', 'ticker', 'simbol', 'instrument symbol', 'price-feed symbol'],
   isin: ['isin', 'isin code', 'isin number', 'cod isin'],
@@ -200,7 +202,7 @@ const HEADINGS: Readonly<Record<ImportField, readonly string[]>> = {
     'valoare de achizitie',
     'suma investita',
   ],
-  currency: ['currency', 'currencyprimary', 'ccy', 'cost currency', 'moneda', 'valuta'],
+  currency: ['currency', 'currencyprimary', 'ccy', 'cost currency', 'moneda'],
   value: [
     'market value',
     'current value',
@@ -233,17 +235,26 @@ interface HeadingSearch<Field extends string> {
 const searchFor = <Field extends string>(
   order: readonly Field[],
   headings: Readonly<Record<Field, readonly string[]>>,
+  foreign: Readonly<Partial<Record<Field, readonly string[]>>>,
 ): readonly HeadingSearch<Field>[] =>
   [...new Set(order)].map((field) => ({
     field,
-    headings: headings[field].map((words) => ({
-      words,
-      start: new RegExp(`^${words}\\b`, 'u'),
-    })),
+    headings: [
+      ...headings[field].map((words) => ({ words, start: new RegExp(`^${words}\\b`, 'u') })),
+      // Only a currency or a mark may follow, as in `Wert in EUR`: `Numero` starts an order number.
+      ...(foreign[field] ?? []).map((words) => ({
+        words,
+        start: new RegExp(`^${words} ?(?:[([/].*|(?:(?:in|en) )?[a-z]{3}|[€$£])$`, 'u'),
+      })),
+    ],
   }))
 
 // The costs come first, so that a heading they share a word with is not taken for another field.
-const SEARCH_ORDER = searchFor(['symbol', 'unitCost', 'totalCost', ...IMPORT_FIELDS], HEADINGS)
+const SEARCH_ORDER = searchFor(
+  ['symbol', 'unitCost', 'totalCost', ...IMPORT_FIELDS],
+  HEADINGS,
+  FOREIGN_HEADINGS,
+)
 
 // `Position ID`, `Security type` and `Value %` say something about the field, not the field itself.
 const ABOUT_THE_FIELD =
@@ -313,6 +324,12 @@ const UNITS: ReadonlySet<string> = new Set([
   'buc',
   'actiuni',
   'unitati',
+  'stuck',
+  'stk',
+  'titres',
+  'stuks',
+  'azioni',
+  'acciones',
 ])
 
 interface Cell {
@@ -495,13 +512,19 @@ const guessDecimalMark = (table: ImportTable, columns: ImportColumns): DecimalMa
 const KIND_WORDS: readonly (readonly [RegExp, HoldingKind])[] = [
   [/\betf|\betp|\betc\b|exchange.traded/u, 'etf'],
   [/fund|fond/u, 'fund'],
-  [/bond|obligat|titlu|treasur/u, 'bond'],
-  [/stock|equit|share|actiun|depositary|^[ag]dr$|^stk$|^cs$/u, 'stock'],
-  [/crypto|cripto|coin/u, 'crypto'],
-  [/cash|numerar|deposit|depozit/u, 'cash'],
-  [/gold|\baur\b/u, 'gold'],
-  [/loan|debt|liabilit|mortgage|overdraft|credit|datori|imprumut|ipotec|leasing/u, 'liability'],
-  [/real estate|property|imobil/u, 'real-estate'],
+  [/bond|obligat|obbligaz|obligac|anleihe|\bbonos?\b|titlu|treasur/u, 'bond'],
+  [
+    /stock|equit|share|actiun|\bactions?\b|aktie|aandeel|aandel|azion|accion|depositary|^[ag]dr$|^stk$|^cs$/u,
+    'stock',
+  ],
+  [/crypto|cripto|krypto|coin/u, 'crypto'],
+  [/cash|numerar|deposit|depozit|liquid|contant|efectivo|especes|tagesgeld|festgeld/u, 'cash'],
+  [/gold|\b(?:aur|goud|oro)\b|^or$/u, 'gold'],
+  [
+    /loan|debt|liabilit|mortgage|overdraft|credit|datori|imprumut|ipotec|leasing|kredit|darlehen|hypothe|emprunt|lening|prestit|mutuo|prestam|hipotec/u,
+    'liability',
+  ],
+  [/real estate|property|imm?obil|inmueble|inmobil|vastgoed/u, 'real-estate'],
 ]
 
 const kindIn = (text: string): HoldingKind | undefined => {

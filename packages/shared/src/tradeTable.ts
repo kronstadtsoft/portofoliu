@@ -1,6 +1,7 @@
 import { calendarDay } from './closeDate'
 import { toCurrencyCode } from './currencies'
 import type { DecimalMark } from './decimal'
+import { FOREIGN_TRADE_HEADINGS } from './foreignHeadings'
 import {
   codesIn,
   columnsNamed,
@@ -182,14 +183,17 @@ const TRADE_HEADINGS: Readonly<Record<TradeField, readonly string[]>> = {
 const SEARCH_ORDER = searchFor(
   ['symbol', 'price', 'fee', 'amount', ...TRADE_FIELDS],
   TRADE_HEADINGS,
+  FOREIGN_TRADE_HEADINGS,
 )
 
 // An amount under one of these has no fees in it yet. Any other one is taken as the final sum.
-const BEFORE_FEES = /^(?:proceeds|gross|trade value|value|valoare)\b(?! (?:neta|totala))/u
+const BEFORE_FEES =
+  /^(?:proceeds|gross|trade value|value|valoare|kurswert|wert|bruttobetrag|montant brut|valeur|waarde|controvalore|valore|valor)\b(?! (?:neta|totala))/u
 
 const CURRENCY_WORDS = /\b(?:currency|moneda|valuta)\b/u
 
-const FEE_WORDS = /\b(?:fees?|commissions?|tax(?:es)?|charges?|comision|comisioane|taxe?)\b/u
+const FEE_WORDS =
+  /\b(?:fees?|commissions?|tax(?:es)?|charges?|comision|comisioane|taxe?|\w*(?:gebuhr(?:en)?|kosten|steuern?|belasting)|provision|entgelt|frais|courtage|impots?|commissioni|spese|impost[ae]|comisiones|costes|gastos|impuestos?)\b/u
 
 // `Total shares` is not an amount, and the day a trade settles is not the day it happened.
 const NOT_THE_FIELD: Readonly<Partial<Record<TradeField, RegExp>>> = {
@@ -197,7 +201,7 @@ const NOT_THE_FIELD: Readonly<Partial<Record<TradeField, RegExp>>> = {
     `${FEE_WORDS.source}|\\b(?:quantity|shares?|units?|cantitate|actiuni)\\b`,
     'u',
   ),
-  date: /settle|decontar/u,
+  date: /settle|decontar|valuta|valeur|\bvalor\b|regolamento|liquidacion/u,
 }
 
 /** `Date / time` as `Date/time`. A pattern for this would run slowly on a long run of spaces. */
@@ -345,26 +349,49 @@ const MONTHS = 12
 
 const CENTURY = 2000
 
-// The first three letters of each month, in English and in Romanian.
+// The first three letters of each month, in the languages of the headings.
 const MONTH_NAMES: Readonly<Record<string, number>> = {
   jan: 1,
   ian: 1,
+  gen: 1,
+  ene: 1,
   feb: 2,
+  fev: 2,
   mar: 3,
+  mrz: 3,
+  mrt: 3,
+  maa: 3,
   apr: 4,
+  avr: 4,
+  abr: 4,
   may: 5,
   mai: 5,
+  mei: 5,
+  mag: 5,
   jun: 6,
   iun: 6,
+  giu: 6,
   jul: 7,
   iul: 7,
+  lug: 7,
   aug: 8,
+  ago: 8,
+  aou: 8,
   sep: 9,
+  set: 9,
   oct: 10,
+  okt: 10,
+  ott: 10,
   nov: 11,
   noi: 11,
   dec: 12,
+  dez: 12,
+  dic: 12,
 }
+
+// In French these two start alike.
+const monthOf = (word: string): number | undefined =>
+  word.startsWith('juin') ? 6 : word.startsWith('juil') ? 7 : MONTH_NAMES[word.slice(0, 3)]
 
 const dayOf = (year: number, month: number, day: number): string | null => {
   const at = calendarDay(
@@ -392,10 +419,9 @@ const readDay = (text: string, order: DayOrder | null): string | null => {
   }
   const words = plain(text)
   const named =
-    /^(?<day>\d{1,2})[ -](?<month>[a-z]{3})[a-z]*\.?,?[ -](?<year>\d{4}|\d{2})(?!\d)/u.exec(
-      words,
-    ) ?? /^(?<month>[a-z]{3})[a-z]*\.? (?<day>\d{1,2}),? (?<year>\d{4})(?!\d)/u.exec(words)
-  const month = MONTH_NAMES[named?.groups?.['month'] ?? '']
+    /^(?<day>\d{1,2})\.?[ -](?<month>[a-z]{3,})\.?,?[ -](?<year>\d{4}|\d{2})(?!\d)/u.exec(words) ??
+    /^(?<month>[a-z]{3,})\.? (?<day>\d{1,2}),? (?<year>\d{4})(?!\d)/u.exec(words)
+  const month = monthOf(named?.groups?.['month'] ?? '')
   return month === undefined
     ? null
     : dayOf(yearOf(named?.groups?.['year'] ?? ''), month, Number(named?.groups?.['day']))
@@ -422,11 +448,11 @@ const readTime = (text: string): string | null => {
   return `${String(hours).padStart(2, '0')}:${minute}:${second}`
 }
 
-const TIME_COLUMN = /^(?:time|trade time|execution time|ora)$/u
+const TIME_COLUMN = /^(?:time|trade time|execution time|ora|uhrzeit|zeit|heure|tijd|hora)$/u
 
 // A trade that was undone or never done, money that came back, or a balance.
 const NO_TRADE =
-  /cancel|anula|storn|revers|correct|corecti|reject|respins|expir|fail|esuat|pending|refund|rebate|ramburs|\(ca\.?\)|\bsold (?:initial|final|precedent|anterior|curent|disponibil)/u
+  /^(?:saldo|solde)\b|annul|korrekt|korrig|abgelehnt|abgebrochen|rejet|refus|geweiger|rifiut|rechaz|cancel|anula|storn|revers|correct|corecti|reject|respins|expir|fail|esuat|pending|refund|rebate|ramburs|\(ca\.?\)|\bsold (?:initial|final|precedent|anterior|curent|disponibil)/u
 
 // Interactive Brokers repeats under a sale each lot that it closed.
 const LOT_ROW = /^(?:closed.?lot|wash sale)s?$/u
@@ -442,15 +468,39 @@ const BEFORE_VERB = '^(?:(?:you|market|limit|stop) )*'
 const NOT_ITS_FEE = '(?! (?:fee|commission|tax|comision))'
 
 const TYPE_WORDS: readonly (readonly [RegExp, TransactionType])[] = [
-  [new RegExp(`${BEFORE_VERB}(?:buy|bought|cumpar\\w*|achizit\\w*)\\b${NOT_ITS_FEE}`, 'u'), 'buy'],
-  [new RegExp(`${BEFORE_VERB}(?:sell|sold|vanzare|vandut)\\b${NOT_ITS_FEE}`, 'u'), 'sell'],
-  [/\btax|withh|impozit|\bfees?\b|commission|comision/u, 'fee'],
+  [
+    new RegExp(
+      `${BEFORE_VERB}(?:buy|bought|cumpar\\w*|achizit\\w*|kauf|koop|aankoop|achat|acquisto|compra)\\b${NOT_ITS_FEE}`,
+      'u',
+    ),
+    'buy',
+  ],
+  [
+    new RegExp(
+      `${BEFORE_VERB}(?:sell|sold|vanzare|vandut|verkauf|verkoop|vente|vendita|venta)\\b${NOT_ITS_FEE}`,
+      'u',
+    ),
+    'sell',
+  ],
+  [
+    /\btax|withh|impozit|\bfees?\b|commission|comision|steuer|gebuhr|belasting|impost|impuesto|retencion|ritenuta|\b(?:frais|kosten|spese|gastos)\b/u,
+    'fee',
+  ],
   [/reinvest|^drip$/u, 'buy'],
-  [/divid|distribution/u, 'dividend'],
-  [/\binterest\b|dobanda|dobanzi|coupon|cupon/u, 'interest'],
+  [/divid|distribution|ausschuttung|ertragsgutschrift|distribuzione/u, 'dividend'],
+  [
+    /\binterest\b|dobanda|dobanzi|coupon|cupon|\bzins|\binteret|\brente\b|\binteress[ie]\b|\binteres(?:es)?\b|cedol/u,
+    'interest',
+  ],
   [/rascumpar|redemption/u, 'sell'],
-  [/^[bc]$|\bbuy\b|bought|purchase|cumpar|achizit/u, 'buy'],
-  [/^[sv]$|\bsell\b|\bsold\b|\bsale\b|vanzare|vandut|vanz/u, 'sell'],
+  [
+    /^[abck]$|\bbuy\b|(?:\b|wertpapier|aktien)kauf|\b(?:aan)?koop\b|\bachat|acquist|\bcompra|sparplan|bought|purchase|cumpar|achizit/u,
+    'buy',
+  ],
+  [
+    /^[sv]$|\bsell\b|\bsold\b|\bsale\b|vanzare|vandut|vanz|verkauf|verkoop|\bvente|vendit|\bventa/u,
+    'sell',
+  ],
 ]
 
 /** What happened, by the words for it, or by the sign of the units in a list without words. */
@@ -469,7 +519,7 @@ const typeIn = (
 
 const NO_NAME = /^(?:[-–—]+|#?n\/a)$/iu
 
-const STATUS = /\b(?:status|state|stare)\b/u
+const STATUS = /\b(?:status|state|stare|statut|stato|estado)\b/u
 
 /** One row of a history, or the first thing in it that could not be read. */
 const tradeRowFrom = (
