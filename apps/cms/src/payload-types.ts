@@ -1045,6 +1045,10 @@ export interface UserSetting {
     | boolean
     | null;
   /**
+   * How many percentage points a category may be from its target before the inbox says so. Empty for never.
+   */
+  driftPoints?: number | null;
+  /**
    * How this member had the lists of their brokers read, and the symbol they gave to each ISIN, so that the next import starts from there. Null forgets it.
    */
   importMemory?:
@@ -1630,6 +1634,7 @@ export interface UserSettingsSelect<T extends boolean = true> {
   anchoringFlagEnabled?: T;
   timeZone?: T;
   allocationTargets?: T;
+  driftPoints?: T;
   importMemory?: T;
   researchQuoteSymbolCap?: T;
   notes?: T;

@@ -19,6 +19,8 @@ const SETTINGS: UserSettingsDoc = {
   priceStaleAfterMinutes: 120,
   fxStaleAfterHours: 36,
   manualValueStaleAfterDays: 180,
+  targets: null,
+  driftPoints: null,
 }
 
 const storedPrice = (symbol: string, price: number): NetWorthPrice => ({

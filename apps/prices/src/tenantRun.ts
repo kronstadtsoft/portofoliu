@@ -12,6 +12,7 @@ import type { CmsClient } from './cms'
 import type { AlertDoc } from './cmsAlerts'
 import type { FetchLogInput } from './cmsInputs'
 import type { HoldingDoc, PriceDoc, ResearchDoc, UserSettingsDoc } from './cmsTypes'
+import { reportDrift } from './drift'
 import { symbolsToPrice, symbolsWatched, toNetWorthHolding } from './mapping'
 import { type SnapshotAction, upsertSnapshot } from './snapshot'
 
@@ -212,6 +213,7 @@ const runTenant = async (
   ])
 
   errors.push(...alerts.errors, ...pruned.errors)
+  await reportDrift(closing, work.settings, breakdown, shared.startedAt, errors)
 
   return {
     summary: {

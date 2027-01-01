@@ -305,6 +305,8 @@ describe('full FX set triangulation in tenantRun', () => {
       priceStaleAfterMinutes: 120,
       fxStaleAfterHours: 36,
       manualValueStaleAfterDays: 180,
+      targets: null,
+      driftPoints: null,
     }
     const work: TenantWork = {
       settings,

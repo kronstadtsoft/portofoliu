@@ -86,6 +86,8 @@ const settingsDoc = (over: Partial<UserSettingsDoc> = {}): UserSettingsDoc => ({
   priceStaleAfterMinutes: 120,
   fxStaleAfterHours: 36,
   manualValueStaleAfterDays: 180,
+  targets: null,
+  driftPoints: null,
   ...over,
 })
 
@@ -167,6 +169,8 @@ const fakeCms = (options: FakeOptions = {}): FakeCms => {
 
       return Promise.resolve()
     },
+    createDriftEvent: notUsed('createDriftEvent'),
+    listUnlinkedMessages: notUsed('listUnlinkedMessages'),
     markAlertFired: (id, firedAt) => {
       if (options.failMarkAlertFired === true) {
         return Promise.reject(new Error('the CMS answered 500'))

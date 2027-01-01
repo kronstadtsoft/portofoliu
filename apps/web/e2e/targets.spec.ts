@@ -51,6 +51,22 @@ test('a member sets targets, sees the distance from them and removes them', asyn
 
     await page.getByRole('link', { name: 'Change targets' }).click()
     await expect(page.getByLabel('Cash (%)')).toHaveValue('10')
+    await page.getByLabel('Tell me when a category').fill('60')
+    await page.getByRole('button', { name: 'Save targets' }).click()
+    await expect(page.getByText('Use a number from 1 to 50.').first()).toBeVisible()
+    await page.getByLabel('Tell me when a category').fill('5')
+    await page.getByRole('button', { name: 'Save targets' }).click()
+    await expect(page).toHaveURL('/')
+    // What the prices worker writes, which no alert of the member stands behind.
+    await createDoc(owner, 'alert-events', {
+      owner: tenant.id,
+      firedAt: new Date().toISOString(),
+      message: 'Stocks and funds: 15.0 points above the target of 60%',
+    })
+    await page.goto('/alerts')
+    await expect(page.getByText('Alerts when a category is 5 points or more')).toBeVisible()
+    await page.getByRole('link', { name: 'Manage the alert' }).click()
+    await expect(page.getByLabel('Tell me when a category')).toHaveValue('5')
     await page.getByRole('button', { name: 'Remove the targets' }).click()
     await expect(page.getByRole('link', { name: 'Set a target for each category' })).toBeVisible()
     await page.context().close()

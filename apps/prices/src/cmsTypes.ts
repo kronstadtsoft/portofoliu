@@ -1,4 +1,5 @@
 import {
+  type AllocationTargets,
   asArray,
   asFiniteNumber,
   asRecord,
@@ -7,7 +8,9 @@ import {
   type FxSource,
   type HoldingKind,
   type HoldingLifecycle,
+  isDriftPoints,
   type PriceSource,
+  readTargets,
   toCurrencyCode,
   toHoldingLifecycle,
   type ValuationSource,
@@ -94,6 +97,9 @@ interface UserSettingsDoc {
   readonly priceStaleAfterMinutes: number
   readonly fxStaleAfterHours: number
   readonly manualValueStaleAfterDays: number
+  readonly targets: AllocationTargets | null
+  /** Null when the member does not want to hear about a drift. */
+  readonly driftPoints: number | null
 }
 
 const asString = (value: unknown): string | null => (typeof value === 'string' ? value : null)
@@ -307,6 +313,8 @@ const toUserSettings = (value: unknown): UserSettingsDoc | null => {
     manualValueStaleAfterDays:
       asFiniteNumber(record['manualValueStaleAfterDays']) ??
       DEFAULT_USER_SETTINGS.manualValueStaleAfterDays,
+    targets: readTargets(record['allocationTargets']),
+    driftPoints: isDriftPoints(record['driftPoints']) ? record['driftPoints'] : null,
   }
 }
 

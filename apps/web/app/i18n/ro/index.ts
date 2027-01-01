@@ -2379,6 +2379,13 @@ export const RO = {
   'Write the share of everything you own that you want in each category. Net worth then shows how far each one is from it. Debts are left out.':
     'Scrie ce pondere vrei să aibă fiecare categorie din tot ce deții. Averea netă arată apoi cât de departe este fiecare. Datoriile nu se iau în calcul.',
   'Save targets': 'Salvează țintele',
+  'Tell me when a category is this many points from its target':
+    'Anunță-mă când o categorie este la atâtea puncte de țintă',
+  'From 1 to 50, or empty for never. It is said on Net worth and under Alerts, without an email, and again after 30 days if it lasts. While a holding has no price, nothing is compared.':
+    'De la 1 la 50, sau gol pentru niciodată. Apare la Avere netă și la Alerte, fără email, și din nou după 30 de zile dacă durează. Cât timp o deținere nu are preț, nu se compară nimic.',
+  'Use a number from 1 to 50.': 'Folosește un număr de la 1 la 50.',
+  'Alerts when a category is {points} points or more from its target.':
+    'Anunță când o categorie este la cel puțin {points} puncte de țintă.',
   'Remove the targets': 'Elimină țintele',
 
   // routes/templates.$id.edit.tsx

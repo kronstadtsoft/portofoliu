@@ -45,6 +45,7 @@ import * as migration_20261228_001444_price_history_payouts from './20261228_001
 import * as migration_20261231_151441_fund_contents from './20261231_151441_fund_contents';
 import * as migration_20270101_075705_push_devices from './20270101_075705_push_devices';
 import * as migration_20270101_160052_import_memory from './20270101_160052_import_memory';
+import * as migration_20270101_175001_drift_points from './20270101_175001_drift_points';
 
 export const migrations = [
   {
@@ -280,6 +281,11 @@ export const migrations = [
   {
     up: migration_20270101_160052_import_memory.up,
     down: migration_20270101_160052_import_memory.down,
-    name: '20270101_160052_import_memory'
+    name: '20270101_160052_import_memory',
+  },
+  {
+    up: migration_20270101_175001_drift_points.up,
+    down: migration_20270101_175001_drift_points.down,
+    name: '20270101_175001_drift_points'
   },
 ];

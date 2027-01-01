@@ -2,6 +2,7 @@ import {
   type AllocationTargets,
   CATEGORY_KEYS,
   type CategoryKey,
+  isDriftPoints,
   sumOfTargets,
   targetsAddUp,
 } from '@portfolio/shared'
@@ -12,8 +13,13 @@ import { type Draft, FieldProblem, type FormRead, numberOf, readForm } from './l
 
 const TOO_HIGH = phrase('Use a share of 100% or less.')
 
-/** What the form sends for `allocationTargets`: a category left empty or at zero has none. */
-export function targetsIn(form: FormData): FormRead<AllocationTargets> {
+/** What the form asks for. A category left empty or at zero has no target. */
+export function targetsIn(
+  form: FormData,
+): FormRead<{
+  readonly allocationTargets: AllocationTargets
+  readonly driftPoints: number | null
+}> {
   const read = readForm(() => {
     const shares: Partial<Record<CategoryKey, number>> = {}
     for (const key of CATEGORY_KEYS) {
@@ -25,12 +31,16 @@ export function targetsIn(form: FormData): FormRead<AllocationTargets> {
         shares[key] = share
       }
     }
-    return shares
+    const driftPoints = numberOf(form, 'driftPoints')
+    if (driftPoints !== null && !isDriftPoints(driftPoints)) {
+      throw new FieldProblem('driftPoints', t('Use a number from 1 to 50.'))
+    }
+    return { allocationTargets: shares, driftPoints }
   })
-  if (!read.ok || targetsAddUp(read.value)) {
+  if (!read.ok || targetsAddUp(read.value.allocationTargets)) {
     return read
   }
-  const sum = formatNumber(sumOfTargets(read.value), 2).replace(/\.?0+$/u, '')
+  const sum = formatNumber(sumOfTargets(read.value.allocationTargets), 2).replace(/\.?0+$/u, '')
   return {
     ok: false,
     failure: {
@@ -40,8 +50,11 @@ export function targetsIn(form: FormData): FormRead<AllocationTargets> {
   }
 }
 
-export function targetsDraft(targets: AllocationTargets | null): Draft {
-  return Object.fromEntries(CATEGORY_KEYS.map((key) => [key, String(targets?.[key] ?? '')]))
+export function targetsDraft(targets: AllocationTargets | null, driftPoints: number | null): Draft {
+  return {
+    ...Object.fromEntries(CATEGORY_KEYS.map((key) => [key, String(targets?.[key] ?? '')])),
+    driftPoints: String(driftPoints ?? ''),
+  }
 }
 
 const LABELS = new Map(CATEGORIES.map(({ key, label }) => [key, label]))

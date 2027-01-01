@@ -5,7 +5,9 @@ import {
   LEDGER_UPSIDE_BASES,
   LEDGER_UPSIDE_BASIS_LABELS,
   MAX_ANCHORING_STREAK,
+  MAX_DRIFT_POINTS,
   MIN_ANCHORING_STREAK,
+  MIN_DRIFT_POINTS,
   readImportMemory,
   readTargets,
 } from '@portfolio/shared'
@@ -170,6 +172,17 @@ export const UserSettings: CollectionConfig = {
         description:
           'The share of everything owned this member wants in each category, in percent, such ' +
           'as {"equities": 60, "bonds": 40}. Empty when no targets are set.',
+      },
+    },
+    {
+      name: 'driftPoints',
+      type: 'number',
+      min: MIN_DRIFT_POINTS,
+      max: MAX_DRIFT_POINTS,
+      admin: {
+        description:
+          'How many percentage points a category may be from its target before the inbox says so. ' +
+          'Empty for never.',
       },
     },
     {

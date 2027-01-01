@@ -1,4 +1,5 @@
 import type { AlertRule } from './alerts'
+import { driftText } from './drift'
 import type { LabelLocale } from './exposureText'
 
 /** What a fired alert says, with its numbers as text, since the sentence is kept as it was sent. */
@@ -88,7 +89,7 @@ const NUMBERS: Record<LabelLocale, Intl.NumberFormat> = {
 export const firedText = (message: string, locale: LabelLocale): string => {
   const fired = readFiredSentence(message)
   if (fired === null) {
-    return message
+    return driftText(message, locale) ?? message
   }
   const numbers = NUMBERS[locale]
   const value = Number(fired.value ?? 0)
