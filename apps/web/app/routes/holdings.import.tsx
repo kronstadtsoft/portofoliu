@@ -347,7 +347,7 @@ function KindField({
       >
         {IMPORT_KIND_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}
+            {said(option.label)}
           </option>
         ))}
       </select>

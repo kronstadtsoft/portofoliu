@@ -38,6 +38,13 @@ import { counted, phrase, t } from '../i18n/text'
 import type { HoldingDoc } from './cms-docs.server'
 import { type ColumnSelect, NOT_LISTED, sameColumns } from './holdings-import'
 import { currencyOf, textOf } from './ledger-fields'
+import {
+  answerAt,
+  draftIdOf,
+  type ListedInstrument,
+  type NewHolding,
+  newHoldingsIn,
+} from './new-holdings'
 import type { SelectOption } from './select-options'
 
 /** A save stops in time and says what is left, so a long history can take more than one. */
@@ -110,6 +117,8 @@ export interface ReadHistory {
   /** Columns of fees or taxes that may be missing from the amounts. */
   readonly feesNotAdded: readonly string[]
   readonly instruments: readonly HistoryInstrument[]
+  /** What the ledger does not have and the trades lead to, on a page that can add it. */
+  readonly newHoldings: readonly NewHolding[]
   readonly rows: readonly HistoryRow[]
 }
 
@@ -219,16 +228,14 @@ function instrumentsIn(
 /** The symbol the member gave the holding behind each ISIN. */
 const symbolsOf = (
   rows: readonly HistoryRow[],
-  holdings: readonly HoldingDoc[],
-): LearntImport['symbols'] => {
-  const symbols = new Map(holdings.map(({ id, symbol }) => [id, symbol]))
-  return Object.fromEntries(
+  symbols: ReadonlyMap<number, string | null>,
+): LearntImport['symbols'] =>
+  Object.fromEntries(
     rows.flatMap(({ isin, holdingId, included }) => {
       const symbol = holdingId === null ? null : symbols.get(holdingId)
       return isin !== null && symbol && included ? [[isin, symbol]] : []
     }),
   )
-}
 
 /**
  * Reads the list the form carries. A list seen for the first time is read the way the member had
@@ -279,27 +286,53 @@ export function readHistory(
   // Which rows can be read decides which instruments there are, and so the place of each.
   const same = checked && textOf(form, 'readFrom') === readFrom(columns)
   const keys = form.getAll('instrument').map(String)
-  const instruments = instrumentsIn(read, holdings).map((instrument) => {
-    const place = same ? keys.indexOf(instrument.key) : -1
-    if (place === -1) {
-      return instrument
+  const instruments = instrumentsIn(read, holdings).map((instrument, place): ListedInstrument => {
+    const was = same ? keys.indexOf(instrument.key) : -1
+    if (was === -1) {
+      return { ...instrument, place, was }
     }
-    const id = Number(textOf(form, historyHoldingField(place)))
-    return { ...instrument, holdingId: holdings.find((holding) => holding.id === id)?.id ?? null }
+    const id = Number(textOf(form, historyHoldingField(was)))
+    const chosen = holdings.find((holding) => holding.id === id)?.id ?? null
+    const answer = answerAt(form, was)
+    const first = read.find((row) => historyKeyOf(row) === instrument.key)
+    return {
+      ...instrument,
+      place,
+      was,
+      holdingId:
+        chosen === null && answer?.adding === true && first !== undefined
+          ? // It can be there by now, added by a save that did not finish.
+            holdingFor(holdings, { ...first, symbol: answer.symbol })
+          : chosen,
+    }
   })
-  const held = new Map(instruments.map(({ key, holdingId }) => [key, holdingId]))
+  // While it is not known which ones are added, each goes by the id it would have.
+  const drafted = new Map(
+    instruments.map(({ key, holdingId, place }) => [key, holdingId ?? draftIdOf(place)]),
+  )
   // Only a row the page offered can have been left out. One that is readable by now is new.
   const offered = new Set(form.getAll('offered').map(String))
   const included = new Set(form.getAll('include').map(String))
-  const rows = read.map(
+  const draft = read.map(
     (row, at): HistoryRow => ({
       ...row,
       at,
-      holdingId: held.get(historyKeyOf(row)) ?? null,
+      holdingId: drafted.get(historyKeyOf(row)) ?? null,
       included:
         typeof row.read === 'object' &&
         (!(same && offered.has(String(at))) || included.has(String(at))),
     }),
+  )
+  const newHoldings = newHoldingsIn(form, { rows: draft, instruments })
+  const added = new Map(
+    newHoldings.flatMap(({ place, symbol, adding }) =>
+      adding ? [[draftIdOf(place), symbol] as const] : [],
+    ),
+  )
+  const rows = draft.map((row) =>
+    row.holdingId === null || row.holdingId >= 0 || added.has(row.holdingId)
+      ? row
+      : { ...row, holdingId: null },
   )
   const { currency, dayOrder } = reading
   return {
@@ -325,11 +358,15 @@ export function readHistory(
         currency === guessedCurrency &&
         decimalMark === guessedMark &&
         dayOrder === guessedOrder,
-      symbols: symbolsOf(rows, holdings),
+      symbols: symbolsOf(
+        rows,
+        new Map([...holdings.map(({ id, symbol }) => [id, symbol] as const), ...added]),
+      ),
     },
     headers: table.headers,
     feesNotAdded: feesNotAdded(table, columns),
     instruments,
+    newHoldings,
     rows,
   }
 }
@@ -361,7 +398,7 @@ export function historySummary(rows: readonly PlannedRow[]): string {
 export function importedTradesNotice(params: URLSearchParams): string | null {
   const count = Number(params.get('imported'))
   return params.has('imported') && Number.isSafeInteger(count) && count > 0
-    ? t('Imported {count}. Your holdings were not changed.', {
+    ? t('Imported {count}. The holdings you already had were not changed.', {
         count: counted(count, 'transaction', 'transactions'),
       })
     : null

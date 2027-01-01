@@ -250,6 +250,40 @@ const walk = (entries: readonly Transaction[], slack = QUANTITY_SLACK): Walked |
   return waiting.length === 0 ? { held, cost, realised } : null
 }
 
+/** What is held after the trades of one holding, in the order given. */
+export interface TradedPosition {
+  readonly quantity: number
+  /** What the units that are left cost, or null when the trades are in several currencies. */
+  readonly cost: Paid | null
+  /** That of the first purchase. */
+  readonly currency: CurrencyCode
+  readonly lastDay: string
+}
+
+/** Null without a purchase, or when the trades sell what they did not buy. */
+export const tradedPosition = (
+  entries: readonly Omit<Transaction, 'id'>[],
+): TradedPosition | null => {
+  const trades = entries
+    .filter(({ type }) => isTrade(type))
+    .map((entry, id): Transaction => ({ ...entry, id }))
+  const [first] = trades.filter(({ type }) => type === 'buy')
+  const last = trades.at(-1)
+  const walked = walk(trades)
+  if (first === undefined || last === undefined || walked === null) {
+    return null
+  }
+  const held = walked.held <= QUANTITY_SLACK ? 0 : roundTo(walked.held, QUANTITY_DIGITS)
+  return {
+    quantity: held,
+    cost: trades.every(({ currency }) => currency === first.currency)
+      ? { amount: roundTo(walked.cost, CENTS), currency: first.currency }
+      : null,
+    currency: first.currency,
+    lastDay: last.day,
+  }
+}
+
 export const sumOf = (
   entries: readonly Transaction[],
   wanted: (type: TransactionType) => boolean,
