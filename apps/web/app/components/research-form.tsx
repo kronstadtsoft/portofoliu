@@ -135,6 +135,7 @@ export function ProseFields({
               label={said(section.label)}
               name={section.key}
               rows={8}
+              signs={true}
               defaultValue={draft[section.key] ?? section.text}
               hint={said(PROSE_HINTS[section.key])}
               error={errors[section.key]}

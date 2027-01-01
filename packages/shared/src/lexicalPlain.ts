@@ -1,103 +1,52 @@
-import { headingPrefixOf, PLAIN_HEADING_TAGS, type PlainHeadingTag } from './lexical'
+import { blocksOfNode, headingPrefixOf, PLAIN_HEADING_TAGS } from './lexical'
+import { blockHolds } from './lexicalBlocks'
+import { asNode, childNodes, isSigned, type Node, runsOfNode, textOfRuns } from './lexicalInline'
 
-function asNode(value: unknown): Record<string, unknown> | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return null
-  }
-  return value as Record<string, unknown>
-}
+const unstyled = (node: Node): boolean =>
+  ['', undefined].includes(node['format'] as string | undefined) &&
+  [0, undefined].includes(node['indent'] as number | undefined)
 
-function typeOf(node: Record<string, unknown>): string {
-  const type = node['type']
-  return typeof type === 'string' ? type : ''
-}
-
-function childrenOf(node: Record<string, unknown>): readonly Record<string, unknown>[] {
-  const raw = node['children']
-  if (!Array.isArray(raw)) {
-    return []
-  }
-  return (raw as readonly unknown[]).flatMap((entry) => {
-    const child = asNode(entry)
-    return child === null ? [] : [child]
-  })
-}
-
-function rootOf(doc: unknown): Record<string, unknown> | null {
-  const root = asNode(asNode(doc)?.['root'])
-  return root === null || typeOf(root) !== 'root' ? null : root
-}
-
-function isPlainText(node: Record<string, unknown>): boolean {
-  if (typeOf(node) !== 'text') {
-    return false
-  }
-  const format = node['format']
-  const style = node['style']
-  const mode = node['mode']
-  return (
-    (format === 0 || format === undefined) &&
-    (style === '' || style === undefined) &&
-    (mode === 'normal' || mode === undefined)
-  )
-}
-
-function isPlainInline(node: Record<string, unknown>): boolean {
-  return typeOf(node) === 'linebreak' || isPlainText(node)
-}
-
-function unstyledBlock(node: Record<string, unknown>): boolean {
-  const format = node['format']
-  const indent = node['indent']
-  return (format === '' || format === undefined) && (indent === 0 || indent === undefined)
-}
-
-function plainTag(node: Record<string, unknown>): PlainHeadingTag | null {
-  const tag = node['tag']
-  return PLAIN_HEADING_TAGS.find((known) => known === tag) ?? null
-}
-
-function runsOf(node: Record<string, unknown>): string {
-  return childrenOf(node)
-    .map((child) => {
-      if (typeOf(child) === 'linebreak') {
-        return '\n'
-      }
-      const text = child['text']
-      return typeof text === 'string' ? text : ''
-    })
+const wordsOf = (node: Node): string =>
+  runsOfNode(node)
+    .map(({ text }) => text)
     .join('')
+
+function isPlainBlock(node: Node): boolean {
+  if (!unstyled(node)) {
+    return false
+  }
+  switch (node['type']) {
+    case 'paragraph':
+      return isSigned(node) && headingPrefixOf(textOfRuns(runsOfNode(node))) === null
+    case 'heading': {
+      const words = wordsOf(node)
+      return (
+        PLAIN_HEADING_TAGS.some((tag) => tag === node['tag']) &&
+        words !== '' &&
+        !words.includes('\n') &&
+        isSigned(node)
+      )
+    }
+    case 'quote':
+      return isSigned(node) && blocksOfNode(node).every(blockHolds)
+    case 'list':
+      return (
+        ['bullet', 'number'].includes(String(node['listType'])) &&
+        childNodes(node).every(
+          (item) => item['type'] === 'listitem' && unstyled(item) && isSigned(item),
+        ) &&
+        blocksOfNode(node).every(blockHolds)
+      )
+    default:
+      return false
+  }
 }
 
-function isPlainParagraph(node: Record<string, unknown>): boolean {
-  if (typeOf(node) !== 'paragraph' || !unstyledBlock(node)) {
-    return false
-  }
-  if (!childrenOf(node).every(isPlainInline)) {
-    return false
-  }
-  return headingPrefixOf(runsOf(node)) === null
-}
-
-function isPlainHeading(node: Record<string, unknown>): boolean {
-  const tag = plainTag(node)
-  if (typeOf(node) !== 'heading' || tag === null || !unstyledBlock(node)) {
-    return false
-  }
-  const children = childrenOf(node)
-  if (children.length === 0 || !children.every(isPlainText)) {
-    return false
-  }
-  return !runsOf(node).includes('\n')
-}
-
+/** Whether a text with Markdown signs can hold the whole document, so that it can be edited as one. */
 export function isPlainLexical(doc: unknown): boolean {
   if (doc === null || doc === undefined) {
     return true
   }
-  const root = rootOf(doc)
-  if (root === null) {
-    return false
-  }
-  return childrenOf(root).every((node) => isPlainParagraph(node) || isPlainHeading(node))
+  const root = asNode(asNode(doc)?.['root'])
+  return root?.['type'] === 'root' && childNodes(root).every(isPlainBlock)
 }

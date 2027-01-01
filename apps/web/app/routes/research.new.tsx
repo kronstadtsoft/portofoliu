@@ -68,6 +68,7 @@ async function create({ request, context }: Route.ActionArgs, form: FormData) {
     researchBody(form, {
       tags: tags.ids,
       prose: PROSE_KEYS,
+      note: null,
       stored: NO_VALUATION,
       now: new Date(),
       checklistTemplate: checklist.template,

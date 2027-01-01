@@ -108,6 +108,41 @@ test.describe('the methodology document', () => {
     await expect(page.getByLabel('Document')).toHaveValue(/### Concentration/)
   })
 
+  test('the buttons put in formatting that is saved and can be edited again', async () => {
+    const page = here()
+    await page.goto('/policy')
+    await page.getByRole('link', { name: 'Edit' }).click()
+    const body = page.getByLabel('Document')
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const before = await body.inputValue()
+    await body.press('ControlOrMeta+End')
+    await body.pressSequentially('\n\nOnly buy')
+    await button('List').click()
+    await body.pressSequentially(' what ')
+    await body.press('ControlOrMeta+b')
+    await body.pressSequentially('I know')
+    await body.press('End')
+    await body.pressSequentially('\n\nread ')
+    await button('Link').click()
+    await body.pressSequentially('this')
+    await body.press('End')
+    await body.press('ArrowLeft')
+    await body.pressSequentially('example.com/letter')
+    const written = `${before}\n\n- Only buy what **I know**\n\nread [this](https://example.com/letter)`
+    await expect(body).toHaveValue(written)
+    await page.getByRole('button', { name: 'Save document' }).click()
+
+    await expect(page).toHaveURL('/policy')
+    await expect(page.getByRole('listitem').filter({ hasText: 'Only buy what' })).toBeVisible()
+    await expect(page.locator('strong', { hasText: 'I know' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'this', exact: true })).toHaveAttribute(
+      'href',
+      'https://example.com/letter',
+    )
+    await page.getByRole('link', { name: 'Edit' }).click()
+    await expect(body).toHaveValue(written)
+  })
+
   test('saving a second document as current archives the first', async () => {
     const page = here()
     const second = await createDoc(world().tenant.api, 'policies', {

@@ -1,10 +1,24 @@
-const PLAIN_HEADING_TAGS = ['h2', 'h3'] as const
-
-type PlainHeadingTag = (typeof PLAIN_HEADING_TAGS)[number]
-
-const HEADING_PREFIXES: Record<PlainHeadingTag, string> = { h2: '## ', h3: '### ' }
-
-const PARAGRAPH_BREAK = '\n\n'
+import {
+  type Block,
+  blocksOfText,
+  HEADING_PREFIXES,
+  headingPrefixOf,
+  normalText,
+  PARAGRAPH_BREAK,
+  PLAIN_HEADING_TAGS,
+  type PlainHeadingTag,
+  textOfBlock,
+} from './lexicalBlocks'
+import {
+  asNode,
+  childNodes,
+  isSigned,
+  type Node,
+  nodesOfRuns,
+  runsOfNode,
+  runsOfText,
+  textOfRuns,
+} from './lexicalInline'
 
 // The two index signatures mirror Payload's generated rich-text field type. Without them
 // this document is not assignable to a `policies.body`, and each caller needs a cast.
@@ -26,68 +40,51 @@ interface LexicalDoc {
   readonly [field: string]: unknown
 }
 
-function headingPrefixOf(block: string): PlainHeadingTag | null {
-  if (block.includes('\n')) {
-    return null
-  }
-  for (const tag of PLAIN_HEADING_TAGS) {
-    const prefix = HEADING_PREFIXES[tag]
-    if (block.startsWith(prefix) && block.length > prefix.length) {
-      return tag
+const element = (
+  type: string,
+  children: readonly Node[],
+  more: Readonly<Record<string, unknown>> = {},
+): LexicalNode => ({
+  type,
+  ...more,
+  children,
+  direction: 'ltr',
+  format: '',
+  indent: 0,
+  version: 1,
+})
+
+const inlineNodes = (text: string): readonly Node[] => nodesOfRuns(runsOfText(text))
+
+function blockNode(block: Block): LexicalNode {
+  switch (block.type) {
+    case 'heading':
+      return element('heading', inlineNodes(block.text), { tag: block.tag })
+    case 'list': {
+      const start = block.start ?? 1
+      return element(
+        'list',
+        block.items.map((item, at) =>
+          element('listitem', inlineNodes(item), { value: start + at }),
+        ),
+        block.start === null
+          ? { listType: 'bullet', tag: 'ul', start }
+          : { listType: 'number', tag: 'ol', start },
+      )
     }
-  }
-  return null
-}
-
-function textNode(text: string): LexicalNode {
-  return { type: 'text', text, format: 0, style: '', mode: 'normal', detail: 0, version: 1 }
-}
-
-function lineBreak(): LexicalNode {
-  return { type: 'linebreak', version: 1 }
-}
-
-function heading(tag: PlainHeadingTag, text: string): LexicalNode {
-  return {
-    type: 'heading',
-    tag,
-    children: [textNode(text)],
-    direction: 'ltr',
-    format: '',
-    indent: 0,
-    version: 1,
+    case 'quote':
+      return element('quote', inlineNodes(block.text))
+    default:
+      return element('paragraph', inlineNodes(block.text), { textFormat: 0, textStyle: '' })
   }
 }
 
-function paragraph(text: string): LexicalNode {
-  const lines = text.split('\n')
-  const children = lines.flatMap((line, index) =>
-    index === 0 ? [textNode(line)] : [lineBreak(), textNode(line)],
-  )
-  return {
-    type: 'paragraph',
-    children: children.filter((child) => child['text'] !== ''),
-    direction: 'ltr',
-    format: '',
-    indent: 0,
-    textFormat: 0,
-    textStyle: '',
-    version: 1,
-  }
-}
-
-function blockNode(text: string): LexicalNode {
-  const tag = headingPrefixOf(text)
-  return tag === null ? paragraph(text) : heading(tag, text.slice(HEADING_PREFIXES[tag].length))
-}
-
+/** The document that a text with Markdown signs stands for. */
 function lexicalFromText(text: string): LexicalDoc {
-  const normalised = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim()
-  const blocks = normalised === '' ? [''] : normalised.split(PARAGRAPH_BREAK)
   return {
     root: {
       type: 'root',
-      children: blocks.map(blockNode),
+      children: blocksOfText(text).map(blockNode),
       direction: 'ltr',
       format: '',
       indent: 0,
@@ -96,57 +93,55 @@ function lexicalFromText(text: string): LexicalDoc {
   }
 }
 
-type Node = Record<string, unknown>
-
-function asNode(value: unknown): Node | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Node)
-    : null
-}
-
-function childNodes(node: Node): readonly Node[] {
-  const children = node['children']
-  return Array.isArray(children)
-    ? (children as readonly unknown[]).flatMap((child): Node[] => {
-        const found = asNode(child)
-        return found === null ? [] : [found]
-      })
-    : []
-}
-
-function inlineText(node: Node): string {
-  if (node['type'] === 'linebreak') {
-    return '\n'
-  }
-  const text = node['text']
-  return typeof text === 'string' ? text : childNodes(node).map(inlineText).join('')
-}
-
 // The plain subset has no h1, so an h1 from elsewhere reads as the subset's top heading rather
 // than losing its text, and anything below h3 reads as h3.
-function headingPrefix(tag: unknown): string {
-  if (tag === 'h1' || tag === 'h2') {
-    return HEADING_PREFIXES.h2
-  }
-  return HEADING_PREFIXES.h3
-}
+const headingTag = (tag: unknown): PlainHeadingTag => (tag === 'h1' || tag === 'h2' ? 'h2' : 'h3')
 
-function blockTexts(node: Node): readonly string[] {
+/** The blocks of a stored node, each text with its signs. */
+function blocksOfNode(node: Node): readonly Block[] {
+  const text = () => textOfRuns(runsOfNode(node))
   switch (node['type']) {
     case 'heading':
-      return [`${headingPrefix(node['tag'])}${inlineText(node)}`]
+      return [{ type: 'heading', tag: headingTag(node['tag']), text: text() }]
     case 'paragraph':
+      return [{ type: 'paragraph', text: text() }]
     case 'quote':
-      return [inlineText(node)]
-    case 'list':
+      return [{ type: 'quote', text: text() }]
+    case 'list': {
+      const { start } = node
+      const numbered = node['listType'] === 'number'
       return [
-        childNodes(node)
-          .map((item) => `- ${inlineText(item)}`)
-          .join('\n'),
+        {
+          type: 'list',
+          start: numbered ? (typeof start === 'number' ? start : 1) : null,
+          items: childNodes(node).map((item) => textOfRuns(runsOfNode(item))),
+        },
       ]
+    }
     default:
-      return childNodes(node).flatMap(blockTexts)
+      return childNodes(node).flatMap(blocksOfNode)
   }
+}
+
+/** The text of one stored block with its signs, or null when it holds more than they can say. */
+function signedText(node: Node): string | null {
+  return isSigned(node) ? textOfRuns(runsOfNode(node)) : null
+}
+
+/** One stored piece of text with the signs for bold and italic. Its other marks are left out. */
+function markedText(text: string, format: number): string {
+  return textOfRuns(runsOfNode({ children: [{ type: 'text', text, format }] }))
+}
+
+/** Whether a member left a text of a stored document as it was. */
+function isSameText(doc: unknown, text: string): boolean {
+  return textFromLexical(doc) === normalText(text)
+}
+
+/** The blocks of a stored document, for a screen that draws them itself. */
+function blocksOfLexical(doc: unknown): readonly Block[] {
+  const root = asNode(asNode(doc)?.['root'])
+  return root === null ? [] : blocksOfNode(root)
 }
 
 /**
@@ -154,16 +149,20 @@ function blockTexts(node: Node): readonly string[] {
  * blocks come out as the nearest plain text.
  */
 function textFromLexical(doc: unknown): string {
-  const root = asNode(asNode(doc)?.['root'])
-  return root === null ? '' : blockTexts(root).join(PARAGRAPH_BREAK).trim()
+  return blocksOfLexical(doc).map(textOfBlock).join(PARAGRAPH_BREAK).trim()
 }
 
-export type { LexicalDoc, LexicalNode, PlainHeadingTag }
+export type { Block, LexicalDoc, LexicalNode, PlainHeadingTag }
 export {
+  blocksOfLexical,
+  blocksOfNode,
   HEADING_PREFIXES,
   headingPrefixOf,
+  isSameText,
   lexicalFromText,
+  markedText,
   PARAGRAPH_BREAK,
   PLAIN_HEADING_TAGS,
+  signedText,
   textFromLexical,
 }

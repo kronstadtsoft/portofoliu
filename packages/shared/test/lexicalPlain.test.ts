@@ -58,8 +58,17 @@ describe('isPlainLexical', () => {
     )
   })
 
-  it('refuses a text node carrying a format mark', () => {
-    expect(isPlainLexical(doc(paragraph(text('Bold', 1))))).toBe(false)
+  it('accepts bold and italic text, and refuses any other mark', () => {
+    for (const format of [1, 2, 3]) {
+      expect(isPlainLexical(doc(paragraph(text('Marked', format), text(' and not'))))).toBe(true)
+    }
+    for (const format of [4, 8, 9, 16]) {
+      expect(isPlainLexical(doc(paragraph(text('Marked', format))))).toBe(false)
+    }
+  })
+
+  it('refuses marks that the signs cannot tell apart', () => {
+    expect(isPlainLexical(doc(paragraph(text('half', 2), text('way'))))).toBe(false)
   })
 
   it('refuses a text node carrying an inline style', () => {
@@ -73,7 +82,6 @@ describe('isPlainLexical', () => {
 
   it('refuses a heading the round trip cannot reproduce', () => {
     expect(isPlainLexical(doc(heading('h1', text('Title'))))).toBe(false)
-    expect(isPlainLexical(doc(heading('h2', text('Bold', 1))))).toBe(false)
     expect(isPlainLexical(doc(heading('h2')))).toBe(false)
     expect(
       isPlainLexical(doc(heading('h2', text('One'), { type: 'linebreak' }, text('Two')))),
@@ -86,12 +94,36 @@ describe('isPlainLexical', () => {
     expect(isPlainLexical(doc(paragraph(text('#not a heading'))))).toBe(true)
   })
 
-  it('refuses lists, quotes and links', () => {
-    expect(isPlainLexical(doc({ type: 'list', listType: 'bullet', children: [] }))).toBe(false)
-    expect(isPlainLexical(doc({ type: 'quote', children: [text('Quoted')] }))).toBe(false)
+  const item = (...children: readonly unknown[]) => ({ type: 'listitem', children })
+  const link = (url: unknown) =>
+    paragraph({ type: 'link', fields: { url }, children: [text('here')] })
+
+  it('accepts lists, quotes and web links', () => {
     expect(
-      isPlainLexical(doc(paragraph({ type: 'link', fields: {}, children: [text('here')] }))),
-    ).toBe(false)
+      isPlainLexical(doc({ type: 'list', listType: 'bullet', children: [item(text('One'))] })),
+    ).toBe(true)
+    expect(isPlainLexical(doc({ type: 'quote', children: [text('Quoted')] }))).toBe(true)
+    expect(isPlainLexical(doc(link('https://example.com/a_(b)')))).toBe(true)
+  })
+
+  it('refuses a list, a quote or a link that would not read back', () => {
+    for (const list of [
+      { type: 'list', listType: 'bullet', children: [] },
+      { type: 'list', listType: 'bullet', children: [item()] },
+      { type: 'list', listType: 'check', children: [item(text('Done'))] },
+      {
+        type: 'list',
+        listType: 'bullet',
+        children: [item({ type: 'list', listType: 'bullet', children: [item(text('Inner'))] })],
+      },
+      { type: 'quote', children: [] },
+      { type: 'quote', children: [text('20% a year')] },
+    ]) {
+      expect(isPlainLexical(doc(list))).toBe(false)
+    }
+    for (const url of [undefined, '/inside', 'javascript:alert(1)', 'https://example.com/a b']) {
+      expect(isPlainLexical(doc(link(url)))).toBe(false)
+    }
   })
 
   it('refuses an indented or aligned paragraph', () => {

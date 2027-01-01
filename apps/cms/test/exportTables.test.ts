@@ -1,3 +1,4 @@
+import { lexicalFromText } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import { markdownOf, researchMarkdown, researchPath, slugOf } from '../src/auth/exportResearch'
 import {
@@ -161,6 +162,20 @@ describe('research notes as Markdown', () => {
         ),
       ),
     ).toBe('### Moat\n\none\ntwo\n\n1. first\n2. second\n\n> said\n\n[src](https://e.x)')
+  })
+
+  it('keeps the marks, the numbers and the indents of an edited text', () => {
+    const written =
+      '**Moat** is *wide*, see [the **report**](https://e.x/a).\n\n3. a\n\n7. b\n  more\n8. c'
+    expect(markdownOf(lexicalFromText(written))).toBe(written)
+  })
+
+  it('keeps bold beside what only the admin editor can write', () => {
+    const code = { ...text('x = 1'), format: 16 }
+    const bold = { ...text('Note'), format: 1 }
+    expect(markdownOf(lexical({ type: 'paragraph', children: [bold, text(' '), code] }))).toBe(
+      '**Note** x = 1',
+    )
   })
 
   it('reads as a note, with only the parts the member filled in', () => {

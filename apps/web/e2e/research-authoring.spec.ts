@@ -58,7 +58,8 @@ const BOLD_LEXICAL = {
           {
             type: 'text',
             text: 'structurally advantaged',
-            format: 1,
+            // Bold and code: the editors have no sign for code.
+            format: 17,
             style: '',
             mode: 'normal',
             detail: 0,
