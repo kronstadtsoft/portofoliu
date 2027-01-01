@@ -22,7 +22,7 @@ import { LABELS } from '@/i18n/labels'
 import { ApiError, type ImportFields } from '@/lib/api'
 import { errorText } from '@/lib/errors'
 import { formatQuantity } from '@/lib/format'
-import { useHideAmounts } from '@/lib/privacy'
+import { MASK, useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import type { AccountItem } from '@/lib/types'
 import { EditorScreen } from '@/ui/forms'
@@ -99,9 +99,9 @@ function useFigures(): (line: ImportLine | null) => readonly string[] {
         : line.changes
     return [
       // Units times a public price would give the hidden amount away.
-      ...(hidden
-        ? []
-        : figure(words.field.quantity, quantity, (units) => formatQuantity(units, locale))),
+      ...figure(words.field.quantity, quantity, (units) =>
+        hidden ? MASK : formatQuantity(units, locale),
+      ),
       ...figure(words.cost, costBasis, ({ amount, currency }) => money(amount, currency)),
       ...figure(words.field.value, manualValue, ({ amount, currency }) => money(amount, currency)),
       ...(line.action === 'update' && line.changes.valuedOn !== undefined ? [words.confirmed] : []),

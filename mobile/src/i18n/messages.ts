@@ -273,6 +273,7 @@ export const en = {
       zero: 'the earlier day was stored at zero',
     },
     comparedWith: 'vs. {day}',
+    trendSpoken: '{range}: from {from} on {since} to {to} now. Lowest {low}, highest {high}.',
     noTrendYet: 'The trend needs at least two daily totals in your base currency.',
     byCurrency: 'By currency',
     currencyFootnote:
@@ -659,7 +660,8 @@ export const en = {
           'Time-weighted, from the daily closing prices of {n} holdings: money you added or took out does not change it, so you can compare it with a fund or an index.',
       } as CountMessage,
       yearlyAbove: 'The return per year above does count when your money went in.',
-      dividends: 'Dividends count on the day you recorded them.',
+      dividends:
+        'Dividends count on the day you recorded them, or on the last day you held the holding if they came after you sold all of it.',
       without: {
         one: '{n} holding is not in these figures',
         other: '{n} holdings are not in these figures',
@@ -699,7 +701,7 @@ export const en = {
     byHolding: 'By holding, last 12 months',
     expected: 'Expected in the next 12 months',
     expectedNote:
-      'An estimate before tax, at today’s exchange rates: what you hold now, if each holding pays the same as in its last year. A company can change or stop its dividend.',
+      'An estimate at today’s exchange rates: what you hold now, if each holding pays the same as in its last year. Dividends from the price source are before tax. Income you recorded counts as you wrote it. A company can change or stop its dividend.',
     nothing: 'There is nothing to estimate from yet.',
     yields: 'Yield {now}, on cost {cost}',
     yieldNow: 'Yield {now}',
@@ -1025,6 +1027,7 @@ export const en = {
     assistantHint: 'Connect Claude, ChatGPT, or any MCP client using the URL below.',
     disconnect: 'Remove',
     disconnectNamed: 'Remove "{name}"?',
+    scopeUnknown: 'unknown access',
     setupGuide: 'Setup guide (Claude / ChatGPT)',
     badThresholds: 'Write each limit as a whole number of 1 or more.',
     exportSaved: 'Saved {name} in the app.',
@@ -1037,7 +1040,7 @@ export const en = {
     signOut: 'Sign out',
     deleteSection: 'Delete this membership',
     deleteLede:
-      'Permanently deletes every account, holding, research note, calendar entry, alert, and setting. This cannot be undone.',
+      'Permanently deletes every account, holding, transaction, research note, document, calendar entry, alert, and setting. This cannot be undone.',
     deleteEmailLabel: 'Type your email to confirm',
     deletePasswordLabel: 'Current password',
     deletePasswordlessHint:
@@ -1318,6 +1321,7 @@ export const ro: Messages = {
       zero: 'ziua anterioară a fost înregistrată cu zero',
     },
     comparedWith: 'față de {day}',
+    trendSpoken: '{range}: de la {from} pe {since} la {to} acum. Minim {low}, maxim {high}.',
     noTrendYet: 'Graficul are nevoie de cel puțin două totaluri zilnice în moneda de bază.',
     byCurrency: 'După monedă',
     currencyFootnote:
@@ -1750,7 +1754,8 @@ export const ro: Messages = {
         many: 'Ponderat în timp, din prețurile zilnice de închidere pentru {n} de dețineri: banii adăugați sau retrași nu îl schimbă, deci îl poți compara cu un fond sau cu un indice.',
       },
       yearlyAbove: 'Randamentul pe an de mai sus ține cont de momentul în care ai pus banii.',
-      dividends: 'Dividendele contează în ziua în care le-ai înregistrat.',
+      dividends:
+        'Dividendele contează în ziua în care le-ai înregistrat sau, dacă au venit după ce ai vândut tot, în ultima zi în care ai avut deținerea.',
       without: {
         one: '{n} deținere în afara acestor cifre',
         other: '{n} dețineri în afara acestor cifre',
@@ -1792,7 +1797,7 @@ export const ro: Messages = {
     byHolding: 'Pe dețineri, în ultimele 12 luni',
     expected: 'Așteptat în următoarele 12 luni',
     expectedNote:
-      'O estimare înainte de impozit, la cursul de azi: ce deții acum, dacă fiecare deținere plătește ca în ultimul an. O companie își poate schimba sau opri dividendul.',
+      'O estimare la cursul de azi: ce deții acum, dacă fiecare deținere plătește ca în ultimul an. Dividendele de la sursa de prețuri sunt înainte de impozit. Veniturile înregistrate contează așa cum le-ai scris. O companie își poate schimba sau opri dividendul.',
     nothing: 'Nu există încă date pentru o estimare.',
     yields: 'Randament {now}, față de cost {cost}',
     yieldNow: 'Randament {now}',
@@ -2145,6 +2150,7 @@ export const ro: Messages = {
     assistantHint: 'Conectează Claude, ChatGPT sau alt client MCP folosind adresa de mai jos.',
     disconnect: 'Elimină',
     disconnectNamed: 'Elimini „{name}”?',
+    scopeUnknown: 'acces necunoscut',
     setupGuide: 'Ghid de conectare (Claude / ChatGPT)',
     badThresholds: 'Scrie fiecare limită ca număr întreg, cel puțin 1.',
     exportSaved: '{name} a fost salvat în aplicație.',
@@ -2157,7 +2163,7 @@ export const ro: Messages = {
     signOut: 'Deconectează-te',
     deleteSection: 'Șterge calitatea de membru',
     deleteLede:
-      'Șterge definitiv toate conturile, deținerile, notele, evenimentele, alertele și setările. Acțiunea este ireversibilă.',
+      'Șterge definitiv toate conturile, deținerile, tranzacțiile, notele, documentele, evenimentele, alertele și setările. Acțiunea este ireversibilă.',
     deleteEmailLabel: 'Confirmă adresa de e-mail',
     deletePasswordLabel: 'Parola curentă',
     deletePasswordlessHint:

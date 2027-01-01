@@ -47,7 +47,10 @@ export function rowFlags(row: HoldingRowView, t: Messages, locale: LocaleCode): 
   if (row.issues === undefined) {
     return row.flags
   }
-  const issues = row.issues.map((issue) => labelOf(ISSUE_LABELS[locale], issue))
+  // The badge beside these already says that the value is old, and since when.
+  const issues = row.issues
+    .filter((issue) => row.staleSince === null || !issue.startsWith('stale-'))
+    .map((issue) => labelOf(ISSUE_LABELS[locale], issue))
   return row.value === null && issues.length > 0 ? [t.common.unvalued, ...issues] : issues
 }
 

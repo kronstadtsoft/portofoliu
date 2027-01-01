@@ -1,4 +1,4 @@
-import { EVENT_TYPES, type EventType } from '@portfolio/shared'
+import { dayIn, EVENT_TYPES, type EventType } from '@portfolio/shared'
 import { useQuery } from '@tanstack/react-query'
 import { useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
@@ -76,9 +76,10 @@ function EventFormScreen() {
   const { api, session } = useSession()
   const params = useLocalSearchParams<{ id?: string; date?: string }>()
   const editId = params.id ? Number(params.id) : null
-  const today = params.date ?? localDay(new Date())
 
   const calQuery = useCalendarQuery()
+  const timeZone = calQuery.data?.timeZone
+  const today = params.date ?? (timeZone ? dayIn(new Date(), timeZone) : localDay(new Date()))
   const listed = [
     ...(calQuery.data?.subjects.holdings ?? []),
     ...(calQuery.data?.subjects.research ?? []),

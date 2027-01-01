@@ -9,6 +9,7 @@ import { isDemo } from '@/demo/backend'
 import { useDraft } from '@/hooks/useDraft'
 import { useInvalidateLedger, useSettingsQuery } from '@/hooks/useLedger'
 import { fill, type LangChoice, setLangChoice, useI18n, useLangChoice } from '@/i18n'
+import { LABELS } from '@/i18n/labels'
 import { ApiError } from '@/lib/api'
 import { setThemeChoice, type ThemeChoice, useThemeChoice } from '@/lib/appearance'
 import { shareableFile } from '@/lib/cache'
@@ -644,7 +645,10 @@ export default function SettingsScreen() {
                     {k.label}
                   </Text>
                   <MonoText style={{ fontSize: 11, color: c.inkFaint }}>
-                    {k.keyPrefix}… · {k.scope ?? 'unknown'}
+                    {k.keyPrefix}… ·{' '}
+                    {k.scope === null
+                      ? t.settings.scopeUnknown
+                      : LABELS[locale].apiKeyScope[k.scope]}
                   </MonoText>
                 </View>
                 <Button

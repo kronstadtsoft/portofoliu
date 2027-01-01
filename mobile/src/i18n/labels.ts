@@ -2,6 +2,8 @@ import {
   ACCOUNT_TYPE_LABELS,
   type AccountType,
   type AlertRule,
+  API_KEY_SCOPE_LABELS,
+  type ApiKeyScope,
   ARTIFACT_TYPE_LABELS,
   type ArtifactType,
   EVENT_TYPE_LABELS,
@@ -20,6 +22,7 @@ import type { LocaleCode } from '@/lib/format'
 interface Labels {
   readonly accountType: Record<AccountType, string>
   readonly alertRule: Record<AlertRule, string>
+  readonly apiKeyScope: Record<ApiKeyScope, string>
   readonly artifactType: Record<ArtifactType, string>
   /** The lines of the starter checklists, by their stored text. A member's own line is not here. */
   readonly checklistItem: Readonly<Record<string, string>>
@@ -39,6 +42,7 @@ const en: Labels = {
     'day-move-exceeds-pct': 'Moves in a day more than',
     'enters-buy-zone': 'Enters the buy zone',
   },
+  apiKeyScope: API_KEY_SCOPE_LABELS,
   artifactType: ARTIFACT_TYPE_LABELS,
   checklistItem: {},
   eventType: EVENT_TYPE_LABELS,
@@ -63,6 +67,7 @@ const ro: Labels = {
     'day-move-exceeds-pct': 'Variație zilnică peste',
     'enters-buy-zone': 'Intră în zona de cumpărare',
   },
+  apiKeyScope: { read: 'Doar citire', 'read-write': 'Citire și scriere' },
   artifactType: {
     'annual-report': 'Raport anual',
     'quarterly-report': 'Raport trimestrial',

@@ -200,6 +200,27 @@ export default function NetWorthScreen() {
       </Card>
     ) : null
 
+  /** The line in words. A hidden amount has nothing to read out. */
+  const trendSpoken = (
+    points: readonly { readonly date: string; readonly value: number }[],
+    currency: string,
+  ) => {
+    const label = `${t.dashboard.trend}, ${t.dashboard.ranges[range]}`
+    if (hideAmounts) {
+      return label
+    }
+    const values = points.map(({ value }) => value)
+    const amount = (value: number) => formatMoney(value, currency, { whole: true, locale })
+    return fill(t.dashboard.trendSpoken, {
+      range: label,
+      since: formatIsoDay(points[0]?.date ?? null, locale),
+      from: amount(values[0] ?? 0),
+      to: amount(values.at(-1) ?? 0),
+      low: amount(Math.min(...values)),
+      high: amount(Math.max(...values)),
+    })
+  }
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={['top']}>
       <ScreenScroll
@@ -540,7 +561,7 @@ export default function NetWorthScreen() {
                 <>
                   <TrendChart
                     points={data.history.points}
-                    accessibilityLabel={`${t.dashboard.trend}, ${t.dashboard.ranges[range]}`}
+                    accessibilityLabel={trendSpoken(data.history.points, data.baseCurrency)}
                   />
                   <View style={styles.trendFoot}>
                     <Text
