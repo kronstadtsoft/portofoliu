@@ -1,10 +1,9 @@
-import { router, useFocusEffect } from 'expo-router'
+import { useFocusEffect } from 'expo-router'
+import { closeScreen } from '@/lib/closeScreen'
 
-const openNetWorth = () => router.dismissTo('/')
-
-/** A link that names no screen opens Net worth, as an alert about a deleted holding does. */
+/** A link that names no screen leads to what lies under it: Net worth when it started the app. */
 export default function NotFoundScreen() {
-  // A redirect would put a second copy of the tabs on top of the first.
-  useFocusEffect(openNetWorth)
+  // Only this screen goes. An editor under it may hold text that is not saved.
+  useFocusEffect(closeScreen)
   return null
 }

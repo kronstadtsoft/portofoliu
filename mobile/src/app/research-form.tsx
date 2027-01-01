@@ -1,11 +1,12 @@
 import { RESEARCH_STATUSES } from '@portfolio/shared'
-import { router, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams, useNavigation } from 'expo-router'
 import { useMemo } from 'react'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
 import { useResearchDetailQuery, useSettingsQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
+import { closeWithRecord } from '@/lib/closeScreen'
 import { deviceDecimalMark } from '@/lib/decimalMark'
 import {
   formattedProse,
@@ -33,6 +34,7 @@ export default perRecord(ResearchFormScreen)
 function ResearchFormScreen() {
   const { t, locale } = useI18n()
   const { api } = useSession()
+  const navigation = useNavigation()
   const params = useLocalSearchParams<{ id?: string }>()
   const editId = params.id ?? ''
   const mark = deviceDecimalMark()
@@ -102,7 +104,7 @@ function ResearchFormScreen() {
                 async () => {
                   await api.deleteResearch(editId)
                   // The note under this editor is gone too.
-                  leave(() => router.dismiss(2))
+                  leave(() => closeWithRecord(navigation.getState()?.index ?? 0))
                 },
               )
             }
