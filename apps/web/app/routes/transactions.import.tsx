@@ -1,6 +1,7 @@
 import {
   type HistoryNotice,
   historyHoldingField,
+  MAX_TRADE_ROWS,
   type PlannedRow,
   TRANSACTION_TYPE_LABELS,
   type TradeOutlook,
@@ -61,7 +62,6 @@ import {
   historyNameColumn,
   historySelects,
   historySummary,
-  MAX_TRADE_ROWS,
   orderOptions,
   PICK_AN_ORDER,
   READ_AGAIN,

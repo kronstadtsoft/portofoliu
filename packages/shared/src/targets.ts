@@ -8,7 +8,8 @@ export const CATEGORY_KINDS = {
   bonds: ['bond'],
   gold: ['gold'],
   cash: ['cash'],
-  other: ['crypto', 'other'],
+  crypto: ['crypto'],
+  other: ['other'],
 } as const satisfies Record<string, readonly HoldingKind[]>
 
 export type CategoryKey = keyof typeof CATEGORY_KINDS

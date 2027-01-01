@@ -885,7 +885,8 @@ export const RO = {
   Bonds: 'Obligațiuni',
   Gold: 'Aur',
   Cash: 'Numerar',
-  'Crypto and other': 'Cripto și altele',
+  Crypto: 'Cripto',
+  Other: 'Altele',
 
   // lib/checklist-templates.server.ts
   'The starter templates could not be added.': 'Șabloanele de început nu au putut fi adăugate.',

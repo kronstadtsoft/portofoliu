@@ -88,7 +88,14 @@ export function rebased<T extends object>(draft: T, opened: T, newer: T): T {
   ) as T
 }
 
-export type DraftProblem = 'required' | 'number' | 'negative' | 'not-positive' | 'over-100' | 'date'
+export type DraftProblem =
+  | 'required'
+  | 'number'
+  | 'negative'
+  | 'not-positive'
+  | 'over-100'
+  | 'drift-points'
+  | 'date'
 
 export type DraftProblems = Readonly<Record<string, DraftProblem>>
 

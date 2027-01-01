@@ -1,4 +1,4 @@
-import { EVENT_TYPES, type EventType } from '@portfolio/shared'
+import { dayIn, EVENT_TYPES, type EventType } from '@portfolio/shared'
 import { useQuery } from '@tanstack/react-query'
 import { useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
@@ -11,7 +11,7 @@ import { localDay } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import { ChipRow, ChipWrap, EditorScreen, useRequestId, useWrite } from '@/ui/forms'
 import { perRecord } from '@/ui/perRecord'
-import { Button, Chip, Field, Kicker } from '@/ui/primitives'
+import { Button, Chip, Field, Kicker, Notice } from '@/ui/primitives'
 
 interface EventDraft {
   readonly title: string
@@ -74,11 +74,18 @@ export default perRecord(EventFormScreen)
 function EventFormScreen() {
   const { t, locale } = useI18n()
   const { api, session } = useSession()
-  const params = useLocalSearchParams<{ id?: string; date?: string }>()
+  const params = useLocalSearchParams<{
+    id?: string
+    date?: string
+    /** The holding of an expected dividend, and its name. They fill the form in. */
+    dividend?: string
+    name?: string
+  }>()
   const editId = params.id ? Number(params.id) : null
-  const today = params.date ?? localDay(new Date())
 
   const calQuery = useCalendarQuery()
+  const timeZone = calQuery.data?.timeZone
+  const today = params.date ?? (timeZone ? dayIn(new Date(), timeZone) : localDay(new Date()))
   const listed = [
     ...(calQuery.data?.subjects.holdings ?? []),
     ...(calQuery.data?.subjects.research ?? []),
@@ -89,8 +96,17 @@ function EventFormScreen() {
     queryFn: () => api.getEvent(editId as number),
   })
   const existing = editId === null ? null : (eventQuery.data ?? null)
+  const dividendSubject = params.dividend === undefined ? null : `holding:${params.dividend}`
   const { draft, opened, held, update, read } = useDraft<EventDraft>(
-    { title: '', date: today, type: 'checkpoint', subject: '', notes: '' },
+    dividendSubject === null
+      ? { title: '', date: today, type: 'checkpoint', subject: '', notes: '' }
+      : {
+          title: fill(t.calendar.dividendTitle, { name: params.name ?? '' }),
+          date: today,
+          type: 'ex-dividend',
+          subject: dividendSubject,
+          notes: '',
+        },
     existing === null
       ? null
       : { draft: draftOf(existing, today), updatedAt: existing.updatedAt ?? null },
@@ -98,7 +114,7 @@ function EventFormScreen() {
   )
   // The one on record comes first, since the row scrolls and would hide it. It stays put while the
   // member picks another.
-  const linked = opened?.draft.subject
+  const linked = dividendSubject ?? opened?.draft.subject
   const subjects = [
     ...listed.filter((option) => option.value === linked),
     ...listed.filter((option) => option.value !== linked),
@@ -145,6 +161,7 @@ function EventFormScreen() {
         ) : null
       }
     >
+      {dividendSubject === null ? null : <Notice>{t.calendar.estimatedDay}</Notice>}
       <Field
         label={t.calendar.eventTitle}
         value={draft.title}

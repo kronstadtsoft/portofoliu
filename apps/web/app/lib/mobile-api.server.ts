@@ -11,6 +11,7 @@ import {
   exposureLabel,
   type HistoryImportAnswer,
   type HoldingsImportAnswer,
+  IN_VALUES_PER_QUERY,
   isPushPlatform,
   type LabelLocale,
   LIABILITY_KIND,
@@ -21,6 +22,7 @@ import {
   type PushPlatform,
   readPushDevice,
   shownOverTime,
+  summaryPeriodOf,
   TWO_STEP_EXPIRED_CODE,
   TWO_STEP_REQUIRED_CODE,
   TWO_STEP_TOO_MANY_CODE,
@@ -30,14 +32,23 @@ import {
 import { activityFilterOf } from './activity-filter'
 import { holdingUnwatched, watchBlockedBecause } from './alerts'
 import {
+  alertEventsPath,
   confirmBuyZoneDoc,
   readAlertBoard,
   readAlertInbox,
+  readAlertsPage,
   readHoldingAlerts,
 } from './alerts.server'
 import { readAllTransactions } from './all-transactions.server'
 import { apiKeySection, apiKeyUsageQuery } from './api-keys'
-import { parseMonth, parseType, readEvents, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
+import {
+  isoDay,
+  parseMonth,
+  parseType,
+  readEvents,
+  shapeCalendar,
+  UPCOMING_LIMIT,
+} from './calendar-data'
 import { readMonthEvents } from './calendar-data.server'
 import { asUser, type CmsUser, cmsFetch, cmsOrigin, firstError } from './cms.server'
 import { finishSecondStep, login } from './cms-auth.server'
@@ -53,6 +64,7 @@ import {
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { CMS_COOKIE } from './cookies.server'
 import { dividendsIfRead, skipDividend } from './dividends.server'
+import { readExpectedDividends } from './expected-dividends.server'
 import { CONTENTS, exposureIn, FORGET_CONTENTS } from './exposure'
 import { readExposurePage, readHoldingExposure } from './exposure.server'
 import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
@@ -76,6 +88,7 @@ import {
   verifyMobileUser,
 } from './mobile-auth.server'
 import { type FormFailure, failureText, readFailure, WRITE_FALLBACK } from './payload-errors'
+import { readPeriodSummary } from './period-summary.server'
 import { createBlank, createFromSkeleton, listPolicies, listVersions } from './policy.server'
 import { toPolicy } from './policy-fields'
 import { computePortfolio, refreshAfterSave, refreshPrices } from './portfolio.server'
@@ -1101,7 +1114,7 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
   // The phone keeps its reminders from the view it opens with, not from a month or a type.
   const remind = !(ctx.url.searchParams.has('month') || ctx.url.searchParams.has('type'))
 
-  const [gridBody, upcomingBody, openBody, countBody, subjects] = await Promise.all([
+  const [gridBody, upcomingBody, openBody, countBody, subjects, expected] = await Promise.all([
     readMonthEvents(ctx.cms, { start, end }, typed),
     ctx.cms.read(
       `/api/events?${query({
@@ -1125,6 +1138,7 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
       : null,
     ctx.cms.read(`/api/events?${query({ depth: '0', limit: '1' })}`),
     eventSubjects(ctx.cms),
+    remind ? readExpectedDividends(ctx.cms, isoDay(now)) : null,
   ])
 
   const shaped = shapeCalendar({
@@ -1139,7 +1153,7 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
     ...shaped,
     monthEvents: docsOf(gridBody),
     // Every event the phone can remind of, where `upcoming` is only the first few to show.
-    ...(remind ? { reminders: readEvents(openBody) } : {}),
+    ...(remind ? { reminders: readEvents(openBody), expected } : {}),
     subjects,
     timeZone: settings.timeZone,
   })
@@ -1451,6 +1465,10 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
     const { overTime } = await readWholeReturn(ctx.cms, { overTime: true })
     return mobileJson({ overTime: shownOverTime(overTime, ctx.url.searchParams) })
   }
+  if (head === 'summary' && second === undefined && method === 'GET') {
+    const period = summaryPeriodOf(ctx.url.searchParams.get('period'))
+    return mobileJson(await readPeriodSummary(ctx.cms, period, new Date()))
+  }
   if (head === 'activity' && second === undefined && method === 'GET') {
     const { searchParams } = ctx.url
     return mobileJson(
@@ -1476,14 +1494,30 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   }
   if (head === 'alerts' && second === 'acknowledge' && method === 'POST') {
     const body = await readJsonBody(ctx.request)
-    const id = body?.['id']
-    const idStr = typeof id === 'number' || typeof id === 'string' ? String(id) : ''
-    if (!NUMERIC_ID.test(idStr)) {
+    const given = Array.isArray(body?.['ids']) ? body['ids'] : [body?.['id']]
+    const ids = given.map((id) =>
+      typeof id === 'number' || typeof id === 'string' ? String(id) : '',
+    )
+    if (
+      ids.length === 0 ||
+      ids.length > IN_VALUES_PER_QUERY ||
+      !ids.every((id) => NUMERIC_ID.test(id))
+    ) {
       return mobileJson({ error: 'Invalid alert event id.' }, BAD_REQUEST)
     }
-    return forwardWrite(ctx, `/api/alert-events/${idStr}`, 'PATCH', {
-      acknowledgedAt: new Date().toISOString(),
-    })
+    const [only] = ids
+    const cleared = { acknowledgedAt: new Date().toISOString() }
+    if (ids.length === 1) {
+      return forwardWrite(ctx, `/api/alert-events/${only}`, 'PATCH', cleared)
+    }
+    const saved = await forwardWrite(ctx, alertEventsPath(ids), 'PATCH', cleared)
+    // Each row is saved on its own, and the CMS does not say in words which ones were not.
+    return saved.status === BAD_REQUEST
+      ? mobileJson({ code: 'alerts-left', error: 'Some alerts were not cleared.' }, BAD_REQUEST)
+      : saved
+  }
+  if (head === 'alerts' && second === undefined && method === 'GET') {
+    return mobileJson(await readAlertsPage(ctx.cms, new Date()))
   }
   if (head === 'holdings') {
     if (second === undefined && method === 'GET') {

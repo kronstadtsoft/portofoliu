@@ -5,6 +5,7 @@ import type {
   ApiPlan,
   CurrencyCode,
   EventType,
+  ExpectedDividend,
   ExpectedIncome,
   ExposureField,
   ExposurePart,
@@ -15,8 +16,10 @@ import type {
   IndexReturn,
   LedgerTransaction,
   LedgerUpsideBasis,
+  Mover,
   NoMovement,
   PerformanceRead,
+  PeriodChange,
   PolicyStatus,
   PushPlatform,
   ReceivedIncome,
@@ -24,6 +27,7 @@ import type {
   ShownCompanies,
   SocialProvider,
   StockSplit,
+  SummaryPeriod,
   TargetRow,
   UnrecordedDividend,
   UserRole,
@@ -143,11 +147,7 @@ export interface DashboardData {
     readonly trimmed: number
     readonly changePct: number | null
   } | null
-  readonly inbox: {
-    readonly rows: readonly FiredAlertLine[]
-    readonly more: number
-    readonly unavailable: boolean
-  }
+  readonly inbox: FiredAlerts
   readonly holdings: readonly DashboardHolding[]
   /** Absent from an answer cached before the server sent it. */
   readonly dividendCount?: number
@@ -311,6 +311,34 @@ export interface AlertBoard {
   /** The currency of the latest price, which a new price alert is written in. */
   readonly currency: string
   readonly price: number | null
+}
+
+/** A holding or a note with the alerts on it. */
+export interface WatchedSubject {
+  readonly key: string
+  readonly name: string
+  /** The website address of its alerts, which `alertScreen` reads. */
+  readonly to: string
+  readonly unwatched: AlertBoard['unwatched'] | 'delisted'
+  /** True when its buy zone alert waits for the zone to be written again. */
+  readonly zoneStale: boolean
+  readonly rows: readonly AlertRow[]
+}
+
+export interface FiredAlerts {
+  readonly rows: readonly FiredAlertLine[]
+  readonly more: number
+  readonly unavailable: boolean
+}
+
+export interface AlertsPageData {
+  readonly inbox: FiredAlerts
+  /** The ones acknowledged last. */
+  readonly cleared: FiredAlerts
+  readonly watched: readonly WatchedSubject[]
+  /** How far from its target a category may be. Null when nothing watches the targets. */
+  readonly driftPoints: number | null
+  readonly timeZone: string
 }
 
 export interface HoldingAlertsData {
@@ -544,6 +572,47 @@ export interface EventDetailView {
   readonly updatedAt?: string | null
 }
 
+/** A few of the things that happened in a period, and how many more there are. */
+interface SomeOf<Row> {
+  readonly rows: readonly Row[]
+  readonly more: number
+}
+
+/** A mover, and whether its holding is still in the ledger. */
+export type SummaryMover = Mover & { readonly exists: boolean }
+
+/** What changed over a period, and why. Each part is null when it could not be read. */
+export interface SummaryData {
+  readonly period: SummaryPeriod
+  readonly empty: boolean
+  readonly currency: string
+  readonly timeZone: string
+  readonly first: string
+  readonly last: string
+  readonly change:
+    | (Omit<PeriodChange, 'up' | 'down'> & {
+        readonly up: readonly SummaryMover[]
+        readonly down: readonly SummaryMover[]
+        readonly since: string
+        readonly until: string
+      })
+    /** No day is stored to compare with. */
+    | 'no-start'
+    | null
+  readonly recorded: {
+    readonly bought: number
+    readonly sold: number
+    readonly income: number
+    readonly fees: number
+    readonly unconverted: number
+  } | null
+  readonly alerts: SomeOf<Pick<FiredAlertLine, 'id' | 'message' | 'firedAt'>> | null
+  readonly notes: SomeOf<{ readonly id: number; readonly company: string }> | null
+  readonly events: SomeOf<Pick<CalendarEventView, 'id' | 'title' | 'iso'>> | null
+  /** Null for a period that is over, which has nothing ahead of it. */
+  readonly eventsUntil: string | null
+}
+
 export interface CalendarEventView {
   readonly id: number
   readonly title: string
@@ -576,6 +645,14 @@ export interface CalendarData {
   readonly upcoming: readonly CalendarEventView[]
   /** What to remind of. Absent from an answer cached before the server sent it. */
   readonly reminders?: readonly CalendarEventView[]
+  /**
+   * Estimated dividends of the next year, without those that are already events. Only in the view
+   * the phone opens with; null when they could not be worked out.
+   */
+  readonly expected?: {
+    readonly currency: CurrencyCode
+    readonly dividends: readonly ExpectedDividend[]
+  } | null
   readonly subjects: {
     readonly holdings: readonly { readonly value: string; readonly label: string }[]
     readonly research: readonly { readonly value: string; readonly label: string }[]
@@ -599,6 +676,8 @@ export interface SettingsData {
     readonly timeZone: string
     /** Absent from an answer cached before the server sent it. */
     readonly targets?: AllocationTargets | null
+    /** Absent likewise. */
+    readonly driftPoints?: number | null
   }
   /** Where price alerts can be sent. Absent from an answer cached before the server sent it. */
   readonly pushPlatforms?: readonly PushPlatform[]

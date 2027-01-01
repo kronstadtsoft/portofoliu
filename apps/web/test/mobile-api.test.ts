@@ -605,6 +605,22 @@ describe('writes from the phone', () => {
     ])
   })
 
+  it('acknowledge several alerts in one request, up to what one query may name', async () => {
+    answers['PATCH /api/alert-events'] = () => Response.json({ docs: [], errors: [] })
+
+    expect((await asMember('POST', 'alerts/acknowledge', { ids: [5, 6] })).status).toBe(200)
+    for (const ids of [[], [5, '../6'], Array.from({ length: 51 }, (_, index) => index + 1)]) {
+      expect((await asMember('POST', 'alerts/acknowledge', { ids })).status).toBe(400)
+    }
+    expect(sent()).toHaveLength(1)
+    answers['PATCH /api/alert-events'] = () =>
+      Response.json({ docs: [{}], errors: [{ message: 'Something went wrong.' }] }, { status: 400 })
+    const partly = await asMember('POST', 'alerts/acknowledge', { ids: [5, 6] })
+    expect(partly.status).toBe(400)
+    expect(await partly.json()).toMatchObject({ code: 'alerts-left' })
+    expect(sent()[0]).toMatchObject({ body: { acknowledgedAt: NOW.toISOString() } })
+  })
+
   it("change the member's own settings row", async () => {
     answers['PATCH /api/user-settings/31'] = () => Response.json({ doc: { id: 31 } })
 
@@ -922,6 +938,25 @@ describe('what the phone reads', () => {
     const research = await asMember('GET', 'research')
     expect(research.status).toBe(200)
     expect(JSON.stringify(await research.json())).toContain('ASML')
+  })
+
+  it('lists every alert under what it watches', async () => {
+    answers['GET /api/alerts'] = page([
+      { id: 11, rule: 'crosses-below', threshold: 5, currency: 'EUR', active: true, holding: 4 },
+      { id: 12, rule: 'enters-buy-zone', active: true, research: 3 },
+    ])
+
+    const response = await asMember('GET', 'alerts')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      inbox: { rows: [], more: 0 },
+      watched: [
+        { name: 'ASML', to: '/research/3#alerts', unwatched: 'no-symbol', rows: [{ id: 12 }] },
+        { name: 'Cash', unwatched: 'no-feed', zoneStale: false, rows: [{ id: 11 }] },
+      ],
+      driftPoints: null,
+    })
   })
 
   it('still lists holdings when the research notes cannot be read', async () => {
@@ -1822,13 +1857,18 @@ describe('what the phone reads', () => {
 
     const response = await asMember('GET', 'calendar')
 
-    expect(await response.json()).toMatchObject({ reminders: [{ id: 14 }] })
+    expect(await response.json()).toMatchObject({
+      reminders: [{ id: 14 }],
+      expected: { dividends: [] },
+    })
     const open = calls.find(({ search }) => 'where[done][not_equals]' in search)?.search
     expect(open).toMatchObject({ limit: '30', sort: 'date' })
 
     for (const view of ['type=earnings', 'month=2027-10']) {
       const other = await asMember('GET', `calendar?${view}`)
-      expect(await other.json()).not.toHaveProperty('reminders')
+      const answer = await other.json()
+      expect(answer).not.toHaveProperty('reminders')
+      expect(answer).not.toHaveProperty('expected')
     }
   })
 

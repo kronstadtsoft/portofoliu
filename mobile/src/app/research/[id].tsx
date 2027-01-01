@@ -1,9 +1,9 @@
-import { ARTIFACT_TYPES, type ArtifactType, textFromLexical } from '@portfolio/shared'
+import { ARTIFACT_TYPES, type ArtifactType } from '@portfolio/shared'
 import * as DocumentPicker from 'expo-document-picker'
 import * as Haptics from 'expo-haptics'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useInvalidateLedger, useResearchDetailQuery } from '@/hooks/useLedger'
 import { useI18n } from '@/i18n'
 import { LABELS, labelOf } from '@/i18n/labels'
@@ -16,6 +16,7 @@ import { useSession } from '@/lib/session'
 import { ValueTimeline } from '@/screens/ValueTimeline'
 import { AlertsCard } from '@/ui/AlertsCard'
 import { BuyZoneBar, MarginGauge } from '@/ui/Charts'
+import { hasText, Prose } from '@/ui/Prose'
 import { perRecord } from '@/ui/perRecord'
 import {
   Button,
@@ -34,12 +35,14 @@ import {
 } from '@/ui/primitives'
 import { useWayOut } from '@/ui/SheetScreen'
 import { fonts, MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
+import { useAsk } from '@/ui/useAsk'
 
 export default perRecord(ResearchDetailScreen)
 
 function ResearchDetailScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
+  const ask = useAsk()
   const { api } = useSession()
   const invalidate = useInvalidateLedger()
   const params = useLocalSearchParams<{ id?: string; at?: string }>()
@@ -78,9 +81,6 @@ function ResearchDetailScreen() {
     )
   }
 
-  const thesisText = textFromLexical(note.thesis)
-  const bullText = textFromLexical(note.bullCase)
-  const bearText = textFromLexical(note.bearCase)
   const valueLabel =
     note.upside.basis === 'ev' ? t.research.expectedValue : t.research.intrinsicValue
   const valueCurrency = note.valuation.currency ?? note.quote?.currency ?? 'EUR'
@@ -203,7 +203,7 @@ function ResearchDetailScreen() {
   }
 
   function handleDeleteArtifact(artifactId: number) {
-    Alert.alert(t.common.delete, t.research.documentDeleteTitle, [
+    ask(t.common.delete, t.research.documentDeleteTitle, [
       { text: t.common.cancel, style: 'cancel' },
       {
         text: t.common.delete,
@@ -432,39 +432,24 @@ function ResearchDetailScreen() {
         {note.timeline === undefined ? null : <ValueTimeline timeline={note.timeline} />}
 
         {/* Thesis / Bull / Bear prose */}
-        {thesisText ? (
+        {hasText(note.thesis) ? (
           <Card style={{ gap: space.sm }}>
             <Kicker>{t.research.thesis}</Kicker>
-            <Text
-              maxFontSizeMultiplier={MAX_FONT_SCALE}
-              style={{ fontSize: 14, lineHeight: 22, color: c.ink }}
-            >
-              {thesisText}
-            </Text>
+            <Prose value={note.thesis} />
           </Card>
         ) : null}
 
-        {bullText ? (
+        {hasText(note.bullCase) ? (
           <Card style={{ gap: space.sm }}>
             <Kicker>{t.research.bullCase}</Kicker>
-            <Text
-              maxFontSizeMultiplier={MAX_FONT_SCALE}
-              style={{ fontSize: 14, lineHeight: 22, color: c.ink }}
-            >
-              {bullText}
-            </Text>
+            <Prose value={note.bullCase} />
           </Card>
         ) : null}
 
-        {bearText ? (
+        {hasText(note.bearCase) ? (
           <Card style={{ gap: space.sm }}>
             <Kicker>{t.research.bearCase}</Kicker>
-            <Text
-              maxFontSizeMultiplier={MAX_FONT_SCALE}
-              style={{ fontSize: 14, lineHeight: 22, color: c.ink }}
-            >
-              {bearText}
-            </Text>
+            <Prose value={note.bearCase} />
           </Card>
         ) : null}
 

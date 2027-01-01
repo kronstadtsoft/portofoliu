@@ -214,6 +214,7 @@ export async function readPeriodSummary(cms: CmsReader, period: SummaryPeriod, n
     period,
     empty: portfolio.holdings.length === 0,
     currency: portfolio.breakdown.baseCurrency,
+    timeZone,
     /** The first day of the period and its last, both counted in it. */
     first: addDays(days.after, 1),
     last: days.until,

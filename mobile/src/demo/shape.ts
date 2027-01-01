@@ -1,4 +1,5 @@
 import {
+  addDays,
   type CurrencyCode,
   computeNetWorth,
   currencySeries,
@@ -7,22 +8,27 @@ import {
   distanceFromTargets,
   EVENT_TYPES,
   EXPOSURE_FIELDS,
+  type ExpectedIncome,
   type ExposureField,
   effectiveValuation,
   expectedIncome,
   expectedScenarioValue,
   exposureSplit,
+  type FiredAlertLine,
   factorsTo,
   gainOnCost,
   groupTotals,
   type HoldingValuation,
   heldOf,
+  holdingAlertsPath,
+  isIncome,
   isLiabilityKind,
   isPriceAlertRule,
   isTrade,
   type LabelLocale,
   type LedgerTransaction,
   lookThrough,
+  type Mover,
   MS_PER_DAY,
   matchesSearch,
   type NetWorthBreakdown,
@@ -32,22 +38,31 @@ import {
   type PortfolioReturn,
   type PriceHistories,
   performanceOf,
+  periodChange,
+  periodDays,
   portfolioReturnOf,
   receivedIncome,
+  researchAlertsPath,
+  roundTo,
   SECTOR_LABELS,
+  type SummaryPeriod,
   sharesFor,
   shownCompanies,
   unrecordedDividends,
+  valueOn,
+  withoutAnnounced,
 } from '@portfolio/shared'
 import type {
   ActivityData,
   AlertBoard,
   AlertObstacle,
+  AlertsPageData,
   CalendarData,
   CalendarEventView,
   DashboardData,
   EventDetailView,
   ExposureData,
+  FiredAlerts,
   HistoryRange,
   HoldingAlertsData,
   HoldingExposureData,
@@ -62,13 +77,16 @@ import type {
   ResearchEntry,
   ResearchListData,
   SinceStamp,
+  SummaryData,
   ValueRevision,
+  WatchedSubject,
 } from '@/lib/types'
 import {
   type DayTotal,
   DEMO_USER,
   type DemoStore,
   type Exposure,
+  PAST_DAYS,
   type StoredAlert,
   type StoredEvent,
   type StoredNote,
@@ -642,6 +660,70 @@ export function holdingAlertsOf(store: DemoStore, holding: RawHoldingDoc): Holdi
   }
 }
 
+const firedOf = (rows: readonly FiredAlertLine[]): FiredAlerts => ({
+  rows,
+  more: 0,
+  unavailable: false,
+})
+
+export function alertsOf(store: DemoStore): AlertsPageData {
+  const { inbox, cleared, settings } = store
+  const holdings = store.holdings.map((holding): WatchedSubject => {
+    const { unwatched, rows } = holdingAlertsOf(store, holding).alerts
+    return {
+      key: `holding-${holding.id}`,
+      name: holding.name,
+      to: holdingAlertsPath(holding.id),
+      unwatched,
+      zoneStale: false,
+      rows,
+    }
+  })
+  const notes = store.notes.map((note): WatchedSubject => {
+    const { unwatched, rows } = noteAlertsOf(store, note)
+    return {
+      key: `research-${note.id}`,
+      name: note.company,
+      to: researchAlertsPath(note.id),
+      unwatched,
+      zoneStale: zoneSet(note) && zoneStale(note),
+      rows,
+    }
+  })
+  return {
+    inbox: firedOf(inbox),
+    cleared: firedOf(cleared.slice(0, CLEARED_SHOWN)),
+    watched: [...holdings, ...notes]
+      .filter(({ rows }) => rows.length > 0)
+      .sort((left, right) => left.name.localeCompare(right.name)),
+    driftPoints: settings.targets ? (settings.driftPoints ?? null) : null,
+    timeZone: settings.timeZone,
+  }
+}
+
+/** As many cleared alerts as the server sends. */
+const CLEARED_SHOWN = 20
+
+const zoneSet = ({ buyZone }: StoredNote): boolean => buyZone.low !== null || buyZone.high !== null
+
+/** True when the valuation is no longer the one that the zone was written for. */
+function zoneStale(note: StoredNote): boolean {
+  const worth = effectiveValuation({ ...note })
+  return worth?.value !== note.zoneStamp?.value || worth?.basis !== note.zoneStamp?.basis
+}
+
+const noteAlertsOf = (store: DemoStore, note: StoredNote): AlertBoard =>
+  boardOf(
+    store.alerts.filter((alert) => alert.research === note.id),
+    {
+      price: priceFor(store, note.quoteSymbol),
+      hasZone: zoneSet(note),
+      zoneCurrency: note.buyZone.currency,
+    },
+    note.quoteSymbol === null ? 'no-symbol' : null,
+    note.intrinsicValue.currency ?? store.settings.baseCurrency,
+  )
+
 /** The value per share of a note as one line of its timeline. */
 export function revisionOf(note: StoredNote): ValueRevision | null {
   const worth = effectiveValuation({ ...note })
@@ -679,10 +761,8 @@ export function researchDetailOf(
   now: Date,
 ): ResearchDetailData {
   const { price, upside, comparable, margin, zone, score } = worthOf(store, note)
-  const { buyZone, intrinsicValue, zoneStamp } = note
-  const worth = effectiveValuation({ ...note })
+  const { buyZone, intrinsicValue } = note
   const present = revisionOf(note)
-  const hasZone = buyZone.low !== null || buyZone.high !== null
   return {
     id: String(note.id),
     company: note.company,
@@ -708,11 +788,11 @@ export function researchDetailOf(
     quote: quoteOf(price),
     comparable,
     scenarios: scenariosOf(note, comparable ? (price?.price ?? null) : null),
-    buyZone: hasZone
+    buyZone: zoneSet(note)
       ? {
           ...buyZone,
           rationaleNote: buyZone.rationaleNote ?? null,
-          stale: worth?.value !== zoneStamp?.value || worth?.basis !== zoneStamp?.basis,
+          stale: zoneStale(note),
         }
       : null,
     zoneGap: zone,
@@ -736,12 +816,7 @@ export function researchDetailOf(
         filesize: bytes.length,
         notes,
       })),
-    alerts: boardOf(
-      store.alerts.filter((alert) => alert.research === note.id),
-      { price, hasZone, zoneCurrency: buyZone.currency },
-      note.quoteSymbol === null ? 'no-symbol' : null,
-      intrinsicValue.currency ?? store.settings.baseCurrency,
-    ),
+    alerts: noteAlertsOf(store, note),
     today: dayIn(now, store.settings.timeZone),
     timeZone: store.settings.timeZone,
   }
@@ -804,6 +879,10 @@ export function calendarOf(store: DemoStore, params: URLSearchParams, now: Date)
     }),
     upcoming: events.filter(({ iso }) => (iso ?? '') >= today).slice(0, UPCOMING_LIMIT),
     reminders: events.filter(({ iso, done }) => !done && (iso ?? '') >= today),
+    // Only in the view the phone opens with, as on the server.
+    ...(params.has('month') || params.has('type')
+      ? {}
+      : { expected: expectedDividendsOf(store, now) }),
     subjects: {
       holdings: store.holdings
         .filter(({ closedAt }) => closedAt === null)
@@ -900,12 +979,35 @@ function demoCloses(store: DemoStore, today: string): PriceHistories {
   )
 }
 
+function expectedOf(store: DemoStore, now: Date): ExpectedIncome | null {
+  return expectedIncome(
+    store.holdings.map((holding) => ({ ...holding, ...NO_SPLITS, createdAt: null })),
+    store.transactions,
+    { breakdown: valued(store, now), fxRates: store.fxRates, splits: new Map() },
+    store.payouts,
+    dayIn(now, store.settings.timeZone),
+  )
+}
+
+/** The expected dividends that the calendar lists, as the website works them out. */
+function expectedDividendsOf(store: DemoStore, now: Date): CalendarData['expected'] {
+  const expected = expectedOf(store, now)
+  const today = dayIn(now, store.settings.timeZone)
+  const announced = store.events.flatMap(({ type, holding, date }) =>
+    type === 'ex-dividend' && holding !== null && date >= today
+      ? [{ holdingId: holding, day: date }]
+      : [],
+  )
+  return (
+    expected && { currency: expected.currency, dividends: withoutAnnounced(expected, announced) }
+  )
+}
+
 export function activityOf(store: DemoStore, all: boolean, now: Date): ActivityData {
   const breakdown = valued(store, now)
   const { baseCurrency } = breakdown
   const today = dayIn(now, store.settings.timeZone)
   const entries = latestFirst(store.transactions)
-  const holdings = store.holdings.map((holding) => ({ ...holding, ...NO_SPLITS, createdAt: null }))
   return {
     baseCurrency,
     dividends: dividendsOf(store, now),
@@ -913,13 +1015,7 @@ export function activityOf(store: DemoStore, all: boolean, now: Date): ActivityD
     count: entries.length,
     names: store.holdings.map(({ id, name }) => [id, name]),
     income: receivedIncome(entries, factorsTo(store.fxRates, baseCurrency), today),
-    expected: expectedIncome(
-      holdings,
-      entries,
-      { breakdown, fxRates: store.fxRates, splits: new Map() },
-      store.payouts,
-      today,
-    ),
+    expected: expectedOf(store, now),
   }
 }
 
@@ -954,4 +1050,124 @@ export function wholeReturnOf(store: DemoStore, now: Date, overTime = false): Po
     { breakdown, fxRates: store.fxRates, splits: new Map() },
     { rows, today, prices },
   )
+}
+
+/** The sample as it stood at the end of a day, by the trades since and the invented prices. */
+function sampleOn(sample: DemoStore, closes: PriceHistories, end: string): DemoStore {
+  const since = (id: number): number =>
+    sample.transactions.reduce(
+      (units, { holdingId, type, day: on, quantity, changesHolding }) =>
+        holdingId === id && isTrade(type) && changesHolding && on > end
+          ? units + (type === 'buy' ? 1 : -1) * (quantity ?? 0)
+          : units,
+      0,
+    )
+  return {
+    ...sample,
+    holdings: sample.holdings.map((holding) => ({
+      ...holding,
+      quantity: Math.max(0, holding.quantity - since(holding.id)),
+    })),
+    prices: new Map(
+      [...sample.prices].map(([symbol, quote]) => [
+        symbol,
+        {
+          ...quote,
+          price: valueOn(closes.get(symbol)?.days ?? {}, end) ?? quote.price,
+        },
+      ]),
+    ),
+  }
+}
+
+/** The totals of the sample before today, from the same prices as everything else it shows. */
+export function pastDays(sample: DemoStore, now: Date): DayTotal[] {
+  const today = dayIn(now, sample.settings.timeZone)
+  const closes = demoCloses(sample, today)
+  return Array.from({ length: PAST_DAYS }, (_, index) => {
+    const date = addDays(today, index - PAST_DAYS)
+    return {
+      date: `${date}T00:00:00.000Z`,
+      value: roundTo(valued(sampleOn(sample, closes, date), now).netWorth, 2),
+    }
+  })
+}
+
+const SUMMED_UP = 5
+
+const someOf = <Row>(rows: readonly Row[]) => ({
+  rows: rows.slice(0, SUMMED_UP),
+  more: Math.max(0, rows.length - SUMMED_UP),
+})
+
+/** `sample` is the ledger as the demo opened, which every day before today still shows. */
+export function summaryOf(
+  store: DemoStore,
+  sample: DemoStore,
+  period: SummaryPeriod,
+  now: Date,
+): SummaryData {
+  const today = dayIn(now, store.settings.timeZone)
+  const days = periodDays(period, today)
+  const before = { ...sample, settings: store.settings }
+  const closes = demoCloses(before, today)
+  const change = periodChange(
+    valued(sampleOn(before, closes, days.after), now),
+    valued(days.current ? store : sampleOn(before, closes, days.until), now),
+    days,
+    { holdings: store.holdings.map((row) => ({ ...row, ...NO_SPLITS })), splits: new Map() },
+  )
+  const within = (on: string): boolean => on > days.after && on <= days.until
+  const happened = (at: string | null): boolean =>
+    at !== null && within(dayIn(new Date(at), store.settings.timeZone))
+  const entries = store.transactions.filter((entry) => within(entry.day))
+  const factorOf = factorsTo(store.fxRates, store.settings.baseCurrency)
+  const sum = (counts: (entry: LedgerTransaction) => boolean): number =>
+    entries
+      .filter(counts)
+      .reduce((total, { amount, currency }) => total + amount * (factorOf(currency) ?? 0), 0)
+  const ahead = addDays(today, period === '30d' ? 30 : 7)
+  const held = (movers: readonly Mover[]) =>
+    movers.map((mover) => ({
+      ...mover,
+      exists: store.holdings.some(({ id }) => String(id) === String(mover.holdingId)),
+    }))
+  return {
+    period,
+    empty: store.holdings.length === 0,
+    currency: store.settings.baseCurrency,
+    timeZone: store.settings.timeZone,
+    first: addDays(days.after, 1),
+    last: days.until,
+    change:
+      change === null
+        ? 'no-start'
+        : {
+            ...change,
+            up: held(change.up),
+            down: held(change.down),
+            since: days.after,
+            until: days.until,
+          },
+    recorded: {
+      bought: entries.filter(({ type }) => type === 'buy').length,
+      sold: entries.filter(({ type }) => type === 'sell').length,
+      income: sum(({ type }) => isIncome(type)),
+      fees: sum(({ type }) => type === 'fee'),
+      unconverted: 0,
+    },
+    alerts: someOf(store.inbox.filter(({ firedAt }) => happened(firedAt))),
+    notes: someOf(store.notes.filter(({ updatedAt }) => happened(updatedAt))),
+    events: days.current
+      ? someOf(
+          store.events
+            .map((event) => ({ ...event, iso: event.date.slice(0, 10) }))
+            .flatMap(({ id, title, iso, done }) =>
+              !done && iso >= today && iso <= ahead ? [{ id, title, iso }] : [],
+            )
+            .sort((left, right) => left.iso.localeCompare(right.iso)),
+        )
+      : null,
+    eventsUntil: days.current ? ahead : null,
+  }
 }

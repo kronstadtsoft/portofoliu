@@ -72,7 +72,7 @@ export function useAppSwitcherShield(): boolean {
   return useSyncExternalStore(subscribe, () => current.appSwitcherShield)
 }
 
-const MASK = '•••••'
+export const MASK = '•••••'
 
 /** For a screen reader, which would read the dots one by one. */
 export function spokenMask(text: string, words: string): string {

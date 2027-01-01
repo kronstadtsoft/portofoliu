@@ -7,6 +7,7 @@ import {
   type PushDevice,
   SESSION_SECONDS,
   type ShownOverTime,
+  type SummaryPeriod,
   TWO_STEP_REQUIRED_CODE,
   type UnrecordedDividend,
 } from '@portfolio/shared'
@@ -18,6 +19,7 @@ import { normalizeOrigin } from './config'
 import type {
   AccountItem,
   ActivityData,
+  AlertsPageData,
   AuthSession,
   CalendarData,
   DashboardData,
@@ -37,6 +39,7 @@ import type {
   ResearchListData,
   SettingsData,
   SocialProvidersStatus,
+  SummaryData,
 } from './types'
 
 const CLIENT_HEADER = `mobile/0.1.0 ${Platform.OS}`
@@ -401,11 +404,15 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson('/api/mobile/refresh-prices', { method: 'POST' }, 30_000)
     },
 
-    acknowledgeAlert(id: number): Promise<unknown> {
+    acknowledgeAlerts(ids: readonly number[]): Promise<unknown> {
       return authedJson('/api/mobile/alerts/acknowledge', {
         method: 'POST',
-        ...jsonBody({ id }),
+        ...jsonBody(ids.length === 1 ? { id: ids[0] } : { ids }),
       })
+    },
+
+    getAlerts(): Promise<AlertsPageData> {
+      return authedJson('/api/mobile/alerts')
     },
 
     getHoldings(group: 'account' | 'category'): Promise<HoldingsResponse> {
@@ -424,6 +431,10 @@ export function createApiClient(hooks: ClientHooks) {
 
     getWholeReturn(lang: LabelLocale): Promise<PortfolioReturn> {
       return authedJson(`/api/mobile/return?lang=${lang}`)
+    },
+
+    getSummary(period: SummaryPeriod): Promise<SummaryData> {
+      return authedJson(`/api/mobile/summary?period=${period}`)
     },
 
     getActivity(all: boolean, lang: LabelLocale): Promise<ActivityData> {

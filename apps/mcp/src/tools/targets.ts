@@ -35,6 +35,7 @@ const sharesArg = z.strictObject({
   bonds: share('bonds'),
   gold: share('gold'),
   cash: share('cash'),
+  crypto: share('crypto'),
   other: share('other'),
 } satisfies Record<CategoryKey, z.ZodType>)
 

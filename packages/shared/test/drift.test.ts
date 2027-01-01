@@ -9,6 +9,12 @@ const held = [
 describe('a drift from the targets', () => {
   const said = driftsFrom(held, { equities: 60, cash: 27.5, bonds: 12.5 }, 5).map(driftSentence)
 
+  it('still reads a sentence stored before crypto had its own category', () => {
+    expect(driftText('Crypto and other: 6.0 points above the target of 5%', 'ro')).toBe(
+      'Altele: cu 6,0 puncte peste ținta de 5%',
+    )
+  })
+
   it('names each category that is far enough away, held or not', () => {
     expect(said).toEqual([
       'Stocks and funds: 15.0 points above the target of 60%',

@@ -29,6 +29,7 @@ export interface Colors {
   readonly cat4: string
   readonly cat5: string
   readonly cat6: string
+  readonly cat7: string
 }
 
 export const palette: Record<'light' | 'dark', Colors> = {
@@ -55,6 +56,7 @@ export const palette: Record<'light' | 'dark', Colors> = {
     cat4: '#612f26',
     cat5: '#85638e',
     cat6: '#5c574f',
+    cat7: '#4b781a',
   },
   dark: {
     paper: '#15120e',
@@ -79,12 +81,13 @@ export const palette: Record<'light' | 'dark', Colors> = {
     cat4: '#9d5037',
     cat5: '#876c91',
     cat6: '#a29b8b',
+    cat7: '#63982a',
   },
 }
 
 export interface CategoryMeta {
   readonly key: CategoryKey
-  readonly token: 'cat1' | 'cat2' | 'cat3' | 'cat4' | 'cat5' | 'cat6'
+  readonly token: 'cat1' | 'cat2' | 'cat3' | 'cat4' | 'cat5' | 'cat6' | 'cat7'
 }
 
 export const CATEGORIES: readonly CategoryMeta[] = [
@@ -93,6 +96,7 @@ export const CATEGORIES: readonly CategoryMeta[] = [
   { key: 'bonds', token: 'cat3' },
   { key: 'gold', token: 'cat2' },
   { key: 'cash', token: 'cat6' },
+  { key: 'crypto', token: 'cat7' },
   { key: 'other', token: 'cat5' },
 ]
 

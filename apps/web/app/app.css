@@ -53,6 +53,7 @@
   --color-cat-4: light-dark(oklch(37% 0.075 32), oklch(52% 0.11 38));
   --color-cat-5: light-dark(oklch(55% 0.075 319), oklch(57% 0.065 317));
   --color-cat-6: light-dark(oklch(46% 0.015 84), oklch(69% 0.024 86));
+  --color-cat-7: light-dark(oklch(52% 0.13 132), oklch(62% 0.15 132));
 
   --tracking-tightest: -0.045em;
 

@@ -31,9 +31,13 @@ import {
 import { SessionProvider, useSession } from '@/lib/session'
 import { SignInScreen } from '@/screens/SignInScreen'
 import { BiometricGate } from '@/ui/BiometricGate'
+import { Cover } from '@/ui/Cover'
 import { CrashScreen } from '@/ui/CrashScreen'
 import { PrivacyShield } from '@/ui/PrivacyShield'
 import { useColors } from '@/ui/theme'
+
+/** A link can open the app on a sheet. The tabs then lie under it, so that closing it leads there. */
+export const unstable_settings = { anchor: '(tabs)' }
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined)
 configureLocalNotifications()
@@ -94,7 +98,7 @@ function PushAlerts() {
 
   useEffect(() => {
     const link = pushedLink(tapped?.notification.request.content.data)
-    // Until the app is in front, the biometric lock may still close what would open here.
+    // Until the app is in front, a lock at its start may still keep the ledger from opening.
     if (link === null || !active) {
       return
     }
@@ -115,6 +119,12 @@ function AppGate() {
   const c = useColors()
   const scheme = useColorScheme()
   const { status } = useSession()
+  const locked = status === 'locked'
+  // A lock at the start of the app has no ledger to keep, and must not open one behind it.
+  const [opened, setOpened] = useState(false)
+  if (opened ? status === 'signed-out' : status === 'signed-in') {
+    setOpened(!opened)
+  }
   const remindersOn = useReminderPrefs().enabled
   const themeLoaded = useThemeLoaded()
   const [fontsLoaded] = useFonts({
@@ -167,46 +177,64 @@ function AppGate() {
   return (
     <ThemeProvider value={navigationTheme}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      {status === 'signed-out' ? (
-        <SignInScreen />
-      ) : status === 'locked' ? (
-        <BiometricGate />
-      ) : (
-        <Stack
-          screenOptions={{
-            headerStyle: { backgroundColor: c.paper },
-            headerTintColor: c.ink,
-            headerShadowVisible: false,
-            headerBackButtonDisplayMode: 'minimal',
-            statusBarStyle: isDark ? 'light' : 'dark',
-            contentStyle: { backgroundColor: c.paper },
-          }}
+      {status === 'signed-out' ? <SignInScreen /> : null}
+      {status === 'signed-in' || (locked && opened) ? (
+        // Kept under the lock, so that text being typed is still there after it.
+        <View
+          style={{ flex: 1 }}
+          pointerEvents={locked ? 'none' : 'auto'}
+          accessibilityElementsHidden={locked}
+          importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'}
         >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="holding-form" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="holding-alerts" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen
-            name="holding-transactions"
-            options={{ presentation: 'modal', title: '' }}
-          />
-          <Stack.Screen name="holdings-import" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="transactions-import" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="activity" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="return" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="exposure" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="exposure-form" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="transaction-form" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="targets-form" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="accounts" options={{ title: 'Accounts' }} />
-          <Stack.Screen name="account-form" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="research/[id]" options={{ title: '' }} />
-          <Stack.Screen name="research-form" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="methodology" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="methodology-form" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="methodology-history" options={{ presentation: 'modal', title: '' }} />
-          <Stack.Screen name="event-form" options={{ presentation: 'modal', title: '' }} />
-        </Stack>
-      )}
+          <Stack
+            screenOptions={{
+              headerStyle: { backgroundColor: c.paper },
+              headerTintColor: c.ink,
+              headerShadowVisible: false,
+              headerBackButtonDisplayMode: 'minimal',
+              statusBarStyle: isDark ? 'light' : 'dark',
+              contentStyle: { backgroundColor: c.paper },
+            }}
+          >
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="holding-form" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="alerts" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="holding-alerts" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen
+              name="holding-transactions"
+              options={{ presentation: 'modal', title: '' }}
+            />
+            <Stack.Screen name="holdings-import" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen
+              name="transactions-import"
+              options={{ presentation: 'modal', title: '' }}
+            />
+            <Stack.Screen name="activity" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="summary" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="return" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="exposure" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="exposure-form" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="transaction-form" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="targets-form" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="accounts" options={{ title: 'Accounts' }} />
+            <Stack.Screen name="account-form" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="research/[id]" options={{ title: '' }} />
+            <Stack.Screen name="research-form" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="methodology" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="methodology-form" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen
+              name="methodology-history"
+              options={{ presentation: 'modal', title: '' }}
+            />
+            <Stack.Screen name="event-form" options={{ presentation: 'modal', title: '' }} />
+          </Stack>
+        </View>
+      ) : null}
+      {locked ? (
+        <Cover>
+          <BiometricGate keepsLedger={opened} />
+        </Cover>
+      ) : null}
       {status === 'signed-in' && remindersOn ? <ReminderSync /> : null}
       {status === 'signed-in' ? <PushAlerts /> : null}
       <PrivacyShield />

@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { SUMMARY_PERIODS } from '@portfolio/shared'
+import { alertScreen } from '@/lib/alerts'
 import { type ApiClient, createApiClient } from '@/lib/api'
 import { createDemo, DEMO_SESSION, isDemo } from './backend'
 
@@ -201,7 +203,7 @@ describe('the demo ledger', () => {
     expect(alerts.rows).toHaveLength(1)
     await api.updateAlert(alerts.rows[0]?.id ?? 0, { active: false })
     expect((await api.getHoldingAlerts(1)).alerts.rows[0]?.paused).toBe(true)
-    await api.acknowledgeAlert(1)
+    await api.acknowledgeAlerts([1])
     expect((await api.getDashboard('30d')).inbox.rows).toHaveLength(0)
   })
 
@@ -239,6 +241,25 @@ describe('the demo ledger', () => {
     expect(rail?.value).toBeCloseTo(180 * 64.8 + 420 * 118.4 * 0.011)
     expect(look?.compared).toBe(1)
     expect(look?.companies.reduce((sum, { value }) => sum + value, 0)).toBeLessThan(total)
+  })
+
+  test('expects the dividends of the next year, until one is an event', async () => {
+    const api = open()
+    const before = (await api.getCalendar()).expected?.dividends ?? []
+    const [next] = before
+    expect(before.length).toBeGreaterThan(1)
+    expect((await api.getCalendar('2027-02')).expected).toBeUndefined()
+
+    await api.createEvent({
+      requestId: 'r',
+      title: 'Announced',
+      date: `${next?.day}T00:00:00.000Z`,
+      type: 'ex-dividend',
+      holding: next?.holdingId,
+      research: null,
+      notes: null,
+    })
+    expect((await api.getCalendar()).expected?.dividends).toEqual(before.slice(1))
   })
 
   test('lists every transaction, with the income that came and that is expected', async () => {
@@ -377,4 +398,69 @@ test('a new value for a company of the sample stands in its timeline with its re
   const after = await revisions()
   expect(after.slice(0, -1)).toEqual([...before])
   expect(after.at(-1)).toMatchObject({ value: 95, reason: 'A new line opened.' })
+})
+
+test('sums up a period in parts that add up', async () => {
+  const api = open()
+  for (const period of SUMMARY_PERIODS) {
+    const { change, recorded, eventsUntil } = await api.getSummary(period)
+    if (change === null || change === 'no-start') {
+      throw new Error('The demo has every day.')
+    }
+    expect(change.market + change.traded + change.revalued).toBeCloseTo(change.to - change.from, 1)
+    expect(change.leftOut).toEqual([])
+    expect(change.up.length + change.down.length).toBeGreaterThan(0)
+    expect(recorded).not.toBeNull()
+    expect(eventsUntil === null).toBe(period === 'last-month')
+  }
+})
+
+test('a sale of everything, a new holding and a new value each count in the summary', async () => {
+  const api = open()
+  const inParts = async () => {
+    const { change } = await api.getSummary('7d')
+    if (change === null || change === 'no-start') {
+      throw new Error('The demo has every day.')
+    }
+    return change
+  }
+  const before = await inParts()
+  const { history } = await api.getDashboard('30d')
+  expect(history?.points.map(({ value }) => value)).toContain(before.from)
+
+  const rail = (await api.getHoldings('account')).holdings.find(({ id }) => id === 2)
+  const sale = { holding: 2, type: 'sell', quantity: rail?.quantity, amount: 11_000 }
+  const date = NOW.toISOString()
+  await api.createTransaction({ ...sale, currency: 'EUR', date, changesHolding: true })
+  const sold = await inParts()
+  expect(sold.from).toBeCloseTo(before.from, 1)
+  expect(sold.traded).toBeLessThan(-10_000)
+
+  await api.updateHolding(7, { manualValue: { amount: 200_000, currency: 'EUR', asOf: date } })
+  const revalued = await inParts()
+  expect(revalued.from).toBeCloseTo(before.from, 1)
+  expect(revalued.revalued - sold.revalued).toBeCloseTo(35_000, 1)
+  expect(revalued.market + revalued.traded + revalued.revalued).toBeCloseTo(
+    revalued.to - revalued.from,
+    1,
+  )
+})
+
+test('every alert is on one list, and a cleared one moves below', async () => {
+  const api = open()
+  const { inbox, watched, cleared } = await api.getAlerts()
+  expect(watched.length).toBeGreaterThan(0)
+  expect(watched.every(({ rows, to }) => rows.length > 0 && alertScreen(to) !== null)).toBe(true)
+  expect(cleared.rows).toEqual([])
+
+  const ids = inbox.rows.map(({ id }) => id)
+  await api.acknowledgeAlerts(ids)
+  const after = await api.getAlerts()
+  expect(after.inbox.rows).toEqual([])
+  expect(after.cleared.rows.map(({ id }) => id)).toEqual(ids)
+
+  await api.updateSettings({ driftPoints: 5 })
+  expect((await api.getAlerts()).driftPoints).toBe(5)
+  await api.updateSettings({ allocationTargets: null, driftPoints: null })
+  expect((await api.getAlerts()).driftPoints).toBeNull()
 })

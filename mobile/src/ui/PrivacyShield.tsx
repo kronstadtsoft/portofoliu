@@ -3,21 +3,25 @@ import { useEffect, useState } from 'react'
 import { AppState, Platform, StyleSheet, View } from 'react-native'
 import { useAppSwitcherShield } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
+import { Cover } from './Cover'
 import { Wordmark } from './primitives'
 import { useColors } from './theme'
 
 /**
  * Covers the screen with a calm Portofoliu cover whenever the app leaves the foreground
- * while signed in and the user enabled App-Switcher Privacy Shield. On Android it also
- * enables FLAG_SECURE while active so OS recents thumbnails never leak ledger figures.
+ * while signed in and the user enabled App-Switcher Privacy Shield, or the biometric lock, which
+ * comes only once the app is opened again. On Android the shield also enables FLAG_SECURE, so OS
+ * recents thumbnails never leak ledger figures. The lock alone leaves screenshots possible.
  */
 export function PrivacyShield() {
   const c = useColors()
-  const { status } = useSession()
+  const { status, biometricEnabled } = useSession()
   const shieldEnabled = useAppSwitcherShield()
   const [obscured, setObscured] = useState(false)
 
-  const active = shieldEnabled && status === 'signed-in'
+  const signedIn = status === 'signed-in'
+  const active = shieldEnabled && signedIn
+  const covers = (shieldEnabled || biometricEnabled) && signedIn
 
   useEffect(() => {
     if (Platform.OS === 'android') {
@@ -41,7 +45,7 @@ export function PrivacyShield() {
   }, [active])
 
   useEffect(() => {
-    if (!active) {
+    if (!covers) {
       setObscured(false)
       return
     }
@@ -49,33 +53,25 @@ export function PrivacyShield() {
       setObscured(nextState !== 'active')
     })
     return () => sub.remove()
-  }, [active])
+  }, [covers])
 
   if (!obscured) {
     return null
   }
 
   return (
-    <View
-      accessible={true}
-      accessibilityLabel="Portofoliu privacy cover"
-      style={[styles.cover, { backgroundColor: c.paper }]}
-    >
-      <Wordmark size={30} />
-    </View>
+    <Cover>
+      <View
+        accessible={true}
+        accessibilityLabel="Portofoliu"
+        style={[styles.cover, { backgroundColor: c.paper }]}
+      >
+        <Wordmark size={30} />
+      </View>
+    </Cover>
   )
 }
 
 const styles = StyleSheet.create({
-  cover: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 9999,
-    elevation: 9999,
-  },
+  cover: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 })

@@ -9,9 +9,11 @@ import type {
   LeftOutGap,
   ReturnGap,
   ReturnPeriodKey,
+  SummaryPeriod,
   TradeField,
   TransactionType,
 } from '@portfolio/shared'
+import { MAX_IMPORT_ROWS, MAX_TRADE_ROWS } from '@portfolio/shared'
 
 /** A phrase with a count in it, which agrees with the number in Romanian. */
 export interface CountMessage {
@@ -74,6 +76,7 @@ export const en = {
     failures: {
       network: 'Could not reach Portofoliu. Check your connection.',
       timeout: 'The server took too long to respond. Try again.',
+      'alerts-left': 'Some alerts were not cleared. The ones left are still listed.',
       'refresh-busy': 'Wait a minute before you refresh prices again.',
       'refresh-timeout':
         'The refresh took too long. Prices may still arrive: look again in a minute.',
@@ -87,9 +90,8 @@ export const en = {
       'fund-too-large': 'That file is too large. The file of a fund can have 4 MB and 20,000 rows.',
       'import-not-text':
         'That file cannot be read. Choose a CSV file, or an Excel file (.xlsx) without a password. Save an older Excel file as .xlsx first.',
-      'import-too-many':
-        'That list has more than 500 rows. Split it into smaller files, the oldest first.',
-      'import-too-many-holdings': 'That list has more than 100 rows. Split it into smaller files.',
+      'import-too-many': `That list has more than ${MAX_TRADE_ROWS} rows. Split it into smaller files, the oldest first.`,
+      'import-too-many-holdings': `That list has more than ${MAX_IMPORT_ROWS} rows. Split it into smaller files.`,
       'fund-empty': 'That file is empty. Choose the one with what the fund holds.',
       'fund-headings':
         'No list of holdings was found in that file. It needs a column with the weight of each, and one with its sector or country.',
@@ -181,6 +183,7 @@ export const en = {
       negative: 'This cannot be below zero.',
       'not-positive': 'This must be greater than zero.',
       'over-100': 'This cannot be above 100%.',
+      'drift-points': 'Use a whole number from 1 to 50.',
       date: 'Write a day that exists, as YYYY-MM-DD.',
     },
     deleteNamed: 'Delete "{name}"?',
@@ -260,7 +263,9 @@ export const en = {
     alerts: 'Alerts',
     clearAlert: 'Clear',
     emptyTitle: 'Your ledger starts empty',
-    emptyLede: 'Add a holding or an account to begin tracking what you own and owe.',
+    emptyLede: 'Bring in a list from your broker, or add what you own and owe one by one.',
+    emptyAccounts: 'Group holdings into accounts',
+    emptyAssistant: 'Let your AI assistant fill it in',
     trendMissing: {
       one: '{n} day has no total in your base currency and is not on the graph.',
       other: '{n} days have no total in your base currency and are not on the graph.',
@@ -273,6 +278,7 @@ export const en = {
       zero: 'the earlier day was stored at zero',
     },
     comparedWith: 'vs. {day}',
+    trendSpoken: '{range}: from {from} on {since} to {to} now. Lowest {low}, highest {high}.',
     noTrendYet: 'The trend needs at least two daily totals in your base currency.',
     byCurrency: 'By currency',
     currencyFootnote:
@@ -294,7 +300,8 @@ export const en = {
       bonds: 'Bonds',
       gold: 'Gold',
       cash: 'Cash',
-      other: 'Crypto & other',
+      crypto: 'Crypto',
+      other: 'Other',
     },
   },
   targets: {
@@ -308,8 +315,12 @@ export const en = {
     under: '{points} points under',
     onTarget: 'On target',
     sum: 'The shares add up to {sum}%. Make them add up to 100%.',
+    driftPoints: 'Tell me when a category is this many points from its target',
+    driftHint:
+      'From 1 to 50, or empty for never. You see it on Net worth and under Alerts, without an email, and again after 30 days if it lasts.',
     remove: 'Remove targets',
-    removeConfirm: 'Net worth stops comparing your categories with them.',
+    removeConfirm:
+      'Net worth stops comparing your categories with them, and the alerts about them stop.',
   },
   finder: {
     label: 'Find a share or fund',
@@ -457,7 +468,7 @@ export const en = {
     lede: 'Bring in what you bought, sold and received in the past, from an Excel or CSV file of your broker. Your holdings stay as they are. You see every row before anything is saved.',
     pick: 'Choose a file',
     paste: 'Or paste the list',
-    pasteHint: 'Include the row with the headings. Up to 500 rows.',
+    pasteHint: `Include the row with the headings. Up to ${MAX_TRADE_ROWS} rows.`,
     check: 'Check the list',
     again: 'Check again',
     checking: 'Checking…',
@@ -546,7 +557,7 @@ export const en = {
     title: 'Import holdings',
     open: 'Import a list from your broker',
     lede: 'Bring in what you hold from an Excel or CSV file of your broker. You see what would be added and changed before anything is saved, and an import never closes a holding.',
-    pasteHint: 'Include the row with the headings. Up to 100 rows.',
+    pasteHint: `Include the row with the headings. Up to ${MAX_IMPORT_ROWS} rows.`,
     accountNote: 'The list is compared with the open holdings in this account.',
     field: {
       name: 'Name',
@@ -607,6 +618,50 @@ export const en = {
       other: 'Imported {n} holdings. New prices are on their way.',
     } as CountMessage,
   },
+  summary: {
+    title: 'Summary',
+    empty: 'Add what you own. This screen then shows what changed in a week or a month, and why.',
+    period: 'Period',
+    periods: { '7d': '7 days', '30d': '30 days', 'last-month': 'Last month' } as Record<
+      SummaryPeriod,
+      string
+    >,
+    between: '{first} to {last}',
+    unread: 'This could not be read just now.',
+    noStart:
+      'The change in net worth needs a stored total in {currency} from the start of these days. One is kept for each day.',
+    change: 'Change in net worth',
+    start: 'At the start',
+    end: 'At the end',
+    market: 'Prices and exchange rates',
+    marketNote: 'On the units you held at the start.',
+    traded: 'Bought, sold, added, removed',
+    tradedNote:
+      'What you sold in full counts at its value at the start. The cash counts once you record it.',
+    revalued: 'Values you entered',
+    revaluedNote: 'Cash, debts, property and other values kept by hand.',
+    leftOut:
+      'Left out of both totals, because a price or an exchange rate was missing at one end, or a stock split makes the two days impossible to compare: {names}.',
+    up: 'Rose the most',
+    down: 'Fell the most',
+    recorded: 'Transactions',
+    nothingRecorded: 'None recorded in these days.',
+    purchases: { one: '{n} purchase', other: '{n} purchases' } as CountMessage,
+    sales: { one: '{n} sale', other: '{n} sales' } as CountMessage,
+    trades: 'Bought and sold',
+    income: 'Dividends and interest',
+    fees: 'Separate fees',
+    ratesOfToday: 'At the exchange rates of today.',
+    unconverted: {
+      one: '{n} transaction is out of the sums: no exchange rate is stored for the currency.',
+      other: '{n} transactions are out of the sums: no exchange rate is stored for the currency.',
+    } as CountMessage,
+    alerts: 'Alerts',
+    notes: 'Research you last changed in these days',
+    ahead: 'Coming up, until {day}',
+    nothingAhead: 'Nothing in your calendar by then.',
+    more: 'and {n} more',
+  },
   wholeReturn: {
     title: 'Return',
     open: 'See what your investments returned',
@@ -659,7 +714,8 @@ export const en = {
           'Time-weighted, from the daily closing prices of {n} holdings: money you added or took out does not change it, so you can compare it with a fund or an index.',
       } as CountMessage,
       yearlyAbove: 'The return per year above does count when your money went in.',
-      dividends: 'Dividends count on the day you recorded them.',
+      dividends:
+        'Dividends count on the day you recorded them, or on the last day you held the holding if they came after you sold all of it.',
       without: {
         one: '{n} holding is not in these figures',
         other: '{n} holdings are not in these figures',
@@ -699,7 +755,7 @@ export const en = {
     byHolding: 'By holding, last 12 months',
     expected: 'Expected in the next 12 months',
     expectedNote:
-      'An estimate before tax, at today’s exchange rates: what you hold now, if each holding pays the same as in its last year. A company can change or stop its dividend.',
+      'An estimate at today’s exchange rates: what you hold now, if each holding pays the same as in its last year. Dividends from the price source are before tax. Income you recorded counts as you wrote it. A company can change or stop its dividend.',
     nothing: 'There is nothing to estimate from yet.',
     yields: 'Yield {now}, on cost {cost}',
     yieldNow: 'Yield {now}',
@@ -913,6 +969,23 @@ export const en = {
     deleteTitle: 'Delete this transaction?',
     deleteConfirm: 'The holding itself does not change.',
   },
+  allAlerts: {
+    title: 'Alerts',
+    fired: 'Fired',
+    nothingNew: 'Nothing new has fired.',
+    clearAll: 'Clear all of these',
+    cleared: 'Cleared before',
+    unavailable: 'These alerts could not be read just now. Pull down to try again.',
+    watching: 'Watching',
+    nothingWatched: 'Nothing is watched now. Add an alert on a holding or on a research note.',
+    drift: 'Alerts when a category is this many points from its target: {points}.',
+    changeTargets: 'Change targets',
+    zoneStale:
+      'The valuation has moved since the buy zone was written. Its alert does not fire until the zone is written again.',
+    none: 'No alerts yet',
+    noneHint:
+      'Open a holding with a live price or a research note with a symbol, and add an alert there. All of them are then listed here.',
+  },
   alerts: {
     title: 'Price alerts',
     lede: 'An alert reads the latest price, and fires when the price crosses the line. You get it on Net worth and by email.',
@@ -945,6 +1018,7 @@ export const en = {
       'no-symbol': 'This note has no quote symbol, so there is no price to watch.',
       'no-feed': 'This holding has no live price, so there is no price to watch.',
       closed: 'This holding is closed, so its alerts no longer run.',
+      delisted: 'This holding is delisted, so it gets no new price to watch.',
     },
     obstacle: {
       'no-zone': 'The note has no buy zone, so there is nothing to compare the price against.',
@@ -979,6 +1053,14 @@ export const en = {
     calendarSaved: 'Opened in your device calendar.',
     calendarUnavailable: 'Device calendar access is not available.',
     weekdays: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+    expected: 'Expected dividends',
+    expectedNote:
+      'Estimated from the ex-dividend days and amounts of the last year, before tax. The real day can be some weeks away, and a company can change or stop its dividend. When it announces the day, tap the dividend here and save it as an event.',
+    expectedHint: 'Opens a new event, filled in',
+    around: 'around {day}',
+    dividendTitle: '{name} ex-dividend',
+    estimatedDay:
+      'The day below is an estimate from last year. Change it to the one the company announced.',
   },
   settings: {
     title: 'Settings',
@@ -1025,6 +1107,7 @@ export const en = {
     assistantHint: 'Connect Claude, ChatGPT, or any MCP client using the URL below.',
     disconnect: 'Remove',
     disconnectNamed: 'Remove "{name}"?',
+    scopeUnknown: 'unknown access',
     setupGuide: 'Setup guide (Claude / ChatGPT)',
     badThresholds: 'Write each limit as a whole number of 1 or more.',
     exportSaved: 'Saved {name} in the app.',
@@ -1037,7 +1120,7 @@ export const en = {
     signOut: 'Sign out',
     deleteSection: 'Delete this membership',
     deleteLede:
-      'Permanently deletes every account, holding, research note, calendar entry, alert, and setting. This cannot be undone.',
+      'Permanently deletes every account, holding, transaction, research note, document, calendar entry, alert, and setting. This cannot be undone.',
     deleteEmailLabel: 'Type your email to confirm',
     deletePasswordLabel: 'Current password',
     deletePasswordlessHint:
@@ -1110,6 +1193,7 @@ export const ro: Messages = {
     failures: {
       network: 'Portofoliu nu a putut fi contactat. Verifică conexiunea.',
       timeout: 'Serverul a răspuns prea greu. Încearcă din nou.',
+      'alerts-left': 'Unele alerte nu au fost confirmate. Cele rămase sunt încă în listă.',
       'refresh-busy': 'Așteaptă un minut înainte să actualizezi din nou prețurile.',
       'refresh-timeout':
         'Actualizarea a durat prea mult. Prețurile pot sosi totuși: verifică peste un minut.',
@@ -1125,9 +1209,8 @@ export const ro: Messages = {
         'Fișierul este prea mare. Fișierul unui fond poate avea 4 MB și 20.000 de rânduri.',
       'import-not-text':
         'Fișierul nu poate fi citit. Alege un fișier CSV sau un fișier Excel (.xlsx) fără parolă. Un fișier Excel mai vechi trebuie salvat întâi ca .xlsx.',
-      'import-too-many':
-        'Lista are peste 500 de rânduri. Împarte-o în fișiere mai mici, începând cu cel mai vechi.',
-      'import-too-many-holdings': 'Lista are peste 100 de rânduri. Împarte-o în fișiere mai mici.',
+      'import-too-many': `Lista are peste ${MAX_TRADE_ROWS} de rânduri. Împarte-o în fișiere mai mici, începând cu cel mai vechi.`,
+      'import-too-many-holdings': `Lista are peste ${MAX_IMPORT_ROWS} de rânduri. Împarte-o în fișiere mai mici.`,
       'fund-empty': 'Fișierul este gol. Alege-l pe cel cu deținerile fondului.',
       'fund-headings':
         'În acel fișier nu s-a găsit o listă de dețineri. Trebuie să aibă o coloană cu ponderea fiecăreia și una cu sectorul sau țara.',
@@ -1225,6 +1308,7 @@ export const ro: Messages = {
       negative: 'Valoarea nu poate fi sub zero.',
       'not-positive': 'Valoarea trebuie să fie mai mare decât zero.',
       'over-100': 'Valoarea nu poate depăși 100%.',
+      'drift-points': 'Folosește un număr întreg de la 1 la 50.',
       date: 'Scrie o zi care există, în forma AAAA-LL-ZZ.',
     },
     deleteNamed: 'Ștergi „{name}”?',
@@ -1304,7 +1388,9 @@ export const ro: Messages = {
     alerts: 'Alerte',
     clearAlert: 'Confirmă',
     emptyTitle: 'Registrul începe gol',
-    emptyLede: 'Adaugă o deținere sau un cont pentru a începe evidența averii.',
+    emptyLede: 'Adu o listă de la broker sau adaugă pe rând ce deții și ce datorezi.',
+    emptyAccounts: 'Grupează deținerile în conturi',
+    emptyAssistant: 'Lasă asistentul AI să îl completeze',
     trendMissing: {
       one: '{n} zi nu are un total în moneda de bază și lipsește din grafic.',
       other: '{n} zile nu au un total în moneda de bază și lipsesc din grafic.',
@@ -1318,6 +1404,7 @@ export const ro: Messages = {
       zero: 'ziua anterioară a fost înregistrată cu zero',
     },
     comparedWith: 'față de {day}',
+    trendSpoken: '{range}: de la {from} pe {since} la {to} acum. Minim {low}, maxim {high}.',
     noTrendYet: 'Graficul are nevoie de cel puțin două totaluri zilnice în moneda de bază.',
     byCurrency: 'După monedă',
     currencyFootnote:
@@ -1343,7 +1430,8 @@ export const ro: Messages = {
       bonds: 'Obligațiuni',
       gold: 'Aur',
       cash: 'Numerar',
-      other: 'Cripto și altele',
+      crypto: 'Cripto',
+      other: 'Altele',
     },
   },
   targets: {
@@ -1357,8 +1445,11 @@ export const ro: Messages = {
     under: 'cu {points} puncte sub',
     onTarget: 'La țintă',
     sum: 'Părțile însumează {sum}%. Adu-le la 100%.',
+    driftPoints: 'Anunță-mă când o categorie este la atâtea puncte de țintă',
+    driftHint:
+      'De la 1 la 50. Lasă gol dacă nu vrei să fii anunțat. Apare la Avere netă și la Alerte, fără e-mail, și din nou după 30 de zile dacă durează.',
     remove: 'Șterge țintele',
-    removeConfirm: 'Averea netă nu va mai fi comparată cu ele.',
+    removeConfirm: 'Averea netă nu va mai fi comparată cu ele, iar alertele despre ele se opresc.',
   },
   finder: {
     label: 'Caută o acțiune sau un fond',
@@ -1510,7 +1601,7 @@ export const ro: Messages = {
     lede: 'Adu ce ai cumpărat, vândut și încasat în trecut, dintr-un fișier Excel sau CSV de la broker. Deținerile rămân cum sunt. Vezi fiecare rând înainte să se salveze ceva.',
     pick: 'Alege un fișier',
     paste: 'Sau lipește lista',
-    pasteHint: 'Include și rândul cu titlurile coloanelor. Cel mult 500 de rânduri.',
+    pasteHint: `Include și rândul cu titlurile coloanelor. Cel mult ${MAX_TRADE_ROWS} de rânduri.`,
     check: 'Verifică lista',
     again: 'Verifică din nou',
     checking: 'Se verifică…',
@@ -1624,7 +1715,7 @@ export const ro: Messages = {
     title: 'Importă dețineri',
     open: 'Importă o listă de la broker',
     lede: 'Adu ce deții dintr-un fișier Excel sau CSV de la broker. Vezi ce s-ar adăuga și ce s-ar schimba înainte să se salveze ceva, iar un import nu închide niciodată o deținere.',
-    pasteHint: 'Include și rândul cu titlurile coloanelor. Cel mult 100 de rânduri.',
+    pasteHint: `Include și rândul cu titlurile coloanelor. Cel mult ${MAX_IMPORT_ROWS} de rânduri.`,
     accountNote: 'Lista este comparată cu deținerile deschise din acest cont.',
     field: {
       name: 'Nume',
@@ -1694,6 +1785,49 @@ export const ro: Messages = {
       many: 'S-au importat {n} de dețineri. Prețurile noi sunt pe drum.',
     },
   },
+  summary: {
+    title: 'Rezumat',
+    empty:
+      'Adaugă ce deții. Aici apare apoi ce s-a schimbat într-o săptămână sau o lună, și de ce.',
+    period: 'Perioada',
+    periods: { '7d': '7 zile', '30d': '30 de zile', 'last-month': 'Luna trecută' },
+    between: '{first} – {last}',
+    unread: 'Nu s-a putut citi acum.',
+    noStart:
+      'Schimbarea averii nete are nevoie de un total salvat în {currency} la începutul acestor zile. Se păstrează câte unul pentru fiecare zi.',
+    change: 'Schimbarea averii nete',
+    start: 'La început',
+    end: 'La sfârșit',
+    market: 'Prețuri și cursuri valutare',
+    marketNote: 'La unitățile deținute la început.',
+    traded: 'Cumpărat, vândut, adăugat, eliminat',
+    tradedNote:
+      'Ce ai vândut în întregime contează la valoarea de la început. Banii contează după ce îi înregistrezi.',
+    revalued: 'Valori introduse de tine',
+    revaluedNote: 'Numerar, datorii, imobile și alte valori ținute manual.',
+    leftOut:
+      'În afara ambelor totaluri, fiindcă la unul dintre capete lipsea un preț sau un curs valutar, ori o divizare de acțiuni face zilele imposibil de comparat: {names}.',
+    up: 'Au crescut cel mai mult',
+    down: 'Au scăzut cel mai mult',
+    recorded: 'Tranzacții',
+    nothingRecorded: 'Nimic înregistrat în aceste zile.',
+    purchases: { one: '{n} cumpărare', other: '{n} cumpărări', many: '{n} de cumpărări' },
+    sales: { one: '{n} vânzare', other: '{n} vânzări', many: '{n} de vânzări' },
+    trades: 'Cumpărat și vândut',
+    income: 'Dividende și dobânzi',
+    fees: 'Comisioane separate',
+    ratesOfToday: 'La cursurile valutare de azi.',
+    unconverted: {
+      one: '{n} tranzacție este în afara sumelor: nu există curs valutar pentru monedă.',
+      other: '{n} tranzacții sunt în afara sumelor: nu există curs valutar pentru monedă.',
+      many: '{n} de tranzacții sunt în afara sumelor: nu există curs valutar pentru monedă.',
+    },
+    alerts: 'Alerte',
+    notes: 'Note de cercetare modificate ultima dată în aceste zile',
+    ahead: 'Urmează, până la {day}',
+    nothingAhead: 'Nimic în calendar până atunci.',
+    more: 'și încă {n}',
+  },
   wholeReturn: {
     title: 'Randament',
     open: 'Vezi randamentul investițiilor',
@@ -1750,7 +1884,8 @@ export const ro: Messages = {
         many: 'Ponderat în timp, din prețurile zilnice de închidere pentru {n} de dețineri: banii adăugați sau retrași nu îl schimbă, deci îl poți compara cu un fond sau cu un indice.',
       },
       yearlyAbove: 'Randamentul pe an de mai sus ține cont de momentul în care ai pus banii.',
-      dividends: 'Dividendele contează în ziua în care le-ai înregistrat.',
+      dividends:
+        'Dividendele contează în ziua în care le-ai înregistrat sau, dacă au venit după ce ai vândut tot, în ultima zi în care ai avut deținerea.',
       without: {
         one: '{n} deținere în afara acestor cifre',
         other: '{n} dețineri în afara acestor cifre',
@@ -1792,7 +1927,7 @@ export const ro: Messages = {
     byHolding: 'Pe dețineri, în ultimele 12 luni',
     expected: 'Așteptat în următoarele 12 luni',
     expectedNote:
-      'O estimare înainte de impozit, la cursul de azi: ce deții acum, dacă fiecare deținere plătește ca în ultimul an. O companie își poate schimba sau opri dividendul.',
+      'O estimare la cursul de azi: ce deții acum, dacă fiecare deținere plătește ca în ultimul an. Dividendele de la sursa de prețuri sunt înainte de impozit. Veniturile înregistrate contează așa cum le-ai scris. O companie își poate schimba sau opri dividendul.',
     nothing: 'Nu există încă date pentru o estimare.',
     yields: 'Randament {now}, față de cost {cost}',
     yieldNow: 'Randament {now}',
@@ -2018,6 +2153,24 @@ export const ro: Messages = {
     deleteTitle: 'Ștergi tranzacția?',
     deleteConfirm: 'Deținerea nu se schimbă.',
   },
+  allAlerts: {
+    title: 'Alerte',
+    fired: 'Declanșate',
+    nothingNew: 'Nicio alertă nouă nu s-a declanșat.',
+    clearAll: 'Confirmă-le pe toate',
+    cleared: 'Confirmate anterior',
+    unavailable: 'Alertele nu au putut fi citite acum. Trage în jos ca să încerci din nou.',
+    watching: 'Urmărite',
+    nothingWatched:
+      'Nu este urmărit nimic acum. Adaugă o alertă la o deținere sau la o notă de cercetare.',
+    drift: 'Anunță când o categorie ajunge la această distanță de țintă, în puncte: {points}.',
+    changeTargets: 'Modifică țintele',
+    zoneStale:
+      'Evaluarea s-a schimbat de când a fost scrisă zona de cumpărare. Alerta ei nu se declanșează până când zona este scrisă din nou.',
+    none: 'Nicio alertă încă',
+    noneHint:
+      'Deschide o deținere cu preț live sau o notă de cercetare cu simbol și adaugă acolo o alertă. Toate apar apoi aici.',
+  },
   alerts: {
     title: 'Alerte de preț',
     lede: 'O alertă citește ultimul preț și se declanșează când prețul trece de prag. O primești la Avere netă și pe e-mail.',
@@ -2062,6 +2215,7 @@ export const ro: Messages = {
       'no-symbol': 'Nota nu are simbol de preț, deci nu există un preț de urmărit.',
       'no-feed': 'Deținerea nu are preț live, deci nu există un preț de urmărit.',
       closed: 'Deținerea este închisă, deci alertele ei nu mai rulează.',
+      delisted: 'Deținerea este delistată, deci nu mai primește un preț de urmărit.',
     },
     obstacle: {
       'no-zone': 'Nota nu are zonă de cumpărare, deci prețul nu are cu ce fi comparat.',
@@ -2097,6 +2251,14 @@ export const ro: Messages = {
     calendarSaved: 'Deschis în calendarul dispozitivului.',
     calendarUnavailable: 'Accesul la calendar nu este disponibil.',
     weekdays: ['L', 'M', 'M', 'J', 'V', 'S', 'D'],
+    expected: 'Dividende estimate',
+    expectedNote:
+      'Estimare după zilele ex-dividend și sumele din ultimul an, înainte de impozit. Ziua reală poate fi cu câteva săptămâni mai devreme sau mai târziu, iar o companie își poate schimba sau opri dividendul. Când anunță ziua, atinge dividendul de aici și salvează-l ca eveniment.',
+    expectedHint: 'Deschide un eveniment nou, completat',
+    around: 'în jur de {day}',
+    dividendTitle: '{name}: ex-dividend',
+    estimatedDay:
+      'Ziua de mai jos este o estimare după anul trecut. Schimb-o cu cea anunțată de companie.',
   },
   settings: {
     title: 'Setări',
@@ -2145,6 +2307,7 @@ export const ro: Messages = {
     assistantHint: 'Conectează Claude, ChatGPT sau alt client MCP folosind adresa de mai jos.',
     disconnect: 'Elimină',
     disconnectNamed: 'Elimini „{name}”?',
+    scopeUnknown: 'acces necunoscut',
     setupGuide: 'Ghid de conectare (Claude / ChatGPT)',
     badThresholds: 'Scrie fiecare limită ca număr întreg, cel puțin 1.',
     exportSaved: '{name} a fost salvat în aplicație.',
@@ -2157,7 +2320,7 @@ export const ro: Messages = {
     signOut: 'Deconectează-te',
     deleteSection: 'Șterge calitatea de membru',
     deleteLede:
-      'Șterge definitiv toate conturile, deținerile, notele, evenimentele, alertele și setările. Acțiunea este ireversibilă.',
+      'Șterge definitiv toate conturile, deținerile, tranzacțiile, notele, documentele, evenimentele, alertele și setările. Acțiunea este ireversibilă.',
     deleteEmailLabel: 'Confirmă adresa de e-mail',
     deletePasswordLabel: 'Parola curentă',
     deletePasswordlessHint:

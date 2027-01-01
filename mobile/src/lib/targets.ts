@@ -3,21 +3,24 @@ import {
   CATEGORY_KEYS,
   type CategoryKey,
   type DecimalMark,
+  isDriftPoints,
   parseDecimal,
   sumOfTargets,
   targetsAddUp,
 } from '@portfolio/shared'
 import { type DraftProblem, numberText, type SaveBody } from './drafts'
 
-export type TargetsDraft = Readonly<Record<CategoryKey, string>>
+export type TargetsDraft = Readonly<Record<CategoryKey | 'driftPoints', string>>
 
 export const targetsDraftOf = (
   targets: AllocationTargets | null | undefined,
+  driftPoints: number | null | undefined,
   mark: DecimalMark,
 ): TargetsDraft =>
-  Object.fromEntries(
-    CATEGORY_KEYS.map((key) => [key, numberText(targets?.[key], mark)]),
-  ) as TargetsDraft
+  Object.fromEntries([
+    ...CATEGORY_KEYS.map((key) => [key, numberText(targets?.[key], mark)]),
+    ['driftPoints', numberText(driftPoints, mark)],
+  ]) as TargetsDraft
 
 export type TargetsRead = SaveBody | { readonly ok: false; readonly sum: number }
 
@@ -37,10 +40,15 @@ export function readTargetsDraft(draft: TargetsDraft, mark: DecimalMark): Target
       shares[key] = entry.value
     }
   }
+  const limit = parseDecimal(draft.driftPoints, mark)
+  const driftPoints = limit.kind === 'number' ? limit.value : null
+  if (limit.kind === 'invalid' || (driftPoints !== null && !isDriftPoints(driftPoints))) {
+    problems['driftPoints'] = 'drift-points'
+  }
   if (Object.keys(problems).length > 0) {
     return { ok: false, problems }
   }
   return targetsAddUp(shares)
-    ? { ok: true, body: { allocationTargets: shares } }
+    ? { ok: true, body: { allocationTargets: shares, driftPoints } }
     : { ok: false, sum: sumOfTargets(shares) }
 }

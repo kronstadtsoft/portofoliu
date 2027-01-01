@@ -18,7 +18,6 @@ import {
   POLICY_TITLE,
   type ResearchStatus,
   researchAlertsPath,
-  roundTo,
   type ValuationStamp,
 } from '@portfolio/shared'
 import type {
@@ -131,6 +130,8 @@ export interface DemoStore {
   methodology: StoredVersion[]
   alerts: StoredAlert[]
   inbox: FiredAlertLine[]
+  /** The fired alerts cleared from the inbox, the last one first. */
+  cleared: FiredAlertLine[]
   artifacts: StoredArtifact[]
   transactions: LedgerTransaction[]
   /** What the member wrote for a holding, by its id. */
@@ -205,7 +206,7 @@ const EUR_RATES: Record<Exclude<CurrencyCode, 'EUR'>, number> = {
   CZK: 24.6,
 }
 
-const PAST_DAYS = 420
+export const PAST_DAYS = 420
 
 const CHECKLIST = [
   'I can explain how it makes money',
@@ -221,18 +222,6 @@ const checklist = (checked: readonly boolean[]): ResearchChecklistRow[] =>
     checked: checked[index] === true,
     note: null,
   }))
-
-/** Earlier totals of a ledger worth `today`: a steady rise with small waves in it. */
-export function pastDays(now: Date, today: number): DayTotal[] {
-  return Array.from({ length: PAST_DAYS }, (_, index) => {
-    const ago = PAST_DAYS - index
-    const wave = Math.sin(ago / 9) * 0.006 + Math.sin(ago / 31) * 0.011
-    return {
-      date: `${new Date(now.getTime() - ago * MS_PER_DAY).toISOString().slice(0, 10)}T00:00:00.000Z`,
-      value: roundTo(today * (1 - ago * 0.000_32 + wave - 0.003), 2),
-    }
-  })
-}
 
 export function sampleLedger(now: Date): DemoStore {
   const at = (days: number): string => new Date(now.getTime() + days * MS_PER_DAY).toISOString()
@@ -532,6 +521,7 @@ export function sampleLedger(now: Date): DemoStore {
         research: null,
       },
     ],
+    cleared: [],
     inbox: [
       {
         id: 1,

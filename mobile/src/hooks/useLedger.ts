@@ -1,4 +1,4 @@
-import type { ReturnPeriodKey } from '@portfolio/shared'
+import type { ReturnPeriodKey, SummaryPeriod } from '@portfolio/shared'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { useI18n } from '@/i18n'
@@ -165,6 +165,15 @@ export function useMethodologyHistoryQuery(id: number) {
   })
 }
 
+export function useAlertsQuery() {
+  const { api, session } = useSession()
+  return useQuery({
+    queryKey: ['alerts', session?.user.id],
+    enabled: session !== null,
+    queryFn: () => api.getAlerts(),
+  })
+}
+
 export function useHoldingAlertsQuery(id: number) {
   const { api, session } = useSession()
   return useQuery({
@@ -198,6 +207,15 @@ export function useWholeReturnQuery() {
     queryKey: ['whole-return', session?.user.id, locale],
     enabled: session !== null,
     queryFn: () => api.getWholeReturn(locale),
+  })
+}
+
+export function useSummaryQuery(period: SummaryPeriod) {
+  const { api, session } = useSession()
+  return useQuery({
+    queryKey: ['summary', session?.user.id, period],
+    enabled: session !== null,
+    queryFn: () => api.getSummary(period),
   })
 }
 
@@ -323,10 +341,12 @@ export function useInvalidateLedger() {
       queryClient.invalidateQueries({ queryKey: ['holdings'] }),
       queryClient.invalidateQueries({ queryKey: ['research'] }),
       queryClient.invalidateQueries({ queryKey: ['research-detail'] }),
+      queryClient.invalidateQueries({ queryKey: ['alerts'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-alerts'] }),
       queryClient.invalidateQueries({ queryKey: ['methodology'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-transactions'] }),
       queryClient.invalidateQueries({ queryKey: ['whole-return'] }),
+      queryClient.invalidateQueries({ queryKey: ['summary'] }),
       queryClient.invalidateQueries({ queryKey: ['activity'] }),
       queryClient.invalidateQueries({ queryKey: ['exposure'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-exposure'] }),

@@ -1,6 +1,6 @@
-import type { ExpectedHolding } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
-import { withoutAnnounced } from '../app/lib/expected-dividends.server'
+import type { ExpectedHolding } from '../src'
+import { withoutAnnounced } from '../src'
 
 const dividend = (day: string, holdingId = 1) => ({ holdingId, name: 'Rail', day, amount: 10 })
 

@@ -102,7 +102,6 @@ export function DonutLegend({
               <View style={[styles.dot, { backgroundColor: slice.color }]} />
               <Text
                 maxFontSizeMultiplier={MAX_FONT_SCALE}
-                numberOfLines={1}
                 style={{ fontSize: 13, color: c.ink, flexShrink: 1 }}
               >
                 {slice.label}
@@ -328,17 +327,18 @@ const styles = StyleSheet.create({
   legendRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.sm,
+    // At the largest text a figure goes under its name, which then stays whole.
+    flexWrap: 'wrap',
+    columnGap: space.sm,
   },
   legendLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    flex: 1,
-    minWidth: 0,
+    flexShrink: 1,
   },
   legendRight: {
+    marginLeft: 'auto',
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
