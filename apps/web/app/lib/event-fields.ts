@@ -1,4 +1,11 @@
-import { EVENT_TYPE_LABELS, EVENT_TYPES, type EventType } from '@portfolio/shared'
+import {
+  EVENT_REPEAT_LABELS,
+  EVENT_REPEATS,
+  EVENT_TYPE_LABELS,
+  EVENT_TYPES,
+  type EventType,
+  eventRepeatOf,
+} from '@portfolio/shared'
 import { phrase, said, t } from '../i18n/text'
 import { asRelationId, asText } from './cms-json'
 import { type Draft, dateInputValue, dayToIso, editedFromOf, orNull, textOf } from './ledger-fields'
@@ -22,6 +29,11 @@ export const TYPE_OPTIONS: readonly SelectOption[] = EVENT_TYPES.map((type) => (
   value: type,
   label: EVENT_TYPE_LABELS[type],
 }))
+
+export const REPEAT_OPTIONS: readonly SelectOption[] = [
+  { value: '', label: phrase('Does not repeat') },
+  ...EVENT_REPEATS.map((repeat) => ({ value: repeat, label: EVENT_REPEAT_LABELS[repeat] })),
+]
 
 export function eventTypeOf(value: string): EventType {
   return EVENT_TYPES.includes(value as EventType) ? (value as EventType) : 'custom'
@@ -63,6 +75,7 @@ export function eventDraft(doc: Record<string, unknown>): Draft {
     type: asText(doc['type']) ?? 'custom',
     subject: subjectValue(doc),
     notes: asText(doc['notes']) ?? '',
+    repeats: asText(doc['repeats']) ?? '',
     ...editedFromOf(doc),
   }
 }
@@ -139,6 +152,7 @@ export function eventInput(form: FormData): EventInput {
       research: subject.research,
       notes: orNull(textOf(form, 'notes')),
       done: form.get('done') === 'true',
+      repeats: eventRepeatOf(textOf(form, 'repeats')),
     },
   }
 }

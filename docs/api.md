@@ -1533,8 +1533,9 @@ The calendar. Earnings, ex-dividend dates, AGMs, self-imposed checkpoints.
 | `research` | relationship | → `research`                                                 |
 | `notes`    | textarea     |                                                              |
 | `done`     | checkbox     | default `false`                                              |
+| `repeats`  | select       | `monthly` `quarterly` `half-yearly` `yearly`, or `null`      |
 
-Two hooks:
+Three hooks:
 
 - **`date` truncates to midnight UTC.** `2026-11-20T22:30:00.000Z` is stored as
   `2026-11-20T00:00:00.000Z`. An event is a whole-day marker, and the admin's day-only
@@ -1547,6 +1548,10 @@ Two hooks:
   research note." path: type
   ```
   `checkpoint`, `macro` and `custom` are free-standing.
+- **Marking an event with `repeats` done adds the next one**, a copy on the first such day after
+  today. Days that were missed are left out, and a month that is too short gives its last day.
+  Nothing is added when an event of the same title is already on that day. When the next one
+  cannot be added, such as at the limit of 500 events, the event is still marked done.
 
 ```bash
 curl -sS -X POST "$CMS/api/events" \

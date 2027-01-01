@@ -1,4 +1,4 @@
-import { EVENT_TYPES, type EventType } from '@portfolio/shared'
+import { EVENT_TYPES, type EventType, eventRepeatOf } from '@portfolio/shared'
 import type {
   CalendarDayView,
   CalendarEventView,
@@ -102,6 +102,7 @@ export function readEvents(body: unknown): readonly EventParsed[] {
         iso,
         date: formatDayLong(raw) ?? iso,
         notes: asText(record['notes']),
+        repeats: eventRepeatOf(record['repeats']),
         related: relatedOf(record),
       },
     ]

@@ -1,10 +1,17 @@
-import { EVENT_TYPE_LABELS, EVENT_TYPES, type EventType } from '@portfolio/shared'
+import {
+  EVENT_REPEAT_LABELS,
+  EVENT_REPEATS,
+  EVENT_TYPE_LABELS,
+  EVENT_TYPES,
+  type EventType,
+} from '@portfolio/shared'
 import type { CollectionBeforeValidateHook, CollectionConfig } from 'payload'
 import { ValidationError } from 'payload'
 import { tenantAccess } from '../access/tenant'
 import { toOptions } from '../fields/options'
 import { normaliseOwner, ownedByRequester, stampOwner, tenantOwnerField } from '../fields/owner'
 import { REQUEST_ID_INDEX, requestIdField } from '../fields/requestId'
+import { addNextRepeat } from '../hooks/eventRepeat'
 import { capDocuments } from '../hooks/quota'
 import { refuseStaleWrite } from '../hooks/staleWrite'
 import type { Event as EventDoc } from '../payload-types'
@@ -60,6 +67,7 @@ export const Events: CollectionConfig = {
   },
   defaultSort: 'date',
   hooks: {
+    afterChange: [addNextRepeat],
     beforeChange: [stampOwner],
     beforeValidate: [
       normaliseOwner,
@@ -117,6 +125,14 @@ export const Events: CollectionConfig = {
       name: 'done',
       type: 'checkbox',
       defaultValue: false,
+    },
+    {
+      name: 'repeats',
+      type: 'select',
+      options: toOptions(EVENT_REPEATS, EVENT_REPEAT_LABELS),
+      admin: {
+        description: 'When the event is marked done, the next one is added.',
+      },
     },
   ],
 }

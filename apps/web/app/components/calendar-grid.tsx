@@ -1,6 +1,7 @@
 import {
   EVENT_TYPE_LABELS,
   EVENT_TYPES,
+  type EventRepeat,
   type EventType,
   type ExpectedDividend,
 } from '@portfolio/shared'
@@ -59,6 +60,7 @@ export interface CalendarEventView {
 export interface UpcomingEventView extends CalendarEventView {
   readonly date: string
   readonly notes: string | null
+  readonly repeats: EventRepeat | null
   readonly related: RelatedLink | null
 }
 

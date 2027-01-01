@@ -159,6 +159,14 @@ export const RO = {
   '{documentTitle} — Portofoliu': '{documentTitle} — Portofoliu',
 
   // components/event-form.tsx
+  Repeats: 'Se repetă',
+  'Does not repeat': 'Nu se repetă',
+  'Every month': 'În fiecare lună',
+  'Every 3 months': 'La fiecare 3 luni',
+  'Every 6 months': 'La fiecare 6 luni',
+  'Every year': 'În fiecare an',
+  'When you mark it done, the next one is added to the calendar.':
+    'Când îl marchezi ca făcut, următorul se adaugă în calendar.',
   Title: 'Titlu',
   Date: 'Data',
   'Link to': 'Leagă de',

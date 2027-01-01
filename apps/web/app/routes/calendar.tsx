@@ -1,3 +1,4 @@
+import { EVENT_REPEAT_LABELS } from '@portfolio/shared'
 import { data, Form, Link } from 'react-router'
 import {
   type CalendarDayView,
@@ -20,7 +21,7 @@ import {
   PageHeading,
   SavedNotice,
 } from '../components/ui'
-import { rich, t } from '../i18n/text'
+import { rich, said, t } from '../i18n/text'
 import {
   isoDay,
   monthWindow,
@@ -171,6 +172,11 @@ function UpcomingRow({ event }: { event: UpcomingEventView }) {
         <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <span className="tnum font-mono text-xs text-ink-faint">{event.date}</span>
           <TypeChip type={event.type} />
+          {event.repeats === null ? null : (
+            <span className="text-xs text-ink-faint">
+              {said(EVENT_REPEAT_LABELS[event.repeats])}
+            </span>
+          )}
           {event.related === null ? null : (
             <Link
               to={event.related.to}

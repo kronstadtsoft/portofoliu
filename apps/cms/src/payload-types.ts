@@ -986,6 +986,10 @@ export interface Event {
   research?: (number | null) | Research;
   notes?: string | null;
   done?: boolean | null;
+  /**
+   * When the event is marked done, the next one is added.
+   */
+  repeats?: ('monthly' | 'quarterly' | 'half-yearly' | 'yearly') | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1616,6 +1620,7 @@ export interface EventsSelect<T extends boolean = true> {
   research?: T;
   notes?: T;
   done?: T;
+  repeats?: T;
   updatedAt?: T;
   createdAt?: T;
 }

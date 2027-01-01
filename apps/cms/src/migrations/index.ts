@@ -46,6 +46,7 @@ import * as migration_20261231_151441_fund_contents from './20261231_151441_fund
 import * as migration_20270101_075705_push_devices from './20270101_075705_push_devices';
 import * as migration_20270101_160052_import_memory from './20270101_160052_import_memory';
 import * as migration_20270101_175001_drift_points from './20270101_175001_drift_points';
+import * as migration_20270101_185528_event_repeats from './20270101_185528_event_repeats';
 
 export const migrations = [
   {
@@ -286,6 +287,11 @@ export const migrations = [
   {
     up: migration_20270101_175001_drift_points.up,
     down: migration_20270101_175001_drift_points.down,
-    name: '20270101_175001_drift_points'
+    name: '20270101_175001_drift_points',
+  },
+  {
+    up: migration_20270101_185528_event_repeats.up,
+    down: migration_20270101_185528_event_repeats.down,
+    name: '20270101_185528_event_repeats'
   },
 ];
