@@ -7,10 +7,11 @@ import { Card, KICKER, Money, QUIET_LINK, useBusy } from './ui'
 /** An alert that fired. One that was cleared has nothing left to do. */
 export function InboxRow({ row, cleared = false }: { row: InboxLine; cleared?: boolean }) {
   const busy = useBusy()
+  const fired = firedLine(row.message)
   return (
     <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 py-2.5">
       <div className="min-w-0">
-        <p className="text-sm leading-relaxed">{firedLine(row.message)}</p>
+        <p className="text-sm leading-relaxed">{fired}</p>
         <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-ink-faint">
           {row.price === null ? null : (
             <>
@@ -22,7 +23,11 @@ export function InboxRow({ row, cleared = false }: { row: InboxLine; cleared?: b
           {row.manageAt === null ? null : (
             <>
               <span>·</span>
-              <Link to={row.manageAt} className="underline-offset-2 hover:text-ink hover:underline">
+              <Link
+                to={row.manageAt}
+                aria-label={`${t('Manage the alert')}: ${fired}`}
+                className="underline-offset-2 hover:text-ink hover:underline"
+              >
                 {t('Manage the alert')}
               </Link>
             </>
@@ -33,7 +38,12 @@ export function InboxRow({ row, cleared = false }: { row: InboxLine; cleared?: b
         <Form method="post">
           <input type="hidden" name="intent" value="acknowledge" />
           <input type="hidden" name="eventId" value={row.id} />
-          <button type="submit" disabled={busy} className={QUIET_ACTION}>
+          <button
+            type="submit"
+            aria-label={`${t('Acknowledge')}: ${fired}`}
+            disabled={busy}
+            className={QUIET_ACTION}
+          >
             {t('Acknowledge')}
           </button>
         </Form>

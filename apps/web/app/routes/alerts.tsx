@@ -14,7 +14,7 @@ import {
   useBusy,
 } from '../components/ui'
 import { said, t } from '../i18n/text'
-import { type AlertInbox, INBOX_UNAVAILABLE, type InboxLine } from '../lib/alerts'
+import { type AlertInbox, INBOX_UNAVAILABLE } from '../lib/alerts'
 import {
   acknowledgeEvent,
   acknowledgeEvents,
@@ -58,6 +58,12 @@ export async function action({ request, context }: Route.ActionArgs): Promise<st
 
 export const ErrorBoundary = RouteErrorBoundary
 
+function More({ count }: { count: number }) {
+  return count === 0 ? null : (
+    <p className="mt-3 text-xs text-ink-faint">{t('and {more} more', { more: count })}</p>
+  )
+}
+
 function Fired({ inbox }: { inbox: AlertInbox }) {
   const busy = useBusy()
   const { rows, more, unavailable } = inbox
@@ -88,18 +94,16 @@ function Fired({ inbox }: { inbox: AlertInbox }) {
           ))}
         </ul>
       )}
-      {more === 0 ? null : (
-        <p className="mt-3 text-xs text-ink-faint">{t('and {more} more', { more })}</p>
-      )}
+      <More count={more} />
     </Card>
   )
 }
 
-function Cleared({ rows }: { rows: readonly InboxLine[] | null }) {
-  return rows !== null && rows.length === 0 ? null : (
+function Cleared({ inbox: { rows, more, unavailable } }: { inbox: AlertInbox }) {
+  return rows.length === 0 && !unavailable ? null : (
     <Card className="px-5 py-4">
       <h2 className={KICKER}>{t('Acknowledged before')}</h2>
-      {rows === null ? (
+      {unavailable ? (
         <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{said(INBOX_UNAVAILABLE)}</p>
       ) : (
         <ul className="mt-1 divide-y divide-hairline">
@@ -108,6 +112,7 @@ function Cleared({ rows }: { rows: readonly InboxLine[] | null }) {
           ))}
         </ul>
       )}
+      <More count={more} />
     </Card>
   )
 }
@@ -125,7 +130,7 @@ function Watched({ subject: { name, to, blocked, rows } }: { subject: WatchedSub
       )}
       <ul className="divide-y divide-hairline">
         {rows.map((row) => (
-          <AlertRow key={row.id} row={row} />
+          <AlertRow key={row.id} row={row} subject={name} />
         ))}
       </ul>
     </li>
@@ -135,7 +140,8 @@ function Watched({ subject: { name, to, blocked, rows } }: { subject: WatchedSub
 export default function Alerts({ loaderData, actionData }: Route.ComponentProps) {
   const { inbox, cleared, watched } = loaderData
   const quiet =
-    watched.length === 0 && inbox.rows.length === 0 && !inbox.unavailable && cleared?.length === 0
+    watched.length === 0 &&
+    [inbox, cleared].every(({ rows, unavailable }) => rows.length === 0 && !unavailable)
   return (
     <div className="max-w-3xl space-y-8">
       <PageHeading kicker={t('Net worth')} title={t('Alerts')} />
@@ -166,7 +172,7 @@ export default function Alerts({ loaderData, actionData }: Route.ComponentProps)
               </ul>
             )}
           </Card>
-          <Cleared rows={cleared} />
+          <Cleared inbox={cleared} />
         </>
       )}
     </div>

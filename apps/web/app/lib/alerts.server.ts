@@ -3,8 +3,9 @@ import {
   currencyRequiredMessage,
   effectiveValuation,
   holdingAlertsPath,
+  IN_VALUES_PER_QUERY,
+  inBatches,
   isPriceAlertRule,
-  MEMBER_ALERT_QUOTA,
   researchAlertsPath,
   THRESHOLD_ALERT_RULES,
 } from '@portfolio/shared'
@@ -27,7 +28,6 @@ import {
   alertSentence,
   cooldownPhrase,
   holdingWatchBlockedBecause,
-  type InboxLine,
   lastFiredPhrase,
   NO_SYMBOL_TO_WATCH,
   readAlerts,
@@ -39,10 +39,10 @@ import {
   wholeCooldownHours,
   zoneAlertBlockedBecause,
 } from './alerts'
-import { readBuyZone } from './buy-zone'
+import { readBuyZone, ZONE_STALE_ALERT } from './buy-zone'
 import { latestPrices } from './cms-docs.server'
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
-import type { CmsReader } from './cms-read.server'
+import { type CmsReader, NO_ANSWER, readAllPages, SIGNED_OUT } from './cms-read.server'
 import { locale } from './formats'
 import { currencyOf, numberOf, readForm, textOf } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
@@ -55,14 +55,13 @@ const INBOX_LIMIT = 5
 
 const CLEARED_LIMIT = 20
 
-/** The CMS takes no more ids than this in one query. */
-const CLEARED_AT_ONCE = 50
-
 const ALERT_FALLBACK = phrase('That alert was not saved.')
 
 const ACK_FALLBACK = phrase('That alert could not be cleared from the inbox.')
 
-const ACK_ALL_FALLBACK = phrase('Those alerts could not be cleared from the inbox.')
+const ACK_ALL_FALLBACK = phrase(
+  'Some of those alerts could not be acknowledged. The ones left are still listed.',
+)
 
 const ZONE_FALLBACK = phrase('That confirmation was not saved.')
 
@@ -121,18 +120,19 @@ export async function readAlertBoard(
   }
 }
 
-export async function readAlertInbox(
+async function readFired(
   cms: CmsReader,
   now: Date,
-  limit = INBOX_LIMIT,
+  acknowledged: boolean,
+  limit: number,
 ): Promise<AlertInbox> {
   try {
     const body = await cms.read(
       `/api/alert-events?${query({
-        'where[acknowledgedAt][exists]': 'false',
+        'where[acknowledgedAt][exists]': String(acknowledged),
         depth: '1',
         limit: String(limit),
-        sort: '-firedAt',
+        sort: acknowledged ? '-acknowledgedAt,-firedAt' : '-firedAt',
       })}`,
     )
     const rows = readInboxLines(body, now)
@@ -142,21 +142,8 @@ export async function readAlertInbox(
   }
 }
 
-async function readCleared(cms: CmsReader, now: Date): Promise<readonly InboxLine[] | null> {
-  try {
-    const body = await cms.read(
-      `/api/alert-events?${query({
-        'where[acknowledgedAt][exists]': 'true',
-        depth: '1',
-        limit: String(CLEARED_LIMIT),
-        sort: '-firedAt',
-      })}`,
-    )
-    return readInboxLines(body, now)
-  } catch {
-    return null
-  }
-}
+export const readAlertInbox = (cms: CmsReader, now: Date): Promise<AlertInbox> =>
+  readFired(cms, now, false, INBOX_LIMIT)
 
 /** A holding or a note with the alerts on it. */
 export interface WatchedSubject {
@@ -170,8 +157,8 @@ export interface WatchedSubject {
 
 export interface AlertsPage {
   readonly inbox: AlertInbox
-  /** The latest ones that were cleared, or null when they could not be read. */
-  readonly cleared: readonly InboxLine[] | null
+  /** The ones acknowledged last. */
+  readonly cleared: AlertInbox
   readonly watched: readonly WatchedSubject[]
 }
 
@@ -195,52 +182,52 @@ const SUBJECTS = {
 
 /** The holdings or the notes that alerts are on, by their ids. */
 async function subjectsOf(cms: CmsReader, field: AlertSubjectField, ids: readonly number[]) {
-  if (ids.length === 0) {
-    return []
-  }
-  const body = await cms.read(
-    `${SUBJECTS[field].path}?${query({
-      'where[id][in]': ids.join(','),
-      depth: '0',
-      limit: String(ids.length),
-    })}`,
+  const bodies = await Promise.all(
+    inBatches(ids).map((some) =>
+      cms.read(
+        `${SUBJECTS[field].path}?${query({
+          'where[id][in]': some.join(','),
+          depth: '0',
+          limit: String(some.length),
+        })}`,
+      ),
+    ),
   )
-  return docsOf(body).flatMap((doc) => {
+  return bodies.flatMap(docsOf).flatMap((doc) => {
     const id = asNumber(doc['id'])
-    return id === null ? [] : [{ field, id, doc }]
+    return id === null ? [] : [{ field, id, doc, blocked: SUBJECTS[field].blocked(doc) }]
   })
 }
 
 /** Every alert of a member with what it watches, and every one that fired. */
 export async function readAlertsPage(cms: CmsReader, now: Date): Promise<AlertsPage> {
-  const [body, inbox, cleared] = await Promise.all([
-    cms.read(
-      `/api/alerts?${query({ depth: '0', limit: String(MEMBER_ALERT_QUOTA), sort: 'rule,id' })}`,
-    ),
-    readAlertInbox(cms, now, CLEARED_AT_ONCE),
-    readCleared(cms, now),
+  const [{ docs }, inbox, cleared] = await Promise.all([
+    readAllPages(cms, '/api/alerts', { depth: '0', sort: 'rule,id' }),
+    readFired(cms, now, false, IN_VALUES_PER_QUERY),
+    readFired(cms, now, true, CLEARED_LIMIT),
   ])
-  const placed = docsOf(body).flatMap((doc) => {
+  const placed = docs.flatMap((doc) => {
     const [alert] = readAlerts({ docs: [doc] })
     return alert === undefined
       ? []
       : [{ alert, holding: asRelationId(doc['holding']), research: asRelationId(doc['research']) }]
   })
-  const idsOf = (field: AlertSubjectField) => [
-    ...new Set(placed.flatMap((row) => row[field] ?? [])),
-  ]
+  const idsOf = (field: AlertSubjectField) => placed.flatMap((row) => row[field] ?? [])
   const subjects = (
     await Promise.all([
       subjectsOf(cms, 'holding', idsOf('holding')),
       subjectsOf(cms, 'research', idsOf('research')),
     ])
   ).flat()
-  const symbolOf = (field: AlertSubjectField, doc: Record<string, unknown>) =>
-    asText(doc[SUBJECTS[field].symbol])
-  const symbols = subjects.flatMap(({ field, doc }) => symbolOf(field, doc) ?? [])
-  const prices = await latestPrices(cms, [...new Set(symbols)])
-  const watched = subjects.map(({ field, id, doc }): WatchedSubject => {
-    const symbol = symbolOf(field, doc)
+  // A blocked subject is compared with no price, as on its own page.
+  const symbolOf = ({ field, doc, blocked }: (typeof subjects)[number]) =>
+    blocked === null ? asText(doc[SUBJECTS[field].symbol]) : null
+  const prices = await latestPrices(cms, [
+    ...new Set(subjects.flatMap((subject) => symbolOf(subject) ?? [])),
+  ])
+  const watched = subjects.map((subject): WatchedSubject => {
+    const { field, id, doc, blocked } = subject
+    const symbol = symbolOf(subject)
     const quote = symbol === null ? undefined : prices.get(symbol)
     const zone = readBuyZone(doc['buyZone'])
     const watch = {
@@ -254,8 +241,15 @@ export async function readAlertsPage(cms: CmsReader, now: Date): Promise<AlertsP
       key: `${field}-${id}`,
       name: asText(doc[SUBJECTS[field].name]) ?? '',
       to: SUBJECTS[field].to(id),
-      blocked: SUBJECTS[field].blocked(doc),
-      rows: placed.filter((row) => row[field] === id).map(({ alert }) => lineOf(alert, watch, now)),
+      blocked,
+      rows: placed
+        .filter((row) => row[field] === id)
+        .map(({ alert }) => {
+          const line = lineOf(alert, watch, now)
+          const stale = alert.rule === 'enters-buy-zone' && zone?.stale === true
+          // The page of the note says this beside the zone, which is not on this page.
+          return stale ? { ...line, warning: line.warning ?? t(ZONE_STALE_ALERT) } : line
+        }),
     }
   })
   return {
@@ -438,16 +432,20 @@ export async function acknowledgeEvent(cms: CmsReader, form: FormData): Promise<
 export async function acknowledgeEvents(cms: CmsReader, form: FormData): Promise<string | null> {
   const ids = form
     .getAll('eventId')
-    .slice(0, CLEARED_AT_ONCE)
+    .slice(0, IN_VALUES_PER_QUERY)
     .map((id) => requireRowId(typeof id === 'string' ? id : ''))
   const saved = await writeDoc(
     cms,
     `/api/alert-events?${query({ 'where[id][in]': ids.join(','), depth: '0' })}`,
     'PATCH',
     { acknowledgedAt: new Date().toISOString() },
-    { fallback: ACK_ALL_FALLBACK },
   )
-  return saved.ok ? null : failureText(saved.failure, ACK_ALL_FALLBACK)
+  if (saved.ok) {
+    return null
+  }
+  // Each row is saved on its own, and the CMS does not say in words which ones were not.
+  const { message } = saved.failure
+  return message === SIGNED_OUT || message === NO_ANSWER ? message : ACK_ALL_FALLBACK
 }
 
 export async function confirmBuyZoneDoc(

@@ -40,7 +40,15 @@ export function nothingWatched(noun: string): string {
   )
 }
 
-export function AlertRow({ row }: { row: AlertLine }) {
+export function AlertRow({
+  row,
+  subject,
+}: {
+  row: AlertLine
+  /** What the alert watches, on a page with more than one such thing. */
+  subject?: string
+}) {
+  const about = subject === undefined ? undefined : `${subject}, ${row.sentence}`
   return (
     <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 py-2.5">
       <div className="min-w-0">
@@ -57,12 +65,14 @@ export function AlertRow({ row }: { row: AlertLine }) {
         <RowForm
           intent="alert-pause"
           alertId={row.id}
+          about={about}
           extra={{ name: 'active', value: row.paused ? 'true' : 'false' }}
         >
           {row.paused ? t('Resume') : t('Pause')}
         </RowForm>
         <ConfirmForm
           summary={t('Delete')}
+          summaryLabel={about === undefined ? undefined : `${t('Delete')}: ${about}`}
           note={said(ALERT_DELETE_NOTE)}
           confirm={t('Yes, delete this alert')}
         >

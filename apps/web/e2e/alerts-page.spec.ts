@@ -63,8 +63,8 @@ test('a member sees every alert in one place, and can pause, delete and clear th
     await watching.nth(1).getByRole('button', { name: 'Pause' }).click()
     await expect(watching.nth(1).getByRole('button', { name: 'Resume' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Acknowledge', exact: true }).first().click()
-    await expect(page.getByRole('button', { name: 'Acknowledge', exact: true })).toHaveCount(1)
+    await page.getByRole('button', { name: 'Acknowledge: ' }).first().click()
+    await expect(page.getByRole('button', { name: 'Acknowledge: ' })).toHaveCount(1)
     await expect(page.getByRole('heading', { name: 'Acknowledged before' })).toBeVisible()
     await createDoc(owner, 'alert-events', {
       owner: tenant.id,
@@ -78,6 +78,13 @@ test('a member sees every alert in one place, and can pause, delete and clear th
     await page.getByRole('button', { name: 'Acknowledge all of these' }).click()
     await expect(page.getByText('Nothing new has fired.')).toBeVisible()
     await expect(page.getByText('Rail company passed 23')).toBeVisible()
+
+    // A closed holding says so, and compares nothing any more.
+    await tenant.api.patch(`/api/holdings/${holding}`, {
+      data: { closedAt: new Date().toISOString() },
+    })
+    await page.reload()
+    await expect(watching.nth(1)).toContainText('This holding is closed')
 
     await watching.nth(0).getByText('Delete', { exact: true }).click()
     await watching.nth(0).getByRole('button', { name: 'Yes, delete this alert' }).click()

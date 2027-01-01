@@ -10,11 +10,14 @@ export function RowForm({
   alertId,
   children,
   extra,
+  about,
 }: {
   intent: string
   alertId: number
   children: string
   extra?: { readonly name: string; readonly value: string }
+  /** What the button acts on, for a reader that hears it out of its row. */
+  about?: string | undefined
 }) {
   const busy = useBusy()
   return (
@@ -22,7 +25,12 @@ export function RowForm({
       <input type="hidden" name="intent" value={intent} />
       <input type="hidden" name="alertId" value={alertId} />
       {extra === undefined ? null : <input type="hidden" name={extra.name} value={extra.value} />}
-      <button type="submit" disabled={busy} className={QUIET_ACTION}>
+      <button
+        type="submit"
+        aria-label={about === undefined ? undefined : `${children}: ${about}`}
+        disabled={busy}
+        className={QUIET_ACTION}
+      >
         {children}
       </button>
     </Form>
@@ -42,7 +50,7 @@ export function ConfirmForm({
   confirm: string
   children: ReactNode
   /** What is removed, for a reader that hears the summary out of its row. */
-  summaryLabel?: string
+  summaryLabel?: string | undefined
   className?: string
 }) {
   const busy = useBusy()

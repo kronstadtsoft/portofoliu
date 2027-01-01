@@ -2169,7 +2169,8 @@ export const RO = {
   'Last month': 'Luna trecută',
   'Alerts — Portofoliu': 'Alerte — Portofoliu',
   'See all your alerts': 'Vezi toate alertele',
-  'Those alerts could not be cleared from the inbox.': 'Alertele nu au putut fi confirmate.',
+  'Some of those alerts could not be acknowledged. The ones left are still listed.':
+    'Unele alerte nu au putut fi confirmate. Cele rămase sunt încă în listă.',
   Fired: 'Declanșate',
   'Acknowledge all of these': 'Confirmă-le pe toate',
   'Nothing new has fired.': 'Nicio alertă nouă nu s-a declanșat.',
