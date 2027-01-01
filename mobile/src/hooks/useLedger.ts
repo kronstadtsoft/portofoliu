@@ -1,3 +1,4 @@
+import type { ReturnPeriodKey } from '@portfolio/shared'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { useI18n } from '@/i18n'
@@ -167,6 +168,19 @@ export function useWholeReturnQuery() {
     queryKey: ['whole-return', session?.user.id],
     enabled: session !== null,
     queryFn: () => api.getWholeReturn(),
+  })
+}
+
+export function useReturnOverTimeQuery(asked: {
+  readonly period?: ReturnPeriodKey
+  readonly index?: string
+}) {
+  const { api, session } = useSession()
+  return useQuery({
+    queryKey: ['whole-return', session?.user.id, 'over-time', asked],
+    enabled: session !== null,
+    placeholderData: keepPreviousData,
+    queryFn: () => api.getReturnOverTime(asked),
   })
 }
 

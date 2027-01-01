@@ -5,6 +5,7 @@ import {
   type PortfolioReturn,
   type PushDevice,
   SESSION_SECONDS,
+  type ShownOverTime,
   TWO_STEP_REQUIRED_CODE,
   type UnrecordedDividend,
 } from '@portfolio/shared'
@@ -393,6 +394,14 @@ export function createApiClient(hooks: ClientHooks) {
 
     getWholeReturn(): Promise<PortfolioReturn> {
       return authedJson('/api/mobile/return')
+    },
+
+    /** One period as a line, beside one index. Null when the daily prices did not load. */
+    getReturnOverTime(asked: {
+      readonly period?: string
+      readonly index?: string
+    }): Promise<{ readonly overTime: ShownOverTime | null }> {
+      return authedJson(`/api/mobile/return/over-time?${new URLSearchParams(asked)}`)
     },
 
     findInstruments(typed: string): Promise<{ readonly matches: readonly InstrumentMatch[] }> {

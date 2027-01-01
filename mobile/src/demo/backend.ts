@@ -10,6 +10,7 @@ import {
   MS_PER_DAY,
   positionAfter,
   researchAlertsPath,
+  shownOverTime,
 } from '@portfolio/shared'
 import { File } from 'expo-file-system'
 import { ApiError, type FetchLike } from '@/lib/api'
@@ -462,7 +463,12 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       )
     }
     if (head === 'return') {
-      return json(wholeReturnOf(store, clock()))
+      const { overTime, ...whole } = wholeReturnOf(store, clock())
+      return json(
+        second === 'over-time'
+          ? { overTime: shownOverTime(overTime, params) }
+          : { ...whole, overTime: null },
+      )
     }
     if (head === 'instruments') {
       return json({ matches: demoListings(params.get('q') ?? '') })

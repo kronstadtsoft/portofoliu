@@ -17,6 +17,7 @@ import {
   oldestOf,
   type PushPlatform,
   readPushDevice,
+  shownOverTime,
   TWO_STEP_EXPIRED_CODE,
   TWO_STEP_REQUIRED_CODE,
   TWO_STEP_TOO_MANY_CODE,
@@ -1323,6 +1324,10 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   }
   if (head === 'return' && second === undefined && method === 'GET') {
     return mobileJson(await readWholeReturn(ctx.cms))
+  }
+  if (head === 'return' && second === 'over-time' && third === undefined && method === 'GET') {
+    const { overTime } = await readWholeReturn(ctx.cms, { overTime: true })
+    return mobileJson({ overTime: shownOverTime(overTime, ctx.url.searchParams) })
   }
   if (head === 'exposure' && second === undefined && method === 'GET') {
     return handleExposure(ctx)

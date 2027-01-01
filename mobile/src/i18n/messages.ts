@@ -4,6 +4,7 @@ import type {
   HistoryRowState,
   LeftOutGap,
   ReturnGap,
+  ReturnPeriodKey,
   TradeField,
   TransactionType,
 } from '@portfolio/shared'
@@ -513,6 +514,41 @@ export const en = {
     boughtNote: 'Also with money from earlier sales.',
     noIndex:
       'No comparison with an index is shown. It needs index prices for every day you bought or sold, and an index that could have paid what you took out.',
+    overTime: {
+      title: 'Over time',
+      failed:
+        'The return over time cannot be shown right now, because the daily prices did not load.',
+      none: 'No holding has daily prices to follow yet. For a holding with a price symbol they arrive overnight, and then this part shows how your investments did over a month, a year and longer.',
+      own: 'Your investments',
+      period: 'Period',
+      periods: {
+        '1m': '1 month',
+        '3m': '3 months',
+        ytd: 'This year',
+        '1y': '1 year',
+        '3y': '3 years',
+        '5y': '5 years',
+        all: 'From the start',
+      } as Record<ReturnPeriodKey, string>,
+      aYear: '{rate} a year',
+      since: 'since {day}',
+      between: '{day} to {until}',
+      compare: 'Compare with',
+      chart: 'Chart, {period}. The figures below say the same.',
+      basis: {
+        one: 'Time-weighted, from the daily closing prices of {n} holding: money you added or took out does not change it, so you can compare it with a fund or an index.',
+        other:
+          'Time-weighted, from the daily closing prices of {n} holdings: money you added or took out does not change it, so you can compare it with a fund or an index.',
+      } as CountMessage,
+      yearlyAbove: 'The return per year above does count when your money went in.',
+      dividends: 'Dividends count on the day you recorded them.',
+      without: {
+        one: '{n} holding is not in these figures',
+        other: '{n} holdings are not in these figures',
+      } as CountMessage,
+      withoutNote:
+        'They have no daily prices that match their trades. Those of a new holding arrive overnight. One you price by hand has none, and neither has gold by the ounce or a Romanian government bond.',
+    },
     byHolding: 'By holding',
     perYear: 'per year',
     inTotal: 'in total',
@@ -1319,6 +1355,43 @@ export const ro: Messages = {
     boughtNote: 'Inclusiv cu bani din vânzări anterioare.',
     noIndex:
       'Nu apare o comparație cu un indice. Ea are nevoie de prețurile indicelui în fiecare zi în care ai cumpărat sau ai vândut și de un indice care ar fi putut plăti cât ai retras.',
+    overTime: {
+      title: 'În timp',
+      failed:
+        'Randamentul în timp nu poate fi afișat acum, fiindcă prețurile zilnice nu s-au încărcat.',
+      none: 'Nicio deținere nu are încă prețuri zilnice. Pentru o deținere cu simbol, ele sosesc peste noapte, iar aici apare apoi cum au mers investițiile tale într-o lună, într-un an și mai mult.',
+      own: 'Investițiile tale',
+      period: 'Perioada',
+      periods: {
+        '1m': '1 lună',
+        '3m': '3 luni',
+        ytd: 'Anul acesta',
+        '1y': '1 an',
+        '3y': '3 ani',
+        '5y': '5 ani',
+        all: 'De la început',
+      },
+      aYear: '{rate} pe an',
+      since: 'din {day}',
+      between: '{day} – {until}',
+      compare: 'Compară cu',
+      chart: 'Grafic, {period}. Cifrele de mai jos spun același lucru.',
+      basis: {
+        one: 'Ponderat în timp, din prețurile zilnice de închidere pentru {n} deținere: banii adăugați sau retrași nu îl schimbă, deci îl poți compara cu un fond sau cu un indice.',
+        other:
+          'Ponderat în timp, din prețurile zilnice de închidere pentru {n} dețineri: banii adăugați sau retrași nu îl schimbă, deci îl poți compara cu un fond sau cu un indice.',
+        many: 'Ponderat în timp, din prețurile zilnice de închidere pentru {n} de dețineri: banii adăugați sau retrași nu îl schimbă, deci îl poți compara cu un fond sau cu un indice.',
+      },
+      yearlyAbove: 'Randamentul pe an de mai sus ține cont de momentul în care ai pus banii.',
+      dividends: 'Dividendele contează în ziua în care le-ai înregistrat.',
+      without: {
+        one: '{n} deținere în afara acestor cifre',
+        other: '{n} dețineri în afara acestor cifre',
+        many: '{n} de dețineri în afara acestor cifre',
+      },
+      withoutNote:
+        'Nu au prețuri zilnice care să se potrivească cu tranzacțiile lor. Cele ale unei dețineri noi sosesc peste noapte. O deținere evaluată manual nu are, și nici aurul la uncie sau un titlu de stat românesc.',
+    },
     byHolding: 'Pe dețineri',
     perYear: 'pe an',
     inTotal: 'în total',

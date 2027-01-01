@@ -1453,6 +1453,63 @@ describe('what the phone reads', () => {
     expect(calls.map(({ path }) => path)).not.toContain('/api/price-history')
   })
 
+  it('follows the return from day to day when the phone asks for it', async () => {
+    answers['GET /api/transactions'] = page([])
+    answers['GET /api/market-history'] = page([])
+    const nothing = await asMember('GET', 'return/over-time?period=1y')
+    expect(nothing.status).toBe(200)
+    expect(await nothing.json()).toEqual({ overTime: null })
+
+    answers['GET /api/holdings'] = page([
+      { ...holding, valuation: 'price-feed', symbol: 'ASML.AS', quantity: 1, closedAt: null },
+    ])
+    answers['GET /api/transactions'] = page([
+      {
+        id: 9,
+        holding: 4,
+        type: 'buy',
+        date: new Date(NOW.getTime() - 50 * 86_400_000).toISOString(),
+        quantity: 1,
+        amount: 80,
+        currency: 'EUR',
+      },
+    ])
+    answers[`GET ${MARKET_LATEST_PATH}`] = () =>
+      Response.json({
+        prices: [
+          {
+            symbol: 'ASML.AS',
+            price: 100,
+            currency: 'EUR',
+            fetchedAt: NOW.toISOString(),
+            checkedAt: NOW.toISOString(),
+            source: 'yahoo',
+          },
+        ],
+        fxRates: [],
+      })
+    const days = Object.fromEntries(
+      Array.from({ length: 60 }, (_, ago) => [
+        new Date(NOW.getTime() - ago * 86_400_000).toISOString().slice(0, 10),
+        ago > 20 ? 80 : 100,
+      ]),
+    )
+    answers['GET /api/price-history'] = page([{ symbol: 'ASML.AS', currency: 'EUR', days }])
+
+    const response = await asMember('GET', 'return/over-time?period=1m')
+    expect(await response.json()).toMatchObject({
+      overTime: {
+        holdings: 1,
+        period: '1m',
+        periods: [
+          { key: '1m', total: 25 },
+          { key: 'all', total: 25 },
+        ],
+        withoutPrices: [],
+      },
+    })
+  })
+
   it('sends every open event for reminders with the view the phone opens with, and no other', async () => {
     answers['GET /api/events'] = page([
       { id: 14, title: 'Results', date: '2027-10-21T00:00:00.000Z', type: 'earnings' },
