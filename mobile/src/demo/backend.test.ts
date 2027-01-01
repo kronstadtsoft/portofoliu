@@ -344,3 +344,37 @@ describe('the demo ledger', () => {
     expect((await rowsOf(open())).some((row) => row.id === 1)).toBe(true)
   })
 })
+
+test('the methodology of the sample can be changed, started again and deleted', async () => {
+  const api = open()
+  const [first] = (await api.getMethodology('en')).documents
+  const id = first?.id ?? 0
+  await api.updateMethodology(id, { title: 'My rules' })
+  const { document, versions } = await api.getMethodologyHistory(id, 'en')
+  expect(document.title).toBe('My rules')
+  expect(document.body).toEqual(first?.body)
+  expect(versions.length).toBe(3)
+
+  // A new document is the current one, which archives the one before it.
+  const started = await api.startMethodology('skeleton')
+  const statuses = new Map(
+    (await api.getMethodology('en')).documents.map((one) => [one.id, one.status]),
+  )
+  expect(statuses.get(started.id ?? 0)).toBe('current')
+  expect(statuses.get(id)).toBe('archived')
+  await api.deleteMethodology(id)
+  expect((await api.getMethodology('en')).documents.map((one) => one.id)).toEqual([started.id ?? 0])
+})
+
+test('a new value for a company of the sample stands in its timeline with its reason', async () => {
+  const api = open()
+  const revisions = async () => (await api.getResearchDetail('1')).timeline?.revisions ?? []
+  const before = await revisions()
+  await api.updateResearch('1', {
+    intrinsicValue: { valuePerShare: 95, currency: 'EUR', asOf: null },
+    revisionReason: 'A new line opened.',
+  })
+  const after = await revisions()
+  expect(after.slice(0, -1)).toEqual([...before])
+  expect(after.at(-1)).toMatchObject({ value: 95, reason: 'A new line opened.' })
+})

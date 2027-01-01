@@ -29,6 +29,8 @@ import type {
   HoldingExposureData,
   HoldingsResponse,
   HoldingTransactionsData,
+  MethodologyData,
+  MethodologyHistory,
   MobileUser,
   PendingSplit,
   ResearchDetailData,
@@ -710,6 +712,33 @@ export function createApiClient(hooks: ClientHooks) {
 
     deleteEvent(id: number): Promise<unknown> {
       return authedJson(`/api/mobile/events/${id}`, { method: 'DELETE' })
+    },
+
+    getMethodology(lang: LabelLocale): Promise<MethodologyData> {
+      return authedJson(`/api/mobile/methodology?lang=${lang}`)
+    },
+
+    getMethodologyHistory(id: number, lang: LabelLocale): Promise<MethodologyHistory> {
+      return authedJson(`/api/mobile/methodology/${id}?lang=${lang}`)
+    },
+
+    startMethodology(start: 'skeleton' | 'blank'): Promise<{ readonly id: number | null }> {
+      return authedJson('/api/mobile/methodology', { method: 'POST', ...jsonBody({ start }) })
+    },
+
+    updateMethodology(
+      id: number,
+      body: Record<string, unknown>,
+      expectedUpdatedAt?: string | null,
+    ): Promise<unknown> {
+      return authedJson(`/api/mobile/methodology/${id}`, {
+        method: 'PATCH',
+        ...jsonBody(body, expectedUpdatedAt),
+      })
+    },
+
+    deleteMethodology(id: number): Promise<unknown> {
+      return authedJson(`/api/mobile/methodology/${id}`, { method: 'DELETE' })
     },
 
     getSettings(): Promise<SettingsData> {

@@ -105,6 +105,12 @@ export default function ResearchListScreen() {
           }
         />
 
+        <Button
+          label={t.methodology.open}
+          variant="quiet"
+          onPress={() => router.push('/methodology')}
+        />
+
         <SearchField
           value={search}
           onChangeText={setSearch}

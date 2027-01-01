@@ -8,6 +8,8 @@ import {
   type EventType,
   HOLDING_KIND_LABELS,
   type HoldingKind,
+  POLICY_STATUS_LABELS,
+  type PolicyStatus,
   RESEARCH_STATUS_LABELS,
   type ResearchStatus,
   TRANSACTION_TYPE_LABELS,
@@ -23,6 +25,7 @@ interface Labels {
   readonly checklistItem: Readonly<Record<string, string>>
   readonly eventType: Record<EventType, string>
   readonly holdingKind: Record<HoldingKind, string>
+  readonly policyStatus: Record<PolicyStatus, string>
   readonly researchStatus: Record<ResearchStatus, string>
   readonly transactionType: Record<TransactionType, string>
 }
@@ -40,6 +43,7 @@ const en: Labels = {
   checklistItem: {},
   eventType: EVENT_TYPE_LABELS,
   holdingKind: HOLDING_KIND_LABELS,
+  policyStatus: POLICY_STATUS_LABELS,
   researchStatus: RESEARCH_STATUS_LABELS,
   transactionType: TRANSACTION_TYPE_LABELS,
 }
@@ -104,6 +108,7 @@ const ro: Labels = {
     other: 'Altele',
     liability: 'Datorie',
   },
+  policyStatus: { draft: 'Ciornă', current: 'Curent', archived: 'Arhivat' },
   researchStatus: {
     watchlist: 'De urmărit',
     researching: 'În analiză',

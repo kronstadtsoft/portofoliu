@@ -74,10 +74,13 @@ import {
   verifyMobileUser,
 } from './mobile-auth.server'
 import { type FormFailure, failureText, readFailure, WRITE_FALLBACK } from './payload-errors'
+import { createBlank, createFromSkeleton, listPolicies, listVersions } from './policy.server'
+import { toPolicy } from './policy-fields'
 import { computePortfolio, refreshAfterSave, refreshPrices } from './portfolio.server'
 import { artifactName, shapeResearchDetail } from './research-detail'
 import { quoteSymbolsOf, shapeResearchList } from './research-list'
 import { readResearchList } from './research-list.server'
+import { readRevisionTimeline } from './research-revisions.server'
 import { attachArtifact, LOG_ATTEMPTS, OVERSIZE, oversizeRequest } from './research-write.server'
 import { readSettings, readSettingsTags } from './settings-fields'
 import {
@@ -709,21 +712,34 @@ async function handleResearchDetail(ctx: AuthedContext, id: string): Promise<Res
     settings.ledgerUpsideBasis,
     { staleAfterMinutes: settings.priceStaleAfterMinutes, now },
   )
-  const alerts = await readAlertBoard(
-    ctx.cms,
-    { field: 'research', id },
-    now,
-    {
-      hasSymbol: quoteSymbol !== null,
-      quoteCurrency: detail.quote?.currency ?? null,
-      quotePrice: detail.quote === null ? null : detail.quote.price,
-      hasZone: detail.buyZone !== null,
-      zoneCurrency: detail.buyZone?.currency ?? null,
-    },
-    watchBlockedBecause(quoteSymbol !== null),
-  )
+  const [alerts, timeline] = await Promise.all([
+    readAlertBoard(
+      ctx.cms,
+      { field: 'research', id },
+      now,
+      {
+        hasSymbol: quoteSymbol !== null,
+        quoteCurrency: detail.quote?.currency ?? null,
+        quotePrice: detail.quote === null ? null : detail.quote.price,
+        hasZone: detail.buyZone !== null,
+        zoneCurrency: detail.buyZone?.currency ?? null,
+      },
+      watchBlockedBecause(quoteSymbol !== null),
+    ),
+    readRevisionTimeline(ctx.cms, {
+      id,
+      ownerId: asRelationId(doc['owner']),
+      quoteSymbol,
+      currency: detail.valuation.currency ?? '',
+      settings,
+      // A note is worth showing without it.
+    }).catch(() => null),
+  ])
+  // The phone lists the values. The prices only serve to tell whether they followed the market.
+  const { prices: _prices, ...revised } = timeline ?? {}
   return mobileJson({
     ...detail,
+    ...(timeline === null ? {} : { timeline: revised }),
     updatedAt: asText(doc['updatedAt']),
     checklistTemplateId: asRelationId(doc['checklistTemplate']),
     rawMethod: asText(asRecord(doc['intrinsicValue'])?.['method']),
@@ -743,6 +759,46 @@ async function handleResearchDetail(ctx: AuthedContext, id: string): Promise<Res
     timeZone: settings.timeZone,
     today: todayIso(settings.timeZone),
   })
+}
+
+/** The member's methodology: every document, or one of them with the versions it had. */
+async function handleMethodology(ctx: AuthedContext, id: string | undefined): Promise<Response> {
+  const { method } = ctx.request
+  if (id === undefined && method === 'GET') {
+    const [documents, { timeZone }] = await Promise.all([
+      listPolicies(ctx.cms),
+      getSettings(ctx.cms),
+    ])
+    return mobileJson({ documents, timeZone })
+  }
+  if (id === undefined && method === 'POST') {
+    const body = await readJsonBody(ctx.request)
+    const written = await (body?.['start'] === 'blank' ? createBlank : createFromSkeleton)(ctx.cms)
+    return written.ok
+      ? mobileJson({ id: written.id }, CREATED)
+      : mobileJson(refusalBody(written.failure), BAD_REQUEST)
+  }
+  if (id === undefined || !NUMERIC_ID.test(id)) {
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  if (method === 'GET') {
+    const document = toPolicy(asRecord(await ctx.cms.readMaybe(`/api/policies/${id}?depth=0`)))
+    if (document === null) {
+      return mobileJson({ code: 'not-found', error: 'Document not found.' }, NOT_FOUND)
+    }
+    const [versions, { timeZone }] = await Promise.all([
+      listVersions(ctx.cms, document),
+      getSettings(ctx.cms),
+    ])
+    return mobileJson({ document, versions, timeZone })
+  }
+  if (method === 'DELETE') {
+    return forwardWrite(ctx, `/api/policies/${id}`, 'DELETE')
+  }
+  const body = method === 'PATCH' ? await readJsonBody(ctx.request) : null
+  return body === null
+    ? mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
+    : forwardWrite(ctx, `/api/policies/${id}`, 'PATCH', body)
 }
 
 async function handleHoldingAlerts(ctx: AuthedContext, id: string): Promise<Response> {
@@ -1484,6 +1540,9 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
       }
     }
     return handleCollection(ctx, 'research', second)
+  }
+  if (head === 'methodology' && third === undefined) {
+    return handleMethodology(ctx, second)
   }
   if (head === 'artifacts' && second !== undefined && NUMERIC_ID.test(second)) {
     if (third === 'file' && method === 'GET') {

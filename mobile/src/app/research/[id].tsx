@@ -13,6 +13,7 @@ import { formatIsoDay, formatMoney, formatNumber, formatSignedPct } from '@/lib/
 import { closeKeyboard } from '@/lib/keyboard'
 import { openFile } from '@/lib/openFile'
 import { useSession } from '@/lib/session'
+import { ValueTimeline } from '@/screens/ValueTimeline'
 import { AlertsCard } from '@/ui/AlertsCard'
 import { BuyZoneBar, MarginGauge } from '@/ui/Charts'
 import { perRecord } from '@/ui/perRecord'
@@ -425,6 +426,8 @@ function ResearchDetailScreen() {
             ))}
           </Card>
         ) : null}
+
+        {note.timeline === undefined ? null : <ValueTimeline timeline={note.timeline} />}
 
         {/* Thesis / Bull / Bear prose */}
         {thesisText ? (

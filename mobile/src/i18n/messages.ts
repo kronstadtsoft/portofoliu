@@ -378,6 +378,14 @@ export const en = {
     asRecorded: 'Each quantity is shown as it was recorded.',
   },
   research: {
+    timeline: 'What you thought it was worth',
+    notMoved: 'Your value has not changed yet. Each change appears here with its reason.',
+    noReason: 'No reason given',
+    fromScenarios: 'from the scenarios',
+    tracking:
+      'Your value followed the price in its last {streak} changes. Read your reasons again.',
+    timelineCut:
+      'This note has more saved versions than are read here, so the oldest values are missing.',
     title: 'Research',
     newNote: 'New note',
     editNote: 'Edit note',
@@ -700,6 +708,38 @@ export const en = {
     all: 'All transactions',
     more: 'Show more',
     moreFailed: 'The older transactions did not load.',
+  },
+  methodology: {
+    title: 'Methodology',
+    open: 'How you invest: your methodology',
+    nothing: 'Nothing written yet',
+    about:
+      'A methodology is your standing answer to “how do I decide?”: your principles, what you understand well enough to value, and your rules for valuing, sizing and selling. Write it calmly, and check a hurried decision against it.',
+    versioned:
+      'Every save keeps the text before it, so you can see what you used to believe and when it changed.',
+    noneCurrent:
+      'None of your documents is the current one. Open one and set its status to Current, or start another below.',
+    skeleton: 'Start from an outline',
+    blank: 'Start from a blank page',
+    another: 'Start another',
+    others: 'Other documents',
+    current: 'Current document, changed {when}',
+    empty: 'This document is still empty.',
+    edit: 'Edit',
+    history: 'Earlier versions',
+    name: 'Title',
+    status: 'Status',
+    archives: 'Saving this one as current archives the one that was current before.',
+    text: 'Text',
+    textHint:
+      'A blank line starts a new paragraph. A line that begins with “## ” is a heading, and with “### ” a smaller one.',
+    formatted:
+      'This document has formatting that cannot be edited here, so the text stays as it is. You can change the title and the status.',
+    remove:
+      '“{name}” and every earlier version of it will be deleted for good. This cannot be undone.',
+    undated: 'No date',
+    now: 'As it is now',
+    onlyOne: 'This document was saved once, so there is no earlier version yet.',
   },
   exposure: {
     title: 'Sectors and countries',
@@ -1372,6 +1412,13 @@ export const ro: Messages = {
     asRecorded: 'Fiecare cantitate apare așa cum a fost înregistrată.',
   },
   research: {
+    timeline: 'Cât ai crezut că valorează',
+    notMoved: 'Valoarea ta nu s-a schimbat încă. Fiecare schimbare apare aici, cu motivul ei.',
+    noReason: 'Fără motiv scris',
+    fromScenarios: 'din scenarii',
+    tracking: 'Valoarea ta a urmat prețul la ultimele {streak} schimbări. Recitește-ți motivele.',
+    timelineCut:
+      'Nota are mai multe versiuni salvate decât se citesc aici, deci lipsesc cele mai vechi valori.',
     title: 'Cercetare',
     newNote: 'Notă nouă',
     editNote: 'Modifică nota',
@@ -1736,6 +1783,37 @@ export const ro: Messages = {
     all: 'Toate tranzacțiile',
     more: 'Arată mai multe',
     moreFailed: 'Tranzacțiile mai vechi nu s-au încărcat.',
+  },
+  methodology: {
+    title: 'Metodologie',
+    open: 'Cum investești: metodologia ta',
+    nothing: 'Nimic scris încă',
+    about:
+      'Metodologia este răspunsul tău de durată la „cum decid?”: principiile, ce înțelegi destul de bine ca să evaluezi și regulile de evaluare, de mărime a pozițiilor și de vânzare. Scrie-o pe îndelete și compară cu ea o decizie luată în grabă.',
+    versioned:
+      'Fiecare salvare păstrează textul anterior, deci poți vedea ce credeai înainte și când s-a schimbat.',
+    noneCurrent:
+      'Niciun document nu este cel curent. Deschide unul și alege starea Curent sau începe altul mai jos.',
+    skeleton: 'Începe de la o schiță',
+    blank: 'Începe de la o pagină goală',
+    another: 'Începe altul',
+    others: 'Alte documente',
+    current: 'Document curent, modificat {when}',
+    empty: 'Documentul este încă gol.',
+    edit: 'Modifică',
+    history: 'Versiuni anterioare',
+    name: 'Titlu',
+    status: 'Stare',
+    archives: 'Dacă îl salvezi drept curent, cel curent până acum se arhivează.',
+    text: 'Text',
+    textHint:
+      'Un rând gol începe un paragraf nou. Un rând care începe cu „## ” este un titlu, iar cu „### ” unul mai mic.',
+    formatted:
+      'Documentul are formatare care nu se poate modifica aici, deci textul rămâne cum este. Poți schimba titlul și starea.',
+    remove: '„{name}” și toate versiunile anterioare se șterg definitiv. Nu poți reveni.',
+    undated: 'Fără dată',
+    now: 'Cum este acum',
+    onlyOne: 'Documentul a fost salvat o singură dată, deci nu are încă o versiune anterioară.',
   },
   exposure: {
     title: 'Sectoare și țări',

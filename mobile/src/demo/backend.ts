@@ -7,7 +7,10 @@ import {
   isTrade,
   type LabelLocale,
   type LedgerTransaction,
+  lexicalFromText,
   MS_PER_DAY,
+  POLICY_TITLE,
+  policySkeletonDoc,
   positionAfter,
   researchAlertsPath,
   shownOverTime,
@@ -37,8 +40,11 @@ import {
   holdingAlertsOf,
   holdingExposureOf,
   holdingsOf,
+  methodologyHistoryOf,
+  methodologyOf,
   researchDetailOf,
   researchListOf,
+  revisionOf,
   transactionsOf,
   valued,
   wholeReturnOf,
@@ -181,7 +187,17 @@ function eventFields(body: Body): Partial<StoredEvent> {
 
 /** Setting a zone ties it to the valuation of that moment; a later valuation makes it stale. */
 function noteWith(note: StoredNote, body: Body): StoredNote {
-  const next: StoredNote = { ...note, ...known(BLANK_NOTE, body) }
+  const written: StoredNote = { ...note, ...known(BLANK_NOTE, body) }
+  const before = revisionOf(note)
+  const next =
+    before === null || before.value === written.intrinsicValue.valuePerShare
+      ? written
+      : {
+          ...written,
+          earlierValues: [...note.earlierValues, before],
+          revisionReason:
+            written.revisionReason === note.revisionReason ? null : written.revisionReason,
+        }
   return body['buyZone'] === undefined
     ? next
     : {
@@ -345,6 +361,38 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     }
   }
 
+  /** Keeps a document as it is saved now, behind the versions it had. */
+  function keepMethodology(parent: number, body: Body): void {
+    const last = methodologyOf(store).find(({ id }) => id === parent)
+    const blank = { title: POLICY_TITLE, status: 'draft' as const, body: null }
+    const { title, status, body: text } = { ...blank, ...last, ...known(blank, body) }
+    if (status === 'current') {
+      for (const other of methodologyOf(store)) {
+        if (other.id !== parent && other.status === 'current') {
+          keepMethodology(other.id, { status: 'archived' })
+        }
+      }
+    }
+    const savedAt = clock().toISOString()
+    store.methodology = [
+      ...store.methodology,
+      { id: newId(), parent, title, status, body: text, savedAt },
+    ]
+  }
+
+  function writeMethodology(method: string, id: number | null, body: Body): Response {
+    const document = id === null ? newId() : rowOf(methodologyOf(store), id).id
+    if (method === 'DELETE') {
+      store.methodology = store.methodology.filter(({ parent }) => parent !== document)
+    } else if (id === null) {
+      const text = body['start'] === 'blank' ? lexicalFromText('') : policySkeletonDoc()
+      keepMethodology(document, { status: 'current', body: text })
+    } else {
+      keepMethodology(document, body)
+    }
+    return json({ id: document })
+  }
+
   /** Removes what belongs to a record that is going. An event on two records keeps the other. */
   function unlink(subject: 'holding' | 'research', id: number): void {
     const other = subject === 'holding' ? 'research' : 'holding'
@@ -482,6 +530,13 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     if (head === 'accounts') {
       return json({ accounts: store.accounts })
     }
+    if (head === 'methodology') {
+      return json(
+        second === undefined
+          ? { documents: methodologyOf(store), timeZone: store.settings.timeZone }
+          : methodologyHistoryOf(store, rowOf(methodologyOf(store), id)),
+      )
+    }
     if (head === 'research') {
       return json(
         second === undefined
@@ -604,6 +659,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       throw new ApiError('The sample cannot read files.', 400, 'import-sample')
     }
     const fields = typeof body === 'string' ? (JSON.parse(body) as Body) : {}
+    if (head === 'methodology') {
+      return writeMethodology(method, second === undefined ? null : Number(second), fields)
+    }
     if (method === 'POST') {
       return act(path, fields)
     }
