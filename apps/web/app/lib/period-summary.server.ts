@@ -23,6 +23,9 @@ import { listTransactions } from './transactions.server'
 /** How many alerts, notes and events the page names before it only counts them. */
 const LISTED = 5
 
+// Never a bare day as a bound: the CMS reads one as a whole day, and then skips the other bound.
+const FIRST_INSTANT = 'T00:00:00.000Z'
+
 const LAST_INSTANT = 'T23:59:59.999Z'
 
 interface StoredDay {
@@ -42,7 +45,7 @@ const storedDay = async (
       limit: '1',
       sort,
       'where[baseCurrency][equals]': currency,
-      'where[date][greater_than_equal]': between[0],
+      'where[date][greater_than_equal]': `${between[0]}${FIRST_INSTANT}`,
       'where[date][less_than_equal]': `${between[1]}${LAST_INSTANT}`,
     })}`,
   )
@@ -98,7 +101,7 @@ const NO_START = 'no-start'
 /** What the member recorded in the period, in the base currency at the rates of today. */
 const readRecorded = async (cms: CmsReader, portfolio: Portfolio, days: PeriodDays) => {
   const entries = await listTransactions(cms, {
-    'where[date][greater_than_equal]': addDays(days.after, 1),
+    'where[date][greater_than_equal]': `${addDays(days.after, 1)}${FIRST_INSTANT}`,
     'where[date][less_than_equal]': `${days.until}${LAST_INSTANT}`,
   })
   const factorOf = factorsTo(portfolio.fxRates, portfolio.breakdown.baseCurrency)
@@ -199,7 +202,7 @@ export async function readPeriodSummary(cms: CmsReader, period: SummaryPeriod, n
               depth: '1',
               sort: 'date,id',
               'where[done][not_equals]': 'true',
-              'where[date][greater_than_equal]': today,
+              'where[date][greater_than_equal]': `${today}${FIRST_INSTANT}`,
               'where[date][less_than_equal]': `${ahead}${LAST_INSTANT}`,
             },
             readEvents,

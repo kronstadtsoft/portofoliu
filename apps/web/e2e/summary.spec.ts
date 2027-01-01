@@ -91,6 +91,16 @@ test('a member sees what changed in a week, why, and what comes next', async ({
       },
     })
 
+    // A later day and a later event, which the week has to leave out.
+    await createDoc(owner, 'snapshots', {
+      owner: tenant.id,
+      date: day(-3),
+      baseCurrency: 'EUR',
+      totalValue: 610,
+      breakdown: { holdings: [] },
+    })
+    await createDoc(tenant.api, 'events', { title: 'Far results', date: day(20), type: 'custom' })
+
     await page.goto('/')
     await page.getByRole('link', { name: 'See what changed this week' }).click()
     const worth = page.getByRole('region', { name: 'Net worth' })
@@ -101,6 +111,7 @@ test('a member sees what changed in a week, why, and what comes next', async ({
     await expect(page.getByRole('region', { name: 'Rose the most' })).toContainText('Rail company')
     await expect(page.getByRole('region', { name: 'Transactions' })).toContainText('9.00')
     await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('Rail results')
+    await expect(page.getByText('Far results')).toHaveCount(0)
 
     await page.getByRole('link', { name: 'Last month' }).click()
     await expect(page).toHaveURL(/period=last-month/u)
