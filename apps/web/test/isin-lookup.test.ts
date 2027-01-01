@@ -80,7 +80,7 @@ describe('the search for symbols in an import of holdings', () => {
     const fields = {
       text,
       intent: FIND_SYMBOLS,
-      account: 'direct',
+      account: '',
       symbolColumn: '',
       isinColumn: '1',
       kindColumn: '',
@@ -153,24 +153,27 @@ describe('the search for symbols in an import of holdings', () => {
 
   it('leaves out a holding that is there without a symbol', async () => {
     const seen: string[] = []
+    const holding = (id: number, name: string, account: number | null) => ({
+      id,
+      name,
+      account,
+      symbol: null,
+      kind: 'fund',
+      valuation: 'manual',
+      quantity: 1,
+    })
     const held = {
       ...cms,
-      fetch: () =>
-        Promise.resolve(
-          Response.json({
-            lines: [
-              { row: 1, action: 'update', changes: {} },
-              { row: 2, action: 'create' },
-              { row: 3, action: 'unchanged' },
-            ],
-            notListed: [],
-            planKey: 'key',
-            outcomes: null,
-          }),
-        ),
+      read: (path: string) =>
+        Promise.resolve({
+          docs: path.startsWith('/api/holdings')
+            ? [holding(1, 'APPLE', null), holding(2, 'World fund', 5)]
+            : [],
+          hasNextPage: false,
+        }),
     } as unknown as CmsReader
     await importHoldings(held, page(), () => undefined, answering({}, seen))
-    expect(seen).toEqual([WORLD])
+    expect(seen).toEqual([WORLD, SAP])
   })
 
   it('takes the kind from the listing when the list only gave the type of the account', async () => {

@@ -127,6 +127,11 @@ export interface ReadList {
   readonly draft: ImportDraft
   readonly headers: readonly string[]
   readonly rows: readonly ImportRowDraft[]
+  /**
+   * The rows whose symbol can be looked up. Not one of a holding that is there without a symbol:
+   * with one, the row would add it a second time.
+   */
+  readonly findable: readonly ImportRowDraft[]
   /** The rows to import, in the shape the ledger takes. */
   readonly sent: readonly Record<string, unknown>[]
 }
@@ -172,9 +177,15 @@ export interface KnownSecurities {
   readonly memory: ImportMemory
   /** The symbols of open holdings by their names, where a name has only one. */
   readonly byName: ReadonlyMap<string, string>
+  /** The names of open holdings in the account of the list that have no symbol. */
+  readonly unpriced: ReadonlySet<string>
 }
 
-const NOTHING_KNOWN: KnownSecurities = { memory: NO_IMPORT_MEMORY, byName: new Map() }
+export const NOTHING_KNOWN: KnownSecurities = {
+  memory: NO_IMPORT_MEMORY,
+  byName: new Map(),
+  unpriced: new Set(),
+}
 
 /** How names are compared: a broker's capitals and accents make no other name. */
 export const nameKey = (name: string): string => folded(name).trim()
@@ -298,6 +309,14 @@ export function readList(
     draft,
     headers: table.headers,
     rows: rows.map(({ row }) => row),
+    findable: rows.flatMap(({ row }) =>
+      row.included &&
+      row.symbol === '' &&
+      row.isin !== null &&
+      !known.unpriced.has(nameKey(row.name))
+        ? [row]
+        : [],
+    ),
     sent: rows.filter(({ row }) => row.included).map(({ read }) => read),
   }
 }
@@ -342,10 +361,6 @@ export function planSummary(lines: readonly ImportLine[]): string {
     .map(([total, one, many]) => counted(total, one, many))
     .join(', ')
 }
-
-/** A row of a holding that is there already, even one without a symbol that its name led to. */
-export const isInLedger = (line: ImportLine | undefined): boolean =>
-  line?.action === 'update' || line?.action === 'unchanged'
 
 export function savesIn(lines: readonly ImportLine[]): number {
   return lines.filter((line) => line.action === 'create' || line.action === 'update').length

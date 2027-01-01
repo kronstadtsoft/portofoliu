@@ -43,7 +43,6 @@ import {
   holdingsNameColumn,
   IMPORT_KIND_OPTIONS,
   type ImportRowDraft,
-  isInLedger,
   markOptions,
   PICK_A_MARK,
   PROBLEM_TEXT,
@@ -491,10 +490,7 @@ function ReviewStep({
   )
   const planKey = answer === null ? '' : answer.planKey
   const saves = savesIn(answer?.lines ?? [])
-  const toFind = isinsToFind(
-    list.rows.filter(({ at, included }) => included && !isInLedger(lines.get(at))),
-    asked,
-  )
+  const toFind = isinsToFind(list.findable, asked)
   return (
     // Remounted for each answer, so that every field starts from the list as it was read.
     <div key={planKey} className="space-y-6">

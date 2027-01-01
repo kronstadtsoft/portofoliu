@@ -3,7 +3,6 @@ import {
   type HoldingsNotice,
   type HoldingsReview,
   type ImportAnswer,
-  type ImportLine,
   kindName,
   MAX_IMPORT_ROWS,
   symbolName,
@@ -15,9 +14,9 @@ import {
   accountIdOf,
   EMPTY_LIST,
   fitsHoldings,
-  isInLedger,
   type KnownSecurities,
   NOTHING_CHOSEN,
+  NOTHING_KNOWN,
   nameKey,
   type ReadList,
   readList,
@@ -34,7 +33,7 @@ import {
   notAsked,
   onlyListing,
 } from './isin-lookup'
-import { textOf } from './ledger-fields'
+import { HELD_DIRECTLY, textOf } from './ledger-fields'
 import { listIn, refused } from './list-upload.server'
 import { type FormFailure, NO_FAILURE, readFailure } from './payload-errors'
 
@@ -81,15 +80,24 @@ const ask = (cms: CmsReader, { draft, sent }: ReadList, planKey?: string): Promi
 async function readWithSymbols(
   cms: CmsReader,
   memory: KnownSecurities['memory'],
+  account: string,
   read: (known: KnownSecurities) => ReadList,
 ): Promise<ReadList> {
-  const list = read({ memory, byName: new Map() })
+  const list = read({ ...NOTHING_KNOWN, memory })
   if (!list.rows.some(({ isin, symbol }) => isin !== null && symbol === '')) {
     return list
   }
   const symbols = new Map<string, Set<string>>()
-  for (const { name, symbol, closedAt } of await listHoldings(cms)) {
-    if (symbol !== null && closedAt === null) {
+  const unpriced = new Set<string>()
+  for (const { name, symbol, closedAt, accountId } of await listHoldings(cms)) {
+    if (closedAt !== null) {
+      continue
+    }
+    if (symbol === null) {
+      if (String(accountId ?? HELD_DIRECTLY) === account) {
+        unpriced.add(nameKey(name))
+      }
+    } else {
       symbols.set(nameKey(name), (symbols.get(nameKey(name)) ?? new Set()).add(symbol))
     }
   }
@@ -98,23 +106,16 @@ async function readWithSymbols(
       symbol === undefined || other !== undefined ? [] : [[name, symbol] as const],
     ),
   )
-  return read({ memory, byName })
+  return read({ memory, byName, unpriced })
 }
 
-/**
- * Asks for the symbols that are missing, and writes them where the member would type them. A
- * holding that is there without a symbol is left out: with one, the row would add it again.
- */
+/** Asks for the symbols that are missing, and writes them where the member would type them. */
 async function fillSymbols(
   form: FormData,
   list: ReadList,
-  lines: readonly ImportLine[],
   find: FindSymbols,
 ): Promise<IsinLookup | null> {
-  const sent = sentRows(list)
-  const held = new Set(lines.filter(isInLedger).map(({ row }) => sent[row - 1]))
-  const rows = list.rows.filter(({ at, included }) => included && !held.has(at))
-  const isins = isinsToFind(rows, askedIn(form))
+  const isins = isinsToFind(list.findable, askedIn(form))
   if (isins.length === 0) {
     return null
   }
@@ -122,9 +123,9 @@ async function fillSymbols(
     return notAsked(isins)
   }
   const lookup = await find(isins)
-  for (const { at, isin, symbol, kind } of rows) {
+  for (const { at, isin, kind } of list.findable) {
     const listing = onlyListing(lookup, isin)
-    if (listing !== null && symbol === '') {
+    if (listing !== null) {
       form.set(symbolName(at), listing.symbol)
       // With a symbol, `cash` is the type of the account and says nothing of the holding.
       if (kind === null || kind === 'cash') {
@@ -183,7 +184,9 @@ export async function importHoldings(
   })
   const [{ baseCurrency }, stored] = await Promise.all([getSettings(cms), readKeptMemory(cms)])
   const readAgain = () =>
-    readWithSymbols(cms, stored.memory, (known) => readList(form, text, baseCurrency, known))
+    readWithSymbols(cms, stored.memory, textOf(form, 'account'), (known) =>
+      readList(form, text, baseCurrency, known),
+    )
   let list = await readAgain()
   if (list.rows.length === 0) {
     return refuse(refused(EMPTY_LIST, 'import-empty'))
@@ -194,14 +197,10 @@ export async function importHoldings(
   if (list.sent.length === 0) {
     return refuse(refused(NOTHING_CHOSEN, 'import-nothing'), list)
   }
-  let lookup: IsinLookup | null = null
-  if (find !== undefined && textOf(form, 'intent') === FIND_SYMBOLS) {
-    const before = await ask(cms, list)
-    if (!before.ok) {
-      return refuse(before.failure, list)
-    }
-    lookup = await fillSymbols(form, list, before.answer.lines, find)
-  }
+  const lookup =
+    find !== undefined && textOf(form, 'intent') === FIND_SYMBOLS
+      ? await fillSymbols(form, list, find)
+      : null
   if (lookup !== null && lookup.listings.size > 0) {
     list = await readAgain()
   }
