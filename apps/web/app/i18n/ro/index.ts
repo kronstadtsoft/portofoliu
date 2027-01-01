@@ -2371,11 +2371,15 @@ export const RO = {
     'Tranzacțiile țin de o deținere. Una lăsată pe dinafară care nu are nicio cumpărare aici, sau care vinde mai mult decât cumpără, nu poate fi adăugată din listă: <a>adaugă deținerea</a> întâi, apoi verifică din nou lista.',
   'Not in your ledger': 'Nu este în registrul tău',
   'Holdings to add': 'Dețineri de adăugat',
-  'These are not in your ledger. The ones you tick are added with what the trades leave: compare the quantity with your broker, because a stock split or an older trade can be missing from the list.':
+  'These were not found in your ledger. The ones you tick are added with what the trades leave: compare the quantity with your broker, because a stock split or an older trade can be missing from the list.':
     'Acestea nu sunt în registrul tău. Cele bifate se adaugă cu ce rămâne din tranzacții: compară cantitatea cu cea de la broker, fiindcă din listă poate lipsi o divizare de acțiuni sau o tranzacție mai veche.',
   'Account of the new holdings': 'Contul deținerilor noi',
   'Add {name}': 'Adaugă {name}',
-  'You hold {quantity}': 'Deții {quantity}',
+  'Would hold {quantity}': 'Ai avea {quantity}',
+  'Your ledger already has a holding like this. Pick it above, or tick this to add another one.':
+    'Registrul tău are deja o deținere ca aceasta. Alege-o mai sus sau bifeaz-o aici ca să adaugi încă una.',
+  'row whose holding cannot be added yet': 'rând a cărui deținere nu poate fi adăugată încă',
+  'rows whose holdings cannot be added yet': 'rânduri ale căror dețineri nu pot fi adăugate încă',
   'Sold completely on {day}': 'Vândută complet pe {day}',
   'cost {cost}': 'cost {cost}',
   'Its holding cannot be added yet': 'Deținerea ei nu poate fi adăugată încă',

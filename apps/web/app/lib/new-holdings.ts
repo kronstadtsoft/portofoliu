@@ -42,6 +42,8 @@ export interface NewHolding {
   /** The day of the last sale, when it left nothing. */
   readonly closedOn: string | null
   readonly currency: CurrencyCode
+  /** The ledger has one like it already, such as in another account. */
+  readonly alike: boolean
   readonly adding: boolean
 }
 
@@ -73,6 +75,8 @@ export const answerAt = (
 interface Listed {
   readonly rows: readonly HistoryRow[]
   readonly instruments: readonly ListedInstrument[]
+  /** Whether the ledger already has anything of this symbol or name. */
+  readonly isHeld: (security: { readonly symbol: string; readonly name: string }) => boolean
 }
 
 /**
@@ -81,7 +85,7 @@ interface Listed {
  */
 export function newHoldingsIn(
   form: FormData,
-  { rows, instruments }: Listed,
+  { rows, instruments, isHeld }: Listed,
 ): readonly NewHolding[] {
   if (!form.has(CAN_ADD)) {
     return []
@@ -100,6 +104,7 @@ export function newHoldingsIn(
       const symbol = answer === null ? row.symbol.toUpperCase() : answer.symbol
       const name = row.name || row.symbol || (row.isin ?? '')
       const { quantity, cost } = position
+      const alike = isHeld({ symbol, name })
       return [
         {
           place,
@@ -121,8 +126,9 @@ export function newHoldingsIn(
           cost: quantity === 0 ? null : cost,
           closedOn: quantity === 0 ? position.lastDay : null,
           currency: position.currency,
+          alike,
           // Left out on the page before, where it still had a holding, is an answer too.
-          adding: answer === null ? was === -1 : answer.adding,
+          adding: answer === null ? was === -1 && !alike : answer.adding,
         },
       ]
     })
@@ -144,6 +150,7 @@ export const newHoldingRow = ({
   kind,
   quantity,
   costBasis: cost ?? undefined,
+  closedOn: closedOn ?? undefined,
   // Nothing is left of it, so nothing has to price it. An open one needs a symbol.
   ...(symbol === '' && closedOn !== null ? { manualValue: { amount: 0, currency } } : {}),
 })

@@ -467,6 +467,7 @@ function ReviewStep({
     // Remounted for each answer, so that every field starts from the list as it was read.
     <div key={planKey} className="space-y-6">
       <input type="hidden" name="text" value={list.draft.text} />
+      <input type="hidden" name="isinColumn" value={list.draft.columns.isin ?? ''} />
       <input type="hidden" name="symbolColumn" value={list.draft.columns.symbol ?? ''} />
       <input type="hidden" name="kindColumn" value={list.draft.columns.kind ?? ''} />
       <input type="hidden" name="planKey" value={planKey} />

@@ -25,11 +25,14 @@ import {
   kindName,
   type LearntImport,
   layoutFor,
+  learntLayout,
+  learntSymbols,
   MAX_IMPORT_ROWS,
   NO_IMPORT_MEMORY,
   readImportTable,
   readKindName,
   readTradeTable,
+  symbolKnown,
   symbolName,
 } from '@portfolio/shared'
 import { counted, phrase, t } from '../i18n/text'
@@ -146,6 +149,12 @@ function columnsIn(form: FormData): ImportColumns {
   return columns
 }
 
+/** Columns with that of the ISIN, where there is one. */
+export const withIsin = <Columns extends ImportColumns>(
+  columns: Columns,
+  isin: number | undefined,
+): Columns => (isin === undefined ? columns : { ...columns, isin })
+
 const kindOf = (value: unknown): HoldingKind | null =>
   HOLDING_KINDS.find((kind) => kind === value) ?? null
 
@@ -177,16 +186,18 @@ function readRows(form: FormData, table: ImportTable, { draft, checked, known }:
   // What is on the page belongs to the column it was read from. Another column starts over.
   const sameColumn = (field: 'symbol' | 'kind') =>
     checked && textOf(form, `${field}Column`) === String(draft.columns[field] ?? '')
-  const symbolsTyped = sameColumn('symbol')
+  // Older phone apps do not know this column, so they say nothing of it.
+  const sameIsin =
+    !form.has('isinColumn') || textOf(form, 'isinColumn') === String(draft.columns.isin ?? '')
+  const symbolsTyped = sameColumn('symbol') && sameIsin
   const kindsPicked = sameColumn('kind')
   return table.rows.map((row, at) => {
     const { symbol: written, isin } = codesIn(row, draft.columns)
     const nameIn = wordsIn(row, draft.columns.name)
     const symbol = symbolsTyped
       ? textOf(form, symbolName(at))
-      : isin === null
-        ? written
-        : (known.memory.symbols[isin] ?? (written || (known.byName.get(nameKey(nameIn)) ?? '')))
+      : symbolKnown(known.memory, isin, written) ||
+        (isin === null ? '' : (known.byName.get(nameKey(nameIn)) ?? ''))
     const listed = importRowFrom(row, table.headers, draft, symbol)
     const readKind = kindOf(listed['kind'])
     // Only a pick stays: what the page showed is read again, since it depends on the symbol.
@@ -198,6 +209,7 @@ function readRows(form: FormData, table: ImportTable, { draft, checked, known }:
     const name = String(listed['name'] || listed['symbol'] || (isin ?? ''))
     return {
       read,
+      written: written.toUpperCase(),
       row: {
         at,
         name,
@@ -219,15 +231,6 @@ function pickedMark(form: FormData): DecimalMark | null {
   return (mark === ',' || mark === '.') && mark !== textOf(form, 'guessedMark') ? mark : null
 }
 
-/** Whether two readings take the same fields from the same places. */
-export const sameColumns = (
-  left: Readonly<Partial<Record<string, number>>>,
-  right: Readonly<Partial<Record<string, number>>>,
-): boolean => {
-  const fields = new Set([...Object.keys(left), ...Object.keys(right)])
-  return [...fields].every((field) => left[field] === right[field])
-}
-
 /**
  * Reads the list the form carries. A list seen for the first time is read the way the member had
  * one with the same headings read, and otherwise by its headings.
@@ -243,7 +246,13 @@ export function readList(
   const headers = headersKey(table.headers)
   const layout: ImportLayout | null = checked ? null : layoutFor(known.memory, 'holdings', headers)
   const guessed = guessColumns(table.headers)
-  const columns = checked ? columnsIn(form) : layout === null ? guessed : layout.columns
+  const sent = columnsIn(form)
+  const columns = checked
+    ? form.has(importColumnField('isin'))
+      ? sent
+      : // An older phone app, which was shown the rows with this column and cannot send it back.
+        withIsin(sent, (layoutFor(known.memory, 'holdings', headers)?.columns ?? guessed)['isin'])
+    : (layout?.columns ?? guessed)
   const guessedMark = guessDecimalMark(table, columns)
   const guessedCurrency = guessCurrency(table.headers, fallback) ?? fallback
   const draft: ImportDraft = {
@@ -255,30 +264,28 @@ export function readList(
   }
   const { decimalMark, currency } = draft
   const rows = readRows(form, table, { draft, checked, known })
+  const learnt: LearntImport = {
+    ...learntLayout(
+      known.memory,
+      { list: 'holdings', headers },
+      { columns, choices: { currency, decimalMark } },
+      { columns: guessed, choices: { currency: guessedCurrency, decimalMark: guessedMark } },
+    ),
+    symbols: learntSymbols(
+      known.memory,
+      rows
+        .filter(({ row }) => row.included)
+        .map(({ written, row: { isin, symbol } }) => ({
+          isin,
+          written,
+          symbol: symbol.toUpperCase(),
+        })),
+    ),
+  }
   return {
     guessedMark,
-    remembered: layout !== null,
-    learnt: {
-      layout:
-        headers === null
-          ? null
-          : {
-              list: 'holdings',
-              headers,
-              columns,
-              ...(currency === guessedCurrency ? {} : { currency }),
-              ...(decimalMark === null || decimalMark === guessedMark ? {} : { decimalMark }),
-            },
-      guessed:
-        sameColumns(columns, guessed) &&
-        currency === guessedCurrency &&
-        decimalMark === guessedMark,
-      symbols: Object.fromEntries(
-        rows.flatMap(({ row: { isin, symbol, included } }) =>
-          isin !== null && symbol !== '' && included ? [[isin, symbol.toUpperCase()]] : [],
-        ),
-      ),
-    },
+    remembered: layout !== null && !learnt.guessed,
+    learnt,
     draft,
     headers: table.headers,
     rows: rows.map(({ row }) => row),

@@ -101,6 +101,98 @@ export const headersKey = (headers: readonly string[]): string | null => {
 const sameLayout = (layout: ImportLayout, { list, headers }: ImportLayout): boolean =>
   layout.list === list && layout.headers === headers
 
+/**
+ * The symbol of a row. What the list writes counts, unless the member gave the same one with its
+ * market before: one ISIN can be held on two markets, and each row says which one it is of.
+ */
+export const symbolKnown = (
+  { symbols }: ImportMemory,
+  isin: string | null,
+  written: string,
+): string => {
+  const known = symbols[isin ?? '']
+  return known !== undefined &&
+    (written === '' || known.toUpperCase().startsWith(`${written.toUpperCase()}.`))
+    ? known
+    : written
+}
+
+/** A row that was saved: the symbol in the list, and the one of its holding. */
+export interface NamedSecurity {
+  readonly isin: string | null
+  readonly written: string
+  readonly symbol: string
+}
+
+/**
+ * The symbols a saved list teaches. One that the list writes itself never replaces what is known,
+ * and an ISIN with several symbols teaches nothing.
+ */
+export const learntSymbols = (
+  { symbols }: ImportMemory,
+  rows: readonly NamedSecurity[],
+): Readonly<Record<string, string>> => {
+  const found = new Map<string, Set<string>>()
+  for (const { isin, written, symbol } of rows) {
+    if (isin !== null && symbol !== '' && (written !== symbol || symbols[isin] === undefined)) {
+      found.set(isin, (found.get(isin) ?? new Set()).add(symbol))
+    }
+  }
+  return Object.fromEntries(
+    [...found].flatMap(([isin, [symbol, other]]) =>
+      symbol === undefined || other !== undefined ? [] : [[isin, symbol]],
+    ),
+  )
+}
+
+/** What the member can choose about a list beside its columns. */
+type LayoutChoices = Pick<ImportLayout, 'currency' | 'decimalMark' | 'dayOrder'>
+
+/** Whether two readings take the same fields from the same places. */
+export const sameColumns = (
+  left: Readonly<Partial<Record<string, number>>>,
+  right: Readonly<Partial<Record<string, number>>>,
+): boolean => {
+  const fields = new Set([...Object.keys(left), ...Object.keys(right)])
+  return [...fields].every((field) => left[field] === right[field])
+}
+
+interface Read {
+  readonly columns: Readonly<Partial<Record<string, number>>>
+  readonly choices: { readonly [Name in keyof LayoutChoices]: LayoutChoices[Name] | null }
+}
+
+/**
+ * How a list was read, as far as the app would not read it so by itself. A choice made before
+ * stays when this list happens to point to the same: the next one may not.
+ */
+export const learntLayout = (
+  memory: ImportMemory,
+  { list, headers }: { readonly list: ListKind; readonly headers: string | null },
+  read: Read,
+  guess: Read,
+): Pick<LearntImport, 'layout' | 'guessed'> => {
+  if (headers === null) {
+    return { layout: null, guessed: true }
+  }
+  const before = layoutFor(memory, list, headers)
+  const kept = <Name extends keyof LayoutChoices>(name: Name) => {
+    const chosen = read.choices[name] ?? null
+    return chosen !== null && (chosen !== guess.choices[name] || chosen === before?.[name])
+      ? { [name]: chosen }
+      : {}
+  }
+  const choices: LayoutChoices = {
+    ...kept('currency'),
+    ...kept('decimalMark'),
+    ...kept('dayOrder'),
+  }
+  return {
+    layout: { list, headers, columns: columnsOf(read.columns), ...choices },
+    guessed: sameColumns(read.columns, guess.columns) && Object.keys(choices).length === 0,
+  }
+}
+
 /** What one saved import taught. */
 export interface LearntImport {
   /** How the list was read. Null when its headings cannot tell it from others. */

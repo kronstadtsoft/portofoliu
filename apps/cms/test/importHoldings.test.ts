@@ -261,3 +261,24 @@ describe('who may import, and into what', () => {
     expect((await staged().send(body)).status).toBe(status)
   })
 })
+
+describe('importing a position that has ended', () => {
+  it('adds it closed, and never over an open one', async () => {
+    const { send, writes } = staged()
+    const body = {
+      accountId: ACCOUNT,
+      rows: [
+        { symbol: 'VWCE.DE', quantity: 0, closedOn: '2026-05-02' },
+        { symbol: 'AAPL', quantity: 0, closedOn: '2026-05-02' },
+      ],
+    }
+    const { body: preview } = await send(body)
+    expect(preview.lines).toMatchObject([
+      { action: 'create' },
+      { action: 'problem', problem: 'ambiguous' },
+    ])
+    await send({ ...body, planKey: preview.planKey })
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toMatchObject({ data: { closedAt: '2026-05-02T00:00:00.000Z', quantity: 0 } })
+  })
+})

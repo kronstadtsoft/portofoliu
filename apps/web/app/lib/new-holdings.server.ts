@@ -1,15 +1,12 @@
-import type { ImportAnswer } from '@portfolio/shared'
+import { samePosition } from '@portfolio/shared'
 import { phrase } from '../i18n/text'
 import type { HoldingDoc } from './cms-docs.server'
 import type { CmsReader } from './cms-read.server'
 import { PROBLEM_TEXT } from './holdings-import'
-import { writeDoc } from './ledger-write.server'
-import { log } from './log.server'
+import { askLedger, CONFLICT } from './holdings-import.server'
 import { draftIdOf, type NewHolding, newHoldingRow } from './new-holdings'
-import { type FormFailure, readFailure } from './payload-errors'
+import type { FormFailure } from './payload-errors'
 import type { ReadHistory } from './transactions-import'
-
-const CONFLICT = 409
 
 const NOT_CHECKED = phrase('The new holdings could not be checked. Try again in a moment.')
 
@@ -37,18 +34,13 @@ interface Into {
   readonly held: readonly HoldingDoc[]
 }
 
-const same = (left: string, right: string): boolean =>
-  left.trim().toLowerCase() === right.trim().toLowerCase()
-
 /** The ledger would change a holding that is there already, and these are only to be added. */
-const isHeld = ({ account, held }: Into, { symbol, name }: NewHolding): boolean =>
+const isHeld = ({ account, held }: Into, one: NewHolding): boolean =>
   held.some(
     (holding) =>
       holding.accountId === account &&
       holding.closedAt === null &&
-      (symbol === ''
-        ? holding.symbol === null && same(holding.name, name)
-        : same(holding.symbol ?? '', symbol)),
+      samePosition({ ...holding, symbol: holding.symbol ?? null }, one),
   )
 
 const split = (list: ReadHistory, into: Into) => {
@@ -59,15 +51,10 @@ const split = (list: ReadHistory, into: Into) => {
 
 const ask = (
   cms: CmsReader,
-  account: number | null,
+  accountId: number | null,
   sent: readonly NewHolding[],
   planKey?: string,
-): Promise<Response> =>
-  cms.fetch('/api/holdings/import', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ accountId: account, rows: sent.map(newHoldingRow), planKey }),
-  })
+) => askLedger(cms, { accountId, rows: sent.map(newHoldingRow), planKey }, NOT_CHECKED)
 
 /** Asks the ledger whether the holdings could be added, which saves nothing. */
 export async function checkAdditions(
@@ -85,10 +72,10 @@ export async function checkAdditions(
   if (!response.ok) {
     return {
       additions: { account, planKey: '', problems },
-      failure: await readFailure(response, NOT_CHECKED),
+      failure: response.failure,
     }
   }
-  const { lines, planKey } = (await response.json()) as ImportAnswer
+  const { lines, planKey } = response.answer
   for (const line of lines) {
     const place = sent[line.row - 1]?.place
     if (place !== undefined && line.action !== 'create') {
@@ -117,7 +104,7 @@ export type Added =
       readonly reasons: ReadonlyMap<number, string>
     }
 
-/** Adds the holdings as the member saw them. One that was sold completely is closed at once. */
+/** Adds the holdings as the member saw them. One that was sold completely is added closed. */
 export async function addHoldings(
   cms: CmsReader,
   list: ReadHistory,
@@ -133,10 +120,9 @@ export async function addHoldings(
   if (!response.ok) {
     return response.status === CONFLICT
       ? { state: 'changed' }
-      : { state: 'refused', failure: await readFailure(response, NOT_CHECKED) }
+      : { state: 'refused', failure: response.failure }
   }
-  const { outcomes } = (await response.json()) as ImportAnswer
-  for (const outcome of outcomes ?? []) {
+  for (const outcome of response.answer.outcomes ?? []) {
     const one = sent[outcome.row - 1]
     if (one === undefined) {
       continue
@@ -146,14 +132,6 @@ export async function addHoldings(
       continue
     }
     ids.set(draftIdOf(one.place), outcome.holdingId)
-    if (one.closedOn !== null) {
-      const closed = await writeDoc(cms, `/api/holdings/${outcome.holdingId}`, 'PATCH', {
-        closedAt: `${one.closedOn}T00:00:00.000Z`,
-      })
-      if (!closed.ok) {
-        log('warn', 'a holding added as sold stayed open', { holding: outcome.holdingId })
-      }
-    }
   }
   return { state: 'added', ids, reasons }
 }

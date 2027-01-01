@@ -25,7 +25,7 @@ import { textOf } from './ledger-fields'
 import { listIn, refused } from './list-upload.server'
 import { type FormFailure, NO_FAILURE, readFailure } from './payload-errors'
 
-const CONFLICT = 409
+export const CONFLICT = 409
 
 const IMPORT_PATH = '/api/holdings/import'
 
@@ -35,20 +35,31 @@ type Asked =
   | { readonly ok: true; readonly answer: ImportAnswer }
   | { readonly ok: false; readonly status: number; readonly failure: FormFailure }
 
-async function ask(cms: CmsReader, list: ReadList, planKey?: string): Promise<Asked> {
+interface Question {
+  readonly accountId: number | null
+  readonly rows: readonly Record<string, unknown>[]
+  /** Saves the plan that it names. Without it nothing is saved. */
+  readonly planKey?: string | undefined
+}
+
+/** Compares rows with an account of the ledger. */
+export async function askLedger(
+  cms: CmsReader,
+  question: Question,
+  unanswered: string,
+): Promise<Asked> {
   const response = await cms.fetch(IMPORT_PATH, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ accountId: accountIdOf(list.draft), rows: list.sent, planKey }),
+    body: JSON.stringify(question),
   })
   return response.ok
     ? { ok: true, answer: (await response.json()) as ImportAnswer }
-    : {
-        ok: false,
-        status: response.status,
-        failure: await readFailure(response, NOT_CHECKED),
-      }
+    : { ok: false, status: response.status, failure: await readFailure(response, unanswered) }
 }
+
+const ask = (cms: CmsReader, { draft, sent }: ReadList, planKey?: string): Promise<Asked> =>
+  askLedger(cms, { accountId: accountIdOf(draft), rows: sent, planKey }, NOT_CHECKED)
 
 /**
  * Reads a list, and once more with the names of the ledger when a row has an ISIN and no symbol. It

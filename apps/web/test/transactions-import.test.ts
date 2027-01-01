@@ -8,6 +8,7 @@ import {
 } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import type { HoldingDoc } from '../app/lib/cms-docs.server'
+import { ADD, CAN_ADD, newKindField, newSymbolField } from '../app/lib/new-holdings'
 import {
   historySelects,
   historySummary,
@@ -120,7 +121,7 @@ const entry = (over: Partial<LedgerTransaction>): LedgerTransaction => ({
 describe('a history of transactions', () => {
   it('finds the holding by its symbol without the market, or by its name', () => {
     const list = read()
-    expect(list.instruments).toEqual([
+    expect(list.instruments).toMatchObject([
       { key: 'vwce', label: 'VWCE', rows: 3, holdingId: 1 },
       { key: 'nvidia', label: 'Nvidia', rows: 1, holdingId: 2 },
       { key: 'msft', label: 'MSFT · Microsoft', rows: 1, holdingId: null },
@@ -268,5 +269,93 @@ describe('a list of trades with ISINs and headings of its own', () => {
     const again = readHistory(new FormData(), ODD, 'EUR', HOLDINGS, memory)
     expect(again.remembered).toBe(true)
     expect(again.rows[0]).toMatchObject({ holdingId: 1, read: { day: '2025-04-03', amount: 250 } })
+  })
+  it('keeps an order of days that a list in between happens to show by itself', () => {
+    const [head] = ODD.split('\n')
+    const memory = learnImport(NO_IMPORT_MEMORY, {
+      layout: {
+        list: 'trades',
+        headers: JSON.stringify(head?.split(',')),
+        columns: { date: 0, type: 1, name: 2, isin: 3, quantity: 4, amount: 5 },
+        dayOrder: 'day-first',
+      },
+      guessed: false,
+      symbols: {},
+    })
+    const clear = `${head}\n25/04/2025,Buy,Some fund,IE00BK5BQT80,2,250`
+    const seen = readHistory(new FormData(), clear, 'EUR', HOLDINGS, memory ?? undefined)
+    expect(seen.guessedOrder).toBe('day-first')
+    expect(seen.learnt).toMatchObject({ guessed: false, layout: { dayOrder: 'day-first' } })
+  })
+
+  it('keeps the ticks of a phone app that does not know the ISIN column', () => {
+    const text = 'Date,Type,Symbol,ISIN,Quantity,Amount\n2025-04-03,Buy,NVDA,US67066G1040,1,100'
+    const list = read(new FormData(), text)
+    const form = posted(list, {}, [0])
+    form.delete('column.isin')
+    const again = read(form, text)
+    expect(states(again)).toEqual(['left-out'])
+    expect(again.learnt.guessed).toBe(true)
+  })
+
+  it('goes by the symbol in the list when an ISIN is held on two markets', () => {
+    const held = [
+      holding(1, { symbol: 'VWRA.L', name: 'London' }),
+      holding(2, { symbol: 'VWCE.DE', name: 'Xetra' }),
+    ]
+    const text = [
+      'Date,Type,Symbol,ISIN,Quantity,Amount',
+      '2025-04-03,Buy,VWRA.L,IE00BK5BQT80,1,100',
+      '2025-04-04,Buy,VWCE.DE,IE00BK5BQT80,1,110',
+    ].join('\n')
+    const memory = { layouts: [], symbols: { IE00BK5BQT80: 'VWCE.DE' } }
+    const list = readHistory(new FormData(), text, 'EUR', held, memory)
+    expect(list.rows.map(({ holdingId }) => holdingId)).toEqual([1, 2])
+    expect(readHistory(new FormData(), text, 'EUR', held).learnt.symbols).toEqual({})
+  })
+})
+
+describe('holdings that a list names and the ledger does not have', () => {
+  const text = [
+    'Date,Type,Symbol,Quantity,Amount',
+    '2025-02-14,Buy,AAPL,2,300',
+    '2025-02-14,Buy,MSFT,1,400',
+    '2025-03-14,Sell,MSFT,1,410',
+  ].join('\n')
+  const asked = (form: FormData, held: readonly HoldingDoc[]) => {
+    form.set(CAN_ADD, '1')
+    return readHistory(form, text, 'EUR', held)
+  }
+  const inAccount = (id: number, accountId: number) =>
+    holding(id, { symbol: 'AAPL', name: 'Apple', accountId })
+
+  it('offers them with what the trades leave', () => {
+    const list = asked(new FormData(), [])
+    expect(list.newHoldings).toMatchObject([
+      { symbol: 'AAPL', kind: 'stock', quantity: 2, closedOn: null, adding: true },
+      { symbol: 'MSFT', quantity: 0, closedOn: '2025-03-14', adding: true },
+    ])
+    expect(states(list)).toEqual(['new', 'new', 'new'])
+  })
+
+  it('does not tick one that the ledger has in two accounts', () => {
+    const list = asked(new FormData(), [inAccount(1, 7), inAccount(2, 8)])
+    expect(list.newHoldings).toMatchObject([
+      { symbol: 'AAPL', alike: true, adding: false },
+      { symbol: 'MSFT', alike: false, adding: true },
+    ])
+    expect(states(list)).toEqual(['no-holding', 'new', 'new'])
+  })
+
+  it('takes one that an unfinished save added, only from the account it goes to', () => {
+    const answers = { [newSymbolField(0)]: 'AAPL', [newKindField(0)]: 'stock', account: '8' }
+    const again = (held: readonly HoldingDoc[]) => {
+      const form = posted(asked(new FormData(), []), answers)
+      form.append(ADD, '0')
+      return asked(form, held)
+    }
+    expect(again([inAccount(1, 7)]).instruments[0]?.holdingId).toBeNull()
+    expect(again([inAccount(1, 7)]).newHoldings[0]).toMatchObject({ alike: true, adding: true })
+    expect(again([inAccount(1, 7), inAccount(2, 8)]).instruments[0]?.holdingId).toBe(2)
   })
 })

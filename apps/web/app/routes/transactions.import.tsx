@@ -224,7 +224,13 @@ function HoldingFields({ list, choices }: Pick<Review, 'list' | 'choices'>) {
   if (list.instruments.length === 0) {
     return null
   }
-  const canAdd = new Set(list.newHoldings.map(({ place }) => place))
+  const alike = new Map(list.newHoldings.map((one) => [one.place, one.alike]))
+  const labelWithout = (place: number) =>
+    alike.has(place)
+      ? alike.get(place) === true
+        ? t('Pick one')
+        : t('Not in your ledger')
+      : t('Leave out')
   return (
     <fieldset className="space-y-4">
       <legend className={`mb-3 ${KICKER}`}>{t('Which holding each one is')}</legend>
@@ -236,17 +242,14 @@ function HoldingFields({ list, choices }: Pick<Review, 'list' | 'choices'>) {
               label={label}
               name={historyHoldingField(place)}
               defaultValue={String(holdingId ?? '')}
-              options={[
-                { value: '', label: canAdd.has(place) ? t('Not in your ledger') : t('Leave out') },
-                ...choices,
-              ]}
+              options={[{ value: '', label: labelWithout(place) }, ...choices]}
               hint={counted(rows, 'row', 'rows')}
             />
           </div>
         ))}
       </div>
       {list.instruments.every(
-        ({ holdingId }, place) => holdingId !== null || canAdd.has(place),
+        ({ holdingId }, place) => holdingId !== null || alike.has(place),
       ) ? null : (
         <p className="max-w-xl text-sm text-ink-soft">
           {rich(
@@ -260,7 +263,7 @@ function HoldingFields({ list, choices }: Pick<Review, 'list' | 'choices'>) {
 }
 
 function NewHoldingRow({ one, problem }: { one: NewHolding; problem: string | undefined }) {
-  const { place, label, name, symbol, kind, quantity, cost, closedOn, adding } = one
+  const { place, label, name, symbol, kind, quantity, cost, closedOn, alike, adding } = one
   return (
     <Row>
       <Td>
@@ -277,7 +280,7 @@ function NewHoldingRow({ one, problem }: { one: NewHolding; problem: string | un
         {label}
         <div className="mt-1 text-xs text-ink-soft">
           {closedOn === null
-            ? rich('You hold {quantity}', { quantity: <Quantity quantity={quantity} /> })
+            ? rich('Would hold {quantity}', { quantity: <Quantity quantity={quantity} /> })
             : t('Sold completely on {day}', { day: formatDay(closedOn) ?? closedOn })}
           {cost === null ? null : (
             <>
@@ -286,6 +289,13 @@ function NewHoldingRow({ one, problem }: { one: NewHolding; problem: string | un
             </>
           )}
         </div>
+        {alike && problem === undefined ? (
+          <p className="mt-1 text-xs text-flag-ink">
+            {t(
+              'Your ledger already has a holding like this. Pick it above, or tick this to add another one.',
+            )}
+          </p>
+        ) : null}
         {problem === undefined ? null : <p className="mt-1 text-xs text-down">{said(problem)}</p>}
       </Td>
       <Td flush={true}>
@@ -329,7 +339,7 @@ function NewHoldings({
       <h2 className={KICKER}>{t('Holdings to add')}</h2>
       <p className="max-w-xl text-sm text-ink-soft">
         {t(
-          'These are not in your ledger. The ones you tick are added with what the trades leave: compare the quantity with your broker, because a stock split or an older trade can be missing from the list.',
+          'These were not found in your ledger. The ones you tick are added with what the trades leave: compare the quantity with your broker, because a stock split or an older trade can be missing from the list.',
         )}
       </p>
       <div className="max-w-xl">
@@ -549,10 +559,12 @@ function RowsTable({
 function ReviewStep({ review, failures }: { review: Review } & Pick<Shown, 'failures'>) {
   const busy = useBusy()
   const { list, rows, outlooks, choices, additions, accounts, importId } = review
-  const saves = rows.filter((row) => row.state === 'new' && !isBlocked(row, additions)).length
+  const fresh = rows.filter((row) => row.state === 'new')
+  const blocked = fresh.filter((row) => isBlocked(row, additions)).length
+  const saves = fresh.length - blocked
   return (
     // Remounted for each answer, so that every field starts from the list as it was read.
-    <div key={`${importId}.${saves}`} className="space-y-6">
+    <div key={`${importId}.${saves}.${review.readingKey}`} className="space-y-6">
       <input type="hidden" name="text" value={list.text} />
       <input type="hidden" name="readFrom" value={readFrom(list.reading.columns)} />
       <input type="hidden" name="importId" value={importId} />
@@ -565,7 +577,7 @@ function ReviewStep({ review, failures }: { review: Review } & Pick<Shown, 'fail
       <Outlooks outlooks={outlooks} />
       <RowsTable rows={rows} additions={additions} failures={failures} />
       <p className="text-sm text-ink-soft" role="status">
-        {historySummary(rows)}.
+        {historySummary(rows, blocked)}.
       </p>
       <div className="flex flex-wrap gap-3">
         <Button variant="quiet" name="intent" value="check" disabled={busy}>

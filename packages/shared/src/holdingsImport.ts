@@ -24,6 +24,8 @@ interface ImportRow {
   readonly quantity: number | null
   readonly costBasis: ImportMoney | null
   readonly manualValue: ImportMoney | null
+  /** The day a position ended that is added for its history. It is never compared with an open one. */
+  readonly closedOn?: string
 }
 
 type ImportProblem =
@@ -113,6 +115,11 @@ const trimmed = (value: unknown): string => (typeof value === 'string' ? value.t
 const within = (value: number | undefined): value is number =>
   value !== undefined && value >= 0 && value <= MAX_HOLDING_AMOUNT
 
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/u
+
+const isDay = (value: string): boolean =>
+  ISO_DAY.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`))
+
 const absent = (value: unknown): boolean => value === undefined || value === null
 
 const moneyOf = (value: unknown): ImportMoney | 'bad' | null => {
@@ -145,6 +152,7 @@ const readImportRow = (value: unknown): ReadRow => {
     problem,
   })
   const quantity = asFiniteNumber(record['quantity'])
+  const closedOn = trimmed(record['closedOn'])
   const costBasis = moneyOf(record['costBasis'])
   const manualValue = moneyOf(record['manualValue'])
   if (name === '') {
@@ -175,6 +183,7 @@ const readImportRow = (value: unknown): ReadRow => {
       quantity: quantity ?? null,
       costBasis,
       manualValue: symbol === '' ? manualValue : null,
+      ...(isDay(closedOn) ? { closedOn } : {}),
     },
   }
 }
@@ -255,7 +264,7 @@ const planImport = (
     if (listed.some((other, at) => at !== index && samePosition(row, other))) {
       return { ...base, action: 'problem', problem: 'repeated' }
     }
-    if (second !== undefined) {
+    if (second !== undefined || (match !== undefined && row.closedOn !== undefined)) {
       return { ...base, action: 'problem', problem: 'ambiguous' }
     }
     if (match === undefined) {
@@ -322,4 +331,5 @@ export {
   MAX_IMPORT_ROWS,
   planImport,
   readImportRow,
+  samePosition,
 }

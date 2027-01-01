@@ -151,7 +151,10 @@ export async function importHistory(
   const unchecked = { account, planKey: '', problems: new Map() }
   const shown = await reviewOf(list, { portfolio, recorded, importId, additions: unchecked })
   const added =
-    asked && textOf(form, 'readingKey') === shown.readingKey && (!adding || addKey !== '')
+    asked &&
+    textOf(form, 'readFrom') === readFrom(list.reading.columns) &&
+    textOf(form, 'readingKey') === shown.readingKey &&
+    (!adding || addKey !== '')
       ? await addHoldings(cms, list, { account, held: portfolio.holdings, planKey: addKey })
       : null
   if (added?.state === 'refused') {

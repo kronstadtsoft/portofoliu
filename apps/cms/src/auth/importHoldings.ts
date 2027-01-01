@@ -243,6 +243,7 @@ const createdFrom = (row: ImportRow, account: number | null, owner: number) => (
   lifecycle: 'active' as const,
   quantity: row.quantity ?? 1,
   ...(row.costBasis === null ? {} : { costBasis: row.costBasis }),
+  ...(row.closedOn === undefined ? {} : { closedAt: `${row.closedOn}T00:00:00.000Z` }),
   ...(row.symbol === null
     ? { valuation: 'manual' as const, manualValue: datedNow(row.manualValue) }
     : { valuation: 'price-feed' as const, symbol: row.symbol }),
