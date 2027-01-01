@@ -16,22 +16,29 @@ const PRICE = /^(?:precio|prezzo|cotizacion|quotazione)\b/u
 const COUNTED =
   /^(?:quantite|qte|nombre d|nb |cantidad|titulos|participaciones|acciones|numero de |n[º.] ?(?:de )?(?:titulos|acciones))/u
 
+const COUNTED_IN_GERMAN = /^(?:anzahl|stuck|stk|menge|bestand|nominal)/u
+
 /**
- * The names of the columns with the two words settled that only their place explains. `Número` is
- * a quantity right before a price, and an order number elsewhere. `Valeur` is the security before
- * the quantity, and an amount after it.
+ * The names of the columns with the words settled that only the other columns explain. `Número` is
+ * a quantity right before a price when nothing else is, and an order number elsewhere. `Valeur` is
+ * the security before the quantity and an amount after it. In a German list `Valor` is always the
+ * Swiss number of a security.
  */
-const inContext = (names: readonly string[]): readonly string[] =>
-  names.map((name, at) => {
-    if (name === 'numero' && PRICE.test(names[at + 1] ?? '')) {
-      return 'cantidad'
+const inContext = (names: readonly string[]): readonly string[] => {
+  const settled = names.some((name) => COUNTED.test(name))
+    ? names
+    : names.map((name, at) =>
+        name === 'numero' && PRICE.test(names[at + 1] ?? '') ? 'cantidad' : name,
+      )
+  const counted = settled.findIndex((name) => COUNTED.test(name))
+  const german = settled.some((name) => COUNTED_IN_GERMAN.test(name))
+  return settled.map((name, at) => {
+    if (name === 'valor' && german) {
+      return 'valorennummer'
     }
-    const counted = names.findIndex(
-      (other, place) =>
-        COUNTED.test(other) || (other === 'numero' && PRICE.test(names[place + 1] ?? '')),
-    )
     return (name === 'valeur' || name === 'valor') && at < counted ? SECURITY_VALUE : name
   })
+}
 
 const SECURITY = {
   symbol: ['symbole', 'symbool', 'simbolo', 'tickersymbol', 'kurzel'],
@@ -106,7 +113,19 @@ const SECURITY = {
     'n. titulos',
   ],
   // `Valuta` comes last: in Romanian and Italian it is the currency, in German the day of value.
-  currency: ['wahrung', 'handelswahrung', 'devise', 'munt', 'munteenheid', 'divisa', 'valuta'],
+  currency: [
+    'wahrung',
+    'handelswahrung',
+    'positionswahrung',
+    'depotwahrung',
+    'kontowahrung',
+    'devise',
+    'devise de cotation',
+    'munt',
+    'munteenheid',
+    'divisa',
+    'valuta',
+  ],
 } as const
 
 const FOREIGN_HEADINGS: Headings<ImportField> = {

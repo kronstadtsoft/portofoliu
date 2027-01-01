@@ -274,7 +274,7 @@ const ABOUT_THE_FIELD =
   /%|\b(?:id|type|tip|date|data|currency|moneda|code|cod|number|percent|procent|change|gain)\b/u
 
 const PER_UNIT =
-  /\b(?:per|pro)\b(?! ?\d)|\/ ?(?:share|unit|stuck|stk|anteil|titre|action|part|aandeel|stuk|azione|titolo|quota|accion|titulo|participacion)|\bpe (?:unitate|actiune)\b|\bpar (?:titre|action|part)\b|\bpor (?:titulo|accion|participacion)\b/u
+  /(?:\b(?:per|pro|je|pe|par|por)\b|\/) ?(?:share|unit|stuck|stk|anteil|titre|action|part\b|aandeel|stuk|azione|titolo|quota|accion|titulo|participacion|actiune)|\bunita[ir]|\beinzel/u
 
 /** A figure for all the units, which a heading with the words for one unit does not hold. */
 const OF_ALL_UNITS: ReadonlySet<string> = new Set(['totalCost', 'value', 'amount'])
@@ -313,6 +313,7 @@ const columnsNamed = <Field extends string>(
       more !== undefined &&
       !ABOUT_THE_FIELD.test(more) &&
       !(OF_ALL_UNITS.has(field) && PER_UNIT.test(name)) &&
+      !(field === 'totalCost' && /\bper\b/u.test(name)) &&
       !(field === 'quantity' && IN_MONEY.test(more))
     )
   })

@@ -190,7 +190,7 @@ const SEARCH_ORDER = searchFor(
 const BEFORE_FEES =
   /^(?:proceeds|gross|trade value|value|valoare|kurswert|wert|bruttobetrag|montant brut|valeur|waarde|controvalore|valore|valor)\b(?! (?:neta|totala))/u
 
-const CURRENCY_WORDS = /\b(?:currency|moneda|valuta)\b/u
+const CURRENCY_WORDS = /\b(?:currency|moneda|valuta|\w*wahrung|devise|divisa|munt(?:eenheid)?)\b/u
 
 const FEE_WORDS =
   /\b(?:fees?|commissions?|tax(?:es)?|charges?|comision|comisioane|taxe?|\w*(?:gebuhr(?:en)?|kosten|steuern?|belasting)|provision|entgelt|frais|courtage|impots?|commissioni|spese|impost[ae]|comisiones|costes|gastos|impuestos?)\b/u
@@ -226,7 +226,8 @@ const namedIn = (headers: readonly string[]): TradeColumns => {
     return (
       CURRENCY_WORDS.test(name) &&
       !FEE_WORDS.test(name) &&
-      (found.amount === undefined || !/price|share|pret/u.test(name))
+      (found.amount === undefined ||
+        !/price|share|pret|kurs|preis|cours|prix|koers|prijs|precio|prezzo/u.test(name))
     )
   })
   return currency === -1 ? found : { ...found, currency }
@@ -262,10 +263,14 @@ const leavesFeesOut = (table: ImportTable, columns: TradeColumns): boolean | nul
 /** The columns a history names. A column of fees counts only when the amount leaves them out. */
 const guessTradeColumns = (table: ImportTable): TradeColumns => {
   const { headers } = table
-  const { fee, currency, ...others } = namedIn(headers)
-  // In German `Valuta` is the day of value.
-  const isDay = table.rows.some((row) => readDay(row[currency ?? -1] ?? '', 'day-first') !== null)
-  const columns = currency === undefined || isDay ? others : { ...others, currency }
+  const named = namedIn(headers)
+  // In German `Valuta` is the day of value, and another column has the currency.
+  const isDay = table.rows.some(
+    (row) => readDay(row[named.currency ?? -1] ?? '', 'day-first') !== null,
+  )
+  const { fee, ...columns } = isDay
+    ? namedIn(headers.map((header, at) => (at === named.currency ? '' : header)))
+    : named
   const amount = columns.amount === undefined ? '' : (headers[columns.amount] ?? '')
   if (fee === undefined) {
     return columns
@@ -459,7 +464,7 @@ const NO_TRADE =
 
 // What the state of an order that was not carried out says. Too common to be looked for elsewhere.
 const NOT_DONE =
-  /pendiente|en attente|en cours|in attesa|in behandeling|ausstehend|\boffen|\bnicht\b|\bno\b|\bnon\b|\bniet\b|ineseguit|verfallen|vervallen|scadut|caducad|gestrichen|geloscht/u
+  /pendiente|en attente|en cours|in attesa|in behandeling|ausstehend|\boffen|\b(?:nicht|no|non|niet)\b.{0,3}(?:ausgef|durchgef|execut|ejecut|esegui|uitgevoer)|ineseguit|verfallen|vervallen|scadut|caducad|gestrichen|geloscht/u
 
 // Interactive Brokers repeats under a sale each lot that it closed.
 const LOT_ROW = /^(?:closed.?lot|wash sale)s?$/u
@@ -540,7 +545,13 @@ const tradeRowFrom = (
     const at = columns[field] ?? -1
     const heading = plain(headers[at] ?? '')
     const own = headers.findIndex((header) =>
-      [`currency (${heading})`, `${heading} currency`].includes(plain(header)),
+      [
+        `currency (${heading})`,
+        `${heading} currency`,
+        `wahrung ${heading}`,
+        `devise ${heading}`,
+        `divisa ${heading}`,
+      ].includes(plain(header)),
     )
     const beside = headers[at + 1] === unnamed(at + 1) ? (row[at + 1] ?? '') : ''
     return row[own] || (currencyNamed(beside) === null ? '' : beside) || cell('currency')

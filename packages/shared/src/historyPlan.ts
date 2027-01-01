@@ -150,7 +150,6 @@ export function newEntriesIn(rows: readonly PlannedRow[]): readonly NewEntry[] {
 export const readingKey = (rows: readonly HistoryRow[]): Promise<string> =>
   sha256Hex(JSON.stringify(rows.map(({ holdingId, read }) => [holdingId, read])))
 
-/** What the trades of one holding say once the list is saved with those already recorded. */
 /** The rates that `historyOutlooks` needs, for the holdings that get new entries. */
 export const readOutlookRates = (
   read: (path: string) => Promise<unknown>,
@@ -166,6 +165,7 @@ export const readOutlookRates = (
   )
 }
 
+/** What the trades of one holding say once the list is saved with those already recorded. */
 export interface TradeOutlook {
   readonly holdingId: number
   readonly name: string

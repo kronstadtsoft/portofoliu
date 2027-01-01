@@ -319,3 +319,66 @@ describe('words that change what happened', () => {
     expect(typeOf('Kauf')).toBe('buy')
   })
 })
+
+describe('the currency of a list', () => {
+  it.each([
+    ['Abrechnungswährung', 'Betrag'],
+    ['Devise de règlement', 'Montant'],
+    ['Divisa de la operación', 'Importe'],
+  ])('is read under %s', (head, amount) => {
+    expect(
+      trades(`Datum;Typ;Name;Stück;${amount};${head}`, '14.02.2025;Kauf;X;5;643,50;USD')[0]?.read,
+    ).toEqual({ ...BOUGHT, currency: 'USD' })
+  })
+
+  it('is read beside a German day of value, and beside each amount', () => {
+    const [read] = trades(
+      'Buchungstag;Valuta;Typ;Stück;Betrag;Kontowährung',
+      '14.02.2025;16.02.2025;Kauf;5;643,50;USD',
+    )
+    expect(read?.read).toEqual({ ...BOUGHT, currency: 'USD' })
+    const [own] = trades(
+      'Datum;Typ;Stück;Nettobetrag;Währung Nettobetrag;Saldo;Währung',
+      '14.02.2025;Kauf;5;643,50;USD;9000;CHF',
+    )
+    expect(own?.read).toEqual({ ...BOUGHT, currency: 'USD' })
+  })
+})
+
+describe('what the second review found', () => {
+  it('never takes the Swiss number of a security for money', () => {
+    expect(
+      trades('Datum;Vorgang;Valor;Anzahl;Preis', '14.02.2025;Kauf;908440;5;128,70')[0]?.read,
+    ).toEqual(BOUGHT)
+    expect(guessColumns(['Bezeichnung', 'Anzahl', 'Einstandskurs', 'Valor'])).toEqual({
+      name: 0,
+      quantity: 1,
+      unitCost: 2,
+    })
+  })
+
+  it.each(['Non-covered', 'Non-taxable', 'No issues', 'No'])(
+    'reads an English trade with the state %s',
+    (state) => {
+      expect(
+        trades('Trade date,Action,Quantity,Amount,Status', `2025-02-14,Buy,5,643.5,${state}`)[0]
+          ?.read,
+      ).toEqual(BOUGHT)
+    },
+  )
+
+  it.each(['Total per trade', 'Valoare per tranzactie'])('keeps the total under %s', (head) => {
+    expect(
+      trades(`Date,Type,Quantity,Price,${head}`, '2025-02-14,Buy,5,128,643.5')[0]?.read,
+    ).toEqual(BOUGHT)
+  })
+
+  it.each(['Kaufwert (je Stück)', 'Coût total (unitaire)'])('leaves out %s', (head) => {
+    expect(guessColumns(['Name', 'Anzahl', head])).toEqual({ name: 0, quantity: 1 })
+  })
+
+  it('prefers a named quantity to Número', () => {
+    const head = 'Número;Precio;Fecha;Operación;Valor;Cantidad;Importe'
+    expect(trades(head, '77;128,5;14-02-2025;Compra;Apple;5;643,50')[0]?.read).toEqual(BOUGHT)
+  })
+})
