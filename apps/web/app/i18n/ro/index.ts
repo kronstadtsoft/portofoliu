@@ -2164,6 +2164,50 @@ export const RO = {
   'Repeat the password': 'Repetă parola',
   'Save new password': 'Salvează parola nouă',
 
+  // routes/summary.tsx
+  '7 days': '7 zile',
+  'Last month': 'Luna trecută',
+  'Summary — Portofoliu': 'Rezumat — Portofoliu',
+  'See what changed this week': 'Vezi ce s-a schimbat în ultima săptămână',
+  'Change in net worth': 'Schimbarea averii nete',
+  'At the start': 'La început',
+  'At the end': 'La sfârșit',
+  'Prices and exchange rates': 'Prețuri și cursuri valutare',
+  'On the units you held at the start.': 'La unitățile deținute la început.',
+  'Bought, sold, added, removed': 'Cumpărat, vândut, adăugat, eliminat',
+  'A sale lowers this, and the cash from it counts once you record it.':
+    'O vânzare scade această sumă, iar banii din ea contează după ce îi înregistrezi.',
+  'Values you entered': 'Valori introduse de tine',
+  'Cash, debts, property and other values kept by hand.':
+    'Numerar, datorii, imobile și alte valori ținute manual.',
+  purchase: 'cumpărare',
+  purchases: 'cumpărări',
+  sale: 'vânzare',
+  sales: 'vânzări',
+  'None recorded in these days.': 'Nimic înregistrat în aceste zile.',
+  Trades: 'Tranzacționări',
+  'Dividends and interest': 'Dividende și dobânzi',
+  '{count} out of the sums: no exchange rate is stored for the currency.':
+    '{count} în afara sumelor: nu există curs valutar pentru monedă.',
+  'transaction is': 'tranzacție este',
+  'transactions are': 'tranzacții sunt',
+  'Research you last changed in these days':
+    'Note de cercetare modificate ultima dată în aceste zile',
+  'Coming up, until {day}': 'Urmează, până la {day}',
+  'Nothing in your calendar.': 'Nimic în calendar.',
+  'Open the calendar': 'Deschide calendarul',
+  Summary: 'Rezumat',
+  'Nothing to sum up yet': 'Încă nu e nimic de rezumat',
+  'Add what you own. This page then shows what changed in a week or a month, and why.':
+    'Adaugă ce deții. Pagina arată apoi ce s-a schimbat într-o săptămână sau o lună, și de ce.',
+  '{first} to {last}': '{first} – {last}',
+  'The change in net worth needs a stored total from the start of these days. One is written each night.':
+    'Schimbarea averii nete are nevoie de un total salvat la începutul acestor zile. Unul se scrie în fiecare noapte.',
+  'Not counted, because a price, an exchange rate or the answer to a stock split was missing at one end: {names}.':
+    'Necontorizate, fiindcă la unul dintre capete lipsea un preț, un curs valutar sau răspunsul la o divizare a acțiunilor: {names}.',
+  'Rose the most': 'Au crescut cel mai mult',
+  'Fell the most': 'Au scăzut cel mai mult',
+
   // routes/return.tsx
   'Return — Portofoliu': 'Randament — Portofoliu',
   '{count} an old price, value or exchange rate.': '{count} un preț, o valoare sau un curs vechi.',
