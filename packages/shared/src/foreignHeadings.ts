@@ -14,9 +14,9 @@ const SECURITY_VALUE = 'valeur mobiliere'
 const PRICE = /^(?:precio|prezzo|cotizacion|quotazione)\b/u
 
 const COUNTED =
-  /^(?:quantite|qte|nombre d|nb |cantidad|titulos|participaciones|acciones|numero de |n[º.] ?(?:de )?(?:titulos|acciones))/u
+  /^(?:quantite|qte|nombre d|nb |cantidad|titulos|participaciones|acciones|numero de (?:titulos|acciones|participaciones)|n[º.] ?(?:de )?(?:titulos|acciones))/u
 
-const COUNTED_IN_GERMAN = /^(?:anzahl|stuck|stk|menge|bestand|nominal)/u
+const COUNTED_IN_GERMAN = /^(?:anzahl|stuck|stk|menge|bestand|nominale\b)/u
 
 /**
  * The names of the columns with the words settled that only the other columns explain. `Número` is
@@ -120,7 +120,6 @@ const SECURITY = {
     'depotwahrung',
     'kontowahrung',
     'devise',
-    'devise de cotation',
     'munt',
     'munteenheid',
     'divisa',
@@ -130,6 +129,8 @@ const SECURITY = {
 
 const FOREIGN_HEADINGS: Headings<ImportField> = {
   ...SECURITY,
+  // Not in a list of trades, where the total can be in another currency than the price.
+  currency: ['devise de cotation', ...SECURITY.currency],
   kind: [
     'anlageklasse',
     'assetklasse',

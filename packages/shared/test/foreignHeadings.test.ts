@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  feesNotAdded,
   guessColumns,
   guessDayOrder,
   guessDecimalMark,
@@ -380,5 +381,31 @@ describe('what the second review found', () => {
   it('prefers a named quantity to Número', () => {
     const head = 'Número;Precio;Fecha;Operación;Valor;Cantidad;Importe'
     expect(trades(head, '77;128,5;14-02-2025;Compra;Apple;5;643,50')[0]?.read).toEqual(BOUGHT)
+  })
+})
+
+describe('what the third review found', () => {
+  it.each([
+    ['Datum;Typ;Name;Stück;Betrag (Kontowährung)', '14.02.2025;Kauf;X;5;643,50'],
+    ['Datum;Typ;Stück;Kurs;Wert in Fremdwährung;Betrag', '14.02.2025;Kauf;5;128;700,5;643,50'],
+    ['Date;Opération;Quantité;Montant en devise;Montant net', '14/02/2025;Achat;5;700,5;643,50'],
+    [
+      'Date;Opération;Quantité;Cours;Devise de cotation;Montant net',
+      '14/02/2025;Achat;5;22;USD;643,50',
+    ],
+    [
+      'Número de orden;Fecha;Operación;Producto;Número;Precio;Importe',
+      '77;14/02/2025;Compra;X;5;128;643,50',
+    ],
+  ])('reads %s', (head, row) => {
+    expect(trades(head, row)[0]?.read).toEqual(BOUGHT)
+  })
+
+  it('still names a fee in another currency, and a Spanish security beside its nominal', () => {
+    const list = readTradeTable(
+      'Datum;Typ;Stück;Betrag;Gebühr in Fremdwährung\n14.02.2025;Kauf;5;643,50;2,5',
+    )
+    expect(feesNotAdded(list, guessTradeColumns(list))).toEqual(['Gebühr in Fremdwährung'])
+    expect(guessColumns(['Valor', 'ISIN', 'Nominal', 'Títulos'])).toMatchObject({ name: 0 })
   })
 })

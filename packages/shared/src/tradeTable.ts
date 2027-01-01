@@ -190,7 +190,9 @@ const SEARCH_ORDER = searchFor(
 const BEFORE_FEES =
   /^(?:proceeds|gross|trade value|value|valoare|kurswert|wert|bruttobetrag|montant brut|valeur|waarde|controvalore|valore|valor)\b(?! (?:neta|totala))/u
 
-const CURRENCY_WORDS = /\b(?:currency|moneda|valuta|\w*wahrung|devise|divisa|munt(?:eenheid)?)\b/u
+// The foreign words only at the start: `Wert in Fremdwährung` is an amount.
+const CURRENCY_WORDS =
+  /\b(?:currency|moneda|valuta)\b|^(?:\w*wahrung|devise|divisa|munt(?:eenheid)?)\b/u
 
 const FEE_WORDS =
   /\b(?:fees?|commissions?|tax(?:es)?|charges?|comision|comisioane|taxe?|\w*(?:gebuhr(?:en)?|kosten|steuern?|belasting)|provision|entgelt|frais|courtage|impots?|commissioni|spese|impost[ae]|comisiones|costes|gastos|impuestos?)\b/u
@@ -227,7 +229,9 @@ const namedIn = (headers: readonly string[]): TradeColumns => {
       CURRENCY_WORDS.test(name) &&
       !FEE_WORDS.test(name) &&
       (found.amount === undefined ||
-        !/price|share|pret|kurs|preis|cours|prix|koers|prijs|precio|prezzo/u.test(name))
+        !/price|share|pret|kurs|preis|cours|prix|koers|prijs|precio|prezzo|cotation|cotizacion|quotazione/u.test(
+          name,
+        ))
     )
   })
   return currency === -1 ? found : { ...found, currency }
