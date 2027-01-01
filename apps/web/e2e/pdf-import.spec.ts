@@ -50,7 +50,8 @@ test('a PDF statement is read in the browser and only its list is sent', async (
     await file.setInputFiles(STATEMENT)
     await expect(page.getByText('Found 8 rows in the PDF.')).toBeVisible()
     await page.getByRole('button', { name: 'Check the list' }).click()
-    await expect(page.getByText('8 rows without a holding')).toBeVisible()
+    // What the list buys can be added with its trades. What it only sells cannot.
+    await expect(page.getByText('4 new transactions, 4 rows without a holding')).toBeVisible()
   } finally {
     if (tenant !== undefined) {
       await destroyTenant(owner, tenant)
