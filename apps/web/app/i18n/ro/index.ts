@@ -1634,7 +1634,7 @@ export const RO = {
   'Everything you own is valued at zero, so there is no split to show.':
     'Tot ce deții este evaluat la zero, deci nu există o împărțire de arătat.',
   'no stored valuation from an earlier day to compare against yet':
-    'nu există încă o valoare dintr-o zi anterioară cu care să compari',
+    'nu există încă o valoare dintr-o zi anterioară cu care să se compare',
   'the stored valuation from the earlier day has no time on record':
     'valoarea din ziua anterioară nu are ora înregistrată',
   'a price or exchange rate was missing on one of the two days, so the totals cannot be compared':

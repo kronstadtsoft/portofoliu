@@ -9,6 +9,7 @@ import {
   SPECIMEN_ROWS,
   Specimen,
 } from '../app/components/specimen'
+import { LANGUAGES } from '../app/i18n/language'
 import Assistants from '../app/routes/assistants'
 import Welcome from '../app/routes/welcome'
 
@@ -155,5 +156,21 @@ describe('Specimen component (used on /design)', () => {
     expect(text).toContain(`${SPECIMEN_ETF.name} EUR ${WHOLE.format(value)} EUR`)
     expect(text).toContain(`Updated ${SPECIMEN_ETF.name} to ${SPECIMEN_ETF.units} units.`)
     expect(text).toContain(`that is ${CENTS.format(value)} EUR`)
+  })
+})
+
+describe('the pictures of the front page', () => {
+  it('exist for each screen, language, theme and width, and nothing else is shipped', () => {
+    const wanted = ['dashboard', 'holdings', 'research'].flatMap((screen) =>
+      LANGUAGES.flatMap((language) =>
+        ['light', 'dark'].flatMap((theme) =>
+          ['', '-mobile'].map((width) => `${screen}-${language}-${theme}${width}.webp`),
+        ),
+      ),
+    )
+    const shipped = Object.keys(import.meta.glob('../app/assets/showcase/*')).map((path) =>
+      path.slice(path.lastIndexOf('/') + 1),
+    )
+    expect(shipped.sort()).toEqual(wanted.sort())
   })
 })

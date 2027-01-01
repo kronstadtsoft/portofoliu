@@ -110,7 +110,10 @@ describe('the sample in Romanian', () => {
   it('leaves none of its own texts in English', () => {
     readLanguageFrom(() => 'ro')
     const left: string[] = []
-    JSON.stringify(sampleWords(sampleLedger(new Date())), (key, value: unknown) => {
+    const { collections } = sampleLedger(new Date())
+    const docs = Object.values(collections).flatMap((rows) => rows())
+    expect(docs.length).toBeGreaterThan(0)
+    JSON.stringify(sampleWords(docs), (key, value: unknown) => {
       if (typeof value === 'string' && Object.hasOwn(SAMPLE_WORDS, value)) {
         left.push(`${key}: ${value}`)
       }

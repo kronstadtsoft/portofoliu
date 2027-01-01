@@ -14,6 +14,7 @@ const WORDED: ReadonlySet<string> = new Set([
   'title',
   'text',
   'note',
+  'institution',
   'notes',
   'rationaleNote',
   'revisionReason',

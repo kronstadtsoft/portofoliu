@@ -5,6 +5,7 @@ import {
   type IndexReturn,
   indexReturns,
   readMarketHistory,
+  seriesFor,
 } from './indexReturn'
 import {
   type HeldHolding,
@@ -277,6 +278,8 @@ export const readPortfolioReturn = async (
   const quoted = [...(prices?.values() ?? [])].map(({ currency }) => currency)
   const all = [...new Set([...currencies, ...quoted])]
   const rows =
-    all.length === currencies.length ? known : await readMarketHistory(read, all).catch(() => known)
+    seriesFor(...all).length === seriesFor(...currencies).length
+      ? known
+      : await readMarketHistory(read, all).catch(() => known)
   return portfolioReturnOf(holdings, entries, market, { rows, today, prices })
 }
