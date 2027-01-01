@@ -1072,6 +1072,26 @@ export const RO = {
   'Imported {count}. New prices are on their way.':
     'Import reușit: {count}. Prețurile noi sunt pe drum.',
 
+  // components/isin-lookup.tsx
+  'Find symbols by ISIN': 'Găsește simbolurile după ISIN',
+  '“Find symbols by ISIN” sends only the ISIN codes of these rows to Yahoo Finance and fills in the symbols it knows.':
+    '„Găsește simbolurile după ISIN” trimite la Yahoo Finance doar codurile ISIN ale acestor rânduri și completează simbolurile pe care le cunoaște.',
+  'Found: {listing}': 'Găsit: {listing}',
+  'No listing found for this ISIN. Type the symbol.':
+    'Nu s-a găsit nicio listare pentru acest ISIN. Scrie simbolul.',
+  'Several listings: {symbols}. Type the one you hold.':
+    'Mai multe listări: {symbols}. Scrie-o pe cea pe care o deții.',
+  'Symbols found: {found}. Check that each one is the listing you hold.':
+    'Simboluri găsite: {found}. Verifică dacă fiecare este listarea pe care o deții.',
+  'No new symbol was found.': 'Nu s-a găsit niciun simbol nou.',
+  'The rows are read from other columns now. Check them, then press “Find symbols by ISIN” again.':
+    'Rândurile se citesc acum din alte coloane. Verifică-le, apoi apasă din nou „Găsește simbolurile după ISIN”.',
+  'Yahoo Finance did not answer for {count}. Try again, or type them yourself.':
+    'Yahoo Finance nu a răspuns pentru {count}. Încearcă din nou sau scrie simbolurile.',
+  'Still to look up: {count}. Wait a minute and press the button again.':
+    'Mai sunt de căutat: {count}. Așteaptă un minut și apasă din nou butonul.',
+  ISINs: 'coduri ISIN',
+
   // lib/instruments.server.ts
   'Type at least two characters.': 'Scrie cel puțin două caractere.',
   'Search with 60 characters or fewer.': 'Caută cu cel mult 60 de caractere.',

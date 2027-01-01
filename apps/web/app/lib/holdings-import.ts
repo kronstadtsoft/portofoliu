@@ -120,6 +120,8 @@ export interface ReadList {
   readonly guessedMark: DecimalMark | null
   /** Read the way the member had a list with the same headings read before. */
   readonly remembered: boolean
+  /** Whether the symbols are those of the page, which a change of columns leaves behind. */
+  readonly symbolsTyped: boolean
   /** What to remember once the list is saved. */
   readonly learnt: LearntImport
   readonly draft: ImportDraft
@@ -193,7 +195,7 @@ function readRows(form: FormData, table: ImportTable, { draft, checked, known }:
     !form.has('isinColumn') || textOf(form, 'isinColumn') === String(draft.columns.isin ?? '')
   const symbolsTyped = sameColumn('symbol') && sameIsin
   const kindsPicked = sameColumn('kind')
-  return table.rows.map((row, at) => {
+  const rows = table.rows.map((row, at) => {
     const { symbol: written, isin } = codesIn(row, draft.columns)
     const nameIn = wordsIn(row, draft.columns.name)
     const symbol = symbolsTyped
@@ -225,6 +227,7 @@ function readRows(form: FormData, table: ImportTable, { draft, checked, known }:
       },
     }
   })
+  return { rows, symbolsTyped }
 }
 
 /** The mark the member chose. The page's own guess is made again, with the columns as they are. */
@@ -268,7 +271,7 @@ export function readList(
     currency: currencyOf(form, 'currency') ?? layout?.currency ?? guessedCurrency,
   }
   const { decimalMark, currency } = draft
-  const rows = readRows(form, table, { draft, checked, known })
+  const { rows, symbolsTyped } = readRows(form, table, { draft, checked, known })
   const reading = { columns, choices: { currency, decimalMark } }
   const guess = {
     columns: guessed,
@@ -290,6 +293,7 @@ export function readList(
   return {
     guessedMark,
     remembered: followsLayout(layout, reading, guess),
+    symbolsTyped,
     learnt,
     draft,
     headers: table.headers,

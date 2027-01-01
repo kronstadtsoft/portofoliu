@@ -3,7 +3,9 @@ import {
   type HoldingsNotice,
   type HoldingsReview,
   type ImportAnswer,
+  kindName,
   MAX_IMPORT_ROWS,
+  symbolName,
 } from '@portfolio/shared'
 import { phrase } from '../i18n/text'
 import { getSettings, listHoldings } from './cms-docs.server'
@@ -21,6 +23,15 @@ import {
   tooManyRows,
 } from './holdings-import'
 import { keepLearnt, readKeptMemory } from './import-memory.server'
+import {
+  askedIn,
+  FIND_SYMBOLS,
+  type FindSymbols,
+  type IsinLookup,
+  isinsToFind,
+  notAsked,
+  onlyListing,
+} from './isin-lookup'
 import { textOf } from './ledger-fields'
 import { listIn, refused } from './list-upload.server'
 import { type FormFailure, NO_FAILURE, readFailure } from './payload-errors'
@@ -88,6 +99,35 @@ async function readWithSymbols(
   return read({ memory, byName })
 }
 
+/** Asks for the symbols that are missing, and writes them where the member would type them. */
+async function fillSymbols(
+  form: FormData,
+  { rows, symbolsTyped }: ReadList,
+  find: FindSymbols,
+): Promise<IsinLookup | null> {
+  const isins = isinsToFind(
+    rows.filter(({ included }) => included),
+    askedIn(form),
+  )
+  if (isins.length === 0) {
+    return null
+  }
+  if (!symbolsTyped) {
+    return notAsked(isins)
+  }
+  const lookup = await find(isins)
+  for (const { at, isin, symbol, kind } of rows) {
+    const listing = onlyListing(lookup, isin)
+    if (listing !== null && symbol === '') {
+      form.set(symbolName(at), listing.symbol)
+      if (kind === null) {
+        form.set(kindName(at), listing.kind)
+      }
+    }
+  }
+  return lookup
+}
+
 export type HoldingsAnswer =
   | {
       readonly kind: 'refused'
@@ -100,6 +140,8 @@ export type HoldingsAnswer =
       readonly kind: 'review'
       readonly list: ReadList
       readonly sheet: string | null
+      /** What a search for the symbols of its ISINs found, when this step asked for one. */
+      readonly lookup: IsinLookup | null
       /** Null when the rows could not be checked again after a save. `failure` says why. */
       readonly answer: ImportAnswer | null
       readonly failure: FormFailure
@@ -112,11 +154,13 @@ export type HoldingsAnswer =
 /**
  * One step of the import, for the website and the phone: reads the list with the answers given so
  * far, and saves it once the member has seen what would change. `onSaved` runs when any row was.
+ * Without `find` the step never looks for symbols.
  */
 export async function importHoldings(
   cms: CmsReader,
   form: FormData,
   onSaved: () => void,
+  find?: FindSymbols,
 ): Promise<HoldingsAnswer> {
   const read = await listIn(form, EMPTY_LIST, fitsHoldings)
   if (!('text' in read)) {
@@ -131,9 +175,9 @@ export async function importHoldings(
     sheet,
   })
   const [{ baseCurrency }, stored] = await Promise.all([getSettings(cms), readKeptMemory(cms)])
-  const list = await readWithSymbols(cms, stored.memory, (known) =>
-    readList(form, text, baseCurrency, known),
-  )
+  const readAgain = () =>
+    readWithSymbols(cms, stored.memory, (known) => readList(form, text, baseCurrency, known))
+  let list = await readAgain()
   if (list.rows.length === 0) {
     return refuse(refused(EMPTY_LIST, 'import-empty'))
   }
@@ -142,6 +186,13 @@ export async function importHoldings(
   }
   if (list.sent.length === 0) {
     return refuse(refused(NOTHING_CHOSEN, 'import-nothing'), list)
+  }
+  const lookup =
+    find !== undefined && textOf(form, 'intent') === FIND_SYMBOLS
+      ? await fillSymbols(form, list, find)
+      : null
+  if (lookup !== null && lookup.listings.size > 0) {
+    list = await readAgain()
   }
   const planKey = textOf(form, 'planKey')
   const saving = textOf(form, 'intent') === 'save' && planKey !== ''
@@ -173,6 +224,7 @@ export async function importHoldings(
     kind: 'review',
     list,
     sheet,
+    lookup,
     answer: checked.ok ? checked.answer : null,
     failure: checked.ok ? NO_FAILURE : checked.failure,
     notice:

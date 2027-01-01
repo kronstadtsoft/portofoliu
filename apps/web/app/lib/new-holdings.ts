@@ -37,6 +37,7 @@ export interface NewHolding {
   readonly place: number
   readonly label: string
   readonly name: string
+  readonly isin: string | null
   readonly symbol: string
   readonly kind: HoldingKind
   readonly quantity: number
@@ -114,6 +115,7 @@ export function newHoldingsIn(
           place,
           label,
           name,
+          isin: row.isin,
           symbol,
           kind:
             (answer === null ? undefined : kindIn(form, was)) ??
@@ -138,6 +140,10 @@ export function newHoldingsIn(
     })
     .slice(0, MAX_IMPORT_ROWS)
 }
+
+/** The ones to add that have no symbol yet. One that was sold completely needs none. */
+export const unpriced = (holdings: readonly NewHolding[]): readonly NewHolding[] =>
+  holdings.filter(({ symbol, closedOn, adding }) => adding && symbol === '' && closedOn === null)
 
 /** The row the ledger's own import of holdings takes. */
 export const newHoldingRow = ({

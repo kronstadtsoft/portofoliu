@@ -156,6 +156,7 @@ Each anonymous action consults a Workers rate-limiting binding before it does an
 | `GET /settings/export`, the Refresh button | `EXPORT_LIMITER` | 2 a minute each | the member |
 | Creating or replacing the calendar link | `EXPORT_LIMITER` | 2 a minute, since each one sends an email | the member |
 | `GET /holdings/find`, `GET /api/mobile/instruments` | `SEARCH_LIMITER` | 20 a minute, both together | the member |
+| “Find symbols by ISIN” in the imports | `SEARCH_LIMITER` | 20 codes a minute, apart from the searches above | the member |
 
 - **The client network** is `clientBucketOf` in `packages/shared/src/clientAddress.ts`, read from
   `CF-Connecting-IP`. An IPv4 client is its address. An IPv6 client is its **/64**, because one

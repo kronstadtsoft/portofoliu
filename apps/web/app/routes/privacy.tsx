@@ -187,10 +187,12 @@ export default function Privacy() {
           <LegalTerm>Price providers</LegalTerm> — Yahoo Finance, CNBC, the Bucharest Stock
           Exchange, a gold-price service, and two exchange-rate services — receive only symbols and
           currency codes, so that public prices can be fetched. If you use “Find a share or fund”,
-          Yahoo Finance also receives the words you type there. These requests are made by the
-          server — when you search, on a schedule, when you save a holding or research note that
-          carries a symbol, and when you press Refresh prices — never by your browser, and they
-          carry no membership, no name, and no way to tell whose holding a symbol prices.
+          Yahoo Finance also receives the words you type there. If you press “Find symbols by ISIN”
+          in an import, it receives the ISIN codes of the rows without a symbol, and nothing else
+          from the list. These requests are made by the server — when you search or press that
+          button, on a schedule, when you save a holding or research note that carries a symbol, and
+          when you press Refresh prices — never by your browser, and they carry no membership, no
+          name, and no way to tell whose holding a symbol prices.
         </LegalProse>
         <LegalProse>
           <LegalTerm>An application you connect yourself.</LegalTerm> If you connect an AI assistant
