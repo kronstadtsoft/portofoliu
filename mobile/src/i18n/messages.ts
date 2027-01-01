@@ -79,6 +79,7 @@ export const en = {
       'import-too-many':
         'That list has more than 500 rows. Split it into smaller files, the oldest first.',
       'import-too-many-holdings': 'That list has more than 100 rows. Split it into smaller files.',
+      'fund-empty': 'That file is empty. Choose the one with what the fund holds.',
       'fund-headings':
         'No list of holdings was found in that file. It needs a column with the weight of each, and one with its sector or country.',
       'fund-lines':
@@ -1032,6 +1033,7 @@ export const ro: Messages = {
       'import-too-many':
         'Lista are peste 500 de rânduri. Împarte-o în fișiere mai mici, începând cu cel mai vechi.',
       'import-too-many-holdings': 'Lista are peste 100 de rânduri. Împarte-o în fișiere mai mici.',
+      'fund-empty': 'Fișierul este gol. Alege-l pe cel cu deținerile fondului.',
       'fund-headings':
         'În acel fișier nu s-a găsit o listă de dețineri. Trebuie să aibă o coloană cu ponderea fiecăreia și una cu sectorul sau țara.',
       'fund-lines':

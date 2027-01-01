@@ -157,18 +157,15 @@ export function useHoldingAlertsQuery(id: number) {
 export function useHoldingTransactionsQuery(id: number, entry?: number) {
   const { api, session } = useSession()
   const queryClient = useQueryClient()
+  const listKey = ['holding-transactions', session?.user.id, id, undefined]
   return useQuery({
     queryKey: ['holding-transactions', session?.user.id, id, entry],
     // The list the entry was opened from has it already, also without a connection.
-    placeholderData: () => {
-      const list = queryClient.getQueryData<HoldingTransactionsData>([
-        'holding-transactions',
-        session?.user.id,
-        id,
-        undefined,
-      ])
+    initialData: () => {
+      const list = queryClient.getQueryData<HoldingTransactionsData>(listKey)
       return list?.entries.some((one) => one.id === entry) === true ? list : undefined
     },
+    initialDataUpdatedAt: () => queryClient.getQueryState(listKey)?.dataUpdatedAt,
     enabled: session !== null && id > 0,
     queryFn: () => api.getHoldingTransactions(id, entry),
   })

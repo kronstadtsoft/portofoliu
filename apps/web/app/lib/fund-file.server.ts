@@ -60,7 +60,7 @@ export async function readFund(
 ): Promise<FormFailure | { readonly fund: FundRead; readonly draft: Draft }> {
   const list = await listIn(form, EMPTY, fitsFundFile, MAX_FUND_FILE_BYTES)
   if (!('text' in list)) {
-    return list
+    return list.code === 'import-empty' ? { ...list, code: 'fund-empty' } : list
   }
   const read = readFundFile(list.text)
   if (!read.ok) {

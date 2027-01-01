@@ -9,6 +9,7 @@ import {
   BLANK_EXPOSURE,
   type ExposureDraft,
   exposureDraftOf,
+  exposureLeft,
   exposureSave,
   FORGET,
 } from '@/lib/exposure'
@@ -17,7 +18,7 @@ import { useSession } from '@/lib/session'
 import type { FundFileData } from '@/lib/types'
 import { ChoiceField } from '@/ui/ChoiceField'
 import { EditorScreen, useWrite } from '@/ui/forms'
-import { usePickFile } from '@/ui/listImport'
+import { Held, usePickFile } from '@/ui/listImport'
 import { perRecord } from '@/ui/perRecord'
 import {
   Button,
@@ -40,19 +41,20 @@ function FundFile({
   kept,
   contents,
   busy,
+  reading,
   update,
 }: {
   readonly id: number
   readonly kept: number
   readonly contents: string
   readonly busy: boolean
+  readonly reading: ReturnType<typeof useWrite>
   readonly update: (patch: Partial<ExposureDraft>) => void
 }) {
   const { t, locale } = useI18n()
   const { api } = useSession()
   const words = t.exposure.file
   const [fund, setFund] = useState<FundFileData['fund'] | null>(null)
-  const reading = useWrite({})
   const pick = usePickFile(
     reading.refuse,
     (file) =>
@@ -114,7 +116,7 @@ function FundFile({
           <Button
             label={words.forget}
             variant="quiet"
-            disabled={busy}
+            disabled={busy || reading.busy}
             onPress={() => update({ contents: FORGET })}
           />
         </>
@@ -138,8 +140,14 @@ function ExposureFormScreen() {
         : { draft: exposureDraftOf(data.written), updatedAt: data.updatedAt },
     [data],
   )
-  const { draft, opened, update, read } = useDraft(BLANK_EXPOSURE, stored, exposureSave)
+  const { draft, opened, update, read } = useDraft(
+    BLANK_EXPOSURE,
+    stored,
+    exposureSave,
+    exposureLeft,
+  )
   const { busy, error, save, leave } = useWrite(draft)
+  const reading = useWrite({})
   const words = t.exposure
   const allBorrowed = written.length > 0 && written.every(({ borrowed }) => borrowed)
 
@@ -157,7 +165,8 @@ function ExposureFormScreen() {
       title={words.title}
       error={error}
       busy={busy}
-      ready={opened !== null}
+      // A save now would leave out the file that is being read.
+      ready={opened !== null && !reading.busy}
       onSave={handleSave}
     >
       {data === undefined ? (
@@ -172,45 +181,49 @@ function ExposureFormScreen() {
           {written.some(({ options }) => options === null) ? (
             <Note>{data.isStock ? words.ledeStock : words.ledeFund}</Note>
           ) : null}
-          {data.isStock ? null : (
+          {/* An older server cannot read the file, and does not say how many companies it keeps. */}
+          {data.isStock || data.kept === undefined ? null : (
             <FundFile
               id={id}
-              kept={data.kept ?? 0}
+              kept={data.kept}
               contents={draft.contents}
               busy={busy || opened === null}
+              reading={reading}
               update={update}
             />
           )}
-          {allBorrowed ? <Note>{words.borrowed}</Note> : null}
-          {written.map(({ field, options, borrowed }) => (
-            <View key={field} style={{ gap: space.sm }}>
-              {options === null ? (
-                <Field
-                  label={fill(words.share, { field: words.fields[field] })}
-                  value={draft[field]}
-                  onChangeText={(text) => update({ [field]: text })}
-                  hint={fill(words.hints[field], {
-                    known: Object.values(SECTOR_LABELS[locale]).join(', '),
-                  })}
-                  multiline={true}
-                  autoCapitalize="words"
-                  autoCorrect={false}
-                />
-              ) : (
-                <ChoiceField
-                  label={words.pick[field]}
-                  none={words.notKnown}
-                  value={draft[field]}
-                  options={options}
-                  onChange={(value) => update({ [field]: value })}
-                  search={words.search}
-                  noMatch={words.noMatch}
-                  more={words.more}
-                />
-              )}
-              {borrowed && !allBorrowed ? <Note>{words.borrowed}</Note> : null}
-            </View>
-          ))}
+          <Held busy={reading.busy}>
+            {allBorrowed ? <Note>{words.borrowed}</Note> : null}
+            {written.map(({ field, options, borrowed }) => (
+              <View key={field} style={{ gap: space.sm }}>
+                {options === null ? (
+                  <Field
+                    label={fill(words.share, { field: words.fields[field] })}
+                    value={draft[field]}
+                    onChangeText={(text) => update({ [field]: text })}
+                    hint={fill(words.hints[field], {
+                      known: Object.values(SECTOR_LABELS[locale]).join(', '),
+                    })}
+                    multiline={true}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                  />
+                ) : (
+                  <ChoiceField
+                    label={words.pick[field]}
+                    none={words.notKnown}
+                    value={draft[field]}
+                    options={options}
+                    onChange={(value) => update({ [field]: value })}
+                    search={words.search}
+                    noMatch={words.noMatch}
+                    more={words.more}
+                  />
+                )}
+                {borrowed && !allBorrowed ? <Note>{words.borrowed}</Note> : null}
+              </View>
+            ))}
+          </Held>
         </>
       )}
     </EditorScreen>

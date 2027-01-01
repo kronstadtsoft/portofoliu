@@ -404,8 +404,8 @@ export default function HoldingsImportScreen() {
   const query = useHoldingsQuery('account')
   const accounts = (query.data?.accounts ?? []).filter(({ archived }) => !archived)
   const [account, setAccount] = useState<number | null | undefined>(undefined)
-  // Kept once shown, so that accounts read again cannot move a list that is being pasted.
-  if (account === undefined && query.data !== undefined) {
+  // Picked once they are read anew, and then kept: a later read cannot move a list being pasted.
+  if (account === undefined && query.data !== undefined && !query.isFetching) {
     setAccount(accounts[0]?.id ?? null)
   }
   const { answer, step, send, restart, start } = useImportSteps<Reviewed>(api.importHoldings, {

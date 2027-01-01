@@ -214,6 +214,7 @@ export function holdingExposureOf(
     id,
     name,
     isStock,
+    kept: 0,
     updatedAt,
     written: EXPOSURE_FIELDS.map((field) => {
       const shares = own === undefined ? null : sharesFor(field, own, all)

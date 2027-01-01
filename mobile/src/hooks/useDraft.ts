@@ -9,6 +9,8 @@ export function useDraft<T extends object>(
   blank: T,
   stored: OpenedDraft<T> | null,
   readDraft: (draft: T, opened: T | null) => SaveBody,
+  /** What a sent draft still has to save over a stored one, where `readDraft` cannot tell. */
+  leftToSave = readDraft,
 ) {
   const [opened, setOpened] = useState<OpenedDraft<T> | null>(stored)
   const [edited, setDraft] = useState<T>(stored?.draft ?? blank)
@@ -26,7 +28,7 @@ export function useDraft<T extends object>(
     // even one put back as it was: whatever differs from this version is still to save.
     const own =
       stored.updatedAt !== opened?.updatedAt &&
-      sent.some((earlier) => holdsSent(readDraft(earlier, stored.draft)))
+      sent.some((earlier) => holdsSent(leftToSave(earlier, stored.draft)))
     if (own) {
       setOpened(stored)
       setSent([])
@@ -34,7 +36,7 @@ export function useDraft<T extends object>(
       setOpened(stored)
       setDraft(stored.draft)
     }
-  }, [stored, opened, draft, sent, savedOver, readDraft])
+  }, [stored, opened, draft, sent, savedOver, leftToSave])
 
   return {
     draft,

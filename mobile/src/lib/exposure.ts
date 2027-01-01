@@ -36,8 +36,8 @@ export const exposureDraftOf = (written: HoldingExposureData['written']): Exposu
 })
 
 /**
- * The whole draft, or nothing when neither list changed and no file was read. The server reads the lists, since only it
- * knows the names of the countries.
+ * The whole draft, or nothing when neither list changed and no file was read. The server reads the
+ * lists, since only it knows the names of the countries.
  */
 export const exposureSave = (draft: ExposureDraft, opened: ExposureDraft | null): SaveBody => ({
   ok: true,
@@ -56,6 +56,13 @@ export const exposureSave = (draft: ExposureDraft, opened: ExposureDraft | null)
           'lent-countries': opened['lent-countries'],
         },
 })
+
+/**
+ * The same for a draft that was sent, over a version read since. The companies are left out, since
+ * the record does not say which ones it holds, and sending them twice changes nothing.
+ */
+export const exposureLeft = (sent: ExposureDraft, stored: ExposureDraft | null): SaveBody =>
+  exposureSave({ ...sent, contents: '' }, stored)
 
 /** "U.S." is typed for "US", and printed inside the names of islands. */
 const searched = (text: string): string => folded(text).replaceAll('.', '')

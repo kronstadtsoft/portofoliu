@@ -68,7 +68,7 @@ test('a member imports a list from a file, fixes a row and sees it in Holdings',
     // A change made after the check is checked before it is saved.
     await row(page, 'Apartament').getByRole('checkbox').uncheck()
     await page.getByRole('button', { name: 'Save 2 holdings' }).click()
-    await expect(page.getByText('Nothing was saved yet')).toBeVisible()
+    await expect(page.getByText('This save stopped before it began')).toBeVisible()
     await expect(row(page, 'Apartament')).toContainText('Left out')
     await row(page, 'Apartament').getByRole('checkbox').check()
     await row(page, 'Aur').getByRole('checkbox').uncheck()

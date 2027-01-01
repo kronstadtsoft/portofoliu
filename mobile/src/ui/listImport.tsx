@@ -245,6 +245,8 @@ export function Held({ busy, children }: { readonly busy: boolean; readonly chil
   return (
     <View
       pointerEvents={busy ? 'none' : 'auto'}
+      accessibilityElementsHidden={busy}
+      importantForAccessibility={busy ? 'no-hide-descendants' : 'auto'}
       style={{ gap: space.lg, opacity: busy ? 0.55 : 1 }}
     >
       {children}
