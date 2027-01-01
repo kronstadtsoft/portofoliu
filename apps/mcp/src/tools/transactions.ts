@@ -1,8 +1,10 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import {
+  type AccountScope,
   dayIn,
   heldOf,
   type IndexReturn,
+  inScope,
   isIncome,
   isTrade,
   type LedgerTransaction,
@@ -246,14 +248,10 @@ const timeWeightedOf = ({ holdings, withoutPrices, periods, until }: ReturnOverT
   })),
 })
 
-const DIRECT = 'direct'
-
-type AccountScope = number | typeof DIRECT
-
 /** The account the figures are for, so that a wrong id never reads as an account without any. */
-const scopeNamed = async (cms: KeyedCms, scope: AccountScope | undefined) => {
-  if (scope === undefined || scope === DIRECT) {
-    return scope === undefined ? null : { accountId: null, name: 'Held directly' }
+const scopeNamed = async (cms: KeyedCms, scope: AccountScope | null) => {
+  if (scope === null || scope === 'direct') {
+    return scope === null ? null : { accountId: null, name: 'Held directly' }
   }
   const { rows } = await listAccounts(
     cms,
@@ -267,15 +265,13 @@ const scopeNamed = async (cms: KeyedCms, scope: AccountScope | undefined) => {
   return { accountId: account.id, name: account.name }
 }
 
-const wholeReturn = async (cms: KeyedCms, scope?: AccountScope): Promise<unknown> => {
+const wholeReturn = async (cms: KeyedCms, scope: AccountScope | null): Promise<unknown> => {
   const [account, portfolio, entries] = await Promise.all([
     scopeNamed(cms, scope),
     readPortfolio(cms, listAllHoldings(cms)),
     listedAll(cms, '/api/transactions', { sort: LATEST_FIRST }, toEntry),
   ])
-  const holdings = portfolio.holdings.rows.filter(
-    ({ accountId }) => account === null || accountId === account.accountId,
-  )
+  const holdings = portfolio.holdings.rows.filter((holding) => inScope(holding, scope))
   const ids = new Set(holdings.map(({ id }) => id))
   const { whole, counted, leftOut, indexes, overTime } = await readPortfolioReturn(
     (path) => cms.read(path),
@@ -338,14 +334,14 @@ const registerPortfolioReturnTool = (server: McpServer, cms: KeyedCms): void => 
       outputSchema: portfolioReturnOutput,
       inputSchema: z.strictObject({
         accountId: z
-          .union([recordId, z.literal(DIRECT)])
+          .union([recordId, z.literal('direct')])
           .optional()
           .describe(
             'Only the holdings of this account, from list_accounts, or "direct" for those in no account. Omit for all.',
           ),
       }),
     },
-    async ({ accountId }) => answering(() => wholeReturn(cms, accountId)),
+    async ({ accountId }) => answering(() => wholeReturn(cms, accountId ?? null)),
   )
 }
 

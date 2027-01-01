@@ -106,6 +106,16 @@ describe('net_worth_change', () => {
     expect(JSON.stringify(answer)).not.toContain('"holdingId"')
   })
 
+  it('says that a holding without a price at one end is in neither total', async () => {
+    const unvalued = { ...storedHouse, value: null }
+    const { answer } = await read({}, [day('2026-07-31', [unvalued, share(2, 'Gone', 20)])])
+    expect(answer).toMatchObject({
+      change: { from: 200, to: 0 },
+      notCompared: ['House'],
+      note: expect.stringContaining('in neither'),
+    })
+  })
+
   it('starts on the first stored day of a young ledger', async () => {
     const { answer } = await read({ period: '30d' }, [day('2026-08-05', [storedHouse])])
     expect(answer).toMatchObject({ change: { comparedFrom: '2026-08-05', revalued: 500 } })

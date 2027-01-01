@@ -430,9 +430,10 @@ const registerChangeTool = (server: McpServer, cms: KeyedCms): void => {
         'the start, `traded` is what buying, selling, adding and removing did, and `revalued` is ' +
         'what values entered by hand did: together they are `to` less `from`. `traded` and ' +
         '`revalued` are not gains. `roseMost` and `fellMost` name the holdings whose price did ' +
-        'the most. `comparedFrom` and `comparedTo` are the stored days compared, and a young ' +
-        'ledger starts on its first one: report them when they differ from the period. Name ' +
-        '`notCompared`. `change` is null without a stored day to compare: do not estimate one. ' +
+        'the most. `comparedFrom` is normally the day before `firstDay`: when it is another day, ' +
+        'as in a young ledger, say so. `comparedTo` is now for `7d` and `30d`. The holdings in ' +
+        '`notCompared` are left out of `from`, `to` and every part: name them, and do not call ' +
+        '`from` or `to` the net worth then. `change` is null without a stored day to compare: do not estimate one. ' +
         'It describes the past and is not advice.',
       outputSchema: changeOutput,
       inputSchema: z.strictObject({

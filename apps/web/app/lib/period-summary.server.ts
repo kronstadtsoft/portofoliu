@@ -1,8 +1,10 @@
 import {
   addDays,
+  FIRST_INSTANT,
   factorsTo,
   isIncome,
   isTrade,
+  LAST_INSTANT,
   type PeriodDays,
   periodDays,
   readPeriodChange,
@@ -20,11 +22,6 @@ import { listTransactions } from './transactions.server'
 
 /** How many alerts, notes and events the page names before it only counts them. */
 const LISTED = 5
-
-// Never a bare day as a bound: the CMS reads one as a whole day, and then skips the other bound.
-const FIRST_INSTANT = 'T00:00:00.000Z'
-
-const LAST_INSTANT = 'T23:59:59.999Z'
 
 /** Said apart from a failed read: no stored day is there to compare with. */
 const NO_START = 'no-start'

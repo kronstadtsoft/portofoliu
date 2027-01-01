@@ -1,4 +1,4 @@
-import { groupTotals } from '@portfolio/shared'
+import { groupTotals, inScope } from '@portfolio/shared'
 import { Link } from 'react-router'
 import { HoldingTable, QuietSection } from '../components/holdings-ledger'
 import { Gained, Rate } from '../components/returns'
@@ -13,7 +13,7 @@ import {
   Stat,
 } from '../components/ui'
 import { counted, said, t } from '../i18n/text'
-import { inScope, returnPath, scopeOf } from '../lib/account-scope'
+import { returnPath, scopeOf } from '../lib/account-scope'
 import { noteIdsBySymbol } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'

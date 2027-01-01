@@ -1,5 +1,7 @@
 import {
+  type AccountScope,
   heldOf,
+  inScope,
   isIncome,
   isTrade,
   type LedgerTransaction,
@@ -16,7 +18,6 @@ import {
   unrecordedDividends,
 } from '@portfolio/shared'
 import { phrase } from '../i18n/text'
-import { type AccountScope, inScope } from './account-scope'
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
 import { dateInputValue, type FormRead, todayIso } from './ledger-fields'

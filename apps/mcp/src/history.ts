@@ -135,7 +135,11 @@ const netWorthHistory = async (cms: KeyedCms, request: HistoryRequest): Promise<
 }
 
 const NOTHING_TO_COMPARE =
-  'No stored day is there to compare with, in the base currency of now. Do not estimate a change.'
+  'No earlier stored day can be compared, in the base currency of now. Do not estimate a change.'
+
+const LEFT_OUT =
+  'from and to are not the whole net worth: the holdings in notCompared are in neither. They had ' +
+  'no price or exchange rate at one end, or a split makes the two not comparable.'
 
 const DELETED = 'This holding was deleted since.'
 
@@ -166,6 +170,7 @@ const netWorthChange = async (cms: KeyedCms, period: SummaryPeriod): Promise<unk
     fellMost: down.map(moverRow),
     notCompared: leftOut.slice(0, MAX_LIMIT),
     holdingsNotCompared: leftOut.length,
+    ...(leftOut.length === 0 ? {} : { note: LEFT_OUT }),
   }
 }
 

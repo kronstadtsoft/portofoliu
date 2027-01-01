@@ -270,9 +270,9 @@ export const periodChange = (
 }
 
 // Never a bare day as a bound: the CMS reads one as a whole day, and then skips the other bound.
-const FIRST_INSTANT = 'T00:00:00.000Z'
+export const FIRST_INSTANT = 'T00:00:00.000Z'
 
-const LAST_INSTANT = 'T23:59:59.999Z'
+export const LAST_INSTANT = 'T23:59:59.999Z'
 
 type Read = (path: string) => Promise<unknown>
 

@@ -1,3 +1,4 @@
+export * from './accountScope'
 export * from './alerts'
 export * from './apiKeys'
 export * from './calendarFeed'

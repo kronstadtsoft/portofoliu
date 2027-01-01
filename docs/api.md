@@ -513,8 +513,8 @@ the number that surprises people, so it is stated first and with the actual figu
 | `portfolio_summary` | **4** — settings, the open holdings, one `GET /api/market/latest` for the newest price of every held or watched symbol and the newest rate of every stored pair, and thirty days of snapshots. The holdings read is one more request per 1,000 open positions |
 | `list_holdings` | **3** — settings, the page of holdings asked for, and the market read |
 | `holding_return` | **5** — settings, the holding, the market read, its transactions and, when it has a return, the index history, with one more per 1,000 transactions |
-| `net_worth_change` | **5** — settings, every holding, the market read and the two stored days compared, or the first stored day when the ledger is younger than the period. **4** when the period ends today |
-| `portfolio_return` | **6** — settings, every holding, the market read, every transaction, the index history and the daily prices, with one more per 1,000 holdings or transactions and per 25 traded symbols. **+1** with `accountId`, to name the account |
+| `net_worth_change` | **4** — settings, every holding, the market read and the stored day at the start. **+1** for `last-month`, **+1** when no stored day is near the start, and one more per 1,000 holdings |
+| `portfolio_return` | **6** — settings, every holding, the market read, every transaction, the index history and the daily prices, with one more per 1,000 holdings or transactions and per 25 traded symbols. **+1** with the id of an account, to name it |
 | `portfolio_exposure` | **4** — settings, every holding, the market read and the companies of the funds, with one more per 1,000 holdings |
 | `dividends_to_record` | **3** — settings, every open holding and the market read. **+1** for the transactions when a holding has a recent dividend, and one more per 50 such holdings |
 | `expected_income` | **5** — settings, every open holding, the market read, the recorded income and the stored dividends, with one more per 1,000 holdings or transactions and per 25 symbols |
