@@ -280,7 +280,9 @@ describe('importing a position that has ended', () => {
       { action: 'problem', problem: 'closed-on' },
     ])
     await send({ ...body, planKey: preview.planKey })
-    expect(writes).toHaveLength(1)
+    // The same save sent twice comes to the same holding.
+    const { body: again } = await send({ ...body, planKey: preview.planKey })
+    expect(again.outcomes).toEqual([{ row: 1, holdingId: 101 }])
     expect(writes[0]).toMatchObject({ data: { closedAt: '2026-05-02T00:00:00.000Z', quantity: 0 } })
   })
 })

@@ -34,12 +34,15 @@ interface Into {
   readonly held: readonly HoldingDoc[]
 }
 
-/** The ledger would change a holding that is there already, and these are only to be added. */
+/**
+ * The ledger would change a holding that is there already, and these are only to be added. One
+ * that ended on the same day was added by a save whose answer was lost.
+ */
 const isHeld = ({ account, held }: Into, one: NewHolding): boolean =>
   held.some(
     (holding) =>
       holding.accountId === account &&
-      holding.closedAt === null &&
+      (holding.closedAt === null || holding.closedAt.slice(0, 10) === one.closedOn) &&
       samePosition({ ...holding, symbol: holding.symbol ?? null }, one),
   )
 

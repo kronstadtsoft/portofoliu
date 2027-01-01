@@ -322,7 +322,7 @@ const create = async (
     const [twin] = await findOwnRows(
       req,
       'holdings',
-      { and: [...openAndOwnedBy(owner), { requestId: { equals: requestId } }] },
+      { and: [{ owner: { equals: owner } }, { requestId: { equals: requestId } }] },
       { requestId: true },
     )
     const id = asFiniteNumber(twin?.['id'])

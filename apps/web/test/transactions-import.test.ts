@@ -8,7 +8,9 @@ import {
 } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import type { HoldingDoc } from '../app/lib/cms-docs.server'
+import type { CmsReader } from '../app/lib/cms-read.server'
 import { ADD, ALIKE, CAN_ADD, newKindField, newSymbolField } from '../app/lib/new-holdings'
+import { checkAdditions } from '../app/lib/new-holdings.server'
 import {
   historySelects,
   historySummary,
@@ -379,5 +381,22 @@ describe('holdings that a list names and the ledger does not have', () => {
     expect(again([inAccount(1, 7)]).instruments[0]?.holdingId).toBeNull()
     expect(again([inAccount(1, 7)]).newHoldings[0]).toMatchObject({ alike: true, adding: true })
     expect(again([inAccount(1, 7), inAccount(2, 8)]).instruments[0]?.holdingId).toBe(2)
+  })
+  it('reports one that a save with a lost answer has added as sold', async () => {
+    const list = asked(new FormData(), [])
+    const sold = (day: string) =>
+      holding(5, { symbol: 'MSFT', accountId: 8, closedAt: `${day}T00:00:00.000Z` })
+    const problems = async (held: HoldingDoc) => {
+      const fetch = (_path: string, init?: { readonly body?: unknown }) => {
+        const { rows } = JSON.parse(String(init?.body)) as { readonly rows: readonly unknown[] }
+        const lines = rows.map((_row, at) => ({ row: at + 1, action: 'create' }))
+        return Promise.resolve(Response.json({ lines, planKey: 'key', outcomes: null }))
+      }
+      const cms = { fetch } as unknown as CmsReader
+      const { additions } = await checkAdditions(cms, list, { account: 8, held: [held] })
+      return [...additions.problems.keys()]
+    }
+    expect(await problems(sold('2025-03-14'))).toEqual([1])
+    expect(await problems(sold('2020-01-01'))).toEqual([])
   })
 })
