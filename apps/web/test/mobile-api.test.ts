@@ -1498,6 +1498,34 @@ describe('what the phone reads', () => {
   })
 })
 
+describe('finding a share or fund from the phone', () => {
+  it('returns the listings, and answers with a code when the member searches too often', async () => {
+    const yahoo = vi.fn<typeof fetch>()
+    yahoo.mockImplementation(() =>
+      Promise.resolve(
+        Response.json({
+          quotes: [{ symbol: 'AAPL', shortname: 'Apple Inc.', quoteType: 'EQUITY' }],
+        }),
+      ),
+    )
+    vi.stubGlobal('fetch', yahoo)
+    const limit = vi.fn(() => Promise.resolve({ success: true }))
+    const configured = env({ SEARCH_LIMITER: { limit } })
+    const find = () => asMember('GET', 'instruments?q=apple', undefined, {}, configured)
+
+    expect(await (await find()).json()).toEqual({
+      matches: [{ symbol: 'AAPL', name: 'Apple Inc.', kind: 'stock', exchange: null }],
+    })
+    expect(limit).toHaveBeenCalledWith({ key: 'search:7' })
+
+    limit.mockResolvedValue({ success: false })
+    const refused = await find()
+    expect(refused.status).toBe(429)
+    expect(await refused.json()).toMatchObject({ code: 'search-busy' })
+    expect(yahoo).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('the export from the phone', () => {
   it('is the archive the CMS builds, and is never cached', async () => {
     answers['GET /api/users/export'] = () => new Response('PK-zip-bytes')

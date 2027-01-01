@@ -13,7 +13,7 @@ enforcement and this app adds none of its own.
 | --- | --- |
 | `CMS` | Service binding to `portfolio-cms`. All data. |
 | `PRICES` | Service binding to `portfolio-prices`. Write-side only: the Refresh button asks for a price pass. Nothing is read through it. |
-| `SIGNUP_LIMITER`, `SIGNUP_ALL_LIMITER`, `RECOVERY_LIMITER`, `LOGIN_LIMITER`, `LOGIN_ACCOUNT_LIMITER`, `EXPORT_LIMITER`, `REFRESH_LIMITER` | Rate limits, see [Rate limiting](#rate-limiting) and [Dashboard (`/`)](#dashboard-) |
+| `SIGNUP_LIMITER`, `SIGNUP_ALL_LIMITER`, `RECOVERY_LIMITER`, `LOGIN_LIMITER`, `LOGIN_ACCOUNT_LIMITER`, `EXPORT_LIMITER`, `REFRESH_LIMITER`, `SEARCH_LIMITER` | Rate limits, see [Rate limiting](#rate-limiting) and [Dashboard (`/`)](#dashboard-) |
 | `SIGNUP_SECRET` | The front-door header value, sent to the CMS on every call |
 | `MCP_CONSENT_REQUEST_SECRET` | HMAC key of the MCP consent request, shared with `portfolio-mcp` |
 | `MCP_GRANT_SIGNING_KEY` | Ed25519 **private** key that signs the MCP consent grant. This worker only. |
@@ -154,6 +154,7 @@ Each anonymous action consults a Workers rate-limiting binding before it does an
 | `POST /login`, per address | `LOGIN_ACCOUNT_LIMITER` | 10 a minute, then the human check | HMAC of the address |
 | `GET /settings/export`, the Refresh button | `EXPORT_LIMITER` | 2 a minute each | the member |
 | Creating or replacing the calendar link | `EXPORT_LIMITER` | 2 a minute, since each one sends an email | the member |
+| `GET /holdings/find`, `GET /api/mobile/instruments` | `SEARCH_LIMITER` | 20 a minute, both together | the member |
 
 - **The client network** is `clientBucketOf` in `packages/shared/src/clientAddress.ts`, read from
   `CF-Connecting-IP`. An IPv4 client is its address. An IPv6 client is its **/64**, because one
@@ -359,6 +360,13 @@ and confirms no later quantity edit occurred. If the member edited the quantity 
 version history is unavailable, malformed, or evicted past CMS retention, undo is hidden and any
 stale-tab undo POST is refused with guidance to edit the quantity manually. Reverse splits that
 would round a positive share count down to `0` are also refused.
+
+**Find a share or fund** (`components/instrument-finder.tsx`, on `/holdings/new`) reads
+`GET /holdings/find?q=`, which asks Yahoo's search for a name, ticker or ISIN and returns up to eight
+listings whose symbol the price feed can read. A listing in a currency that the app does not hold,
+such as `0700.HK`, is refused on save. The phone reads the same through
+`GET /api/mobile/instruments`. The answer has no currency, so the form shows the exchange. An ISIN
+with a wrong check digit is refused before anything is sent. Bucharest bonds are not in Yahoo's search.
 
 ### Transactions (`/transactions`, `/holdings/:id/transactions`)
 

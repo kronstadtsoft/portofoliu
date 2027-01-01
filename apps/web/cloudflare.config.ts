@@ -63,6 +63,10 @@ export default defineConfig(({ mode }) => {
           namespace: '1007',
           simple: { limit: 2, period: 60 },
         }),
+        SEARCH_LIMITER: bindings.rateLimit({
+          namespace: '1008',
+          simple: { limit: 20, period: 60 },
+        }),
         // `web` reads all data through the CMS worker; it holds no direct D1/R2 bindings.
         // `PRICES` is write-side only: the dashboard's refresh button asks the prices worker
         // to run, it never reads from it.

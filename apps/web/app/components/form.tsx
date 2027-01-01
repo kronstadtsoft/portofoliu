@@ -3,6 +3,7 @@ import {
   type ChangeEventHandler,
   type ReactNode,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -166,9 +167,19 @@ export function SelectField({
   onPick?: ((value: string) => void) | undefined
   value?: string | undefined
 }) {
+  const select = useRef<HTMLSelectElement>(null)
+  // A choice made before the page's script ran fired no event here, so it is read once.
+  const readEarlyPick = useEffectEvent(() => {
+    const picked = select.current?.value
+    if (picked !== undefined && picked !== (value ?? props.defaultValue ?? picked)) {
+      onPick?.(picked)
+    }
+  })
+  useEffect(() => readEarlyPick(), [])
   return (
     <Shell {...props}>
       <select
+        ref={select}
         {...ariaOf(props)}
         {...(value === undefined ? { defaultValue: props.defaultValue } : { value })}
         onChange={

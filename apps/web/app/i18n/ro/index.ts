@@ -257,6 +257,24 @@ export const RO = {
   '{unvaluedCount} not valued': '{unvaluedCount} fără valoare',
   'on cost': 'față de cost',
 
+  // components/instrument-finder.tsx
+  'The search did not answer. Try again, or type the symbol yourself.':
+    'Căutarea nu a răspuns. Încearcă din nou sau scrie tu simbolul.',
+  'You are signed out. Reload the page to sign in again.':
+    'Sesiunea s-a încheiat. Reîncarcă pagina ca să intri din nou în cont.',
+  'Searching…': 'Se caută…',
+  'Filled in {name} ({symbol}). Add the quantity below.':
+    'S-a completat {name} ({symbol}). Adaugă mai jos cantitatea.',
+  'Nothing found. Try the ticker or the ISIN, or fill in the form yourself.':
+    'Nu s-a găsit nimic. Încearcă simbolul sau codul ISIN, ori completează tu formularul.',
+  'Pick the listing you own. The same share or fund can trade in several currencies.':
+    'Alege listarea pe care o deții. Aceeași acțiune sau același fond se poate tranzacționa în mai multe monede.',
+  'Find a share or fund': 'Caută o acțiune sau un fond',
+  'Its name, ticker or ISIN': 'Numele, simbolul sau codul ISIN',
+  Find: 'Caută',
+  'Optional. What you type here goes to Yahoo Finance, without your name or anything else.':
+    'Opțional. Ce scrii aici ajunge la Yahoo Finance, fără numele tău sau altceva.',
+
   // components/language-links.tsx
   Language: 'Limbă',
 
@@ -1037,6 +1055,14 @@ export const RO = {
   'rows to fix or leave out': 'rânduri de corectat sau de lăsat deoparte',
   'Imported {count}. New prices are on their way.':
     'Import reușit: {count}. Prețurile noi sunt pe drum.',
+
+  // lib/instruments.server.ts
+  'Type at least two characters.': 'Scrie cel puțin două caractere.',
+  'Search with 60 characters or fewer.': 'Caută cu cel mult 60 de caractere.',
+  'That ISIN has a typing mistake: its last digit does not match the rest.':
+    'Codul ISIN are o greșeală de scriere: ultima cifră nu se potrivește cu restul.',
+  'Too many searches. Wait a minute and try again.':
+    'Prea multe căutări. Așteaptă un minut și încearcă din nou.',
 
   // lib/ledger-delete.ts
   'price alert': 'alertă de preț',

@@ -9,6 +9,7 @@ import {
   type TargetRow,
   withinRateLimit,
 } from '@portfolio/shared'
+import { isSafeQuoteSymbol } from '@portfolio/shared/instruments'
 import { counted, t } from '../i18n/text'
 import { currentUser } from './cms.server'
 import {
@@ -36,10 +37,6 @@ const MULTI_STATUS = 207
 const REFRESH_TIMEOUT_MS = 15_000
 
 const MAX_NAMED_SYMBOLS = 5
-
-// Mirrors `isSafeQuoteSymbol` in `@portfolio/shared/quotes` without importing that subpath,
-// which intentionally keeps quote scrapers out of the `portfolio-web` worker bundle.
-const SAFE_SYMBOL = /^[A-Za-z0-9.=^_-]{1,24}$/
 
 export type RefreshKind = 'manual' | 'auto'
 
@@ -135,7 +132,7 @@ function safeHeldSymbols(summary: Record<string, unknown>): readonly string[] {
     const raw = asRecord(entry)?.['symbol']
     if (typeof raw === 'string') {
       const symbol = raw.trim()
-      if (SAFE_SYMBOL.test(symbol) && !symbol.includes('..') && !seen.has(symbol)) {
+      if (isSafeQuoteSymbol(symbol) && !seen.has(symbol)) {
         seen.add(symbol)
         symbols.push(symbol)
       }
