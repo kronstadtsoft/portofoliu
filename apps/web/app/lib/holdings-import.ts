@@ -16,10 +16,14 @@ import {
   type ImportProblem,
   type ImportReading,
   type ImportTable,
+  importColumnField,
   importRowFrom,
+  kindName,
   MAX_IMPORT_ROWS,
   readImportTable,
+  readKindName,
   readTradeTable,
+  symbolName,
 } from '@portfolio/shared'
 import { counted, phrase, t } from '../i18n/text'
 import { currencyOf, HELD_DIRECTLY, textOf } from './ledger-fields'
@@ -103,15 +107,11 @@ export interface ReadList {
   readonly sent: readonly Record<string, unknown>[]
 }
 
+/** The row in the list behind each number of the plan, which counts only the rows that were sent. */
+export const sentRows = (list: ReadList): readonly number[] =>
+  list.rows.flatMap((row) => (row.included ? [row.at] : []))
+
 export const NOT_LISTED = ''
-
-const columnName = (field: ImportField): string => `column.${field}`
-
-export const symbolName = (at: number): string => `symbol.${at}`
-
-export const kindName = (at: number): string => `kind.${at}`
-
-export const readKindName = (at: number): string => `readKind.${at}`
 
 export const IMPORT_KIND_OPTIONS: readonly SelectOption[] = [
   { value: NOT_LISTED, label: phrase('Kind not given') },
@@ -121,7 +121,7 @@ export const IMPORT_KIND_OPTIONS: readonly SelectOption[] = [
 function columnsIn(form: FormData): ImportColumns {
   const columns: Partial<Record<ImportField, number>> = {}
   for (const field of IMPORT_FIELDS) {
-    const picked = textOf(form, columnName(field))
+    const picked = textOf(form, importColumnField(field))
     if (/^\d+$/u.test(picked)) {
       columns[field] = Number(picked)
     }
@@ -208,7 +208,7 @@ export interface ColumnSelect {
 
 export function columnSelects({ columns }: ImportDraft): readonly ColumnSelect[] {
   return IMPORT_FIELDS.map((field) => ({
-    name: columnName(field),
+    name: importColumnField(field),
     label: FIELD_LABELS[field],
     value: String(columns[field] ?? NOT_LISTED),
   }))

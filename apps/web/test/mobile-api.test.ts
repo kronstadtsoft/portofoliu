@@ -5,8 +5,12 @@ import {
   EXPECTED_UPDATED_AT_HEADER,
   FRONT_DOOR_HEADER,
   type HistoryReview,
+  type HoldingsAnswers,
+  type HoldingsReview,
   historyAnswersOf,
   historyFields,
+  holdingsAnswersOf,
+  holdingsFields,
   MARKET_LATEST_PATH,
   MEMBER_SURFACE,
   sha256Hex,
@@ -1129,6 +1133,101 @@ describe('what the phone reads', () => {
     ])
     expect(refused.status).toBe(400)
     expect(await refused.json()).toMatchObject({ code: 'import-empty' })
+  })
+
+  it('imports the holdings a member checked, and says what was not saved', async () => {
+    const base = (row: number, symbol: string) => ({ row, name: symbol, symbol })
+    let plan: Record<string, unknown> = {
+      lines: [
+        { ...base(1, 'VWCE.DE'), action: 'unchanged', holdingId: 4 },
+        { ...base(2, 'ZZZZ'), action: 'problem', problem: 'symbol' },
+      ],
+      notListed: [{ id: 9, name: 'Gold' }],
+      planKey: 'plan-1',
+      outcomes: null,
+    }
+    const asked: Record<string, unknown>[] = []
+    answers['POST /api/holdings/import'] = () => {
+      asked.push((calls.at(-1) as CmsCall).body as Record<string, unknown>)
+      return Response.json(plan)
+    }
+    const sendForm = (fields: readonly (readonly [string, string])[]) => {
+      const form = new FormData()
+      for (const [name, value] of fields) {
+        form.append(name, value)
+      }
+      return asMember('POST', 'holdings/import', form)
+    }
+    const text = ['Symbol;Quantity;Kind', 'AAPL;1;Stock', 'VWCE.DE;5;ETF', 'ZZZZ;2;Stock'].join(
+      '\n',
+    )
+    const first = (await (
+      await sendForm([
+        ['intent', 'check'],
+        ['account', '7'],
+        ['text', text],
+      ])
+    ).json()) as { state: string; review: HoldingsReview }
+    expect(first.state).toBe('review')
+    expect(asked[0]).toMatchObject({ accountId: 7 })
+    expect(first.review).toMatchObject({ account: 7, planKey: 'plan-1', notListed: ['Gold'] })
+
+    // The numbers of a plan count only the rows that were sent, so they move when one is left out.
+    const picked: HoldingsAnswers = {
+      ...holdingsAnswersOf(first.review),
+      leftOut: [0],
+      symbols: { ...holdingsAnswersOf(first.review).symbols, 2: 'ZZZ.DE' },
+      kinds: { ...holdingsAnswersOf(first.review).kinds, 2: 'etf' },
+    }
+    const second = (await (
+      await sendForm(holdingsFields(first.review, picked, 'check'))
+    ).json()) as {
+      review: HoldingsReview
+    }
+    expect(asked[1]).toMatchObject({
+      rows: [{ symbol: 'VWCE.DE' }, { symbol: 'ZZZ.DE', kind: 'etf' }],
+    })
+    expect(asked[1]).not.toHaveProperty('planKey')
+    expect(second.review.rows.map(({ included, line }) => [included, line?.action])).toEqual([
+      [false, undefined],
+      [true, 'unchanged'],
+      [true, 'problem'],
+    ])
+
+    plan = {
+      ...plan,
+      outcomes: [
+        { row: 1, holdingId: 4 },
+        { row: 2, failure: 'This row could not be saved.' },
+      ],
+    }
+    const kept = holdingsAnswersOf(second.review)
+    const partly = (await (await sendForm(holdingsFields(second.review, kept, 'save'))).json()) as {
+      review: HoldingsReview
+      notice: unknown
+    }
+    expect(asked[2]).toMatchObject({ planKey: 'plan-1' })
+    expect(partly.notice).toEqual({ code: 'partly-saved', saved: 1, of: 2 })
+    expect(partly.review.rows.map(({ failure }) => failure?.code)).toEqual([
+      undefined,
+      undefined,
+      'row-not-saved',
+    ])
+
+    plan = { ...plan, outcomes: [{ row: 1, holdingId: 4 }] }
+    expect(await (await sendForm(holdingsFields(second.review, kept, 'save'))).json()).toEqual({
+      state: 'saved',
+      count: 1,
+    })
+
+    const none = await sendForm(
+      holdingsFields(second.review, { ...kept, leftOut: [0, 1, 2] }, 'check'),
+    )
+    expect(await none.json()).toMatchObject({ notice: { code: 'import-nothing' } })
+
+    const empty = await sendForm([['text', ' ']])
+    expect(empty.status).toBe(400)
+    expect(await empty.json()).toMatchObject({ code: 'import-empty' })
   })
 
   it('names an attached document as it was called on the phone', async () => {

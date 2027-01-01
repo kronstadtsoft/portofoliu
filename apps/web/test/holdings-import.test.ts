@@ -1,16 +1,10 @@
+import { kindName, readKindName, symbolName } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import { readLanguageFrom } from '../app/i18n/language'
 import { RO } from '../app/i18n/ro'
 import { ANSWERS } from '../app/i18n/ro/answers'
 import { learn } from '../app/i18n/text'
-import {
-  columnSelects,
-  kindName,
-  type ReadList,
-  readKindName,
-  readList,
-  symbolName,
-} from '../app/lib/holdings-import'
+import { columnSelects, type ReadList, readList } from '../app/lib/holdings-import'
 
 /** The form as the page drawn from a list posts it, with what the member changed on it. */
 const posted = (list: ReadList, changes: Record<string, string> = {}): FormData => {

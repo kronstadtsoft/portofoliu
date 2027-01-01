@@ -1,5 +1,4 @@
 import {
-  CURRENCY_CODES,
   type HistoryAnswers,
   type HistoryImportAnswer,
   type HistoryNotice,
@@ -9,77 +8,43 @@ import {
   historyAnswersOf,
   historyCounts,
   historyFields,
-  MAX_WORKBOOK_BYTES,
   nothingNewIn,
   offeredRows,
   TRADE_FIELDS,
 } from '@portfolio/shared'
-import * as DocumentPicker from 'expo-document-picker'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { memo, useCallback, useMemo, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { isDemo } from '@/demo/backend'
+import { Pressable, Text, View } from 'react-native'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
-import { ApiError, type PickedFile } from '@/lib/api'
+import { ApiError, type ImportFields, type PickedFile } from '@/lib/api'
 import { errorText } from '@/lib/errors'
 import { formatIsoDay, formatQuantity, formatSignedPct } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
-import { ChipWrap, EditorScreen, useWrite } from '@/ui/forms'
-import { Button, Card, Chip, Field, Kicker, MonoText, Note, Notice } from '@/ui/primitives'
+import { EditorScreen, useWrite } from '@/ui/forms'
+import {
+  Choice,
+  ColumnChoices,
+  CurrencyChoice,
+  ImportEnd,
+  ImportStart,
+  importStyles,
+  Label,
+  MarkChoice,
+  SheetNote,
+  Tick,
+} from '@/ui/listImport'
+import { Button, Card, Kicker, MonoText, Note, Notice } from '@/ui/primitives'
 import { useMoney } from '@/ui/returns'
-import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
+import { MAX_FONT_SCALE, space, useColors } from '@/ui/theme'
 
 /** How many rows, and as many later ones with a problem, are drawn before the member asks for all. */
 const FIRST_ROWS = 40
 
 type Change = (next: Partial<HistoryAnswers>) => void
-
-function Label({ children }: { readonly children: string }) {
-  const c = useColors()
-  return (
-    <Text
-      maxFontSizeMultiplier={MAX_FONT_SCALE}
-      style={{ fontSize: 15, fontWeight: '600', color: c.ink }}
-    >
-      {children}
-    </Text>
-  )
-}
-
-function Choice<Value extends string | number | null>({
-  label,
-  note,
-  value,
-  options,
-  onChange,
-}: {
-  readonly label: string
-  readonly note?: string
-  readonly value: Value
-  readonly options: readonly { readonly value: Value; readonly label: string }[]
-  readonly onChange: (value: Value) => void
-}) {
-  return (
-    <View style={{ gap: space.xs }}>
-      <Note>{note === undefined ? label : `${label} · ${note}`}</Note>
-      <ChipWrap>
-        {options.map((option) => (
-          <Chip
-            key={String(option.value)}
-            label={option.label}
-            accessibilityLabel={`${label}: ${option.label}`}
-            selected={option.value === value}
-            onPress={() => onChange(option.value)}
-          />
-        ))}
-      </ChipWrap>
-    </View>
-  )
-}
 
 const ReadingPart = memo(function ReadingFields({
   review,
@@ -97,10 +62,6 @@ const ReadingPart = memo(function ReadingFields({
   const { t } = useI18n()
   const words = t.history
   const [open, setOpen] = useState(startOpen)
-  const columns = [
-    { value: null, label: words.notListed },
-    ...review.headers.map((label, value) => ({ value, label })),
-  ]
   return (
     <>
       {review.dayOrder === null ? <Notice tone="warn">{words.pickOrder}</Notice> : null}
@@ -127,33 +88,15 @@ const ReadingPart = memo(function ReadingFields({
             }))}
             onChange={(order) => change({ dayOrder: order })}
           />
-          <Choice
-            label={words.numbers}
-            value={decimalMark}
-            options={[
-              { value: ',', label: '1.234,56' },
-              { value: '.', label: '1,234.56' },
-            ]}
-            onChange={(mark) => change({ decimalMark: mark })}
+          <MarkChoice value={decimalMark} onChange={(mark) => change({ decimalMark: mark })} />
+          <ColumnChoices
+            fields={TRADE_FIELDS}
+            labels={words.field}
+            headers={review.headers}
+            value={picked}
+            onChange={(columns) => change({ columns })}
           />
-          {TRADE_FIELDS.map((field) => (
-            <Choice
-              key={field}
-              label={words.field[field]}
-              value={picked[field] ?? null}
-              options={columns}
-              onChange={(column) => {
-                const { [field]: _before, ...others } = picked
-                change({ columns: column === null ? others : { ...others, [field]: column } })
-              }}
-            />
-          ))}
-          <Choice
-            label={words.fallback}
-            value={currency}
-            options={CURRENCY_CODES.map((code) => ({ value: code, label: code }))}
-            onChange={(code) => change({ currency: code })}
-          />
+          <CurrencyChoice value={currency} onChange={(code) => change({ currency: code })} />
           <Note>{words.totalNote}</Note>
         </Card>
       ) : null}
@@ -301,16 +244,9 @@ const TradeRow = memo(function TradeLine({
         void Haptics.selectionAsync()
         onToggle(at)
       }}
-      style={[styles.row, { borderTopColor: c.hairline }, first && styles.first]}
+      style={[importStyles.row, { borderTopColor: c.hairline }, first && importStyles.first]}
     >
-      <Text
-        maxFontSizeMultiplier={MAX_FONT_SCALE}
-        importantForAccessibility="no"
-        accessibilityElementsHidden={true}
-        style={{ width: 20, fontSize: 17, color: leftOut ? c.inkFaint : c.accent }}
-      >
-        {offered ? (leftOut ? '○' : '✓') : ''}
-      </Text>
+      <Tick state={offered ? (leftOut ? 'off' : 'on') : 'none'} />
       <View style={{ flex: 1, gap: 2 }}>
         <Label>{title}</Label>
         <Note>{[label, ...units].filter(Boolean).join(' · ')}</Note>
@@ -411,7 +347,7 @@ function ReviewStep({
   readonly answer: Extract<HistoryImportAnswer, { state: 'review' }>
   readonly busy: boolean
   readonly error: string | null
-  readonly send: (fields: readonly (readonly [string, string])[]) => void
+  readonly send: (fields: ImportFields) => void
   readonly restart: () => void
 }) {
   const { t } = useI18n()
@@ -465,6 +401,7 @@ function ReviewStep({
       ) : notice === null ? null : (
         <Notice tone="warn">{noticeText(notice, words.notice)}</Notice>
       )}
+      <SheetNote sheet={review.sheet} />
       <ReadingPart
         review={review}
         startOpen={unsure || (offeredRows(review).length === 0 && !nothingNew)}
@@ -486,20 +423,16 @@ function ReviewStep({
 export default function TransactionsImportScreen() {
   const { t } = useI18n()
   const words = t.history
-  const { api, session } = useSession()
+  const { api } = useSession()
   const invalidate = useInvalidateLedger()
-  const [text, setText] = useState('')
   const [answer, setAnswer] = useState<HistoryImportAnswer | null>(null)
   // Each answer starts the review again, so that every choice stands as the list was read.
   const [step, setStep] = useState(0)
-  const { busy, error, run, refuse, clear } = useWrite({ text })
+  const { busy, error, run, refuse, clear } = useWrite({})
 
-  const send = (
-    fields: readonly (readonly [string, string])[],
-    file: PickedFile | null = null,
-  ): Promise<void> => {
+  const send = (fields: ImportFields, file: PickedFile | null = null): void => {
     const saving = fields.some(([name, value]) => name === 'intent' && value === 'save')
-    return run(
+    void run(
       async () => {
         const next = await api.importHistory(fields, file)
         setAnswer(next)
@@ -518,41 +451,11 @@ export default function TransactionsImportScreen() {
     )
   }
 
-  async function pick() {
-    let picked: DocumentPicker.DocumentPickerResult
-    try {
-      // Android names a CSV file in many ways, so any file can be chosen and the server judges it.
-      picked = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true })
-    } catch {
-      refuse(t.common.failures['file-unreadable'])
-      return
-    }
-    const asset = picked.canceled ? undefined : picked.assets[0]
-    if (asset === undefined) {
-      return
-    }
-    if ((asset.size ?? 0) > MAX_WORKBOOK_BYTES) {
-      refuse(t.common.failures['import-too-large'])
-      return
-    }
-    await send([['intent', 'check']], {
-      uri: asset.uri,
-      name: asset.name,
-      mimeType: asset.mimeType ?? 'text/csv',
-    })
-  }
-
   if (answer?.state === 'saved') {
     return (
-      <EditorScreen
-        title={words.title}
-        error={null}
-        busy={false}
-        onSave={() => router.back()}
-        saveLabel={t.common.done}
-      >
+      <ImportEnd title={words.title}>
         <Notice>{counted(words.saved, answer.count)}</Notice>
-      </EditorScreen>
+      </ImportEnd>
     )
   }
   if (answer !== null) {
@@ -562,7 +465,7 @@ export default function TransactionsImportScreen() {
         answer={answer}
         busy={busy}
         error={error}
-        send={(fields) => void send(fields)}
+        send={send}
         restart={() => {
           clear()
           setAnswer(null)
@@ -570,59 +473,5 @@ export default function TransactionsImportScreen() {
       />
     )
   }
-  if (session !== null && isDemo(session.origin)) {
-    return (
-      <EditorScreen
-        title={words.title}
-        error={null}
-        busy={false}
-        onSave={() => router.back()}
-        saveLabel={t.common.done}
-      >
-        <Note>{words.lede}</Note>
-        <Notice>{t.common.failures['import-sample']}</Notice>
-      </EditorScreen>
-    )
-  }
-  return (
-    <EditorScreen
-      title={words.title}
-      error={error}
-      busy={busy}
-      ready={text.trim() !== ''}
-      onSave={() =>
-        void send([
-          ['intent', 'check'],
-          ['text', text],
-        ])
-      }
-      saveLabel={words.check}
-      busyLabel={words.checking}
-    >
-      <Note>{words.lede}</Note>
-      <Button label={words.pick} variant="quiet" disabled={busy} onPress={() => void pick()} />
-      <Field
-        label={words.paste}
-        hint={words.pasteHint}
-        value={text}
-        onChangeText={setText}
-        multiline={true}
-        autoCapitalize="none"
-        autoCorrect={false}
-        style={{ maxHeight: 220 }}
-      />
-    </EditorScreen>
-  )
+  return <ImportStart words={words} busy={busy} error={error} refuse={refuse} send={send} />
 }
-
-const styles = StyleSheet.create({
-  first: { borderTopWidth: 0 },
-  row: {
-    minHeight: TOUCH,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    paddingVertical: space.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-})

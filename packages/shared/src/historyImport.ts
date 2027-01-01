@@ -53,6 +53,8 @@ export interface HistoryOutlook {
 /** A list of past trades as the server read it, for the phone to show and to answer. */
 export interface HistoryReview {
   readonly text: string
+  /** The sheet the list comes from, when the file has others. */
+  readonly sheet: string | null
   readonly importId: string
   readonly readingKey: string
   readonly readFrom: string

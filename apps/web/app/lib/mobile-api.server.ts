@@ -8,6 +8,8 @@ import {
   EXPECTED_UPDATED_AT_HEADER,
   EXPOSURE_FIELDS,
   exposureLabel,
+  type HistoryImportAnswer,
+  type HoldingsImportAnswer,
   isPushPlatform,
   type LabelLocale,
   LIABILITY_KIND,
@@ -55,6 +57,7 @@ import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
 import { historyOf, historyRangeOf, rangeStart, readFrom } from './history'
 import { importHistoryData } from './history-import.server'
 import { groupModeOf, shapeHoldings } from './holdings-data'
+import { importHoldingsData } from './holdings-import.server'
 import { searchInstruments } from './instruments.server'
 import { lastConfirmedAt } from './last-confirmed'
 import { todayIso } from './ledger-fields'
@@ -879,7 +882,11 @@ async function handleResearchArtifactUpload(ctx: AuthedContext, id: string): Pro
   return mobileJson({ ok: true }, CREATED)
 }
 
-async function handleHistoryImport(ctx: AuthedContext): Promise<Response> {
+/** One step of an import: `read` takes the form and answers with what the phone shows next. */
+async function handleImport(
+  ctx: AuthedContext,
+  read: (form: FormData) => Promise<HistoryImportAnswer | HoldingsImportAnswer | FormFailure>,
+): Promise<Response> {
   if (oversizeRequest(ctx.request)) {
     return mobileJson({ code: 'import-too-large', error: OVERSIZE }, TOO_LARGE)
   }
@@ -889,6 +896,13 @@ async function handleHistoryImport(ctx: AuthedContext): Promise<Response> {
   } catch {
     return mobileJson({ error: 'Invalid multipart upload.' }, BAD_REQUEST)
   }
+  const answer = await read(form)
+  return 'state' in answer
+    ? mobileJson(answer)
+    : mobileJson({ code: answer.code, error: answer.message }, BAD_REQUEST)
+}
+
+function handleHistoryImport(ctx: AuthedContext): Promise<Response> {
   // A save goes in parts. One that gets no answer must not hide that the parts before it were saved.
   const cms = {
     ...ctx.cms,
@@ -903,11 +917,15 @@ async function handleHistoryImport(ctx: AuthedContext): Promise<Response> {
       }
     },
   }
-  const answer = await importHistoryData(cms, form)
-  return 'state' in answer
-    ? mobileJson(answer)
-    : mobileJson({ code: answer.code, error: answer.message }, BAD_REQUEST)
+  return handleImport(ctx, (form) => importHistoryData(cms, form))
 }
+
+const handleHoldingsImport = (ctx: AuthedContext): Promise<Response> =>
+  handleImport(ctx, (form) =>
+    importHoldingsData(ctx.cms, form, () => {
+      ctx.background.waitUntil(refreshAfterSave(ctx.env, ctx.user.id))
+    }),
+  )
 
 function artifactFilePath(doc: Record<string, unknown>, origin: string): string | null {
   const url = asText(doc['url'])
@@ -1391,6 +1409,9 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
       if (third === 'exposure' && method === 'POST') {
         return handleExposureSave(ctx, second)
       }
+    }
+    if (second === 'import' && method === 'POST') {
+      return handleHoldingsImport(ctx)
     }
     return handleCollection(ctx, 'holdings', second)
   }

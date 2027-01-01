@@ -189,6 +189,7 @@ function AppGate() {
             name="holding-transactions"
             options={{ presentation: 'modal', title: '' }}
           />
+          <Stack.Screen name="holdings-import" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="transactions-import" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="activity" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="return" options={{ presentation: 'modal', title: '' }} />

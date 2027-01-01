@@ -23,6 +23,7 @@ export * from './historyImport'
 export * from './historyPlan'
 export * from './holdingSearch'
 export * from './holdingsImport'
+export * from './holdingsReview'
 export * from './http'
 export {
   guessColumns,
