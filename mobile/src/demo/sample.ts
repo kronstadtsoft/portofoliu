@@ -93,6 +93,8 @@ export interface StoredNote {
   /** The values per share before this one, oldest first. */
   readonly earlierValues: readonly ValueRevision[]
   readonly revisionReason: string | null
+  /** The currency of its last value, kept while it has none. */
+  readonly valuedIn: string | null
   /** It was once valued in another currency. */
   readonly otherCurrency: boolean
   readonly scenarios: readonly (Omit<ResearchScenarioRow, 'id'> & { readonly id?: string })[]
@@ -161,6 +163,7 @@ export const BLANK_NOTE: Omit<StoredNote, 'id' | 'updatedAt'> = {
   zoneStamp: null,
   earlierValues: [],
   revisionReason: null,
+  valuedIn: null,
   otherCurrency: false,
   scenarios: [],
   expectedReturn: { annualizedPct: null, horizonYears: null, notes: null },

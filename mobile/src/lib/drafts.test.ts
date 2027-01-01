@@ -288,6 +288,22 @@ describe('a draft moved onto a newer version', () => {
   })
 })
 
+describe('amounts in one currency', () => {
+  test('follow the newer version one by one', () => {
+    const opened = {
+      valuePerShare: '100',
+      buyZoneLow: '50',
+      buyZoneHigh: '60',
+      zoneCurrency: 'EUR',
+    }
+    const newer = { ...opened, valuePerShare: '120', buyZoneHigh: '70' }
+    expect(rebased({ ...opened, buyZoneLow: '55' }, opened, newer)).toEqual({
+      ...newer,
+      buyZoneLow: '55',
+    })
+  })
+})
+
 describe('the valuation settings', () => {
   const opened: SettingsDraft = {
     baseCurrency: 'EUR',

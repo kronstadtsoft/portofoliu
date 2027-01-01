@@ -101,7 +101,8 @@ function ResearchFormScreen() {
                 fill(t.common.deleteResearch, { name: existing.company }),
                 async () => {
                   await api.deleteResearch(editId)
-                  leave(() => router.dismissTo('/(tabs)/research'))
+                  // The note under this editor is gone too.
+                  leave(() => router.dismiss(2))
                 },
               )
             }

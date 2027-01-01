@@ -57,33 +57,34 @@ export function shouldFollow<T>(
   return opened === null || (!same(stored, opened) && same(draft, opened.draft))
 }
 
-/** An amount means nothing without its currency, so these move together. */
-const MONEY: readonly (readonly string[])[] = [
-  ['manualAmount', 'manualCurrency'],
-  ['costAmount', 'costCurrency'],
-  ['amount', 'currency'],
-  ['valuePerShare', 'scenarios', 'currency'],
-  ['buyZoneLow', 'buyZoneHigh', 'zoneCurrency'],
-]
+/** Each currency with the amounts written in it. */
+const AMOUNTS: Readonly<Record<string, readonly string[]>> = {
+  manualCurrency: ['manualAmount'],
+  costCurrency: ['costAmount'],
+  currency: ['amount', 'valuePerShare', 'scenarios'],
+  zoneCurrency: ['buyZoneLow', 'buyZoneHigh'],
+}
 
 /**
  * A started draft moved onto a newer version of its record: the fields the member changed stay as
  * typed, and the others follow the record, so that saving writes back nothing they did not touch.
+ * An amount means nothing without its currency, so where that differs they stay together.
  */
 export function rebased<T extends object>(draft: T, opened: T, newer: T): T {
-  const moved = new Set(
-    Object.keys(draft).filter((key) => !same(draft[key as keyof T], opened[key as keyof T])),
-  )
-  const kept = (key: string): boolean =>
-    moved.has(key) ||
-    MONEY.some(
-      (unit) =>
-        unit.every((one) => one in draft) &&
-        unit.includes(key) &&
-        unit.some((one) => moved.has(one)),
-    )
+  const from = { ...opened } as Record<string, unknown>
+  const to = { ...newer } as Record<string, unknown>
+  const mine = { ...draft } as Record<string, unknown>
+  const kept = new Set(Object.keys(mine).filter((key) => !same(mine[key], from[key])))
+  for (const [currency, amounts] of Object.entries(AMOUNTS)) {
+    const unit = [currency, ...amounts]
+    if (!same(mine[currency], to[currency]) && unit.some((key) => kept.has(key))) {
+      for (const key of unit) {
+        kept.add(key)
+      }
+    }
+  }
   return Object.fromEntries(
-    Object.entries(draft).map(([key, value]) => [key, kept(key) ? value : newer[key as keyof T]]),
+    Object.entries(mine).map(([key, value]) => [key, kept.has(key) ? value : to[key]]),
   ) as T
 }
 
