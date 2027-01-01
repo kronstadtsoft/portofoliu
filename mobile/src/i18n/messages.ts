@@ -1,5 +1,4 @@
 import type {
-  AlertRule,
   HistoryCounts,
   HistoryNotice,
   HistoryRowState,
@@ -651,12 +650,6 @@ export const en = {
     paused: 'Paused',
     badThreshold: 'Write a threshold above zero.',
     duplicate: 'That alert is already here.',
-    firedSentence: {
-      'enters-buy-zone': '{symbol} entered the buy zone, at {price}',
-      'crosses-above': '{symbol} crossed above {value}, at {price}',
-      'crosses-below': '{symbol} crossed below {value}, at {price}',
-      'day-move-exceeds-pct': '{symbol} moved {value}% from the previous close, at {price}',
-    } as Record<AlertRule, string>,
     sentence: {
       'crosses-below': 'Falls below {value}',
       'crosses-above': 'Rises above {value}',
@@ -733,10 +726,14 @@ export const en = {
     privacyShield: 'App-switcher privacy shield',
     privacyShieldHint:
       'Covers your ledger in the app switcher so totals never appear in recent-apps thumbnails.',
+    pushAlerts: 'Price alerts',
+    pushToggle: 'Notify me on this phone',
+    pushHint:
+      'Sent as well as the email. The symbol and the price pass through Apple or Google and can show on your lock screen.',
+    pushFailed: 'This phone could not be set up for notifications. Try again in a minute.',
     reminders: 'On-device reminders',
     remindersToggle: 'Calendar event reminders',
-    remindersHint:
-      'Scheduled locally on this phone — zero push servers, zero trackers, cleared on sign-out.',
+    remindersHint: 'Scheduled locally on this phone — no server involved, cleared on sign-out.',
     remindersDayBefore: '1 day before',
     remindersMorningOf: 'Morning of',
     remindersStale: 'Monthly stale-value check-in',
@@ -1461,13 +1458,6 @@ export const ro: Messages = {
     paused: 'În pauză',
     badThreshold: 'Scrie un prag mai mare decât zero.',
     duplicate: 'Această alertă există deja.',
-    firedSentence: {
-      'enters-buy-zone': '{symbol} a intrat în zona de cumpărare, la {price}',
-      'crosses-above': '{symbol} a urcat peste {value}, la {price}',
-      'crosses-below': '{symbol} a scăzut sub {value}, la {price}',
-      'day-move-exceeds-pct':
-        '{symbol} s-a mișcat cu {value}% față de închiderea precedentă, la {price}',
-    },
     sentence: {
       'crosses-below': 'Scade sub {value}',
       'crosses-above': 'Urcă peste {value}',
@@ -1557,10 +1547,16 @@ export const ro: Messages = {
     privacyShield: 'Ecran de confidențialitate',
     privacyShieldHint:
       'Acoperă registrul când schimbi aplicațiile, astfel încât sumele să nu apară în previzualizare.',
+    pushAlerts: 'Alerte de preț',
+    pushToggle: 'Anunță-mă pe acest telefon',
+    pushHint:
+      'Vin pe lângă e-mail. Simbolul și prețul trec prin Apple sau Google și pot apărea pe ecranul blocat.',
+    pushFailed:
+      'Telefonul nu a putut fi pregătit pentru notificări. Încearcă din nou peste un minut.',
     reminders: 'Mementouri locale pe telefon',
     remindersToggle: 'Mementouri evenimente calendar',
     remindersHint:
-      'Programate exclusiv local pe acest telefon — fără servere push, fără trackere, șterse la deconectare.',
+      'Programate exclusiv local pe acest telefon — fără niciun server, șterse la deconectare.',
     remindersDayBefore: 'Cu 1 zi înainte',
     remindersMorningOf: 'În dimineața zilei',
     remindersStale: 'Verificare lunară valori vechi',

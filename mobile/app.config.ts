@@ -1,5 +1,5 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config'
-import { withAndroidManifest, withAppBuildGradle } from 'expo/config-plugins'
+import { AndroidConfig, withAndroidManifest, withAppBuildGradle } from 'expo/config-plugins'
 
 // app.json holds the values of every build. This file adds:
 //
@@ -10,7 +10,9 @@ import { withAndroidManifest, withAppBuildGradle } from 'expo/config-plugins'
 // 3. Optional hardware declarations on Android so tablets and Chromebooks are supported.
 // 4. Disabling Android Auto Backup (`android:allowBackup="false"`) so cached snapshots never
 //    upload to Google cloud backups.
-// 5. External upload keystore signing for local Gradle release builds (scripts/mobile-release.ts).
+// 5. Firebase's settings file, which Android needs to receive price alerts, from the path in
+//    PORTOFOLIU_GOOGLE_SERVICES. A build without it works, and cannot turn those alerts on.
+// 6. External upload keystore signing for local Gradle release builds (scripts/mobile-release.ts).
 
 export function versionCode(version: string): number {
   const [major = 0, minor = 0, patch = 0] = version.split('.').map(Number)
@@ -70,6 +72,19 @@ function withOptionalHardware(config: ExpoConfig): ExpoConfig {
   })
 }
 
+// Firebase would otherwise ask Google for a token at the first start, before the member turned
+// anything on.
+function withoutFirebaseAutoInit(config: ExpoConfig): ExpoConfig {
+  return withAndroidManifest(config, (modConfig) => {
+    AndroidConfig.Manifest.addMetaDataItemToMainApplication(
+      AndroidConfig.Manifest.getMainApplicationOrThrow(modConfig.modResults),
+      'firebase_messaging_auto_init_enabled',
+      'false',
+    )
+    return modConfig
+  })
+}
+
 function withoutBackup(config: ExpoConfig): ExpoConfig {
   return withAndroidManifest(config, (modConfig) => {
     const { manifest } = modConfig.modResults
@@ -96,15 +111,22 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       `APP_VARIANT=development requires PORTOFOLIU_LOCAL_DEV=1 or an EAS development profile, not ${profile ?? 'none'}`,
     )
   }
+  const googleServices = process.env.PORTOFOLIU_GOOGLE_SERVICES
   const version = config.version ?? '0.0.0'
   const base: ExpoConfig = {
     name: 'Portofoliu',
     slug: 'portofoliu',
     ...config,
     ios: { ...config.ios, buildNumber: String(versionCode(version)) },
-    android: { ...config.android, versionCode: versionCode(version) },
+    android: {
+      ...config.android,
+      versionCode: versionCode(version),
+      ...(googleServices ? { googleServicesFile: googleServices } : {}),
+    },
   }
-  const hardened = withoutBackup(withOptionalHardware(withUploadSigning(base)))
+  const hardened = withoutFirebaseAutoInit(
+    withoutBackup(withOptionalHardware(withUploadSigning(base))),
+  )
   if (!development) {
     return hardened
   }

@@ -176,6 +176,18 @@ async function madeCalendarLink(tenant: Tenant): Promise<number> {
   return id
 }
 
+async function registeredPhone(tenant: Tenant): Promise<number> {
+  const made = await tenant.api.post('/api/push-devices/register', {
+    data: { platform: 'ios', token: tenant.id.toString(16).padStart(64, '0'), locale: 'en' },
+  })
+  expect(made.status(), await made.text()).toBe(200)
+  const [id] = await provisionedIds(tenant, 'push-devices')
+  if (id === undefined) {
+    throw new Error('the phone was not stored')
+  }
+  return id
+}
+
 // A setup that was only begun is a row too, and asks for no code at the next sign-in.
 async function begunTwoStep(tenant: Tenant): Promise<readonly number[]> {
   const begun = await tenant.api.post('/api/two-step/start', {
@@ -247,6 +259,7 @@ async function furnishEveryCollection(
     ],
     holdings: [holding],
     policies: await provisionedIds(tenant, 'policies'),
+    'push-devices': [await registeredPhone(tenant)],
     research: [research],
     snapshots: [
       await createDoc(owner, 'snapshots', {

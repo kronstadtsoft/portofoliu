@@ -4,7 +4,7 @@ import {
   type ConfirmableCollection,
   type ConfirmBatchResult,
 } from '../../src/cms'
-import type { AlertDoc, AlertEventInput } from '../../src/cmsAlerts'
+import type { AlertDoc, AlertEventInput, PushDeviceDoc } from '../../src/cmsAlerts'
 import type { FetchLogInput, FxRateInput, PriceInput, SnapshotInput } from '../../src/cmsInputs'
 import type {
   FxRateDoc,
@@ -35,6 +35,7 @@ interface FakeCms {
   readonly logs: FetchLogInput[]
   readonly events: AlertEventInput[]
   readonly fired: { readonly id: number; readonly firedAt: string }[]
+  readonly forgotten: number[]
   readonly pruned: { readonly owner: number; readonly firedBefore: string }[]
 }
 
@@ -51,6 +52,7 @@ interface FakeOptions {
   readonly storedEvents?: readonly AlertEventInput[]
   readonly failMarkAlertFired?: boolean
   readonly failPruneAlertEvents?: boolean
+  readonly devices?: readonly PushDeviceDoc[]
   readonly closes?: ReadonlyMap<string, PriceDoc>
 }
 
@@ -133,6 +135,7 @@ const fakeCms = (options: FakeOptions = {}): FakeCms => {
   const logs: FetchLogInput[] = []
   const events: AlertEventInput[] = [...(options.storedEvents ?? [])]
   const fired: { readonly id: number; readonly firedAt: string }[] = []
+  const forgotten: number[] = []
   const pruned: { readonly owner: number; readonly firedBefore: string }[] = []
   let stored = options.snapshot ?? null
   let createFailures = options.failCreateSnapshot ?? 0
@@ -181,6 +184,12 @@ const fakeCms = (options: FakeOptions = {}): FakeCms => {
       pruned.push({ owner, firedBefore })
 
       return Promise.resolve(pruned.length)
+    },
+    listPushDevices: () => Promise.resolve(options.devices ?? []),
+    deletePushDevice: (id) => {
+      forgotten.push(id)
+
+      return Promise.resolve()
     },
     latestMarket: () =>
       Promise.resolve({
@@ -257,6 +266,7 @@ const fakeCms = (options: FakeOptions = {}): FakeCms => {
     logs,
     events,
     fired,
+    forgotten,
     pruned,
   }
 }

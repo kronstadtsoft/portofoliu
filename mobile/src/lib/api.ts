@@ -3,6 +3,7 @@ import {
   type HistoryImportAnswer,
   type LabelLocale,
   type PortfolioReturn,
+  type PushDevice,
   SESSION_SECONDS,
   TWO_STEP_REQUIRED_CODE,
   type UnrecordedDividend,
@@ -343,11 +344,16 @@ export function createApiClient(hooks: ClientHooks) {
       return openSession(origin, '/api/mobile/auth/apple', payload)
     },
 
-    async revokeSession(session: AuthSession): Promise<void> {
+    /** `pushToken` is the address of a phone that had alerts on, which end with the session. */
+    async revokeSession(session: AuthSession, pushToken: string | null = null): Promise<void> {
       try {
         await rawRequest(session.origin, '/api/mobile/auth/logout', {
           method: 'POST',
-          headers: { Authorization: `Bearer ${session.token}` },
+          headers: {
+            Authorization: `Bearer ${session.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ pushToken }),
         })
       } catch {
         // Sign-out always completes locally first; background revoke is best-effort.
@@ -676,6 +682,17 @@ export function createApiClient(hooks: ClientHooks) {
 
     updateSettings(body: Record<string, unknown>): Promise<unknown> {
       return authedJson('/api/mobile/settings', { method: 'PATCH', ...jsonBody(body) })
+    },
+
+    registerPushDevice(device: PushDevice): Promise<unknown> {
+      return authedJson('/api/mobile/push-device', { method: 'POST', ...jsonBody({ ...device }) })
+    },
+
+    forgetPushDevice(token: string): Promise<unknown> {
+      return authedJson('/api/mobile/push-device/forget', {
+        method: 'POST',
+        ...jsonBody({ token }),
+      })
     },
 
     deleteApiKey(id: number): Promise<unknown> {

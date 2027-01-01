@@ -1,5 +1,5 @@
 import type { NetWorthPrice } from '@portfolio/shared'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { alertCursorKey } from '../src/alertCursor'
 import type { PendingFiring } from '../src/alertRetry'
 import {
@@ -9,7 +9,7 @@ import {
   pruneAcknowledgedEvents,
   symbolsNeedingCloses,
 } from '../src/alertsEval'
-import type { AlertDoc, AlertEventInput } from '../src/cmsAlerts'
+import type { AlertDoc, AlertEventInput, PushDeviceDoc } from '../src/cmsAlerts'
 import type { HoldingDoc, PriceDoc, ResearchDoc } from '../src/cmsTypes'
 import { createFakeMailer, type FakeMailer } from './fakes/bindings'
 import { alertDoc, fakeCms, holdingDoc, researchDoc } from './fakes/cms'
@@ -70,6 +70,17 @@ interface Scene {
   readonly refuseCreateAlertEvent?: boolean
   readonly retries?: readonly PendingFiring[]
   readonly storedEvents?: readonly AlertEventInput[]
+  readonly devices?: readonly PushDeviceDoc[]
+  readonly secrets?: Partial<Env>
+}
+
+const freshKey = async (): Promise<string> => {
+  const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+    'sign',
+  ])) as CryptoKeyPair
+  const bytes = (await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer
+
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
 }
 
 const stage = (scene: Scene) => {
@@ -78,9 +89,14 @@ const stage = (scene: Scene) => {
     failMarkAlertFired: scene.failMarkAlertFired ?? false,
     refuseCreateAlertEvent: scene.refuseCreateAlertEvent ?? false,
     storedEvents: scene.storedEvents ?? [],
+    devices: scene.devices ?? [],
   })
   const mailer: FakeMailer = createFakeMailer()
-  const env = { EMAIL: mailer.binding, MEMBER_MAIL_FROM: 'no-reply@portofoliu.app' } as Env
+  const env = {
+    EMAIL: mailer.binding,
+    MEMBER_MAIL_FROM: 'no-reply@portofoliu.app',
+    ...scene.secrets,
+  } as Env
   const input: AlertStageInput = {
     cms: cms.client,
     owner: OWNER,
@@ -117,6 +133,23 @@ describe('evaluateAlerts', () => {
     expect(cms.fired).toEqual([{ id: 1, firedAt: NOW.toISOString() }])
     expect(mailer.sent).toHaveLength(1)
     expect(mailer.sent[0]?.subject).toBe('Portofoliu: 1 price alert')
+  })
+
+  it('sends to the phones beside the mail, and forgets one that takes no more', async () => {
+    const gone = vi.fn(() => Promise.resolve(new Response('{}', { status: 410 })))
+    vi.stubGlobal('fetch', gone)
+    const { cms, mailer, run } = stage({
+      alerts: [alertDoc()],
+      devices: [{ id: 9, platform: 'ios', token: 'a'.repeat(64), locale: 'en' }],
+      secrets: { APNS_KEY: await freshKey(), APNS_KEY_ID: 'KEY', APNS_TEAM_ID: 'TEAM' },
+    })
+    const result = await run()
+    vi.unstubAllGlobals()
+
+    expect(gone).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({ fired: 1, mailed: true, pushed: 0, errors: [] })
+    expect(mailer.sent).toHaveLength(1)
+    expect(cms.forgotten).toEqual([9])
   })
 
   it('batches every alert of a tenant into one mail, not one each', async () => {

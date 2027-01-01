@@ -28,6 +28,8 @@ This file explains why the engine is built this way. For running it (reading
 | `REFRESH_TOKEN`    | Secret        | Shared with `portfolio-web`; authorises `POST /refresh`. |
 | `ADMIN_TOKEN`      | Secret        | Authorises `/report`, `POST /housekeeping` and the detailed health payload. |
 | `ALERT_TO`         | Secret        | The operator mailbox. A secret so the address stays out of the repository. |
+| `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID` | Secrets | Optional. Apple's push key; with them alerts also go to iPhones. |
+| `FCM_SERVICE_ACCOUNT` | Secret | Optional. A Google service account's JSON key; the same for Android. |
 
 Installing the secrets is one script for all five workers:
 [`docs/architecture.md#secrets`](../../docs/architecture.md#secrets). Local values go in
@@ -112,6 +114,7 @@ index.ts          fetch() and scheduled(): routes, token checks
     tenantRun.ts  one account: net worth, snapshot, alerts
       snapshot.ts   the daily snapshot upsert
       alertsEval.ts / alertRules.ts / alertRetry.ts  price alerts
+      push.ts     price alerts to phones, through Apple and Google
     cms.ts / cmsQuery.ts / cmsAlerts.ts  typed client over the CMS binding
     pool.ts       mapLimited: a fixed-width pool
   housekeeping.ts the nightly CMS chores
@@ -437,6 +440,12 @@ record. Nothing in this stage can fail a run.
 **Acknowledged events are pruned after 90 days**, per account, at the end of its turn. An
 unacknowledged event is never pruned. See
 [`docs/operations.md#retention`](../../docs/operations.md#retention) for the other collections.
+
+`push.ts` sends the same firings to the phones in `push-devices`, beside the mail. It has no retry of
+its own: a failure is a line in `errors[]`, and the mail and the inbox still carry the alert. When
+Apple or Google says that a phone is gone, the worker deletes its row.
+[ADR-018](../../docs/adr/018-price-alerts-through-apple-and-google.md) records why it speaks to both
+directly.
 
 ## Alerting the operator
 

@@ -12,6 +12,7 @@ import {
   UNAUTHORIZED,
 } from './mintKey'
 import { ACCESS_AFTER_CHANGE, CHANGING_PASSWORD, CHECKED_HASH } from './passwordContext'
+import { endPhoneAlerts } from './pushDevice'
 import { revokeAccess } from './revokeAccess'
 import { hasFreshSocialSession } from './socialIdentities'
 
@@ -112,6 +113,10 @@ const changePassword: Endpoint = {
     // Access ends before the password changes, as in a reset: a failure in between leaves the
     // old password standing with fewer ways in, never a new password with the old keys.
     const access: AccessAfterChange = asked.disconnect ? await revokeAccess(req, holder.id) : 'kept'
+    if (access === 'kept') {
+      // The new password signs every phone out, and a signed-out phone shows no alerts.
+      await endPhoneAlerts(req, holder.id)
+    }
     try {
       await req.payload.update({
         collection: 'users',

@@ -6,6 +6,8 @@ import {
   asRecord,
   type CurrencyCode,
   DEFAULT_ALERT_COOLDOWN_HOURS,
+  type PushDevice,
+  readPushDevice,
 } from '@portfolio/shared'
 import { listByOwner, query, type Requester, readMarket } from './cmsQuery'
 import { allDocs, type PriceDoc, relationId } from './cmsTypes'
@@ -33,6 +35,10 @@ interface AlertEventInput {
   readonly currency: CurrencyCode
 }
 
+interface PushDeviceDoc extends PushDevice {
+  readonly id: number
+}
+
 interface AlertsApi {
   readonly listActiveAlerts: (
     owners: readonly number[],
@@ -45,6 +51,8 @@ interface AlertsApi {
   readonly createAlertEvent: (input: AlertEventInput) => Promise<void>
   readonly markAlertFired: (id: number, firedAt: string) => Promise<void>
   readonly deleteAcknowledgedEvents: (owner: number, firedBefore: string) => Promise<number>
+  readonly listPushDevices: (owner: number) => Promise<readonly PushDeviceDoc[]>
+  readonly deletePushDevice: (id: number) => Promise<void>
 }
 
 const toAlert = (value: unknown): AlertDoc | null => {
@@ -66,6 +74,13 @@ const toAlert = (value: unknown): AlertDoc | null => {
     lastFiredAt: asNonEmptyString(record['lastFiredAt']) ?? null,
     cooldownHours: asFiniteNumber(record['cooldownHours']) ?? DEFAULT_ALERT_COOLDOWN_HOURS,
   }
+}
+
+const toPushDevice = (value: unknown): PushDeviceDoc | null => {
+  const id = asFiniteNumber(asRecord(value)?.['id'])
+  const device = readPushDevice(value)
+
+  return id === undefined || device === null ? null : { id, ...device }
 }
 
 const alertsApi = (request: Requester): AlertsApi => ({
@@ -120,7 +135,17 @@ const alertsApi = (request: Requester): AlertsApi => ({
 
     return allDocs(payload).length
   },
+
+  listPushDevices: async (owner) => {
+    const devices = await listByOwner(request, 'push-devices', {}, [owner], toPushDevice)
+
+    return devices.get(owner) ?? []
+  },
+
+  deletePushDevice: async (id) => {
+    await request('DELETE', `/api/push-devices/${id}`)
+  },
 })
 
-export type { AlertDoc, AlertEventInput, AlertsApi }
+export type { AlertDoc, AlertEventInput, AlertsApi, PushDeviceDoc }
 export { alertsApi, toAlert }

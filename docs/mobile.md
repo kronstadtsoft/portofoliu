@@ -47,15 +47,20 @@ or crash-reporting SDKs**.
   app's cache directory (`mobile/src/lib/cache.ts`), scoped by origin and member id, then refresh
   in the background. Sign-out, expired sessions, account switches, and fresh installs purge the
   cache immediately.
-- **Phone-native capabilities (zero third-party trackers or push servers):**
+- **Phone-native capabilities (no third-party trackers):**
   - **Privacy mode & App-Switcher Shield:** One-tap header eye button (or tap Hero Net Worth)
     masks all monetary figures (`••••• EUR`) across Net Worth and Holdings while keeping `%`
     allocations and deltas readable. Optional App-Switcher Privacy Shield covers the screen on
     backgrounding (and enables `FLAG_SECURE` on Android).
   - **On-device local reminders & Calendar export:** Schedules upcoming earnings, ex-dividend, AGM,
     and checkpoint reminders plus monthly stale-value check-ins strictly on device via
-    `expo-notifications` (zero push tokens, zero servers, cancelled automatically on sign-out),
+    `expo-notifications` (no server involved, cancelled automatically on sign-out),
     with 1-tap export to the native Apple / Android Calendar sheet (`expo-calendar`).
+  - **Price alerts as notifications:** Off until the member turns them on in Settings, on each phone
+    (`mobile/src/lib/pushAlerts.ts`). The price worker sends them through Apple or Google
+    ([ADR-018](adr/018-price-alerts-through-apple-and-google.md)), and a tap opens the holding or the
+    note. The setting shows only where the server can send
+    ([how to turn it on](operations.md#turning-on-phone-alerts)).
   - **Field-notebook research capture:** Inline **Quick note** thesis update logging from the
     Research list, plus PDF / photo / document uploads (`expo-document-picker`) and native Share
     Sheet document previews (`expo-sharing`) backed by `/api/mobile/research/:id/artifacts` and

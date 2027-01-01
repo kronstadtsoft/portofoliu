@@ -245,6 +245,10 @@ describe('POST /api/users/change-password', () => {
         collection: 'calendar-links',
         where: { owner: { equals: member.id } },
       }),
+      expect.objectContaining({
+        collection: 'push-devices',
+        where: { owner: { equals: member.id } },
+      }),
     ])
     expect(rowWrites).toEqual([
       {
@@ -256,7 +260,7 @@ describe('POST /api/users/change-password', () => {
     expect(mailed).toEqual(['Your Portofoliu password was changed'])
   })
 
-  it('keeps the keys, the connections and the Payload API key when the box is unticked', async () => {
+  it('ends only the phone alerts when the box is unticked', async () => {
     const { deleted, rowWrites, run } = staged({
       currentPassword: CURRENT,
       newPassword: STRONG,
@@ -264,7 +268,7 @@ describe('POST /api/users/change-password', () => {
     })
 
     expect((await run()).status).toBe(200)
-    expect(deleted).toEqual([])
+    expect(deleted).toEqual([expect.objectContaining({ collection: 'push-devices' })])
     expect(rowWrites).toEqual([])
   })
 

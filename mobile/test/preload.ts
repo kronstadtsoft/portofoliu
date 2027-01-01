@@ -73,12 +73,15 @@ mock.module('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 3 },
   SchedulableTriggerInputTypes: { DATE: 'date', TIME_INTERVAL: 'timeInterval' },
   cancelScheduledNotificationAsync: async () => undefined,
+  dismissAllNotificationsAsync: async () => undefined,
   getAllScheduledNotificationsAsync: async () => [],
   getPermissionsAsync: async () => ({ granted: false }),
   requestPermissionsAsync: async () => ({ granted: false }),
   scheduleNotificationAsync: async () => 'mock-id',
   setNotificationChannelAsync: async () => null,
   setNotificationHandler: () => undefined,
+  unregisterForNotificationsAsync: async () => undefined,
+  getDevicePushTokenAsync: async () => ({ type: 'ios', data: '' }),
 }))
 mock.module('expo-screen-capture', () => ({
   allowScreenCaptureAsync: async () => undefined,

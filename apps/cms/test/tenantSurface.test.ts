@@ -13,6 +13,7 @@ import { Events } from '../src/collections/Events'
 import { Holdings } from '../src/collections/Holdings'
 import { Policies } from '../src/collections/Policies'
 import { PriceFetchLog } from '../src/collections/PriceFetchLog'
+import { PushDevices } from '../src/collections/PushDevices'
 import { Research } from '../src/collections/Research'
 import { Snapshots } from '../src/collections/Snapshots'
 import { Tags } from '../src/collections/Tags'
@@ -47,6 +48,7 @@ const TENANT_COLLECTIONS: readonly CollectionConfig[] = [
   Events,
   Holdings,
   Policies,
+  PushDevices,
   Research,
   Snapshots,
   Tags,
@@ -59,6 +61,7 @@ const READ_ONLY_TO_EVERYONE: readonly CollectionConfig[] = [
   ApiKeys,
   ApiKeyUsage,
   CalendarLinks,
+  PushDevices,
   TwoStep,
 ]
 

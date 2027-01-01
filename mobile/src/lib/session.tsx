@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import * as AppleAuthentication from 'expo-apple-authentication'
 import * as Crypto from 'expo-crypto'
 import * as LocalAuthentication from 'expo-local-authentication'
+import * as Notifications from 'expo-notifications'
 import * as WebBrowser from 'expo-web-browser'
 import {
   createContext,
@@ -24,6 +25,7 @@ import { CANCELLED, signInCodeOf } from './errors'
 import { isFirstStartOfInstall } from './install'
 import { createPkcePair, randomToken } from './pkce'
 import { resetPrivacyPrefs } from './privacy'
+import { dropPushAlerts, loadPushAlerts, PUSH_KEY } from './pushAlerts'
 import { cancelAllPortofoliuReminders, resetReminderPrefs } from './reminders'
 import { deleteSecureKey, readSecureJson, writeSecureJson } from './storage'
 import type { AuthSession, MobileUser } from './types'
@@ -113,7 +115,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   const demoRef = useRef<FetchLike | null>(null)
 
   const purgeLocal = useCallback(
-    async (reasonNotice: string | null) => {
+    async (reasonNotice: string | null): Promise<string | null> => {
       sessionRef.current = null
       demoRef.current = null
       setSession(null)
@@ -121,7 +123,14 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       setNotice(reasonNotice)
       clearCache()
       queryClient.clear()
-      await Promise.all([deleteSecureKey(SESSION_KEY), cancelAllPortofoliuReminders()])
+      const [pushToken] = await Promise.all([
+        dropPushAlerts(),
+        // What is still in the tray belongs to the member who left.
+        Notifications.dismissAllNotificationsAsync().catch(() => undefined),
+        deleteSecureKey(SESSION_KEY),
+        cancelAllPortofoliuReminders(),
+      ])
+      return pushToken
     },
     [queryClient],
   )
@@ -164,6 +173,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
           deleteSecureKey(BIOMETRIC_KEY),
           deleteSecureKey('portofoliu.theme'),
           deleteSecureKey('portofoliu.lang'),
+          deleteSecureKey(PUSH_KEY),
           resetPrivacyPrefs(),
           resetReminderPrefs(),
         ])
@@ -187,6 +197,8 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
         // A demo that was open when the app closed leaves its saved figures and reminders behind.
         clearCache()
         void cancelAllPortofoliuReminders()
+        // So does a sign-out that the closing of the app cut short.
+        void dropPushAlerts()
         setStatus('signed-out')
         return
       }
@@ -199,6 +211,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
         return
       }
 
+      void loadPushAlerts()
       sessionRef.current = stored
       setSession(stored)
       setStatus(bioOn ? 'locked' : 'signed-in')
@@ -411,9 +424,9 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   const signOut = useCallback(
     async (reasonNotice: string | null = null) => {
       const previous = sessionRef.current
-      await purgeLocal(reasonNotice)
+      const pushToken = await purgeLocal(reasonNotice)
       if (previous !== null && !isDemo(previous.origin)) {
-        void api.revokeSession(previous)
+        void api.revokeSession(previous, pushToken)
       }
     },
     [api, purgeLocal],

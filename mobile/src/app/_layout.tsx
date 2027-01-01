@@ -1,6 +1,14 @@
 import { Fraunces_500Medium, Fraunces_600SemiBold, useFonts } from '@expo-google-fonts/fraunces'
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { DarkTheme, DefaultTheme, type ErrorBoundaryProps, Stack, ThemeProvider } from 'expo-router'
+import * as Notifications from 'expo-notifications'
+import {
+  DarkTheme,
+  DefaultTheme,
+  type ErrorBoundaryProps,
+  Stack,
+  ThemeProvider,
+  useRouter,
+} from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import * as SystemUI from 'expo-system-ui'
@@ -8,10 +16,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { AppState, StatusBar as RNStatusBar, useColorScheme, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { useCalendarQuery, useDashboardQuery } from '@/hooks/useLedger'
+import { useCalendarQuery, useDashboardQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { loadLangChoice, useI18n } from '@/i18n'
+import { alertScreen } from '@/lib/alerts'
 import { loadThemeChoice, useThemeLoaded } from '@/lib/appearance'
 import { loadPrivacyPrefs } from '@/lib/privacy'
+import { pushedLink, renewPushAlerts, settlePushAlerts, usePushAlertsOn } from '@/lib/pushAlerts'
 import {
   configureLocalNotifications,
   loadReminderPrefs,
@@ -45,6 +55,54 @@ function ReminderSync() {
       void syncLocalReminders(upcoming, staleCount, locale, prefs)
     }
   }, [upcoming, staleCount, locale, prefs])
+
+  return null
+}
+
+/** Keeps the server's address of this phone current, and opens what a tapped alert is about. */
+function PushAlerts() {
+  const { locale } = useI18n()
+  const { api, session } = useSession()
+  const router = useRouter()
+  const invalidate = useInvalidateLedger()
+  const on = usePushAlertsOn(session?.user.id)
+  const [active, setActive] = useState(AppState.currentState === 'active')
+  const tapped = Notifications.useLastNotificationResponse()
+
+  useEffect(() => {
+    if (on) {
+      void renewPushAlerts(api, locale)
+    }
+  }, [api, locale, on])
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) =>
+      setActive(state === 'active'),
+    )
+    return () => subscription.remove()
+  }, [])
+
+  // An alert that arrives while the app is open also belongs in the inbox on screen.
+  useEffect(() => {
+    const subscription = Notifications.addNotificationReceivedListener((notification) => {
+      if (pushedLink(notification.request.content.data) !== null) {
+        void invalidate()
+      }
+    })
+    return () => subscription.remove()
+  }, [invalidate])
+
+  useEffect(() => {
+    const link = pushedLink(tapped?.notification.request.content.data)
+    // Until the app is in front, the biometric lock may still close what would open here.
+    if (link === null || !active) {
+      return
+    }
+    // Forgotten once used, or the next sign-in would open it again.
+    Notifications.clearLastNotificationResponse()
+    void invalidate()
+    router.navigate(alertScreen(link) ?? '/')
+  }, [tapped, active, invalidate, router])
 
   return null
 }
@@ -145,6 +203,7 @@ function AppGate() {
         </Stack>
       )}
       {status === 'signed-in' && remindersOn ? <ReminderSync /> : null}
+      {status === 'signed-in' ? <PushAlerts /> : null}
       <PrivacyShield />
     </ThemeProvider>
   )
@@ -164,8 +223,13 @@ export default function RootLayout() {
   )
 
   useEffect(() => {
+    const settle = () => void settlePushAlerts().catch(() => undefined)
+    settle()
     const sub = AppState.addEventListener('change', (state) => {
       focusManager.setFocused(state === 'active')
+      if (state === 'active') {
+        settle()
+      }
     })
     return () => sub.remove()
   }, [])

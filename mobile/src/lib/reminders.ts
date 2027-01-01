@@ -130,8 +130,12 @@ export async function resetReminderPrefs(): Promise<void> {
   emit()
 }
 
-export async function requestReminderPermission(): Promise<boolean> {
+async function requestReminderPermission(): Promise<boolean> {
   await ensureChannel()
+  return requestNotificationPermission()
+}
+
+export async function requestNotificationPermission(): Promise<boolean> {
   const existing = await Notifications.getPermissionsAsync()
   if (existing.granted) {
     return true

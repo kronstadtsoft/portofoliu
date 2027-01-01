@@ -10,4 +10,8 @@ interface Env {
   readonly REFRESH_TOKEN?: string
   readonly ADMIN_TOKEN?: string
   readonly ALERT_TO?: string
+  readonly APNS_KEY?: string
+  readonly APNS_KEY_ID?: string
+  readonly APNS_TEAM_ID?: string
+  readonly FCM_SERVICE_ACCOUNT?: string
 }

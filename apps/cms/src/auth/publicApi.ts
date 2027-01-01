@@ -52,6 +52,7 @@ const PUBLIC_COLLECTION_SLUGS: ReadonlySet<string> = new Set([
   'price-fetch-log',
   'price-history',
   'prices',
+  'push-devices',
   'research',
   'snapshots',
   'tags',
