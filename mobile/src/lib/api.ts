@@ -7,7 +7,7 @@ import {
   TWO_STEP_REQUIRED_CODE,
   type UnrecordedDividend,
 } from '@portfolio/shared'
-import type { InstrumentMatch } from '@portfolio/shared/quotes'
+import type { InstrumentMatch } from '@portfolio/shared/instruments'
 import { File } from 'expo-file-system'
 import { Platform } from 'react-native'
 import { attachmentName } from './attachmentName'

@@ -1,5 +1,5 @@
 import { matchesSearch } from '@portfolio/shared'
-import type { InstrumentMatch } from '@portfolio/shared/quotes'
+import type { InstrumentMatch } from '@portfolio/shared/instruments'
 
 /** A few listings to find in the sample, which never asks the internet. The ISINs are real. */
 const LISTINGS: readonly (InstrumentMatch & { readonly isin: string })[] = [

@@ -1,4 +1,4 @@
-import type { InstrumentMatch } from '@portfolio/shared/quotes'
+import type { InstrumentMatch } from '@portfolio/shared/instruments'
 import { useRef, useState } from 'react'
 import { Keyboard, Pressable, Text, View } from 'react-native'
 import { fill, useI18n } from '@/i18n'
