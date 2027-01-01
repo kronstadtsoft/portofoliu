@@ -12,12 +12,12 @@ import {
   TRADE_FIELDS,
 } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
-import { router } from 'expo-router'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { counted, fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { ApiError, type ImportFields } from '@/lib/api'
+import { closeScreen } from '@/lib/closeScreen'
 import { errorText } from '@/lib/errors'
 import { formatIsoDay, formatQuantity, formatSignedPct } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
@@ -398,7 +398,7 @@ function ReviewStep({
         changed
           ? check
           : nothingNew
-            ? () => router.back()
+            ? closeScreen
             : () => send(historyFields(review, answers, 'save'))
       }
       saveLabel={changed ? words.again : nothingNew ? t.common.done : counted(words.save, saves)}

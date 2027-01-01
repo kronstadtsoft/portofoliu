@@ -13,13 +13,13 @@ import {
   importKind,
 } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
-import { router } from 'expo-router'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useHoldingsQuery } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { ApiError, type ImportFields } from '@/lib/api'
+import { closeScreen } from '@/lib/closeScreen'
 import { errorText } from '@/lib/errors'
 import { formatQuantity } from '@/lib/format'
 import { MASK, useHideAmounts } from '@/lib/privacy'
@@ -334,9 +334,7 @@ function ReviewStep({
       guard={{ unsaved: !done, newer: null }}
       ready={checks ? leftOut.length < review.rows.length : done || saves > 0}
       onSave={
-        done
-          ? () => router.back()
-          : () => send(holdingsFields(review, answers, checks ? 'check' : 'save'))
+        done ? closeScreen : () => send(holdingsFields(review, answers, checks ? 'check' : 'save'))
       }
       saveLabel={
         done ? t.common.done : checks || saves === 0 ? t.history.again : counted(words.save, saves)

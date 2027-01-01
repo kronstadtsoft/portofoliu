@@ -1,8 +1,9 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { router, Stack, useFocusEffect, useNavigation, useRoute } from 'expo-router'
+import { Stack, useFocusEffect, useNavigation, useRoute } from 'expo-router'
 import { type ReactNode, useCallback, useState } from 'react'
 import { Platform, Pressable, Text } from 'react-native'
 import { useI18n } from '@/i18n'
+import { closeScreen } from '@/lib/closeScreen'
 import { ErrorState, LoadingState, SavedCopy, ScreenScroll } from './primitives'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from './theme'
 
@@ -12,7 +13,7 @@ function DoneButton() {
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={() => router.back()}
+      onPress={closeScreen}
       style={{ minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: space.sm }}
     >
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 16, color: c.accent }}>
@@ -25,13 +26,13 @@ function DoneButton() {
 const FULL_SCREENS: readonly string[] = ['(tabs)', 'accounts', 'research/[id]']
 
 /**
- * A way out for a full screen that a tapped alert opened over a sheet. iOS then shows it as a sheet
- * of its own, without the back arrow.
+ * A way out for a full screen without the back arrow: one that a tapped alert opened over a sheet,
+ * which iOS then shows as a sheet of its own, or one that a link opened with nothing under it.
  */
 export function useWayOut(): { readonly headerLeft?: () => ReactNode } {
   const navigation = useNavigation()
   const { key } = useRoute()
-  const [overSheet, setOverSheet] = useState(false)
+  const [stuck, setStuck] = useState(false)
   // The state that a render reads can be older than the screen itself.
   useFocusEffect(
     useCallback(() => {
@@ -40,10 +41,11 @@ export function useWayOut(): { readonly headerLeft?: () => ReactNode } {
         0,
         routes.findIndex((route) => route.key === key),
       )
-      setOverSheet(below.some(({ name }) => !FULL_SCREENS.includes(name)))
+      const overSheet = below.some(({ name }) => !FULL_SCREENS.includes(name))
+      setStuck(below.length === 0 || (Platform.OS === 'ios' && overSheet))
     }, [navigation, key]),
   )
-  return Platform.OS === 'ios' && overSheet ? { headerLeft: () => <DoneButton /> } : {}
+  return stuck ? { headerLeft: () => <DoneButton /> } : {}
 }
 
 /** The frame of a screen that slides up to show one record: a title, a way out, and its data. */

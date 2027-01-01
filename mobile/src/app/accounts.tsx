@@ -14,11 +14,13 @@ import {
   ScreenScroll,
   StatusBadge,
 } from '@/ui/primitives'
+import { useWayOut } from '@/ui/SheetScreen'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
 
 export default function AccountsScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
+  const wayOut = useWayOut()
   const { api, session } = useSession()
 
   const query = useQuery({
@@ -29,7 +31,7 @@ export default function AccountsScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: t.holdings.accountsTitle }} />
+      <Stack.Screen options={{ title: t.holdings.accountsTitle, ...wayOut }} />
       {query.isLoading && !query.data ? (
         <LoadingState label={t.common.loading} />
       ) : query.isError && !query.data ? (

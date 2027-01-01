@@ -1,12 +1,13 @@
 import { CURRENCY_CODES, type CurrencyCode } from '@portfolio/shared'
 import * as Crypto from 'expo-crypto'
-import { router, Stack, useIsFocused, usePreventRemove } from 'expo-router'
+import { Stack, useIsFocused, usePreventRemove } from 'expo-router'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { HeldDraft } from '@/hooks/useDraft'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { ApiError } from '@/lib/api'
+import { closeScreen } from '@/lib/closeScreen'
 import { readDecimal } from '@/lib/decimalMark'
 import type { DraftProblems, SaveBody } from '@/lib/drafts'
 import { errorText } from '@/lib/errors'
@@ -152,7 +153,7 @@ export function useWrite(draft: object, held: HeldDraft = NOTHING_HELD) {
   }
 
   /** Closes a saved editor without waiting for the screens behind it to read the record again. */
-  function leave(go: () => void = router.back) {
+  function leave(go: () => void = closeScreen) {
     void invalidate()
     setLeaving({ go })
   }
@@ -231,7 +232,7 @@ export function EditorScreen({
                 accessibilityState={{ disabled: busy }}
                 // A running save closes the editor itself, and cannot be taken back.
                 disabled={busy}
-                onPress={() => router.back()}
+                onPress={closeScreen}
                 style={[styles.cancel, { opacity: busy ? 0.55 : 1 }]}
               >
                 <Text

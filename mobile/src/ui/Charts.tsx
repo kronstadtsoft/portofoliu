@@ -335,7 +335,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    flexGrow: 1,
     flexShrink: 1,
   },
   legendRight: {

@@ -6,13 +6,13 @@ import {
 } from '@portfolio/shared'
 import * as DocumentPicker from 'expo-document-picker'
 import * as Haptics from 'expo-haptics'
-import { router } from 'expo-router'
 import { type ReactNode, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { isDemo } from '@/demo/backend'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import type { ImportFields, PickedFile } from '@/lib/api'
+import { closeScreen } from '@/lib/closeScreen'
 import { useSession } from '@/lib/session'
 import { ChipWrap, EditorScreen, useWrite } from './forms'
 import { Button, Chip, Field, Note, Notice } from './primitives'
@@ -178,7 +178,7 @@ export function ImportEnd({
       error={null}
       busy={false}
       over={true}
-      onSave={() => router.back()}
+      onSave={closeScreen}
       saveLabel={t.common.done}
     >
       {children}
