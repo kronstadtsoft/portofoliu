@@ -16,6 +16,10 @@ const ACCENT_LINK =
 export const FOOTER_LINK = 'underline-offset-2 transition-colors hover:text-ink hover:underline'
 
 /** A small text action whose hit area reaches past the word to a comfortable target. */
+/** A name that opens its page, in the size and colour of the text around it. */
+export const NAME_LINK =
+  'underline decoration-ink-faint/50 underline-offset-4 transition-colors hover:text-accent'
+
 export const QUIET_LINK =
   "relative text-xs text-ink-faint underline-offset-2 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] hover:text-ink hover:underline"
 
@@ -60,7 +64,7 @@ export function PageHeading({
   title,
   aside,
 }: {
-  kicker?: string
+  kicker?: ReactNode
   title: string
   aside?: ReactNode
 }) {

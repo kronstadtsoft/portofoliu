@@ -1,26 +1,28 @@
 import { type PortfolioReturn, type ReturnFigures, shownOverTime } from '@portfolio/shared'
 import { Link } from 'react-router'
 import { OverTime } from '../components/return-over-time'
-import { Gained, IndexPanel } from '../components/returns'
+import { Gained, IndexPanel, Rate } from '../components/returns'
 import { RouteErrorBoundary } from '../components/route-error'
 import { Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
 import {
   ButtonLink,
   Card,
+  ChoiceLinks,
   EmptyState,
   KICKER,
   Money,
   PageHeading,
   QUIET_LINK,
   Stat,
-  toneFor,
 } from '../components/ui'
-import { counted, said, t } from '../i18n/text'
+import { counted, phrase, said, t } from '../i18n/text'
+import { accountPath, accountReturnPath, scopeOf, scopesWithReturn } from '../lib/account-scope'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { formatDay, formatSignedPct } from '../lib/formats'
+import { formatDay } from '../lib/formats'
+import { computePortfolio } from '../lib/portfolio.server'
 import { LEFT_OUT_LINES } from '../lib/transactions'
-import { readWholeReturn } from '../lib/transactions.server'
+import { listTransactions, readReturnIn } from '../lib/transactions.server'
 import type { Route } from './+types/return'
 
 export function meta() {
@@ -29,17 +31,20 @@ export function meta() {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
-  const { overTime, ...whole } = await readWholeReturn(cmsReader(env, request), {
+  const cms = cmsReader(env, request)
+  const params = new URL(request.url).searchParams
+  const [portfolio, entries] = await Promise.all([computePortfolio(cms), listTransactions(cms)])
+  const scopes = scopesWithReturn(portfolio.holdings, portfolio.accounts)
+  const asked = scopeOf(params.get('account'))
+  const chosen = scopes.find(({ scope }) => scope === asked) ?? null
+  const { overTime, ...whole } = await readReturnIn(cms, portfolio, entries, {
+    scope: chosen?.scope ?? null,
     overTime: true,
   })
-  return { ...whole, overTime: shownOverTime(overTime, new URL(request.url).searchParams) }
+  return { ...whole, scopes, chosen, overTime: shownOverTime(overTime, params) }
 }
 
 export const ErrorBoundary = RouteErrorBoundary
-
-function Rate({ rate }: { rate: number | null }) {
-  return rate === null ? '—' : <span className={toneFor(rate)}>{formatSignedPct(rate)}</span>
-}
 
 const staleLine = (stale: number): string | undefined =>
   stale === 0
@@ -175,12 +180,24 @@ const coverage = ({
       })
 }
 
+const MOVED_HOLDING = phrase(
+  'A holding you moved between accounts counts with its whole history in the account it is in now.',
+)
+
 export default function WholeReturn({ loaderData }: Route.ComponentProps) {
-  const { currency, whole, counted: parts, leftOut, indexes } = loaderData
+  const { currency, whole, counted: parts, leftOut, indexes, scopes, chosen } = loaderData
   return (
     <div className="max-w-3xl space-y-8">
       <PageHeading
-        kicker={t('Holdings')}
+        kicker={
+          chosen === null ? (
+            t('Holdings')
+          ) : (
+            <Link to={accountPath(chosen.scope)} className={QUIET_LINK}>
+              {chosen.name}
+            </Link>
+          )
+        }
         title={t('Return')}
         aside={
           <ButtonLink to="/transactions" variant="quiet">
@@ -188,6 +205,20 @@ export default function WholeReturn({ loaderData }: Route.ComponentProps) {
           </ButtonLink>
         }
       />
+      {scopes.length < 2 ? null : (
+        <ChoiceLinks
+          label={t('Account')}
+          chosen={String(chosen?.scope ?? '')}
+          choices={[
+            { key: '', name: t('All accounts'), to: '/return' },
+            ...scopes.map(({ scope, name }) => ({
+              key: String(scope),
+              name,
+              to: accountReturnPath(scope),
+            })),
+          ]}
+        />
+      )}
       {whole === null ? (
         <EmptyState
           title={t('No return yet')}
@@ -204,13 +235,18 @@ export default function WholeReturn({ loaderData }: Route.ComponentProps) {
               '{coverage} Debts, and cash without a recorded purchase, are left out. Amounts in another currency are converted at the rate of their day, so exchange rates are part of the return.',
               { coverage: coverage(loaderData) },
             )}
+            {chosen === null ? null : ` ${said(MOVED_HOLDING)}`}
           </p>
           <WholePanel
             whole={whole}
             currency={currency}
             stale={parts.filter((part) => part.stale).length}
           />
-          <OverTime shown={loaderData.overTime} yearlyAbove={whole.yearly} />
+          <OverTime
+            shown={loaderData.overTime}
+            yearlyAbove={whole.yearly}
+            account={chosen?.scope ?? null}
+          />
           <IndexPanel
             subject={t('Your investments')}
             performance={{ ...whole, currency }}

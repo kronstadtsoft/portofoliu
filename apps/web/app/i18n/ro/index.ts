@@ -428,6 +428,23 @@ export const RO = {
   'Return per year': 'Randament pe an',
   Return: 'Randament',
   'Gained in total': 'Câștig total',
+  'All accounts': 'Toate conturile',
+  'A holding you moved between accounts counts with its whole history in the account it is in now.':
+    'O deținere mutată între conturi contează cu tot istoricul ei în contul în care este acum.',
+  '{share} of everything you own.': '{share} din tot ce deții.',
+  'Less what you owe here:': 'Fără datoriile de aici:',
+  'See what it needs': 'Vezi ce lipsește',
+  '{count} not counted.': '{count} în afara calculului.',
+  '{covered} of {holdingCount} have a cost.': 'Au cost {covered} din {holdingCount}.',
+  'Since {start}.': 'Din {start}.',
+  'No holdings here yet': 'Nicio deținere aici încă',
+  'Add one, or open a holding you already have and choose this account.':
+    'Adaugă una sau deschide o deținere pe care o ai deja și alege acest cont.',
+  'Figures of this account': 'Cifrele acestui cont',
+  'Gain on cost': 'Câștig față de cost',
+  'Return over time, by holding and against an index':
+    'Randamentul în timp, pe dețineri și față de un indice',
+  'Holdings in this account': 'Deținerile din acest cont',
   'Each amount you paid or received goes in or out of the index on the same day, dividends reinvested. {fundNote}An index is left out when it has no prices for those days, or could not have paid what you took out. A comparison with the past, not advice.':
     'Fiecare sumă plătită sau primită intră în indice sau iese din el în aceeași zi, cu dividendele reinvestite. {fundNote}Un indice lipsește când nu are prețuri pentru acele zile sau când nu ar fi putut plăti cât ai retras. O comparație cu trecutul, nu o recomandare.',
 

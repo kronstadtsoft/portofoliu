@@ -16,6 +16,7 @@ import {
   unrecordedDividends,
 } from '@portfolio/shared'
 import { phrase } from '../i18n/text'
+import { type AccountScope, inScope } from './account-scope'
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
 import { dateInputValue, type FormRead, todayIso } from './ledger-fields'
@@ -90,20 +91,37 @@ export async function readHoldingTransactions(cms: CmsReader, id: string) {
   }
 }
 
-/** What all the holdings earned together, closed ones included. */
-export async function readWholeReturn(
+/** What the holdings of an account, or all of them, earned together, closed ones included. */
+export async function readReturnIn(
   cms: CmsReader,
-  { overTime = false }: { readonly overTime?: boolean } = {},
+  portfolio: Portfolio,
+  entries: readonly LedgerTransaction[],
+  { scope = null, overTime = false }: ReturnAsked = {},
 ) {
-  const [portfolio, entries] = await Promise.all([computePortfolio(cms), listTransactions(cms)])
+  const holdings = withDistinctNames(portfolio.holdings, portfolio.accounts).filter((holding) =>
+    inScope(holding, scope),
+  )
+  const ids = new Set(holdings.map(({ id }) => id))
   return await readPortfolioReturn(
     (path) => cms.read(path),
-    withDistinctNames(portfolio.holdings, portfolio.accounts),
-    entries,
+    holdings,
+    entries.filter(({ holdingId }) => ids.has(holdingId)),
     portfolio,
     todayIso(portfolio.timeZone),
     { overTime },
   )
+}
+
+interface ReturnAsked {
+  /** Null for every account. */
+  readonly scope?: AccountScope | null
+  readonly overTime?: boolean
+}
+
+/** The same for a page that shows nothing else. */
+export async function readWholeReturn(cms: CmsReader, asked: ReturnAsked = {}) {
+  const [portfolio, entries] = await Promise.all([computePortfolio(cms), listTransactions(cms)])
+  return await readReturnIn(cms, portfolio, entries, asked)
 }
 
 /**

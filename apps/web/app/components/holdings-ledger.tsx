@@ -13,7 +13,7 @@ import {
 } from '../lib/formats'
 import { Masked, useAmounts } from './amounts'
 import { FOLDED, HEAD_ROW, Td } from './table'
-import { Card, CurrencyChip, Dash, Money, QUIET_LINK, StaleFlag, toneFor } from './ui'
+import { Card, CurrencyChip, Dash, Money, NAME_LINK, QUIET_LINK, StaleFlag, toneFor } from './ui'
 
 export interface CostBasisView {
   readonly amount: number
@@ -53,6 +53,8 @@ export interface HoldingRowView {
 export interface HoldingGroupView {
   readonly key: string
   readonly title: string
+  /** The page of the account that the group stands for. */
+  readonly accountPath?: string
   readonly meta: readonly string[]
   readonly subtotal: number
   readonly gross: number
@@ -344,7 +346,13 @@ function GroupTitle({
       className={`pt-6 pr-3 text-left align-bottom font-normal sm:pr-4 sm:pb-2 ${className}`}
     >
       <h2 className="font-display text-base font-medium tracking-tightest [overflow-wrap:anywhere] sm:text-lg">
-        {group.title}
+        {group.accountPath === undefined ? (
+          group.title
+        ) : (
+          <Link to={group.accountPath} className={NAME_LINK}>
+            {group.title}
+          </Link>
+        )}
       </h2>
       {group.meta.length > 0 ? (
         <p className="mt-0.5 text-xs text-ink-faint">{group.meta.join(' · ')}</p>

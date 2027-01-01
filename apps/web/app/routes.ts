@@ -34,6 +34,7 @@ export default [
     index('routes/dashboard.tsx'),
     route('accounts', 'routes/accounts.tsx'),
     route('accounts/new', 'routes/accounts.new.tsx'),
+    route('accounts/:id', 'routes/accounts.$id.tsx'),
     route('accounts/:id/edit', 'routes/accounts.$id.edit.tsx'),
     route('holdings', 'routes/holdings.tsx'),
     route('holdings/import', 'routes/holdings.import.tsx'),

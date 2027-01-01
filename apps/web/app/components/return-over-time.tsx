@@ -3,6 +3,7 @@ import { RETURN_PERIODS } from '@portfolio/shared'
 import { type PointerEvent, useState } from 'react'
 import { Link } from 'react-router'
 import { counted, phrase, rich, said, t } from '../i18n/text'
+import type { AccountScope } from '../lib/account-scope'
 import { formatDay, formatSignedPct } from '../lib/formats'
 import { HEAD_ROW } from './table'
 import { ChoiceLinks, QUIET_LINK, toneFor } from './ui'
@@ -20,8 +21,15 @@ const PERCENT = 100
 const labelOf = (key: string | null): string =>
   said(RETURN_PERIODS.find((period) => period.key === key)?.label ?? '')
 
-const addressOf = (period: string | null, index: string | null): string => {
+const addressOf = (
+  account: AccountScope | null,
+  period: string | null,
+  index: string | null,
+): string => {
   const params = new URLSearchParams()
+  if (account !== null) {
+    params.set('account', String(account))
+  }
   if (period !== null) {
     params.set('period', period)
   }
@@ -293,10 +301,13 @@ function WithoutPrices({ rows }: { rows: ShownOverTime['withoutPrices'] }) {
 export function OverTime({
   shown,
   yearlyAbove,
+  account,
 }: {
   shown: ShownOverTime | null
   /** The figure above this part is a money-weighted one. */
   yearlyAbove: boolean
+  /** The one account that the page is about, or null for all of them. */
+  account: AccountScope | null
 }) {
   if (shown === null) {
     return (
@@ -326,7 +337,7 @@ export function OverTime({
             choices={shown.periods.map(({ key }) => ({
               key,
               name: labelOf(key),
-              to: addressOf(key, shown.index),
+              to: addressOf(account, key, shown.index),
             }))}
           />
           {shown.indexes.length < 2 ? null : (
@@ -339,7 +350,7 @@ export function OverTime({
                     choices={shown.indexes.map(({ series, name }) => ({
                       key: series,
                       name,
-                      to: addressOf(period.key, series),
+                      to: addressOf(account, period.key, series),
                     }))}
                   />
                 ),
