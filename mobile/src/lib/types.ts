@@ -16,8 +16,10 @@ import type {
   IndexReturn,
   LedgerTransaction,
   LedgerUpsideBasis,
+  Mover,
   NoMovement,
   PerformanceRead,
+  PeriodChange,
   PolicyStatus,
   PushPlatform,
   ReceivedIncome,
@@ -25,6 +27,7 @@ import type {
   ShownCompanies,
   SocialProvider,
   StockSplit,
+  SummaryPeriod,
   TargetRow,
   UnrecordedDividend,
   UserRole,
@@ -543,6 +546,46 @@ export interface EventDetailView {
   readonly holdingId: number | null
   readonly researchId: number | null
   readonly updatedAt?: string | null
+}
+
+/** A few of the things that happened in a period, and how many more there are. */
+interface SomeOf<Row> {
+  readonly rows: readonly Row[]
+  readonly more: number
+}
+
+/** A mover, and whether its holding is still in the ledger. */
+export type SummaryMover = Mover & { readonly exists: boolean }
+
+/** What changed over a period, and why. Each part is null when it could not be read. */
+export interface SummaryData {
+  readonly period: SummaryPeriod
+  readonly empty: boolean
+  readonly currency: string
+  readonly first: string
+  readonly last: string
+  readonly change:
+    | (Omit<PeriodChange, 'up' | 'down'> & {
+        readonly up: readonly SummaryMover[]
+        readonly down: readonly SummaryMover[]
+        readonly since: string
+        readonly until: string
+      })
+    /** No day is stored to compare with. */
+    | 'no-start'
+    | null
+  readonly recorded: {
+    readonly bought: number
+    readonly sold: number
+    readonly income: number
+    readonly fees: number
+    readonly unconverted: number
+  } | null
+  readonly alerts: SomeOf<Pick<FiredAlertLine, 'id' | 'message' | 'firedAt'>> | null
+  readonly notes: SomeOf<{ readonly id: number; readonly company: string }> | null
+  readonly events: SomeOf<Pick<CalendarEventView, 'id' | 'title' | 'iso'>> | null
+  /** Null for a period that is over, which has nothing ahead of it. */
+  readonly eventsUntil: string | null
 }
 
 export interface CalendarEventView {

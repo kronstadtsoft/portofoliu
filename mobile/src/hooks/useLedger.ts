@@ -1,4 +1,4 @@
-import type { ReturnPeriodKey } from '@portfolio/shared'
+import type { ReturnPeriodKey, SummaryPeriod } from '@portfolio/shared'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { useI18n } from '@/i18n'
@@ -201,6 +201,16 @@ export function useWholeReturnQuery() {
   })
 }
 
+export function useSummaryQuery(period: SummaryPeriod) {
+  const { api, session } = useSession()
+  return useQuery({
+    queryKey: ['summary', session?.user.id, period],
+    enabled: session !== null,
+    placeholderData: keepPreviousData,
+    queryFn: () => api.getSummary(period),
+  })
+}
+
 export function useReturnOverTimeQuery(asked: {
   readonly period?: ReturnPeriodKey
   readonly index?: string
@@ -327,6 +337,7 @@ export function useInvalidateLedger() {
       queryClient.invalidateQueries({ queryKey: ['methodology'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-transactions'] }),
       queryClient.invalidateQueries({ queryKey: ['whole-return'] }),
+      queryClient.invalidateQueries({ queryKey: ['summary'] }),
       queryClient.invalidateQueries({ queryKey: ['activity'] }),
       queryClient.invalidateQueries({ queryKey: ['exposure'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-exposure'] }),

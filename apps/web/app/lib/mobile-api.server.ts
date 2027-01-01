@@ -21,6 +21,7 @@ import {
   type PushPlatform,
   readPushDevice,
   shownOverTime,
+  summaryPeriodOf,
   TWO_STEP_EXPIRED_CODE,
   TWO_STEP_REQUIRED_CODE,
   TWO_STEP_TOO_MANY_CODE,
@@ -84,6 +85,7 @@ import {
   verifyMobileUser,
 } from './mobile-auth.server'
 import { type FormFailure, failureText, readFailure, WRITE_FALLBACK } from './payload-errors'
+import { readPeriodSummary } from './period-summary.server'
 import { createBlank, createFromSkeleton, listPolicies, listVersions } from './policy.server'
 import { toPolicy } from './policy-fields'
 import { computePortfolio, refreshAfterSave, refreshPrices } from './portfolio.server'
@@ -1459,6 +1461,10 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   if (head === 'return' && second === 'over-time' && third === undefined && method === 'GET') {
     const { overTime } = await readWholeReturn(ctx.cms, { overTime: true })
     return mobileJson({ overTime: shownOverTime(overTime, ctx.url.searchParams) })
+  }
+  if (head === 'summary' && second === undefined && method === 'GET') {
+    const period = summaryPeriodOf(ctx.url.searchParams.get('period'))
+    return mobileJson(await readPeriodSummary(ctx.cms, period, new Date()))
   }
   if (head === 'activity' && second === undefined && method === 'GET') {
     const { searchParams } = ctx.url

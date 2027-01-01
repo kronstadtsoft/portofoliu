@@ -15,6 +15,7 @@ import {
   positionAfter,
   researchAlertsPath,
   shownOverTime,
+  summaryPeriodOf,
 } from '@portfolio/shared'
 import { File } from 'expo-file-system'
 import { ApiError, type FetchLike } from '@/lib/api'
@@ -46,6 +47,7 @@ import {
   researchDetailOf,
   researchListOf,
   revisionOf,
+  summaryOf,
   transactionsOf,
   valued,
   wholeReturnOf,
@@ -541,6 +543,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
           ? { overTime: shownOverTime(wholeReturnOf(store, clock(), true).overTime, params) }
           : wholeReturnOf(store, clock()),
       )
+    }
+    if (head === 'summary') {
+      return json(summaryOf(store, summaryPeriodOf(params.get('period')), clock()))
     }
     if (head === 'activity') {
       return json(activityOf(store, params.has('all'), clock()))

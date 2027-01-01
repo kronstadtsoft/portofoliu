@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { SUMMARY_PERIODS } from '@portfolio/shared'
 import { type ApiClient, createApiClient } from '@/lib/api'
 import { createDemo, DEMO_SESSION, isDemo } from './backend'
 
@@ -396,4 +397,19 @@ test('a new value for a company of the sample stands in its timeline with its re
   const after = await revisions()
   expect(after.slice(0, -1)).toEqual([...before])
   expect(after.at(-1)).toMatchObject({ value: 95, reason: 'A new line opened.' })
+})
+
+test('sums up a period in parts that add up', async () => {
+  const api = open()
+  for (const period of SUMMARY_PERIODS) {
+    const { change, recorded, eventsUntil } = await api.getSummary(period)
+    if (change === null || change === 'no-start') {
+      throw new Error('The demo has every day.')
+    }
+    expect(change.market + change.traded + change.revalued).toBeCloseTo(change.to - change.from, 1)
+    expect(change.leftOut).toEqual([])
+    expect(change.up.length + change.down.length).toBeGreaterThan(0)
+    expect(recorded).not.toBeNull()
+    expect(eventsUntil === null).toBe(period === 'last-month')
+  }
 })

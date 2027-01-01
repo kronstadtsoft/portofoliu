@@ -1,4 +1,5 @@
 import {
+  addDays,
   type CurrencyCode,
   computeNetWorth,
   currencySeries,
@@ -18,12 +19,14 @@ import {
   groupTotals,
   type HoldingValuation,
   heldOf,
+  isIncome,
   isLiabilityKind,
   isPriceAlertRule,
   isTrade,
   type LabelLocale,
   type LedgerTransaction,
   lookThrough,
+  type Mover,
   MS_PER_DAY,
   matchesSearch,
   type NetWorthBreakdown,
@@ -33,12 +36,16 @@ import {
   type PortfolioReturn,
   type PriceHistories,
   performanceOf,
+  periodChange,
+  periodDays,
   portfolioReturnOf,
   receivedIncome,
   SECTOR_LABELS,
+  type SummaryPeriod,
   sharesFor,
   shownCompanies,
   unrecordedDividends,
+  valueOn,
   withoutAnnounced,
 } from '@portfolio/shared'
 import type {
@@ -64,6 +71,7 @@ import type {
   ResearchEntry,
   ResearchListData,
   SinceStamp,
+  SummaryData,
   ValueRevision,
 } from '@/lib/types'
 import {
@@ -977,4 +985,97 @@ export function wholeReturnOf(store: DemoStore, now: Date, overTime = false): Po
     { breakdown, fxRates: store.fxRates, splits: new Map() },
     { rows, today, prices },
   )
+}
+
+/** The ledger as it stood at the end of a day, by the trades since and the invented prices. */
+function storeOn(store: DemoStore, closes: PriceHistories, end: string): DemoStore {
+  const since = (id: number): number =>
+    store.transactions.reduce(
+      (units, { holdingId, type, day: on, quantity, changesHolding }) =>
+        holdingId === id && isTrade(type) && changesHolding && on > end
+          ? units + (type === 'buy' ? 1 : -1) * (quantity ?? 0)
+          : units,
+      0,
+    )
+  return {
+    ...store,
+    holdings: store.holdings.map((holding) => ({
+      ...holding,
+      quantity: Math.max(0, holding.quantity - since(holding.id)),
+    })),
+    prices: new Map(
+      [...store.prices].map(([symbol, quote]) => [
+        symbol,
+        { ...quote, price: valueOn(closes.get(symbol)?.days ?? {}, end) ?? quote.price },
+      ]),
+    ),
+  }
+}
+
+const SUMMED_UP = 5
+
+const someOf = <Row>(rows: readonly Row[]) => ({
+  rows: rows.slice(0, SUMMED_UP),
+  more: Math.max(0, rows.length - SUMMED_UP),
+})
+
+export function summaryOf(store: DemoStore, period: SummaryPeriod, now: Date): SummaryData {
+  const today = dayIn(now, store.settings.timeZone)
+  const days = periodDays(period, today)
+  const closes = demoCloses(store, today)
+  const change = periodChange(
+    valued(storeOn(store, closes, days.after), now),
+    valued(days.current ? store : storeOn(store, closes, days.until), now),
+    days,
+    { holdings: store.holdings.map((row) => ({ ...row, ...NO_SPLITS })), splits: new Map() },
+  )
+  const within = (at: string | null): boolean => {
+    const on = at?.slice(0, 10) ?? ''
+    return on > days.after && on <= days.until
+  }
+  const entries = store.transactions.filter((entry) => within(entry.day))
+  const factorOf = factorsTo(store.fxRates, store.settings.baseCurrency)
+  const sum = (counts: (entry: LedgerTransaction) => boolean): number =>
+    entries
+      .filter(counts)
+      .reduce((total, { amount, currency }) => total + amount * (factorOf(currency) ?? 0), 0)
+  const ahead = addDays(today, period === '30d' ? 30 : 7)
+  const held = (movers: readonly Mover[]) => movers.map((mover) => ({ ...mover, exists: true }))
+  return {
+    period,
+    empty: store.holdings.length === 0,
+    currency: store.settings.baseCurrency,
+    first: addDays(days.after, 1),
+    last: days.until,
+    change:
+      change === null
+        ? 'no-start'
+        : {
+            ...change,
+            up: held(change.up),
+            down: held(change.down),
+            since: days.after,
+            until: days.until,
+          },
+    recorded: {
+      bought: entries.filter(({ type }) => type === 'buy').length,
+      sold: entries.filter(({ type }) => type === 'sell').length,
+      income: sum(({ type }) => isIncome(type)),
+      fees: sum(({ type }) => type === 'fee'),
+      unconverted: 0,
+    },
+    alerts: someOf(store.inbox.filter(({ firedAt }) => within(firedAt))),
+    notes: someOf(store.notes.filter(({ updatedAt }) => within(updatedAt))),
+    events: days.current
+      ? someOf(
+          store.events
+            .map((event) => ({ ...event, iso: event.date.slice(0, 10) }))
+            .flatMap(({ id, title, iso, done }) =>
+              !done && iso >= today && iso <= ahead ? [{ id, title, iso }] : [],
+            )
+            .sort((left, right) => left.iso.localeCompare(right.iso)),
+        )
+      : null,
+    eventsUntil: days.current ? ahead : null,
+  }
 }

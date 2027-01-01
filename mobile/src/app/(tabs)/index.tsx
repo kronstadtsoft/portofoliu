@@ -484,6 +484,12 @@ export default function NetWorthScreen() {
 
             <View style={styles.metaRow}>
               <Button
+                label={t.summary.title}
+                variant="quiet"
+                compact={true}
+                onPress={() => router.push('/summary')}
+              />
+              <Button
                 label={t.wholeReturn.title}
                 variant="quiet"
                 compact={true}
