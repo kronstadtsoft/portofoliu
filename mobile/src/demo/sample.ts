@@ -530,6 +530,11 @@ export function sampleLedger(now: Date): DemoStore {
       price('HRBR.DEMO', 214.5, 'USD'),
       price('MDW.DEMO', 20.9, 'EUR'),
       price('GOLD.DEMO', 2310, 'EUR'),
+      // Invented too. The search of the sample finds these listings.
+      price('AAPL', 250, 'USD'),
+      price('TLV.RO', 30, 'RON'),
+      price('SXR8.DE', 600, 'EUR'),
+      price('CSPX.L', 700, 'USD'),
     ]),
     fxRates: (Object.keys(EUR_RATES) as (keyof typeof EUR_RATES)[]).map((quote) =>
       rate(quote, EUR_RATES[quote]),

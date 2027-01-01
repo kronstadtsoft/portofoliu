@@ -142,7 +142,7 @@ describe('editing a holding', () => {
   })
 
   test('names every field that stops a new holding', () => {
-    expect(holdingSave({ ...newHoldingDraft('EUR'), quantity: '' }, null, '.', NOW)).toEqual({
+    expect(holdingSave(newHoldingDraft('EUR'), null, '.', NOW)).toEqual({
       ok: false,
       problems: { name: 'required', symbol: 'required', quantity: 'required' },
     })

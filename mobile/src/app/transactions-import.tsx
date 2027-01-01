@@ -9,7 +9,7 @@ import {
   historyAnswersOf,
   historyCounts,
   historyFields,
-  MAX_LIST_BYTES,
+  MAX_WORKBOOK_BYTES,
   nothingNewIn,
   offeredRows,
   TRADE_FIELDS,
@@ -531,7 +531,7 @@ export default function TransactionsImportScreen() {
     if (asset === undefined) {
       return
     }
-    if ((asset.size ?? 0) > MAX_LIST_BYTES) {
+    if ((asset.size ?? 0) > MAX_WORKBOOK_BYTES) {
       refuse(t.common.failures['import-too-large'])
       return
     }
