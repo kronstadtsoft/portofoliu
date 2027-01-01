@@ -294,6 +294,11 @@ describe('record_transaction', () => {
     const refused = await ask('record_transaction', traded)
     expect(textOf(refused.result)).toContain('Nothing was saved. taxWithheld')
     expect(refused.writes).toEqual([])
+
+    const corrected = await ask('record_transaction', { id: 9, taxWithheld: 15 })
+    expect(jsonOf(corrected.result)).toMatchObject({
+      warnings: [expect.stringContaining('taxWithheld was not saved')],
+    })
   })
 
   it('refuses a correction that would move the transaction', async () => {

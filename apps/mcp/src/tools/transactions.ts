@@ -80,6 +80,9 @@ const NOT_ON_HOLDING =
   'list_holdings. If its quantity does not include this trade, tell the member: they can delete ' +
   'the transaction on the website and record it again.'
 
+const TAX_NOT_KEPT =
+  'taxWithheld was not saved: this transaction is neither a dividend nor interest.'
+
 const HOW_TO_SAY_IT =
   'changesHolding: say whether the ledger should change the holding. Use true for a trade the ' +
   'holding does not include yet, and false when its quantity already counts it. Ask the member ' +
@@ -532,7 +535,12 @@ const registerRecordTool = (server: McpServer, cms: KeyedCms): void => {
           requestId,
         })
         const { doc } = saved
-        const answer = { ...saved, doc: doc === null ? null : toRow(doc) }
+        const taxLost = typeof rest.taxWithheld === 'number' && doc !== null && !isIncome(doc.type)
+        const answer = {
+          ...saved,
+          doc: doc === null ? null : toRow(doc),
+          ...(taxLost ? { warnings: [TAX_NOT_KEPT] } : {}),
+        }
 
         if (saved.operation !== 'already-created' || doc === null || !doc.changesHolding) {
           return answer

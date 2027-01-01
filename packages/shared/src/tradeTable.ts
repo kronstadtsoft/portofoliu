@@ -237,6 +237,12 @@ const namedIn = (headers: readonly string[]): TradeColumns => {
   return currency === -1 ? found : { ...found, currency }
 }
 
+// The app's own export has the tax beside an amount that is already without it. Only that export has
+// the other heading.
+const OWN_TAX_HEADING = 'tax withheld'
+
+const OWN_EXPORT_HEADING = 'changed the holding'
+
 const HALF_A_CENT = 0.005
 
 /**
@@ -294,10 +300,12 @@ const feesNotAdded = (table: ImportTable, columns: TradeColumns): readonly strin
     columns.fee === undefined &&
     fee !== undefined &&
     leavesFeesOut(table, { ...columns, fee }) === false
+  const own = table.headers.some((header) => plain(header) === OWN_EXPORT_HEADING)
   return table.headers.filter((header, at) => {
     const name = plain(header)
     return (
       at !== columns.fee &&
+      !(own && name === OWN_TAX_HEADING) &&
       !(included && at === fee) &&
       FEE_WORDS.test(name) &&
       !CURRENCY_WORDS.test(name)
