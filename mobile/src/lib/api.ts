@@ -7,8 +7,10 @@ import {
   TWO_STEP_REQUIRED_CODE,
   type UnrecordedDividend,
 } from '@portfolio/shared'
+import type { InstrumentMatch } from '@portfolio/shared/instruments'
 import { File } from 'expo-file-system'
 import { Platform } from 'react-native'
+import { attachmentName } from './attachmentName'
 import { normalizeOrigin } from './config'
 import type {
   AccountItem,
@@ -387,6 +389,10 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson('/api/mobile/return')
     },
 
+    findInstruments(typed: string): Promise<{ readonly matches: readonly InstrumentMatch[] }> {
+      return authedJson(`/api/mobile/instruments?${new URLSearchParams({ q: typed })}`)
+    },
+
     getExposure(lang: LabelLocale): Promise<ExposureData> {
       return authedJson(`/api/mobile/exposure?lang=${lang}`)
     },
@@ -620,8 +626,7 @@ export function createApiClient(hooks: ClientHooks) {
         throw parseErrorPayload(errBody, response.status)
       }
       const disposition = response.headers.get('Content-Disposition') ?? ''
-      const match = /filename="([^"]+)"/.exec(disposition)
-      const filename = match?.[1] ?? fallbackName
+      const filename = attachmentName(disposition) ?? fallbackName
       const mimeType = response.headers.get('Content-Type') ?? 'application/octet-stream'
       return { bytes: new Uint8Array(await response.arrayBuffer()), filename, mimeType }
     },
@@ -691,8 +696,8 @@ export function createApiClient(hooks: ClientHooks) {
         throw parseErrorPayload(errBody, response.status)
       }
       const disposition = response.headers.get('Content-Disposition') ?? ''
-      const match = /filename="([^"]+)"/.exec(disposition)
-      const filename = match?.[1] ?? `portofoliu-${new Date().toISOString().slice(0, 10)}.zip`
+      const filename =
+        attachmentName(disposition) ?? `portofoliu-${new Date().toISOString().slice(0, 10)}.zip`
       return { bytes: new Uint8Array(await response.arrayBuffer()), filename }
     },
 

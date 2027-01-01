@@ -9,17 +9,15 @@ import { BLANK_EXPOSURE, exposureDraftOf, exposureSave } from '@/lib/exposure'
 import { useSession } from '@/lib/session'
 import { ChoiceField } from '@/ui/ChoiceField'
 import { EditorScreen, useWrite } from '@/ui/forms'
+import { perRecord } from '@/ui/perRecord'
 import { DisplayHeading, ErrorState, Field, LoadingState, Note } from '@/ui/primitives'
 import { space } from '@/ui/theme'
 
-export default function ExposureFormScreen() {
+export default perRecord(ExposureFormScreen)
+
+function ExposureFormScreen() {
   const params = useLocalSearchParams<{ id?: string }>()
   const id = Number(params.id ?? 0)
-  // Another holding opened in the same sheet starts over, with its own text and no error.
-  return <ExposureForm key={id} id={id} />
-}
-
-function ExposureForm({ id }: { readonly id: number }) {
   const { t, locale } = useI18n()
   const { api } = useSession()
   const query = useHoldingExposureQuery(id)

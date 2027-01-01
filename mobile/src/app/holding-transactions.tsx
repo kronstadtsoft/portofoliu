@@ -11,6 +11,7 @@ import type { HoldingTransactionsData } from '@/lib/types'
 import { DividendsCard } from '@/screens/DividendsCard'
 import { splitLine } from '@/screens/SplitCard'
 import { useWrite } from '@/ui/forms'
+import { perRecord } from '@/ui/perRecord'
 import { Button, Card, DisplayHeading, MonoText, Note, Notice } from '@/ui/primitives'
 import { Figure, IndexCard, RATE_DIGITS, useMoney, useTone } from '@/ui/returns'
 import { SheetScreen } from '@/ui/SheetScreen'
@@ -174,7 +175,9 @@ function Ledger({ id, data }: { readonly id: number; readonly data: HoldingTrans
   )
 }
 
-export default function HoldingTransactionsScreen() {
+export default perRecord(HoldingTransactionsScreen)
+
+function HoldingTransactionsScreen() {
   const { t } = useI18n()
   const params = useLocalSearchParams<{ id?: string }>()
   const id = Number(params.id ?? 0)

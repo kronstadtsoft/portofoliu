@@ -24,10 +24,13 @@ import {
   useRequestId,
   useWrite,
 } from '@/ui/forms'
+import { perRecord } from '@/ui/perRecord'
 import { Button, Card, Chip, Field, Kicker } from '@/ui/primitives'
 import { space } from '@/ui/theme'
 
-export default function ResearchFormScreen() {
+export default perRecord(ResearchFormScreen)
+
+function ResearchFormScreen() {
   const { t, locale } = useI18n()
   const { api } = useSession()
   const invalidate = useInvalidateLedger()
@@ -96,7 +99,7 @@ export default function ResearchFormScreen() {
             onPress={() =>
               confirm(
                 t.common.delete,
-                fill(t.common.deleteNamed, { name: existing.company }),
+                fill(t.common.deleteResearch, { name: existing.company }),
                 async () => {
                   await api.deleteResearch(editId)
                   void invalidate()

@@ -265,7 +265,10 @@ export default function ResearchListScreen() {
                     {entry.lastPrice ? (
                       <View style={styles.metaRow}>
                         <MonoText style={{ fontSize: 13, color: c.inkSoft }}>
-                          {formatMoney(entry.lastPrice.price, entry.lastPrice.currency, { locale })}
+                          {formatMoney(entry.lastPrice.price, entry.lastPrice.currency, {
+                            price: true,
+                            locale,
+                          })}
                         </MonoText>
                         {entry.lastPrice.stale ? (
                           <StatusBadge label={t.common.stale} tone="flag" />

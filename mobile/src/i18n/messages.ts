@@ -90,6 +90,11 @@ export const en = {
       'email-unconfirmed':
         'Confirm your email address first. For a new link, choose “Forgotten your password?” and enter your address.',
       'account-suspended': 'This membership is suspended and cannot be used.',
+      'search-too-short': 'Type at least two characters.',
+      'search-too-long': 'That is too long. Search with fewer words.',
+      'search-bad-isin': 'That ISIN has a typing mistake: its last digit does not match the rest.',
+      'search-busy': 'Too many searches. Wait a minute and try again.',
+      'search-unavailable': 'The search did not answer. Try again, or type the symbol yourself.',
       'export-busy': 'One export at a time. Wait a minute and try again.',
       'export-failed': 'The export could not be built. Try again later.',
       'not-found': 'This record was not found.',
@@ -145,6 +150,10 @@ export const en = {
       date: 'Write a day that exists, as YYYY-MM-DD.',
     },
     deleteNamed: 'Delete "{name}"?',
+    deleteHolding:
+      'Delete “{name}” for good? Its transactions, price alerts and own calendar entries go too. If you sold it, close it instead.',
+    deleteResearch:
+      'Delete “{name}” for good? Its documents, history, price alerts and own calendar entries go too.',
   },
   auth: {
     signInTitle: 'Sign in',
@@ -241,6 +250,8 @@ export const en = {
     since: 'since',
     hideAmounts: 'Hide amounts',
     showAmounts: 'Show amounts',
+    amountHidden: 'amount hidden',
+    staleValues: { one: '{n} old value', other: '{n} old values' } as CountMessage,
     privacyActive: 'Amounts hidden',
     ranges: { '30d': '30d', ytd: 'YTD', '1y': '1Y', all: 'All' },
     categories: {
@@ -265,6 +276,15 @@ export const en = {
     sum: 'The shares add up to {sum}%. Make them add up to 100%.',
     remove: 'Remove targets',
     removeConfirm: 'Net worth stops comparing your categories with them.',
+  },
+  finder: {
+    label: 'Find a share or fund',
+    hint: 'Optional. What you type here goes to Yahoo Finance, without your name or anything else.',
+    placeholder: 'Its name, ticker or ISIN',
+    find: 'Find',
+    pick: 'Pick the listing you own. The same share or fund can trade in several currencies.',
+    none: 'Nothing found. Try the ticker or the ISIN, or fill in the form yourself.',
+    picked: 'Filled in {name} ({symbol}). Add the quantity below.',
   },
   holdings: {
     title: 'Holdings',
@@ -581,8 +601,9 @@ export const en = {
     fees: 'Separate fees',
     notTax: 'Against the average cost. Not a tax figure.',
     sameMoney: 'The same money in an index',
+    fromFund: 'Read from a fund, with its costs: {names}.',
     sameMoneyNote:
-      'Each amount goes in or out of the index on the same day, dividends reinvested. FTSE All-World, MSCI World and BET are read from a fund, with its costs. An index is left out when it has no prices for those days, or could not have paid what you took out. A comparison with the past, not advice.',
+      'Each amount goes in or out of the index on the same day, dividends reinvested. An index is left out when it has no prices for those days, or could not have paid what you took out. A comparison with the past, not advice.',
     gap: {
       'no-trades': 'Record what you bought to see the return, from the first purchase.',
       currencies: 'No return is shown because the transactions are in more than one currency.',
@@ -839,6 +860,11 @@ export const ro: Messages = {
       'email-unconfirmed':
         'Confirmă mai întâi adresa de e-mail. Pentru un link nou, alege „Ai uitat parola?” și scrie adresa.',
       'account-suspended': 'Acest cont este suspendat și nu poate fi folosit.',
+      'search-too-short': 'Scrie cel puțin două caractere.',
+      'search-too-long': 'Textul este prea lung. Caută cu mai puține cuvinte.',
+      'search-bad-isin': 'Codul ISIN are o greșeală: ultima cifră nu se potrivește cu restul.',
+      'search-busy': 'Prea multe căutări. Așteaptă un minut și încearcă din nou.',
+      'search-unavailable': 'Căutarea nu a răspuns. Încearcă din nou sau scrie simbolul manual.',
       'export-busy': 'Un singur export pe rând. Așteaptă un minut și încearcă din nou.',
       'export-failed': 'Exportul nu a putut fi creat. Încearcă mai târziu.',
       'not-found': 'Înregistrarea nu a fost găsită.',
@@ -896,6 +922,10 @@ export const ro: Messages = {
       date: 'Scrie o zi care există, în forma AAAA-LL-ZZ.',
     },
     deleteNamed: 'Ștergi „{name}”?',
+    deleteHolding:
+      'Ștergi definitiv „{name}”? Se șterg și tranzacțiile, alertele de preț și evenimentele ei din calendar. Dacă ai vândut-o, mai bine închide-o.',
+    deleteResearch:
+      'Ștergi definitiv „{name}”? Se șterg și documentele, istoricul, alertele de preț și evenimentele ei din calendar.',
   },
   auth: {
     signInTitle: 'Autentificare',
@@ -993,6 +1023,12 @@ export const ro: Messages = {
     since: 'din',
     hideAmounts: 'Ascunde sumele',
     showAmounts: 'Arată sumele',
+    amountHidden: 'sumă ascunsă',
+    staleValues: {
+      one: '{n} valoare veche',
+      other: '{n} valori vechi',
+      many: '{n} de valori vechi',
+    },
     privacyActive: 'Sume ascunse',
     ranges: { '30d': '30z', ytd: 'Anul curent', '1y': '1A', all: 'Tot' },
     categories: {
@@ -1017,6 +1053,15 @@ export const ro: Messages = {
     sum: 'Părțile însumează {sum}%. Adu-le la 100%.',
     remove: 'Șterge țintele',
     removeConfirm: 'Averea netă nu va mai fi comparată cu ele.',
+  },
+  finder: {
+    label: 'Caută o acțiune sau un fond',
+    hint: 'Opțional. Ce scrii aici ajunge la Yahoo Finance, fără numele tău sau alte date.',
+    placeholder: 'Nume, simbol sau ISIN',
+    find: 'Caută',
+    pick: 'Alege listarea pe care o deții. Aceeași acțiune sau același fond se poate tranzacționa în mai multe monede.',
+    none: 'Nu am găsit nimic. Încearcă simbolul sau codul ISIN ori completează formularul manual.',
+    picked: 'Am completat {name} ({symbol}). Adaugă mai jos cantitatea.',
   },
   holdings: {
     title: 'Dețineri',
@@ -1366,8 +1411,9 @@ export const ro: Messages = {
     fees: 'Comisioane separate',
     notTax: 'Față de costul mediu. Nu este o cifră fiscală.',
     sameMoney: 'Aceiași bani într-un indice',
+    fromFund: 'Citite dintr-un fond, cu costurile lui: {names}.',
     sameMoneyNote:
-      'Fiecare sumă intră sau iese din indice în aceeași zi, cu dividendele reinvestite. FTSE All-World, MSCI World și BET sunt citite dintr-un fond, cu costurile lui. Un indice lipsește când nu are prețuri pentru acele zile sau când nu ar fi putut plăti cât ai retras. O comparație cu trecutul, nu o recomandare.',
+      'Fiecare sumă intră sau iese din indice în aceeași zi, cu dividendele reinvestite. Un indice lipsește când nu are prețuri pentru acele zile sau când nu ar fi putut plăti cât ai retras. O comparație cu trecutul, nu o recomandare.',
     gap: {
       'no-trades': 'Înregistrează ce ai cumpărat, de la prima achiziție, ca să vezi randamentul.',
       currencies: 'Randamentul nu apare, fiindcă tranzacțiile sunt în mai multe monede.',

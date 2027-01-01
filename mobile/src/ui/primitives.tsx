@@ -28,6 +28,7 @@ import {
 } from 'react-native'
 import { useI18n } from '@/i18n'
 import { errorText } from '@/lib/errors'
+import { spokenMask } from '@/lib/privacy'
 import { fonts, MAX_FONT_SCALE, radius, space, TOUCH, useColors, useLayout } from './theme'
 
 export function Wordmark({ size = 22 }: { readonly size?: number }) {
@@ -160,8 +161,12 @@ export function MonoText({
   readonly selectable?: boolean
 }) {
   const c = useColors()
+  const { t } = useI18n()
+  const spoken =
+    typeof children === 'string' ? spokenMask(children, t.dashboard.amountHidden) : undefined
   return (
     <Text
+      accessibilityLabel={spoken === children ? undefined : spoken}
       selectable={selectable}
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       numberOfLines={numberOfLines}

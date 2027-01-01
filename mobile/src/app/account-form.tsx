@@ -10,6 +10,7 @@ import { changedFields, type SaveBody } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
 import type { AccountItem } from '@/lib/types'
 import { ChipWrap, CurrencyChips, EditorScreen, useRequestId, useWrite } from '@/ui/forms'
+import { perRecord } from '@/ui/perRecord'
 import { Button, Chip, Field, Kicker } from '@/ui/primitives'
 
 interface AccountDraft {
@@ -40,7 +41,9 @@ const readAccount = (draft: AccountDraft, opened: AccountDraft | null): SaveBody
     ? { ok: false, problems: { name: 'required' } }
     : { ok: true, body: changedFields(bodyOf(draft), opened && bodyOf(opened)) }
 
-export default function AccountFormScreen() {
+export default perRecord(AccountFormScreen)
+
+function AccountFormScreen() {
   const { t, locale } = useI18n()
   const { api, session } = useSession()
   const params = useLocalSearchParams<{ id?: string }>()

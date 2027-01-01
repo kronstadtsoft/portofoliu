@@ -1,4 +1,4 @@
-import type { LabelLocale, ValuationIssue } from '@portfolio/shared'
+import { type LabelLocale, priceDigits, type ValuationIssue } from '@portfolio/shared'
 
 const MINUS = '\u2212'
 
@@ -41,6 +41,8 @@ export function formatNumber(value: number, digits: number, locale: LocaleCode =
 
 export interface MoneyFormatOptions {
   readonly whole?: boolean
+  /** Of one unit, so that a small one shows its figures. */
+  readonly price?: boolean
   readonly owed?: boolean
   readonly locale?: LocaleCode
 }
@@ -54,9 +56,9 @@ export function formatMoney(
   currency: string,
   options: MoneyFormatOptions = {},
 ): string {
-  const { whole = false, owed = false, locale = 'en' } = options
+  const { whole = false, price = false, owed = false, locale = 'en' } = options
   const signed = owed && amount > 0 ? -amount : amount
-  const digits = whole ? 0 : 2
+  const digits = whole ? 0 : price ? priceDigits(amount) : 2
   const num = formatNumber(signed, digits, locale)
   return `${num}\u00A0${currency}`
 }
@@ -81,9 +83,15 @@ export function formatWeight(
 export function formatQuantity(
   value: number,
   locale: LocaleCode = 'en',
-  maximumFractionDigits = 6,
+  maximumFractionDigits = 8,
 ): string {
   return numbers(locale, { maximumFractionDigits }).format(value)
+}
+
+/** The day it is on this phone, as YYYY-MM-DD. */
+export function localDay(now: Date): string {
+  const pad = (part: number): string => String(part).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
 export function formatIsoDay(iso: string | null, locale: LocaleCode = 'en'): string {

@@ -1,8 +1,9 @@
 import { useId } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
+import { useI18n } from '@/i18n'
 import { formatMoney, formatWeight, type LocaleCode } from '@/lib/format'
-import { maskMoney } from '@/lib/privacy'
+import { maskMoney, spokenMask } from '@/lib/privacy'
 import { MonoText } from './primitives'
 import { MAX_FONT_SCALE, space, useColors } from './theme'
 
@@ -81,6 +82,7 @@ export function DonutLegend({
   readonly hideAmounts?: boolean
 }) {
   const c = useColors()
+  const { t } = useI18n()
   return (
     <View style={{ gap: 8, flex: 1 }}>
       {slices.map((slice) => {
@@ -93,7 +95,7 @@ export function DonutLegend({
           <View
             key={slice.key}
             accessible={true}
-            accessibilityLabel={`${slice.label}: ${displayMoney}, ${formatWeight(slice.value, grossAssets, locale)}`}
+            accessibilityLabel={`${slice.label}: ${spokenMask(displayMoney, t.dashboard.amountHidden)}, ${formatWeight(slice.value, grossAssets, locale)}`}
             style={styles.legendRow}
           >
             <View style={styles.legendLeft}>
@@ -201,7 +203,7 @@ export function MarginGauge({
   readonly locale: LocaleCode
 }) {
   const c = useColors()
-  const max = Math.max(price, value, 1) * 1.1
+  const max = (Math.max(price, value) || 1) * 1.1
   const pricePct = Math.min(100, Math.max(2, (price / max) * 100))
   const valuePct = Math.min(100, Math.max(2, (value / max) * 100))
   const discounted = price <= value
@@ -237,13 +239,13 @@ export function MarginGauge({
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 12, color: c.inkSoft }}>
           {priceLabel}{' '}
           <MonoText style={{ fontSize: 12, color: c.ink }}>
-            {formatMoney(price, currency, { locale })}
+            {formatMoney(price, currency, { price: true, locale })}
           </MonoText>
         </Text>
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 12, color: c.inkSoft }}>
           {valueLabel}{' '}
           <MonoText style={{ fontSize: 12, color: c.accent }}>
-            {formatMoney(value, currency, { locale })}
+            {formatMoney(value, currency, { price: true, locale })}
           </MonoText>
         </Text>
       </View>
@@ -271,7 +273,7 @@ export function BuyZoneBar({
   }
   const minBound = Math.min(...values) * 0.85
   const maxBound = Math.max(...values) * 1.15
-  const span = Math.max(1, maxBound - minBound)
+  const span = maxBound - minBound
   const pct = (v: number) => Math.min(100, Math.max(0, ((v - minBound) / span) * 100))
 
   const zoneLeft = low === null ? 0 : pct(low)
@@ -312,10 +314,10 @@ export function BuyZoneBar({
       </View>
       <View style={styles.barLegend}>
         <MonoText style={{ fontSize: 12, color: c.inkSoft }}>
-          {low === null ? '—' : formatMoney(low, currency, { locale })}
+          {low === null ? '—' : formatMoney(low, currency, { price: true, locale })}
         </MonoText>
         <MonoText style={{ fontSize: 12, color: c.inkSoft }}>
-          {high === null ? '—' : formatMoney(high, currency, { locale })}
+          {high === null ? '—' : formatMoney(high, currency, { price: true, locale })}
         </MonoText>
       </View>
     </View>

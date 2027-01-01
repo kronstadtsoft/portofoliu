@@ -13,6 +13,7 @@ import {
   transactionDraftOf,
   transactionSave,
 } from '@/lib/drafts'
+import { localDay } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import { useDividendFacts } from '@/screens/DividendsCard'
@@ -24,10 +25,13 @@ import {
   useRequestId,
   useWrite,
 } from '@/ui/forms'
+import { perRecord } from '@/ui/perRecord'
 import { Button, Chip, Field, Kicker, Note, Notice } from '@/ui/primitives'
 import { MAX_FONT_SCALE, useColors } from '@/ui/theme'
 
-export default function TransactionFormScreen() {
+export default perRecord(TransactionFormScreen)
+
+function TransactionFormScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
   const { api } = useSession()
@@ -60,10 +64,7 @@ export default function TransactionFormScreen() {
   const facts = useDividendFacts()
   const { draft, opened, update, read } = useDraft(
     {
-      ...newTransactionDraft(
-        data?.today ?? new Date().toISOString().slice(0, 10),
-        data?.currency ?? 'EUR',
-      ),
+      ...newTransactionDraft(data?.today ?? localDay(new Date()), data?.currency ?? 'EUR'),
       ...(params.dividend === undefined ? {} : dividendDraft(dividend, mark, hidden)),
     },
     stored,

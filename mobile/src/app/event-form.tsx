@@ -7,8 +7,10 @@ import { useCalendarQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { changedFields, type DraftProblems, isCalendarDay, type SaveBody } from '@/lib/drafts'
+import { localDay } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import { ChipRow, ChipWrap, EditorScreen, useRequestId, useWrite } from '@/ui/forms'
+import { perRecord } from '@/ui/perRecord'
 import { Button, Chip, Field, Kicker } from '@/ui/primitives'
 
 interface EventDraft {
@@ -67,12 +69,14 @@ function readEvent(draft: EventDraft, opened: EventDraft | null): SaveBody {
     : { ok: true, body: changedFields(bodyOf(draft), opened && bodyOf(opened)) }
 }
 
-export default function EventFormScreen() {
+export default perRecord(EventFormScreen)
+
+function EventFormScreen() {
   const { t, locale } = useI18n()
   const { api, session } = useSession()
   const params = useLocalSearchParams<{ id?: string; date?: string }>()
   const editId = params.id ? Number(params.id) : null
-  const today = params.date ?? new Date().toISOString().slice(0, 10)
+  const today = params.date ?? localDay(new Date())
 
   const calQuery = useCalendarQuery()
   const listed = [

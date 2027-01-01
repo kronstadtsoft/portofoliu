@@ -194,7 +194,7 @@ export default function CalendarScreen() {
                       style={{
                         fontSize: 12,
                         fontWeight: day.isToday ? '700' : '400',
-                        color: day.inMonth ? (day.isToday ? c.accent : c.ink) : c.hairline,
+                        color: day.inMonth ? (day.isToday ? c.accent : c.ink) : c.inkFaint,
                       }}
                     >
                       {day.label}

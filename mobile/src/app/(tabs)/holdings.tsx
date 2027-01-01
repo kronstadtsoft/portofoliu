@@ -360,15 +360,20 @@ export default function HoldingsScreen() {
                         shaped.gain.amount > 0 ? c.up : shaped.gain.amount < 0 ? c.down : c.inkSoft,
                     }}
                   >
-                    {!hideAmounts && shaped.gain.amount >= 0.5 ? '+' : ''}
-                    {maskMoney(
-                      formatMoney(shaped.gain.amount, shaped.baseCurrency, { whole: true, locale }),
-                      hideAmounts,
-                      shaped.baseCurrency,
-                    )}
-                    {shaped.gain.pct === null
-                      ? ''
-                      : ` (${formatSignedPct(shaped.gain.pct, 1, locale)})`}
+                    {[
+                      !hideAmounts && shaped.gain.amount >= 0.5 ? '+' : '',
+                      maskMoney(
+                        formatMoney(shaped.gain.amount, shaped.baseCurrency, {
+                          whole: true,
+                          locale,
+                        }),
+                        hideAmounts,
+                        shaped.baseCurrency,
+                      ),
+                      shaped.gain.pct === null
+                        ? ''
+                        : ` (${formatSignedPct(shaped.gain.pct, 1, locale)})`,
+                    ].join('')}
                   </MonoText>
                   {shaped.gain.covered < shaped.gain.of ? (
                     <Text

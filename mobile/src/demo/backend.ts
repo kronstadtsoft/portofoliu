@@ -14,6 +14,7 @@ import {
 import { File } from 'expo-file-system'
 import { ApiError, type FetchLike } from '@/lib/api'
 import type { AccountItem, AuthSession, HistoryRange, RawHoldingDoc } from '@/lib/types'
+import { demoListings } from './listings'
 import {
   BLANK_HOLDING,
   BLANK_NOTE,
@@ -462,6 +463,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
     }
     if (head === 'return') {
       return json(wholeReturnOf(store, clock()))
+    }
+    if (head === 'instruments') {
+      return json({ matches: demoListings(params.get('q') ?? '') })
     }
     if (head === 'exposure') {
       return json(exposureOf(store, langOf(params), clock()))

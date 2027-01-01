@@ -9,6 +9,7 @@ import { LABELS } from '@/i18n/labels'
 import { deviceDecimalMark } from '@/lib/decimalMark'
 import { holdingDraftOf, holdingSave, newHoldingDraft, valuationOf } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
+import { InstrumentFinder } from '@/screens/InstrumentFinder'
 import {
   ChipRow,
   ChipWrap,
@@ -18,10 +19,13 @@ import {
   useRequestId,
   useWrite,
 } from '@/ui/forms'
+import { perRecord } from '@/ui/perRecord'
 import { Button, Chip, Field, Kicker } from '@/ui/primitives'
 import { MAX_FONT_SCALE, useColors } from '@/ui/theme'
 
-export default function HoldingFormScreen() {
+export default perRecord(HoldingFormScreen)
+
+function HoldingFormScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
   const { api } = useSession()
@@ -128,7 +132,7 @@ export default function HoldingFormScreen() {
               onPress={() =>
                 confirm(
                   t.common.delete,
-                  fill(t.common.deleteNamed, { name: existing.name }),
+                  fill(t.common.deleteHolding, { name: existing.name }),
                   async () => {
                     await api.deleteHolding(editId)
                     leave()
@@ -140,6 +144,13 @@ export default function HoldingFormScreen() {
         ) : null
       }
     >
+      {editId === null ? (
+        <InstrumentFinder
+          onPick={({ name, kind, symbol }) =>
+            update({ name, kind, symbol, valuation: 'price-feed' })
+          }
+        />
+      ) : null}
       <Field
         label={t.holdings.name}
         value={draft.name}
