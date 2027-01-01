@@ -4,6 +4,7 @@ import {
   type HistoryReview,
   type HistoryReviewRow,
   historyCounts,
+  historyHoldingField,
   historyOutlooks,
   newEntriesIn,
   type PlannedRow,
@@ -16,7 +17,7 @@ import type { CmsReader } from './cms-read.server'
 import { keepLearnt, readKeptMemory } from './import-memory.server'
 import { textOf, todayIso } from './ledger-fields'
 import { listIn, refused } from './list-upload.server'
-import { newAccountOf } from './new-holdings'
+import { draftIdOf, newAccountOf } from './new-holdings'
 import { type Additions, addHoldings, checkAdditions, NOT_ADDED } from './new-holdings.server'
 import type { FormFailure } from './payload-errors'
 import { computePortfolio, type Portfolio } from './portfolio.server'
@@ -213,6 +214,13 @@ export async function importHistory(
     ids.size === 0 ? portfolio : computePortfolio(cms),
     listTransactions(cms),
   ])
+  // The page that was sent does not know the new ids yet.
+  for (const { place, was } of list.instruments) {
+    const id = ids.get(draftIdOf(place))
+    if (id !== undefined) {
+      form.set(historyHoldingField(was), String(id))
+    }
+  }
   const again = ids.size === 0 ? list : readAgain(now.holdings)
   const { additions } = await checkAdditions(cms, again, { account, held: now.holdings })
   return {

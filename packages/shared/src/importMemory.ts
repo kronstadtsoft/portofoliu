@@ -176,22 +176,38 @@ export const learntLayout = (
     return { layout: null, guessed: true }
   }
   const before = layoutFor(memory, list, headers)
-  const kept = <Name extends keyof LayoutChoices>(name: Name) => {
+  const overGuess = <Name extends keyof LayoutChoices>(name: Name) => {
     const chosen = read.choices[name] ?? null
-    return chosen !== null && (chosen !== guess.choices[name] || chosen === before?.[name])
-      ? { [name]: chosen }
-      : {}
+    return chosen === null || chosen === guess.choices[name] ? undefined : chosen
   }
+  // A list that shows its mark or its order of days wins over what was chosen before, which then
+  // stays for one that does not. The currency chosen before wins, so another is a new choice.
+  const sameCurrency = read.choices.currency === before?.currency ? before?.currency : undefined
+  const currency = overGuess('currency') ?? sameCurrency
+  const decimalMark = overGuess('decimalMark') ?? before?.decimalMark
+  const dayOrder = overGuess('dayOrder') ?? before?.dayOrder
   const choices: LayoutChoices = {
-    ...kept('currency'),
-    ...kept('decimalMark'),
-    ...kept('dayOrder'),
+    ...(currency === undefined ? {} : { currency }),
+    ...(decimalMark === undefined ? {} : { decimalMark }),
+    ...(dayOrder === undefined ? {} : { dayOrder }),
   }
   return {
     layout: { list, headers, columns: columnsOf(read.columns), ...choices },
     guessed: sameColumns(read.columns, guess.columns) && Object.keys(choices).length === 0,
   }
 }
+
+/** Whether a list is read otherwise than the app would by itself, because of a layout. */
+export const followsLayout = (
+  layout: ImportLayout | null,
+  { columns, choices }: Read,
+  guess: Read,
+): boolean =>
+  layout !== null &&
+  (!sameColumns(columns, guess.columns) ||
+    (['currency', 'decimalMark', 'dayOrder'] as const).some(
+      (name) => (choices[name] ?? null) !== (guess.choices[name] ?? null),
+    ))
 
 /** What one saved import taught. */
 export interface LearntImport {

@@ -22,6 +22,9 @@ export const CAN_ADD = 'canAdd'
 
 export const ADD = 'add'
 
+/** Named for each holding that was shown with one like it, so that ticking it means another. */
+export const ALIKE = 'alike'
+
 export const newSymbolField = (place: number): string => `newSymbol.${place}`
 
 export const newKindField = (place: number): string => `newKind.${place}`
@@ -64,11 +67,12 @@ export interface ListedInstrument extends HistoryInstrument {
 export const answerAt = (
   form: FormData,
   was: number,
-): { readonly symbol: string; readonly adding: boolean } | null =>
+): { readonly symbol: string; readonly adding: boolean; readonly alike: boolean } | null =>
   form.has(newSymbolField(was))
     ? {
         symbol: textOf(form, newSymbolField(was)).toUpperCase(),
         adding: form.getAll(ADD).map(String).includes(String(was)),
+        alike: form.getAll(ALIKE).map(String).includes(String(was)),
       }
     : null
 
@@ -76,7 +80,7 @@ interface Listed {
   readonly rows: readonly HistoryRow[]
   readonly instruments: readonly ListedInstrument[]
   /** Whether the ledger already has anything of this symbol or name. */
-  readonly isHeld: (security: { readonly symbol: string; readonly name: string }) => boolean
+  readonly isHeld: (security: Pick<HistoryRow, 'symbol' | 'name' | 'isin'>) => boolean
 }
 
 /**
@@ -104,7 +108,7 @@ export function newHoldingsIn(
       const symbol = answer === null ? row.symbol.toUpperCase() : answer.symbol
       const name = row.name || row.symbol || (row.isin ?? '')
       const { quantity, cost } = position
-      const alike = isHeld({ symbol, name })
+      const alike = isHeld({ symbol, name, isin: row.isin })
       return [
         {
           place,

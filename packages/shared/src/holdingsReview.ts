@@ -94,6 +94,7 @@ export function holdingsFields(
     ['planKey', review.planKey],
     ['account', String(answers.account ?? '')],
     // The columns the symbols and kinds on the screen were read from, not the ones picked since.
+    ['isinColumn', String(review.columns.isin ?? '')],
     ['symbolColumn', String(review.columns.symbol ?? '')],
     ['kindColumn', String(review.columns.kind ?? '')],
     ['guessedMark', review.guessedMark ?? ''],

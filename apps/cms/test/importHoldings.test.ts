@@ -270,12 +270,14 @@ describe('importing a position that has ended', () => {
       rows: [
         { symbol: 'VWCE.DE', quantity: 0, closedOn: '2026-05-02' },
         { symbol: 'AAPL', quantity: 0, closedOn: '2026-05-02' },
+        { name: 'Bond', symbol: 'BND', quantity: 0, closedOn: '2026-02-31' },
       ],
     }
     const { body: preview } = await send(body)
     expect(preview.lines).toMatchObject([
       { action: 'create' },
       { action: 'problem', problem: 'ambiguous' },
+      { action: 'problem', problem: 'closed-on' },
     ])
     await send({ ...body, planKey: preview.planKey })
     expect(writes).toHaveLength(1)

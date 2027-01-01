@@ -8,7 +8,7 @@ import {
 } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import type { HoldingDoc } from '../app/lib/cms-docs.server'
-import { ADD, CAN_ADD, newKindField, newSymbolField } from '../app/lib/new-holdings'
+import { ADD, ALIKE, CAN_ADD, newKindField, newSymbolField } from '../app/lib/new-holdings'
 import {
   historySelects,
   historySummary,
@@ -345,6 +345,28 @@ describe('holdings that a list names and the ledger does not have', () => {
       { symbol: 'MSFT', alike: false, adding: true },
     ])
     expect(states(list)).toEqual(['no-holding', 'new', 'new'])
+  })
+
+  it('does not tick one whose ISIN the member gave to a holding before', () => {
+    const coded = 'Date,Type,Symbol,ISIN,Quantity,Amount\n2025-02-14,Buy,APC,US0378331005,2,300'
+    const form = new FormData()
+    form.set(CAN_ADD, '1')
+    const memory = { layouts: [], symbols: { US0378331005: 'AAPL' } }
+    const list = readHistory(form, coded, 'EUR', [inAccount(1, 7)], memory)
+    expect(list.newHoldings).toMatchObject([{ symbol: 'APC', alike: true, adding: false }])
+  })
+
+  it('adds another one where the member was shown that there is one like it', () => {
+    const closed = { ...inAccount(1, 8), closedAt: '2020-01-01' }
+    const form = posted(asked(new FormData(), [closed]), {
+      [historyHoldingField(0)]: '',
+      [newSymbolField(0)]: 'AAPL',
+      account: '8',
+    })
+    form.append(ALIKE, '0')
+    form.append(ADD, '0')
+    const list = asked(form, [closed])
+    expect(list.newHoldings[0]).toMatchObject({ symbol: 'AAPL', alike: true, adding: true })
   })
 
   it('takes one that an unfinished save added, only from the account it goes to', () => {

@@ -32,6 +32,7 @@ const PROBLEMS: Readonly<Record<ImportProblem, string>> = {
   quantity: 'A row with a symbol needs a quantity of zero or more.',
   cost: 'The cost needs an amount of zero or more and a supported currency.',
   value: 'A row without a symbol needs manualValue, an amount and a supported currency.',
+  'closed-on': 'closedOn is not a day on the calendar.',
   'debt-with-symbol': 'A liability is valued by hand, so it takes manualValue and no symbol.',
   repeated: 'Another row names the same position. Merge them into one row with the total.',
   ambiguous:

@@ -3,6 +3,7 @@ import {
   codesIn,
   type DecimalMark,
   folded,
+  followsLayout,
   guessColumns,
   guessCurrency,
   guessDecimalMark,
@@ -72,6 +73,7 @@ export const PROBLEM_TEXT: Record<ImportProblem, string> = {
   cost: phrase('The cost could not be read, or its currency is not supported.'),
   value: phrase('A holding without a symbol needs a value in a supported currency.'),
   'debt-with-symbol': phrase('A debt has no symbol. Leave the symbol empty.'),
+  'closed-on': phrase('The day it was sold is not on the calendar.'),
   repeated: phrase('Another row is the same holding. Leave one out, or join them in the file.'),
   ambiguous: phrase('Two holdings in this account match this row. Edit the right one by hand.'),
   symbol: phrase(
@@ -267,13 +269,13 @@ export function readList(
   }
   const { decimalMark, currency } = draft
   const rows = readRows(form, table, { draft, checked, known })
+  const reading = { columns, choices: { currency, decimalMark } }
+  const guess = {
+    columns: guessed,
+    choices: { currency: guessedCurrency, decimalMark: guessedMark },
+  }
   const learnt: LearntImport = {
-    ...learntLayout(
-      known.memory,
-      { list: 'holdings', headers },
-      { columns, choices: { currency, decimalMark } },
-      { columns: guessed, choices: { currency: guessedCurrency, decimalMark: guessedMark } },
-    ),
+    ...learntLayout(known.memory, { list: 'holdings', headers }, reading, guess),
     symbols: learntSymbols(
       known.memory,
       rows
@@ -287,7 +289,7 @@ export function readList(
   }
   return {
     guessedMark,
-    remembered: layout !== null && !learnt.guessed,
+    remembered: followsLayout(layout, reading, guess),
     learnt,
     draft,
     headers: table.headers,

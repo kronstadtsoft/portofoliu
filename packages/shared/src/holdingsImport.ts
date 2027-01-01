@@ -1,9 +1,12 @@
+import { calendarDay } from './closeDate'
 import { toCurrencyCode } from './currencies'
 import { asFiniteNumber, asRecord } from './json'
 import { type CurrencyCode, HOLDING_KINDS, type HoldingKind, LIABILITY_KIND } from './types'
 
 /** The most rows one import takes, so that it ends within the time a request has. */
 const MAX_IMPORT_ROWS = 200
+
+const ISO_DAY_LENGTH = '2026-12-24'.length
 
 const MAX_HOLDING_NAME = 200
 
@@ -35,6 +38,7 @@ type ImportProblem =
   | 'cost'
   | 'value'
   | 'debt-with-symbol'
+  | 'closed-on'
   /** The same position is on two rows, so neither says how much is held. */
   | 'repeated'
   /** Two holdings in the account match, so it is not clear which one the row is. */
@@ -115,11 +119,6 @@ const trimmed = (value: unknown): string => (typeof value === 'string' ? value.t
 const within = (value: number | undefined): value is number =>
   value !== undefined && value >= 0 && value <= MAX_HOLDING_AMOUNT
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/u
-
-const isDay = (value: string): boolean =>
-  ISO_DAY.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`))
-
 const absent = (value: unknown): boolean => value === undefined || value === null
 
 const moneyOf = (value: unknown): ImportMoney | 'bad' | null => {
@@ -152,7 +151,7 @@ const readImportRow = (value: unknown): ReadRow => {
     problem,
   })
   const quantity = asFiniteNumber(record['quantity'])
-  const closedOn = trimmed(record['closedOn'])
+  const closedAt = absent(record['closedOn']) ? undefined : calendarDay(record['closedOn'])
   const costBasis = moneyOf(record['costBasis'])
   const manualValue = moneyOf(record['manualValue'])
   if (name === '') {
@@ -167,6 +166,9 @@ const readImportRow = (value: unknown): ReadRow => {
   // Priced by the feed, the value is price times quantity, so a missing quantity is a wrong value.
   if (symbol === '' ? !absent(record['quantity']) && !within(quantity) : !within(quantity)) {
     return refused('quantity')
+  }
+  if (closedAt === null) {
+    return refused('closed-on')
   }
   if (costBasis === 'bad') {
     return refused('cost')
@@ -183,7 +185,9 @@ const readImportRow = (value: unknown): ReadRow => {
       quantity: quantity ?? null,
       costBasis,
       manualValue: symbol === '' ? manualValue : null,
-      ...(isDay(closedOn) ? { closedOn } : {}),
+      ...(closedAt === undefined
+        ? {}
+        : { closedOn: new Date(closedAt).toISOString().slice(0, ISO_DAY_LENGTH) }),
     },
   }
 }

@@ -2372,9 +2372,10 @@ export const RO = {
   'Not in your ledger': 'Nu este în registrul tău',
   'Holdings to add': 'Dețineri de adăugat',
   'These were not found in your ledger. The ones you tick are added with what the trades leave: compare the quantity with your broker, because a stock split or an older trade can be missing from the list.':
-    'Acestea nu sunt în registrul tău. Cele bifate se adaugă cu ce rămâne din tranzacții: compară cantitatea cu cea de la broker, fiindcă din listă poate lipsi o divizare de acțiuni sau o tranzacție mai veche.',
+    'Acestea nu au fost găsite în registrul tău. Cele bifate se adaugă cu ce rămâne din tranzacții: compară cantitatea cu cea de la broker, fiindcă din listă poate lipsi o divizare de acțiuni sau o tranzacție mai veche.',
   'Account of the new holdings': 'Contul deținerilor noi',
   'Add {name}': 'Adaugă {name}',
+  'The day it was sold is not on the calendar.': 'Ziua în care s-a vândut nu există în calendar.',
   'Would hold {quantity}': 'Ai avea {quantity}',
   'Your ledger already has a holding like this. Pick it above, or tick this to add another one.':
     'Registrul tău are deja o deținere ca aceasta. Alege-o mai sus sau bifeaz-o aici ca să adaugi încă una.',

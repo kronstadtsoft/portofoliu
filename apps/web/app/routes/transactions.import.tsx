@@ -34,6 +34,7 @@ import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL } from '../lib/ledger-fields'
 import { rawText } from '../lib/list-upload.server'
 import {
   ADD,
+  ALIKE,
   CAN_ADD,
   draftIdOf,
   NEW_KIND_OPTIONS,
@@ -275,6 +276,7 @@ function NewHoldingRow({ one, problem }: { one: NewHolding; problem: string | un
           aria-label={t('Add {name}', { name })}
           className="size-4 accent-accent"
         />
+        {alike ? <input type="hidden" name={ALIKE} value={place} /> : null}
       </Td>
       <Td className="min-w-24 [overflow-wrap:anywhere]">
         {label}

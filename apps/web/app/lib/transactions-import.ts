@@ -5,6 +5,7 @@ import {
   type DecimalMark,
   feesNotAdded,
   folded,
+  followsLayout,
   guessCurrency,
   guessDayOrder,
   guessSigns,
@@ -120,7 +121,7 @@ export interface ReadHistory {
   readonly headers: readonly string[]
   /** Columns of fees or taxes that may be missing from the amounts. */
   readonly feesNotAdded: readonly string[]
-  readonly instruments: readonly HistoryInstrument[]
+  readonly instruments: readonly ListedInstrument[]
   /** What the ledger does not have and the trades lead to, on a page that can add it. */
   readonly newHoldings: readonly NewHolding[]
   readonly rows: readonly HistoryRow[]
@@ -209,9 +210,14 @@ function holdingFor(
 
 /** Whether the ledger has anything that a row can be of. */
 const isLikeOne =
-  (holdings: readonly HoldingDoc[]) =>
-  (row: Pick<TradeRow, 'symbol' | 'name'>): boolean =>
-    matchesOf(row).some((matches) => holdings.some(matches))
+  (holdings: readonly HoldingDoc[], { symbols }: ImportMemory) =>
+  ({ symbol, name, isin }: Pick<TradeRow, 'symbol' | 'name' | 'isin'>): boolean => {
+    const given = symbols[isin ?? '']
+    return (
+      matchesOf({ symbol, name }).some((matches) => holdings.some(matches)) ||
+      (given !== undefined && holdings.some((holding) => holding.symbol === given))
+    )
+  }
 
 function instrumentsIn(
   rows: readonly TradeRow[],
@@ -315,7 +321,7 @@ export function readHistory(
       place,
       was,
       holdingId:
-        chosen === null && answer?.adding === true && first !== undefined
+        chosen === null && answer?.adding === true && !answer.alike && first !== undefined
           ? // It can be there by now, added by a save that did not finish.
             holdingFor(inAccount, { ...first, symbol: answer.symbol })
           : chosen,
@@ -338,7 +344,11 @@ export function readHistory(
         (!(same && offered.has(String(at))) || included.has(String(at))),
     }),
   )
-  const newHoldings = newHoldingsIn(form, { rows: draft, instruments, isHeld: isLikeOne(holdings) })
+  const newHoldings = newHoldingsIn(form, {
+    rows: draft,
+    instruments,
+    isHeld: isLikeOne(holdings, memory),
+  })
   const added = new Map(
     newHoldings.flatMap(({ place, symbol, adding }) =>
       adding ? [[draftIdOf(place), symbol] as const] : [],
@@ -351,16 +361,13 @@ export function readHistory(
   )
   const { currency, dayOrder } = reading
   const symbols = new Map([...holdings.map(({ id, symbol }) => [id, symbol] as const), ...added])
+  const asRead = { columns, choices: { currency, decimalMark, dayOrder } }
+  const guess = {
+    columns: guessed,
+    choices: { currency: guessedCurrency, decimalMark: guessedMark, dayOrder: guessedOrder },
+  }
   const learnt: LearntImport = {
-    ...learntLayout(
-      memory,
-      { list: 'trades', headers },
-      { columns, choices: { currency, decimalMark, dayOrder } },
-      {
-        columns: guessed,
-        choices: { currency: guessedCurrency, decimalMark: guessedMark, dayOrder: guessedOrder },
-      },
-    ),
+    ...learntLayout(memory, { list: 'trades', headers }, asRead, guess),
     symbols: learntSymbols(
       memory,
       rows
@@ -377,7 +384,7 @@ export function readHistory(
     reading,
     guessedMark,
     guessedOrder,
-    remembered: layout !== null && !learnt.guessed,
+    remembered: followsLayout(layout, asRead, guess),
     learnt,
     headers: table.headers,
     feesNotAdded: feesNotAdded(table, columns),
