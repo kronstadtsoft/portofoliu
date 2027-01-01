@@ -22,9 +22,10 @@ const MARKS = [
 ] as const
 
 // A mark ends on the line it starts on. The bound keeps a long line of lone stars quick to read.
-// A single star beside a letter or a digit is a star, as in 5*3*2.
+// A single star beside a letter or a digit is a star, as in 5*3*2, and so is one that follows a
+// bracket, as in (a)*(b)*(c).
 const MARKED =
-  /\[(?=\S)(?<words>[^[\]\n]{1,500})(?<=\S)\]\((?<url>https?:\/\/[^\s()]+(?:\([^\s()]*\)[^\s()]*)?)\)|\*\*(?=\S)(?<bold>.{0,2000}?\S)\*\*(?!\*)|(?<![\p{L}\p{N}*])\*(?=[^\s*])(?<italic>.{0,2000}?[^\s*])\*(?![\p{L}\p{N}*])/u
+  /\[(?=\S)(?<words>[^[\]\n]{1,500})(?<=\S)\]\((?<url>https?:\/\/[^\s()]+(?:\([^\s()]*\)[^\s()]*)?)\)|\*\*(?=\S)(?<bold>.{0,2000}?\S)\*\*(?!\*)|(?<![\p{L}\p{N}*)\]%])\*(?=[^\s*])(?<italic>.{0,2000}?[^\s*])\*(?![\p{L}\p{N}*])/u
 
 const webAddress = (value: unknown): string | null =>
   typeof value === 'string' && MARKED.exec(`[a](${value})`)?.groups?.['url'] === value
@@ -67,18 +68,18 @@ const withMark = (format: number, bit: number): number =>
   format | bit
 
 const marked = (text: string, format: number, url: string | null): readonly Run[] => {
-  const runs: Run[] = []
+  const parts: (readonly Run[])[] = []
   let rest = text
   for (let found = MARKED.exec(rest); found !== null; found = MARKED.exec(rest)) {
     const { words, url: to, bold, italic } = found.groups ?? {}
     const bit = bold === undefined ? (italic === undefined ? 0 : ITALIC) : BOLD
-    runs.push(
-      ...plainRuns(rest.slice(0, found.index), format, url),
-      ...marked(words ?? bold ?? italic ?? '', withMark(format, bit), to ?? url),
+    parts.push(
+      plainRuns(rest.slice(0, found.index), format, url),
+      marked(words ?? bold ?? italic ?? '', withMark(format, bit), to ?? url),
     )
     rest = rest.slice(found.index + found[0].length)
   }
-  return [...runs, ...plainRuns(rest, format, url)]
+  return [...parts.flat(), ...plainRuns(rest, format, url)]
 }
 
 const has = (format: number, bit: number): boolean =>
@@ -109,35 +110,46 @@ const tightened = (runs: readonly Run[]): readonly Run[] => {
   )
 }
 
-/** How many of the runs, from the first, the test holds for. */
-const reach = (runs: readonly Run[], test: (run: Run) => boolean): number => {
-  const end = runs.findIndex((run) => !test(run))
-  return end === -1 ? runs.length : end
+/** Where the stretch of runs from this one on ends, for which the test holds. */
+const endOf = (runs: readonly Run[], from: number, test: (run: Run) => boolean): number => {
+  let end = from
+  for (let run = runs[end]; run !== undefined && test(run); run = runs[end]) {
+    end += 1
+  }
+  return end
 }
 
+// A long text has thousands of runs, so these go through them in a loop, not by calling themselves.
 const signed = (runs: readonly Run[]): string => {
-  const [first] = runs
-  if (first === undefined) {
-    return ''
+  let text = ''
+  let at = 0
+  for (let run = runs[at]; run !== undefined; run = runs[at]) {
+    const { url, format } = run
+    if (url !== null) {
+      const end = endOf(runs, at, (next) => next.url === url)
+      text += `[${signed(runs.slice(at, end).map((next) => ({ ...next, url: null })))}](${url})`
+      at = end
+      continue
+    }
+    if (format === 0) {
+      text += run.text
+      at += 1
+      continue
+    }
+    // The mark that goes on for longer is the outer one.
+    const [outer = { ...MARKS[0], end: at + 1 }] = MARKS.filter(({ bit }) => has(format, bit))
+      .map((mark) => ({
+        ...mark,
+        end: endOf(runs, at, (next) => has(next.format, mark.bit) && next.url === null),
+      }))
+      .sort((left, right) => right.end - left.end)
+    const inner = runs
+      .slice(at, outer.end)
+      .map((next) => ({ ...next, format: next.format - outer.bit }))
+    text += `${outer.sign}${signed(inner)}${outer.sign}`
+    at = outer.end
   }
-  if (first.url !== null) {
-    const { url } = first
-    const end = reach(runs, (run) => run.url === url)
-    const words = runs.slice(0, end).map((run) => ({ ...run, url: null }))
-    return `[${signed(words)}](${url})${signed(runs.slice(end))}`
-  }
-  // The mark that goes on for longer is the outer one.
-  const [outer] = MARKS.map((mark) => ({
-    ...mark,
-    end: reach(runs, (run) => has(run.format, mark.bit) && run.url === null),
-  }))
-    .filter(({ end }) => end > 0)
-    .sort((left, right) => right.end - left.end)
-  if (outer === undefined) {
-    return `${first.text}${signed(runs.slice(1))}`
-  }
-  const inner = runs.slice(0, outer.end).map((run) => ({ ...run, format: run.format - outer.bit }))
-  return `${outer.sign}${signed(inner)}${outer.sign}${signed(runs.slice(outer.end))}`
+  return text
 }
 
 const sameRuns = (left: readonly Run[], right: readonly Run[]): boolean =>
@@ -168,29 +180,27 @@ const textNode = ({ text, format }: Run): Node =>
 
 /** The nodes that Payload's editor stores for the runs. */
 export const nodesOfRuns = (runs: readonly Run[]): readonly Node[] => {
-  const [first] = runs
-  if (first === undefined) {
-    return []
-  }
-  const { url } = first
-  const end = url === null ? 1 : reach(runs, (run) => run.url === url)
-  const nodes = runs.slice(0, end).map(textNode)
-  return [
-    ...(url === null
-      ? nodes
-      : [
-          {
+  const nodes: Node[] = []
+  let at = 0
+  for (let run = runs[at]; run !== undefined; run = runs[at]) {
+    const { url } = run
+    const end = url === null ? at + 1 : endOf(runs, at, (next) => next.url === url)
+    nodes.push(
+      url === null
+        ? textNode(run)
+        : {
             type: 'link',
-            children: nodes,
+            children: runs.slice(at, end).map(textNode),
             direction: 'ltr',
             format: '',
             indent: 0,
             version: 3,
             fields: { linkType: 'custom', newTab: true, url },
           },
-        ]),
-    ...nodesOfRuns(runs.slice(end)),
-  ]
+    )
+    at = end
+  }
+  return nodes
 }
 
 export const asNode = (value: unknown): Node | null =>

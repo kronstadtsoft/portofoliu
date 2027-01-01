@@ -34,44 +34,56 @@ export function headingPrefixOf(block: string): PlainHeadingTag | null {
   return null
 }
 
-/** The block with the next line in it, or null when the line starts another one. */
-const grown = (block: Block | undefined, line: string): Block | null => {
-  const item = ITEM.exec(line)?.groups
-  const quoted = QUOTED.exec(line)
-  if (block?.type === 'list') {
-    const { start, items } = block
-    if (line.startsWith(INDENT)) {
-      const more = line.slice(INDENT.length)
-      const last = `${items.at(-1) ?? ''}${more.trim() === '' ? '' : `\n${more}`}`
-      return { ...block, items: [...items.slice(0, -1), last] }
-    }
-    const number = item?.['number'] === undefined ? null : Number(item['number'])
-    // Many write 1. before every item, and another number that is out of turn has to stay.
-    const inTurn =
-      start === null
-        ? number === null
-        : number === start + items.length || (number === 1 && start === 1)
-    return item !== undefined && inTurn ? { ...block, items: [...items, item['text'] ?? ''] } : null
-  }
-  if (block?.type === 'quote') {
-    return quoted === null
-      ? null
-      : { ...block, text: `${block.text}\n${quoted.groups?.['text'] ?? ''}` }
-  }
-  return block?.type === 'paragraph' && opened(line, false).type === 'paragraph'
-    ? { ...block, text: `${block.text}\n${line}` }
-    : null
+const itemOf = (line: string) => {
+  const { number, text } = ITEM.exec(line)?.groups ?? {}
+  return text === undefined ? null : { number: number === undefined ? null : Number(number), text }
 }
 
 /** The block that a line starts. Inside a paragraph, a list with numbers starts only at 1. */
 const opened = (line: string, first: boolean): Block => {
-  const item = ITEM.exec(line)?.groups
-  const number = item?.['number'] === undefined ? null : Number(item['number'])
-  if (item !== undefined && (first || number === null || number === 1)) {
-    return { type: 'list', start: number, items: [item['text'] ?? ''] }
+  const item = itemOf(line)
+  if (item !== null && (first || item.number === null || item.number === 1)) {
+    return { type: 'list', start: item.number, items: [item.text] }
   }
   const quoted = QUOTED.exec(line)?.groups?.['text']
   return quoted === undefined ? { type: 'paragraph', text: line } : { type: 'quote', text: quoted }
+}
+
+/** The list with the next line in it, or null when the line is not part of it. */
+const longer = (list: Extract<Block, { type: 'list' }>, line: string): Block | null => {
+  const { start, items } = list
+  if (line.startsWith(INDENT)) {
+    const more = line.slice(INDENT.length)
+    const last = `${items.at(-1) ?? ''}${more.trim() === '' ? '' : `\n${more}`}`
+    return { ...list, items: [...items.slice(0, -1), last] }
+  }
+  const item = itemOf(line)
+  // Many write 1. before every item, and another number that is out of turn has to stay.
+  const inTurn =
+    start === null
+      ? item?.number === null
+      : item?.number === start + items.length || (item?.number === 1 && start === 1)
+  return item !== null && inTurn ? { ...list, items: [...items, item.text] } : null
+}
+
+/** The block with the next line in it, or null when the line starts another one. */
+const grown = (block: Block, line: string): Block | null => {
+  switch (block.type) {
+    case 'list':
+      return longer(block, line)
+    case 'quote': {
+      const quoted = QUOTED.exec(line)
+      return quoted === null
+        ? null
+        : { ...block, text: `${block.text}\n${quoted.groups?.['text'] ?? ''}` }
+    }
+    case 'paragraph':
+      return opened(line, false).type === 'paragraph'
+        ? { ...block, text: `${block.text}\n${line}` }
+        : null
+    default:
+      return null
+  }
 }
 
 /** A paragraph that is one line with the sign of a heading is that heading. */
@@ -86,7 +98,7 @@ const blocksIn = (text: string): readonly Block[] => {
   const blocks: Block[] = []
   for (const line of text.split('\n')) {
     const last = blocks.at(-1)
-    const more = grown(last, line)
+    const more = last === undefined ? null : grown(last, line)
     if (more === null) {
       blocks.push(opened(line, last?.type !== 'paragraph'))
     } else {
@@ -96,14 +108,13 @@ const blocksIn = (text: string): readonly Block[] => {
   return blocks.map(headed)
 }
 
+/** Lines that end one way, and nothing empty around them. */
+export const normalText = (text: string): string =>
+  text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim()
+
 /** A blank line ends a block, and a list or a quote also ends where its signs do. */
 export const blocksOfText = (text: string): readonly Block[] =>
-  text
-    .replaceAll('\r\n', '\n')
-    .replaceAll('\r', '\n')
-    .trim()
-    .split(PARAGRAPH_BREAK)
-    .flatMap(blocksIn)
+  normalText(text).split(PARAGRAPH_BREAK).flatMap(blocksIn)
 
 export const textOfBlock = (block: Block): string => {
   switch (block.type) {

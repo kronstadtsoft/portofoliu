@@ -1,4 +1,9 @@
-import { lexicalFromText, POLICY_STATUS_LABELS, POLICY_STATUSES } from '@portfolio/shared'
+import {
+  isSameText,
+  lexicalFromText,
+  POLICY_STATUS_LABELS,
+  POLICY_STATUSES,
+} from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
 import {
   EditedFrom,
@@ -81,8 +86,9 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
     title: textOf(form, 'title'),
     status: asPolicyStatus(textOf(form, 'status')),
   }
-  if (editableBody(stored.body).editable) {
-    body['body'] = lexicalFromText(String(form.get('body') ?? ''))
+  const text = String(form.get('body') ?? '')
+  if (editableBody(stored.body).editable && !isSameText(stored.body, text)) {
+    body['body'] = lexicalFromText(text)
   }
   const saved = await saveEdited(cms, `/api/policies/${id}`, body, form)
   if (!saved.ok) {

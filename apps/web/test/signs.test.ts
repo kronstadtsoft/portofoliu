@@ -20,6 +20,10 @@ describe('the buttons over a longer text', () => {
     ['bold', 'a ‹**wide**› moat', 'a ‹wide› moat'],
     ['bold', 'a *‹wide›* moat', 'a ***‹wide›*** moat'],
     ['bold', '‹- one\n\n- two›', '‹- **one**\n\n- **two**›'],
+    ['bold', '‹- **one**\n- **two**›', '‹- one\n- two›'],
+    ['bold', '‹- **one**\n- two›', '‹- **one**\n- **two**›'],
+    ['bold', '‹- one›\n- two', '- **‹one›**\n- two'],
+    ['bold', '‹- **one**›', '- ‹one›'],
     ['italic', 'a **‹wide›** moat', 'a ***‹wide›*** moat'],
     ['italic', 'a ***‹wide›*** moat', 'a **‹wide›** moat'],
     ['heading', 'one\nti‹›tle\ntwo', 'one\n\n## title‹›\n\ntwo'],
@@ -30,6 +34,7 @@ describe('the buttons over a longer text', () => {
     ['numbers', '‹- two\n\n- three›', '‹1. two\n\n2. three›'],
     ['quote', 'Be ‹›fearful', '> Be fearful‹›'],
     ['link', 'the ‹report›', 'the [report](‹https://›)'],
+    ['link', 'the ‹report ›here', 'the [report](‹https://›) here'],
     ['link', '‹https://example.com/a›', '[‹https://example.com/a›](https://example.com/a)'],
     ['link', 'the ‹›', 'the [‹›](https://)'],
   ])('%s: %s', (sign, before, after) => {

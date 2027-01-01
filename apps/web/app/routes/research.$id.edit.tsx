@@ -99,6 +99,7 @@ async function save({ request, params, context }: Route.ActionArgs, form: FormDa
     researchBody(form, {
       tags: tags.ids,
       prose: editableProse(stored),
+      note: stored,
       stored: storedValuation(stored),
       now: new Date(),
       checklistTemplate: checklist.template,

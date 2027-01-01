@@ -37,6 +37,7 @@ describe('marks inside a line', () => {
       ],
     ],
     ['5*3*2 and 2 * 3 * 4', [['5*3*2 and 2 * 3 * 4', 0]]],
+    ['(P/E)*(EPS)*(1+g) and 10%*P*(1+g)', [['(P/E)*(EPS)*(1+g) and 10%*P*(1+g)', 0]]],
     ['a ** b ** c, *, **', [['a ** b ** c, *, **', 0]]],
     ['*one\ntwo*', [['*one', 0], 'linebreak', ['two*', 0]]],
     ['snake_case_name', [['snake_case_name', 0]]],
@@ -65,6 +66,14 @@ describe('marks inside a line', () => {
       expect(again(text)).toBe(text)
     }
   })
+
+  it.each(['abc\n', '> abc\n', '- abc\n  def\n', '**a** b ', '[a](https://x.io) b '])(
+    'holds a long text of %j',
+    (piece) => {
+      const text = piece.repeat(6000).trim()
+      expect(again(text)).toBe(text)
+    },
+  )
 
   it('is quick on a long line of signs that never close', () => {
     const started = performance.now()
@@ -156,8 +165,7 @@ describe('any text', () => {
 
   it('settles after one reading, stays open to editing, and loses no word', () => {
     // Two links in a row to the same address become one.
-    const words = (text: string) =>
-      text.replaceAll('https://x.io', '').replaceAll(/[^abc5]/gu, '')
+    const words = (text: string) => text.replaceAll('https://x.io', '').replaceAll(/[^abc5]/gu, '')
     for (const text of texts(20_000)) {
       const doc = lexicalFromText(text)
       const settled = textFromLexical(doc)

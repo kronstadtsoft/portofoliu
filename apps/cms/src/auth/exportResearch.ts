@@ -2,8 +2,10 @@ import {
   asArray,
   asFiniteNumber,
   asRecord,
+  markedText,
   RESEARCH_STATUS_LABELS,
   type ResearchStatus,
+  signedText,
   VALUATION_METHOD_LABELS,
 } from '@portfolio/shared'
 import { rowId } from '../hooks/accountArchive'
@@ -38,7 +40,7 @@ const childrenOf = (node: Row): readonly Row[] => rowsOf(node['children'])
 const inline = (node: Row): string => {
   switch (node['type']) {
     case 'text':
-      return textOf(node['text']) ?? ''
+      return markedText(textOf(node['text']) ?? '', asFiniteNumber(node['format']) ?? 0)
     case 'linebreak':
       return '\n'
     case 'tab':
@@ -54,11 +56,14 @@ const inline = (node: Row): string => {
   }
 }
 
+/** The words of one block: as the editor shows them where it can, and the nearest text elsewhere. */
+const wordsIn = (node: Row): string => signedText(node) ?? inline(node)
+
 const HEADING_LEVEL = /^h([1-6])$/
 
 const markerOf = (list: Row, item: Row, index: number): string => {
   if (list['listType'] === 'number') {
-    return `${index + 1}.`
+    return `${(asFiniteNumber(list['start']) ?? 1) + index}.`
   }
   if (list['listType'] === 'check') {
     return item['checked'] === true ? '- [x]' : '- [ ]'
@@ -70,10 +75,9 @@ const listItems = (node: Row, depth: number): string[] =>
   childrenOf(node).flatMap((item, index) => {
     const nested = childrenOf(item).filter((child) => child['type'] === 'list')
     const own = childrenOf(item).filter((child) => child['type'] !== 'list')
-    const lines =
-      own.length === 0
-        ? []
-        : [`${'  '.repeat(depth)}${markerOf(node, item, index)} ${own.map(inline).join('')}`]
+    const indent = '  '.repeat(depth)
+    const words = wordsIn({ children: own }).replaceAll('\n', `\n${indent}  `)
+    const lines = own.length === 0 ? [] : [`${indent}${markerOf(node, item, index)} ${words}`]
     return [...lines, ...nested.flatMap((list) => listItems(list, depth + 1))]
   })
 
@@ -81,19 +85,19 @@ const block = (node: Row): string => {
   switch (node['type']) {
     case 'heading': {
       const level = HEADING_LEVEL.exec(textOf(node['tag']) ?? '')?.[1] ?? '2'
-      return `${'#'.repeat(Number(level) + 1)} ${inline(node)}`
+      return `${'#'.repeat(Number(level) + 1)} ${wordsIn(node)}`
     }
     case 'list':
       return listItems(node, 0).join('\n')
     case 'quote':
-      return inline(node)
+      return wordsIn(node)
         .split('\n')
         .map((line) => `> ${line}`)
         .join('\n')
     case 'horizontalrule':
       return '---'
     default:
-      return inline(node)
+      return wordsIn(node)
   }
 }
 

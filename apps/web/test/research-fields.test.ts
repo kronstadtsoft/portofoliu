@@ -1,3 +1,4 @@
+import { lexicalFromText } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import { asRecord } from '../app/lib/cms-json'
 import {
@@ -20,10 +21,11 @@ const formOf = (values: Record<string, string>): FormData => {
   return form
 }
 
-const bodyOf = (values: Record<string, string>) =>
+const bodyOf = (values: Record<string, string>, note: Record<string, unknown> | null = null) =>
   researchBody(formOf(values), {
     tags: [],
     prose: PROSE_KEYS,
+    note,
     stored: NO_VALUATION,
     now: NOW,
     checklistTemplate: null,
@@ -33,6 +35,14 @@ const bodyOf = (values: Record<string, string>) =>
 const intrinsicOf = (values: Record<string, string>) => asRecord(bodyOf(values)['intrinsicValue'])
 
 describe('researchBody', () => {
+  it('sends only the texts that were changed', () => {
+    const note = { thesis: lexicalFromText('One.\n\n- two'), bullCase: null, bearCase: null }
+    const body = bodyOf({ thesis: 'One.\r\n\r\n- two', bearCase: 'Rates.' }, note)
+    expect(body).not.toHaveProperty('thesis')
+    expect(body).not.toHaveProperty('bullCase')
+    expect(body['bearCase']).toEqual(lexicalFromText('Rates.'))
+  })
+
   it('keeps the currency when only the scenarios carry values', () => {
     const intrinsic = intrinsicOf({
       'intrinsicValue.valuePerShare': '',

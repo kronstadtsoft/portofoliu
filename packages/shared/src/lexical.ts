@@ -3,6 +3,7 @@ import {
   blocksOfText,
   HEADING_PREFIXES,
   headingPrefixOf,
+  normalText,
   PARAGRAPH_BREAK,
   PLAIN_HEADING_TAGS,
   type PlainHeadingTag,
@@ -11,6 +12,7 @@ import {
 import {
   asNode,
   childNodes,
+  isSigned,
   type Node,
   nodesOfRuns,
   runsOfNode,
@@ -121,6 +123,21 @@ function blocksOfNode(node: Node): readonly Block[] {
   }
 }
 
+/** The text of one stored block with its signs, or null when it holds more than they can say. */
+function signedText(node: Node): string | null {
+  return isSigned(node) ? textOfRuns(runsOfNode(node)) : null
+}
+
+/** One stored piece of text with the signs for bold and italic. Its other marks are left out. */
+function markedText(text: string, format: number): string {
+  return textOfRuns(runsOfNode({ children: [{ type: 'text', text, format }] }))
+}
+
+/** Whether a member left a text of a stored document as it was. */
+function isSameText(doc: unknown, text: string): boolean {
+  return textFromLexical(doc) === normalText(text)
+}
+
 /** The blocks of a stored document, for a screen that draws them itself. */
 function blocksOfLexical(doc: unknown): readonly Block[] {
   const root = asNode(asNode(doc)?.['root'])
@@ -141,8 +158,11 @@ export {
   blocksOfNode,
   HEADING_PREFIXES,
   headingPrefixOf,
+  isSameText,
   lexicalFromText,
+  markedText,
   PARAGRAPH_BREAK,
   PLAIN_HEADING_TAGS,
+  signedText,
   textFromLexical,
 }

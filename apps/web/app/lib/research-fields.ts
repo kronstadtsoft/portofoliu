@@ -1,5 +1,6 @@
 import {
   isPlainLexical,
+  isSameText,
   lexicalFromText,
   plainDecimal,
   RESEARCH_STATUSES,
@@ -181,6 +182,8 @@ function intrinsicOf(
 export interface ResearchBodyOptions {
   readonly tags: readonly number[]
   readonly prose: readonly ProseKey[]
+  /** The note as it is stored. A text that was not touched is not sent again. */
+  readonly note: Record<string, unknown> | null
   readonly stored: StoredValuation
   readonly now: Date
   readonly checklistTemplate: number | null
@@ -213,7 +216,10 @@ export function researchBody(
     indicators: indicatorsOf(form),
   }
   for (const key of options.prose) {
-    body[key] = lexicalFromText(textOf(form, key))
+    const text = textOf(form, key)
+    if (options.note === null || !isSameText(options.note[key], text)) {
+      body[key] = lexicalFromText(text)
+    }
   }
   return body
 }
