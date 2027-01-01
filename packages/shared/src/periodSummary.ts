@@ -1,6 +1,7 @@
 import { roundTo } from './conversion'
 import { asArray, asFiniteNumber, asNonEmptyString, asRecord } from './json'
 import type { StockSplit } from './market'
+import type { NetWorthBreakdown } from './networth'
 import { knownSplitsOf, type SplitHistory } from './splits'
 import { addDays, utcDay } from './time'
 import { type HoldingKind, isLiabilityKind } from './types'
@@ -15,7 +16,7 @@ export const summaryPeriodOf = (raw: string | null): SummaryPeriod =>
 const DAYS = { '7d': 7, '30d': 30 } as const
 
 /** A stored total this much older than the start still stands for it. */
-export const OLDEST_START_DAYS = 7
+const OLDEST_START_DAYS = 7
 
 export interface PeriodDays {
   /** The change counts from the close of this day, so the first day of the period is the next one. */
@@ -265,5 +266,86 @@ export const periodChange = (
     up: most(1),
     down: most(-1),
     leftOut,
+  }
+}
+
+// Never a bare day as a bound: the CMS reads one as a whole day, and then skips the other bound.
+export const FIRST_INSTANT = 'T00:00:00.000Z'
+
+export const LAST_INSTANT = 'T23:59:59.999Z'
+
+type Read = (path: string) => Promise<unknown>
+
+interface StoredDay {
+  readonly date: string
+  readonly breakdown: unknown
+}
+
+const storedDay = async (
+  read: Read,
+  currency: string,
+  sort: 'date' | '-date',
+  between: readonly [string, string],
+): Promise<StoredDay | null> => {
+  const body = await read(
+    `/api/snapshots?${new URLSearchParams({
+      depth: '0',
+      limit: '1',
+      sort,
+      'where[baseCurrency][equals]': currency,
+      'where[date][greater_than_equal]': `${between[0]}${FIRST_INSTANT}`,
+      'where[date][less_than_equal]': `${between[1]}${LAST_INSTANT}`,
+    })}`,
+  )
+  const row = asRecord(asArray(asRecord(body)?.['docs'])?.[0])
+  const date = asNonEmptyString(row?.['date'])?.slice(0, 10)
+  return date === undefined ? null : { date, breakdown: row?.['breakdown'] }
+}
+
+/** The ledger of today: its value now, and every holding, closed ones included. */
+export interface SummaryLedger {
+  readonly breakdown: Pick<NetWorthBreakdown, 'baseCurrency' | 'holdings'>
+  readonly holdings: readonly SummaryHolding[]
+  readonly splits: ReadonlyMap<string, StockSplit>
+}
+
+/** The change between the stored day the period starts from and its end, or null without both. */
+export const readPeriodChange = async (read: Read, ledger: SummaryLedger, days: PeriodDays) => {
+  const { breakdown } = ledger
+  const near = (day: string) =>
+    storedDay(read, breakdown.baseCurrency, '-date', [addDays(day, -OLDEST_START_DAYS), day])
+  const [before, end] = await Promise.all([
+    near(days.after),
+    days.current ? { date: days.until, breakdown } : near(days.until),
+  ])
+  // A ledger that is younger than the period is compared with its first day.
+  const start =
+    before ??
+    (await storedDay(read, breakdown.baseCurrency, 'date', [
+      addDays(days.after, 1),
+      addDays(days.until, -1),
+    ]))
+  if (start === null || end === null || start.date >= end.date) {
+    return null
+  }
+  const change = periodChange(
+    start.breakdown,
+    end.breakdown,
+    { after: start.date, until: end.date },
+    ledger,
+  )
+  if (change === null) {
+    return null
+  }
+  // A holding in a stored day can have been deleted since.
+  const ids = new Set(ledger.holdings.map(({ id }) => id))
+  const linked = (movers: readonly Mover[]) =>
+    movers.map((mover) => ({ ...mover, exists: ids.has(mover.holdingId) }))
+  return {
+    ...change,
+    up: linked(change.up),
+    down: linked(change.down),
+    since: start.date,
+    until: end.date,
   }
 }

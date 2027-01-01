@@ -1,7 +1,9 @@
 import {
   ACCOUNT_TYPE_LABELS,
+  type AccountScope,
   type AccountType,
   groupTotals,
+  inScope,
   isLiabilityKind,
 } from '@portfolio/shared'
 import { Link } from 'react-router'
@@ -22,7 +24,7 @@ import {
   SavedNotice,
 } from '../components/ui'
 import { counted, rich, said, t } from '../i18n/text'
-import { type AccountScope, accountPath, inScope } from '../lib/account-scope'
+import { accountPath } from '../lib/account-scope'
 import type { AccountDoc } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'

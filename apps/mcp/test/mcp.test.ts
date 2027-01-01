@@ -75,11 +75,12 @@ const alphabetical = (a: string, b: string): number => a.localeCompare(b)
 const reads = {
   portfolio_summary: [],
   net_worth_history: ['from', 'to', 'limit'],
+  net_worth_change: ['period'],
   list_accounts: ['limit', 'cursor', 'includeArchived'],
   list_holdings: ['query', 'kind', 'accountId', 'includeClosed', 'limit', 'cursor'],
   list_transactions: ['holdingId', 'type', 'from', 'to', 'limit', 'cursor'],
   holding_return: ['holdingId'],
-  portfolio_return: [],
+  portfolio_return: ['accountId'],
   portfolio_exposure: [],
   dividends_to_record: [],
   expected_income: [],
@@ -270,6 +271,7 @@ describe('the MCP route', () => {
     expect(defaults).toEqual({
       portfolio_summary: {},
       net_worth_history: { limit: 300 },
+      net_worth_change: { period: '7d' },
       list_accounts: { limit: 50, includeArchived: false },
       list_holdings: { limit: 25, includeClosed: false },
       list_transactions: { limit: 50 },

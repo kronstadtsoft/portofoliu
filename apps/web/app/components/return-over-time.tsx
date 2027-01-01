@@ -1,9 +1,14 @@
-import type { PeriodRate, ShownOverTime, TrendDay } from '@portfolio/shared'
-import { RETURN_PERIODS } from '@portfolio/shared'
+import {
+  type AccountScope,
+  type PeriodRate,
+  RETURN_PERIODS,
+  type ShownOverTime,
+  type TrendDay,
+} from '@portfolio/shared'
 import { type PointerEvent, useState } from 'react'
 import { Link } from 'react-router'
 import { counted, phrase, rich, said, t } from '../i18n/text'
-import { type AccountScope, returnPath } from '../lib/account-scope'
+import { returnPath } from '../lib/account-scope'
 import { formatDay, formatSignedPct } from '../lib/formats'
 import { HEAD_ROW } from './table'
 import { ChoiceLinks, QUIET_LINK, toneFor } from './ui'

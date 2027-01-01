@@ -187,6 +187,44 @@ describe('portfolio_return', () => {
     })
   })
 
+  const accountsOf =
+    (holdings: readonly Record<string, unknown>[], accounts: readonly unknown[]): Answer =>
+    (call) =>
+      call.path === '/api/accounts'
+        ? page(accounts)
+        : call.path === '/api/holdings'
+          ? page(holdings)
+          : ledger(FUND, [BOUGHT, { ...BOUGHT, id: 12, holding: 5, amount: 300 }])(call)
+
+  it('narrows to one account, or to what is in none', async () => {
+    const two = [
+      { ...FUND, account: 3 },
+      { ...FUND, id: 5, name: 'Bond fund', account: null },
+    ]
+    const { tools } = toolsAnswering(accountsOf(two, [{ id: 3, name: 'Broker' }]))
+    const read = async (args: Record<string, unknown>) =>
+      jsonOf(await called(tools, 'portfolio_return', args))
+
+    expect(await read({})).toMatchObject({ holdingsCounted: 2, return: { invested: 800 } })
+    expect(await read({ accountId: 3 })).toMatchObject({
+      account: { accountId: 3, name: 'Broker' },
+      holdings: [{ holdingId: 4 }],
+      holdingsCounted: 1,
+      return: { invested: 500, total: 100 },
+    })
+    expect(await read({ accountId: 'direct' })).toMatchObject({
+      account: { accountId: null },
+      holdings: [{ holdingId: 5 }],
+      return: { invested: 300, total: 300 },
+    })
+  })
+
+  it('refuses an account that is not there', async () => {
+    const { tools } = toolsAnswering(accountsOf([FUND], []))
+    const result = await called(tools, 'portfolio_return', { accountId: 8 })
+    expect(textOf(result)).toContain('no account 8')
+  })
+
   it('counts a holding that was sold', async () => {
     const sold = { ...FUND, closedAt: '2026-10-01T00:00:00.000Z' }
     const sale = { ...BOUGHT, id: 11, type: 'sell', date: '2026-10-01T00:00:00.000Z', amount: 650 }

@@ -38,6 +38,27 @@ const historyOutput = z.looseObject({
   truncated: z.boolean(),
 })
 
+const mover = z.looseObject({ name: z.string(), amount: z.number(), changePct: z.number() })
+
+const changeOutput = z.looseObject({
+  baseCurrency: z.string(),
+  firstDay: z.string(),
+  lastDay: z.string(),
+  change: z
+    .looseObject({
+      from: z.number(),
+      to: z.number(),
+      changePct: nullableNumber,
+      market: z.number(),
+      traded: z.number(),
+      revalued: z.number(),
+    })
+    .nullable(),
+  roseMost: z.array(mover).optional(),
+  fellMost: z.array(mover).optional(),
+  notCompared: z.array(z.string()).optional(),
+})
+
 const fxOutput = z.looseObject({
   baseCurrency: z.string(),
   rows: z.array(z.looseObject({ quote: z.string() })),
@@ -285,6 +306,7 @@ const expectedIncomeOutput = z.looseObject({
 
 export {
   alertsOutput,
+  changeOutput,
   deleteOutput,
   dividendsOutput,
   expectedIncomeOutput,

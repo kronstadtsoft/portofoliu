@@ -201,6 +201,7 @@ const populatedCms: Answer = (call: Call): Reply => {
 const TOOL_CALLS: Readonly<Record<string, Record<string, unknown>>> = {
   portfolio_summary: {},
   net_worth_history: {},
+  net_worth_change: {},
   list_accounts: {},
   list_holdings: {},
   list_transactions: {},

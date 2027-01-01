@@ -1,10 +1,7 @@
-import { type LedgerTransaction, LIABILITY_KIND } from '@portfolio/shared'
+import { type AccountScope, type LedgerTransaction, LIABILITY_KIND } from '@portfolio/shared'
 import { said } from '../i18n/text'
 import type { AccountDoc, HoldingDoc } from './cms-docs.server'
 import { HELD_DIRECTLY_LABEL } from './ledger-fields'
-
-/** The holdings of one account, or the ones held directly. */
-export type AccountScope = number | 'direct'
 
 export function scopeOf(raw: string | null | undefined): AccountScope | null {
   if (raw === 'direct') {
@@ -13,11 +10,6 @@ export function scopeOf(raw: string | null | undefined): AccountScope | null {
   const id = Number(raw)
   return Number.isSafeInteger(id) && id > 0 && String(id) === raw ? id : null
 }
-
-export const inScope = (
-  { accountId }: Pick<HoldingDoc, 'accountId'>,
-  scope: AccountScope | null,
-): boolean => scope === null || accountId === (scope === 'direct' ? null : scope)
 
 export const accountPath = (scope: AccountScope): string => `/accounts/${scope}`
 

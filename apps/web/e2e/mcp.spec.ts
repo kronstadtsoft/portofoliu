@@ -117,8 +117,11 @@ const authorizeQuery = (
     resource: MCP_URL,
   }).toString()
 
-const callTool = (name: string): Promise<Record<string, unknown>> =>
-  rpc(world().mcp, accessToken, 'tools/call', { name, arguments: { limit: TOOL_LIMIT } })
+const callTool = (
+  name: string,
+  args: Record<string, unknown> = { limit: TOOL_LIMIT },
+): Promise<Record<string, unknown>> =>
+  rpc(world().mcp, accessToken, 'tools/call', { name, arguments: args })
 
 async function keyRows(api: APIRequestContext): Promise<readonly KeyRow[]> {
   const response = await api.get('/api/api-keys?depth=0&limit=50&sort=-createdAt')
@@ -291,6 +294,20 @@ test.describe('the MCP server, from consent to revocation', () => {
     expect(toolText(result), 'the tool did not return the row this account owns').toContain(
       world().accountName,
     )
+  })
+
+  test('reads the return of one account, and a week of net worth', async () => {
+    const accounts = JSON.parse(toolText(await callTool(READ_TOOL))) as {
+      rows: readonly { id: number; name: string }[]
+    }
+    const [account] = accounts.rows
+    const earned = await callTool('portfolio_return', { accountId: account?.id })
+    expect(toolFailed(earned), toolText(earned)).toBe(false)
+    expect(toolText(earned)).toContain(world().accountName)
+
+    const change = await callTool('net_worth_change', { period: '7d' })
+    expect(toolFailed(change), toolText(change)).toBe(false)
+    expect(JSON.parse(toolText(change))).toMatchObject({ baseCurrency: 'EUR', period: '7d' })
   })
 
   test('shows the connection as one revocable key on the account it acts for', async () => {

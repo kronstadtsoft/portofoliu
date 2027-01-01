@@ -1,8 +1,17 @@
-import type { CurrencyCode } from '@portfolio/shared'
+import {
+  addDays,
+  type CurrencyCode,
+  dayIn,
+  type Mover,
+  periodDays,
+  readPeriodChange,
+  type SummaryPeriod,
+} from '@portfolio/shared'
 import { z } from 'zod'
 import type { KeyedCms } from './cms'
-import { readSettings } from './docs'
+import { listAllHoldings, readSettings } from './docs'
 import { countSnapshots, inBaseCurrency, listSnapshots, type SnapshotPoint } from './market'
+import { readPortfolio } from './portfolio'
 import { BadInput, type Cap, MAX_LIMIT, paged } from './shape'
 
 const DAY_MS = 86_400_000
@@ -125,4 +134,44 @@ const netWorthHistory = async (cms: KeyedCms, request: HistoryRequest): Promise<
   }
 }
 
-export { HISTORY_DAYS, ISO_DAY, netWorthHistory }
+const NOTHING_TO_COMPARE =
+  'No earlier stored day can be compared, in the base currency of now. Do not estimate a change.'
+
+const LEFT_OUT =
+  'from and to are not the whole net worth: the holdings in notCompared are in neither. They had ' +
+  'no price or exchange rate at one end, or a split makes the two not comparable.'
+
+const DELETED = 'This holding was deleted since.'
+
+const moverRow = ({ exists, holdingId, ...mover }: Mover & { readonly exists: boolean }) =>
+  exists ? { holdingId, ...mover } : { ...mover, note: DELETED }
+
+const netWorthChange = async (cms: KeyedCms, period: SummaryPeriod): Promise<unknown> => {
+  const portfolio = await readPortfolio(cms, listAllHoldings(cms))
+  const { baseCurrency, timeZone } = portfolio.settings
+  const days = periodDays(period, dayIn(new Date(), timeZone))
+  const change = await readPeriodChange(
+    (path) => cms.read(path),
+    { ...portfolio, holdings: portfolio.holdings.rows },
+    days,
+  )
+  const about = { baseCurrency, period, firstDay: addDays(days.after, 1), lastDay: days.until }
+
+  if (change === null) {
+    return { ...about, change: null, note: NOTHING_TO_COMPARE }
+  }
+
+  const { up, down, leftOut, since, until, ...figures } = change
+
+  return {
+    ...about,
+    change: { ...figures, comparedFrom: since, comparedTo: until },
+    roseMost: up.map(moverRow),
+    fellMost: down.map(moverRow),
+    notCompared: leftOut.slice(0, MAX_LIMIT),
+    holdingsNotCompared: leftOut.length,
+    ...(leftOut.length === 0 ? {} : { note: LEFT_OUT }),
+  }
+}
+
+export { HISTORY_DAYS, ISO_DAY, netWorthChange, netWorthHistory }

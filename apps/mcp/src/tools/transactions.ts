@@ -1,8 +1,10 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import {
+  type AccountScope,
   dayIn,
   heldOf,
   type IndexReturn,
+  inScope,
   isIncome,
   isTrade,
   type LedgerTransaction,
@@ -23,7 +25,14 @@ import {
 } from '@portfolio/shared'
 import { z } from 'zod'
 import type { KeyedCms } from '../cms'
-import { type HoldingDoc, listAllHoldings, listed, listedAll, listHoldings } from '../docs'
+import {
+  type HoldingDoc,
+  listAccounts,
+  listAllHoldings,
+  listed,
+  listedAll,
+  listHoldings,
+} from '../docs'
 import { asRecord, asText, startOfDay } from '../json'
 import { readPortfolio } from '../portfolio'
 import {
@@ -239,15 +248,35 @@ const timeWeightedOf = ({ holdings, withoutPrices, periods, until }: ReturnOverT
   })),
 })
 
-const wholeReturn = async (cms: KeyedCms): Promise<unknown> => {
-  const [portfolio, entries] = await Promise.all([
+/** The account the figures are for, so that a wrong id never reads as an account without any. */
+const scopeNamed = async (cms: KeyedCms, scope: AccountScope | null) => {
+  if (scope === null || scope === 'direct') {
+    return scope === null ? null : { accountId: null, name: 'Held directly' }
+  }
+  const { rows } = await listAccounts(
+    cms,
+    { page: 1, limit: 1 },
+    { 'where[id][equals]': String(scope) },
+  )
+  const [account] = rows
+  if (account === undefined) {
+    throw new BadInput(`accountId: no account ${scope} exists in this ledger.`)
+  }
+  return { accountId: account.id, name: account.name }
+}
+
+const wholeReturn = async (cms: KeyedCms, scope: AccountScope | null): Promise<unknown> => {
+  const [account, portfolio, entries] = await Promise.all([
+    scopeNamed(cms, scope),
     readPortfolio(cms, listAllHoldings(cms)),
     listedAll(cms, '/api/transactions', { sort: LATEST_FIRST }, toEntry),
   ])
+  const holdings = portfolio.holdings.rows.filter((holding) => inScope(holding, scope))
+  const ids = new Set(holdings.map(({ id }) => id))
   const { whole, counted, leftOut, indexes, overTime } = await readPortfolioReturn(
     (path) => cms.read(path),
-    portfolio.holdings.rows.map(toHeld),
-    entries.rows,
+    holdings.map(toHeld),
+    entries.rows.filter(({ holdingId }) => ids.has(holdingId)),
     portfolio,
     dayIn(new Date(), portfolio.settings.timeZone),
     { overTime: true },
@@ -255,6 +284,7 @@ const wholeReturn = async (cms: KeyedCms): Promise<unknown> => {
   const reasons = [...new Set(leftOut.map(({ gap }) => gap))]
 
   return {
+    ...(account === null ? {} : { account }),
     currency: portfolio.settings.baseCurrency,
     return: whole === null ? null : figuresWith(whole),
     holdings: counted.slice(0, MAX_LIMIT).map(({ holdingId, name, total, stale, ...rest }) => ({
@@ -283,7 +313,7 @@ const registerPortfolioReturnTool = (server: McpServer, cms: KeyedCms): void => 
       ...readTool('Return of the whole portfolio'),
       description:
         'Read what all the investments earned together, sold ones included, in the base ' +
-        'currency, and what each holding added. Each amount is converted at the exchange rate of ' +
+        'currency, and what each holding added. `accountId` narrows it to one account. Each amount is converted at the exchange rate of ' +
         'its own day, so currency moves are part of the return. `invested` is everything bought, ' +
         'also with the money of earlier sales. `ratePct` is money-weighted per year from one ' +
         'year on, and a plain total before that; `rateBasis` says which. Always report ' +
@@ -302,9 +332,16 @@ const registerPortfolioReturnTool = (server: McpServer, cms: KeyedCms): void => 
         'prices could not be read. It ' +
         'describes the past and is not advice. These are not tax figures.',
       outputSchema: portfolioReturnOutput,
-      inputSchema: z.strictObject({}),
+      inputSchema: z.strictObject({
+        accountId: z
+          .union([recordId, z.literal('direct')])
+          .optional()
+          .describe(
+            'Only the holdings of this account, from list_accounts, or "direct" for those in no account. Omit for all.',
+          ),
+      }),
     },
-    async () => answering(() => wholeReturn(cms)),
+    async ({ accountId }) => answering(() => wholeReturn(cms, accountId ?? null)),
   )
 }
 
