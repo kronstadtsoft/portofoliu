@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inScope, scopeOf } from '../app/lib/account-scope'
+import { inScope, returnPath, scopeOf } from '../app/lib/account-scope'
 
 describe('the account a page is about', () => {
   it('is read from the address, and nothing else is taken for one', () => {
@@ -22,5 +22,12 @@ describe('the account a page is about', () => {
       false,
     ])
     expect([null, 12].every((accountId) => inScope({ accountId }, null))).toBe(true)
+  })
+
+  it('keeps the period and the index when the account changes', () => {
+    expect(returnPath({ account: null })).toBe('/return')
+    expect(returnPath({ account: 'direct', period: '3y', index: 'world' })).toBe(
+      '/return?account=direct&period=3y&index=world',
+    )
   })
 })

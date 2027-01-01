@@ -96,7 +96,10 @@ export async function readReturnIn(
   cms: CmsReader,
   portfolio: Portfolio,
   entries: readonly LedgerTransaction[],
-  { scope = null, overTime = false }: ReturnAsked = {},
+  {
+    scope = null,
+    overTime = false,
+  }: { readonly scope?: AccountScope | null; readonly overTime?: boolean } = {},
 ) {
   const holdings = withDistinctNames(portfolio.holdings, portfolio.accounts).filter((holding) =>
     inScope(holding, scope),
@@ -112,14 +115,8 @@ export async function readReturnIn(
   )
 }
 
-interface ReturnAsked {
-  /** Null for every account. */
-  readonly scope?: AccountScope | null
-  readonly overTime?: boolean
-}
-
-/** The same for a page that shows nothing else. */
-export async function readWholeReturn(cms: CmsReader, asked: ReturnAsked = {}) {
+/** The return of every account, for the phone. */
+export async function readWholeReturn(cms: CmsReader, asked: { readonly overTime?: boolean } = {}) {
   const [portfolio, entries] = await Promise.all([computePortfolio(cms), listTransactions(cms)])
   return await readReturnIn(cms, portfolio, entries, asked)
 }

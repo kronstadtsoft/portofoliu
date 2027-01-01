@@ -198,7 +198,6 @@ function groupBy(holdings: readonly HoldingParsed[], mode: GroupMode): HoldingGr
     .map((bucket) => ({
       key: bucket.key,
       title: bucket.title,
-      ...(mode === 'account' ? { accountPath: bucket.key.replace('account:', '/accounts/') } : {}),
       meta: mode === 'category' ? [holdingCount(bucket.rows.length)] : bucket.meta,
       ...groupTotals(bucket.rows),
       rows: ordered(bucket.rows),

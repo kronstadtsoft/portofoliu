@@ -1,4 +1,4 @@
-import { LIABILITY_KIND } from '@portfolio/shared'
+import { groupTotals } from '@portfolio/shared'
 import { Link } from 'react-router'
 import { HoldingTable, QuietSection } from '../components/holdings-ledger'
 import { Gained, Rate } from '../components/returns'
@@ -13,7 +13,7 @@ import {
   Stat,
 } from '../components/ui'
 import { counted, said, t } from '../i18n/text'
-import { accountReturnPath, inScope, scopeOf } from '../lib/account-scope'
+import { inScope, returnPath, scopeOf } from '../lib/account-scope'
 import { noteIdsBySymbol } from '../lib/cms-docs.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
@@ -48,24 +48,19 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const holdings = portfolio.holdings.filter((holding) => inScope(holding, scope))
   const shaped = shapeHoldings({ ...portfolio, holdings }, 'category', notes)
   const groups = [...shaped.groups, ...shaped.archivedGroups]
-  const sumOf = (field: 'gross' | 'owed' | 'unvaluedCount'): number =>
-    groups.reduce((sum, group) => sum + group[field], 0)
+  const worth = groupTotals(groups.flatMap(({ rows }) => rows))
   const { whole, leftOut } = await readReturnIn(cms, portfolio, entries, { scope })
   return {
     scope,
     name: account?.name ?? said(HELD_DIRECTLY_LABEL),
     about: account === undefined ? [] : accountMeta(account),
     baseCurrency: shaped.baseCurrency,
-    worth: sumOf('gross') - sumOf('owed'),
-    gross: sumOf('gross'),
-    owed: sumOf('owed'),
-    unvalued: sumOf('unvaluedCount'),
+    archived: account?.archived === true,
+    worth,
     owned: shaped.owned,
     gain: shaped.gain,
     whole,
     leftOut: leftOut.length,
-    // A debt has no return, so an account of debts alone does not offer one.
-    canReturn: holdings.some(({ kind }) => kind !== LIABILITY_KIND),
     groups,
     closedGroups: shaped.closedGroups,
     closedCount: shaped.closedCount,
@@ -77,10 +72,14 @@ export const ErrorBoundary = RouteErrorBoundary
 
 type Shown = Route.ComponentProps['loaderData']
 
-function Worth({ worth, gross, owed, unvalued, owned, baseCurrency }: Shown) {
+function Worth({
+  worth: { subtotal, gross, owed, unvaluedCount },
+  owned,
+  baseCurrency,
+}: Pick<Shown, 'worth' | 'owned' | 'baseCurrency'>) {
   const share =
     gross > 0 ? t('{share} of everything you own.', { share: formatWeight(gross, owned) }) : null
-  const missing = unvalued > 0 ? t('{unvaluedCount} not valued', { unvaluedCount: unvalued }) : null
+  const missing = unvaluedCount > 0 ? t('{unvaluedCount} not valued', { unvaluedCount }) : null
   return (
     <Stat
       label={t('Worth today')}
@@ -96,7 +95,7 @@ function Worth({ worth, gross, owed, unvalued, owned, baseCurrency }: Shown) {
         </>
       }
     >
-      <Money amount={worth} currency={baseCurrency} />
+      <Money amount={subtotal} currency={baseCurrency} />
     </Stat>
   )
 }
@@ -112,7 +111,7 @@ function Returned({
       <Stat
         label={t('Return')}
         footnote={
-          <Link to={accountReturnPath(scope)} className={QUIET_LINK}>
+          <Link to={returnPath({ account: scope })} className={QUIET_LINK}>
             {t('See what it needs')}
           </Link>
         }
@@ -150,7 +149,7 @@ function Returned({
 
 export default function Account({ loaderData }: Route.ComponentProps) {
   const { scope, name, about, baseCurrency, gain, whole, groups, owned, showCost } = loaderData
-  const { closedGroups, closedCount, canReturn } = loaderData
+  const { closedGroups, closedCount, leftOut, archived } = loaderData
   const table = { baseCurrency, showCost, owned }
   return (
     <div className="space-y-8">
@@ -168,9 +167,11 @@ export default function Account({ loaderData }: Route.ComponentProps) {
                 {t('Edit')}
               </ButtonLink>
             )}
-            <ButtonLink to={`/holdings/new${scope === 'direct' ? '' : `?account=${scope}`}`}>
-              {t('Add holding')}
-            </ButtonLink>
+            {archived ? null : (
+              <ButtonLink to={`/holdings/new${scope === 'direct' ? '' : `?account=${scope}`}`}>
+                {t('Add holding')}
+              </ButtonLink>
+            )}
           </div>
         }
       />
@@ -188,14 +189,15 @@ export default function Account({ loaderData }: Route.ComponentProps) {
             className="grid gap-x-6 gap-y-6 min-[30rem]:grid-cols-2 lg:grid-cols-3"
           >
             <Worth {...loaderData} />
-            {canReturn ? <Returned {...loaderData} /> : null}
+            {/* Cash and debts alone have no return to miss. */}
+            {whole !== null || leftOut > 0 ? <Returned {...loaderData} /> : null}
             {gain === null ? null : (
               <Stat
                 label={t('Gain on cost')}
-                footnote={t('{covered} of {holdingCount} have a cost.', {
-                  covered: gain.covered,
-                  holdingCount: holdingCount(gain.of),
-                })}
+                footnote={t(
+                  'Covers {covered} of {holdingCount}: those with a cost basis in the currency they are valued in, or in {baseCurrency}.',
+                  { covered: gain.covered, holdingCount: holdingCount(gain.of), baseCurrency },
+                )}
               >
                 <Gained amount={gain.amount} currency={baseCurrency} />
               </Stat>
@@ -203,7 +205,7 @@ export default function Account({ loaderData }: Route.ComponentProps) {
           </section>
           {whole === null ? null : (
             <p className="text-sm">
-              <AccentLink to={accountReturnPath(scope)}>
+              <AccentLink to={returnPath({ account: scope })}>
                 {t('Return over time, by holding and against an index')}
               </AccentLink>
             </p>

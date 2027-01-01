@@ -73,12 +73,7 @@ test('a member sees what each account is worth and what it returned', async ({
     await page.getByRole('link', { name: 'Return over time, by holding' }).click()
     await expect(page).toHaveURL(new RegExp(`/return\\?account=${broker}$`))
     const choices = page.getByRole('navigation', { name: 'Account' })
-    await expect(choices.getByRole('link')).toHaveText([
-      'All accounts',
-      'Bank',
-      'Broker',
-      'Held directly',
-    ])
+    await expect(choices.getByRole('link')).toHaveText(['All accounts', 'Broker', 'Held directly'])
     const byHolding = page.getByRole('region', { name: 'By holding' })
     await expect(byHolding).toContainText('Closed-end fund')
     await expect(byHolding).not.toContainText('Painting')
@@ -90,6 +85,9 @@ test('a member sees what each account is worth and what it returned', async ({
 
     await page.goto(`/accounts/${bank}`)
     await expect(figures).toContainText('Less what you owe here')
+    await expect(figures).not.toContainText('Return')
+    await page.goto(`/return?account=${bank}`)
+    await expect(page).toHaveURL(/\/return$/)
     await page.goto('/accounts/direct')
     await expect(page.getByRole('table')).toContainText('Painting')
     expect((await page.goto('/accounts/999999'))?.status()).toBe(404)

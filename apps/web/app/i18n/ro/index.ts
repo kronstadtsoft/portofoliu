@@ -435,7 +435,6 @@ export const RO = {
   'Less what you owe here:': 'Fără datoriile de aici:',
   'See what it needs': 'Vezi ce lipsește',
   '{count} not counted.': '{count} în afara calculului.',
-  '{covered} of {holdingCount} have a cost.': 'Au cost {covered} din {holdingCount}.',
   'Since {start}.': 'Din {start}.',
   'No holdings here yet': 'Nicio deținere aici încă',
   'Add one, or open a holding you already have and choose this account.':

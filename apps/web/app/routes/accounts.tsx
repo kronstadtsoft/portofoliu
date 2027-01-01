@@ -38,6 +38,8 @@ export function meta() {
 interface AccountRow {
   readonly scope: AccountScope
   readonly name: string
+  /** An archived account takes no open holding. */
+  readonly archived: boolean
   readonly typeLabel: string | null
   readonly currency: string | null
   readonly institution: string | null
@@ -48,19 +50,22 @@ interface AccountRow {
 
 /** How many holdings an account has, closed ones included, and what the open ones are worth. */
 function figuresIn({ holdings, breakdown }: Portfolio, scope: AccountScope) {
-  const here = new Map(
-    holdings.filter((holding) => inScope(holding, scope)).map((holding) => [holding.id, holding]),
-  )
-  const valued = breakdown.holdings.filter(({ holdingId }) => here.has(holdingId))
   const { subtotal, unvaluedCount } = groupTotals(
-    valued.map(({ kind, value }) => ({ owed: isLiabilityKind(kind), value })),
+    breakdown.holdings
+      .filter((holding) => inScope(holding, scope))
+      .map(({ kind, value }) => ({ owed: isLiabilityKind(kind), value })),
   )
-  return { holdings: here.size, worth: subtotal, unvalued: unvaluedCount }
+  return {
+    holdings: holdings.filter((holding) => inScope(holding, scope)).length,
+    worth: subtotal,
+    unvalued: unvaluedCount,
+  }
 }
 
 const toRow = (account: AccountDoc, portfolio: Portfolio): AccountRow => ({
   scope: account.id,
   name: account.name,
+  archived: account.archived,
   typeLabel: said(ACCOUNT_TYPE_LABELS[account.type as AccountType] ?? '—'),
   currency: account.currency,
   institution: account.institution,
@@ -76,6 +81,7 @@ function directRow(portfolio: Portfolio): readonly AccountRow[] {
         {
           scope: 'direct',
           name: said(HELD_DIRECTLY_LABEL),
+          archived: false,
           typeLabel: null,
           currency: null,
           institution: null,
@@ -176,12 +182,14 @@ function AccountTable({
               </Td>
               <Td align="right">
                 <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 whitespace-nowrap">
-                  <Link
-                    to={`/holdings/new${row.scope === 'direct' ? '' : `?account=${row.scope}`}`}
-                    className={QUIET_LINK}
-                  >
-                    {t('Add holding')}
-                  </Link>
+                  {row.archived ? null : (
+                    <Link
+                      to={`/holdings/new${row.scope === 'direct' ? '' : `?account=${row.scope}`}`}
+                      className={QUIET_LINK}
+                    >
+                      {t('Add holding')}
+                    </Link>
+                  )}
                   {row.scope === 'direct' ? null : (
                     <Link to={`/accounts/${row.scope}/edit`} className={QUIET_LINK}>
                       {t('Edit')}

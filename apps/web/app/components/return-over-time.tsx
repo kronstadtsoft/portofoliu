@@ -3,7 +3,7 @@ import { RETURN_PERIODS } from '@portfolio/shared'
 import { type PointerEvent, useState } from 'react'
 import { Link } from 'react-router'
 import { counted, phrase, rich, said, t } from '../i18n/text'
-import type { AccountScope } from '../lib/account-scope'
+import { type AccountScope, returnPath } from '../lib/account-scope'
 import { formatDay, formatSignedPct } from '../lib/formats'
 import { HEAD_ROW } from './table'
 import { ChoiceLinks, QUIET_LINK, toneFor } from './ui'
@@ -20,24 +20,6 @@ const PERCENT = 100
 
 const labelOf = (key: string | null): string =>
   said(RETURN_PERIODS.find((period) => period.key === key)?.label ?? '')
-
-const addressOf = (
-  account: AccountScope | null,
-  period: string | null,
-  index: string | null,
-): string => {
-  const params = new URLSearchParams()
-  if (account !== null) {
-    params.set('account', String(account))
-  }
-  if (period !== null) {
-    params.set('period', period)
-  }
-  if (index !== null) {
-    params.set('index', index)
-  }
-  return `/return?${params.toString()}`
-}
 
 function Mark({ dashed }: { dashed: boolean }) {
   return (
@@ -337,7 +319,7 @@ export function OverTime({
             choices={shown.periods.map(({ key }) => ({
               key,
               name: labelOf(key),
-              to: addressOf(account, key, shown.index),
+              to: returnPath({ account, period: key, index: shown.index }),
             }))}
           />
           {shown.indexes.length < 2 ? null : (
@@ -350,7 +332,7 @@ export function OverTime({
                     choices={shown.indexes.map(({ series, name }) => ({
                       key: series,
                       name,
-                      to: addressOf(account, period.key, series),
+                      to: returnPath({ account, period: period.key, index: series }),
                     }))}
                   />
                 ),

@@ -1,5 +1,5 @@
 import { type PortfolioReturn, type ReturnFigures, shownOverTime } from '@portfolio/shared'
-import { Link } from 'react-router'
+import { Link, redirect, useSearchParams } from 'react-router'
 import { OverTime } from '../components/return-over-time'
 import { Gained, IndexPanel, Rate } from '../components/returns'
 import { RouteErrorBoundary } from '../components/route-error'
@@ -16,7 +16,7 @@ import {
   Stat,
 } from '../components/ui'
 import { counted, phrase, said, t } from '../i18n/text'
-import { accountPath, accountReturnPath, scopeOf, scopesWithReturn } from '../lib/account-scope'
+import { accountPath, returnPath, scopesWithReturn } from '../lib/account-scope'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatDay } from '../lib/formats'
@@ -34,9 +34,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const cms = cmsReader(env, request)
   const params = new URL(request.url).searchParams
   const [portfolio, entries] = await Promise.all([computePortfolio(cms), listTransactions(cms)])
-  const scopes = scopesWithReturn(portfolio.holdings, portfolio.accounts)
-  const asked = scopeOf(params.get('account'))
-  const chosen = scopes.find(({ scope }) => scope === asked) ?? null
+  const scopes = scopesWithReturn(portfolio.holdings, portfolio.accounts, entries)
+  const asked = params.get('account')
+  const chosen = scopes.find(({ scope }) => String(scope) === asked) ?? null
+  // A deleted account would otherwise show the figures of all of them under its address.
+  if (asked !== null && chosen === null) {
+    throw redirect('/return')
+  }
   const { overTime, ...whole } = await readReturnIn(cms, portfolio, entries, {
     scope: chosen?.scope ?? null,
     overTime: true,
@@ -186,6 +190,8 @@ const MOVED_HOLDING = phrase(
 
 export default function WholeReturn({ loaderData }: Route.ComponentProps) {
   const { currency, whole, counted: parts, leftOut, indexes, scopes, chosen } = loaderData
+  const [params] = useSearchParams()
+  const compared = { period: params.get('period'), index: params.get('index') }
   return (
     <div className="max-w-3xl space-y-8">
       <PageHeading
@@ -210,11 +216,11 @@ export default function WholeReturn({ loaderData }: Route.ComponentProps) {
           label={t('Account')}
           chosen={String(chosen?.scope ?? '')}
           choices={[
-            { key: '', name: t('All accounts'), to: '/return' },
+            { key: '', name: t('All accounts'), to: returnPath({ account: null, ...compared }) },
             ...scopes.map(({ scope, name }) => ({
               key: String(scope),
               name,
-              to: accountReturnPath(scope),
+              to: returnPath({ account: scope, ...compared }),
             })),
           ]}
         />
