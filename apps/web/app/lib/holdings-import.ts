@@ -120,8 +120,8 @@ export interface ReadList {
   readonly guessedMark: DecimalMark | null
   /** Read the way the member had a list with the same headings read before. */
   readonly remembered: boolean
-  /** Whether the symbols are those of the page, which a change of columns leaves behind. */
-  readonly symbolsTyped: boolean
+  /** Whether the symbols and kinds are those of the page, and not read again from other columns. */
+  readonly asOnPage: boolean
   /** What to remember once the list is saved. */
   readonly learnt: LearntImport
   readonly draft: ImportDraft
@@ -227,7 +227,7 @@ function readRows(form: FormData, table: ImportTable, { draft, checked, known }:
       },
     }
   })
-  return { rows, symbolsTyped }
+  return { rows, asOnPage: symbolsTyped && kindsPicked }
 }
 
 /** The mark the member chose. The page's own guess is made again, with the columns as they are. */
@@ -271,7 +271,7 @@ export function readList(
     currency: currencyOf(form, 'currency') ?? layout?.currency ?? guessedCurrency,
   }
   const { decimalMark, currency } = draft
-  const { rows, symbolsTyped } = readRows(form, table, { draft, checked, known })
+  const { rows, asOnPage } = readRows(form, table, { draft, checked, known })
   const reading = { columns, choices: { currency, decimalMark } }
   const guess = {
     columns: guessed,
@@ -293,7 +293,7 @@ export function readList(
   return {
     guessedMark,
     remembered: followsLayout(layout, reading, guess),
-    symbolsTyped,
+    asOnPage,
     learnt,
     draft,
     headers: table.headers,
@@ -342,6 +342,10 @@ export function planSummary(lines: readonly ImportLine[]): string {
     .map(([total, one, many]) => counted(total, one, many))
     .join(', ')
 }
+
+/** A row of a holding that is there already, even one without a symbol that its name led to. */
+export const isInLedger = (line: ImportLine | undefined): boolean =>
+  line?.action === 'update' || line?.action === 'unchanged'
 
 export function savesIn(lines: readonly ImportLine[]): number {
   return lines.filter((line) => line.action === 'create' || line.action === 'update').length

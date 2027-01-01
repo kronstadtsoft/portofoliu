@@ -134,6 +134,7 @@ export type HistoryAnswer =
       readonly kind: 'refused'
       readonly failure: FormFailure
       readonly review: Review | null
+      readonly lookup?: IsinLookup | null
       readonly text?: string
       readonly sheet?: string | null
     }
@@ -166,6 +167,7 @@ export async function importHistory(
     kept: {
       readonly text?: string
       readonly review?: Review
+      readonly lookup?: IsinLookup | null
       readonly sheet?: string | null
     } = {},
   ): HistoryAnswer => ({ kind: 'refused', failure, review: null, ...kept })
@@ -217,7 +219,7 @@ export async function importHistory(
     const checked = await checkAdditions(cms, list, { account, held: portfolio.holdings })
     const review = { ...shown, additions: checked.additions }
     if (checked.failure !== null) {
-      return refuse(checked.failure, { text, review, sheet })
+      return refuse(checked.failure, { text, review, lookup, sheet })
     }
     return {
       kind: 'review',

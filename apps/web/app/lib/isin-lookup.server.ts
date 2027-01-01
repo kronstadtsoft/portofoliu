@@ -2,14 +2,16 @@ import { withinRateLimit } from '@portfolio/shared'
 import { findInstruments, type InstrumentMatch } from '@portfolio/shared/instruments'
 import { type FindSymbols, type IsinLookup, MAX_ISINS_ASKED } from './isin-lookup'
 import { log } from './log.server'
+import { requireActiveUser } from './session.server'
 
 // A worker holds six connections open at once, and the page may need one of its own.
 const AT_ONCE = 5
 
 /** Asks Yahoo for the listings of ISINs. The codes go there, and nothing else of the list does. */
 export const symbolFinder =
-  (env: Env, owner: number, signal: AbortSignal): FindSymbols =>
+  (env: Env, request: Request): FindSymbols =>
   async (isins) => {
+    const { id: owner } = await requireActiveUser(env, request)
     const listings = new Map<string, readonly InstrumentMatch[]>()
     const asked = isins.slice(0, MAX_ISINS_ASKED)
     const answer = (stopped: IsinLookup['stopped']): IsinLookup => ({
@@ -30,7 +32,7 @@ export const symbolFinder =
           if (!allowed) {
             return 'busy'
           }
-          const found = await findInstruments(isin, signal)
+          const found = await findInstruments(isin, request.signal)
           if (!found.ok) {
             log('warn', 'the search for an ISIN failed', { detail: found.message })
             return 'unavailable'

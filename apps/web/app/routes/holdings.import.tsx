@@ -43,6 +43,7 @@ import {
   holdingsNameColumn,
   IMPORT_KIND_OPTIONS,
   type ImportRowDraft,
+  isInLedger,
   markOptions,
   PICK_A_MARK,
   PROBLEM_TEXT,
@@ -52,14 +53,20 @@ import {
   sentRows,
 } from '../lib/holdings-import'
 import { importHoldings } from '../lib/holdings-import.server'
-import { askedAfter, askedIn, FIND_HINT, type IsinLookup, isinsToFind } from '../lib/isin-lookup'
+import {
+  type AskedIsins,
+  askedAfter,
+  askedIn,
+  FIND_HINT,
+  type IsinLookup,
+  isinsToFind,
+} from '../lib/isin-lookup'
 import { symbolFinder } from '../lib/isin-lookup.server'
 import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL } from '../lib/ledger-fields'
 import { rawText } from '../lib/list-upload.server'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
 import { CURRENCY_OPTIONS } from '../lib/select-options'
-import { requireActiveUser } from '../lib/session.server'
 import type { Route } from './+types/holdings.import'
 
 const CHANGED = phrase(
@@ -88,7 +95,7 @@ interface Shown {
   readonly notice: string | null
   readonly lookup: IsinLookup | null
   /** The ISINs that another search would leave out. */
-  readonly asked: readonly string[]
+  readonly asked: AskedIsins
   /** Why a row was not saved, by its number in the plan. */
   readonly failures: Readonly<Record<number, string>>
 }
@@ -101,7 +108,7 @@ const shown = (text: string, over: Partial<Shown>): Shown => ({
   answer: null,
   notice: null,
   lookup: null,
-  asked: [],
+  asked: new Map(),
   failures: {},
   ...over,
 })
@@ -130,10 +137,7 @@ export async function action({ request, context }: Route.ActionArgs) {
       () => {
         ctx.waitUntil(refreshAfterSave(env, request))
       },
-      async (isins) => {
-        const { id } = await requireActiveUser(env, request)
-        return symbolFinder(env, id, request.signal)(isins)
-      },
+      symbolFinder(env, request),
     )
     if (step.kind === 'saved') {
       throw redirect(`/holdings?imported=${step.count}`)
@@ -378,10 +382,12 @@ function RowsTable({
   lines,
   failures,
   lookup,
+  asked,
 }: {
   list: ReadList
   lines: ReadonlyMap<number, ImportLine>
   lookup: IsinLookup | null
+  asked: AskedIsins
   failures: Shown['failures']
 }) {
   const sent = sentRows(list)
@@ -442,7 +448,7 @@ function RowsTable({
                     spellCheck={false}
                     className={`${controlClass(line?.action === 'problem' && line.problem === 'symbol')} min-w-24 font-mono`}
                   />
-                  <ListingNote lookup={lookup} isin={isin} />
+                  <ListingNote lookup={lookup} asked={asked} isin={isin} symbol={symbol} />
                   {/* An import never changes the kind of a holding that is already there. */}
                   {line?.action === 'update' || line?.action === 'unchanged' ? null : (
                     <KindField at={at} name={name} kind={kind} readKind={readKind} />
@@ -486,7 +492,7 @@ function ReviewStep({
   const planKey = answer === null ? '' : answer.planKey
   const saves = savesIn(answer?.lines ?? [])
   const toFind = isinsToFind(
-    list.rows.filter(({ included }) => included),
+    list.rows.filter(({ at, included }) => included && !isInLedger(lines.get(at))),
     asked,
   )
   return (
@@ -510,7 +516,7 @@ function ReviewStep({
         </Notice>
       ) : null}
       <LookupNotice lookup={lookup} />
-      <RowsTable list={list} lines={lines} failures={failures} lookup={lookup} />
+      <RowsTable list={list} lines={lines} failures={failures} lookup={lookup} asked={asked} />
       {answer === null ? null : (
         <p className="text-sm text-ink-soft" role="status">
           {planSummary(answer.lines)}.
@@ -570,7 +576,7 @@ export default function ImportHoldings({ loaderData, actionData }: Route.Compone
             answer={actionData?.answer ?? null}
             failures={actionData?.failures ?? {}}
             lookup={actionData?.lookup ?? null}
-            asked={actionData?.asked ?? []}
+            asked={actionData?.asked ?? new Map()}
             accounts={accounts}
           />
         )}

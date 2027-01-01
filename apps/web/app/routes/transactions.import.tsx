@@ -31,7 +31,13 @@ import { cloudflareContext } from '../lib/context'
 import { formatDay, formatSignedPct } from '../lib/formats'
 import { importHistory, type Review } from '../lib/history-import.server'
 import { AS_LAST_TIME, columnOptions, markOptions, PICK_A_MARK } from '../lib/holdings-import'
-import { askedAfter, askedIn, FIND_HINT, type IsinLookup, isinsToFind } from '../lib/isin-lookup'
+import {
+  type AskedIsins,
+  askedAfter,
+  FIND_HINT,
+  type IsinLookup,
+  isinsToFind,
+} from '../lib/isin-lookup'
 import { symbolFinder } from '../lib/isin-lookup.server'
 import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL } from '../lib/ledger-fields'
 import { rawText } from '../lib/list-upload.server'
@@ -49,7 +55,6 @@ import {
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
 import { CURRENCY_OPTIONS } from '../lib/select-options'
-import { requireActiveUser } from '../lib/session.server'
 import type { RowFailure } from '../lib/transactions.server'
 import {
   fitsHistory,
@@ -87,7 +92,7 @@ interface Shown {
   readonly notice: string | null
   readonly lookup: IsinLookup | null
   /** The ISINs that another search would leave out. */
-  readonly asked: readonly string[]
+  readonly asked: AskedIsins
   /** Why a row was not saved, by its place in the list. */
   readonly failures: ReadonlyMap<number, RowFailure>
 }
@@ -99,7 +104,7 @@ const shown = (text: string, over: Partial<Shown>): Shown => ({
   sheet: null,
   notice: null,
   lookup: null,
-  asked: [],
+  asked: new Map(),
   failures: new Map(),
   ...over,
 })
@@ -113,7 +118,11 @@ export async function action({ request, context }: Route.ActionArgs) {
     review: Review | null = null,
     text = rawText(form),
     sheet: string | null = null,
-  ) => data(shown(text, { failure, review, sheet, asked: askedIn(form) }), { status: 400 })
+    lookup: IsinLookup | null = null,
+  ) =>
+    data(shown(text, { failure, review, sheet, lookup, asked: askedAfter(form, lookup) }), {
+      status: 400,
+    })
 
   return keepingDraft(async () => {
     const answer = await importHistory(
@@ -122,14 +131,11 @@ export async function action({ request, context }: Route.ActionArgs) {
       () => {
         ctx.waitUntil(refreshAfterSave(env, request))
       },
-      async (isins) => {
-        const { id } = await requireActiveUser(env, request)
-        return symbolFinder(env, id, request.signal)(isins)
-      },
+      symbolFinder(env, request),
     )
     switch (answer.kind) {
       case 'refused':
-        return refuse(answer.failure, answer.review, answer.text, answer.sheet)
+        return refuse(answer.failure, answer.review, answer.text, answer.sheet, answer.lookup)
       case 'saved':
         throw redirect(`/transactions?imported=${answer.count}`)
       default:
@@ -287,10 +293,12 @@ function NewHoldingRow({
   one,
   problem,
   lookup,
+  asked,
 }: {
   one: NewHolding
   problem: string | undefined
   lookup: IsinLookup | null
+  asked: AskedIsins
 }) {
   const { place, label, name, isin, symbol, kind, quantity, cost, closedOn, alike, adding } = one
   return (
@@ -338,7 +346,7 @@ function NewHoldingRow({
           spellCheck={false}
           className={`${controlClass(problem !== undefined)} min-w-24 font-mono`}
         />
-        <ListingNote lookup={lookup} isin={isin} />
+        <ListingNote lookup={lookup} asked={asked} isin={isin} symbol={symbol} />
         <select
           name={newKindField(place)}
           defaultValue={kind}
@@ -356,9 +364,6 @@ function NewHoldingRow({
   )
 }
 
-const toFind = ({ newHoldings }: Review['list'], asked: Shown['asked']): readonly string[] =>
-  isinsToFind(unpriced(newHoldings), asked)
-
 /** What the list names and the ledger does not have, filled in from the trades. */
 function NewHoldings({
   list,
@@ -366,7 +371,9 @@ function NewHoldings({
   accounts,
   lookup,
   asked,
-}: Pick<Review, 'list' | 'additions' | 'accounts'> & Pick<Shown, 'lookup' | 'asked'>) {
+  toFind,
+}: Pick<Review, 'list' | 'additions' | 'accounts'> &
+  Pick<Shown, 'lookup' | 'asked'> & { toFind: readonly string[] }) {
   if (list.newHoldings.length === 0) {
     return null
   }
@@ -377,7 +384,7 @@ function NewHoldings({
         {t(
           'These were not found in your ledger. The ones you tick are added with what the trades leave: compare the quantity with your broker, because a stock split or an older trade can be missing from the list.',
         )}
-        {toFind(list, asked).length === 0 ? null : <> {said(FIND_HINT)}</>}
+        {toFind.length === 0 ? null : <> {said(FIND_HINT)}</>}
       </p>
       <div className="max-w-xl">
         <SelectField
@@ -403,6 +410,7 @@ function NewHoldings({
                 one={one}
                 problem={one.adding ? additions.problems.get(one.place) : undefined}
                 lookup={lookup}
+                asked={asked}
               />
             ))}
           </LedgerBody>
@@ -604,6 +612,7 @@ function ReviewStep({
 }: { review: Review } & Pick<Shown, 'failures' | 'lookup' | 'asked'>) {
   const busy = useBusy()
   const { list, rows, outlooks, choices, additions, accounts, importId } = review
+  const toFind = isinsToFind(unpriced(list.newHoldings), asked)
   const fresh = rows.filter((row) => row.state === 'new')
   const blocked = fresh.filter((row) => isBlocked(row, additions)).length
   const saves = fresh.length - blocked
@@ -625,6 +634,7 @@ function ReviewStep({
         accounts={accounts}
         lookup={lookup}
         asked={asked}
+        toFind={toFind}
       />
       <Outlooks outlooks={outlooks} />
       <RowsTable rows={rows} additions={additions} failures={failures} />
@@ -635,7 +645,7 @@ function ReviewStep({
         <Button variant="quiet" name="intent" value="check" disabled={busy}>
           {t('Check again')}
         </Button>
-        <FindSymbolsButton asked={asked} toFind={toFind(list, asked)} />
+        <FindSymbolsButton asked={asked} toFind={toFind} />
         <Button name="intent" value="save" disabled={busy || saves === 0}>
           {busy
             ? t('Working…')
@@ -676,7 +686,7 @@ export default function ImportTransactions({ actionData }: Route.ComponentProps)
             review={review}
             failures={actionData?.failures ?? new Map()}
             lookup={actionData?.lookup ?? null}
-            asked={actionData?.asked ?? []}
+            asked={actionData?.asked ?? new Map()}
           />
         )}
       </Form>

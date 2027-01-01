@@ -1,10 +1,12 @@
-import { kindName, symbolName } from '@portfolio/shared'
+import { kindName, readKindName, symbolName } from '@portfolio/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CmsReader } from '../app/lib/cms-read.server'
 import { importHistory } from '../app/lib/history-import.server'
 import { importHoldings } from '../app/lib/holdings-import.server'
 import {
   askedAfter,
+  askedIn,
+  askedValue,
   FIND_SYMBOLS,
   type FindSymbols,
   ISIN_ASKED,
@@ -60,7 +62,7 @@ describe('isinsToFind', () => {
       { isin: SAP, symbol: '' },
       { isin: null, symbol: '' },
     ]
-    expect(isinsToFind(rows, [SAP])).toEqual([APPLE])
+    expect(isinsToFind(rows, new Map([[SAP, []]]))).toEqual([APPLE])
   })
 })
 
@@ -120,7 +122,16 @@ describe('the search for symbols in an import of holdings', () => {
       ['', null],
     ])
     expect(step.list.learnt.symbols).toEqual({ [WORLD]: 'VWCE.DE' })
-    expect(askedAfter(form, step.lookup)).toEqual([APPLE, SAP])
+    const asked = askedAfter(form, step.lookup)
+    expect([...asked]).toEqual([
+      [APPLE, []],
+      [SAP, ['SAP', 'SAP.DE']],
+    ])
+    const next = new FormData()
+    for (const entry of asked) {
+      next.append(ISIN_ASKED, askedValue(entry))
+    }
+    expect(askedIn(next)).toEqual(asked)
   })
 
   it('keeps the kind the member picked and asks nothing twice', async () => {
@@ -137,6 +148,49 @@ describe('the search for symbols in an import of holdings', () => {
     expect(step.kind === 'review' && step.list.rows[1]).toMatchObject({
       symbol: 'VWCE.DE',
       kind: 'fund',
+    })
+  })
+
+  it('leaves out a holding that is there without a symbol', async () => {
+    const seen: string[] = []
+    const held = {
+      ...cms,
+      fetch: () =>
+        Promise.resolve(
+          Response.json({
+            lines: [
+              { row: 1, action: 'update', changes: {} },
+              { row: 2, action: 'create' },
+              { row: 3, action: 'unchanged' },
+            ],
+            notListed: [],
+            planKey: 'key',
+            outcomes: null,
+          }),
+        ),
+    } as unknown as CmsReader
+    await importHoldings(held, page(), () => undefined, answering({}, seen))
+    expect(seen).toEqual([WORLD])
+  })
+
+  it('takes the kind from the listing when the list only gave the type of the account', async () => {
+    const typed = text.replace('Quantity', 'Quantity,Type').replaceAll(/,(\d)$/gmu, ',$1,Cash')
+    const form = page({
+      text: typed,
+      kindColumn: '3',
+      'column.kind': '3',
+      [kindName(1)]: 'cash',
+      [readKindName(1)]: 'cash',
+    })
+    const step = await importHoldings(
+      cms,
+      form,
+      () => undefined,
+      answering({ [WORLD]: [listing('VWCE.DE', 'etf')] }),
+    )
+    expect(step.kind === 'review' && step.list.sent[1]).toMatchObject({
+      symbol: 'VWCE.DE',
+      kind: 'etf',
     })
   })
 
@@ -204,7 +258,13 @@ describe('the search for symbols in an import of trades', () => {
   })
 })
 
+vi.mock('../app/lib/session.server', () => ({
+  requireActiveUser: () => Promise.resolve({ id: 7 }),
+}))
+
 describe('symbolFinder', () => {
+  const request = new Request('https://portofoliu.test/holdings/import')
+
   const env = (limit: () => Promise<{ success: boolean }>) =>
     ({ SEARCH_LIMITER: { limit } }) as unknown as Env
 
@@ -220,8 +280,7 @@ describe('symbolFinder', () => {
     })
     const find = symbolFinder(
       env(() => Promise.resolve({ success: true })),
-      7,
-      new AbortController().signal,
+      request,
     )
     const lookup = await find(codes(23))
     expect(urls.map((url) => url.searchParams.get('q'))).toEqual(codes(20))
@@ -237,8 +296,7 @@ describe('symbolFinder', () => {
       calls += 1
       return Promise.resolve({ success: calls <= 7 })
     })
-    const { signal } = new AbortController()
-    expect(await symbolFinder(limited, 7, signal)(codes(20))).toMatchObject({
+    expect(await symbolFinder(limited, request)(codes(20))).toMatchObject({
       left: 13,
       stopped: 'busy',
     })
@@ -246,7 +304,7 @@ describe('symbolFinder', () => {
 
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('no', { status: 500 })))
     const open = env(() => Promise.resolve({ success: true }))
-    expect(await symbolFinder(open, 7, signal)(codes(20))).toMatchObject({
+    expect(await symbolFinder(open, request)(codes(20))).toMatchObject({
       left: 20,
       stopped: 'unavailable',
     })

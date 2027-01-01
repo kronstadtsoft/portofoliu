@@ -1,30 +1,42 @@
 import { counted, t } from '../i18n/text'
-import { FIND_SYMBOLS, ISIN_ASKED, type IsinLookup, onlyListing } from '../lib/isin-lookup'
+import {
+  type AskedIsins,
+  askedValue,
+  FIND_SYMBOLS,
+  ISIN_ASKED,
+  type IsinLookup,
+  onlyListing,
+} from '../lib/isin-lookup'
 import { Button, Notice, useBusy } from './ui'
 
-/** What the last press found out about the symbol of one row. */
-export function ListingNote({ lookup, isin }: { lookup: IsinLookup | null; isin: string | null }) {
-  const listings = lookup?.listings.get(isin ?? '')
-  if (listings === undefined) {
-    return null
-  }
+/** What is known of the symbol of one row: the listing just found, or why there is none yet. */
+export function ListingNote({
+  lookup,
+  asked,
+  isin,
+  symbol,
+}: {
+  lookup: IsinLookup | null
+  asked: AskedIsins
+  isin: string | null
+  symbol: string
+}) {
   const only = onlyListing(lookup, isin)
   if (only !== null) {
-    return (
+    return only.symbol === symbol ? (
       <p className="mt-1 text-xs text-ink-soft">
         {t('Found: {listing}', {
           listing: [only.name, only.exchange].filter(Boolean).join(', '),
         })}
       </p>
-    )
+    ) : null
   }
-  return (
+  const symbols = asked.get(isin ?? '')
+  return symbols === undefined || symbol !== '' ? null : (
     <p className="mt-1 text-xs text-flag-ink">
-      {listings.length === 0
+      {symbols.length === 0
         ? t('No listing found for this ISIN. Type the symbol.')
-        : t('Several listings: {symbols}. Type the one you hold.', {
-            symbols: listings.map(({ symbol }) => symbol).join(', '),
-          })}
+        : t('Several listings: {symbols}. Type the one you hold.', { symbols: symbols.join(', ') })}
     </p>
   )
 }
@@ -73,14 +85,14 @@ export function FindSymbolsButton({
   asked,
   toFind,
 }: {
-  asked: readonly string[]
+  asked: AskedIsins
   toFind: readonly string[]
 }) {
   const busy = useBusy()
   return (
     <>
-      {asked.map((isin) => (
-        <input key={isin} type="hidden" name={ISIN_ASKED} value={isin} />
+      {[...asked].map((entry) => (
+        <input key={entry[0]} type="hidden" name={ISIN_ASKED} value={askedValue(entry)} />
       ))}
       {toFind.length === 0 ? null : (
         <Button variant="quiet" name="intent" value={FIND_SYMBOLS} disabled={busy}>

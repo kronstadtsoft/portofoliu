@@ -30,7 +30,8 @@ bucket. `backup` reaches D1 only through Cloudflare's REST export API, with its 
 
 Outbound traffic to the price sources comes from `prices`, and from `cms` when it checks a new
 `holdings.symbol` against the same source chain (`@portfolio/shared/quotes`).
-`web` asks Yahoo's search alone, when a member looks for a share or fund by name
+`web` asks Yahoo's search alone, when a member looks for a share or fund by name or has an
+import find the symbols of its ISINs
 (`@portfolio/shared/instruments`, which keeps the price sources out of its bundle).
 
 | Worker             | Host                                                | Source        |

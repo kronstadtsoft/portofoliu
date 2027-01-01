@@ -3,6 +3,7 @@ import {
   type HoldingsNotice,
   type HoldingsReview,
   type ImportAnswer,
+  type ImportLine,
   kindName,
   MAX_IMPORT_ROWS,
   symbolName,
@@ -14,6 +15,7 @@ import {
   accountIdOf,
   EMPTY_LIST,
   fitsHoldings,
+  isInLedger,
   type KnownSecurities,
   NOTHING_CHOSEN,
   nameKey,
@@ -99,20 +101,24 @@ async function readWithSymbols(
   return read({ memory, byName })
 }
 
-/** Asks for the symbols that are missing, and writes them where the member would type them. */
+/**
+ * Asks for the symbols that are missing, and writes them where the member would type them. A
+ * holding that is there without a symbol is left out: with one, the row would add it again.
+ */
 async function fillSymbols(
   form: FormData,
-  { rows, symbolsTyped }: ReadList,
+  list: ReadList,
+  lines: readonly ImportLine[],
   find: FindSymbols,
 ): Promise<IsinLookup | null> {
-  const isins = isinsToFind(
-    rows.filter(({ included }) => included),
-    askedIn(form),
-  )
+  const sent = sentRows(list)
+  const held = new Set(lines.filter(isInLedger).map(({ row }) => sent[row - 1]))
+  const rows = list.rows.filter(({ at, included }) => included && !held.has(at))
+  const isins = isinsToFind(rows, askedIn(form))
   if (isins.length === 0) {
     return null
   }
-  if (!symbolsTyped) {
+  if (!list.asOnPage) {
     return notAsked(isins)
   }
   const lookup = await find(isins)
@@ -120,7 +126,8 @@ async function fillSymbols(
     const listing = onlyListing(lookup, isin)
     if (listing !== null && symbol === '') {
       form.set(symbolName(at), listing.symbol)
-      if (kind === null) {
+      // With a symbol, `cash` is the type of the account and says nothing of the holding.
+      if (kind === null || kind === 'cash') {
         form.set(kindName(at), listing.kind)
       }
     }
@@ -187,10 +194,14 @@ export async function importHoldings(
   if (list.sent.length === 0) {
     return refuse(refused(NOTHING_CHOSEN, 'import-nothing'), list)
   }
-  const lookup =
-    find !== undefined && textOf(form, 'intent') === FIND_SYMBOLS
-      ? await fillSymbols(form, list, find)
-      : null
+  let lookup: IsinLookup | null = null
+  if (find !== undefined && textOf(form, 'intent') === FIND_SYMBOLS) {
+    const before = await ask(cms, list)
+    if (!before.ok) {
+      return refuse(before.failure, list)
+    }
+    lookup = await fillSymbols(form, list, before.answer.lines, find)
+  }
   if (lookup !== null && lookup.listings.size > 0) {
     list = await readAgain()
   }
