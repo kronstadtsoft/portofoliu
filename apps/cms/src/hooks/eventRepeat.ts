@@ -25,20 +25,15 @@ export const addNextRepeat: CollectionAfterChangeHook<EventDoc> = async ({
     return doc
   }
   const { title, type } = doc
-  const day = nextRepeat(doc.date.slice(0, 10), repeat, new Date().toISOString().slice(0, 10))
-  const date = `${day}T00:00:00.000Z`
   try {
-    // Marked done, not done and done again: the next one is there already.
+    const from = doc.date.slice(0, 10)
+    const day = nextRepeat(from, repeat, new Date().toISOString().slice(0, 10))
+    // Marked done, not done and done again: the next one is there, whatever became of its title.
+    const requestId = `repeat-${doc.id}-${from}`
     const same = await findOwnRows(
       req,
       'events',
-      {
-        and: [
-          { owner: { equals: owner } },
-          { title: { equals: title } },
-          { date: { equals: date } },
-        ],
-      },
+      { and: [{ owner: { equals: owner } }, { requestId: { equals: requestId } }] },
       { title: true },
     )
     if (same.length === 0) {
@@ -50,7 +45,8 @@ export const addNextRepeat: CollectionAfterChangeHook<EventDoc> = async ({
           type,
           notes: doc.notes ?? null,
           repeats: repeat,
-          date,
+          date: `${day}T00:00:00.000Z`,
+          requestId,
           holding: ownerIdOf(doc.holding),
           research: ownerIdOf(doc.research),
           done: false,
