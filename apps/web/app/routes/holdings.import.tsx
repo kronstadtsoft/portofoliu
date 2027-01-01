@@ -35,6 +35,7 @@ import { accountOptions, listAccounts } from '../lib/cms-docs.server'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import {
+  AS_LAST_TIME,
   columnOptions,
   columnSelects,
   fitsHoldings,
@@ -223,6 +224,7 @@ function ReadingFields({ list }: { list: ReadList }) {
           options={CURRENCY_OPTIONS}
         />
       </div>
+      {list.remembered ? <Notice>{said(AS_LAST_TIME)}</Notice> : null}
       {list.draft.decimalMark === null ? <Notice tone="warn">{said(PICK_A_MARK)}</Notice> : null}
     </fieldset>
   )
@@ -328,7 +330,12 @@ function Verdict({ line, failure }: { line: ImportLine | undefined; failure: str
   }
 }
 
-function KindField({ at, name, kind, readKind }: Omit<ImportRowDraft, 'symbol' | 'included'>) {
+function KindField({
+  at,
+  name,
+  kind,
+  readKind,
+}: Omit<ImportRowDraft, 'symbol' | 'isin' | 'included'>) {
   return (
     <>
       <input type="hidden" name={readKindName(at)} value={readKind ?? ''} />
@@ -375,7 +382,7 @@ function RowsTable({
           </Th>
         </LedgerHead>
         <LedgerBody>
-          {list.rows.map(({ at, name, symbol, kind, readKind, included }) => {
+          {list.rows.map(({ at, name, symbol, isin, kind, readKind, included }) => {
             const line = lines.get(at)
             const failure = failures[sent.indexOf(at) + 1]
             const figures =
@@ -397,6 +404,9 @@ function RowsTable({
                 </Td>
                 <Td className="min-w-24 [overflow-wrap:anywhere]">
                   {name}
+                  {isin === null || isin === name ? null : (
+                    <div className="mt-1 font-mono text-xs text-ink-faint">{isin}</div>
+                  )}
                   <div className={`mt-1 space-y-0.5 text-xs text-ink-soft ${FOLDED.lg}`}>
                     {figures}
                     <div>{verdict}</div>
@@ -464,6 +474,13 @@ function ReviewStep({
         <AccountField account={list.draft.account} accounts={accounts} />
       </div>
       <ReadingFields list={list} />
+      {list.rows.some(({ isin, symbol }) => isin !== null && symbol === '') ? (
+        <Notice tone="warn">
+          {t(
+            'Some rows have an ISIN and no symbol. Type the symbol to follow the price. You do it once: the next import remembers it.',
+          )}
+        </Notice>
+      ) : null}
       <RowsTable list={list} lines={lines} failures={failures} />
       {answer === null ? null : (
         <p className="text-sm text-ink-soft" role="status">

@@ -6,18 +6,21 @@ import {
   MAX_IMPORT_ROWS,
 } from '@portfolio/shared'
 import { phrase } from '../i18n/text'
-import { getSettings } from './cms-docs.server'
+import { getSettings, listHoldings } from './cms-docs.server'
 import type { CmsReader } from './cms-read.server'
 import {
   accountIdOf,
   EMPTY_LIST,
   fitsHoldings,
+  type KnownSecurities,
   NOTHING_CHOSEN,
+  nameKey,
   type ReadList,
   readList,
   sentRows,
   tooManyRows,
 } from './holdings-import'
+import { keepLearnt, readKeptMemory } from './import-memory.server'
 import { textOf } from './ledger-fields'
 import { listIn, refused } from './list-upload.server'
 import { type FormFailure, NO_FAILURE, readFailure } from './payload-errors'
@@ -45,6 +48,33 @@ async function ask(cms: CmsReader, list: ReadList, planKey?: string): Promise<As
         status: response.status,
         failure: await readFailure(response, NOT_CHECKED),
       }
+}
+
+/**
+ * Reads a list, and once more with the names of the ledger when a row has an ISIN and no symbol. It
+ * may be a holding that is there already, which would be added a second time without its symbol.
+ */
+async function readWithSymbols(
+  cms: CmsReader,
+  memory: KnownSecurities['memory'],
+  read: (known: KnownSecurities) => ReadList,
+): Promise<ReadList> {
+  const list = read({ memory, byName: new Map() })
+  if (!list.rows.some(({ isin, symbol }) => isin !== null && symbol === '')) {
+    return list
+  }
+  const symbols = new Map<string, Set<string>>()
+  for (const { name, symbol, closedAt } of await listHoldings(cms)) {
+    if (symbol !== null && closedAt === null) {
+      symbols.set(nameKey(name), (symbols.get(nameKey(name)) ?? new Set()).add(symbol))
+    }
+  }
+  const byName = new Map(
+    [...symbols].flatMap(([name, [symbol, other]]) =>
+      symbol === undefined || other !== undefined ? [] : [[name, symbol] as const],
+    ),
+  )
+  return read({ memory, byName })
 }
 
 export type HoldingsAnswer =
@@ -89,8 +119,10 @@ export async function importHoldings(
     text,
     sheet,
   })
-  const { baseCurrency } = await getSettings(cms)
-  const list = readList(form, text, baseCurrency)
+  const [{ baseCurrency }, stored] = await Promise.all([getSettings(cms), readKeptMemory(cms)])
+  const list = await readWithSymbols(cms, stored.memory, (known) =>
+    readList(form, text, baseCurrency, known),
+  )
   if (list.rows.length === 0) {
     return refuse(refused(EMPTY_LIST, 'import-empty'))
   }
@@ -114,6 +146,7 @@ export async function importHoldings(
   const count = outcomes.length - failed
   if (count > 0) {
     onSaved()
+    await keepLearnt(cms, stored, list.learnt)
   }
   if (saved?.ok === true && failed === 0) {
     return { kind: 'saved', count }

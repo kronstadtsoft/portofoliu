@@ -1045,6 +1045,18 @@ export interface UserSetting {
     | boolean
     | null;
   /**
+   * How this member had the lists of their brokers read, and the symbol they gave to each ISIN, so that the next import starts from there. Null forgets it.
+   */
+  importMemory?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
    * How many research notes this account may price at once. Left empty it is 100. Only the owner can change it.
    */
   researchQuoteSymbolCap?: number | null;
@@ -1618,6 +1630,7 @@ export interface UserSettingsSelect<T extends boolean = true> {
   anchoringFlagEnabled?: T;
   timeZone?: T;
   allocationTargets?: T;
+  importMemory?: T;
   researchQuoteSymbolCap?: T;
   notes?: T;
   updatedAt?: T;

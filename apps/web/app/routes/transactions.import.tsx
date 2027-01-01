@@ -29,7 +29,7 @@ import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatDay, formatSignedPct } from '../lib/formats'
 import { importHistory, type Review } from '../lib/history-import.server'
-import { columnOptions, markOptions, PICK_A_MARK } from '../lib/holdings-import'
+import { AS_LAST_TIME, columnOptions, markOptions, PICK_A_MARK } from '../lib/holdings-import'
 import { rawText } from '../lib/list-upload.server'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { CURRENCY_OPTIONS } from '../lib/select-options'
@@ -199,6 +199,7 @@ function ReadingFields({ list }: { list: ReadHistory }) {
           )}
         </Notice>
       )}
+      {list.remembered ? <Notice>{said(AS_LAST_TIME)}</Notice> : null}
       {reading.dayOrder === null ? <Notice tone="warn">{said(PICK_AN_ORDER)}</Notice> : null}
       {reading.decimalMark === null ? <Notice tone="warn">{said(PICK_A_MARK)}</Notice> : null}
     </fieldset>

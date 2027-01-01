@@ -11,12 +11,18 @@ import {
   guessTradeMark,
   type HistoryInstrument,
   type HistoryRow,
+  headersKey,
   historyColumnField,
   historyCounts,
   historyHoldingField,
   historyKeyOf,
+  type ImportLayout,
+  type ImportMemory,
+  type LearntImport,
   LIABILITY_KIND,
+  layoutFor,
   MS_PER_DAY,
+  NO_IMPORT_MEMORY,
   type PlannedRow,
   readTradeTable,
   TRADE_FIELDS,
@@ -30,7 +36,7 @@ import {
 } from '@portfolio/shared'
 import { counted, phrase, t } from '../i18n/text'
 import type { HoldingDoc } from './cms-docs.server'
-import { type ColumnSelect, NOT_LISTED } from './holdings-import'
+import { type ColumnSelect, NOT_LISTED, sameColumns } from './holdings-import'
 import { currencyOf, textOf } from './ledger-fields'
 import type { SelectOption } from './select-options'
 
@@ -42,6 +48,7 @@ const FIELD_LABELS: Record<TradeField, string> = {
   type: phrase('Type'),
   name: phrase('Name'),
   symbol: phrase('Symbol'),
+  isin: phrase('ISIN'),
   quantity: phrase('Quantity'),
   price: phrase('Price per unit'),
   amount: phrase('Total amount'),
@@ -95,6 +102,10 @@ export interface ReadHistory {
   /** What the list itself points to, which the member may overrule. */
   readonly guessedMark: DecimalMark | null
   readonly guessedOrder: DayOrder | null
+  /** Read the way the member had a list with the same headings read before. */
+  readonly remembered: boolean
+  /** What to remember once the list is saved. */
+  readonly learnt: LearntImport
   readonly headers: readonly string[]
   /** Columns of fees or taxes that may be missing from the amounts. */
   readonly feesNotAdded: readonly string[]
@@ -103,8 +114,8 @@ export interface ReadHistory {
 }
 
 /** The columns the rows and their holdings were read from, so that other ones start over. */
-export const readFrom = ({ type, date, name, symbol }: TradeColumns): string =>
-  [type, date, name, symbol].map((column) => column ?? '').join('.')
+export const readFrom = ({ type, date, name, symbol, isin }: TradeColumns): string =>
+  [type, date, name, symbol, isin].map((column) => column ?? '').join('.')
 
 function columnsIn(form: FormData): TradeColumns {
   const columns: Partial<Record<TradeField, number>> = {}
@@ -196,7 +207,7 @@ function instrumentsIn(
           {
             key,
             label:
-              [...new Set([first.symbol, first.name])].filter(Boolean).join(' · ') ||
+              [...new Set([first.symbol, first.name, first.isin])].filter(Boolean).join(' · ') ||
               t('Rows without a name'),
             rows: own.length,
             holdingId: holdingFor(holdings, first),
@@ -205,33 +216,62 @@ function instrumentsIn(
   })
 }
 
-/** Reads the list the form carries. A list seen for the first time is read by its headings. */
+/** The symbol the member gave the holding behind each ISIN. */
+const symbolsOf = (
+  rows: readonly HistoryRow[],
+  holdings: readonly HoldingDoc[],
+): LearntImport['symbols'] => {
+  const symbols = new Map(holdings.map(({ id, symbol }) => [id, symbol]))
+  return Object.fromEntries(
+    rows.flatMap(({ isin, holdingId, included }) => {
+      const symbol = holdingId === null ? null : symbols.get(holdingId)
+      return isin !== null && symbol && included ? [[isin, symbol]] : []
+    }),
+  )
+}
+
+/**
+ * Reads the list the form carries. A list seen for the first time is read the way the member had
+ * one with the same headings read, and otherwise by its headings.
+ */
 export function readHistory(
   form: FormData,
   text: string,
   fallback: CurrencyCode,
   ledger: readonly HoldingDoc[],
+  memory: ImportMemory = NO_IMPORT_MEMORY,
 ): ReadHistory {
   const holdings = ledger.filter((holding) => holding.kind !== LIABILITY_KIND)
   const table = readTradeTable(text)
   const checked = form.has('readFrom')
-  const columns = checked ? columnsIn(form) : guessTradeColumns(table)
+  const headers = headersKey(table.headers)
+  const layout: ImportLayout | null = checked ? null : layoutFor(memory, 'trades', headers)
+  const guessed = guessTradeColumns(table)
+  const guessedCurrency = guessCurrency(table.headers, fallback) ?? fallback
+  const columns = checked ? columnsIn(form) : layout === null ? guessed : layout.columns
   const guessedMark = guessTradeMark(table, columns)
   const guessedOrder = guessDayOrder(table, columns)
   const decimalMark =
-    picked<DecimalMark>(form, 'decimalMark', 'guessedMark', ['.', ',']) ?? guessedMark
+    picked<DecimalMark>(form, 'decimalMark', 'guessedMark', ['.', ',']) ??
+    guessedMark ??
+    layout?.decimalMark ??
+    null
   const reading: TradeReading = {
     columns,
     decimalMark,
     signs: guessSigns(table, columns, decimalMark),
     dayOrder:
       picked<DayOrder>(form, 'dayOrder', 'guessedOrder', ['day-first', 'month-first']) ??
-      guessedOrder,
-    currency: currencyOf(form, 'currency') ?? guessCurrency(table.headers, fallback) ?? fallback,
+      guessedOrder ??
+      layout?.dayOrder ??
+      null,
+    currency: currencyOf(form, 'currency') ?? layout?.currency ?? guessedCurrency,
   }
   const tomorrow = utcDay(Date.now() + MS_PER_DAY)
   const read = table.rows.map((row): TradeRow => {
-    const trade = tradeRowFrom(row, table.headers, reading)
+    const listed = tradeRowFrom(row, table.headers, reading)
+    const symbol = memory.symbols[listed.isin ?? '']
+    const trade = symbol === undefined ? listed : { ...listed, symbol }
     return typeof trade.read === 'object' && trade.read.day > tomorrow
       ? { ...trade, read: 'date' }
       : trade
@@ -251,22 +291,46 @@ export function readHistory(
   // Only a row the page offered can have been left out. One that is readable by now is new.
   const offered = new Set(form.getAll('offered').map(String))
   const included = new Set(form.getAll('include').map(String))
-  return {
-    text,
-    reading,
-    guessedMark,
-    guessedOrder,
-    headers: table.headers,
-    feesNotAdded: feesNotAdded(table, columns),
-    instruments,
-    rows: read.map((row, at) => ({
+  const rows = read.map(
+    (row, at): HistoryRow => ({
       ...row,
       at,
       holdingId: held.get(historyKeyOf(row)) ?? null,
       included:
         typeof row.read === 'object' &&
         (!(same && offered.has(String(at))) || included.has(String(at))),
-    })),
+    }),
+  )
+  const { currency, dayOrder } = reading
+  return {
+    text,
+    reading,
+    guessedMark,
+    guessedOrder,
+    remembered: layout !== null,
+    learnt: {
+      layout:
+        headers === null
+          ? null
+          : {
+              list: 'trades',
+              headers,
+              columns,
+              ...(currency === guessedCurrency ? {} : { currency }),
+              ...(decimalMark === null || decimalMark === guessedMark ? {} : { decimalMark }),
+              ...(dayOrder === null || dayOrder === guessedOrder ? {} : { dayOrder }),
+            },
+      guessed:
+        sameColumns(columns, guessed) &&
+        currency === guessedCurrency &&
+        decimalMark === guessedMark &&
+        dayOrder === guessedOrder,
+      symbols: symbolsOf(rows, holdings),
+    },
+    headers: table.headers,
+    feesNotAdded: feesNotAdded(table, columns),
+    instruments,
+    rows,
   }
 }
 

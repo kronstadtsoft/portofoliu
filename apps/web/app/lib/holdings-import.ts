@@ -1,5 +1,6 @@
 import {
   type CurrencyCode,
+  codesIn,
   type DecimalMark,
   folded,
   guessColumns,
@@ -9,17 +10,23 @@ import {
   HOLDING_KIND_LABELS,
   HOLDING_KINDS,
   type HoldingKind,
+  headersKey,
   IMPORT_FIELDS,
   type ImportColumns,
   type ImportField,
+  type ImportLayout,
   type ImportLine,
+  type ImportMemory,
   type ImportProblem,
   type ImportReading,
   type ImportTable,
   importColumnField,
   importRowFrom,
   kindName,
+  type LearntImport,
+  layoutFor,
   MAX_IMPORT_ROWS,
+  NO_IMPORT_MEMORY,
   readImportTable,
   readKindName,
   readTradeTable,
@@ -32,6 +39,7 @@ import type { SelectOption } from './select-options'
 export const FIELD_LABELS: Record<ImportField, string> = {
   name: phrase('Name'),
   symbol: phrase('Symbol'),
+  isin: phrase('ISIN'),
   kind: phrase('Kind'),
   quantity: phrase('Quantity'),
   unitCost: phrase('Cost per unit'),
@@ -68,6 +76,10 @@ export const PROBLEM_TEXT: Record<ImportProblem, string> = {
   ),
 }
 
+export const AS_LAST_TIME = phrase(
+  'Read the way you chose the last time you imported a list with these headings.',
+)
+
 export const EMPTY_LIST = phrase('Choose a file or paste a list with one holding on each row.')
 
 export const NOTHING_CHOSEN = phrase('Every row is left out. Tick at least one to import it.')
@@ -90,6 +102,7 @@ export interface ImportRowDraft {
   readonly at: number
   readonly name: string
   readonly symbol: string
+  readonly isin: string | null
   /** Null when the list does not say, or says it in words that were not recognised. */
   readonly kind: HoldingKind | null
   /** The same before the member picked another, to tell a pick from a reading that was shown. */
@@ -100,6 +113,10 @@ export interface ImportRowDraft {
 export interface ReadList {
   /** The mark the list itself points to, which the member may overrule. */
   readonly guessedMark: DecimalMark | null
+  /** Read the way the member had a list with the same headings read before. */
+  readonly remembered: boolean
+  /** What to remember once the list is saved. */
+  readonly learnt: LearntImport
   readonly draft: ImportDraft
   readonly headers: readonly string[]
   readonly rows: readonly ImportRowDraft[]
@@ -132,9 +149,30 @@ function columnsIn(form: FormData): ImportColumns {
 const kindOf = (value: unknown): HoldingKind | null =>
   HOLDING_KINDS.find((kind) => kind === value) ?? null
 
+const wordsIn = (row: readonly string[], column: number | undefined): string =>
+  row[column ?? -1] ?? ''
+
 const TOTAL_ROW = /^(?:grand |sub)?total\b/iu
 
-function readRows(form: FormData, table: ImportTable, draft: ImportDraft, checked: boolean) {
+/** What is known of the securities in a list before the member says anything. */
+export interface KnownSecurities {
+  readonly memory: ImportMemory
+  /** The symbols of open holdings by their names, where a name has only one. */
+  readonly byName: ReadonlyMap<string, string>
+}
+
+const NOTHING_KNOWN: KnownSecurities = { memory: NO_IMPORT_MEMORY, byName: new Map() }
+
+/** How names are compared: a broker's capitals and accents make no other name. */
+export const nameKey = (name: string): string => folded(name).trim()
+
+interface Reading {
+  readonly draft: ImportDraft
+  readonly checked: boolean
+  readonly known: KnownSecurities
+}
+
+function readRows(form: FormData, table: ImportTable, { draft, checked, known }: Reading) {
   const included = new Set(form.getAll('include').map(String))
   // What is on the page belongs to the column it was read from. Another column starts over.
   const sameColumn = (field: 'symbol' | 'kind') =>
@@ -142,7 +180,13 @@ function readRows(form: FormData, table: ImportTable, draft: ImportDraft, checke
   const symbolsTyped = sameColumn('symbol')
   const kindsPicked = sameColumn('kind')
   return table.rows.map((row, at) => {
-    const symbol = symbolsTyped ? textOf(form, symbolName(at)) : undefined
+    const { symbol: written, isin } = codesIn(row, draft.columns)
+    const nameIn = wordsIn(row, draft.columns.name)
+    const symbol = symbolsTyped
+      ? textOf(form, symbolName(at))
+      : isin === null
+        ? written
+        : (known.memory.symbols[isin] ?? (written || (known.byName.get(nameKey(nameIn)) ?? '')))
     const listed = importRowFrom(row, table.headers, draft, symbol)
     const readKind = kindOf(listed['kind'])
     // Only a pick stays: what the page showed is read again, since it depends on the symbol.
@@ -151,18 +195,19 @@ function readRows(form: FormData, table: ImportTable, draft: ImportDraft, checke
         ? kindOf(textOf(form, kindName(at)))
         : readKind
     const read = { ...listed, kind: picked }
-    const name = String(listed['name'] || listed['symbol'])
+    const name = String(listed['name'] || listed['symbol'] || (isin ?? ''))
     return {
       read,
       row: {
         at,
         name,
         symbol: String(listed['symbol']),
+        isin,
         kind: picked,
         readKind,
         included: checked
           ? included.has(String(at))
-          : listed['symbol'] !== '' || !TOTAL_ROW.test(name),
+          : listed['symbol'] !== '' || isin !== null || !TOTAL_ROW.test(name),
       },
     }
   })
@@ -174,21 +219,66 @@ function pickedMark(form: FormData): DecimalMark | null {
   return (mark === ',' || mark === '.') && mark !== textOf(form, 'guessedMark') ? mark : null
 }
 
-/** Reads the list the form carries. A list seen for the first time is read by its headings. */
-export function readList(form: FormData, text: string, fallback: CurrencyCode): ReadList {
+/** Whether two readings take the same fields from the same places. */
+export const sameColumns = (
+  left: Readonly<Partial<Record<string, number>>>,
+  right: Readonly<Partial<Record<string, number>>>,
+): boolean => {
+  const fields = new Set([...Object.keys(left), ...Object.keys(right)])
+  return [...fields].every((field) => left[field] === right[field])
+}
+
+/**
+ * Reads the list the form carries. A list seen for the first time is read the way the member had
+ * one with the same headings read, and otherwise by its headings.
+ */
+export function readList(
+  form: FormData,
+  text: string,
+  fallback: CurrencyCode,
+  known: KnownSecurities = NOTHING_KNOWN,
+): ReadList {
   const table = readImportTable(text)
   const checked = form.has('symbolColumn')
-  const columns = checked ? columnsIn(form) : guessColumns(table.headers)
+  const headers = headersKey(table.headers)
+  const layout: ImportLayout | null = checked ? null : layoutFor(known.memory, 'holdings', headers)
+  const guessed = guessColumns(table.headers)
+  const columns = checked ? columnsIn(form) : layout === null ? guessed : layout.columns
+  const guessedMark = guessDecimalMark(table, columns)
+  const guessedCurrency = guessCurrency(table.headers, fallback) ?? fallback
   const draft: ImportDraft = {
     text,
     account: textOf(form, 'account'),
     columns,
-    decimalMark: pickedMark(form) ?? guessDecimalMark(table, columns),
-    currency: currencyOf(form, 'currency') ?? guessCurrency(table.headers, fallback) ?? fallback,
+    decimalMark: pickedMark(form) ?? guessedMark ?? layout?.decimalMark ?? null,
+    currency: currencyOf(form, 'currency') ?? layout?.currency ?? guessedCurrency,
   }
-  const rows = readRows(form, table, draft, checked)
+  const { decimalMark, currency } = draft
+  const rows = readRows(form, table, { draft, checked, known })
   return {
-    guessedMark: guessDecimalMark(table, columns),
+    guessedMark,
+    remembered: layout !== null,
+    learnt: {
+      layout:
+        headers === null
+          ? null
+          : {
+              list: 'holdings',
+              headers,
+              columns,
+              ...(currency === guessedCurrency ? {} : { currency }),
+              ...(decimalMark === null || decimalMark === guessedMark ? {} : { decimalMark }),
+            },
+      guessed:
+        sameColumns(columns, guessed) &&
+        currency === guessedCurrency &&
+        decimalMark === guessedMark,
+      symbols: Object.fromEntries(
+        rows.flatMap(({ row: { isin, symbol, included } }) =>
+          isin !== null && symbol !== '' && included ? [[isin, symbol.toUpperCase()]] : [],
+        ),
+      ),
+    },
     draft,
     headers: table.headers,
     rows: rows.map(({ row }) => row),
@@ -269,7 +359,7 @@ export function fitsHoldings(text: string): number {
   const isPast =
     headers.some((header) => NO_LONGER_HELD.test(folded(header))) ||
     (trades.date !== undefined && trades.type !== undefined)
-  const isNamed = columns.name !== undefined || columns.symbol !== undefined
+  const isNamed = [columns.name, columns.symbol, columns.isin].some((at) => at !== undefined)
   const holds =
     columns.quantity === undefined ? (columns.value === undefined ? 0 : WITH_VALUES) : WITH_UNITS
   return Object.keys(columns).length + (isNamed ? holds : 0) - (isPast ? IS_PAST : 0)

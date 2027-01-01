@@ -12,6 +12,7 @@ import {
   type TradeOutlook,
 } from '@portfolio/shared'
 import type { CmsReader } from './cms-read.server'
+import { keepLearnt, readKeptMemory } from './import-memory.server'
 import { textOf, todayIso } from './ledger-fields'
 import { listIn, refused } from './list-upload.server'
 import type { FormFailure } from './payload-errors'
@@ -111,8 +112,18 @@ export async function importHistory(cms: CmsReader, form: FormData): Promise<His
     return refuse(read)
   }
   const { text, sheet } = read
-  const [portfolio, recorded] = await Promise.all([computePortfolio(cms), listTransactions(cms)])
-  const list = readHistory(form, text, portfolio.breakdown.baseCurrency, portfolio.holdings)
+  const [portfolio, recorded, stored] = await Promise.all([
+    computePortfolio(cms),
+    listTransactions(cms),
+    readKeptMemory(cms),
+  ])
+  const list = readHistory(
+    form,
+    text,
+    portfolio.breakdown.baseCurrency,
+    portfolio.holdings,
+    stored.memory,
+  )
   if (list.rows.length === 0) {
     return refuse(refused(EMPTY_HISTORY, 'import-empty'), { text, sheet })
   }
@@ -146,6 +157,10 @@ export async function importHistory(cms: CmsReader, form: FormData): Promise<His
   }
   const failures = await recordHistory(cms, importId, entries)
   const count = entries.length - failures.size
+  // Not after a part of it: another symbol would give the rows that are left another name.
+  if (failures.size === 0) {
+    await keepLearnt(cms, stored, list.learnt)
+  }
   return failures.size === 0
     ? { kind: 'saved', count }
     : {

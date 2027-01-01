@@ -1848,6 +1848,11 @@ export const RO = {
     'Lista nu a putut fi verificată. Încearcă din nou peste câteva momente.',
   'This save stopped before it began, because something changed since the last check. This is the list as it is now.':
     'Salvarea s-a oprit înainte să înceapă, fiindcă ceva s-a schimbat de la ultima verificare. Aceasta este lista de acum.',
+  ISIN: 'ISIN',
+  'Read the way you chose the last time you imported a list with these headings.':
+    'Citită așa cum ai ales ultima dată când ai importat o listă cu aceste titluri de coloane.',
+  'Some rows have an ISIN and no symbol. Type the symbol to follow the price. You do it once: the next import remembers it.':
+    'Unele rânduri au ISIN, dar nu au simbol. Scrie simbolul ca să urmărești prețul. O faci o singură dată: importul următor îl ține minte.',
   'Import holdings — Portofoliu': 'Importă dețineri — Portofoliu',
   'Saved {count} of {length} rows.': 'Rânduri salvate: {count} din {length}.',
   'Excel, CSV or PDF file': 'Fișier Excel, CSV sau PDF',

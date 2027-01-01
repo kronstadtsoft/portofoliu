@@ -1,6 +1,8 @@
 import {
   historyHoldingField,
   type LedgerTransaction,
+  learnImport,
+  NO_IMPORT_MEMORY,
   newEntriesIn,
   planHistory,
 } from '@portfolio/shared'
@@ -238,5 +240,33 @@ describe('a history of transactions', () => {
     const fixed = read(posted(list, { dayOrder: 'day-first' }), text)
     expect(states(fixed)).toEqual(['new'])
     expect(fixed.rows[0]?.read).toMatchObject({ day: '2025-04-03' })
+  })
+})
+
+describe('a list of trades with ISINs and headings of its own', () => {
+  const ODD = [
+    'Dag,Soort,Product,ISIN,Aantal,Totaal',
+    '03/04/2025,Buy,Some fund,IE00BK5BQT80,2,250',
+  ].join('\n')
+
+  it('is read the second time as the member had it read the first time', () => {
+    const first = readHistory(new FormData(), ODD, 'EUR', HOLDINGS)
+    expect(first.remembered).toBe(false)
+    const form = posted(first, {
+      'column.date': '0',
+      'column.type': '1',
+      'column.quantity': '4',
+      'column.amount': '5',
+    })
+    const mapped = readHistory(form, ODD, 'EUR', HOLDINGS)
+    const answered = readHistory(posted(mapped, { dayOrder: 'day-first' }), ODD, 'EUR', HOLDINGS)
+    const linked = posted(answered, { [historyHoldingField(0)]: '1' })
+    const { learnt } = readHistory(linked, ODD, 'EUR', HOLDINGS)
+    expect(learnt.symbols).toEqual({ IE00BK5BQT80: 'VWCE.DE' })
+
+    const memory = learnImport(NO_IMPORT_MEMORY, learnt) ?? NO_IMPORT_MEMORY
+    const again = readHistory(new FormData(), ODD, 'EUR', HOLDINGS, memory)
+    expect(again.remembered).toBe(true)
+    expect(again.rows[0]).toMatchObject({ holdingId: 1, read: { day: '2025-04-03', amount: 250 } })
   })
 })

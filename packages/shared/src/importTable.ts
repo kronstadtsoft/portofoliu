@@ -1,5 +1,6 @@
 import { normalizeMinorUnits, toCurrencyCode } from './currencies'
 import { type DecimalMark, parseDecimal } from './decimal'
+import { isinIn } from './isin'
 import { folded } from './textSearch'
 import type { CurrencyCode, HoldingKind } from './types'
 
@@ -7,6 +8,7 @@ import type { CurrencyCode, HoldingKind } from './types'
 const IMPORT_FIELDS = [
   'name',
   'symbol',
+  'isin',
   'kind',
   'quantity',
   'unitCost',
@@ -31,6 +33,12 @@ interface ImportReading {
   readonly decimalMark: DecimalMark | null
   /** The currency of an amount that the list writes without one. */
   readonly currency: CurrencyCode
+}
+
+/** What a row names its security by. */
+interface SecurityCodes {
+  readonly symbol: string
+  readonly isin: string | null
 }
 
 const BYTE_ORDER_MARK = '\uFEFF'
@@ -104,6 +112,7 @@ const bestSplit = (text: string): string[][] => {
 // In English and Romanian, lower case and without accents. The first entries are the surest.
 const HEADINGS: Readonly<Record<ImportField, readonly string[]>> = {
   symbol: ['symbol', 'ticker', 'simbol', 'instrument symbol', 'price-feed symbol'],
+  isin: ['isin', 'isin code', 'isin number', 'cod isin'],
   name: [
     'name',
     'product',
@@ -533,6 +542,19 @@ const moneyFrom = (figure: number, { text, heading, listed: written, fallback }:
   return { ...money, amount: Number(money.amount.toPrecision(SIGNIFICANT_DIGITS)) }
 }
 
+/** Some lists write the ISIN in the column of the symbol, where no price source would know it. */
+const codesIn = (
+  row: readonly string[],
+  columns: { readonly symbol?: number; readonly isin?: number },
+): SecurityCodes => {
+  const symbol = wordsOf(row[columns.symbol ?? -1] ?? '')
+  const isin = isinIn(symbol)
+  return {
+    symbol: isin === null ? symbol : '',
+    isin: isinIn(wordsOf(row[columns.isin ?? -1] ?? '')) ?? isin,
+  }
+}
+
 /**
  * One row as `readImportRow` takes it. A figure that cannot be read stays as text, so that the
  * row is reported as a problem rather than imported without it.
@@ -559,7 +581,7 @@ const importRowFrom = (
   }
   const quantity = figureIn(cell('quantity'), decimalMark)
   const perUnit = typeof quantity === 'number' ? moneyIn('unitCost', quantity) : undefined
-  const symbol = typedSymbol ?? wordsOf(cell('symbol'))
+  const symbol = typedSymbol ?? codesIn(row, columns).symbol
   const kind = kindIn(cell('kind'))
   return {
     name: wordsOf(cell('name')),
@@ -574,6 +596,7 @@ const importRowFrom = (
 
 export type { ImportColumns, ImportField, ImportReading, ImportTable }
 export {
+  codesIn,
   columnsNamed,
   currencyNamed,
   decimalMarkIn,

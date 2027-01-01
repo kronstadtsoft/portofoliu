@@ -470,6 +470,7 @@ export const en = {
       type: 'Type',
       name: 'Name',
       symbol: 'Symbol',
+      isin: 'ISIN',
       quantity: 'Quantity',
       price: 'Price per unit',
       amount: 'Total amount',
@@ -550,6 +551,7 @@ export const en = {
     field: {
       name: 'Name',
       symbol: 'Symbol',
+      isin: 'ISIN',
       kind: 'Kind',
       quantity: 'Quantity',
       unitCost: 'Cost per unit',
@@ -1517,6 +1519,7 @@ export const ro: Messages = {
       type: 'Tip',
       name: 'Nume',
       symbol: 'Simbol',
+      isin: 'ISIN',
       quantity: 'Cantitate',
       price: 'Preț pe unitate',
       amount: 'Suma totală',
@@ -1622,6 +1625,7 @@ export const ro: Messages = {
     field: {
       name: 'Nume',
       symbol: 'Simbol',
+      isin: 'ISIN',
       kind: 'Tip',
       quantity: 'Cantitate',
       unitCost: 'Cost pe unitate',

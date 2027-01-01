@@ -1,10 +1,16 @@
-import { kindName, readKindName, symbolName } from '@portfolio/shared'
+import {
+  kindName,
+  learnImport,
+  NO_IMPORT_MEMORY,
+  readKindName,
+  symbolName,
+} from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import { readLanguageFrom } from '../app/i18n/language'
 import { RO } from '../app/i18n/ro'
 import { ANSWERS } from '../app/i18n/ro/answers'
 import { learn } from '../app/i18n/text'
-import { columnSelects, type ReadList, readList } from '../app/lib/holdings-import'
+import { columnSelects, nameKey, type ReadList, readList } from '../app/lib/holdings-import'
 
 /** The form as the page drawn from a list posts it, with what the member changed on it. */
 const posted = (list: ReadList, changes: Record<string, string> = {}): FormData => {
@@ -76,5 +82,33 @@ describe('the kind of an imported row', () => {
     const picked = readList(posted(first(text), { [kindName(0)]: 'etf' }), text, 'EUR')
     readLanguageFrom(() => 'en')
     expect(kinds(picked)).toEqual(['etf'])
+  })
+})
+
+describe('a list of holdings with ISINs', () => {
+  const text = 'Product,ISIN,Quantity\nSome fund,IE00BK5BQT80,2\nApple,US0378331005,3'
+
+  it('takes the symbol from an open holding of the same name, and from the last import', () => {
+    const byName = new Map([[nameKey('SOME FUND'), 'VWCE.DE']])
+    const list = readList(new FormData(), text, 'EUR', { memory: NO_IMPORT_MEMORY, byName })
+    expect(list.rows.map(({ symbol }) => symbol)).toEqual(['VWCE.DE', ''])
+
+    const typed = readList(posted(list, { [symbolName(1)]: 'aapl' }), text, 'EUR')
+    expect(typed.learnt).toMatchObject({
+      guessed: true,
+      symbols: { IE00BK5BQT80: 'VWCE.DE', US0378331005: 'AAPL' },
+    })
+
+    const memory = learnImport(NO_IMPORT_MEMORY, typed.learnt) ?? NO_IMPORT_MEMORY
+    const again = readList(new FormData(), text, 'EUR', { memory, byName: new Map() })
+    expect(again.rows.map(({ symbol }) => symbol)).toEqual(['VWCE.DE', 'AAPL'])
+    expect(again.remembered).toBe(false)
+  })
+
+  it('leaves a symbol that the member took out of the page as it is', () => {
+    const memory = { layouts: [], symbols: { US0378331005: 'AAPL' } }
+    const list = readList(new FormData(), text, 'EUR', { memory, byName: new Map() })
+    const cleared = posted(list, { [symbolName(1)]: '' })
+    expect(readList(cleared, text, 'EUR', { memory, byName: new Map() }).rows[1]?.symbol).toBe('')
   })
 })
