@@ -1,6 +1,6 @@
 import { CURRENCY_CODES, type CurrencyCode } from '@portfolio/shared'
 import * as Crypto from 'expo-crypto'
-import { router, Stack, useNavigation, usePreventRemove, useRoute } from 'expo-router'
+import { router, Stack, useIsFocused, usePreventRemove } from 'expo-router'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { HeldDraft } from '@/hooks/useDraft'
@@ -61,11 +61,15 @@ export function useWrite(draft: object, held: HeldDraft = NOTHING_HELD) {
   const [failure, setFailure] = useState<Failure | null>(null)
   const [refused, setRefused] = useState<Refusal>(NOTHING_REFUSED)
   const [leaving, setLeaving] = useState<{ readonly go: () => void } | null>(null)
-  const navigation = useNavigation()
-  const route = useRoute()
+  const focused = useIsFocused()
 
-  // After the render that lets go of the editor, or its guard would stop the way out.
-  useEffect(() => leaving?.go(), [leaving])
+  // After the render that lets go of the editor, or its guard would stop the way out. Under another
+  // screen, such as one a tapped alert opened, it waits: iOS cannot take a sheet out of the middle.
+  useEffect(() => {
+    if (focused) {
+      leaving?.go()
+    }
+  }, [leaving, focused])
 
   /** `writes` is false for a question that cannot have changed the ledger, whatever it answers. */
   async function run(write: () => Promise<void>, { writes = true } = {}) {
@@ -143,17 +147,9 @@ export function useWrite(draft: object, held: HeldDraft = NOTHING_HELD) {
   }
 
   /** Closes a saved editor without waiting for the screens behind it to read the record again. */
-  function leave(go?: () => void) {
+  function leave(go: () => void = router.back) {
     void invalidate()
-    // This editor and no other screen: a tapped alert may have opened one over it meanwhile.
-    const close = () =>
-      navigation.dispatch({
-        type: 'POP',
-        payload: { count: 1 },
-        source: route.key,
-        target: navigation.getState()?.key,
-      })
-    setLeaving({ go: go ?? close })
+    setLeaving({ go })
   }
 
   /** For a button that closes the editor without saving what is typed in it. */

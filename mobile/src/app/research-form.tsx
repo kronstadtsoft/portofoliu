@@ -101,7 +101,7 @@ function ResearchFormScreen() {
                 fill(t.common.deleteResearch, { name: existing.company }),
                 async () => {
                   await api.deleteResearch(editId)
-                  leave(() => router.replace('/(tabs)/research'))
+                  leave(() => router.dismissTo('/(tabs)/research'))
                 },
               )
             }

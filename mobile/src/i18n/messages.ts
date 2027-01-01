@@ -108,7 +108,8 @@ export const en = {
       'row-changed':
         'Not saved: this holding changed while the list was being saved. Check the list again.',
       'import-sample': 'The sample cannot read files. Sign in to import your own list.',
-      'stale-write': 'This record changed elsewhere after you opened it. Reload and try again.',
+      'stale-write':
+        'This record changed elsewhere after you opened it, so your change was not saved.',
       'too-many-attempts': 'Too many attempts from this connection. Wait a minute and try again.',
       'registration-full': 'Registration is full for now.',
       'wrong-credentials': 'Wrong email or password.',
@@ -1142,7 +1143,7 @@ export const ro: Messages = {
         'Nesalvat: deținerea s-a schimbat în timp ce se salva lista. Verifică lista din nou.',
       'import-sample': 'Exemplul nu poate citi fișiere. Autentifică-te ca să imporți lista ta.',
       'stale-write':
-        'Înregistrarea a fost modificată în altă parte după ce ai deschis-o. Reîncarc-o și încearcă din nou.',
+        'Înregistrarea a fost modificată în altă parte după ce ai deschis-o, așa că modificarea ta nu s-a salvat.',
       'too-many-attempts':
         'Prea multe încercări de pe această conexiune. Așteaptă un minut și încearcă din nou.',
       'registration-full': 'Înscrierile sunt închise deocamdată, nu mai sunt locuri.',

@@ -1,6 +1,6 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { router, Stack, useNavigation } from 'expo-router'
-import { type ReactNode, useState } from 'react'
+import { router, Stack, useFocusEffect, useNavigation, useRoute } from 'expo-router'
+import { type ReactNode, useCallback, useState } from 'react'
 import { Platform, Pressable, Text } from 'react-native'
 import { useI18n } from '@/i18n'
 import { ErrorState, LoadingState, SavedCopy, ScreenScroll } from './primitives'
@@ -30,14 +30,20 @@ const FULL_SCREENS: readonly string[] = ['(tabs)', 'accounts', 'research/[id]']
  */
 export function useWayOut(): { readonly headerLeft?: () => ReactNode } {
   const navigation = useNavigation()
-  // Read once, as the screen opens: later another one may lie on top of it.
-  const [below] = useState(() => {
-    const state = navigation.getState()
-    return state?.routes[state.index - 1]?.name
-  })
-  return Platform.OS === 'ios' && below !== undefined && !FULL_SCREENS.includes(below)
-    ? { headerLeft: () => <DoneButton /> }
-    : {}
+  const { key } = useRoute()
+  const [overSheet, setOverSheet] = useState(false)
+  // The state that a render reads can be older than the screen itself.
+  useFocusEffect(
+    useCallback(() => {
+      const routes = navigation.getState()?.routes ?? []
+      const below = routes.slice(
+        0,
+        routes.findIndex((route) => route.key === key),
+      )
+      setOverSheet(below.some(({ name }) => !FULL_SCREENS.includes(name)))
+    }, [navigation, key]),
+  )
+  return Platform.OS === 'ios' && overSheet ? { headerLeft: () => <DoneButton /> } : {}
 }
 
 /** The frame of a screen that slides up to show one record: a title, a way out, and its data. */
