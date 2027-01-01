@@ -37,8 +37,16 @@ const isMarked = (sign: 'bold' | 'italic', stars: number): boolean =>
 const unstarred = (words: string, sign: 'bold' | 'italic'): string | null => {
   const inside = Math.min(starsAt(words, /^\**/u), starsAt(words, /\**$/u))
   const size = STARS[sign].length
-  return isMarked(sign, inside) && words.length > 2 * inside ? words.slice(size, -size) : null
+  const bare = words.slice(size, -size)
+  // Two bold words at the two ends are not one bold text.
+  const isOne =
+    words.length > 2 * inside && !words.slice(inside, -inside || undefined).includes(STARS[sign])
+  return isMarked(sign, inside) && isOne ? bare : null
 }
+
+/** The words with the stars around them. Bold words among them are then part of the one bold text. */
+const starredWords = (words: string, sign: 'bold' | 'italic'): string =>
+  STARS[sign] + (sign === 'bold' ? words.replaceAll(STARS.bold, '') : words) + STARS[sign]
 
 /** What comes before the words of a line: its indent and the sign of a list, a quote or a heading. */
 const leadOf = (line: string): string => {
@@ -48,7 +56,6 @@ const leadOf = (line: string): string => {
 
 /** A mark ends with its line, so each line gets its own, after the sign of a list. */
 const starredLines = (chosen: string, sign: 'bold' | 'italic'): string => {
-  const stars = STARS[sign]
   const lines = chosen.split('\n').map((line) => {
     const lead = leadOf(line)
     const words = line.slice(lead.length).trimEnd()
@@ -59,7 +66,7 @@ const starredLines = (chosen: string, sign: 'bold' | 'italic'): string => {
     .map(({ line, lead, words, bare }) =>
       words === '' || (bare !== null && !undo)
         ? line
-        : `${lead}${undo ? bare : `${stars}${words}${stars}`}`,
+        : `${lead}${undo ? bare : starredWords(words, sign)}`,
     )
     .join('\n')
 }
@@ -92,20 +99,17 @@ const starred = (text: string, sign: 'bold' | 'italic', start: number, end: numb
     return { from: from - size, to: to + size, text: words, start: from - size, end: to - size }
   }
   const bare = unstarred(words, sign)
-  return bare === null
-    ? {
-        from,
-        to,
-        text: `${stars}${words}${stars}`,
-        start: from + stars.length,
-        end: to + stars.length,
-      }
-    : { from, to, text: bare, start: from, end: from + bare.length }
+  if (bare !== null) {
+    return { from, to, text: bare, start: from, end: from + bare.length }
+  }
+  const done = starredWords(words, sign)
+  const first = from + stars.length
+  return { from, to, text: done, start: first, end: from + done.length - stars.length }
 }
 
 const linked = (text: string, start: number, end: number): Change => {
   const { from, words: chosen } = narrowed(text, start, end)
-  const words = chosen.replaceAll(/[[\]\n]+/gu, ' ')
+  const words = chosen.replaceAll(/[[\]\n]+/gu, ' ').trim()
   const isAddress = /^https?:\/\/\S+$/u.test(words)
   const link = `[${words}](${isAddress ? words : ADDRESS})`
   const at = from + 1 + (isAddress || words === '' ? 0 : words.length + 2)
