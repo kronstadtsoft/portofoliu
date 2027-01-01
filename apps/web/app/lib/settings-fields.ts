@@ -4,6 +4,7 @@ import {
   type CurrencyCode,
   canonicalTimeZone,
   DEFAULT_USER_SETTINGS,
+  isDriftPoints,
   LEDGER_UPSIDE_BASES,
   type LedgerUpsideBasis,
   MAX_ANCHORING_STREAK,
@@ -89,6 +90,8 @@ export interface LedgerSettings {
   readonly anchoringFlagEnabled: boolean
   readonly timeZone: string
   readonly targets: AllocationTargets | null
+  /** How far a category may be from its target before the member is told. Null for never. */
+  readonly driftPoints: number | null
 }
 
 export const TIME_ZONE_HINT = phrase(
@@ -146,6 +149,7 @@ export function readSettings(body: unknown): LedgerSettings {
     anchoringFlagEnabled: asAnchoringFlag(record?.['anchoringFlagEnabled']),
     timeZone: asTimeZone(record?.['timeZone']),
     targets: readTargets(record?.['allocationTargets']),
+    driftPoints: isDriftPoints(record?.['driftPoints']) ? record['driftPoints'] : null,
   }
 }
 

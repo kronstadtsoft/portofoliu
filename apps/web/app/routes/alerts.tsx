@@ -138,9 +138,10 @@ function Watched({ subject: { name, to, blocked, rows } }: { subject: WatchedSub
 }
 
 export default function Alerts({ loaderData, actionData }: Route.ComponentProps) {
-  const { inbox, cleared, watched } = loaderData
+  const { inbox, cleared, watched, driftPoints } = loaderData
   const quiet =
     watched.length === 0 &&
+    driftPoints === null &&
     [inbox, cleared].every(({ rows, unavailable }) => rows.length === 0 && !unavailable)
   return (
     <div className="max-w-3xl space-y-8">
@@ -160,11 +161,22 @@ export default function Alerts({ loaderData, actionData }: Route.ComponentProps)
           <Fired inbox={inbox} />
           <Card className="px-5 py-4">
             <h2 className={KICKER}>{t('Watching')}</h2>
-            {watched.length === 0 ? (
+            {driftPoints === null ? null : (
+              <p className="py-3 text-sm leading-relaxed">
+                {t('Alerts when a category is this many points from its target: {points}.', {
+                  points: driftPoints,
+                })}{' '}
+                <Link to="/targets" className={QUIET_LINK}>
+                  {t('Change targets')}
+                </Link>
+              </p>
+            )}
+            {watched.length > 0 || driftPoints !== null ? null : (
               <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
                 {t('Nothing is watched now. Add an alert on a holding or on a research note.')}
               </p>
-            ) : (
+            )}
+            {watched.length === 0 ? null : (
               <ul className="divide-y divide-hairline">
                 {watched.map((subject) => (
                   <Watched key={subject.key} subject={subject} />

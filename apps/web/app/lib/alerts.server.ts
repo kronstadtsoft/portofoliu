@@ -48,6 +48,7 @@ import { currencyOf, numberOf, readForm, textOf } from './ledger-fields'
 import { writeDoc } from './ledger-write.server'
 import { type FormFailure, failureText } from './payload-errors'
 import { requireRow, requireRowId } from './row.server'
+import { readSettings } from './settings-fields'
 
 const ALERTS_LIMIT = 50
 
@@ -160,6 +161,8 @@ export interface AlertsPage {
   /** The ones acknowledged last. */
   readonly cleared: AlertInbox
   readonly watched: readonly WatchedSubject[]
+  /** How far from its target a category may be. Null when nothing watches the targets. */
+  readonly driftPoints: number | null
 }
 
 const SUBJECTS = {
@@ -201,10 +204,11 @@ async function subjectsOf(cms: CmsReader, field: AlertSubjectField, ids: readonl
 
 /** Every alert of a member with what it watches, and every one that fired. */
 export async function readAlertsPage(cms: CmsReader, now: Date): Promise<AlertsPage> {
-  const [{ docs }, inbox, cleared] = await Promise.all([
+  const [{ docs }, inbox, cleared, settings] = await Promise.all([
     readAllPages(cms, '/api/alerts', { depth: '0', sort: 'rule,id' }),
     readFired(cms, now, false, IN_VALUES_PER_QUERY),
     readFired(cms, now, true, CLEARED_LIMIT),
+    cms.read('/api/user-settings/mine').then(readSettings),
   ])
   const placed = docs.flatMap((doc) => {
     const [alert] = readAlerts({ docs: [doc] })
@@ -255,6 +259,7 @@ export async function readAlertsPage(cms: CmsReader, now: Date): Promise<AlertsP
   return {
     inbox,
     cleared,
+    driftPoints: settings.targets === null ? null : settings.driftPoints,
     watched: watched.sort((left, right) => left.name.localeCompare(right.name, locale())),
   }
 }

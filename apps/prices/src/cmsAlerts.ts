@@ -35,6 +35,13 @@ interface AlertEventInput {
   readonly currency: CurrencyCode
 }
 
+/** An event that no alert of the member made, such as a drift from the targets. */
+interface DriftEventInput {
+  readonly owner: number
+  readonly firedAt: string
+  readonly message: string
+}
+
 interface PushDeviceDoc extends PushDevice {
   readonly id: number
 }
@@ -48,7 +55,9 @@ interface AlertsApi {
     before: string,
   ) => Promise<ReadonlyMap<string, PriceDoc>>
   readonly alertEventExists: (alert: number, firedAt: string) => Promise<boolean>
-  readonly createAlertEvent: (input: AlertEventInput) => Promise<void>
+  readonly createAlertEvent: (input: AlertEventInput | DriftEventInput) => Promise<void>
+  /** What the member was told since a moment by events without an alert. */
+  readonly listUnlinkedMessages: (owner: number, since: string) => Promise<readonly string[]>
   readonly markAlertFired: (id: number, firedAt: string) => Promise<void>
   readonly deleteAcknowledgedEvents: (owner: number, firedBefore: string) => Promise<number>
   readonly listPushDevices: (owner: number) => Promise<readonly PushDeviceDoc[]>
@@ -117,6 +126,18 @@ const alertsApi = (request: Requester): AlertsApi => ({
     await request('POST', '/api/alert-events', input)
   },
 
+  listUnlinkedMessages: async (owner, since) => {
+    const events = await listByOwner(
+      request,
+      'alert-events',
+      { 'where[alert][exists]': 'false', 'where[firedAt][greater_than_equal]': since },
+      [owner],
+      (value) => asNonEmptyString(asRecord(value)?.['message']) ?? null,
+    )
+
+    return events.get(owner) ?? []
+  },
+
   markAlertFired: async (id, firedAt) => {
     await request('PATCH', `/api/alerts/${id}`, { lastFiredAt: firedAt })
   },
@@ -147,5 +168,5 @@ const alertsApi = (request: Requester): AlertsApi => ({
   },
 })
 
-export type { AlertDoc, AlertEventInput, AlertsApi, PushDeviceDoc }
+export type { AlertDoc, AlertEventInput, AlertsApi, DriftEventInput, PushDeviceDoc }
 export { alertsApi, toAlert }

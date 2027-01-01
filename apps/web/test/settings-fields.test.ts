@@ -48,6 +48,7 @@ describe('readSettings', () => {
         anchoringFlagEnabled: false,
         timeZone: 'Asia/Tokyo',
         allocationTargets: { equities: 70, cash: 30 },
+        driftPoints: 5,
       }),
     ).toEqual({
       id: 4,
@@ -61,6 +62,7 @@ describe('readSettings', () => {
       anchoringFlagEnabled: false,
       timeZone: 'Asia/Tokyo',
       targets: { equities: 70, cash: 30 },
+      driftPoints: 5,
     })
   })
 

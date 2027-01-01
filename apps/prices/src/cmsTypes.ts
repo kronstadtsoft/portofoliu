@@ -1,4 +1,5 @@
 import {
+  type AllocationTargets,
   asArray,
   asFiniteNumber,
   asRecord,
@@ -7,7 +8,11 @@ import {
   type FxSource,
   type HoldingKind,
   type HoldingLifecycle,
+  isDriftPoints,
   type PriceSource,
+  readTargets,
+  type SplitDecisions,
+  splitDecisionsOf,
   toCurrencyCode,
   toHoldingLifecycle,
   type ValuationSource,
@@ -31,6 +36,8 @@ interface HoldingDoc {
   readonly quantity: number
   readonly manualValue: CmsMoney | null
   readonly closedAt: string | null
+  readonly createdAt: string | null
+  readonly splitDecisions: SplitDecisions
 }
 
 interface BuyZone {
@@ -94,6 +101,9 @@ interface UserSettingsDoc {
   readonly priceStaleAfterMinutes: number
   readonly fxStaleAfterHours: number
   readonly manualValueStaleAfterDays: number
+  readonly targets: AllocationTargets | null
+  /** Null when the member does not want to hear about a drift. */
+  readonly driftPoints: number | null
 }
 
 const asString = (value: unknown): string | null => (typeof value === 'string' ? value : null)
@@ -145,6 +155,8 @@ const toHolding = (value: unknown): HoldingDoc | null => {
     quantity: asNumber(record['quantity']),
     manualValue: toMoney(record['manualValue']),
     closedAt: asString(record['closedAt']),
+    createdAt: asString(record['createdAt']),
+    splitDecisions: splitDecisionsOf(record['splitDecisions']),
   }
 }
 
@@ -307,6 +319,8 @@ const toUserSettings = (value: unknown): UserSettingsDoc | null => {
     manualValueStaleAfterDays:
       asFiniteNumber(record['manualValueStaleAfterDays']) ??
       DEFAULT_USER_SETTINGS.manualValueStaleAfterDays,
+    targets: readTargets(record['allocationTargets']),
+    driftPoints: isDriftPoints(record['driftPoints']) ? record['driftPoints'] : null,
   }
 }
 

@@ -1493,7 +1493,7 @@ members, and every field but `acknowledgedAt` is writable only by the owner and 
 
 | Field            | Type         | Notes                                                    |
 | ---------------- | ------------ | -------------------------------------------------------- |
-| `alert`          | relationship | → `alerts`, nullable. Deleting the rule leaves the event standing. |
+| `alert`          | relationship | → `alerts`, nullable. Deleting the rule leaves the event standing. An event about a category far from its target has no rule, price or currency; it is repeated after 30 days while that lasts. |
 | `firedAt`        | date         | **req**, indexed. `defaultSort` is `-firedAt`.            |
 | `message`        | text         | **req**. One human sentence, written when the rule fired. |
 | `price`          | number       | The price that tripped it.                                |
@@ -1716,6 +1716,7 @@ One row per account, provisioned the first time the account is verified and acti
 | `anchoringStreakThreshold`  | number | `3`     | **req**, min 2, max 10. How many consecutive valuation revisions must have moved the same way as the preceding 30-day price move before a research note says so. Member-editable. |
 | `anchoringFlagEnabled`      | checkbox | `true` | Whether that notice is rendered at all. Turning it off is the only dismissal — there is nothing to dismiss per note. |
 | `allocationTargets`         | json   | —       | The share of gross assets the member wants per category, in percent, such as `{"equities": 60, "bonds": 40}`. Keys: `equities` `property` `bonds` `gold` `cash` `other`. Each share is above 0 and at most 100, and they add up to 100 within 0.05. `null` removes them. Member-editable. |
+| `driftPoints`               | number | —       | A whole number from 1 to 50. How many percentage points a category may be from its target before an `alert-events` row says so. `null` for never. Nothing is compared while something owned has no value or waits for an answer on a stock split. Member-editable. |
 | `importMemory`              | json   | —       | What the imports on the website and the phone remember: `{layouts, symbols}`, at most 30 ways a broker's list was read and 1,000 symbols by ISIN. `null` forgets it. Member-editable. |
 | `researchQuoteSymbolCap`    | number | —       | min 1. How many research notes this account may price at once. Empty means the built-in default of 100. **Owner-writable only** — a member can read it but not raise its own ceiling. |
 | `notes`                     | textarea | —     |                                                |

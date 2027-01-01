@@ -4,7 +4,6 @@ import { RouteErrorBoundary } from '../components/route-error'
 import { Button, PageHeading } from '../components/ui'
 import { said, t } from '../i18n/text'
 import { CATEGORIES } from '../lib/categories'
-import { getSettings } from '../lib/cms-docs.server'
 import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { textOf } from '../lib/ledger-fields'
@@ -24,13 +23,17 @@ export function meta() {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
-  const { targets } = await getSettings(cmsReader(env, request))
-  return { draft: targetsDraft(targets), isSet: targets !== null }
+  const { targets, driftPoints } = readSettings(
+    await cmsReader(env, request).read('/api/user-settings/mine'),
+  )
+  return { draft: targetsDraft(targets, driftPoints), isSet: targets !== null }
 }
 
 async function saveTargets(cms: CmsReader, form: FormData): Promise<FormFailure | null> {
   const read =
-    textOf(form, 'intent') === REMOVE ? { ok: true as const, value: null } : targetsIn(form)
+    textOf(form, 'intent') === REMOVE
+      ? { ok: true as const, value: { allocationTargets: null, driftPoints: null } }
+      : targetsIn(form)
   if (!read.ok) {
     return read.failure
   }
@@ -38,9 +41,7 @@ async function saveTargets(cms: CmsReader, form: FormData): Promise<FormFailure 
   if (id === null) {
     return { message: missingSettings(), fields: {} }
   }
-  const saved = await writeDoc(cms, `/api/user-settings/${id}`, 'PATCH', {
-    allocationTargets: read.value,
-  })
+  const saved = await writeDoc(cms, `/api/user-settings/${id}`, 'PATCH', read.value)
   return saved.ok ? null : saved.failure
 }
 
@@ -86,6 +87,15 @@ export default function Targets({ loaderData, actionData }: Route.ComponentProps
             />
           ))}
         </div>
+        <DecimalField
+          name="driftPoints"
+          label={t('Tell me when a category is this many points from its target')}
+          hint={t(
+            'From 1 to 50, or empty for never. It is said on Net worth and under Alerts, without an email, and again after 30 days if it lasts. While a holding has no value or waits for your answer on a stock split, nothing is compared.',
+          )}
+          defaultValue={draft['driftPoints']}
+          error={failure.fields['driftPoints']}
+        />
         <SubmitRow label={t('Save targets')} busyLabel={t('Saving…')} cancelTo="/" />
       </Form>
 

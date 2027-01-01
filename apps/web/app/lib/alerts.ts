@@ -2,9 +2,12 @@ import {
   ALERT_RULES,
   type AlertRule,
   alertSubjectPath,
+  driftText,
   type FiredAlertLine,
   MIN_ALERT_COOLDOWN_HOURS,
+  readDrift,
   readFiredSentence,
+  TARGETS_PATH,
 } from '@portfolio/shared'
 import { currentLanguage } from '../i18n/language'
 import { counted, phrase, type Text, t } from '../i18n/text'
@@ -140,7 +143,7 @@ export function readInboxLines(body: unknown, now: Date): readonly InboxLine[] {
         currency: asText(doc['currency']) ?? '',
         firedAt,
         ago: timeAgo(firedAt, now) ?? t('at an unknown time'),
-        manageAt: manageAt(doc['alert']),
+        manageAt: readDrift(message) === null ? manageAt(doc['alert']) : TARGETS_PATH,
       },
     ]
   })
@@ -313,7 +316,7 @@ const figure = (written: string): string =>
 export function firedLine(message: string): string {
   const fired = readFiredSentence(message)
   if (fired === null) {
-    return message
+    return driftText(message, currentLanguage()) ?? message
   }
   const { rule, symbol, price, currency, value = '' } = fired
   return currentLanguage() === 'en'

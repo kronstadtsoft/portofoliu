@@ -1,11 +1,14 @@
 import {
   canonicalTimeZone,
   DEFAULT_USER_SETTINGS,
+  isDriftPoints,
   isTimeZone,
   LEDGER_UPSIDE_BASES,
   LEDGER_UPSIDE_BASIS_LABELS,
   MAX_ANCHORING_STREAK,
+  MAX_DRIFT_POINTS,
   MIN_ANCHORING_STREAK,
+  MIN_DRIFT_POINTS,
   readImportMemory,
   readTargets,
 } from '@portfolio/shared'
@@ -45,6 +48,8 @@ const mine: Endpoint = {
 }
 
 const TARGETS_REFUSED = 'Give each category a share above zero, and make the shares add up to 100%.'
+
+const DRIFT_REFUSED = `Use a whole number from ${MIN_DRIFT_POINTS} to ${MAX_DRIFT_POINTS}.`
 
 const IMPORT_MEMORY_REFUSED = 'That is not what an import remembers.'
 
@@ -170,6 +175,17 @@ export const UserSettings: CollectionConfig = {
         description:
           'The share of everything owned this member wants in each category, in percent, such ' +
           'as {"equities": 60, "bonds": 40}. Empty when no targets are set.',
+      },
+    },
+    {
+      name: 'driftPoints',
+      type: 'number',
+      validate: (value: unknown) =>
+        value === null || value === undefined || isDriftPoints(value) ? true : DRIFT_REFUSED,
+      admin: {
+        description:
+          'How many percentage points a category may be from its target before the inbox says so. ' +
+          'Empty for never.',
       },
     },
     {
