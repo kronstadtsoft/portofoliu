@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { blocksOfLexical, isPlainLexical, lexicalFromText, textFromLexical } from '../src/index'
+import {
+  blocksOfLexical,
+  drawnBlocks,
+  ITALIC,
+  isPlainLexical,
+  lexicalFromText,
+  textFromLexical,
+} from '../src/index'
 
 type Node = Record<string, unknown> & { readonly children?: readonly Node[] }
 
@@ -173,5 +180,29 @@ describe('any text', () => {
       expect(isPlainLexical(doc), JSON.stringify(text)).toBe(true)
       expect(words(settled), JSON.stringify(text)).toBe(words(text))
     }
+  })
+})
+
+describe('drawnBlocks', () => {
+  it('gives marks that signs could not hold, and leaves typed stars alone', () => {
+    const text = (words: string, format: number) => ({ type: 'text', text: words, format })
+    const doc = {
+      root: {
+        children: [
+          { type: 'paragraph', children: [text('un', ITALIC), text('believable', 0)] },
+          { type: 'quote', children: [text('**old**', 0)] },
+        ],
+      },
+    }
+    expect(drawnBlocks(doc)).toEqual([
+      {
+        type: 'paragraph',
+        text: [
+          { text: 'un', format: ITALIC, url: null },
+          { text: 'believable', format: 0, url: null },
+        ],
+      },
+      { type: 'quote', text: [{ text: '**old**', format: 0, url: null }] },
+    ])
   })
 })

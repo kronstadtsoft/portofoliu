@@ -62,7 +62,7 @@ export function shouldFollow<T>(
 const AMOUNTS: Readonly<Record<string, readonly string[]>> = {
   manualCurrency: ['manualAmount'],
   costCurrency: ['costAmount'],
-  currency: ['amount', 'valuePerShare', 'scenarios'],
+  currency: ['amount', 'taxWithheld', 'valuePerShare', 'scenarios'],
   zoneCurrency: ['buyZoneLow', 'buyZoneHigh'],
 }
 

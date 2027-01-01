@@ -288,6 +288,13 @@ describe('a draft moved onto a newer version', () => {
   })
 })
 
+test('keeps the tax withheld in the currency it was typed in', () => {
+  const opened = { amount: '90', taxWithheld: '10', currency: 'USD' }
+  const newer = { amount: '80', taxWithheld: '9', currency: 'EUR' }
+  const mine = { ...opened, taxWithheld: '12' }
+  expect(rebased(mine, opened, newer)).toEqual(mine)
+})
+
 describe('amounts in one currency', () => {
   test('follow the newer version one by one', () => {
     const opened = {

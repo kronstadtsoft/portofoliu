@@ -386,10 +386,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
         store.events = replaced(store.events, next)
         if (next.done && !event.done && next.repeats) {
           const date = nextRepeat(next.date, next.repeats, updatedAt.slice(0, 10))
-          const key = `${id} ${next.date}`
-          if (!store.repeated.has(key)) {
-            store.repeated.add(key)
-            store.events.push({ ...next, id: newId(), date, done: false })
+          const follows = `${id} ${next.date}`
+          if (!store.events.some((other) => other.follows === follows)) {
+            store.events.push({ ...next, id: newId(), date, done: false, follows })
           }
         }
         break

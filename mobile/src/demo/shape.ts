@@ -897,7 +897,12 @@ export function calendarOf(store: DemoStore, params: URLSearchParams, now: Date)
   }
 }
 
-export const eventOf = ({ holding, research, ...event }: StoredEvent): EventDetailView => ({
+export const eventOf = ({
+  holding,
+  research,
+  follows: _,
+  ...event
+}: StoredEvent): EventDetailView => ({
   ...event,
   holdingId: holding,
   researchId: research,

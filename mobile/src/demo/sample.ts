@@ -112,6 +112,8 @@ export interface StoredVersion extends Omit<MethodologyDoc, 'updatedAt'> {
 export interface StoredEvent extends Omit<EventDetailView, 'holdingId' | 'researchId'> {
   readonly holding: number | null
   readonly research: number | null
+  /** The id and day of the repeating event that this one comes after. */
+  readonly follows?: string
 }
 
 export interface DayTotal {
@@ -126,8 +128,6 @@ export interface DemoStore {
   holdings: RawHoldingDoc[]
   notes: StoredNote[]
   events: StoredEvent[]
-  /** The repeating events that have their next one, by id and day. */
-  repeated: Set<string>
   /** Every save of the methodology, oldest first. The last one of a document is the document. */
   methodology: StoredVersion[]
   alerts: StoredAlert[]
@@ -464,7 +464,6 @@ export function sampleLedger(now: Date): DemoStore {
         checklistItems: checklist([true, false, false, false]),
       }),
     ],
-    repeated: new Set(),
     events: [
       {
         id: 1,

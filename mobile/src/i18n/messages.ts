@@ -426,7 +426,7 @@ export const en = {
     scenarios: 'Scenarios',
     probWarning: 'Scenario probabilities do not sum to 100%; expected value is normalised.',
     signs:
-      '**bold**, *italic*, [words](https://…). A line that begins with “## ” is a heading, with “- ” a list and with “> ” a quote.',
+      '**bold**, *italic*, [words](https://…). A line on its own, with a blank line before and after it, is a heading if it begins with “## ”. Lines that begin with “- ” make a list, and with “> ” a quote.',
     thesis: 'Thesis',
     bullCase: 'Bull case',
     bearCase: 'Bear case',
@@ -1567,7 +1567,7 @@ export const ro: Messages = {
     scenarios: 'Scenarii',
     probWarning: 'Probabilitățile nu însumează 100%; valoarea așteptată este normalizată.',
     signs:
-      '**aldin**, *cursiv*, [cuvinte](https://…). Un rând care începe cu „## ” este un titlu, cu „- ” o listă și cu „> ” un citat.',
+      '**aldin**, *cursiv*, [cuvinte](https://…). Un rând singur, cu câte un rând gol înainte și după, este un titlu dacă începe cu „## ”. Rândurile care încep cu „- ” fac o listă, iar cele cu „> ” un citat.',
     thesis: 'Teză',
     bullCase: 'Scenariu optimist',
     bearCase: 'Scenariu pesimist',

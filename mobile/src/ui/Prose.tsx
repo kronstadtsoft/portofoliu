@@ -1,15 +1,17 @@
 import {
-  type Block,
+  type BlockOf,
   BOLD,
-  blocksOfLexical,
+  drawnBlocks,
   ITALIC,
-  runsOfText,
+  type Run,
   textFromLexical,
 } from '@portfolio/shared'
 import { Linking, StyleSheet, Text, View } from 'react-native'
 import { MAX_FONT_SCALE, space, useColors } from './theme'
 
 export const hasText = (value: unknown): boolean => textFromLexical(value).trim() !== ''
+
+type Runs = readonly Run[]
 
 /** Only the web: a note can come from an assistant, and other links can start an app. */
 const WEB_LINK = /^https?:\/\//i
@@ -21,9 +23,9 @@ const styles = StyleSheet.create({
 })
 
 /** One text with its bold, italic and links. */
-function Inline({ text }: { readonly text: string }) {
+function Inline({ runs }: { readonly runs: Runs }) {
   const c = useColors()
-  return runsOfText(text).map((run, at) => {
+  return runs.map((run, at) => {
     const url = run.url !== null && WEB_LINK.test(run.url) ? run.url : null
     return (
       <Text
@@ -47,7 +49,7 @@ function Inline({ text }: { readonly text: string }) {
   })
 }
 
-function Part({ block }: { readonly block: Block }) {
+function Part({ block }: { readonly block: BlockOf<Runs> }) {
   const c = useColors()
   const shared = { selectable: true, maxFontSizeMultiplier: MAX_FONT_SCALE } as const
   const plain = [styles.text, { color: c.ink }]
@@ -59,7 +61,7 @@ function Part({ block }: { readonly block: Block }) {
           accessibilityRole="header"
           style={{ fontSize: block.tag === 'h2' ? 18 : 16, fontWeight: '600', color: c.ink }}
         >
-          <Inline text={block.text} />
+          <Inline runs={block.text} />
         </Text>
       )
     case 'list': {
@@ -69,11 +71,17 @@ function Part({ block }: { readonly block: Block }) {
           {items.map((item, at) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: two items can read the same, and none of them holds state.
             <View key={at} style={styles.item}>
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={plain}>
+              <Text
+                {...(start === null
+                  ? { accessible: false, importantForAccessibility: 'no' as const }
+                  : {})}
+                maxFontSizeMultiplier={MAX_FONT_SCALE}
+                style={plain}
+              >
                 {start === null ? '•' : `${start + at}.`}
               </Text>
               <Text {...shared} style={[plain, { flex: 1 }]}>
-                <Inline text={item} />
+                <Inline runs={item} />
               </Text>
             </View>
           ))}
@@ -84,27 +92,29 @@ function Part({ block }: { readonly block: Block }) {
       return (
         <View style={[styles.quote, { borderLeftColor: c.hairline }]}>
           <Text {...shared} style={[styles.text, { color: c.inkSoft }]}>
-            <Inline text={block.text} />
+            <Inline runs={block.text} />
           </Text>
         </View>
       )
     default:
       return (
         <Text {...shared} style={plain}>
-          <Inline text={block.text} />
+          <Inline runs={block.text} />
         </Text>
       )
   }
 }
 
-const isEmpty = (block: Block): boolean =>
-  block.type === 'list' ? block.items.length === 0 : block.text.trim() === ''
+const isEmpty = (block: BlockOf<Runs>): boolean =>
+  block.type === 'list'
+    ? block.items.length === 0
+    : block.text.every(({ text }) => text.trim() === '')
 
 /** A longer text of the member, with its headings, lists, quotes and marks. */
 export function Prose({ value }: { readonly value: unknown }) {
   return (
     <View style={{ gap: space.md }}>
-      {blocksOfLexical(value)
+      {drawnBlocks(value)
         .filter((block) => !isEmpty(block))
         .map((block, at) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: two paragraphs can read the same, and none of them holds state.

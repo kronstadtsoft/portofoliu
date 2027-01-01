@@ -5,7 +5,7 @@ import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { formatIsoDay, formatQuantity } from '@/lib/format'
 import { useHideAmounts } from '@/lib/privacy'
-import { MonoText } from './primitives'
+import { MonoText, useSpoken } from './primitives'
 import { useMoney } from './returns'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from './theme'
 
@@ -24,7 +24,13 @@ export function EntryRow({
   const { t, locale } = useI18n()
   const money = useMoney()
   const hidden = useHideAmounts()
+  const spokenOf = useSpoken()
   const { id, holdingId, quantity, notes } = entry
+  const taxWithheld = entry.taxWithheld ?? null
+  const tax =
+    taxWithheld === null
+      ? null
+      : fill(t.transactions.taxOf, { amount: money(taxWithheld, entry.currency) })
   const type = LABELS[locale].transactionType[entry.type]
   // Units times a public price would give the hidden amount away.
   const units =
@@ -64,9 +70,13 @@ export function EntryRow({
       </View>
       <View style={{ alignItems: 'flex-end', gap: 2 }}>
         <MonoText style={{ fontSize: 14 }}>{money(entry.amount, entry.currency)}</MonoText>
-        {(entry.taxWithheld ?? null) === null ? null : (
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 12, color: c.inkSoft }}>
-            {fill(t.transactions.taxOf, { amount: money(entry.taxWithheld ?? 0, entry.currency) })}
+        {tax === null ? null : (
+          <Text
+            accessibilityLabel={spokenOf(tax)}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            style={{ fontSize: 12, color: c.inkSoft }}
+          >
+            {tax}
           </Text>
         )}
       </View>
