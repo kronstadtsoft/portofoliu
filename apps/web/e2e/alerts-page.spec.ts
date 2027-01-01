@@ -1,4 +1,5 @@
 import { expect, test } from './support/fixtures'
+import { createMarketFixtures, runTeardown } from './support/market-fixtures'
 import {
   createDoc,
   createTenant,
@@ -13,6 +14,7 @@ test('a member sees every alert in one place, and can pause, delete and clear th
   playwright,
 }) => {
   const owner = await ownerContext(playwright)
+  const market = createMarketFixtures(owner)
   let tenant: Tenant | undefined
   try {
     const run = String(Date.now())
@@ -21,11 +23,21 @@ test('a member sees every alert in one place, and can pause, delete and clear th
     await page.goto('/alerts')
     await expect(page.getByText('No alerts yet')).toBeVisible()
 
+    const now = new Date().toISOString()
+    const symbol = `A${run.slice(-9)}`
+    await market.seedPrice({
+      symbol,
+      price: 22,
+      currency: 'EUR',
+      source: 'yahoo',
+      fetchedAt: now,
+      checkedAt: now,
+    })
     const holding = await createDoc(tenant.api, 'holdings', {
       name: 'Rail company',
       kind: 'stock',
       valuation: 'price-feed',
-      symbol: `A${run.slice(-9)}`,
+      symbol,
       quantity: 15,
     })
     const note = await createDoc(tenant.api, 'research', {
@@ -59,9 +71,11 @@ test('a member sees every alert in one place, and can pause, delete and clear th
     await expect(watching.nth(0)).toContainText('Brewery')
     await expect(watching.nth(0)).toContainText('Alerts when the price enters the buy zone.')
     await expect(watching.nth(1)).toContainText('crosses above 20.00 EUR')
+    await expect(watching.nth(1)).toContainText('already above this level')
 
     await watching.nth(1).getByRole('button', { name: 'Pause' }).click()
-    await expect(watching.nth(1).getByRole('button', { name: 'Resume' })).toBeVisible()
+    await watching.nth(1).getByRole('button', { name: 'Resume' }).click()
+    await expect(watching.nth(1).getByRole('button', { name: 'Pause' })).toBeVisible()
 
     await page.getByRole('button', { name: 'Acknowledge: ' }).first().click()
     await expect(page.getByRole('button', { name: 'Acknowledge: ' })).toHaveCount(1)
@@ -85,16 +99,24 @@ test('a member sees every alert in one place, and can pause, delete and clear th
     })
     await page.reload()
     await expect(watching.nth(1)).toContainText('This holding is closed')
+    await expect(watching.nth(1)).not.toContainText('already above this level')
 
     await watching.nth(0).getByText('Delete', { exact: true }).click()
     await watching.nth(0).getByRole('button', { name: 'Yes, delete this alert' }).click()
     await expect(watching).toHaveCount(1)
     await watching.getByRole('link', { name: 'Rail company' }).click()
     await expect(page).toHaveURL(new RegExp(`/holdings/${holding}/edit`))
+    await page.context().close()
   } finally {
-    if (tenant !== undefined) {
-      await destroyTenant(owner, tenant)
-    }
-    await owner.dispose()
+    const made = tenant
+    await runTeardown([
+      market.cleanup,
+      async () => {
+        if (made !== undefined) {
+          await destroyTenant(owner, made)
+        }
+      },
+      () => owner.dispose(),
+    ])
   }
 })
