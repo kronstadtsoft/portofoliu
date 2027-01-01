@@ -92,6 +92,9 @@ const readChange = async (cms: CmsReader, portfolio: Portfolio, days: PeriodDays
   }
 }
 
+/** Said apart from a failed read: no stored day is there to compare with. */
+const NO_START = 'no-start'
+
 /** What the member recorded in the period, in the base currency at the rates of today. */
 const readRecorded = async (cms: CmsReader, portfolio: Portfolio, days: PeriodDays) => {
   const entries = await listTransactions(cms, {
@@ -163,7 +166,10 @@ export async function readPeriodSummary(cms: CmsReader, period: SummaryPeriod, n
   const days = periodDays(period, today)
   const ahead = addDays(today, period === '30d' ? 30 : 7)
   const [change, recorded, alerts, notes, events] = await Promise.all([
-    readChange(cms, portfolio, days),
+    ifRead(
+      'snapshots',
+      readChange(cms, portfolio, days).then((found) => found ?? NO_START),
+    ),
     ifRead('transactions', readRecorded(cms, portfolio, days)),
     ifRead(
       'alerts',

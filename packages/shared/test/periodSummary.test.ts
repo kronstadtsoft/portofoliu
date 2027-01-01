@@ -22,12 +22,17 @@ const DAYS = { after: '2026-12-25', until: '2027-01-01' }
 const inDollars = (holdingId: number, native: number, value: number) => ({
   ...byHand(holdingId, value),
   nativeValue: native,
+  fxRate: value / native,
   nativeCurrency: 'USD',
 })
 
 const change = (before: readonly unknown[], now: readonly unknown[], splitAt?: string) =>
   periodChange({ holdings: before }, { holdings: now }, DAYS, {
-    holdings: [{ id: 1, symbol: 'AAA', splitRatios: {} }],
+    holdings: [1, 2, 3, 4, 5].map((id) => ({
+      id,
+      symbol: id === 1 ? 'AAA' : null,
+      splitRatios: {},
+    })),
     splits: new Map(splitAt === undefined ? [] : [['AAA', { at: splitAt, ratio: 10 }]]),
   })
 
@@ -82,6 +87,47 @@ describe('periodChange', () => {
     expect(
       change([quoted(1, units, from), byHand(2, 5)], [quoted(1, unitsNow, to), byHand(2, 5)], at),
     ).toMatchObject({ from: 5, to: 5, market: 0, traded: 0, leftOut: ['Share 1'] })
+  })
+
+  it.each([
+    [120, 1200],
+    [70, 700],
+  ])('leaves it out too when a trade came after the answer: %i units', (units, value) => {
+    expect(change([quoted(1, 10, 100)], [quoted(1, units, value)], BEFORE)).toMatchObject({
+      traded: 0,
+      leftOut: ['Share 1'],
+    })
+  })
+
+  it('leaves out a deleted holding whose units changed, as its splits are gone with it', () => {
+    const [before, now] = [[quoted(9, 10, 1000)], [quoted(9, 100, 1100)]]
+    expect(change(before, now)).toMatchObject({ from: 0, leftOut: ['Share 9'] })
+    expect(change(before, [quoted(9, 10, 1100)])).toMatchObject({ market: 100, leftOut: [] })
+  })
+
+  it('does not read a small rest as a fallen price or a moved rate', () => {
+    const coins = (quantity: number, value: number) => ({
+      ...quoted(1, quantity, value),
+      unitPrice: 90_000,
+      fxRate: 1,
+    })
+    expect(change([coins(1, 90_000)], [coins(1e-8, 0)])).toMatchObject({
+      market: 0,
+      traded: -90_000,
+      down: [],
+    })
+    const lei = (native: number, value: number) => ({
+      ...inDollars(2, native, value),
+      fxRate: 0.197_04,
+    })
+    expect(change([lei(500_000, 98_520)], [lei(5, 0.99)])).toMatchObject({ market: 0 })
+  })
+
+  it('counts a delisted share that got a value by hand as that', () => {
+    expect(change([quoted(1, 10, 1000)], [byHand(1, 0)])).toMatchObject({
+      traded: 0,
+      revalued: -1000,
+    })
   })
 
   it('counts a holding whose split was settled before the period', () => {

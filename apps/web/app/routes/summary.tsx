@@ -42,7 +42,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
 export const ErrorBoundary = RouteErrorBoundary
 
-type Change = NonNullable<PeriodSummary['change']>
+type Change = Exclude<PeriodSummary['change'], string | null>
 
 /** Money that moved, which is neither a gain nor a loss. */
 function Moved({ amount, currency }: { amount: number; currency: string }) {
@@ -303,7 +303,8 @@ function ComingUp({ events, until }: { events: PeriodSummary['events']; until: s
 }
 
 export default function Summary({ loaderData }: Route.ComponentProps) {
-  const { period, empty, currency, first, last, change, eventsUntil } = loaderData
+  const { period, empty, currency, first, last, eventsUntil } = loaderData
+  const change = typeof loaderData.change === 'string' ? null : loaderData.change
   return (
     <div className="max-w-3xl space-y-8">
       <PageHeading
@@ -335,10 +336,12 @@ export default function Summary({ loaderData }: Route.ComponentProps) {
           </p>
           {change === null ? (
             <p className="text-sm text-ink-soft">
-              {t(
-                'The change in net worth needs a stored total in {currency} from the start of these days. One is kept for each day.',
-                { currency },
-              )}
+              {loaderData.change === null
+                ? t('This could not be read just now.')
+                : t(
+                    'The change in net worth needs a stored total in {currency} from the start of these days. One is kept for each day.',
+                    { currency },
+                  )}
             </p>
           ) : (
             <>

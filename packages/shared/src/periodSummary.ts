@@ -53,6 +53,10 @@ interface Valued {
   readonly value: number | null
   /** The same in its own currency. */
   readonly native: number | null
+  /** What one of that currency was worth in the base currency. */
+  readonly rate: number | null
+  /** What one unit was worth in the base currency. A small value has lost its cents to rounding. */
+  readonly unitValue: number | null
   readonly currency: string | null
 }
 
@@ -70,6 +74,8 @@ const valuedIn = (breakdown: unknown): ReadonlyMap<number, Valued> | null => {
       }
       const value = asFiniteNumber(row?.['value'])
       const sign = isLiabilityKind(row?.['kind'] as HoldingKind) ? -1 : 1
+      const rate = asFiniteNumber(row?.['fxRate'])
+      const unitPrice = asFiniteNumber(row?.['unitPrice'])
       const signed = (amount: number | undefined) => (amount === undefined ? null : amount * sign)
       return [
         [
@@ -84,6 +90,8 @@ const valuedIn = (breakdown: unknown): ReadonlyMap<number, Valued> | null => {
               (asFiniteNumber(row?.['unitMultiplier']) ?? 1),
             value: signed(value),
             native: signed(asFiniteNumber(row?.['nativeValue'])),
+            rate: rate ?? null,
+            unitValue: unitPrice === undefined || rate === undefined ? null : unitPrice * rate,
             currency: asNonEmptyString(row?.['nativeCurrency']) ?? null,
           },
         ],
@@ -144,30 +152,32 @@ const splitFactor = (
   { after, until }: Pick<PeriodDays, 'after' | 'until'>,
   grown: number,
 ): number | null => {
-  const recent =
-    holding === undefined
-      ? []
-      : knownSplitsOf(holding, splits)
-          .map(({ at, ratio }) => ({ day: at.slice(0, after.length), ratio }))
-          .filter(({ day }) => day > addDays(after, -OPEN_SPLIT_DAYS) && day <= until)
+  // Deleted since, and its splits with it.
+  if (holding === undefined) {
+    return grown === 1 ? 1 : null
+  }
+  const recent = knownSplitsOf(holding, splits)
+    .map(({ at, ratio }) => ({ day: at.slice(0, after.length), ratio }))
+    .filter(({ day }) => day > addDays(after, -OPEN_SPLIT_DAYS) && day <= until)
   const within = recent.filter(({ day }) => day > after)
   const ratioOf = (some: typeof recent) => some.reduce((product, { ratio }) => product * ratio, 1)
   const follows = (ratio: number) => Math.abs(grown / ratio - 1) <= RATIO_SLACK
   if (within.length > 0) {
     return within.length === recent.length && follows(ratioOf(within)) ? ratioOf(within) : null
   }
-  return recent.length > 0 && !follows(1) && follows(ratioOf(recent)) ? null : 1
+  // A trade can come on top of the answer, so the nearer of the two explanations counts.
+  const off = (ratio: number) => Math.abs(Math.log(grown / ratio))
+  return recent.length > 0 && off(ratioOf(recent)) < off(1) ? null : 1
 }
 
 /** What the exchange rate alone did to a value kept by hand. */
 const movedByRate = (start: Valued, end: Valued): number =>
   start.currency !== null &&
   start.currency === end.currency &&
-  start.native &&
-  end.native &&
+  start.native !== null &&
   start.value !== null &&
-  end.value !== null
-    ? start.native * (end.value / end.native) - start.value
+  end.rate !== null
+    ? start.native * end.rate - start.value
     : 0
 
 /**
@@ -219,7 +229,7 @@ export const periodChange = (
     sums.to += to
     if (sameShare) {
       // The units of the start at the price of the end: the rest is what changed hands.
-      const moved = (start.units * factor * to) / end.units - from
+      const moved = start.units * factor * (end.unitValue ?? to / end.units) - from
       sums.market += moved
       sums.traded += to - from - moved
       if (from !== 0) {
@@ -230,8 +240,8 @@ export const periodChange = (
           changePct: roundTo((moved / from) * PERCENT, CENTS),
         })
       }
-    } else if (start?.quotedAs === null && end?.quotedAs === null) {
-      const moved = movedByRate(start, end)
+    } else if (start !== undefined && end?.quotedAs === null) {
+      const moved = start.quotedAs === null ? movedByRate(start, end) : 0
       sums.market += moved
       sums.revalued += to - from - moved
     } else {

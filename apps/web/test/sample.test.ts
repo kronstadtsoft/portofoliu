@@ -38,7 +38,8 @@ describe('the sample ledger', () => {
   it.each(['7d', '30d', 'last-month'] as const)(
     'sums up %s in parts that add up',
     async (period) => {
-      const { change, recorded } = await readPeriodSummary(cms, period, new Date())
+      const { change: read, recorded } = await readPeriodSummary(cms, period, new Date())
+      const change = typeof read === 'string' ? null : read
       const parts = (change?.market ?? 0) + (change?.traded ?? 0) + (change?.revalued ?? 0)
       expect(parts).toBeCloseTo(Number(change?.to) - Number(change?.from), 1)
       expect(change?.leftOut).toEqual([])
