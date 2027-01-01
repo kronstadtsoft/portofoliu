@@ -108,7 +108,7 @@ export function LedgerFields({
         />
       ))}
       <SelectField
-        label={t('Upside basis')}
+        label={t('Margin of safety basis')}
         name="ledgerUpsideBasis"
         options={UPSIDE_BASIS_OPTIONS}
         defaultValue={draft['ledgerUpsideBasis']}

@@ -189,17 +189,17 @@ test.describe('scenarios and the upside basis', () => {
     await expect(margin()).not.toContainText('EV')
 
     await page.goto('/settings')
-    await page.getByLabel('Upside basis').selectOption('ev')
+    await page.getByLabel('Margin of safety basis').selectOption('ev')
     await page.getByRole('button', { name: 'Save valuation settings' }).click()
     await expect(page).toHaveURL('/settings?saved=ledger')
-    await expect(page.getByLabel('Upside basis')).toHaveValue('ev')
+    await expect(page.getByLabel('Margin of safety basis')).toHaveValue('ev')
 
     await page.goto('/research')
     await expect(margin()).toContainText(marginPct(SCRATCH_EV))
     await expect(margin()).toContainText('EV')
 
     await page.goto('/settings')
-    await page.getByLabel('Upside basis').selectOption('point')
+    await page.getByLabel('Margin of safety basis').selectOption('point')
     await page.getByRole('button', { name: 'Save valuation settings' }).click()
     await expect(page).toHaveURL('/settings?saved=ledger')
     await page.goto('/research')
@@ -220,7 +220,7 @@ test.describe('scenarios and the upside basis', () => {
     expect(await labelled(scenarios, 'Downside at bear')).toBeCloseTo(-20, 1)
 
     await page.goto('/settings')
-    await page.getByLabel('Upside basis').selectOption('ev')
+    await page.getByLabel('Margin of safety basis').selectOption('ev')
     await page.getByRole('button', { name: 'Save valuation settings' }).click()
     await expect(page).toHaveURL('/settings?saved=ledger')
 

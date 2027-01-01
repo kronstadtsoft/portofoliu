@@ -5,6 +5,7 @@ import {
   type IndexReturn,
   indexReturns,
   readMarketHistory,
+  seriesFor,
 } from './indexReturn'
 import {
   type HeldHolding,
@@ -268,10 +269,17 @@ export const readPortfolioReturn = async (
   const symbols = holdings.flatMap(({ id, symbol, valuation }) =>
     symbol !== null && valuation === 'price-feed' && traded.has(id) ? [symbol] : [],
   )
-  const [rows, prices] = await Promise.all([
+  const [known, prices] = await Promise.all([
     currencies.length === 1 ? history.catch(() => []) : history,
     // The return stands without them, so a failed read leaves only the periods out.
     overTime ? readPriceHistories(read, symbols).catch(() => null) : null,
   ])
+  // A share can be quoted in a currency that no entry is in, as one from London bought in euros.
+  const quoted = [...(prices?.values() ?? [])].map(({ currency }) => currency)
+  const all = [...new Set([...currencies, ...quoted])]
+  const rows =
+    seriesFor(...all).length === seriesFor(...currencies).length
+      ? known
+      : await readMarketHistory(read, all).catch(() => known)
   return portfolioReturnOf(holdings, entries, market, { rows, today, prices })
 }

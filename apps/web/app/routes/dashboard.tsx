@@ -3,6 +3,7 @@ import {
   type DayTotal,
   dailyMovement,
   isLiabilityKind,
+  type NoMovement,
   oldestOf,
   type ValuationIssue,
 } from '@portfolio/shared'
@@ -179,14 +180,22 @@ const EMPTY_SPLIT: Record<EmptySplit, string> = {
   zero: phrase('Everything you own is valued at zero, so there is no split to show.'),
 }
 
+const NO_MOVE: Record<NoMovement, string> = {
+  'no-earlier-day': phrase('no stored valuation from an earlier day to compare against yet'),
+  undated: phrase('the stored valuation from the earlier day has no time on record'),
+  'price-gap': phrase(
+    'a price or exchange rate was missing on one of the two days, so the totals cannot be compared',
+  ),
+}
+
 function dayTile(
   today: DayTotal,
   previousClose: Portfolio['previousClose'],
   timeZone: string,
 ): { day: number | null; dayNote: string } {
-  const { movement, note } = dailyMovement(today, previousClose)
+  const { movement, reason } = dailyMovement(today, previousClose)
   if (movement === null) {
-    return { day: null, dayNote: note }
+    return { day: null, dayNote: said(NO_MOVE[reason]) }
   }
   if (movement.changePct === null) {
     return {

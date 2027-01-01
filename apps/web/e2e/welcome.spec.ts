@@ -80,7 +80,7 @@ test.describe('the front door, cookieless', () => {
     await holdingsTab.press('ArrowRight')
     await expect(researchTab).toBeFocused()
     await expect(researchTab).toHaveAttribute('aria-selected', 'true')
-    await expect(showcase.getByRole('img', { name: /ASML Holding/ })).toBeVisible()
+    await expect(showcase.getByRole('img', { name: /Northwind Rail/ })).toBeVisible()
 
     await researchTab.press('End')
     await expect(claudeTab).toBeFocused()

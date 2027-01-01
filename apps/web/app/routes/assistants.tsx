@@ -213,7 +213,7 @@ function CodeBlock({ label, children }: { label: string; children: string }) {
         tabIndex={0}
         className="min-w-0 max-w-full flex-1 basis-72 overflow-x-auto rounded-md border border-hairline bg-surface px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        <pre className="font-mono text-[13px] leading-relaxed text-ink">
+        <pre className="whitespace-pre-wrap font-mono text-[13px] [overflow-wrap:anywhere] leading-relaxed text-ink">
           <code>{children}</code>
         </pre>
       </section>

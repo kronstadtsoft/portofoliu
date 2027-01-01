@@ -183,8 +183,8 @@ export const RO = {
   'Expected income': 'Venituri așteptate',
   'Expected in the next 12 months': 'Așteptat în următoarele 12 luni',
   'There is nothing to estimate from yet.': 'Nu există încă date pentru o estimare.',
-  'An estimate before tax, at today’s exchange rates: what you hold now, if each holding pays the same as in its last year. A company can change or stop its dividend.':
-    'O estimare înainte de impozit, la cursul de azi: ce deții acum, dacă fiecare deținere plătește ca în ultimul an. O companie își poate schimba sau opri dividendul.',
+  'An estimate at today’s exchange rates: what you hold now, if each holding pays the same as in its last year. Dividends from the price source are before tax. Income you recorded counts as you wrote it. A company can change or stop its dividend.':
+    'O estimare la cursul de azi: ce deții acum, dacă fiecare deținere plătește ca în ultimul an. Dividendele de la sursa de prețuri sunt înainte de impozit. Veniturile înregistrate contează așa cum le-ai scris. O companie își poate schimba sau opri dividendul.',
   'Expected income by holding': 'Venituri așteptate pe dețineri',
   Holding: 'Deținere',
   Yield: 'Randament',
@@ -415,8 +415,8 @@ export const RO = {
   holdings: 'dețineri',
   'The return per year above does count when your money went in.':
     'Randamentul pe an de mai sus ține cont de momentul în care ai pus banii.',
-  'Dividends count on the day you recorded them.':
-    'Dividendele contează în ziua în care le-ai înregistrat.',
+  'Dividends count on the day you recorded them, or on the last day you held the holding if they came after you sold all of it.':
+    'Dividendele contează în ziua în care le-ai înregistrat sau, dacă au venit după ce ai vândut tot, în ultima zi în care ai avut deținerea.',
 
   // components/returns.tsx
   '{names} is read from a fund, so its costs are included.':
@@ -503,7 +503,7 @@ export const RO = {
 
   // components/settings-ui.tsx
   'Base currency': 'Monedă de bază',
-  'Upside basis': 'Baza marjei de siguranță',
+  'Margin of safety basis': 'Baza marjei de siguranță',
   'Time zone': 'Fus orar',
   'Colour — {name}': 'Culoare — {name}',
   'Name — {name}': 'Nume — {name}',
@@ -557,35 +557,32 @@ export const RO = {
   // components/showcase.tsx
   'Total net worth in your base currency, gross assets vs debt, category breakdown, and a daily trend series.':
     'Averea netă totală în moneda ta de bază, activele brute față de datorii, împărțirea pe categorii și evoluția zilnică.',
-  'Portofoliu Net worth screen showing 188,198 EUR net worth, 260,198 EUR gross assets, -72,000 EUR owed, and category allocation across property, equities, cash and gold.':
-    'Ecranul Avere netă din Portofoliu, cu 188.198 EUR avere netă, 260.198 EUR active brute, −72.000 EUR datorii și împărțirea pe proprietăți, acțiuni, numerar și aur.',
+  'Portofoliu Net worth screen of a sample portfolio, with the total, the day’s move, what is owed, and the split by category.':
+    'Ecranul Avere netă din Portofoliu, cu un portofoliu de exemplu: totalul, schimbarea zilei, datoriile și împărțirea pe categorii.',
   'Multi-broker and multi-currency positions grouped by account or category, including global ETFs, US/EU stocks and BVB (.RO) tickers.':
     'Poziții la mai mulți brokeri și în mai multe monede, grupate pe conturi sau categorii: ETF-uri globale, acțiuni din SUA și UE și simboluri de la BVB (.RO).',
-  'Portofoliu Holdings screen grouped by account showing property and Interactive Brokers positions with valuations, cost basis and portfolio weights.':
-    'Ecranul Dețineri din Portofoliu, grupat pe conturi, cu proprietăți și poziții la Interactive Brokers, cu valori, costuri de achiziție și ponderi.',
+  'Portofoliu Holdings screen of a sample portfolio, grouped by account, with the value and the weight of each holding.':
+    'Ecranul Dețineri din Portofoliu, cu un portofoliu de exemplu grupat pe conturi, cu valoarea și ponderea fiecărei dețineri.',
   'Keep your thesis, DCF or multiples estimate, margin of safety, Bear/Base/Bull scenarios, buy zone, and price alerts beside each position.':
     'Ține lângă fiecare poziție teza, estimarea prin DCF sau multipli, marja de siguranță, scenariile pesimist, de bază și optimist, zona de cumpărare și alertele de preț.',
-  'Portofoliu Research note for ASML Holding showing +16.9% margin of safety, +12.5% expected return, and DCF intrinsic value of 780.00 EUR against latest price 648.50 EUR.':
-    'Nota de cercetare din Portofoliu pentru ASML Holding, cu +16,9% marjă de siguranță, +12,5% randament așteptat și o valoare intrinsecă DCF de 780,00 EUR față de ultimul preț de 648,50 EUR.',
+  'Portofoliu Research note for Northwind Rail, an invented company, with its margin of safety, its expected return and its buy zone.':
+    'Nota de cercetare din Portofoliu pentru Northwind Rail, o companie inventată, cu marja de siguranță, randamentul așteptat și zona de cumpărare.',
   'With Claude': 'Cu Claude',
   'Connect Claude, ChatGPT or any MCP client over OAuth 2.1 with read-only or read-write consent. It never moves money.':
     'Conectează Claude, ChatGPT sau orice client MCP prin OAuth 2.1, cu acord doar pentru citire sau pentru citire și scriere. Nu mută niciodată bani.',
-  'ASML Holding': 'ASML Holding',
-  'In zone · 580-665': 'În zonă · 580–665',
-  'Banca Transilvania': 'Banca Transilvania',
-  'In zone · 25-29': 'În zonă · 25–29',
-  'S&P Global': 'S&P Global',
-  'Above · 440-485': 'Peste · 440–485',
+  'In zone · 52-66': 'În zonă · 52–66',
+  'Above · 15-19': 'Peste · 15–19',
+  'Above · 130-160': 'Peste · 130–160',
   'Claude · Portofoliu connector (read-only scope)': 'Claude · conectorul Portofoliu (doar citire)',
   'What is my net worth in EUR after debt, and are any of my researched stocks in their buy zone?':
     'Care este averea mea netă în EUR după datorii și este vreuna dintre acțiunile analizate în zona de cumpărare?',
   'Called portfolio_summary · list_research': 'A folosit portfolio_summary · list_research',
-  'Your net worth is <b>188,198 EUR</b> (<span>260,198 EUR</span> gross assets minus your <span2>72,000 EUR</span2> mortgage). All 10 holdings are valued: 0 stale, 0 unvalued.':
-    'Averea ta netă este de <b>188.198 EUR</b> (<span>260.198 EUR</span> active brute minus creditul ipotecar de <span2>72.000 EUR</span2>). Toate cele 10 dețineri au valoare: 0 vechi, 0 neevaluate.',
+  'Your net worth is <b>200,785 EUR</b> (<span>275,285 EUR</span> gross assets minus the <span2>74,500 EUR</span2> you owe). All 8 holdings are valued. One value is old: the apartment’s, last confirmed on 16 May.':
+    'Averea ta netă este de <b>200.785 EUR</b> (<span>275.285 EUR</span> active brute minus datoriile de <span2>74.500 EUR</span2>). Toate cele 8 dețineri au valoare. Una este veche: cea a apartamentului, confirmată ultima dată pe 16 mai.',
   Price: 'Preț',
   Target: 'Țintă',
-  'Both <b>ASML Holding</b> (16.9% margin of safety) and <b2>Banca Transilvania</b2> (15.2% margin of safety) sit inside your saved buy zones. S&P Global is 3.6% above its upper edge.':
-    '<b>ASML Holding</b> (marjă de siguranță 16,9%) și <b2>Banca Transilvania</b2> (marjă de siguranță 15,2%) sunt în zonele de cumpărare salvate de tine. S&P Global este cu 3,6% peste limita de sus.',
+  '<b>Northwind Rail</b> (26.4% margin of safety) is inside your saved buy zone. <b2>Meadow Foods</b2> is 10.0% above the upper edge of its zone, and Harbor Software is 34.1% above.':
+    '<b>Northwind Rail</b> (marjă de siguranță 26,4%) este în zona de cumpărare salvată de tine. <b2>Meadow Foods</b2> este cu 10,0% peste limita de sus a zonei, iar Harbor Software cu 34,1%.',
   'ChatGPT, Claude Code and Cursor setup': 'Configurare pentru ChatGPT, Claude Code și Cursor',
   'Inside the ledger · invented demo figures': 'În registru · cifre demonstrative inventate',
   'Product screens': 'Ecrane din aplicație',
@@ -1636,6 +1633,12 @@ export const RO = {
     'Nimic din ce deții nu poate fi evaluat încă, deci nu există o împărțire de arătat. O categorie apare aici imediat ce una dintre dețineri are preț.',
   'Everything you own is valued at zero, so there is no split to show.':
     'Tot ce deții este evaluat la zero, deci nu există o împărțire de arătat.',
+  'no stored valuation from an earlier day to compare against yet':
+    'nu există încă o valoare dintr-o zi anterioară cu care să se compare',
+  'the stored valuation from the earlier day has no time on record':
+    'valoarea din ziua anterioară nu are ora înregistrată',
+  'a price or exchange rate was missing on one of the two days, so the totals cannot be compared':
+    'un preț sau un curs a lipsit într-una din cele două zile, deci totalurile nu se pot compara',
   'the earlier day was stored at zero, so there is no percentage to report':
     'ziua anterioară a fost înregistrată cu zero, deci nu există un procent de arătat',
   'vs. {stamp}': 'față de {stamp}',

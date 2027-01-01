@@ -279,7 +279,7 @@ function WithoutPrices({ rows }: { rows: ShownOverTime['withoutPrices'] }) {
       <ul className="mt-2 space-y-1">
         {rows.map(({ holdingId, name }) => (
           <li key={holdingId} className="[overflow-wrap:anywhere]">
-            <Link to={`/holdings/${holdingId}`} className={QUIET_LINK}>
+            <Link to={`/holdings/${holdingId}/transactions`} className={QUIET_LINK}>
               {name}
             </Link>
           </li>
@@ -365,7 +365,9 @@ export function OverTime({
               ...(yearlyAbove
                 ? [t('The return per year above does count when your money went in.')]
                 : []),
-              t('Dividends count on the day you recorded them.'),
+              t(
+                'Dividends count on the day you recorded them, or on the last day you held the holding if they came after you sold all of it.',
+              ),
             ].join(' ')}
           </p>
         </>

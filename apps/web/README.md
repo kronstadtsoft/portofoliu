@@ -548,7 +548,7 @@ Member-facing text uses only the words in the "Word to use" column.
 | The person who signs in | member | user, keeper, account holder, tenant | The person who holds a membership. |
 | Everything one member records | ledger | record, portfolio, account | All accounts, holdings, research notes, calendar entries, alerts, tags and settings of one member. |
 | The holdings table on a page | holdings, the list | ledger, Holdings ledger | The table of holdings on the Net worth page or the Holdings page. |
-| The settings section for base currency and thresholds | Valuation | Ledger | The base currency, the stale thresholds, the upside basis and the anchoring flag. |
+| The settings section for base currency and thresholds | Valuation | Ledger | The base currency, the stale thresholds, the margin of safety basis and the anchoring flag. |
 | A save that did not go through | "was not saved" | "The ledger refused" | The change did not reach the store; the message names the change, never an actor. |
 | A figure that no refresh has confirmed within the threshold | stale | quiet, gone quiet | A price, an exchange rate or a hand-entered value that no refresh has confirmed within the threshold in Valuation settings. |
 | The latest traded figure from the feed | price | quote | The figure the price feed last fetched for a symbol, with its currency. |

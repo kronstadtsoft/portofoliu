@@ -5,7 +5,7 @@ type Dictionary = Readonly<Record<string, string>>
 
 const EVERYTHING: Dictionary = { ...SAMPLE, ...WRITTEN }
 
-/** The fields of a checklist or a methodology that hold its words. */
+/** The fields of a starter document, or of the sample portfolio, that hold its words. */
 const WORDED: ReadonlySet<string> = new Set([
   'name',
   'description',
@@ -13,6 +13,11 @@ const WORDED: ReadonlySet<string> = new Set([
   'hint',
   'title',
   'text',
+  'note',
+  'institution',
+  'notes',
+  'rationaleNote',
+  'revisionReason',
 ])
 
 function swap(value: unknown, words: Dictionary, holdsWords = true): unknown {

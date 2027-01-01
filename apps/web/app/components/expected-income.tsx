@@ -70,7 +70,7 @@ export function ExpectedIncomeSection({ expected }: { expected: ExpectedIncome |
           <h2 className={KICKER}>{t('Expected in the next 12 months')}</h2>
           <p className="mt-1 text-xs leading-relaxed text-ink-faint">
             {t(
-              'An estimate before tax, at today’s exchange rates: what you hold now, if each holding pays the same as in its last year. A company can change or stop its dividend.',
+              'An estimate at today’s exchange rates: what you hold now, if each holding pays the same as in its last year. Dividends from the price source are before tax. Income you recorded counts as you wrote it. A company can change or stop its dividend.',
             )}
           </p>
         </div>

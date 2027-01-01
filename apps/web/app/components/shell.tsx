@@ -58,8 +58,7 @@ export function Colophon() {
   )
 }
 
-// The 44 px hit area reaches 6 px past the pill; the phone nav's py-1.5 must hold it, because
-// overflow-x-auto also clips vertically.
+// The 44 px hit area reaches 6 px past the pill, so the phone nav leaves 12 px between its rows.
 const NAV_PILL =
   "block rounded-md px-3 py-1.5 text-sm max-md:relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1.5 max-md:after:content-['']"
 
@@ -148,29 +147,6 @@ function useFocusOnNavigate() {
   }, [pathname])
 }
 
-/** On a phone the section row scrolls; it keeps the current section in view. */
-function usePhoneNav() {
-  const ref = useRef<HTMLElement>(null)
-  const { pathname } = useLocation()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the current link moves with the path.
-  useEffect(() => {
-    const nav = ref.current
-    if (nav === null) {
-      return
-    }
-    const active = nav.querySelector<HTMLElement>('[aria-current="page"]')
-    if (active === null) {
-      return
-    }
-    const left = active.offsetLeft - nav.offsetLeft
-    const right = left + active.offsetWidth
-    if (left < nav.scrollLeft || right > nav.scrollLeft + nav.clientWidth) {
-      nav.scrollLeft = Math.max(left - 16, 0)
-    }
-  }, [pathname])
-  return ref
-}
-
 const PENDING_DELAY_MS = 150
 
 function usePendingShown(): boolean {
@@ -219,7 +195,6 @@ export function Shell({
   children: ReactNode
 }) {
   const pending = usePendingShown()
-  const phoneNav = usePhoneNav()
   const mainId = useId()
   useFocusOnNavigate()
   return (
@@ -270,15 +245,9 @@ export function Shell({
               )}
             </div>
           </div>
-          <nav
-            ref={phoneNav}
-            aria-label={t('Main')}
-            className="-mx-2 flex snap-x scroll-px-2 gap-1 overflow-x-auto whitespace-nowrap px-2 py-1.5 [mask-image:linear-gradient(to_right,transparent,black_8px,black_calc(100%-28px),transparent)] [scrollbar-width:none]"
-          >
+          <nav aria-label={t('Main')} className="-mx-3 flex flex-wrap gap-y-3 py-1.5">
             {NAV.map((item) => (
-              <span key={item.to} className="snap-start">
-                <NavItem item={item} />
-              </span>
+              <NavItem key={item.to} item={item} />
             ))}
           </nav>
         </header>

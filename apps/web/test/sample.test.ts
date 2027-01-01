@@ -1,8 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readLanguageFrom } from '../app/i18n/language'
+import { SAMPLE as SAMPLE_WORDS } from '../app/i18n/ro/written'
+import { sampleWords } from '../app/i18n/written.server'
 import { listHoldings, listSnapshotsSince } from '../app/lib/cms-docs.server'
 import { docsOf } from '../app/lib/cms-json'
 import { cmsReader } from '../app/lib/cms-read.server'
 import { computePortfolio } from '../app/lib/portfolio.server'
+import { sampleLedger } from '../app/lib/sample/ledger.server'
 import { sampleReader } from '../app/lib/sample/reader.server'
 import { refuseSampleWrites, showsSample } from '../app/lib/sample/session.server'
 import { listTransactions, readWholeReturn } from '../app/lib/transactions.server'
@@ -97,5 +101,24 @@ describe('who sees it', () => {
     expect(back('/research?status=owned')).toBe('/research?status=owned&unsaved=1')
     expect(refusalOf(asking('/holdings/new', '__Host-payload-token=token', 'POST'))).toBeUndefined()
     expect(refusalOf(asking('/holdings'))).toBeUndefined()
+  })
+})
+
+describe('the sample in Romanian', () => {
+  afterEach(() => readLanguageFrom(() => 'en'))
+
+  it('leaves none of its own texts in English', () => {
+    readLanguageFrom(() => 'ro')
+    const left: string[] = []
+    const { collections } = sampleLedger(new Date())
+    const docs = Object.values(collections).flatMap((rows) => rows())
+    expect(docs.length).toBeGreaterThan(0)
+    JSON.stringify(sampleWords(docs), (key, value: unknown) => {
+      if (typeof value === 'string' && Object.hasOwn(SAMPLE_WORDS, value)) {
+        left.push(`${key}: ${value}`)
+      }
+      return value
+    })
+    expect(left).toEqual([])
   })
 })
