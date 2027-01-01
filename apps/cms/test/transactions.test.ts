@@ -128,6 +128,21 @@ describe('recording a trade', () => {
     expect(income.data).toMatchObject({ quantity: null, changesHolding: false })
   })
 
+  it('keeps the tax withheld on income only, and never below zero', async () => {
+    const paid = { ...BUY, type: 'dividend', taxWithheld: 15 }
+    expect((await recorded(paid)).data).toMatchObject({ taxWithheld: 15 })
+    expect((await recorded({ ...BUY, taxWithheld: 15 })).data).toMatchObject({ taxWithheld: null })
+    const original = { ...paid, id: 9, owner: 2, changesHolding: false }
+    const corrected = (data: Record<string, unknown>) =>
+      beforeValidate(Transactions, ledger().req, {
+        data,
+        originalDoc: original,
+      })
+    expect(await corrected({ type: 'fee' })).toMatchObject({ taxWithheld: null })
+    expect(await corrected({ amount: 90 })).not.toHaveProperty('taxWithheld')
+    expect(await refusal({ ...paid, taxWithheld: -1 })).toContain('below zero')
+  })
+
   it('never changes the holding when an entry is corrected', async () => {
     const fake = ledger()
     const original = { ...BUY, id: 9, owner: 2, changesHolding: true }

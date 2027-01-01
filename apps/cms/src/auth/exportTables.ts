@@ -173,6 +173,7 @@ const transactionsCsv = (transactions: readonly Row[], holdings: readonly Row[])
       'quantity',
       'amount',
       'currency',
+      'tax withheld',
       'changed the holding',
       'notes',
     ],
@@ -189,6 +190,7 @@ const transactionsCsv = (transactions: readonly Row[], holdings: readonly Row[])
           asFiniteNumber(entry['quantity']),
           asFiniteNumber(entry['amount']),
           textOf(entry['currency']),
+          asFiniteNumber(entry['taxWithheld']),
           entry['changesHolding'] === true,
           textOf(entry['notes']),
         ]

@@ -301,6 +301,7 @@ export function sampleLedger(now: Date): DemoStore {
     holdingId,
     day: dayAt(-daysAgo),
     currency: 'EUR',
+    taxWithheld: null,
     changesHolding: false,
     notes: null,
     recordedAt: at(-daysAgo),

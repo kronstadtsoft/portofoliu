@@ -195,7 +195,14 @@ describe('transactionsCsv', () => {
     const [header, first, second] = linesOf(
       transactionsCsv(
         [
-          { id: 2, date: '2026-05-01T00:00:00.000Z', type: 'dividend', holding: 7, amount: 12.5 },
+          {
+            id: 2,
+            date: '2026-05-01T00:00:00.000Z',
+            type: 'dividend',
+            holding: 7,
+            amount: 12.5,
+            taxWithheld: 2,
+          },
           {
             id: 1,
             date: '2026-01-02T00:00:00.000Z',
@@ -211,7 +218,7 @@ describe('transactionsCsv', () => {
       ),
     )
     expect(header).toContain('date,type,holding id,holding')
-    expect(first).toBe('1,2026-01-02,buy,7,World ETF,3,300,EUR,true,')
-    expect(second).toBe('2,2026-05-01,dividend,7,World ETF,,12.5,,false,')
+    expect(first).toBe('1,2026-01-02,buy,7,World ETF,3,300,EUR,,true,')
+    expect(second).toBe('2,2026-05-01,dividend,7,World ETF,,12.5,,2,false,')
   })
 })

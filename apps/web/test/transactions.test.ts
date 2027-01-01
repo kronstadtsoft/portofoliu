@@ -52,6 +52,7 @@ const entry = (
   quantity: null,
   changesHolding: true,
   notes: null,
+  taxWithheld: null,
   recordedAt: null,
   updatedAt: null,
 })
@@ -67,6 +68,7 @@ describe('what the form sends', () => {
         quantity: 1.5,
         amount: 300,
         currency: 'EUR',
+        taxWithheld: null,
         notes: null,
         changesHolding: true,
       },
@@ -78,6 +80,13 @@ describe('what the form sends', () => {
   it('leaves the units out of an entry that is not a trade', () => {
     const read = correctionIn(formOf({ ...BUY, type: 'dividend' }))
     expect(read.ok && read.value['quantity']).toBeNull()
+  })
+
+  it('sends the tax withheld from income, and leaves it out of a trade', () => {
+    const paid = correctionIn(formOf({ ...BUY, type: 'dividend', taxWithheld: '4.5' }))
+    expect(paid.ok && paid.value['taxWithheld']).toBe(4.5)
+    const traded = correctionIn(formOf({ ...BUY, taxWithheld: '4.5' }))
+    expect(traded.ok && traded.value['taxWithheld']).toBeNull()
   })
 
   it.each([
@@ -142,8 +151,8 @@ describe('income', () => {
     expect(incomeRows(income, names)).toEqual({
       lastYear: 73,
       byYear: [
-        { key: '2026', label: '2026', amount: 70 },
-        { key: '2025', label: '2025', amount: 10 },
+        { key: '2026', label: '2026', amount: 70, tax: null },
+        { key: '2025', label: '2025', amount: 10, tax: null },
       ],
       byHolding: [
         { key: '7', label: 'World ETF', amount: 53 },
@@ -151,6 +160,23 @@ describe('income', () => {
       ],
       unconverted: 1,
     })
+  })
+
+  it('adds up the tax withheld apart from what was received', () => {
+    const income = receivedIncome(
+      [
+        { ...entry('dividend', '2026-06-01', 85, 'USD'), taxWithheld: 15 },
+        { ...entry('interest', '2026-05-01', 9), taxWithheld: 1 },
+        entry('dividend', '2026-04-01', 5),
+        entry('dividend', '2025-04-01', 5),
+      ],
+      factorOf,
+      '2026-12-24',
+    )
+    expect(income?.byYear).toEqual([
+      { year: '2026', amount: 56.5, tax: 8.5 },
+      { year: '2025', amount: 5, tax: null },
+    ])
   })
 
   it('waits for the day that income is dated', () => {

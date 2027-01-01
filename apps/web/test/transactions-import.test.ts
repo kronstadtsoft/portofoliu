@@ -115,6 +115,7 @@ const entry = (over: Partial<LedgerTransaction>): LedgerTransaction => ({
   currency: 'EUR',
   changesHolding: true,
   notes: null,
+  taxWithheld: null,
   recordedAt: null,
   updatedAt: null,
   ...over,

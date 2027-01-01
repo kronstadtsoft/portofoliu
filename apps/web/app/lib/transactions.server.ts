@@ -163,7 +163,7 @@ const NOT_ON_HOLDING = phrase(
   'The transaction is in the list, but its holding has not changed yet. Wait a moment and save again. If this message stays, delete the transaction from the list and record it again.',
 )
 
-const SAME_FIELDS = ['type', 'quantity', 'amount', 'currency', 'notes'] as const
+const SAME_FIELDS = ['type', 'quantity', 'amount', 'currency', 'taxWithheld', 'notes'] as const
 
 const sameEntry = (doc: Record<string, unknown>, body: Record<string, unknown>): boolean =>
   asRelationId(doc['holding']) === body['holding'] &&

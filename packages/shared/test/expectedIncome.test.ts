@@ -57,6 +57,7 @@ const received = (over: Partial<LedgerTransaction>): LedgerTransaction => ({
   currency: 'EUR',
   notes: null,
   changesHolding: false,
+  taxWithheld: null,
   recordedAt: null,
   updatedAt: null,
   ...over,

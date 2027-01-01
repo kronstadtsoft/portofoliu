@@ -1,6 +1,6 @@
 import { type LedgerTransaction, TRANSACTION_TYPE_LABELS } from '@portfolio/shared'
 import { Link } from 'react-router'
-import { said, t } from '../i18n/text'
+import { rich, said, t } from '../i18n/text'
 import { formatDay } from '../lib/formats'
 import { Quantity } from './holdings-ledger'
 import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from './table'
@@ -66,6 +66,13 @@ export function TransactionsTable({
               </Td>
               <Td align="right" flush={true} className="whitespace-nowrap">
                 <Money amount={entry.amount} currency={entry.currency} />
+                {entry.taxWithheld === null ? null : (
+                  <span className="block text-xs text-ink-faint">
+                    {rich('tax {amount}', {
+                      amount: <Money amount={entry.taxWithheld} currency={entry.currency} />,
+                    })}
+                  </span>
+                )}
               </Td>
             </Row>
           ))}

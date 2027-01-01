@@ -41,6 +41,7 @@ const entry = (holdingId: number, over: Partial<LedgerTransaction> = {}): Ledger
     currency: 'EUR',
     changesHolding: false,
     notes: null,
+    taxWithheld: null,
     recordedAt: null,
     updatedAt: null,
     ...over,

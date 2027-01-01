@@ -4,6 +4,7 @@ import {
   type CurrencyCode,
   calendarDay,
   factorOnDay,
+  isIncome,
   isLiabilityKind,
   isTrade,
   MS_PER_DAY,
@@ -114,6 +115,7 @@ const settleTransaction: CollectionBeforeValidateHook<Transaction> = ({
   const trade = isTrade(type)
   const quantity = asFiniteNumber(row.quantity)
   const amount = amountProblem(asFiniteNumber(row.amount), trade)
+  const income = isIncome(type)
   const day = settledDay(row.date)
   const problems: FieldRefusal[] = [
     ...('problem' in day ? [{ path: 'date', ...day.problem }] : []),
@@ -121,6 +123,9 @@ const settleTransaction: CollectionBeforeValidateHook<Transaction> = ({
       ? [{ path: 'quantity', message: NO_QUANTITY }]
       : []),
     ...(amount === null ? [] : [{ path: 'amount', message: amount }]),
+    ...(income && (asFiniteNumber(row.taxWithheld) ?? 0) < 0
+      ? [{ path: 'taxWithheld', message: BELOW_ZERO }]
+      : []),
   ]
   if ('problem' in day || problems.length > 0) {
     return refuse(req, problems)
@@ -129,6 +134,7 @@ const settleTransaction: CollectionBeforeValidateHook<Transaction> = ({
     ...data,
     date: day.at,
     ...(trade ? {} : { quantity: null }),
+    ...(income ? {} : { taxWithheld: null }),
     ...(operation === 'create' && !trade ? { changesHolding: false } : {}),
   }
 }

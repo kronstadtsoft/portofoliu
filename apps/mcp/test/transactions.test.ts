@@ -283,6 +283,19 @@ describe('record_transaction', () => {
     expect(writes).toEqual([])
   })
 
+  it('keeps the tax withheld from income, and refuses it on a trade', async () => {
+    const { quantity: _, ...paid } = { ...buy, type: 'dividend', amount: 85, taxWithheld: 15 }
+    const { writes } = await ask('record_transaction', paid)
+    expect(writes).toEqual([
+      expect.objectContaining({ body: expect.objectContaining({ amount: 85, taxWithheld: 15 }) }),
+    ])
+
+    const traded = { ...buy, changesHolding: false, taxWithheld: 15 }
+    const refused = await ask('record_transaction', traded)
+    expect(textOf(refused.result)).toContain('Nothing was saved. taxWithheld')
+    expect(refused.writes).toEqual([])
+  })
+
   it('refuses a correction that would move the transaction', async () => {
     const { result, writes } = await ask('record_transaction', { id: 9, holdingId: 5 })
     expect(textOf(result)).toContain('cannot move a transaction')

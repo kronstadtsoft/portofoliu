@@ -161,6 +161,7 @@ const BLANK_TRANSACTION: Omit<LedgerTransaction, 'id' | 'holdingId'> = {
   quantity: null,
   amount: 0,
   currency: 'EUR',
+  taxWithheld: null,
   changesHolding: false,
   notes: null,
   recordedAt: null,
