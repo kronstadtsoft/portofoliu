@@ -36,6 +36,8 @@ export interface RevisionTimelineData {
   readonly revisions: readonly RevisionPoint[]
   readonly prices: readonly PricePoint[]
   readonly currency: string
+  /** Earlier values were in another currency, so `revisions` leaves them out. */
+  readonly otherCurrency: boolean
   readonly streak: number
   readonly flagged: boolean
   readonly truncated: boolean
@@ -57,6 +59,17 @@ function shiftDays(iso: string, days: number): string | null {
     return null
   }
   return new Date(at.getTime() + days * DAY_MS).toISOString()
+}
+
+/** Whether the note ever held a value in a currency other than the one it has now. */
+export function changedCurrency(rows: readonly ResearchVersionRow[]): boolean {
+  const held = new Set(
+    rows.flatMap((row) => {
+      const currency = asText(asRecord(row.doc['intrinsicValue'])?.['currency'])
+      return currency === null || effectiveValuation(row.doc) === null ? [] : [currency]
+    }),
+  )
+  return held.size > 1
 }
 
 /** The revisions in the currency of now: values in two currencies are not on one scale. */

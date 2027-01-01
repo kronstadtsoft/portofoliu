@@ -141,13 +141,13 @@ function ExposureFormScreen() {
         : { draft: exposureDraftOf(data.written), updatedAt: data.updatedAt },
     [data],
   )
-  const { draft, opened, update, read } = useDraft(
+  const { draft, opened, held, update, read } = useDraft(
     BLANK_EXPOSURE,
     stored,
     exposureSave,
     exposureLeft,
   )
-  const { busy, error, save, leave } = useWrite(draft)
+  const { busy, error, guard, save, leave } = useWrite(draft, held)
   const reading = useWrite({})
   const words = t.exposure
   const allBorrowed = written.length > 0 && written.every(({ borrowed }) => borrowed)
@@ -166,6 +166,7 @@ function ExposureFormScreen() {
       title={words.title}
       error={error}
       busy={busy}
+      guard={guard}
       // A save now would leave out the file that is being read.
       ready={opened !== null && !reading.busy}
       onSave={handleSave}

@@ -196,7 +196,7 @@ export default function ResearchListScreen() {
               <Card key={entry.id} style={{ gap: space.sm }}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`${entry.company}. ${t.holdings.openNote}`}
+                  accessibilityHint={t.holdings.openNote}
                   onPress={() => router.push(`/research/${entry.id}`)}
                   style={{ gap: space.sm }}
                 >

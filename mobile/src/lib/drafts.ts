@@ -57,6 +57,18 @@ export function shouldFollow<T>(
   return opened === null || (!same(stored, opened) && same(draft, opened.draft))
 }
 
+/**
+ * A started draft moved onto a newer version of its record: the fields the member changed stay as
+ * typed, and the others follow the record, so that saving writes back nothing they did not touch.
+ */
+export const rebased = <T extends object>(draft: T, opened: T, newer: T): T =>
+  Object.fromEntries(
+    Object.entries(draft).map(([key, value]) => {
+      const field = key as keyof T
+      return [key, same(value, opened[field]) ? newer[field] : value]
+    }),
+  ) as T
+
 export type DraftProblem = 'required' | 'number' | 'negative' | 'not-positive' | 'over-100' | 'date'
 
 export type DraftProblems = Readonly<Record<string, DraftProblem>>

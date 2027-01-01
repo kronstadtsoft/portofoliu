@@ -58,12 +58,12 @@ function AccountFormScreen() {
     editId === null ? null : (accountsQuery.data?.accounts.find((a) => a.id === editId) ?? null)
   const settings = useSettingsQuery()
   const baseCurrency = settings.data?.settings.baseCurrency
-  const { draft, opened, update, read } = useDraft(
+  const { draft, opened, held, update, read } = useDraft(
     { ...BLANK, currency: baseCurrency ?? BLANK.currency },
     existing === null ? null : { draft: draftOf(existing), updatedAt: existing.updatedAt ?? null },
     readAccount,
   )
-  const { busy, error, problem, save, confirm, leave } = useWrite(draft)
+  const { busy, error, guard, problem, save, confirm, leave } = useWrite(draft, held)
   const requestId = useRequestId()
 
   function handleSave() {
@@ -82,6 +82,7 @@ function AccountFormScreen() {
       title={editId === null ? t.holdings.newAccount : t.holdings.editAccount}
       error={error}
       busy={busy}
+      guard={guard}
       ready={editId === null ? baseCurrency !== undefined || settings.isError : opened !== null}
       onSave={handleSave}
       actions={

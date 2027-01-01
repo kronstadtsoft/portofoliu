@@ -49,12 +49,12 @@ function ResearchFormScreen() {
   )
   const settings = useSettingsQuery()
   const baseCurrency = settings.data?.settings.baseCurrency
-  const { draft, opened, update, read } = useDraft(
+  const { draft, opened, held, update, read } = useDraft(
     newResearchDraft(baseCurrency ?? 'EUR'),
     stored,
     (sent, from) => researchSave(sent, from, mark, new Date()),
   )
-  const { busy, error, problem, save, confirm } = useWrite(draft)
+  const { busy, error, guard, problem, save, confirm } = useWrite(draft, held)
   const requestId = useRequestId()
   const formatted = useMemo(() => formattedProse(existing), [existing])
 
@@ -88,6 +88,7 @@ function ResearchFormScreen() {
       title={editId ? t.research.editNote : t.research.newNote}
       error={error}
       busy={busy}
+      guard={guard}
       ready={editId === '' ? baseCurrency !== undefined || settings.isError : opened !== null}
       onSave={handleSave}
       actions={

@@ -13,6 +13,7 @@ import {
   newTransactionDraft,
   numberText,
   type OpenedDraft,
+  rebased,
   researchDraftOf,
   researchSave,
   type SettingsDraft,
@@ -255,6 +256,15 @@ describe('a record that refreshes behind its editor', () => {
     expect(shouldFollow(v2, v1, { name: 'A' })).toBe(true)
     expect(shouldFollow(v2, v1, { name: 'Mine' })).toBe(false)
     expect(shouldFollow(v1, v1, { name: 'A' })).toBe(false)
+  })
+})
+
+describe('a draft moved onto a newer version', () => {
+  test('keeps what the member changed and follows the rest', () => {
+    const opened = { title: 'Old', status: 'draft', text: 'One' }
+    const draft = { ...opened, text: 'Mine' }
+    const newer = { title: 'New', status: 'current', text: 'Theirs' }
+    expect(rebased(draft, opened, newer)).toEqual({ ...newer, text: 'Mine' })
   })
 })
 

@@ -414,7 +414,7 @@ function ReviewStep({
           {fill(words.notTrades, {
             missing: missing
               .map((field) => fill(words.quoted, { name: words.field[field] }))
-              .join(', '),
+              .join(` ${t.common.and} `),
           })}
         </Notice>
       )}

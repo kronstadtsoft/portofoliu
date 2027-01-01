@@ -1,16 +1,18 @@
 import { CURRENCY_CODES, type CurrencyCode } from '@portfolio/shared'
 import * as Crypto from 'expo-crypto'
-import { router, Stack } from 'expo-router'
+import { router, Stack, usePreventRemove } from 'expo-router'
 import { type ReactNode, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import type { HeldDraft } from '@/hooks/useDraft'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
+import { ApiError } from '@/lib/api'
 import { readDecimal } from '@/lib/decimalMark'
 import type { DraftProblems, SaveBody } from '@/lib/drafts'
 import { errorText } from '@/lib/errors'
 import { formatQuantity } from '@/lib/format'
 import { closeKeyboard } from '@/lib/keyboard'
-import { Button, Chip, Field, type FieldProps, Notice, ScreenScroll } from './primitives'
+import { Button, Chip, Field, type FieldProps, Note, Notice, ScreenScroll } from './primitives'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from './theme'
 
 /** The value at a field's path, such as `scenarios.0.value`. */
@@ -35,24 +37,40 @@ interface Refusal {
 
 const NOTHING_REFUSED: Refusal = { problems: {}, reason: null, draft: {} }
 
+const NOTHING_HELD: HeldDraft = { unsaved: false, newer: null }
+
+/** What the frame of an editor asks before it closes, and offers when the record moved on. */
+export interface EditorGuard {
+  readonly unsaved: boolean
+  readonly newer: HeldDraft['newer']
+}
+
 /** Runs one write at a time and keeps its failure where the form can show it. */
-export function useWrite(draft: object) {
+export function useWrite(draft: object, held: HeldDraft = NOTHING_HELD) {
   const { t } = useI18n()
   const invalidate = useInvalidateLedger()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [refused, setRefused] = useState<Refusal>(NOTHING_REFUSED)
+  const [stale, setStale] = useState(false)
+  const [written, setWritten] = useState(false)
 
   /** `writes` is false for a question that cannot have changed the ledger, whatever it answers. */
   async function run(write: () => Promise<void>, { writes = true } = {}) {
     setBusy(true)
     setError(null)
+    setStale(false)
     setRefused(NOTHING_REFUSED)
     await closeKeyboard()
     try {
       await write()
+      if (writes) {
+        // The editor is closing by now, with nothing left to lose.
+        setWritten(true)
+      }
     } catch (err) {
       setError(errorText(err, t))
+      setStale(err instanceof ApiError && err.code === 'stale-write')
       // The write may have reached the record all the same, or met a newer version of it.
       if (writes) {
         void invalidate()
@@ -102,6 +120,17 @@ export function useWrite(draft: object) {
   const standing =
     refused.reason !== null && JSON.stringify(refused.draft) === JSON.stringify(draft)
 
+  const { newer } = held
+  const settle = (how: () => void) => () => {
+    how()
+    setError(null)
+    setStale(false)
+  }
+  const guard: EditorGuard = {
+    unsaved: held.unsaved && !busy && !written,
+    newer: stale && newer !== null ? { take: settle(newer.take), keep: settle(newer.keep) } : null,
+  }
+
   /** Closes a saved editor without waiting for the screens behind it to read the record again. */
   function leave() {
     void invalidate()
@@ -110,6 +139,7 @@ export function useWrite(draft: object) {
 
   return {
     busy,
+    guard,
     error: error ?? (standing ? refused.reason : null),
     problem,
     run,
@@ -134,6 +164,7 @@ export function EditorScreen({
   saveLabel,
   busyLabel,
   over = false,
+  guard = NOTHING_HELD,
   children,
   actions,
 }: {
@@ -147,11 +178,26 @@ export function EditorScreen({
   readonly busyLabel?: string
   /** Nothing is left to cancel, only to close. */
   readonly over?: boolean
+  readonly guard?: EditorGuard
   readonly children: ReactNode
   readonly actions?: ReactNode
 }) {
   const c = useColors()
   const { t } = useI18n()
+  const [discarded, setDiscarded] = useState(false)
+  usePreventRemove(guard.unsaved && !discarded, ({ repeat }) => {
+    Alert.alert(t.common.unsavedTitle, t.common.unsavedBody, [
+      { text: t.common.keepEditing, style: 'cancel' },
+      {
+        text: t.common.discard,
+        style: 'destructive',
+        onPress: () => {
+          setDiscarded(true)
+          repeat()
+        },
+      },
+    ])
+  })
   return (
     <>
       <Stack.Screen
@@ -180,6 +226,13 @@ export function EditorScreen({
       <ScreenScroll keyboardAware={true}>
         {children}
         {error === null ? null : <Notice tone="alert">{error}</Notice>}
+        {guard.newer === null ? null : (
+          <View style={{ gap: space.sm }}>
+            <Note>{t.common.newerBody}</Note>
+            <Button label={t.common.takeNewer} variant="quiet" onPress={guard.newer.take} />
+            <Button label={t.common.keepMine} variant="quiet" onPress={guard.newer.keep} />
+          </View>
+        )}
         <Button
           label={busy ? (busyLabel ?? t.common.saving) : (saveLabel ?? t.common.save)}
           busy={busy}

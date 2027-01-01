@@ -699,6 +699,7 @@ export function researchDetailOf(
     timeline: {
       revisions: [...note.earlierValues, ...(present === null ? [] : [present])],
       currency: intrinsicValue.currency ?? '',
+      otherCurrency: note.otherCurrency,
       streak: 0,
       flagged: false,
       truncated: false,

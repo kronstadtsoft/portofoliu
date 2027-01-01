@@ -46,12 +46,12 @@ function HoldingFormScreen() {
         : { draft: holdingDraftOf(existing, baseCurrency, mark), updatedAt: existing.updatedAt },
     [existing, baseCurrency, mark],
   )
-  const { draft, opened, update, read } = useDraft(
+  const { draft, opened, held, update, read } = useDraft(
     newHoldingDraft(baseCurrency),
     stored,
     (sent, from) => holdingSave(sent, from, mark, new Date()),
   )
-  const { busy, error, problem, run, save, confirm, leave } = useWrite(draft)
+  const { busy, error, guard, problem, run, save, confirm, leave } = useWrite(draft, held)
   const requestId = useRequestId()
 
   const liability = isLiabilityKind(draft.kind)
@@ -73,6 +73,7 @@ function HoldingFormScreen() {
       title={editId === null ? t.holdings.newHolding : t.holdings.editHolding}
       error={error}
       busy={busy}
+      guard={guard}
       ready={
         editId === null
           ? holdingsQuery.data !== undefined || holdingsQuery.isError

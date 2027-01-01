@@ -19,7 +19,11 @@ export default function TargetsFormScreen() {
   const stored = useSettingsQuery().data?.settings
   const [typed, setTyped] = useState<Partial<TargetsDraft>>({})
   const draft: TargetsDraft = { ...targetsDraftOf(stored?.targets, mark), ...typed }
-  const { busy, error, problem, save, refuse, confirm, leave } = useWrite(draft)
+  const unsaved = JSON.stringify(draft) !== JSON.stringify(targetsDraftOf(stored?.targets, mark))
+  const { busy, error, guard, problem, save, refuse, confirm, leave } = useWrite(draft, {
+    unsaved,
+    newer: null,
+  })
 
   async function store(body: Record<string, unknown>) {
     await api.updateSettings(body)
@@ -40,6 +44,7 @@ export default function TargetsFormScreen() {
       title={t.targets.title}
       error={error}
       busy={busy}
+      guard={guard}
       ready={stored !== undefined}
       onSave={handleSave}
       actions={

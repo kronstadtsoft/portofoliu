@@ -42,6 +42,15 @@ export const en = {
     save: 'Save',
     saving: 'Saving…',
     cancel: 'Cancel',
+    and: 'and',
+    unsavedTitle: 'Discard your changes?',
+    unsavedBody: 'What you changed here has not been saved.',
+    keepEditing: 'Keep editing',
+    discard: 'Discard',
+    newerBody:
+      'You can take the newer version, or keep what you changed and save it over that one.',
+    takeNewer: 'Load the newer version',
+    keepMine: 'Keep my changes',
     delete: 'Delete',
     deleting: 'Deleting…',
     edit: 'Edit',
@@ -379,6 +388,8 @@ export const en = {
   },
   research: {
     timeline: 'What you thought it was worth',
+    otherCurrency:
+      'The values from before the change of currency are not shown: they are not on the same scale.',
     notMoved: 'Your value has not changed yet. Each change appears here with its reason.',
     noReason: 'No reason given',
     fromScenarios: 'from the scenarios',
@@ -717,6 +728,10 @@ export const en = {
       'A methodology is your standing answer to “how do I decide?”: your principles, what you understand well enough to value, and your rules for valuing, sizing and selling. Write it calmly, and check a hurried decision against it.',
     versioned:
       'Every save keeps the text before it, so you can see what you used to believe and when it changed.',
+    startSaves:
+      'What you start is saved at once as your current document. You can edit or delete it.',
+    oneCurrent: 'To start another document, first set this one to Draft or Archived.',
+    gone: 'This document no longer exists.',
     noneCurrent:
       'None of your documents is the current one. Open one and set its status to Current, or start another below.',
     skeleton: 'Start from an outline',
@@ -732,7 +747,7 @@ export const en = {
     archives: 'Saving this one as current archives the one that was current before.',
     text: 'Text',
     textHint:
-      'A blank line starts a new paragraph. A line that begins with “## ” is a heading, and with “### ” a smaller one.',
+      'A blank line starts a new paragraph. A line on its own, with a blank line before and after it, is a heading if it begins with “## ”, and a smaller one with “### ”.',
     formatted:
       'This document has formatting that cannot be edited here, so the text stays as it is. You can change the title and the status.',
     remove:
@@ -1057,6 +1072,14 @@ export const ro: Messages = {
     save: 'Salvează',
     saving: 'Se salvează…',
     cancel: 'Anulează',
+    and: 'și',
+    unsavedTitle: 'Renunți la modificări?',
+    unsavedBody: 'Ce ai modificat aici nu este salvat.',
+    keepEditing: 'Continuă',
+    discard: 'Renunță',
+    newerBody: 'Poți lua versiunea mai nouă sau poți păstra ce ai modificat și salva peste ea.',
+    takeNewer: 'Ia versiunea mai nouă',
+    keepMine: 'Păstrează ce am scris',
     delete: 'Șterge',
     deleting: 'Se șterge…',
     edit: 'Modifică',
@@ -1413,6 +1436,8 @@ export const ro: Messages = {
   },
   research: {
     timeline: 'Cât ai crezut că valorează',
+    otherCurrency:
+      'Valorile dinainte de schimbarea monedei nu apar: nu se pot compara cu cele de acum.',
     notMoved: 'Valoarea ta nu s-a schimbat încă. Fiecare schimbare apare aici, cu motivul ei.',
     noReason: 'Fără motiv scris',
     fromScenarios: 'din scenarii',
@@ -1792,6 +1817,9 @@ export const ro: Messages = {
       'Metodologia este răspunsul tău de durată la „cum decid?”: principiile, ce înțelegi destul de bine ca să evaluezi și regulile de evaluare, de mărime a pozițiilor și de vânzare. Scrie-o pe îndelete și compară cu ea o decizie luată în grabă.',
     versioned:
       'Fiecare salvare păstrează textul anterior, deci poți vedea ce credeai înainte și când s-a schimbat.',
+    startSaves: 'Ce începi se salvează imediat ca document curent. Îl poți modifica sau șterge.',
+    oneCurrent: 'Ca să începi alt document, pune-l întâi pe acesta pe Ciornă sau Arhivat.',
+    gone: 'Documentul nu mai există.',
     noneCurrent:
       'Niciun document nu este cel curent. Deschide unul și alege starea Curent sau începe altul mai jos.',
     skeleton: 'Începe de la o schiță',
@@ -1807,7 +1835,7 @@ export const ro: Messages = {
     archives: 'Dacă îl salvezi drept curent, cel curent până acum se arhivează.',
     text: 'Text',
     textHint:
-      'Un rând gol începe un paragraf nou. Un rând care începe cu „## ” este un titlu, iar cu „### ” unul mai mic.',
+      'Un rând gol începe un paragraf nou. Un rând singur, cu câte un rând gol înainte și după, este un titlu dacă începe cu „## ” și un titlu mai mic dacă începe cu „### ”.',
     formatted:
       'Documentul are formatare care nu se poate modifica aici, deci textul rămâne cum este. Poți schimba titlul și starea.',
     remove: '„{name}” și toate versiunile anterioare se șterg definitiv. Nu poți reveni.',

@@ -32,6 +32,7 @@ import {
   ScreenScroll,
   StatusBadge,
 } from '@/ui/primitives'
+import { useWayOut } from '@/ui/SheetScreen'
 import { fonts, MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
 
 export default perRecord(ResearchDetailScreen)
@@ -46,6 +47,7 @@ function ResearchDetailScreen() {
 
   const query = useResearchDetailQuery(id)
   const note = query.data
+  const wayOut = useWayOut()
 
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -61,7 +63,7 @@ function ResearchDetailScreen() {
   if (query.isLoading && !note) {
     return (
       <>
-        <Stack.Screen options={{ title: t.research.title }} />
+        <Stack.Screen options={{ title: t.research.title, ...wayOut }} />
         <LoadingState label={t.common.loading} />
       </>
     )
@@ -70,7 +72,7 @@ function ResearchDetailScreen() {
   if (!note) {
     return (
       <>
-        <Stack.Screen options={{ title: t.research.title }} />
+        <Stack.Screen options={{ title: t.research.title, ...wayOut }} />
         <ErrorState query={query} />
       </>
     )
@@ -227,7 +229,7 @@ function ResearchDetailScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: note.company }} />
+      <Stack.Screen options={{ title: note.company, ...wayOut }} />
       <ScreenScroll
         keyboardAware={true}
         onRefresh={() => query.refetch()}

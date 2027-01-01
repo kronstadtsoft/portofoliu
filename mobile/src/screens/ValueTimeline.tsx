@@ -13,12 +13,12 @@ export function ValueTimeline({
 }) {
   const { t, locale } = useI18n()
   const words = t.research
-  const { revisions, currency, streak, flagged, truncated } = timeline
+  const { revisions, currency, otherCurrency, streak, flagged, truncated } = timeline
   return (
     <Card style={{ gap: space.sm }}>
       <Kicker>{words.timeline}</Kicker>
       {flagged ? <Notice>{fill(words.tracking, { streak: String(streak) })}</Notice> : null}
-      {revisions.length < 2 ? <Note>{words.notMoved}</Note> : null}
+      {revisions.length < 2 && !otherCurrency ? <Note>{words.notMoved}</Note> : null}
       {revisions.length < 2
         ? null
         : [...revisions]
@@ -34,6 +34,7 @@ export function ValueTimeline({
                 value={formatMoney(value, currency, { price: true, locale })}
               />
             ))}
+      {otherCurrency ? <Note>{words.otherCurrency}</Note> : null}
       {truncated ? <Note>{words.timelineCut}</Note> : null}
     </Card>
   )

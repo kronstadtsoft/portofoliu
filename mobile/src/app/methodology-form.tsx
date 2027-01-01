@@ -16,7 +16,16 @@ import { changedFields, type SaveBody } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
 import { ChipWrap, EditorScreen, useWrite } from '@/ui/forms'
 import { perRecord } from '@/ui/perRecord'
-import { Button, Chip, ErrorState, Field, Kicker, LoadingState, Note } from '@/ui/primitives'
+import {
+  Button,
+  Chip,
+  ErrorState,
+  Field,
+  Kicker,
+  LoadingState,
+  Note,
+  Notice,
+} from '@/ui/primitives'
 
 interface Draft {
   readonly title: string
@@ -65,8 +74,8 @@ function MethodologyFormScreen() {
     [document],
   )
   const plain = document === null || isPlainLexical(document.body)
-  const { draft, opened, update, read } = useDraft<Draft>(BLANK, stored, readDraft)
-  const { busy, error, problem, save, confirm, leave } = useWrite(draft)
+  const { draft, opened, held, update, read } = useDraft<Draft>(BLANK, stored, readDraft)
+  const { busy, error, guard, problem, save, confirm, leave } = useWrite(draft, held)
 
   function handleSave() {
     save(read(), async (body) => {
@@ -82,6 +91,7 @@ function MethodologyFormScreen() {
       title={words.title}
       error={error}
       busy={busy}
+      guard={guard}
       ready={opened !== null}
       onSave={handleSave}
       actions={
@@ -103,6 +113,8 @@ function MethodologyFormScreen() {
       {opened === null ? (
         query.isLoading ? (
           <LoadingState label={t.common.loading} />
+        ) : query.isSuccess && !query.isFetching ? (
+          <Notice tone="warn">{words.gone}</Notice>
         ) : (
           <ErrorState query={query} />
         )

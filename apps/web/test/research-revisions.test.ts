@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   anchoringStreak,
+  changedCurrency,
   dailyPrices,
   type PricePoint,
   priceSeriesFor,
@@ -239,5 +240,19 @@ describe('anchoringStreak', () => {
   it('has no verdict to give on a single revision', () => {
     expect(anchoringStreak([revision(40, 100)], rising, 3)).toEqual({ streak: 0, flagged: false })
     expect(anchoringStreak([], rising, 3)).toEqual({ streak: 0, flagged: false })
+  })
+})
+
+describe('changedCurrency', () => {
+  const valued = (valuePerShare: number | null, currency: string) =>
+    version('2026-01-01T00:00:00.000Z', { intrinsicValue: { valuePerShare, currency } })
+
+  it('is true once a value was in another currency', () => {
+    expect(changedCurrency([valued(100, 'USD'), valued(100, 'RON')])).toBe(true)
+    expect(changedCurrency([valued(100, 'RON'), valued(120, 'RON')])).toBe(false)
+  })
+
+  it('leaves out a currency that never held a value', () => {
+    expect(changedCurrency([valued(null, 'USD'), valued(100, 'RON')])).toBe(false)
   })
 })

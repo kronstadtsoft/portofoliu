@@ -198,8 +198,11 @@ function noteWith(note: StoredNote, body: Body): StoredNote {
     earlierValues: sameCurrency
       ? [...note.earlierValues, ...(revalued && before !== null ? [before] : [])]
       : [],
+    otherCurrency: note.otherCurrency || (!sameCurrency && before !== null),
     revisionReason:
-      revalued && body['revisionReason'] === undefined ? null : written.revisionReason,
+      (revalued || !sameCurrency) && body['revisionReason'] === undefined
+        ? null
+        : written.revisionReason,
   }
   return body['buyZone'] === undefined
     ? next

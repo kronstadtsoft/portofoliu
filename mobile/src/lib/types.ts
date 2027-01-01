@@ -443,6 +443,8 @@ export interface ResearchDetailData {
   readonly timeline?: {
     readonly revisions: readonly ValueRevision[]
     readonly currency: string
+    /** Earlier values were in another currency and are left out. */
+    readonly otherCurrency: boolean
     readonly streak: number
     readonly flagged: boolean
     readonly truncated: boolean

@@ -39,4 +39,23 @@ const stampBuyZone: CollectionBeforeChangeHook = ({ data, originalDoc }) => {
   return { ...incoming, buyZone: { ...zone, stale } }
 }
 
-export { stampBuyZone }
+const worthOf = (doc: Record<string, unknown>): string =>
+  JSON.stringify([effectiveValuation(doc), asRecord(doc['intrinsicValue'])?.['currency'] ?? null])
+
+/**
+ * A reason explains one revision. A write that moves the value and sends no reason would otherwise
+ * keep the last one, and the history would show it beside a change it says nothing about.
+ */
+const dropSpentReason: CollectionBeforeChangeHook = ({ data, originalDoc, operation, req }) => {
+  const incoming = asRecord(data) ?? {}
+  const original = asRecord(originalDoc) ?? {}
+  // Payload fills `data` from the stored note, so only the request tells what was sent.
+  const sent = asRecord(req.data)
+  const revised = worthOf({ ...original, ...incoming }) !== worthOf(original)
+
+  return operation === 'update' && sent !== null && sent['revisionReason'] === undefined && revised
+    ? { ...incoming, revisionReason: null }
+    : incoming
+}
+
+export { dropSpentReason, stampBuyZone }

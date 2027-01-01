@@ -1,8 +1,11 @@
-import { HEADING_PREFIXES, PARAGRAPH_BREAK, textFromLexical } from '@portfolio/shared'
+import {
+  HEADING_PREFIXES,
+  headingPrefixOf,
+  PARAGRAPH_BREAK,
+  textFromLexical,
+} from '@portfolio/shared'
 import { Text, View } from 'react-native'
 import { MAX_FONT_SCALE, space, useColors } from './theme'
-
-const MARKS = Object.values(HEADING_PREFIXES)
 
 export const hasText = (value: unknown): boolean => textFromLexical(value).trim() !== ''
 
@@ -15,25 +18,25 @@ export function Prose({ value }: { readonly value: unknown }) {
   return (
     <View style={{ gap: space.md }}>
       {parts.map((part, at) => {
-        const mark = MARKS.find((one) => part.startsWith(one))
+        const tag = headingPrefixOf(part)
         return (
           <Text
             // biome-ignore lint/suspicious/noArrayIndexKey: two paragraphs can read the same, and none of them holds state.
             key={at}
             selectable={true}
-            accessibilityRole={mark === undefined ? 'text' : 'header'}
+            accessibilityRole={tag === null ? 'text' : 'header'}
             maxFontSizeMultiplier={MAX_FONT_SCALE}
             style={
-              mark === undefined
+              tag === null
                 ? { fontSize: 15, lineHeight: 23, color: c.ink }
                 : {
-                    fontSize: mark === HEADING_PREFIXES.h2 ? 18 : 16,
+                    fontSize: tag === 'h2' ? 18 : 16,
                     fontWeight: '600',
                     color: c.ink,
                   }
             }
           >
-            {mark === undefined ? part : part.slice(mark.length)}
+            {tag === null ? part : part.slice(HEADING_PREFIXES[tag].length)}
           </Text>
         )
       })}

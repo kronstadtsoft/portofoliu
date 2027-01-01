@@ -3,6 +3,7 @@ import { asNumber, asRecord, asText } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
 import {
   anchoringStreak,
+  changedCurrency,
   type PriceRow,
   priceSeriesFor,
   type ResearchVersionRow,
@@ -110,6 +111,7 @@ export async function readRevisionTimeline(
     revisions,
     prices,
     currency: request.currency,
+    otherCurrency: changedCurrency(history.rows),
     streak: verdict.streak,
     flagged: settings.anchoringFlagEnabled && verdict.flagged,
     truncated: history.truncated,

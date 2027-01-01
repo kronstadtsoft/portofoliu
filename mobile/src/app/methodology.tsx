@@ -99,6 +99,7 @@ function Start({ another }: { readonly another: boolean }) {
       <Kicker>{another ? words.another : words.nothing}</Kicker>
       <Note>{words.about}</Note>
       <Note>{words.versioned}</Note>
+      <Note>{words.startSaves}</Note>
       {error === null ? null : <Notice tone="alert">{error}</Notice>}
       <Button label={words.skeleton} busy={busy} onPress={() => start('skeleton')} />
       <Button label={words.blank} variant="quiet" disabled={busy} onPress={() => start('blank')} />
@@ -118,7 +119,11 @@ function Documents({ data }: { readonly data: MethodologyData }) {
         <Notice>{t.methodology.noneCurrent}</Notice>
       ) : null}
       <Others documents={others} timeZone={timeZone} />
-      {current === undefined ? <Start another={others.length > 0} /> : null}
+      {current === undefined ? (
+        <Start another={others.length > 0} />
+      ) : (
+        <Note>{t.methodology.oneCurrent}</Note>
+      )}
     </>
   )
 }

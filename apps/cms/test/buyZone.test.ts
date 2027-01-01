@@ -3,7 +3,7 @@ import { beforeChangeTraverseFields, beforeValidateTraverseFields } from 'payloa
 import { describe, expect, it } from 'vitest'
 import { Research } from '../src/collections/Research'
 import { buyZoneField } from '../src/fields/buyZone'
-import { stampBuyZone } from '../src/hooks/buyZone'
+import { dropSpentReason, stampBuyZone } from '../src/hooks/buyZone'
 
 type HookArgs = Parameters<typeof stampBuyZone>[0]
 
@@ -277,5 +277,29 @@ describe('the buyZone field', () => {
 
     expect(access.create()).toBe(false)
     expect(access.update()).toBe(false)
+  })
+})
+
+describe('dropSpentReason', () => {
+  const original = { ...priced(100), revisionReason: 'Margins held' }
+  const reasonAfter = (sent: Record<string, unknown>) =>
+    (
+      dropSpentReason({
+        // Payload completes the data from the stored note before the hook runs.
+        data: { ...original, ...sent },
+        operation: 'update',
+        originalDoc: original,
+        req: { data: sent },
+      } as unknown as HookArgs) as Record<string, unknown>
+    )['revisionReason']
+
+  it('clears the last reason when the value moves without one', () => {
+    expect(reasonAfter(priced(120))).toBeNull()
+    expect(reasonAfter({ intrinsicValue: { valuePerShare: 100, currency: 'USD' } })).toBeNull()
+  })
+
+  it('keeps a reason that was sent, and one whose value stands', () => {
+    expect(reasonAfter({ ...priced(120), revisionReason: 'Margins held' })).toBe('Margins held')
+    expect(reasonAfter({ status: 'owned' })).toBe('Margins held')
   })
 })
