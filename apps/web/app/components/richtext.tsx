@@ -124,8 +124,12 @@ function HeadingNode({ node }: { node: LexicalNode }) {
 function ListNode({ node }: { node: LexicalNode }) {
   const shared = 'my-3 space-y-1.5 pl-5 marker:text-ink-faint'
   if (stringAt(node, 'listType') === 'number') {
+    const { start } = node
     return (
-      <ol className={`list-decimal ${shared}`}>
+      <ol
+        className={`list-decimal ${shared}`}
+        start={typeof start === 'number' && start !== 1 ? start : undefined}
+      >
         <Children node={node} />
       </ol>
     )

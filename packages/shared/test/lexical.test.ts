@@ -17,14 +17,14 @@ describe('textFromLexical', () => {
     )
   })
 
-  it('reads lists, quotes and nested blocks as plain text', () => {
+  it('reads lists, quotes and nested blocks with their signs', () => {
     const listed = doc(
       { type: 'list', children: [{ type: 'listitem', children: [text('Moat')] }] },
       { type: 'quote', children: [text('Quoted')] },
       { type: 'layout', children: [{ type: 'paragraph', children: [text('Inside')] }] },
     )
 
-    expect(textFromLexical(listed)).toBe('- Moat\n\nQuoted\n\nInside')
+    expect(textFromLexical(listed)).toBe('- Moat\n\n> Quoted\n\nInside')
   })
 
   it('is empty for anything that is not a document', () => {

@@ -14,6 +14,7 @@ import { locale } from '../lib/formats'
 import { type Draft, EDITED_FROM } from '../lib/ledger-fields'
 import { type FieldErrors, type FormFailure, failureLines } from '../lib/payload-errors'
 import { CURRENCY_OPTIONS, type SelectGroup, type SelectOption } from '../lib/select-options'
+import { SignButtons, signKeys } from './sign-buttons'
 import { Button, KICKER, useBusy } from './ui'
 
 /** False until the page's script runs. A form then shows every field, needed or not. */
@@ -204,10 +205,20 @@ export function SelectField({
   )
 }
 
-export function TextareaField({ rows = 3, ...props }: FieldProps & { rows?: number | undefined }) {
+/** A longer text. With `signs`, a row of buttons puts its Markdown signs in. */
+export function TextareaField({
+  rows = 3,
+  signs = false,
+  ...props
+}: FieldProps & { rows?: number | undefined; signs?: boolean | undefined }) {
+  const area = useRef<HTMLTextAreaElement>(null)
+  const hydrated = useHydrated()
   return (
     <Shell {...props}>
+      {signs && hydrated ? <SignButtons area={area} /> : null}
       <textarea
+        ref={area}
+        onKeyDown={signs ? signKeys : undefined}
         {...ariaOf(props)}
         rows={rows}
         defaultValue={props.defaultValue}

@@ -137,6 +137,7 @@ export default function EditPolicy({ loaderData, actionData }: Route.ComponentPr
             label={t('Document')}
             name="body"
             rows={22}
+            signs={true}
             defaultValue={draft['body'] ?? loaderData.text}
             hint={said(BODY_HINT)}
             error={failure.fields['body']}

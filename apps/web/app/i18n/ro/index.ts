@@ -662,6 +662,16 @@ export const RO = {
   'Twenty items is the most a template carries.':
     'Un șablon poate avea cel mult douăzeci de întrebări.',
 
+  // components/sign-buttons.tsx
+  Formatting: 'Formatare',
+  Bold: 'Aldin',
+  Italic: 'Cursiv',
+  Heading: 'Titlu',
+  List: 'Listă',
+  'Numbered list': 'Listă numerotată',
+  Quote: 'Citat',
+  Link: 'Link',
+
   // components/transaction-form.tsx
   'Pick a holding': 'Alege o deținere',
   'This holding is valued by hand. Its value stays as it is, so update that on the holding too.':

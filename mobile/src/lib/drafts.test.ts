@@ -160,10 +160,10 @@ describe('editing a holding', () => {
   })
 })
 
-const bold = {
+const code = {
   root: {
     type: 'root',
-    children: [{ type: 'paragraph', children: [{ type: 'text', text: 'Bold', format: 1 }] }],
+    children: [{ type: 'paragraph', children: [{ type: 'text', text: 'Code', format: 16 }] }],
   },
 }
 
@@ -174,7 +174,7 @@ const NOTE = {
   quoteSymbol: 'tlv.ro',
   status: 'watchlist',
   description: null,
-  thesis: bold,
+  thesis: code,
   bullCase: lexicalFromText('Grows.'),
   bearCase: null,
   updatedAt: 'v1',
