@@ -73,7 +73,9 @@ export const en = {
       'row-out-of-time': 'Not saved yet: the ledger did not get to it. Save again to finish.',
       'file-unreadable': 'That file could not be opened. Choose it again, or another one.',
       'import-empty': 'Choose a file, or paste a list with its row of headings.',
-      'import-too-large': 'That file is too large.',
+      'import-too-large':
+        'That file is too large. A list of text can have 256 KB, and an Excel file 2 MB. Save it as Excel, or leave out what you do not need.',
+      'fund-too-large': 'That file is too large. The file of a fund can have 4 MB.',
       'import-not-text':
         'That file cannot be read. Choose a CSV file, or an Excel file (.xlsx) without a password. Save an older Excel file as .xlsx first.',
       'import-too-many':
@@ -85,6 +87,9 @@ export const en = {
       'fund-lines':
         'Some lines in that file have a weight that cannot be read, so nothing was read from it. A file saved as Excel often works better.',
       'fund-names': 'No sector or country in that file is known by its name, so nothing was read.',
+      'fund-rows':
+        'That file has headings but no holdings under them, so nothing was read from it.',
+      'fund-sample': 'Sign in to read the file of your own fund. The sample cannot read files.',
       'fund-weights':
         'The weights in that file do not add up to a whole fund, so nothing was read from it.',
       'import-too-often': 'Too many imports in a short time. Wait a minute and try again.',
@@ -302,6 +307,9 @@ export const en = {
     placeholder: 'Its name, ticker or ISIN',
     find: 'Find',
     pick: 'Pick the listing you own. The same share or fund can trade in several currencies.',
+    pickOne: 'Only this listing was found. If it is not the one you own, search by name or ticker.',
+    sampleHint:
+      'Optional. The sample knows only a few shares, and what you type stays on this phone.',
     none: 'Nothing found. Try the ticker or the ISIN, or fill in the form yourself.',
     picked: 'Filled in {name} ({symbol}). Add the quantity below.',
   },
@@ -458,6 +466,8 @@ export const en = {
       'The total is what a purchase cost with its fees, or what a sale brought after them. Pick a fee only when the total leaves it out.',
     feesNotAdded:
       'Not added to the amounts: {columns}. That is right when the total already includes them.',
+    notTrades:
+      'No column with {missing} was found, so this may not be a list of transactions. If it is, show below where to find it.',
     pickOrder:
       'Some dates can be read two ways: 03/04/2025 is in April or in March. Pick how dates look in this list, then check again.',
     pickMark:
@@ -533,6 +543,8 @@ export const en = {
     unchanged: 'Already up to date',
     leftOut: 'Left out',
     elsewhere: 'You hold it in another account too.',
+    costKept:
+      'The list gives no cost, so the cost stays as it was. Correct it if it changed with the quantity.',
     unchecked: 'The symbol could not be checked just now.',
     problem: {
       'no-name': 'This row has no name and no symbol.',
@@ -599,6 +611,7 @@ export const en = {
       title: 'Over time',
       failed:
         'The return over time cannot be shown right now, because the daily prices did not load.',
+      notChanged: 'The new choice did not load, so this is still the one before it.',
       none: 'No holding has daily prices to follow yet. For a holding with a price symbol they arrive overnight, and then this part shows how your investments did over a month, a year and longer.',
       own: 'Your investments',
       period: 'Period',
@@ -627,8 +640,11 @@ export const en = {
         one: '{n} holding is not in these figures',
         other: '{n} holdings are not in these figures',
       } as CountMessage,
-      withoutNote:
-        'They have no daily prices that match their trades. Those of a new holding arrive overnight. One you price by hand has none, and neither has gold by the ounce or a Romanian government bond.',
+      withoutNote: {
+        one: 'It has no daily prices that match its trades. Those of a new holding arrive overnight. One you price by hand has none, and neither has gold by the ounce or a Romanian government bond.',
+        other:
+          'They have no daily prices that match their trades. Those of a new holding arrive overnight. One you price by hand has none, and neither has gold by the ounce or a Romanian government bond.',
+      } as CountMessage,
     },
     byHolding: 'By holding',
     perYear: 'per year',
@@ -675,8 +691,11 @@ export const en = {
       one: '{n} holding is not in these figures',
       other: '{n} holdings are not in these figures',
     } as CountMessage,
-    unknownNote:
-      'Nothing is known about what they pay: the source has no dividends for them or no amount to trust, as for shares priced in pence, or a stock split is recent. New holdings are read during the night. Income you record for them counts here.',
+    unknownNote: {
+      one: 'Nothing is known about what it pays: the source has no dividends for it or no amount to trust, as for shares priced in pence, or a stock split is recent. New holdings are read during the night. Income you record for it counts here.',
+      other:
+        'Nothing is known about what they pay: the source has no dividends for them or no amount to trust, as for shares priced in pence, or a stock split is recent. New holdings are read during the night. Income you record for them counts here.',
+    } as CountMessage,
     all: 'All transactions',
     more: 'Show more',
     moreFailed: 'The older transactions did not load.',
@@ -716,7 +735,7 @@ export const en = {
       'Read the file with what a fund holds, and its companies are counted here. These have none yet: {names}.',
     missing: 'To describe',
     missingNote:
-      'The page of a fund lists its sectors and countries, and you can paste them. A connected assistant can do it for you too.',
+      'Open a fund to read them from its file, or paste the lists from its page. A connected assistant can do it for you too.',
     ledeFund:
       'Read them from the file of the fund, or paste the lists from its page with a percentage beside each name. Anything that is missing from 100% counts as not known.',
     ledeStock:
@@ -809,7 +828,7 @@ export const en = {
         'No return is shown because the holding has no current value in the currency of its transactions.',
     } as Record<ReturnGap, string>,
     confirmValue: 'It is worth {value} now',
-    latest: 'The latest {shown} of {count}. The website shows them all.',
+    latest: 'The latest {shown} of {count}.',
     type: 'Type',
     date: 'Date',
     quantity: 'Quantity',
@@ -834,6 +853,8 @@ export const en = {
   alerts: {
     title: 'Price alerts',
     lede: 'An alert reads the latest price, and fires when the price crosses the line. You get it on Net worth and by email.',
+    ledePhone:
+      'An alert reads the latest price, and fires when the price crosses the line. You get it on this phone, on Net worth and by email.',
     add: 'Add alert',
     remove: 'Remove this price alert?',
     percent: 'Percent (%)',
@@ -1027,7 +1048,9 @@ export const ro: Messages = {
         'Nesalvat încă: registrul nu a ajuns la el. Salvează din nou ca să termini.',
       'file-unreadable': 'Fișierul nu a putut fi deschis. Alege-l din nou sau alege altul.',
       'import-empty': 'Alege un fișier sau lipește o listă, cu rândul de titluri.',
-      'import-too-large': 'Fișierul este prea mare.',
+      'import-too-large':
+        'Fișierul este prea mare. O listă text poate avea 256 KB, iar un fișier Excel 2 MB. Salvează-l ca Excel sau lasă deoparte ce nu îți trebuie.',
+      'fund-too-large': 'Fișierul este prea mare. Fișierul unui fond poate avea 4 MB.',
       'import-not-text':
         'Fișierul nu poate fi citit. Alege un fișier CSV sau un fișier Excel (.xlsx) fără parolă. Un fișier Excel mai vechi trebuie salvat întâi ca .xlsx.',
       'import-too-many':
@@ -1040,6 +1063,10 @@ export const ro: Messages = {
         'Unele rânduri din acel fișier au o pondere care nu poate fi citită, așa că nu s-a citit nimic din el. Un fișier salvat ca Excel merge adesea mai bine.',
       'fund-names':
         'Niciun sector sau țară din acel fișier nu este recunoscut după nume, așa că nu s-a citit nimic.',
+      'fund-rows':
+        'Fișierul are capete de coloană, dar nicio deținere sub ele, așa că nu s-a citit nimic din el.',
+      'fund-sample':
+        'Autentifică-te ca să citești fișierul fondului tău. Exemplul nu poate citi fișiere.',
       'fund-weights':
         'Ponderile din acel fișier nu alcătuiesc un fond întreg, așa că nu s-a citit nimic din el.',
       'import-too-often':
@@ -1267,6 +1294,10 @@ export const ro: Messages = {
     placeholder: 'Nume, simbol sau ISIN',
     find: 'Caută',
     pick: 'Alege listarea pe care o deții. Aceeași acțiune sau același fond se poate tranzacționa în mai multe monede.',
+    pickOne:
+      'Am găsit doar această listare. Dacă nu este cea pe care o deții, caută după nume sau simbol.',
+    sampleHint:
+      'Opțional. Exemplul cunoaște doar câteva acțiuni, iar ce scrii rămâne pe acest telefon.',
     none: 'Nu am găsit nimic. Încearcă simbolul sau codul ISIN ori completează formularul manual.',
     picked: 'Am completat {name} ({symbol}). Adaugă mai jos cantitatea.',
   },
@@ -1427,6 +1458,8 @@ export const ro: Messages = {
     totalNote:
       'Totalul este cât a costat o cumpărare cu comisioane sau cât a adus o vânzare după ele. Alege un comision doar când totalul nu îl cuprinde.',
     feesNotAdded: 'Neadăugate la sume: {columns}. Este corect când totalul le cuprinde deja.',
+    notTrades:
+      'Nu am găsit nicio coloană cu {missing}, așa că poate nu este o listă de tranzacții. Dacă este, arată mai jos unde se află.',
     pickOrder:
       'Unele date pot fi citite în două feluri: 03/04/2025 este în aprilie sau în martie. Alege cum arată datele din listă, apoi verifică din nou.',
     pickMark:
@@ -1527,6 +1560,8 @@ export const ro: Messages = {
     unchanged: 'Deja la zi',
     leftOut: 'Lăsat deoparte',
     elsewhere: 'O ai și în alt cont.',
+    costKept:
+      'Lista nu dă niciun cost, așa că acesta rămâne cum era. Corectează-l dacă s-a schimbat odată cu cantitatea.',
     unchecked: 'Simbolul nu a putut fi verificat acum.',
     problem: {
       'no-name': 'Rândul nu are nici nume, nici simbol.',
@@ -1605,6 +1640,7 @@ export const ro: Messages = {
       title: 'În timp',
       failed:
         'Randamentul în timp nu poate fi afișat acum, fiindcă prețurile zilnice nu s-au încărcat.',
+      notChanged: 'Noua alegere nu s-a încărcat, așa că o vezi tot pe cea dinainte.',
       none: 'Nicio deținere nu are încă prețuri zilnice. Pentru o deținere cu simbol, ele sosesc peste noapte, iar aici apare apoi cum au mers investițiile tale într-o lună, într-un an și mai mult.',
       own: 'Investițiile tale',
       period: 'Perioada',
@@ -1635,8 +1671,11 @@ export const ro: Messages = {
         other: '{n} dețineri în afara acestor cifre',
         many: '{n} de dețineri în afara acestor cifre',
       },
-      withoutNote:
-        'Nu au prețuri zilnice care să se potrivească cu tranzacțiile lor. Cele ale unei dețineri noi sosesc peste noapte. O deținere evaluată manual nu are, și nici aurul la uncie sau un titlu de stat românesc.',
+      withoutNote: {
+        one: 'Nu are prețuri zilnice care să se potrivească cu tranzacțiile ei. Cele ale unei dețineri noi sosesc peste noapte. O deținere evaluată manual nu are, și nici aurul la uncie sau un titlu de stat românesc.',
+        other:
+          'Nu au prețuri zilnice care să se potrivească cu tranzacțiile lor. Cele ale unei dețineri noi sosesc peste noapte. O deținere evaluată manual nu are, și nici aurul la uncie sau un titlu de stat românesc.',
+      },
     },
     byHolding: 'Pe dețineri',
     perYear: 'pe an',
@@ -1686,8 +1725,11 @@ export const ro: Messages = {
       other: '{n} dețineri în afara acestor cifre',
       many: '{n} de dețineri în afara acestor cifre',
     },
-    unknownNote:
-      'Nu se știe nimic despre ce plătesc: sursa nu are dividende pentru ele sau nu are o sumă de încredere, ca la acțiunile cu preț în pence, ori acțiunea s-a divizat de curând. Deținerile noi sunt citite noaptea. Veniturile pe care le înregistrezi pentru ele contează aici.',
+    unknownNote: {
+      one: 'Nu se știe nimic despre ce plătește: sursa nu are dividende pentru ea sau nu are o sumă de încredere, ca la acțiunile cu preț în pence, ori acțiunea s-a divizat de curând. Deținerile noi sunt citite noaptea. Veniturile pe care le înregistrezi pentru ea contează aici.',
+      other:
+        'Nu se știe nimic despre ce plătesc: sursa nu are dividende pentru ele sau nu are o sumă de încredere, ca la acțiunile cu preț în pence, ori acțiunea s-a divizat de curând. Deținerile noi sunt citite noaptea. Veniturile pe care le înregistrezi pentru ele contează aici.',
+    },
     all: 'Toate tranzacțiile',
     more: 'Arată mai multe',
     moreFailed: 'Tranzacțiile mai vechi nu s-au încărcat.',
@@ -1732,7 +1774,7 @@ export const ro: Messages = {
       'Citește fișierul cu deținerile unui fond, iar companiile lui se numără aici. Pentru acestea nu s-a citit încă niciun fișier: {names}.',
     missing: 'De completat',
     missingNote:
-      'Pagina unui fond îi arată sectoarele și țările, iar tu le poți lipi aici. O poate face și un asistent conectat.',
+      'Deschide un fond ca să le citești din fișierul lui sau lipește listele de pe pagina lui. O poate face și un asistent conectat.',
     ledeFund:
       'Citește-le din fișierul fondului sau lipește listele de pe pagina lui, cu un procent lângă fiecare nume. Ce lipsește până la 100% rămâne necunoscut.',
     ledeStock: 'Scrie un procent lângă fiecare nume. Ce lipsește până la 100% rămâne necunoscut.',
@@ -1832,7 +1874,7 @@ export const ro: Messages = {
         'Randamentul nu apare, fiindcă deținerea nu are o valoare curentă în moneda tranzacțiilor.',
     },
     confirmValue: 'Acum valorează {value}',
-    latest: 'Ultimele {shown} din {count}. Pe site le vezi pe toate.',
+    latest: 'Ultimele {shown} din {count}.',
     type: 'Tip',
     date: 'Data',
     quantity: 'Cantitate',
@@ -1857,6 +1899,8 @@ export const ro: Messages = {
   alerts: {
     title: 'Alerte de preț',
     lede: 'O alertă citește ultimul preț și se declanșează când prețul trece de prag. O primești la Avere netă și pe e-mail.',
+    ledePhone:
+      'O alertă citește ultimul preț și se declanșează când prețul trece de prag. O primești pe acest telefon, la Avere netă și pe e-mail.',
     add: 'Adaugă alertă',
     remove: 'Ștergi această alertă de preț?',
     percent: 'Procent (%)',

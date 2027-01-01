@@ -40,7 +40,7 @@ test("sends a chosen file as the bytes that Expo's fetch can read", async () => 
   })
   try {
     const file = { uri: 'file:///a.csv', name: 'istoric 2025.csv', mimeType: 'text/csv' }
-    await client.importHistory([['intent', 'check']], file)
+    await client.importHistory([['intent', 'check']], file, 'ro')
     await client.importHoldings([['intent', 'check']], file)
     await client.uploadResearchArtifact('3', file, 'other')
   } finally {

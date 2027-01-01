@@ -204,7 +204,7 @@ export interface FundSummary {
 
 export type FundReading =
   | FundSummary
-  | { readonly ok: false; readonly reason: 'headings' | 'weights' | 'lines' | 'names' }
+  | { readonly ok: false; readonly reason: 'headings' | 'rows' | 'weights' | 'lines' | 'names' }
 
 const WHOLE = 100
 
@@ -266,6 +266,9 @@ export function readFundFile(text: string): FundReading {
   const columns = columnsIn(headers)
   if (!isFundList(columns)) {
     return { ok: false, reason: 'headings' }
+  }
+  if (rows.every((row) => row.every((one) => one.trim() === ''))) {
+    return { ok: false, reason: 'rows' }
   }
   const cell = (row: readonly string[], column: FundColumn): string => {
     const written = row[columns[column] ?? -1]?.trim() ?? ''

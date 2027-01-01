@@ -118,7 +118,7 @@ describe('the demo ledger', () => {
   })
 
   test('adds the returns of the holdings up, and names those without a purchase', async () => {
-    const { whole, counted, leftOut } = await open().getWholeReturn()
+    const { whole, counted, leftOut } = await open().getWholeReturn('en')
     expect(counted.length).toBeGreaterThan(0)
     expect(leftOut.every(({ gap }) => gap === 'no-trades')).toBe(true)
     const sum = counted.reduce((total, row) => total + row.total, 0)
@@ -242,7 +242,7 @@ describe('the demo ledger', () => {
   })
 
   test('lists every transaction, with the income that came and that is expected', async () => {
-    const data = await open().getActivity(false)
+    const data = await open().getActivity(false, 'en')
     expect(data.count).toBe(5)
     expect(data.entries[0]?.type).toBe('dividend')
     expect(data.income?.lastYear).toBe(216)
@@ -256,14 +256,14 @@ describe('the demo ledger', () => {
 
   test('follows the return from day to day, with prices that agree with the trades', async () => {
     const api = open()
-    const { overTime } = await api.getReturnOverTime({ period: '3m' })
+    const { overTime } = await api.getReturnOverTime({ period: '3m', lang: 'en' })
     expect(overTime?.withoutPrices).toEqual([])
     expect(overTime?.period).toBe('3m')
     expect(overTime?.trend.length).toBeGreaterThan(30)
     expect(overTime?.trend.at(-1)?.own).toBeCloseTo(
       overTime?.periods.find(({ key }) => key === '3m')?.total ?? Number.NaN,
     )
-    expect(await api.getWholeReturn()).toMatchObject({ overTime: null })
+    expect(await api.getWholeReturn('en')).toMatchObject({ overTime: null })
   })
 
   test('values everything in every base currency', async () => {

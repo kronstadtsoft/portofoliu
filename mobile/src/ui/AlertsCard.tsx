@@ -8,6 +8,7 @@ import { LABELS } from '@/i18n/labels'
 import { alertHistory, alertSentence, newAlert, priceText } from '@/lib/alerts'
 import { readDecimal } from '@/lib/decimalMark'
 import { formatNumber } from '@/lib/format'
+import { usePushAlertsOn } from '@/lib/pushAlerts'
 import { useSession } from '@/lib/session'
 import type { AlertBoard, AlertRow } from '@/lib/types'
 import { ChipWrap, CurrencyChips, DecimalField, useWrite } from './forms'
@@ -30,7 +31,8 @@ export function AlertsCard({
 }) {
   const c = useColors()
   const { t, locale } = useI18n()
-  const { api } = useSession()
+  const { api, session } = useSession()
+  const pushed = usePushAlertsOn(session?.user.id)
   const invalidate = useInvalidateLedger()
   const { busy, error, run, confirm } = useWrite(EMPTY)
   const [adding, setAdding] = useState(false)
@@ -100,7 +102,11 @@ export function AlertsCard({
         maxFontSizeMultiplier={MAX_FONT_SCALE}
         style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
       >
-        {board.unwatched === null ? t.alerts.lede : t.alerts.unwatched[board.unwatched]}
+        {board.unwatched === null
+          ? pushed
+            ? t.alerts.ledePhone
+            : t.alerts.lede
+          : t.alerts.unwatched[board.unwatched]}
       </Text>
       {error === null ? null : <Notice tone="alert">{error}</Notice>}
 

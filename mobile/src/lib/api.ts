@@ -420,18 +420,19 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson(`/api/mobile/holdings/${id}/transactions${query}`)
     },
 
-    getWholeReturn(): Promise<PortfolioReturn> {
-      return authedJson('/api/mobile/return')
+    getWholeReturn(lang: LabelLocale): Promise<PortfolioReturn> {
+      return authedJson(`/api/mobile/return?lang=${lang}`)
     },
 
-    getActivity(all: boolean): Promise<ActivityData> {
-      return authedJson(`/api/mobile/activity${all ? '?all=1' : ''}`)
+    getActivity(all: boolean, lang: LabelLocale): Promise<ActivityData> {
+      return authedJson(`/api/mobile/activity?lang=${lang}${all ? '&all=1' : ''}`)
     },
 
     /** One period as a line, beside one index. Null when the daily prices did not load. */
     getReturnOverTime(asked: {
       readonly period?: string
       readonly index?: string
+      readonly lang: LabelLocale
     }): Promise<{ readonly overTime: ShownOverTime | null }> {
       return authedJson(`/api/mobile/return/over-time?${new URLSearchParams(asked)}`)
     },
@@ -617,8 +618,12 @@ export function createApiClient(hooks: ClientHooks) {
     },
 
     /** One step of the import of past transactions: a file or a list to read, or its answers. */
-    importHistory(fields: ImportFields, file: PickedFile | null): Promise<HistoryImportAnswer> {
-      return importStep('/api/mobile/transactions/import', fields, file)
+    importHistory(
+      fields: ImportFields,
+      file: PickedFile | null,
+      lang: LabelLocale,
+    ): Promise<HistoryImportAnswer> {
+      return importStep(`/api/mobile/transactions/import?lang=${lang}`, fields, file)
     },
 
     /** The same for the holdings of one account. */

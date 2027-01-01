@@ -70,6 +70,10 @@ const importRow = z.strictObject({
     .describe('Current value, or the positive balance of a liability. Only without `symbol`.'),
 })
 
+const COST_KEPT =
+  'The quantity changes and the row gives no costBasis, so the cost on record stays. Ask the member ' +
+  'for the new total cost, or the gain will be wrong.'
+
 /** One row as the assistant reports it: what would happen or did happen, and why not. */
 const reported = (line: ImportLine, outcome: ImportOutcome | undefined) => {
   const { row, name, symbol, action } = line
@@ -80,6 +84,7 @@ const reported = (line: ImportLine, outcome: ImportOutcome | undefined) => {
     action,
     ...('holdingId' in line ? { holdingId: line.holdingId } : {}),
     ...(line.action === 'update' ? { changes: line.changes } : {}),
+    ...(line.action === 'update' && line.costKept === true ? { warning: COST_KEPT } : {}),
     ...(line.action === 'problem' ? { problem: PROBLEMS[line.problem] } : {}),
     ...(line.action === 'create' && line.elsewhere.length > 0
       ? { alsoHeldAs: line.elsewhere }

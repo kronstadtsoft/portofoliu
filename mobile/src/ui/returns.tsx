@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { fill, useI18n } from '@/i18n'
 import { formatMoney, formatSignedPct, rounded } from '@/lib/format'
 import { maskMoney, useHideAmounts } from '@/lib/privacy'
-import { Card, Kicker, MonoText } from './primitives'
+import { Card, Kicker, MonoText, useSpoken } from './primitives'
 import { MAX_FONT_SCALE, space, useColors } from './theme'
 
 const CENTS = 2
@@ -25,6 +25,7 @@ export function Figure({
   color,
   first = false,
   spoken = true,
+  says,
 }: {
   readonly label: string
   readonly value: string
@@ -34,19 +35,31 @@ export function Figure({
   readonly first?: boolean
   /** False inside a button, which reads its whole content out itself. */
   readonly spoken?: boolean
+  /** What a screen reader says for the row, where its parts in their order would mislead. */
+  readonly says?: string
 }) {
   const c = useColors()
+  const spokenOf = useSpoken()
   return (
     <View
       accessible={spoken}
+      accessibilityLabel={says}
       style={[styles.figure, { borderTopColor: c.hairline }, first && styles.first]}
     >
       <View style={{ flexShrink: 1, gap: 2 }}>
-        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 14, color: c.ink }}>
+        <Text
+          accessibilityLabel={spokenOf(label)}
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+          style={{ fontSize: 14, color: c.ink }}
+        >
           {label}
         </Text>
         {note === undefined ? null : (
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 12, color: c.inkSoft }}>
+          <Text
+            accessibilityLabel={spokenOf(note)}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            style={{ fontSize: 12, color: c.inkSoft }}
+          >
             {note}
           </Text>
         )}

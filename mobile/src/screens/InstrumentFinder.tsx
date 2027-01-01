@@ -1,6 +1,7 @@
 import type { InstrumentMatch } from '@portfolio/shared/instruments'
 import { useRef, useState } from 'react'
 import { AccessibilityInfo, Keyboard, Platform, Pressable, Text, View } from 'react-native'
+import { isDemo } from '@/demo/backend'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import type { Messages } from '@/i18n/messages'
@@ -59,7 +60,11 @@ function MatchRow({
 const statusOf = (search: Search, { finder }: Messages): string | null => {
   switch (search.state) {
     case 'found':
-      return search.matches.length === 0 ? finder.none : finder.pick
+      return search.matches.length === 0
+        ? finder.none
+        : search.matches.length === 1
+          ? finder.pickOne
+          : finder.pick
     case 'picked':
       return fill(finder.picked, { name: search.match.name, symbol: search.match.symbol })
     case 'failed':
@@ -76,7 +81,7 @@ export function InstrumentFinder({
   readonly onPick: (match: InstrumentMatch) => void
 }) {
   const { t } = useI18n()
-  const { api } = useSession()
+  const { api, session } = useSession()
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState<Search>({ state: 'idle' })
   // Counted, so that a slow answer never replaces the one to a later search.
@@ -92,12 +97,12 @@ export function InstrumentFinder({
     }
   }
 
-  async function run() {
+  async function run(typed = query) {
     latest.current += 1
     const asked = latest.current
     Keyboard.dismiss()
     setSearch({ state: 'busy' })
-    const result = await api.findInstruments(query).then(
+    const result = await api.findInstruments(typed).then(
       ({ matches }): Search => ({ state: 'found', matches }),
       (error: unknown): Search => ({ state: 'failed', message: errorText(error, t) }),
     )
@@ -110,7 +115,7 @@ export function InstrumentFinder({
     <Card style={{ gap: space.md }}>
       <Field
         label={t.finder.label}
-        hint={t.finder.hint}
+        hint={session !== null && isDemo(session.origin) ? t.finder.sampleHint : t.finder.hint}
         error={search.state === 'failed' ? search.message : undefined}
         value={query}
         onChangeText={setQuery}
@@ -118,7 +123,8 @@ export function InstrumentFinder({
         autoCapitalize="none"
         autoCorrect={false}
         returnKeyType="search"
-        onSubmitEditing={() => void run()}
+        // The last letter can still be on its way to the state when Return is pressed.
+        onSubmitEditing={({ nativeEvent }) => void run(nativeEvent.text)}
       />
       <Button
         label={t.finder.find}

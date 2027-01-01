@@ -5,7 +5,7 @@ import { useExposureQuery } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
 import { formatNumber, formatWeight } from '@/lib/format'
 import type { ExposureData } from '@/lib/types'
-import { Card, Kicker, Note, Notice } from '@/ui/primitives'
+import { Card, Kicker, Note, Notice, useSpoken } from '@/ui/primitives'
 import { Figure, useMoney } from '@/ui/returns'
 import { SheetScreen } from '@/ui/SheetScreen'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
@@ -28,6 +28,8 @@ function Bar({
   const c = useColors()
   const { locale } = useI18n()
   const money = useMoney()
+  const spokenOf = useSpoken()
+  const detail = [money(value, data.currency), ...(note === undefined ? [] : [note])].join(' · ')
   const text = { fontSize: 14, color: faint ? c.inkSoft : c.ink }
   return (
     <View accessible={true} style={{ gap: space.xs }}>
@@ -48,8 +50,12 @@ function Bar({
           }}
         />
       </View>
-      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 12, color: c.inkSoft }}>
-        {[money(value, data.currency), ...(note === undefined ? [] : [note])].join(' · ')}
+      <Text
+        accessibilityLabel={spokenOf(detail)}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
+        style={{ fontSize: 12, color: c.inkSoft }}
+      >
+        {detail}
       </Text>
     </View>
   )

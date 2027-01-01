@@ -18,6 +18,8 @@ import { draftOf, type FormFailure } from './payload-errors'
 
 const EMPTY = phrase('Choose the file with what the fund holds.')
 
+const TOO_LARGE = phrase('That file is too large. The file of a fund can have 4 MB.')
+
 const PROBLEMS = {
   headings: phrase(
     'No list of holdings was found in that file. It needs a column with the weight of each, and one with its sector or country.',
@@ -26,6 +28,7 @@ const PROBLEMS = {
     'Some lines in that file have a weight that cannot be read, so nothing was read from it. A file saved as Excel often works better.',
   ),
   names: phrase('No sector or country in that file is known by its name, so nothing was read.'),
+  rows: phrase('That file has headings but no holdings under them, so nothing was read from it.'),
   weights: phrase(
     'The weights in that file do not add up to a whole fund, so nothing was read from it.',
   ),
@@ -60,6 +63,9 @@ export async function readFund(
 ): Promise<FormFailure | { readonly fund: FundRead; readonly draft: Draft }> {
   const list = await listIn(form, EMPTY, fitsFundFile, MAX_FUND_FILE_BYTES)
   if (!('text' in list)) {
+    if (list.code === 'import-too-large') {
+      return refused(TOO_LARGE, 'fund-too-large')
+    }
     return list.code === 'import-empty' ? { ...list, code: 'fund-empty' } : list
   }
   const read = readFundFile(list.text)

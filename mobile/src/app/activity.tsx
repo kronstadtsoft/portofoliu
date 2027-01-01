@@ -149,7 +149,7 @@ function Expected({ expected }: { readonly expected: ExpectedIncome }) {
       {unknown.length === 0 ? null : (
         <>
           <Kicker>{counted(words.unknown, unknown.length)}</Kicker>
-          <Note>{words.unknownNote}</Note>
+          <Note>{counted(words.unknownNote, unknown.length)}</Note>
           {unknown.map(({ holdingId, name }) => (
             <HoldingRow key={holdingId} id={holdingId} name={name} />
           ))}

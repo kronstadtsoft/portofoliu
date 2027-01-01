@@ -291,7 +291,18 @@ function Verdict({ line, failure }: { line: ImportLine | undefined; failure: str
     case 'unchanged':
       return <span className="text-ink-faint">{t('Already up to date')}</span>
     case 'update':
-      return t('Change')
+      return (
+        <>
+          {t('Change')}
+          {line.costKept === true ? (
+            <span className="block text-xs text-flag-ink">
+              {t(
+                'The list gives no cost, so the cost stays as it was. Correct it if it changed with the quantity.',
+              )}
+            </span>
+          ) : null}
+        </>
+      )
     case 'create':
       return (
         <>

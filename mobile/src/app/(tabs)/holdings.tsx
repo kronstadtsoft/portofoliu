@@ -28,6 +28,7 @@ import {
   ScreenScroll,
   SearchField,
   StatusBadge,
+  useSpoken,
 } from '@/ui/primitives'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
 
@@ -42,6 +43,7 @@ export default function HoldingsScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
   const hideAmounts = useHideAmounts()
+  const spokenOf = useSpoken()
   const [groupMode, setGroupMode] = useState<'account' | 'category'>('account')
   const [showClosed, setShowClosed] = useState(false)
   const [search, setSearch] = useState('')
@@ -124,11 +126,19 @@ export default function HoldingsScreen() {
 
         {group.rows.map((row) => {
           const flags = rowFlags(row, t, locale)
+          const cost =
+            row.cost &&
+            maskMoney(
+              formatMoney(row.cost.amount, row.cost.currency, { whole: true, locale }),
+              hideAmounts,
+              row.cost.currency,
+            )
+          const gain = row.gain ? ` · ${formatSignedPct(row.gain.pct, 1, locale)}` : ''
           return (
             <View key={row.id}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${row.name}. ${t.holdings.editHolding}`}
+                accessibilityHint={t.holdings.editHolding}
                 onPress={() => router.push(`/holding-form?id=${row.id}`)}
                 style={[styles.row, { borderTopColor: c.hairline }]}
               >
@@ -161,19 +171,14 @@ export default function HoldingsScreen() {
                       </Text>
                     ) : null}
                   </View>
-                  {row.cost ? (
+                  {cost ? (
                     <Text
+                      accessibilityLabel={spokenOf(`${t.holdings.costBasis}: ${cost}${gain}`)}
                       maxFontSizeMultiplier={MAX_FONT_SCALE}
                       style={{ fontSize: 12, color: c.inkSoft }}
                     >
                       {t.holdings.costBasis}:{' '}
-                      <MonoText style={{ fontSize: 12, color: c.inkSoft }}>
-                        {maskMoney(
-                          formatMoney(row.cost.amount, row.cost.currency, { whole: true, locale }),
-                          hideAmounts,
-                          row.cost.currency,
-                        )}
-                      </MonoText>
+                      <MonoText style={{ fontSize: 12, color: c.inkSoft }}>{cost}</MonoText>
                       {row.gain ? (
                         <MonoText
                           style={{
@@ -182,8 +187,7 @@ export default function HoldingsScreen() {
                               row.gain.amount > 0 ? c.up : row.gain.amount < 0 ? c.down : c.inkSoft,
                           }}
                         >
-                          {' · '}
-                          {formatSignedPct(row.gain.pct, 1, locale)}
+                          {gain}
                         </MonoText>
                       ) : null}
                     </Text>

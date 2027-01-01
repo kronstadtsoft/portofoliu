@@ -71,6 +71,7 @@ function FundFile({
         { writes: false },
       ),
     MAX_FUND_FILE_BYTES,
+    'fund',
   )
   const said =
     fund === null

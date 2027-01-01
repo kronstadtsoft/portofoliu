@@ -6,7 +6,9 @@ import type { FormFailure } from './payload-errors'
 import { TooMuchInZip } from './unzip.server'
 import { type Sheet, sheetsIn, tablesIn } from './workbook.server'
 
-const TOO_LONG = phrase('That file is too large.')
+const TOO_LONG = phrase(
+  'That file is too large. A list of text can have 256 KB, and an Excel file 2 MB. Save it as Excel, or leave out what you do not need.',
+)
 
 const NOT_TEXT = phrase('That file cannot be read. Choose an Excel (.xlsx) or CSV file.')
 

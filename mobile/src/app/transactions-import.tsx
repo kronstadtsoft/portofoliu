@@ -338,12 +338,14 @@ function ReviewStep({
   answer,
   busy,
   error,
+  sheet,
   send,
   restart,
 }: {
   readonly answer: Reviewed
   readonly busy: boolean
   readonly error: string | null
+  readonly sheet: string | null
   readonly send: (fields: ImportFields) => void
   readonly restart: () => void
 }) {
@@ -363,7 +365,12 @@ function ReviewStep({
   const sameTicks =
     answers.leftOut.length === read.leftOut.length &&
     answers.leftOut.every((at) => read.leftOut.includes(at))
-  const nothingNew = !changed && nothingNewIn(review)
+  // Also when other rows cannot be saved: those say why themselves, and a new reading may help.
+  const nothingNew =
+    !changed &&
+    (nothingNewIn(review) ||
+      (offeredRows(review).length === 0 && historyCounts(review.rows).recorded > 0))
+  const missing = (['date', 'type'] as const).filter((field) => review.columns[field] === undefined)
   const unsure = review.dayOrder === null || review.decimalMark === null
   const saves = offeredRows(review).filter(({ at }) => !answers.leftOut.includes(at)).length
   const check = () => send(historyFields(review, answers, 'check'))
@@ -398,7 +405,14 @@ function ReviewStep({
       ) : notice === null ? null : (
         <Notice tone="warn">{noticeText(notice, words.notice)}</Notice>
       )}
-      <SheetNote sheet={review.sheet} />
+      {missing.length === 0 ? null : (
+        <Notice tone="warn">
+          {fill(words.notTrades, {
+            missing: missing.map((field) => `“${words.field[field]}”`).join(', '),
+          })}
+        </Notice>
+      )}
+      <SheetNote sheet={sheet} />
       <Held busy={busy}>
         <ReadingPart
           review={review}
@@ -420,10 +434,12 @@ function ReviewStep({
 }
 
 export default function TransactionsImportScreen() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const words = t.history
   const { api } = useSession()
-  const { answer, step, send, restart, start } = useImportSteps<Reviewed>(api.importHistory)
+  const { answer, sheet, step, send, restart, start } = useImportSteps<Reviewed>((fields, file) =>
+    api.importHistory(fields, file, locale),
+  )
   if (answer?.state === 'saved') {
     return (
       <ImportEnd title={words.title}>
@@ -439,6 +455,7 @@ export default function TransactionsImportScreen() {
       answer={answer}
       busy={start.busy}
       error={start.error}
+      sheet={sheet}
       send={send}
       restart={restart}
     />

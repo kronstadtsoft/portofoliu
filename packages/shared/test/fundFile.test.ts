@@ -87,6 +87,7 @@ describe('readFundFile', () => {
       ok: false,
       reason: 'headings',
     })
+    expect(read('Name,Sector,Weight')).toEqual({ ok: false, reason: 'rows' })
     expect(read('Name,Sector,Weight', 'A,Energy,80', 'B,Energy,70')).toEqual({
       ok: false,
       reason: 'weights',

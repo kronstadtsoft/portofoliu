@@ -40,7 +40,7 @@ function ResearchDetailScreen() {
   const { t, locale } = useI18n()
   const { api } = useSession()
   const invalidate = useInvalidateLedger()
-  const params = useLocalSearchParams<{ id?: string }>()
+  const params = useLocalSearchParams<{ id?: string; at?: string }>()
   const id = params.id ?? ''
 
   const query = useResearchDetailQuery(id)
@@ -51,6 +51,7 @@ function ResearchDetailScreen() {
   // The documents sit far below the top of the note, so what they answer is shown beside them.
   const [documentError, setDocumentError] = useState<string | null>(null)
   const [documentInfo, setDocumentInfo] = useState<string | null>(null)
+  const [alertsAt, setAlertsAt] = useState<number | null>(null)
   const [updateText, setUpdateText] = useState('')
   const [artifactType, setArtifactType] = useState<ArtifactType>('annual-report')
   const [uploadingArtifact, setUploadingArtifact] = useState(false)
@@ -226,7 +227,11 @@ function ResearchDetailScreen() {
   return (
     <>
       <Stack.Screen options={{ title: note.company }} />
-      <ScreenScroll keyboardAware={true} onRefresh={() => query.refetch()}>
+      <ScreenScroll
+        keyboardAware={true}
+        onRefresh={() => query.refetch()}
+        openAt={params.at === 'alerts' ? alertsAt : null}
+      >
         <DisplayHeading
           title={note.company}
           kicker={[note.ticker, LABELS[locale].researchStatus[note.status]]
@@ -534,11 +539,19 @@ function ResearchDetailScreen() {
           </Card>
         ) : null}
 
-        <AlertsCard
-          board={note.alerts}
-          subject={{ research: Number(note.id) }}
-          timeZone={note.timeZone}
-        />
+        <View
+          onLayout={({ nativeEvent }) => {
+            // The first place only: what loads later must not move the page under the finger.
+            const { y } = nativeEvent.layout
+            setAlertsAt((before) => before ?? y)
+          }}
+        >
+          <AlertsCard
+            board={note.alerts}
+            subject={{ research: Number(note.id) }}
+            timeZone={note.timeZone}
+          />
+        </View>
 
         {/* Documents & filings */}
         <Card style={{ gap: space.md }}>

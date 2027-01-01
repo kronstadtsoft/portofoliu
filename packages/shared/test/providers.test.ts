@@ -286,6 +286,15 @@ describe('bvb provider', () => {
     }
   })
 
+  it('tells a symbol that is not listed from a page it cannot read', () => {
+    const kindOf = (html: string) => {
+      const result = parseBvbDetails('ZZZQX.RO', html, NOW)
+      return result.ok ? null : result.failure.kind
+    }
+    expect(kindOf('<h2>Detalii emisiune</h2><span>Cerere invalida.</span>')).toBe('no-price')
+    expect(kindOf('<p>Site în mentenanță</p>')).toBe('parse')
+  })
+
   it('gives up its request when the caller aborts', async () => {
     expect(await abortReaches(bvbSource, 'TLV.RO')).toBe(true)
   })

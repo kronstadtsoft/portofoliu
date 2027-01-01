@@ -81,5 +81,5 @@ export function alertScreen(to: string | null): string | null {
   if (id === undefined) {
     return null
   }
-  return kind === 'research' ? `/research/${id}` : `/holding-alerts?id=${id}`
+  return kind === 'research' ? `/research/${id}?at=alerts` : `/holding-alerts?id=${id}`
 }

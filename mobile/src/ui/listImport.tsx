@@ -177,6 +177,7 @@ export function ImportEnd({
       title={title}
       error={null}
       busy={false}
+      over={true}
       onSave={() => router.back()}
       saveLabel={t.common.done}
     >
@@ -190,7 +191,9 @@ type ImportAnswer<Review> =
   | (Review & { readonly state: 'review'; readonly notice: { readonly code: string } | null })
 
 /** The steps of an import: each answer of the server is the next thing to show. */
-export function useImportSteps<Review>(
+export function useImportSteps<
+  Review extends { readonly review: { readonly sheet?: string | null } },
+>(
   call: (fields: ImportFields, file: PickedFile | null) => Promise<ImportAnswer<Review>>,
   draft: object = {},
 ) {
@@ -200,6 +203,8 @@ export function useImportSteps<Review>(
   const [answer, setAnswer] = useState<ImportAnswer<Review> | null>(null)
   // Each answer starts the review again, so that every choice stands as the list was read.
   const [step, setStep] = useState(0)
+  // Only the answer to a file names its sheet. The checks after it send the text that was read.
+  const [sheet, setSheet] = useState<string | null>(null)
   const { busy, error, run, refuse, clear } = useWrite({ ...draft, text })
 
   const send = (fields: ImportFields, file: PickedFile | null = null): void => {
@@ -208,6 +213,9 @@ export function useImportSteps<Review>(
       async () => {
         const next = await call(fields, file)
         setAnswer(next)
+        if (next.state === 'review' && next.review.sheet) {
+          setSheet(next.review.sheet)
+        }
         setStep((before) => before + 1)
         if (next.state === 'saved' || (next.notice !== null && savedSome(next.notice))) {
           void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
@@ -223,10 +231,11 @@ export function useImportSteps<Review>(
 
   const restart = () => {
     clear()
+    setSheet(null)
     setAnswer(null)
   }
 
-  return { answer, step, send, restart, start: { text, setText, busy, error, refuse, send } }
+  return { answer, sheet, step, send, restart, start: { text, setText, busy, error, refuse, send } }
 }
 
 const savedSome = (notice: { readonly code: string; readonly saved?: number }): boolean =>
@@ -259,9 +268,15 @@ export function usePickFile(
   refuse: (reason: string) => void,
   take: (file: PickedFile) => void,
   most: number,
+  what: 'import' | 'fund' = 'import',
 ): () => Promise<void> {
   const { t } = useI18n()
+  const { session } = useSession()
   return async () => {
+    if (session !== null && isDemo(session.origin)) {
+      refuse(t.common.failures[`${what}-sample`])
+      return
+    }
     let picked: DocumentPicker.DocumentPickerResult
     try {
       // Android names a CSV file in many ways, so any file can be chosen and the server judges it.
@@ -275,7 +290,7 @@ export function usePickFile(
       return
     }
     if ((asset.size ?? 0) > most) {
-      refuse(t.common.failures['import-too-large'])
+      refuse(t.common.failures[`${what}-too-large`])
       return
     }
     take({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType ?? 'text/csv' })

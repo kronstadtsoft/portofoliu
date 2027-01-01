@@ -163,13 +163,16 @@ const ListRow = memo(function HoldingRow({
     }
   }
   const said = verdict()
-  const warnings =
-    line?.action === 'create' && !leftOut
+  const warnings = leftOut
+    ? []
+    : line?.action === 'create'
       ? [
           ...(line.elsewhere.length === 0 ? [] : [words.elsewhere]),
           ...(line.unchecked === true ? [words.unchecked] : []),
         ]
-      : []
+      : line?.action === 'update' && line.costKept === true
+        ? [words.costKept]
+        : []
   return (
     <View
       style={[
@@ -271,6 +274,7 @@ function ReviewStep({
   accounts,
   busy,
   error,
+  sheet,
   send,
   restart,
 }: {
@@ -279,6 +283,7 @@ function ReviewStep({
   readonly accounts: readonly AccountItem[]
   readonly busy: boolean
   readonly error: string | null
+  readonly sheet: string | null
   readonly send: (fields: ImportFields) => void
   readonly restart: () => void
 }) {
@@ -341,7 +346,7 @@ function ReviewStep({
       }
     >
       {notice === null ? null : <Notice tone="warn">{noticeText(notice, words.notice)}</Notice>}
-      <SheetNote sheet={review.sheet} />
+      <SheetNote sheet={sheet} />
       <Held busy={busy}>
         <AccountChoice
           accounts={accounts}
@@ -385,7 +390,12 @@ function ReviewStep({
           ))}
         </Card>
         {review.notListed.length === 0 ? null : (
-          <Note>{fill(words.notListed, { names: review.notListed.join(', ') })}</Note>
+          <Note>
+            {fill(words.notListed, {
+              // The sentence ends with a full stop of its own.
+              names: review.notListed.join(', ').replace(/\.$/u, ''),
+            })}
+          </Note>
         )}
         {changed ? (
           <Note>{t.history.changed}</Note>
@@ -408,9 +418,12 @@ export default function HoldingsImportScreen() {
   if (account === undefined && query.data !== undefined && !query.isFetching) {
     setAccount(accounts[0]?.id ?? null)
   }
-  const { answer, step, send, restart, start } = useImportSteps<Reviewed>(api.importHoldings, {
-    account,
-  })
+  const { answer, sheet, step, send, restart, start } = useImportSteps<Reviewed>(
+    api.importHoldings,
+    {
+      account,
+    },
+  )
   if (answer?.state === 'saved') {
     return (
       <ImportEnd title={words.title}>
@@ -427,6 +440,7 @@ export default function HoldingsImportScreen() {
         accounts={accounts}
         busy={start.busy}
         error={start.error}
+        sheet={sheet}
         send={send}
         restart={() => {
           setAccount(answer.review.account)

@@ -1080,6 +1080,8 @@ export const RO = {
     'Averea netă înregistrată deja pentru zilele trecute rămâne neschimbată.',
 
   // lib/ledger-fields.ts
+  'That file has headings but no holdings under them, so nothing was read from it.':
+    'Fișierul are capete de coloană, dar nicio deținere sub ele, așa că nu s-a citit nimic din el.',
   'Held directly': 'Deținut direct',
   'Enter how many you hold. A priced holding is valued at price × quantity.':
     'Scrie câte unități ai. O deținere cu preț este evaluată la preț × cantitate.',
@@ -1089,7 +1091,10 @@ export const RO = {
     'Înregistrarea a fost salvată în altă parte, poate în altă filă, după ce ai deschis-o, deci modificările tale nu s-au salvat. Sunt încă în formularul de mai jos. Salvează din nou ca să înlocuiești versiunea mai nouă sau anulează ca să o păstrezi.',
 
   // lib/list-upload.server.ts
-  'That file is too large.': 'Fișierul este prea mare.',
+  'That file is too large. A list of text can have 256 KB, and an Excel file 2 MB. Save it as Excel, or leave out what you do not need.':
+    'Fișierul este prea mare. O listă text poate avea 256 KB, iar un fișier Excel 2 MB. Salvează-l ca Excel sau lasă deoparte ce nu îți trebuie.',
+  'That file is too large. The file of a fund can have 4 MB.':
+    'Fișierul este prea mare. Fișierul unui fond poate avea 4 MB.',
   'That file cannot be read. Choose an Excel (.xlsx) or CSV file.':
     'Fișierul nu poate fi citit. Alege un fișier Excel (.xlsx) sau CSV.',
   'That is an older Excel file, or one with a password. Open it in Excel or Google Sheets and save it as .xlsx, without a password.':
@@ -1854,6 +1859,8 @@ export const RO = {
   'Value confirmed today': 'Valoare confirmată azi',
   'Left out': 'Lăsat deoparte',
   'Already up to date': 'Deja la zi',
+  'The list gives no cost, so the cost stays as it was. Correct it if it changed with the quantity.':
+    'Lista nu dă niciun cost, așa că acesta rămâne cum era. Corectează-l dacă s-a schimbat odată cu cantitatea.',
   Change: 'Modificare',
   'New · {kind}': 'Nouă · {kind}',
   'You hold it in another account too.': 'O ai și în alt cont.',
