@@ -483,7 +483,8 @@ function TrendCard(props: {
         <RangeLinks range={props.range} />
       </div>
       <TrendBody {...props} />
-      <p className="text-sm" data-print="hide">
+      <p className="flex flex-wrap gap-x-5 gap-y-2 text-sm" data-print="hide">
+        <AccentLink to="/summary">{t('See what changed this week')}</AccentLink>
         <AccentLink to="/return">{t('See what your investments returned')}</AccentLink>
       </p>
     </Card>

@@ -104,6 +104,9 @@ const pad = (value: number, width: number): string => String(value).padStart(wid
 /** The calendar day an instant falls on in UTC, as `YYYY-MM-DD`. */
 const utcDay = (at: Date | number): string => new Date(at).toISOString().slice(0, DAY_LENGTH)
 
+/** The day this many days after another, both as `YYYY-MM-DD`. */
+const addDays = (day: string, count: number): string => utcDay(Date.parse(day) + count * MS_PER_DAY)
+
 /** The calendar day `at` falls on in `timeZone`, as `YYYY-MM-DD`. */
 const dayIn = (at: Date, timeZone: string): string => {
   const parts = zonePartsFormatter(timeZone).formatToParts(at)
@@ -144,6 +147,7 @@ const yearBefore = (day: string): string =>
   `${Number(day.slice(0, 4)) - 1}${day.slice('YYYY'.length)}`
 
 export {
+  addDays,
   ageInDays,
   ageInHours,
   ageInMinutes,

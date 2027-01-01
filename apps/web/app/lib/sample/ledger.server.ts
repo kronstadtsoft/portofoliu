@@ -205,6 +205,41 @@ const netWorthAgo = (days: number): number => {
   return roundTo(NET_WORTH * (1 - days * 0.000_32 - wave - 0.003), 2)
 }
 
+/** Every period that a summary covers starts within these days. */
+const VALUED_DAYS = 75
+
+const SAVINGS = 'Savings'
+
+/** Each holding some days ago, adding up to the total of that day: the savings take the rest. */
+const valuedAgo = (days: number, total: number): readonly Doc[] => {
+  const rows = HOLDINGS.map((holding, index) => {
+    const { name, kind, symbol, quantity = 1, worth } = holding
+    const currency = symbol === undefined ? (worth?.[1] ?? 'EUR') : QUOTES[symbol].currency
+    const value =
+      symbol === undefined
+        ? Math.abs(netValueOf(holding))
+        : inEuro(priceAgo(symbol, days) * quantity, currency)
+    return { holdingId: index + 1, name, kind, symbol, quantity, currency, value }
+  })
+  const rest = rows.reduce(
+    (left, { name, kind, value }) =>
+      name === SAVINGS ? left : left - value * (kind === 'liability' ? -1 : 1),
+    total,
+  )
+  return rows.map(({ symbol, currency, ...row }) => {
+    const value = row.name === SAVINGS ? rest : row.value
+    return {
+      ...row,
+      symbol: symbol ?? null,
+      valuation: symbol === undefined ? 'manual' : 'price-feed',
+      unitMultiplier: 1,
+      nativeCurrency: currency,
+      nativeValue: value / inEuro(1, currency),
+      value,
+    }
+  })
+}
+
 const ACCOUNTS = [
   { name: 'Long-term portfolio', institution: 'Example Broker', type: 'broker', currency: 'EUR' },
   { name: 'Everyday bank', institution: 'Example Bank', type: 'bank', currency: 'RON' },
@@ -571,6 +606,8 @@ export function sampleLedger(now: Date): SampleLedger {
           totalValue: netWorthAgo(index + 1),
           baseCurrency: 'EUR',
           unvaluedCount: 0,
+          breakdown:
+            index < VALUED_DAYS ? { holdings: valuedAgo(index + 1, netWorthAgo(index + 1)) } : null,
           updatedAt: day(-index),
         })),
       prices: () =>
