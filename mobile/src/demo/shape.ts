@@ -7,6 +7,7 @@ import {
   distanceFromTargets,
   EVENT_TYPES,
   EXPOSURE_FIELDS,
+  type ExpectedIncome,
   type ExposureField,
   effectiveValuation,
   expectedIncome,
@@ -38,6 +39,7 @@ import {
   sharesFor,
   shownCompanies,
   unrecordedDividends,
+  withoutAnnounced,
 } from '@portfolio/shared'
 import type {
   ActivityData,
@@ -804,6 +806,10 @@ export function calendarOf(store: DemoStore, params: URLSearchParams, now: Date)
     }),
     upcoming: events.filter(({ iso }) => (iso ?? '') >= today).slice(0, UPCOMING_LIMIT),
     reminders: events.filter(({ iso, done }) => !done && (iso ?? '') >= today),
+    // Only in the view the phone opens with, as on the server.
+    ...(params.has('month') || params.has('type')
+      ? {}
+      : { expected: expectedDividendsOf(store, now) }),
     subjects: {
       holdings: store.holdings
         .filter(({ closedAt }) => closedAt === null)
@@ -900,12 +906,38 @@ function demoCloses(store: DemoStore, today: string): PriceHistories {
   )
 }
 
+function expectedOf(store: DemoStore, now: Date): ExpectedIncome | null {
+  return expectedIncome(
+    store.holdings.map((holding) => ({ ...holding, ...NO_SPLITS, createdAt: null })),
+    store.transactions,
+    { breakdown: valued(store, now), fxRates: store.fxRates, splits: new Map() },
+    store.payouts,
+    dayIn(now, store.settings.timeZone),
+  )
+}
+
+/** The expected dividends that the calendar lists, as the website works them out. */
+function expectedDividendsOf(
+  store: DemoStore,
+  now: Date,
+): NonNullable<CalendarData['expected']> | null {
+  const expected = expectedOf(store, now)
+  const today = dayIn(now, store.settings.timeZone)
+  const announced = store.events.flatMap(({ type, holding, date }) =>
+    type === 'ex-dividend' && holding !== null && date >= today
+      ? [{ holdingId: holding, day: date }]
+      : [],
+  )
+  return (
+    expected && { currency: expected.currency, dividends: withoutAnnounced(expected, announced) }
+  )
+}
+
 export function activityOf(store: DemoStore, all: boolean, now: Date): ActivityData {
   const breakdown = valued(store, now)
   const { baseCurrency } = breakdown
   const today = dayIn(now, store.settings.timeZone)
   const entries = latestFirst(store.transactions)
-  const holdings = store.holdings.map((holding) => ({ ...holding, ...NO_SPLITS, createdAt: null }))
   return {
     baseCurrency,
     dividends: dividendsOf(store, now),
@@ -913,13 +945,7 @@ export function activityOf(store: DemoStore, all: boolean, now: Date): ActivityD
     count: entries.length,
     names: store.holdings.map(({ id, name }) => [id, name]),
     income: receivedIncome(entries, factorsTo(store.fxRates, baseCurrency), today),
-    expected: expectedIncome(
-      holdings,
-      entries,
-      { breakdown, fxRates: store.fxRates, splits: new Map() },
-      store.payouts,
-      today,
-    ),
+    expected: expectedOf(store, now),
   }
 }
 

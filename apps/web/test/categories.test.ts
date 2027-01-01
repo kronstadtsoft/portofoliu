@@ -40,7 +40,8 @@ describe('the category colours', () => {
 
     expect(slices.map((slice) => [slice.label, slice.value])).toEqual([
       ['Stocks and funds', 150],
-      ['Crypto and other', 10],
+      ['Crypto', 5],
+      ['Other', 5],
     ])
   })
 })

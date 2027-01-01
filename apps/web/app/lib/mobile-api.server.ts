@@ -37,7 +37,14 @@ import {
 } from './alerts.server'
 import { readAllTransactions } from './all-transactions.server'
 import { apiKeySection, apiKeyUsageQuery } from './api-keys'
-import { parseMonth, parseType, readEvents, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
+import {
+  isoDay,
+  parseMonth,
+  parseType,
+  readEvents,
+  shapeCalendar,
+  UPCOMING_LIMIT,
+} from './calendar-data'
 import { readMonthEvents } from './calendar-data.server'
 import { asUser, type CmsUser, cmsFetch, cmsOrigin, firstError } from './cms.server'
 import { finishSecondStep, login } from './cms-auth.server'
@@ -53,6 +60,7 @@ import {
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { CMS_COOKIE } from './cookies.server'
 import { dividendsIfRead, skipDividend } from './dividends.server'
+import { readExpectedDividends } from './expected-dividends.server'
 import { CONTENTS, exposureIn, FORGET_CONTENTS } from './exposure'
 import { readExposurePage, readHoldingExposure } from './exposure.server'
 import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
@@ -1101,7 +1109,7 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
   // The phone keeps its reminders from the view it opens with, not from a month or a type.
   const remind = !(ctx.url.searchParams.has('month') || ctx.url.searchParams.has('type'))
 
-  const [gridBody, upcomingBody, openBody, countBody, subjects] = await Promise.all([
+  const [gridBody, upcomingBody, openBody, countBody, subjects, expected] = await Promise.all([
     readMonthEvents(ctx.cms, { start, end }, typed),
     ctx.cms.read(
       `/api/events?${query({
@@ -1125,6 +1133,7 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
       : null,
     ctx.cms.read(`/api/events?${query({ depth: '0', limit: '1' })}`),
     eventSubjects(ctx.cms),
+    remind ? readExpectedDividends(ctx.cms, isoDay(now)) : null,
   ])
 
   const shaped = shapeCalendar({
@@ -1139,7 +1148,7 @@ async function handleCalendarGet(ctx: AuthedContext): Promise<Response> {
     ...shaped,
     monthEvents: docsOf(gridBody),
     // Every event the phone can remind of, where `upcoming` is only the first few to show.
-    ...(remind ? { reminders: readEvents(openBody) } : {}),
+    ...(remind ? { reminders: readEvents(openBody), expected } : {}),
     subjects,
     timeZone: settings.timeZone,
   })

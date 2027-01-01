@@ -5,6 +5,7 @@ import type {
   ApiPlan,
   CurrencyCode,
   EventType,
+  ExpectedDividend,
   ExpectedIncome,
   ExposureField,
   ExposurePart,
@@ -576,6 +577,14 @@ export interface CalendarData {
   readonly upcoming: readonly CalendarEventView[]
   /** What to remind of. Absent from an answer cached before the server sent it. */
   readonly reminders?: readonly CalendarEventView[]
+  /**
+   * Estimated dividends of the next year, without those that are already events. Only in the view
+   * the phone opens with; null when they could not be worked out.
+   */
+  readonly expected?: {
+    readonly currency: CurrencyCode
+    readonly dividends: readonly ExpectedDividend[]
+  } | null
   readonly subjects: {
     readonly holdings: readonly { readonly value: string; readonly label: string }[]
     readonly research: readonly { readonly value: string; readonly label: string }[]

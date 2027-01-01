@@ -260,7 +260,9 @@ export const en = {
     alerts: 'Alerts',
     clearAlert: 'Clear',
     emptyTitle: 'Your ledger starts empty',
-    emptyLede: 'Add a holding or an account to begin tracking what you own and owe.',
+    emptyLede: 'Bring in a list from your broker, or add what you own and owe one by one.',
+    emptyAccounts: 'Group holdings into accounts',
+    emptyAssistant: 'Let your AI assistant fill it in',
     trendMissing: {
       one: '{n} day has no total in your base currency and is not on the graph.',
       other: '{n} days have no total in your base currency and are not on the graph.',
@@ -295,7 +297,8 @@ export const en = {
       bonds: 'Bonds',
       gold: 'Gold',
       cash: 'Cash',
-      other: 'Crypto & other',
+      crypto: 'Crypto',
+      other: 'Other',
     },
   },
   targets: {
@@ -981,6 +984,14 @@ export const en = {
     calendarSaved: 'Opened in your device calendar.',
     calendarUnavailable: 'Device calendar access is not available.',
     weekdays: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+    expected: 'Expected dividends',
+    expectedNote:
+      'Estimated from the ex-dividend days and amounts of the last year, before tax. The real day can be some weeks away, and a company can change or stop its dividend. When it announces the day, tap the dividend here and save it as an event.',
+    expectedHint: 'Opens a new event, filled in',
+    around: 'around {day}',
+    dividendTitle: '{name} ex-dividend',
+    estimatedDay:
+      'The day below is an estimate from last year. Change it to the one the company announced.',
   },
   settings: {
     title: 'Settings',
@@ -1307,7 +1318,9 @@ export const ro: Messages = {
     alerts: 'Alerte',
     clearAlert: 'Confirmă',
     emptyTitle: 'Registrul începe gol',
-    emptyLede: 'Adaugă o deținere sau un cont pentru a începe evidența averii.',
+    emptyLede: 'Adu o listă de la broker sau adaugă pe rând ce deții și ce datorezi.',
+    emptyAccounts: 'Grupează deținerile în conturi',
+    emptyAssistant: 'Lasă asistentul AI să îl completeze',
     trendMissing: {
       one: '{n} zi nu are un total în moneda de bază și lipsește din grafic.',
       other: '{n} zile nu au un total în moneda de bază și lipsesc din grafic.',
@@ -1347,7 +1360,8 @@ export const ro: Messages = {
       bonds: 'Obligațiuni',
       gold: 'Aur',
       cash: 'Numerar',
-      other: 'Cripto și altele',
+      crypto: 'Cripto',
+      other: 'Altele',
     },
   },
   targets: {
@@ -2102,6 +2116,14 @@ export const ro: Messages = {
     calendarSaved: 'Deschis în calendarul dispozitivului.',
     calendarUnavailable: 'Accesul la calendar nu este disponibil.',
     weekdays: ['L', 'M', 'M', 'J', 'V', 'S', 'D'],
+    expected: 'Dividende estimate',
+    expectedNote:
+      'Estimare după zilele ex-dividend și sumele din ultimul an, înainte de impozit. Ziua reală poate fi cu câteva săptămâni mai devreme sau mai târziu, iar o companie își poate schimba sau opri dividendul. Când anunță ziua, atinge dividendul de aici și salvează-l ca eveniment.',
+    expectedHint: 'Deschide un eveniment nou, completat',
+    around: 'în jur de {day}',
+    dividendTitle: '{name}: ex-dividend',
+    estimatedDay:
+      'Ziua de mai jos este o estimare după anul trecut. Schimb-o cu cea anunțată de companie.',
   },
   settings: {
     title: 'Setări',

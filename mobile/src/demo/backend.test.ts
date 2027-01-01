@@ -241,6 +241,25 @@ describe('the demo ledger', () => {
     expect(look?.companies.reduce((sum, { value }) => sum + value, 0)).toBeLessThan(total)
   })
 
+  test('expects the dividends of the next year, until one is an event', async () => {
+    const api = open()
+    const before = (await api.getCalendar()).expected?.dividends ?? []
+    const [next] = before
+    expect(before.length).toBeGreaterThan(1)
+    expect((await api.getCalendar('2027-02')).expected).toBeUndefined()
+
+    await api.createEvent({
+      requestId: 'r',
+      title: 'Announced',
+      date: `${next?.day}T00:00:00.000Z`,
+      type: 'ex-dividend',
+      holding: next?.holdingId,
+      research: null,
+      notes: null,
+    })
+    expect((await api.getCalendar()).expected?.dividends).toEqual(before.slice(1))
+  })
+
   test('lists every transaction, with the income that came and that is expected', async () => {
     const data = await open().getActivity(false, 'en')
     expect(data.count).toBe(5)

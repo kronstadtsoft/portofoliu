@@ -8,6 +8,7 @@ import {
 } from '@portfolio/shared'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
+import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -15,6 +16,7 @@ import { isDemo } from '@/demo/backend'
 import { useDashboardQuery, useInvalidateLedger } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
 import { alertScreen } from '@/lib/alerts'
+import { ASSISTANTS_URL } from '@/lib/config'
 import { errorText } from '@/lib/errors'
 import {
   formatIsoDay,
@@ -330,7 +332,22 @@ export default function NetWorthScreen() {
             >
               {t.dashboard.emptyLede}
             </Text>
-            <Button label={t.dashboard.addHolding} onPress={() => router.push('/holding-form')} />
+            <Button label={t.holdingsImport.open} onPress={() => router.push('/holdings-import')} />
+            <Button
+              label={t.dashboard.addHolding}
+              variant="quiet"
+              onPress={() => router.push('/holding-form')}
+            />
+            <Button
+              label={t.dashboard.emptyAccounts}
+              variant="quiet"
+              onPress={() => router.push('/accounts')}
+            />
+            <Button
+              label={t.dashboard.emptyAssistant}
+              variant="quiet"
+              onPress={() => void WebBrowser.openBrowserAsync(ASSISTANTS_URL)}
+            />
           </Card>
         ) : (
           <>
@@ -462,6 +479,32 @@ export default function NetWorthScreen() {
                     </MonoText>
                   </Card>
                 </>
+              ) : null}
+            </View>
+
+            <View style={styles.metaRow}>
+              <Button
+                label={t.wholeReturn.title}
+                variant="quiet"
+                compact={true}
+                accessibilityLabel={t.wholeReturn.open}
+                onPress={() => router.push('/return')}
+              />
+              <Button
+                label={t.activity.title}
+                variant="quiet"
+                compact={true}
+                accessibilityLabel={t.activity.open}
+                onPress={() => router.push('/activity')}
+              />
+              {data.byKind.some(({ kind, value }) => hasExposure(kind) && value > 0) ? (
+                <Button
+                  label={t.exposure.title}
+                  variant="quiet"
+                  compact={true}
+                  accessibilityLabel={t.exposure.open}
+                  onPress={() => router.push('/exposure')}
+                />
               ) : null}
             </View>
 
@@ -606,24 +649,6 @@ export default function NetWorthScreen() {
                 </Text>
               )}
             </Card>
-
-            <Button
-              label={t.wholeReturn.open}
-              variant="quiet"
-              onPress={() => router.push('/return')}
-            />
-            <Button
-              label={t.activity.open}
-              variant="quiet"
-              onPress={() => router.push('/activity')}
-            />
-            {data?.byKind.some(({ kind, value }) => hasExposure(kind) && value > 0) ? (
-              <Button
-                label={t.exposure.open}
-                variant="quiet"
-                onPress={() => router.push('/exposure')}
-              />
-            ) : null}
 
             {/* Largest holdings */}
             <Card style={{ gap: space.sm }}>

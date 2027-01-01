@@ -278,8 +278,8 @@ showing them to members; the free ones checked in December 2026 do not.
 - **The donut** is 168 px and fits any phone. Below `sm` its card stacks the donut above a
   full-width legend, because side by side at 390 px the legend wraps its labels.
 - **One category palette.** `CATEGORY_KINDS` in `@portfolio/shared` maps holding
-  kinds to six categories, and `CATEGORIES` in `lib/categories.ts` gives each a fixed `--color-cat-*` token: Stocks and funds (stock, ETF, fund) `cat-1`,
-  Gold `cat-2`, Bonds `cat-3`, Property `cat-4`, Crypto and other `cat-5`, Cash `cat-6`. The
+  kinds to seven categories, and `CATEGORIES` in `lib/categories.ts` gives each a fixed `--color-cat-*` token: Stocks and funds (stock, ETF, fund) `cat-1`,
+  Gold `cat-2`, Bonds `cat-3`, Property `cat-4`, Other `cat-5`, Cash `cat-6`, Crypto `cat-7`. The
   donut, its legend, the landing strip and the share image all read it. The tokens keep every
   pair apart under protan, deutan and tritan simulation, with at least 3:1 contrast against
   the surface in both schemes. The legend is a table with each category's amount and share and

@@ -1822,13 +1822,18 @@ describe('what the phone reads', () => {
 
     const response = await asMember('GET', 'calendar')
 
-    expect(await response.json()).toMatchObject({ reminders: [{ id: 14 }] })
+    expect(await response.json()).toMatchObject({
+      reminders: [{ id: 14 }],
+      expected: { dividends: [] },
+    })
     const open = calls.find(({ search }) => 'where[done][not_equals]' in search)?.search
     expect(open).toMatchObject({ limit: '30', sort: 'date' })
 
     for (const view of ['type=earnings', 'month=2027-10']) {
       const other = await asMember('GET', `calendar?${view}`)
-      expect(await other.json()).not.toHaveProperty('reminders')
+      const answer = await other.json()
+      expect(answer).not.toHaveProperty('reminders')
+      expect(answer).not.toHaveProperty('expected')
     }
   })
 

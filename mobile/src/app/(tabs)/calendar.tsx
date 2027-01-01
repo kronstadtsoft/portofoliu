@@ -13,6 +13,7 @@ import { formatIsoDay, formatIsoMonth } from '@/lib/format'
 import { addEventToDeviceCalendar } from '@/lib/reminders'
 import { useSession } from '@/lib/session'
 import type { CalendarEventView } from '@/lib/types'
+import { ExpectedDividendsCard } from '@/screens/ExpectedDividendsCard'
 import { ChipRow } from '@/ui/forms'
 import {
   Button,
@@ -48,6 +49,8 @@ export default function CalendarScreen() {
 
   const query = useCalendarQuery(month, type || undefined)
   const data = query.data
+  // They come with the view the tab opens with, and stay while the member looks at other months.
+  const expected = useCalendarQuery().data?.expected
 
   async function handleExportToCalendar(ev: CalendarEventView, dateIso: string) {
     void Haptics.selectionAsync()
@@ -320,6 +323,10 @@ export default function CalendarScreen() {
                 ))
               )}
             </Card>
+
+            {expected && (type === '' || type === 'ex-dividend') ? (
+              <ExpectedDividendsCard {...expected} />
+            ) : null}
           </>
         ) : null}
 

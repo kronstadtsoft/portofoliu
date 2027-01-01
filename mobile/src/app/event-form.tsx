@@ -11,7 +11,7 @@ import { localDay } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import { ChipRow, ChipWrap, EditorScreen, useRequestId, useWrite } from '@/ui/forms'
 import { perRecord } from '@/ui/perRecord'
-import { Button, Chip, Field, Kicker } from '@/ui/primitives'
+import { Button, Chip, Field, Kicker, Notice } from '@/ui/primitives'
 
 interface EventDraft {
   readonly title: string
@@ -74,7 +74,13 @@ export default perRecord(EventFormScreen)
 function EventFormScreen() {
   const { t, locale } = useI18n()
   const { api, session } = useSession()
-  const params = useLocalSearchParams<{ id?: string; date?: string }>()
+  const params = useLocalSearchParams<{
+    id?: string
+    date?: string
+    /** The holding of an expected dividend, and its name. They fill the form in. */
+    dividend?: string
+    name?: string
+  }>()
   const editId = params.id ? Number(params.id) : null
 
   const calQuery = useCalendarQuery()
@@ -91,7 +97,15 @@ function EventFormScreen() {
   })
   const existing = editId === null ? null : (eventQuery.data ?? null)
   const { draft, opened, held, update, read } = useDraft<EventDraft>(
-    { title: '', date: today, type: 'checkpoint', subject: '', notes: '' },
+    params.dividend === undefined
+      ? { title: '', date: today, type: 'checkpoint', subject: '', notes: '' }
+      : {
+          title: fill(t.calendar.dividendTitle, { name: params.name ?? '' }),
+          date: today,
+          type: 'ex-dividend',
+          subject: `holding:${params.dividend}`,
+          notes: '',
+        },
     existing === null
       ? null
       : { draft: draftOf(existing, today), updatedAt: existing.updatedAt ?? null },
@@ -99,7 +113,8 @@ function EventFormScreen() {
   )
   // The one on record comes first, since the row scrolls and would hide it. It stays put while the
   // member picks another.
-  const linked = opened?.draft.subject
+  const linked =
+    params.dividend === undefined ? opened?.draft.subject : `holding:${params.dividend}`
   const subjects = [
     ...listed.filter((option) => option.value === linked),
     ...listed.filter((option) => option.value !== linked),
@@ -146,6 +161,7 @@ function EventFormScreen() {
         ) : null
       }
     >
+      {params.dividend === undefined ? null : <Notice>{t.calendar.estimatedDay}</Notice>}
       <Field
         label={t.calendar.eventTitle}
         value={draft.title}

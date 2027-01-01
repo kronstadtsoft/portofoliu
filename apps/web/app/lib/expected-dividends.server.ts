@@ -1,9 +1,8 @@
 import {
-  calendarDay,
   type EventType,
   type ExpectedDividend,
   type ExpectedIncome,
-  MS_PER_DAY,
+  withoutAnnounced,
 } from '@portfolio/shared'
 import { asRelationId, asText } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
@@ -18,38 +17,7 @@ export interface ExpectedDividends {
   readonly dividends: readonly ExpectedDividend[]
 }
 
-/** How far a company may move its day for an event to still be about the same dividend. */
-const SAME_DIVIDEND_DAYS = 45
-
-const YEAR_DAYS = 365
-
 const EX_DIVIDEND: EventType = 'ex-dividend'
-
-interface Announced {
-  readonly holdingId: number
-  readonly day: string
-}
-
-const distance = (left: string, right: string): number =>
-  Math.abs((calendarDay(left) ?? 0) - (calendarDay(right) ?? 0)) / MS_PER_DAY
-
-/**
- * Without the ones the member already has in the calendar. Each event stands for the nearest, unless
- * that is further than half the usual time between two: then it is about one that is late.
- */
-export function withoutAnnounced(
-  { dividends, holdings }: Pick<ExpectedIncome, 'dividends' | 'holdings'>,
-  announced: readonly Announced[],
-): readonly ExpectedDividend[] {
-  const inYear = new Map(holdings.map(({ holdingId, payments }) => [holdingId, payments ?? 1]))
-  return announced.reduce((left, { holdingId, day }) => {
-    const reach = Math.min(SAME_DIVIDEND_DAYS, YEAR_DAYS / (inYear.get(holdingId) ?? 1) / 2)
-    const [nearest] = left
-      .filter((one) => one.holdingId === holdingId && distance(one.day, day) <= reach)
-      .sort((one, other) => distance(one.day, day) - distance(other.day, day))
-    return nearest === undefined ? left : left.filter((one) => one !== nearest)
-  }, dividends)
-}
 
 /**
  * About when each holding goes ex-dividend in the year from `today`. Null when it could not be read,

@@ -48,7 +48,7 @@ describe('allocation targets', () => {
       { key: 'equities', value: 750, share: 75, target: 60, points: 15, amount: 150 },
       { key: 'bonds', value: 0, share: 0, target: 30, points: -30, amount: -300 },
       { key: 'cash', value: 200, share: 20, target: 10, points: 10, amount: 100 },
-      { key: 'other', value: 50, share: 5, target: 0, points: 5, amount: 50 },
+      { key: 'crypto', value: 50, share: 5, target: 0, points: 5, amount: 50 },
     ])
   })
 
