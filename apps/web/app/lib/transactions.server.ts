@@ -131,12 +131,13 @@ export const readExpected = (
 
 export const incomeFilter = { 'where[type][in]': TRANSACTION_TYPES.filter(isIncome).join(',') }
 
-/** The latest entries and how many there are in all. */
+/** The latest entries that the filter lets through, and how many there are of them in all. */
 export async function latestTransactions(
   cms: CmsReader,
+  filter: Record<string, string> = {},
 ): Promise<{ readonly entries: readonly LedgerTransaction[]; readonly count: number }> {
   const body = await cms.read(
-    `/api/transactions?${query({ ...LATEST_FIRST, limit: String(ENTRIES_SHOWN) })}`,
+    `/api/transactions?${query({ ...LATEST_FIRST, ...filter, limit: String(ENTRIES_SHOWN) })}`,
   )
   const entries = entriesIn(docsOf(body))
   return { entries, count: asNumber(asRecord(body)?.['totalDocs']) ?? entries.length }

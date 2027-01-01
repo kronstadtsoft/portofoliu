@@ -727,7 +727,7 @@ exception is `artifacts`, which is multipart — see [its section](#artifacts).
 | **500** | **Usually a unique-index violation, not a server fault.** See below.          |
 
 A `400` may also be a **quota** refusal. One member may hold 20 accounts, 300 holdings,
-2,000 transactions, 200 research notes, 100 tags, 500 events, 20 policy documents, 20 checklist templates,
+10,000 transactions, 200 research notes, 100 tags, 500 events, 20 policy documents, 20 checklist templates,
 50 price alerts, 50 documents and 10 API keys, and 200 MB of uploads in total with no single
 file over 25 MB. The body says so in a sentence
 (`You have reached the limit of 20 accounts on this account…`). Only creates are refused;
@@ -960,7 +960,7 @@ curl -sS -X PATCH "$CMS/api/holdings/8" \
   -d '{"closedAt":"2026-08-01T00:00:00.000Z"}'
 ```
 
-**Importing many at once.** `POST /api/holdings/import` compares up to 100 rows with the open
+**Importing many at once.** `POST /api/holdings/import` compares up to 200 rows with the open
 holdings of one account. `accountId` names the account; null or no `accountId` means the holdings
 outside any account. A row has the shape
 `{ name?, symbol?, kind?, quantity?, costBasis?, manualValue? }`. A row with a `symbol` is priced

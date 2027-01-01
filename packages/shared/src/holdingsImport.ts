@@ -3,7 +3,7 @@ import { asFiniteNumber, asRecord } from './json'
 import { type CurrencyCode, HOLDING_KINDS, type HoldingKind, LIABILITY_KIND } from './types'
 
 /** The most rows one import takes, so that it ends within the time a request has. */
-const MAX_IMPORT_ROWS = 100
+const MAX_IMPORT_ROWS = 200
 
 const MAX_HOLDING_NAME = 200
 

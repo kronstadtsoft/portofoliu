@@ -113,6 +113,24 @@ test('a member records trades and income and sees the return', async ({ browser,
     const list = page.getByRole('table', { name: 'Transactions' })
     await expect(list.getByRole('row')).toHaveCount(4)
 
+    // The filters narrow the list, and together when there are several.
+    const find = page.getByRole('search', { name: 'Find transactions' })
+    await find.getByLabel('Holding or symbol').fill('wórld')
+    await find.getByLabel('Type').selectOption('dividend')
+    await find.getByRole('button', { name: 'Apply' }).click()
+    await expect(page.getByText('1 transaction matches')).toBeVisible()
+    await expect(list.getByRole('row')).toHaveCount(2)
+    await find.getByLabel('To', { exact: true }).fill(day(200))
+    await find.getByLabel('Type').selectOption('')
+    await find.getByRole('button', { name: 'Apply' }).click()
+    await expect(page.getByText('1 transaction matches')).toBeVisible()
+    await expect(list.getByRole('row', { name: /Buy/u })).toBeVisible()
+    await find.getByLabel('Holding or symbol').fill('nothing like it')
+    await find.getByRole('button', { name: 'Apply' }).click()
+    await expect(page.getByText('No transaction matches.')).toBeVisible()
+    await find.getByRole('link', { name: 'Clear' }).click()
+    await expect(list.getByRole('row')).toHaveCount(4)
+
     // Deleting an entry leaves the holding alone, and the return says why it is gone.
     await list.getByRole('row', { name: /Sell/u }).getByRole('link').first().click()
     await page.getByText('Delete this transaction').click()

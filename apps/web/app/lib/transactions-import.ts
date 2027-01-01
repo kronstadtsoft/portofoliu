@@ -34,8 +34,8 @@ import { type ColumnSelect, NOT_LISTED } from './holdings-import'
 import { currencyOf, textOf } from './ledger-fields'
 import type { SelectOption } from './select-options'
 
-/** As many as one save can record while the member waits. */
-export const MAX_TRADE_ROWS = 500
+/** A save stops in time and says what is left, so a long history can take more than one. */
+export const MAX_TRADE_ROWS = 2000
 
 const FIELD_LABELS: Record<TradeField, string> = {
   date: phrase('Date'),
