@@ -2,6 +2,7 @@ import type { GainView, HoldingKind, ValuationIssue } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Form, Link } from 'react-router'
 import { phrase, said, t } from '../i18n/text'
+import { accountPath, scopeOf } from '../lib/account-scope'
 import {
   formatMultiplier,
   formatQuantity,
@@ -13,7 +14,7 @@ import {
 } from '../lib/formats'
 import { Masked, useAmounts } from './amounts'
 import { FOLDED, HEAD_ROW, Td } from './table'
-import { Card, CurrencyChip, Dash, Money, QUIET_LINK, StaleFlag, toneFor } from './ui'
+import { Card, CurrencyChip, Dash, Money, NAME_LINK, QUIET_LINK, StaleFlag, toneFor } from './ui'
 
 export interface CostBasisView {
   readonly amount: number
@@ -337,6 +338,7 @@ function GroupTitle({
   span: number
   className: string
 }) {
+  const account = scopeOf(group.key.replace(/^account:/u, ''))
   return (
     <th
       scope="rowgroup"
@@ -344,7 +346,13 @@ function GroupTitle({
       className={`pt-6 pr-3 text-left align-bottom font-normal sm:pr-4 sm:pb-2 ${className}`}
     >
       <h2 className="font-display text-base font-medium tracking-tightest [overflow-wrap:anywhere] sm:text-lg">
-        {group.title}
+        {account === null ? (
+          group.title
+        ) : (
+          <Link to={accountPath(account)} className={NAME_LINK}>
+            {group.title}
+          </Link>
+        )}
       </h2>
       {group.meta.length > 0 ? (
         <p className="mt-0.5 text-xs text-ink-faint">{group.meta.join(' · ')}</p>

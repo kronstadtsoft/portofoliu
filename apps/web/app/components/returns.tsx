@@ -47,6 +47,10 @@ function fundNote(shown: readonly IndexReturn[]): string {
     : `${t(read.length === 1 ? '{names} is read from a fund, so its costs are included.' : '{names} are read from a fund, so their costs are included.', { names: new Intl.ListFormat(locale()).format(read) })} `
 }
 
+export function Rate({ rate }: { rate: number | null }) {
+  return rate === null ? '—' : <span className={toneFor(rate)}>{formatSignedPct(rate)}</span>
+}
+
 /** What the same amounts, on the same days, would have made in an index. */
 export function IndexPanel({
   subject,

@@ -18,6 +18,7 @@ test.describe('the sample portfolio, before signing up', () => {
     ['/holdings/2/transactions', /Dividend/],
     ['/holdings/2/exposure', /Northwind Rail/],
     ['/accounts', /Everyday bank/],
+    ['/accounts/1', /Long-term portfolio/],
     ['/accounts/1/edit', /Long-term portfolio/],
     ['/transactions', /Northwind Rail/],
     ['/transactions/new', /Northwind Rail/],

@@ -136,7 +136,7 @@ function toRow(
   return { row, gainInBase: gain === null ? null : gain.base }
 }
 
-function accountMeta(account: AccountDoc): string[] {
+export function accountMeta(account: AccountDoc): string[] {
   const parts: string[] = []
   if (account.institution !== null) {
     parts.push(account.institution)
