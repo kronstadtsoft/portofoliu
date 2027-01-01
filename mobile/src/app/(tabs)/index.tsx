@@ -326,6 +326,11 @@ export default function NetWorthScreen() {
               variant="quiet"
               onPress={() => void WebBrowser.openBrowserAsync(ASSISTANTS_URL)}
             />
+            <Button
+              label={t.dashboard.alerts}
+              variant="quiet"
+              onPress={() => router.push('/alerts')}
+            />
           </Card>
         ) : (
           <>

@@ -1,11 +1,33 @@
 import { type FiredAlertLine, firedText } from '@portfolio/shared'
 import { router } from 'expo-router'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import type { ReactNode } from 'react'
+import { Pressable, type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { useI18n } from '@/i18n'
 import { alertScreen } from '@/lib/alerts'
 import { formatStamp } from '@/lib/format'
 import { Button } from './primitives'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from './theme'
+
+/** Opens what an alert is about, or is plain text where the phone has no screen for it. */
+export function AlertLink({
+  to,
+  style,
+  children,
+}: {
+  /** The website address that the server gives. */
+  readonly to: string | null
+  readonly style: StyleProp<ViewStyle>
+  readonly children: ReactNode
+}) {
+  const screen = alertScreen(to)
+  return screen === null ? (
+    <View style={style}>{children}</View>
+  ) : (
+    <Pressable accessibilityRole="link" onPress={() => router.push(screen)} style={style}>
+      {children}
+    </Pressable>
+  )
+}
 
 /** One alert that fired. It opens what it is about, and can be cleared where `onClear` is given. */
 export function FiredAlert({
@@ -21,20 +43,10 @@ export function FiredAlert({
 }) {
   const c = useColors()
   const { t, locale } = useI18n()
-  const screen = alertScreen(alert.manageAt)
   const text = firedText(alert.message, locale)
   return (
     <View style={[styles.row, { borderTopColor: c.hairline }]}>
-      <Pressable
-        accessibilityRole="link"
-        disabled={screen === null}
-        onPress={() => {
-          if (screen !== null) {
-            router.push(screen)
-          }
-        }}
-        style={{ flex: 1, gap: 2 }}
-      >
+      <AlertLink to={alert.manageAt} style={styles.text}>
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 14, color: c.ink }}>
           {text}
         </Text>
@@ -43,7 +55,7 @@ export function FiredAlert({
             {formatStamp(alert.firedAt, timeZone, locale)}
           </Text>
         ) : null}
-      </Pressable>
+      </AlertLink>
       {onClear === undefined ? null : (
         <Button
           label={t.dashboard.clearAlert}
@@ -59,6 +71,7 @@ export function FiredAlert({
 }
 
 const styles = StyleSheet.create({
+  text: { flex: 1, gap: 2 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

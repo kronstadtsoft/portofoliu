@@ -1,21 +1,15 @@
-import { type Href, router } from 'expo-router'
-import { Pressable, Text, View } from 'react-native'
-import { useAlertsQuery, useInvalidateLedger } from '@/hooks/useLedger'
+import { router } from 'expo-router'
+import { StyleSheet, Text, View } from 'react-native'
+import { useAlertsQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
-import { alertScreen } from '@/lib/alerts'
 import { formatNumber } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import type { AlertsPageData, FiredAlerts, WatchedSubject } from '@/lib/types'
-import { AlertLines } from '@/ui/AlertsCard'
-import { FiredAlert } from '@/ui/FiredAlert'
-import { useWrite } from '@/ui/forms'
+import { AlertLines, useAlertWrite } from '@/ui/AlertsCard'
+import { AlertLink, FiredAlert } from '@/ui/FiredAlert'
 import { Button, Card, Kicker, Note, Notice } from '@/ui/primitives'
 import { SheetScreen } from '@/ui/SheetScreen'
 import { MAX_FONT_SCALE, space, TOUCH, useColors } from '@/ui/theme'
-
-const NO_DRAFT = {}
-
-type Writer = ReturnType<typeof useWrite>
 
 export default function AlertsScreen() {
   const { t } = useI18n()
@@ -31,18 +25,7 @@ const isBlank = ({ rows, unavailable }: FiredAlerts): boolean => rows.length ===
 
 function Alerts({ data }: { readonly data: AlertsPageData }) {
   const { t } = useI18n()
-  const { api } = useSession()
-  const invalidate = useInvalidateLedger()
-  const { busy, error, run, confirm } = useWrite(NO_DRAFT)
   const { inbox, cleared, watched, driftPoints, timeZone } = data
-
-  const write = (change: () => Promise<unknown>) =>
-    run(async () => {
-      await change()
-      await invalidate()
-    })
-
-  const clear = (ids: readonly number[]) => void write(() => api.acknowledgeAlerts(ids))
 
   if (watched.length === 0 && driftPoints === null && isBlank(inbox) && isBlank(cleared)) {
     return (
@@ -54,21 +37,7 @@ function Alerts({ data }: { readonly data: AlertsPageData }) {
   }
   return (
     <>
-      {error === null ? null : <Notice tone="alert">{error}</Notice>}
-      <Card style={{ gap: space.sm }}>
-        <Kicker>{t.allAlerts.fired}</Kicker>
-        {isBlank(inbox) ? <Note>{t.allAlerts.nothingNew}</Note> : null}
-        <FiredList list={inbox} timeZone={timeZone} busy={busy} onClear={(id) => clear([id])} />
-        {inbox.rows.length > 1 ? (
-          <Button
-            label={t.allAlerts.clearAll}
-            variant="quiet"
-            compact={true}
-            disabled={busy}
-            onPress={() => clear(inbox.rows.map(({ id }) => id))}
-          />
-        ) : null}
-      </Card>
+      <Fired inbox={inbox} timeZone={timeZone} />
       <Card style={{ gap: space.md }}>
         <Kicker>{t.allAlerts.watching}</Kicker>
         {driftPoints === null ? null : (
@@ -86,14 +55,7 @@ function Alerts({ data }: { readonly data: AlertsPageData }) {
           <Note>{t.allAlerts.nothingWatched}</Note>
         ) : null}
         {watched.map((subject) => (
-          <Watched
-            key={subject.key}
-            subject={subject}
-            timeZone={timeZone}
-            busy={busy}
-            onWrite={write}
-            onConfirm={confirm}
-          />
+          <Watched key={subject.key} subject={subject} timeZone={timeZone} />
         ))}
       </Card>
       {isBlank(cleared) ? null : (
@@ -103,6 +65,30 @@ function Alerts({ data }: { readonly data: AlertsPageData }) {
         </Card>
       )}
     </>
+  )
+}
+
+function Fired({ inbox, timeZone }: { readonly inbox: FiredAlerts; readonly timeZone: string }) {
+  const { t } = useI18n()
+  const { api } = useSession()
+  const { busy, error, write } = useAlertWrite()
+  const clear = (ids: readonly number[]) => write(() => api.acknowledgeAlerts(ids))
+  return (
+    <Card style={{ gap: space.sm }}>
+      <Kicker>{t.allAlerts.fired}</Kicker>
+      {error === null ? null : <Notice tone="alert">{error}</Notice>}
+      {isBlank(inbox) ? <Note>{t.allAlerts.nothingNew}</Note> : null}
+      <FiredList list={inbox} timeZone={timeZone} busy={busy} onClear={(id) => clear([id])} />
+      {inbox.rows.length > 1 ? (
+        <Button
+          label={t.allAlerts.clearAll}
+          variant="quiet"
+          compact={true}
+          disabled={busy}
+          onPress={() => clear(inbox.rows.map(({ id }) => id))}
+        />
+      ) : null}
+    </Card>
   )
 }
 
@@ -138,49 +124,30 @@ function FiredList({
 function Watched({
   subject: { name, to, unwatched, zoneStale, rows },
   timeZone,
-  busy,
-  onWrite,
-  onConfirm,
 }: {
   readonly subject: WatchedSubject
   readonly timeZone: string
-  readonly busy: boolean
-  readonly onWrite: (change: () => Promise<unknown>) => Promise<void>
-  readonly onConfirm: Writer['confirm']
 }) {
   const c = useColors()
   const { t } = useI18n()
-  const screen = alertScreen(to)
+  const writer = useAlertWrite()
   const waits = zoneStale && rows.some(({ rule }) => rule === 'enters-buy-zone')
   return (
     <View style={{ gap: space.sm }}>
-      <Pressable
-        accessibilityRole="link"
-        disabled={screen === null}
-        onPress={() => {
-          if (screen !== null) {
-            router.push(screen as Href)
-          }
-        }}
-        style={{ minHeight: TOUCH, justifyContent: 'center' }}
-      >
+      <AlertLink to={to} style={styles.name}>
         <Text
           maxFontSizeMultiplier={MAX_FONT_SCALE}
           style={{ fontSize: 15, fontWeight: '600', color: c.ink }}
         >
           {name}
         </Text>
-      </Pressable>
+      </AlertLink>
+      {writer.error === null ? null : <Notice tone="alert">{writer.error}</Notice>}
       {unwatched === null ? null : <Note>{t.alerts.unwatched[unwatched]}</Note>}
       {waits ? <Note>{t.allAlerts.zoneStale}</Note> : null}
-      <AlertLines
-        rows={rows}
-        subject={name}
-        timeZone={timeZone}
-        busy={busy}
-        onWrite={onWrite}
-        onConfirm={onConfirm}
-      />
+      <AlertLines rows={rows} subject={name} timeZone={timeZone} writer={writer} />
     </View>
   )
 }
+
+const styles = StyleSheet.create({ name: { minHeight: TOUCH, justifyContent: 'center' } })

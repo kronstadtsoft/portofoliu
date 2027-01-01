@@ -613,6 +613,11 @@ describe('writes from the phone', () => {
       expect((await asMember('POST', 'alerts/acknowledge', { ids })).status).toBe(400)
     }
     expect(sent()).toHaveLength(1)
+    answers['PATCH /api/alert-events'] = () =>
+      Response.json({ docs: [{}], errors: [{ message: 'Something went wrong.' }] }, { status: 400 })
+    const partly = await asMember('POST', 'alerts/acknowledge', { ids: [5, 6] })
+    expect(partly.status).toBe(400)
+    expect(await partly.json()).toMatchObject({ code: 'alerts-left' })
     expect(sent()[0]).toMatchObject({ body: { acknowledgedAt: NOW.toISOString() } })
   })
 

@@ -266,6 +266,12 @@ export const DELISTED_HOLDING = phrase(
   'This holding is marked delisted, so no new price comes in. Change its status to watch the price again.',
 )
 
+export type Unwatched = 'closed' | 'delisted' | 'no-feed' | 'no-symbol'
+
+/** Why no alert can watch a note, or null when one can. */
+export const noteUnwatched = (doc: Record<string, unknown>): 'no-symbol' | null =>
+  asText(doc['quoteSymbol']) === null ? 'no-symbol' : null
+
 export function watchBlockedBecause(hasSymbol: boolean): string | null {
   return hasSymbol ? null : NO_SYMBOL_TO_WATCH
 }
@@ -273,7 +279,7 @@ export function watchBlockedBecause(hasSymbol: boolean): string | null {
 /** Why no alert can watch a holding, or null when one can. */
 export function holdingUnwatched(
   doc: Record<string, unknown>,
-): 'closed' | 'delisted' | 'no-feed' | null {
+): Exclude<Unwatched, 'no-symbol'> | null {
   if (asText(doc['closedAt']) !== null) {
     return 'closed'
   }
@@ -283,15 +289,18 @@ export function holdingUnwatched(
   return doc['lifecycle'] === 'delisted' ? 'delisted' : null
 }
 
-const UNWATCHED_TEXT = {
+const UNWATCHED_TEXT: Record<Unwatched, string> = {
   closed: CLOSED_HOLDING,
   delisted: DELISTED_HOLDING,
   'no-feed': NO_FEED_TO_WATCH,
+  'no-symbol': NO_SYMBOL_TO_WATCH,
 }
 
+export const unwatchedText = (unwatched: Unwatched | null): string | null =>
+  unwatched === null ? null : UNWATCHED_TEXT[unwatched]
+
 export function holdingWatchBlockedBecause(doc: Record<string, unknown>): string | null {
-  const unwatched = holdingUnwatched(doc)
-  return unwatched === null ? null : UNWATCHED_TEXT[unwatched]
+  return unwatchedText(holdingUnwatched(doc))
 }
 
 export function subjectNoun(field: AlertSubjectField): string {

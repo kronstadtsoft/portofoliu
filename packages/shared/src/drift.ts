@@ -68,13 +68,19 @@ export const driftSentence = ({ key, points, above, target }: Drift): string =>
   `${LABELS.en[key]}: ${points.toFixed(POINT_PLACES)} points ` +
   `${above ? 'above' : 'below'} the target of ${target}%`
 
+/** What `other` was called in stored sentences before crypto had its own category. */
+const LABEL_WITH_CRYPTO = 'Crypto and other'
+
 const SENTENCE =
   /^(?<label>[^:]+): (?<points>\d{1,3}\.\d) points (?<side>above|below) the target of (?<target>\d{1,3}(?:\.\d+)?)%$/
 
 /** The parts of a stored sentence, or null for one about something else. */
 export const readDrift = (sentence: string): Drift | null => {
   const { label, points, side, target } = SENTENCE.exec(sentence)?.groups ?? {}
-  const key = (Object.keys(LABELS.en) as CategoryKey[]).find((one) => LABELS.en[one] === label)
+  const key =
+    label === LABEL_WITH_CRYPTO
+      ? 'other'
+      : (Object.keys(LABELS.en) as CategoryKey[]).find((one) => LABELS.en[one] === label)
   return key === undefined
     ? null
     : { key, points: Number(points), above: side === 'above', target: Number(target) }

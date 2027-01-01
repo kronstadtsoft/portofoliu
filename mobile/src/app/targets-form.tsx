@@ -37,7 +37,10 @@ export default function TargetsFormScreen() {
     if ('sum' in read) {
       refuse(fill(t.targets.sum, { sum: formatQuantity(read.sum, locale) }))
     } else {
-      save(read, store)
+      save(read, ({ driftPoints, ...shares }) =>
+        // What is on screen can be older than the server. A limit left alone is not written over.
+        store(typed.driftPoints === undefined ? shares : { ...shares, driftPoints }),
+      )
     }
   }
 

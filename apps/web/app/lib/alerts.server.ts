@@ -31,12 +31,14 @@ import {
   holdingWatchBlockedBecause,
   lastFiredPhrase,
   NO_SYMBOL_TO_WATCH,
+  noteUnwatched,
   readAlerts,
   readInboxLines,
   subjectNoun,
   totalOf,
   UNREADABLE_INBOX,
-  watchBlockedBecause,
+  type Unwatched,
+  unwatchedText,
   wholeCooldownHours,
   zoneAlertBlockedBecause,
 } from './alerts'
@@ -147,8 +149,6 @@ async function readFired(
 export const readAlertInbox = (cms: CmsReader, now: Date): Promise<AlertInbox> =>
   readFired(cms, now, false, INBOX_LIMIT)
 
-type SubjectUnwatched = ReturnType<typeof holdingUnwatched> | 'no-symbol'
-
 /** A holding or a note with the alerts on it. */
 export interface WatchedSubject {
   readonly key: string
@@ -157,7 +157,7 @@ export interface WatchedSubject {
   readonly to: string
   readonly blocked: string | null
   /** The same reason as a code, which the phone has its own words for. */
-  readonly unwatched: SubjectUnwatched
+  readonly unwatched: Unwatched | null
   /** True when its buy zone alert waits for the zone to be written again. */
   readonly zoneStale: boolean
   readonly rows: readonly AlertLine[]
@@ -179,7 +179,6 @@ const SUBJECTS = {
     name: 'name',
     symbol: 'symbol',
     to: holdingAlertsPath,
-    blocked: holdingWatchBlockedBecause,
     unwatched: holdingUnwatched,
   },
   research: {
@@ -187,10 +186,7 @@ const SUBJECTS = {
     name: 'company',
     symbol: 'quoteSymbol',
     to: researchAlertsPath,
-    blocked: (doc: Record<string, unknown>) =>
-      watchBlockedBecause(asText(doc['quoteSymbol']) !== null),
-    unwatched: (doc: Record<string, unknown>) =>
-      asText(doc['quoteSymbol']) === null ? ('no-symbol' as const) : null,
+    unwatched: noteUnwatched,
   },
 } as const
 
@@ -209,7 +205,7 @@ async function subjectsOf(cms: CmsReader, field: AlertSubjectField, ids: readonl
   )
   return bodies.flatMap(docsOf).flatMap((doc) => {
     const id = asNumber(doc['id'])
-    return id === null ? [] : [{ field, id, doc, blocked: SUBJECTS[field].blocked(doc) }]
+    return id === null ? [] : [{ field, id, doc, unwatched: SUBJECTS[field].unwatched(doc) }]
   })
 }
 
@@ -235,13 +231,13 @@ export async function readAlertsPage(cms: CmsReader, now: Date): Promise<AlertsP
     ])
   ).flat()
   // A blocked subject is compared with no price, as on its own page.
-  const symbolOf = ({ field, doc, blocked }: (typeof subjects)[number]) =>
-    blocked === null ? asText(doc[SUBJECTS[field].symbol]) : null
+  const symbolOf = ({ field, doc, unwatched }: (typeof subjects)[number]) =>
+    unwatched === null ? asText(doc[SUBJECTS[field].symbol]) : null
   const prices = await latestPrices(cms, [
     ...new Set(subjects.flatMap((subject) => symbolOf(subject) ?? [])),
   ])
   const watched = subjects.map((subject): WatchedSubject => {
-    const { field, id, doc, blocked } = subject
+    const { field, id, doc, unwatched } = subject
     const symbol = symbolOf(subject)
     const quote = symbol === null ? undefined : prices.get(symbol)
     const zone = readBuyZone(doc['buyZone'])
@@ -256,8 +252,8 @@ export async function readAlertsPage(cms: CmsReader, now: Date): Promise<AlertsP
       key: `${field}-${id}`,
       name: asText(doc[SUBJECTS[field].name]) ?? '',
       to: SUBJECTS[field].to(id),
-      blocked,
-      unwatched: SUBJECTS[field].unwatched(doc),
+      blocked: unwatchedText(unwatched),
+      unwatched,
       zoneStale: zone?.stale === true,
       rows: placed
         .filter((row) => row[field] === id)

@@ -19,6 +19,25 @@ const PRICE_RULES: readonly AlertRule[] = ['crosses-below', 'crosses-above', 'da
 
 const EMPTY = { threshold: '' }
 
+/** Changes to alerts, each followed by a new read of the ledger. */
+export function useAlertWrite() {
+  const invalidate = useInvalidateLedger()
+  const { busy, error, run, confirm } = useWrite(EMPTY)
+  const thenRead = (change: () => Promise<unknown>) => async () => {
+    await change()
+    await invalidate()
+  }
+  return {
+    busy,
+    error,
+    write: (change: () => Promise<unknown>) => void run(thenRead(change)),
+    confirm: (title: string, message: string, change: () => Promise<unknown>) =>
+      confirm(title, message, thenRead(change)),
+  }
+}
+
+type AlertWriter = ReturnType<typeof useAlertWrite>
+
 /** The price alerts on one note or holding, with the form that adds one. */
 export function AlertsCard({
   board,
@@ -33,8 +52,8 @@ export function AlertsCard({
   const { t, locale } = useI18n()
   const { api, session } = useSession()
   const pushed = usePushAlertsOn(session?.user.id)
-  const invalidate = useInvalidateLedger()
-  const { busy, error, run, confirm } = useWrite(EMPTY)
+  const writer = useAlertWrite()
+  const { busy, error, write } = writer
   const [adding, setAdding] = useState(false)
   const addButton = useRef<ViewHandle>(null)
   const [rule, setRule] = useState<AlertRule>('crosses-below')
@@ -48,12 +67,6 @@ export function AlertsCard({
   const attempt = useRef({ alert: '', requestId: '' })
 
   const rules = board.hasZone ? [...PRICE_RULES, 'enters-buy-zone' as const] : PRICE_RULES
-
-  const write = (change: () => Promise<unknown>) =>
-    run(async () => {
-      await change()
-      await invalidate()
-    })
 
   function add() {
     const entry = readDecimal(threshold)
@@ -73,7 +86,7 @@ export function AlertsCard({
       attempt.current = { alert: written, requestId: Crypto.randomUUID() }
     }
     const { requestId } = attempt.current
-    void write(async () => {
+    write(async () => {
       await api.createAlert({ ...alert, ...subject, active: true, requestId })
       attempt.current = { alert: '', requestId: '' }
       setThreshold('')
@@ -161,38 +174,26 @@ export function AlertsCard({
         </View>
       ) : null}
 
-      <AlertLines
-        rows={board.rows}
-        timeZone={timeZone}
-        busy={busy}
-        onWrite={write}
-        onConfirm={confirm}
-      />
+      <AlertLines rows={board.rows} timeZone={timeZone} writer={writer} />
     </Card>
   )
 }
 
-/** Alerts with their two buttons, for a screen that keeps its own `useWrite`. */
+/** Alerts with their two buttons. */
 export function AlertLines({
   rows,
   subject,
   timeZone,
-  busy,
-  onWrite,
-  onConfirm,
+  writer: { busy, write, confirm },
 }: {
   readonly rows: readonly AlertRow[]
   /** What they watch, read out with each button where the screen lists more than one. */
   readonly subject?: string
   readonly timeZone: string
-  readonly busy: boolean
-  /** Makes the change and reads the ledger again. */
-  readonly onWrite: (change: () => Promise<unknown>) => Promise<void>
-  readonly onConfirm: ReturnType<typeof useWrite>['confirm']
+  readonly writer: AlertWriter
 }) {
   const { t } = useI18n()
   const { api } = useSession()
-  const invalidate = useInvalidateLedger()
   return rows.map((alert) => (
     <AlertLine
       key={alert.id}
@@ -200,13 +201,8 @@ export function AlertLines({
       subject={subject}
       timeZone={timeZone}
       busy={busy}
-      onToggle={() => void onWrite(() => api.updateAlert(alert.id, { active: alert.paused }))}
-      onRemove={() =>
-        onConfirm(t.common.delete, t.alerts.remove, async () => {
-          await api.deleteAlert(alert.id)
-          await invalidate()
-        })
-      }
+      onToggle={() => write(() => api.updateAlert(alert.id, { active: alert.paused }))}
+      onRemove={() => confirm(t.common.delete, t.alerts.remove, () => api.deleteAlert(alert.id))}
     />
   ))
 }

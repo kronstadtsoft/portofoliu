@@ -76,6 +76,7 @@ export const en = {
     failures: {
       network: 'Could not reach Portofoliu. Check your connection.',
       timeout: 'The server took too long to respond. Try again.',
+      'alerts-left': 'Some alerts were not cleared. The ones left are still listed.',
       'refresh-busy': 'Wait a minute before you refresh prices again.',
       'refresh-timeout':
         'The refresh took too long. Prices may still arrive: look again in a minute.',
@@ -318,7 +319,8 @@ export const en = {
     driftHint:
       'From 1 to 50, or empty for never. You see it on Net worth and under Alerts, without an email, and again after 30 days if it lasts.',
     remove: 'Remove targets',
-    removeConfirm: 'Net worth stops comparing your categories with them.',
+    removeConfirm:
+      'Net worth stops comparing your categories with them, and the alerts about them stop.',
   },
   finder: {
     label: 'Find a share or fund',
@@ -1191,6 +1193,7 @@ export const ro: Messages = {
     failures: {
       network: 'Portofoliu nu a putut fi contactat. Verifică conexiunea.',
       timeout: 'Serverul a răspuns prea greu. Încearcă din nou.',
+      'alerts-left': 'Unele alerte nu au fost confirmate. Cele rămase sunt încă în listă.',
       'refresh-busy': 'Așteaptă un minut înainte să actualizezi din nou prețurile.',
       'refresh-timeout':
         'Actualizarea a durat prea mult. Prețurile pot sosi totuși: verifică peste un minut.',
@@ -1444,9 +1447,9 @@ export const ro: Messages = {
     sum: 'Părțile însumează {sum}%. Adu-le la 100%.',
     driftPoints: 'Anunță-mă când o categorie este la atâtea puncte de țintă',
     driftHint:
-      'De la 1 la 50, sau gol pentru niciodată. Apare la Avere netă și la Alerte, fără e-mail, și din nou după 30 de zile dacă durează.',
+      'De la 1 la 50. Lasă gol dacă nu vrei să fii anunțat. Apare la Avere netă și la Alerte, fără e-mail, și din nou după 30 de zile dacă durează.',
     remove: 'Șterge țintele',
-    removeConfirm: 'Averea netă nu va mai fi comparată cu ele.',
+    removeConfirm: 'Averea netă nu va mai fi comparată cu ele, iar alertele despre ele se opresc.',
   },
   finder: {
     label: 'Caută o acțiune sau un fond',
@@ -2166,7 +2169,7 @@ export const ro: Messages = {
       'Evaluarea s-a schimbat de când a fost scrisă zona de cumpărare. Alerta ei nu se declanșează până când zona este scrisă din nou.',
     none: 'Nicio alertă încă',
     noneHint:
-      'Deschide o deținere cu preț automat sau o notă de cercetare cu simbol și adaugă acolo o alertă. Toate apar apoi aici.',
+      'Deschide o deținere cu preț live sau o notă de cercetare cu simbol și adaugă acolo o alertă. Toate apar apoi aici.',
   },
   alerts: {
     title: 'Alerte de preț',

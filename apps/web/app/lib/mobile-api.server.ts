@@ -1506,12 +1506,15 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
       return mobileJson({ error: 'Invalid alert event id.' }, BAD_REQUEST)
     }
     const [only] = ids
-    return forwardWrite(
-      ctx,
-      ids.length === 1 ? `/api/alert-events/${only}` : alertEventsPath(ids),
-      'PATCH',
-      { acknowledgedAt: new Date().toISOString() },
-    )
+    const cleared = { acknowledgedAt: new Date().toISOString() }
+    if (ids.length === 1) {
+      return forwardWrite(ctx, `/api/alert-events/${only}`, 'PATCH', cleared)
+    }
+    const saved = await forwardWrite(ctx, alertEventsPath(ids), 'PATCH', cleared)
+    // Each row is saved on its own, and the CMS does not say in words which ones were not.
+    return saved.status === BAD_REQUEST
+      ? mobileJson({ code: 'alerts-left', error: 'Some alerts were not cleared.' }, BAD_REQUEST)
+      : saved
   }
   if (head === 'alerts' && second === undefined && method === 'GET') {
     return mobileJson(await readAlertsPage(ctx.cms, new Date()))
