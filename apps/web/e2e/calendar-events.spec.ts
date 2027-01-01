@@ -132,4 +132,38 @@ test.describe('calendar events in the app', () => {
     await expect(page.getByText('Deleted the event.')).toBeVisible()
     await expect(page.getByTitle(/^Earnings — Scratch earnings/)).toHaveCount(0)
   })
+
+  test('marking a repeating event done adds the next one, once', async () => {
+    const page = here()
+    const on = (day: string) => page.goto(`/calendar?month=${day.slice(0, 7)}`)
+    await page.goto('/calendar/new?date=2030-01-31')
+    await page.getByLabel('Title').fill('Read the thesis again')
+    await page.getByLabel('Type').selectOption('checkpoint')
+    await page.getByLabel('Repeats').selectOption({ label: 'Every 3 months' })
+    await page.getByRole('button', { name: 'Add event' }).click()
+    await expect(page.getByText('Every 3 months')).toBeVisible()
+
+    const toggle = page.getByRole('button', { name: 'Done — Read the thesis again' })
+    await toggle.first().click()
+    await on('2030-04-30')
+    const cell = page.getByRole('link', { name: /Read the thesis again/u })
+    await expect(cell.first()).toBeVisible()
+
+    const { docs } = await (
+      await world().tenant.api.get(
+        '/api/events?where[title][equals]=Read the thesis again&sort=date',
+      )
+    ).json()
+    expect(docs).toMatchObject([
+      { date: '2030-01-31T00:00:00.000Z', done: true },
+      { date: '2030-04-30T00:00:00.000Z', done: false, repeats: 'quarterly', type: 'checkpoint' },
+    ])
+    for (const done of [false, true]) {
+      await world().tenant.api.patch(`/api/events/${docs[0].id}`, { data: { done } })
+    }
+    const again = await world().tenant.api.get(
+      '/api/events?where[title][equals]=Read the thesis again',
+    )
+    expect((await again.json()).totalDocs).toBe(2)
+  })
 })

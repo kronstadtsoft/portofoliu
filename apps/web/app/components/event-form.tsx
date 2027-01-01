@@ -1,6 +1,7 @@
 import { said, t } from '../i18n/text'
 import {
   NOT_LINKED,
+  REPEAT_OPTIONS,
   SUBJECT_HINT,
   type SubjectGroups,
   selectGroupsOf,
@@ -52,6 +53,14 @@ export function EventFields({
         defaultValue={draft['subject'] ?? ''}
         hint={said(SUBJECT_HINT)}
         error={errors['subject']}
+      />
+      <SelectField
+        label={t('Repeats')}
+        name="repeats"
+        options={REPEAT_OPTIONS}
+        defaultValue={draft['repeats'] ?? ''}
+        hint={t('When you mark it done, the next one is added to the calendar.')}
+        error={errors['repeats']}
       />
       <TextareaField
         label={t('Notes')}

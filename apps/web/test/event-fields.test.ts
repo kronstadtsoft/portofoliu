@@ -57,7 +57,12 @@ describe('subjectValue', () => {
 describe('eventInput', () => {
   it('builds the body a linked event needs', () => {
     const { body, fields, day } = eventInput(
-      filled({ type: 'earnings', subject: 'research:3', notes: 'Before the open.' }),
+      filled({
+        type: 'earnings',
+        subject: 'research:3',
+        notes: 'Before the open.',
+        repeats: 'quarterly',
+      }),
     )
     expect(fields).toEqual({})
     expect(day).toBe('2026-10-29')
@@ -69,6 +74,7 @@ describe('eventInput', () => {
       research: 3,
       notes: 'Before the open.',
       done: false,
+      repeats: 'quarterly',
     })
   })
 
@@ -110,6 +116,7 @@ describe('eventDraft', () => {
         type: 'agm',
         holding: { id: 6 },
         notes: null,
+        repeats: 'yearly',
         updatedAt: '2026-05-01T08:00:00.000Z',
       }),
     ).toEqual({
@@ -118,6 +125,7 @@ describe('eventDraft', () => {
       type: 'agm',
       subject: 'holding:6',
       notes: '',
+      repeats: 'yearly',
       updatedAt: '2026-05-01T08:00:00.000Z',
     })
   })

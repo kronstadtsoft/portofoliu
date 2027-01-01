@@ -1,5 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/server'
-import { EVENT_TYPES, type EventType } from '@portfolio/shared'
+import { EVENT_REPEATS, EVENT_TYPES, type EventType, eventRepeatOf } from '@portfolio/shared'
 import { z } from 'zod'
 import type { KeyedCms } from '../cms'
 import { listed } from '../docs'
@@ -39,6 +39,7 @@ const toEvent = (record: Record<string, unknown>) => {
           holdingId: asRelationId(record['holding']),
           researchId: asRelationId(record['research']),
           done: asFlag(record['done']),
+          repeats: eventRepeatOf(record['repeats']),
           notes: asText(record['notes']),
         },
       ]
@@ -121,7 +122,7 @@ const registerCalendarWriteTool = (server: McpServer, cms: KeyedCms): void => {
         'Create or update one dated marker on the member’s calendar, such as a results day or ' +
         'a date to review a decision. Omit `id` to create with `title`, `date` and `type`, pass ' +
         'it to update. Earnings, ex-dividend, AGM and guidance events must name a `holdingId` ' +
-        'or a `researchId`, and an event names at most one of them. Set `done` to true to mark it dealt with. State a company date only from the member or a source you can name. This does not send an invitation.',
+        'or a `researchId`, and an event names at most one of them. Set `done` to true to mark it dealt with: if the event `repeats`, the next one is then added. State a company date only from the member or a source you can name. This does not send an invitation.',
       outputSchema: writeOutput,
       inputSchema: z.strictObject({
         id: recordId.optional().describe('Event to update, from list_calendar. Omit to create.'),
@@ -145,6 +146,11 @@ const registerCalendarWriteTool = (server: McpServer, cms: KeyedCms): void => {
           .describe('Research note it concerns, from list_research. Null detaches it.'),
         notes: z.string().max(MAX_NOTE_LENGTH).optional().describe('Notes about this event.'),
         done: z.boolean().optional().describe('Whether it is dealt with. Defaults to false.'),
+        repeats: z
+          .enum(EVENT_REPEATS)
+          .nullable()
+          .optional()
+          .describe('How often it comes back: marking it done adds the next one. Null stops that.'),
       }),
     },
     async ({ id, requestId, holdingId, researchId, date, ...rest }) =>

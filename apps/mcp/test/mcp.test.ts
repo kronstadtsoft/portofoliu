@@ -166,6 +166,7 @@ const all: Record<string, string[]> = {
     'researchId',
     'notes',
     'done',
+    'repeats',
   ],
   manage_alert: [
     'id',
