@@ -40,6 +40,7 @@ import {
   periodDays,
   portfolioReturnOf,
   receivedIncome,
+  roundTo,
   SECTOR_LABELS,
   type SummaryPeriod,
   sharesFor,
@@ -79,6 +80,7 @@ import {
   DEMO_USER,
   type DemoStore,
   type Exposure,
+  PAST_DAYS,
   type StoredAlert,
   type StoredEvent,
   type StoredNote,
@@ -987,10 +989,10 @@ export function wholeReturnOf(store: DemoStore, now: Date, overTime = false): Po
   )
 }
 
-/** The ledger as it stood at the end of a day, by the trades since and the invented prices. */
-function storeOn(store: DemoStore, closes: PriceHistories, end: string): DemoStore {
+/** The sample as it stood at the end of a day, by the trades since and the invented prices. */
+function sampleOn(sample: DemoStore, closes: PriceHistories, end: string): DemoStore {
   const since = (id: number): number =>
-    store.transactions.reduce(
+    sample.transactions.reduce(
       (units, { holdingId, type, day: on, quantity, changesHolding }) =>
         holdingId === id && isTrade(type) && changesHolding && on > end
           ? units + (type === 'buy' ? 1 : -1) * (quantity ?? 0)
@@ -998,18 +1000,34 @@ function storeOn(store: DemoStore, closes: PriceHistories, end: string): DemoSto
       0,
     )
   return {
-    ...store,
-    holdings: store.holdings.map((holding) => ({
+    ...sample,
+    holdings: sample.holdings.map((holding) => ({
       ...holding,
       quantity: Math.max(0, holding.quantity - since(holding.id)),
     })),
     prices: new Map(
-      [...store.prices].map(([symbol, quote]) => [
+      [...sample.prices].map(([symbol, quote]) => [
         symbol,
-        { ...quote, price: valueOn(closes.get(symbol)?.days ?? {}, end) ?? quote.price },
+        {
+          ...quote,
+          price: valueOn(closes.get(symbol)?.days ?? {}, end) ?? quote.price,
+        },
       ]),
     ),
   }
+}
+
+/** The totals of the sample before today, from the same prices as everything else it shows. */
+export function pastDays(sample: DemoStore, now: Date): DayTotal[] {
+  const today = dayIn(now, sample.settings.timeZone)
+  const closes = demoCloses(sample, today)
+  return Array.from({ length: PAST_DAYS }, (_, index) => {
+    const date = addDays(today, index - PAST_DAYS)
+    return {
+      date: `${date}T00:00:00.000Z`,
+      value: roundTo(valued(sampleOn(sample, closes, date), now).netWorth, 2),
+    }
+  })
 }
 
 const SUMMED_UP = 5
@@ -1019,20 +1037,26 @@ const someOf = <Row>(rows: readonly Row[]) => ({
   more: Math.max(0, rows.length - SUMMED_UP),
 })
 
-export function summaryOf(store: DemoStore, period: SummaryPeriod, now: Date): SummaryData {
+/** `sample` is the ledger as the demo opened, which every day before today still shows. */
+export function summaryOf(
+  store: DemoStore,
+  sample: DemoStore,
+  period: SummaryPeriod,
+  now: Date,
+): SummaryData {
   const today = dayIn(now, store.settings.timeZone)
   const days = periodDays(period, today)
-  const closes = demoCloses(store, today)
+  const before = { ...sample, settings: store.settings }
+  const closes = demoCloses(before, today)
   const change = periodChange(
-    valued(storeOn(store, closes, days.after), now),
-    valued(days.current ? store : storeOn(store, closes, days.until), now),
+    valued(sampleOn(before, closes, days.after), now),
+    valued(days.current ? store : sampleOn(before, closes, days.until), now),
     days,
     { holdings: store.holdings.map((row) => ({ ...row, ...NO_SPLITS })), splits: new Map() },
   )
-  const within = (at: string | null): boolean => {
-    const on = at?.slice(0, 10) ?? ''
-    return on > days.after && on <= days.until
-  }
+  const within = (on: string): boolean => on > days.after && on <= days.until
+  const happened = (at: string | null): boolean =>
+    at !== null && within(dayIn(new Date(at), store.settings.timeZone))
   const entries = store.transactions.filter((entry) => within(entry.day))
   const factorOf = factorsTo(store.fxRates, store.settings.baseCurrency)
   const sum = (counts: (entry: LedgerTransaction) => boolean): number =>
@@ -1040,11 +1064,16 @@ export function summaryOf(store: DemoStore, period: SummaryPeriod, now: Date): S
       .filter(counts)
       .reduce((total, { amount, currency }) => total + amount * (factorOf(currency) ?? 0), 0)
   const ahead = addDays(today, period === '30d' ? 30 : 7)
-  const held = (movers: readonly Mover[]) => movers.map((mover) => ({ ...mover, exists: true }))
+  const held = (movers: readonly Mover[]) =>
+    movers.map((mover) => ({
+      ...mover,
+      exists: store.holdings.some(({ id }) => String(id) === String(mover.holdingId)),
+    }))
   return {
     period,
     empty: store.holdings.length === 0,
     currency: store.settings.baseCurrency,
+    timeZone: store.settings.timeZone,
     first: addDays(days.after, 1),
     last: days.until,
     change:
@@ -1064,8 +1093,8 @@ export function summaryOf(store: DemoStore, period: SummaryPeriod, now: Date): S
       fees: sum(({ type }) => type === 'fee'),
       unconverted: 0,
     },
-    alerts: someOf(store.inbox.filter(({ firedAt }) => within(firedAt))),
-    notes: someOf(store.notes.filter(({ updatedAt }) => within(updatedAt))),
+    alerts: someOf(store.inbox.filter(({ firedAt }) => happened(firedAt))),
+    notes: someOf(store.notes.filter(({ updatedAt }) => happened(updatedAt))),
     events: days.current
       ? someOf(
           store.events

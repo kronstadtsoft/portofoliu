@@ -562,6 +562,7 @@ export interface SummaryData {
   readonly period: SummaryPeriod
   readonly empty: boolean
   readonly currency: string
+  readonly timeZone: string
   readonly first: string
   readonly last: string
   readonly change:

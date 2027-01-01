@@ -413,3 +413,34 @@ test('sums up a period in parts that add up', async () => {
     expect(eventsUntil === null).toBe(period === 'last-month')
   }
 })
+
+test('a sale of everything, a new holding and a new value each count in the summary', async () => {
+  const api = open()
+  const inParts = async () => {
+    const { change } = await api.getSummary('7d')
+    if (change === null || change === 'no-start') {
+      throw new Error('The demo has every day.')
+    }
+    return change
+  }
+  const before = await inParts()
+  const { history } = await api.getDashboard('30d')
+  expect(history?.points.map(({ value }) => value)).toContain(before.from)
+
+  const rail = (await api.getHoldings('account')).holdings.find(({ id }) => id === 2)
+  const sale = { holding: 2, type: 'sell', quantity: rail?.quantity, amount: 11_000 }
+  const date = NOW.toISOString()
+  await api.createTransaction({ ...sale, currency: 'EUR', date, changesHolding: true })
+  const sold = await inParts()
+  expect(sold.from).toBeCloseTo(before.from, 1)
+  expect(sold.traded).toBeLessThan(-10_000)
+
+  await api.updateHolding(7, { manualValue: { amount: 200_000, currency: 'EUR', asOf: date } })
+  const revalued = await inParts()
+  expect(revalued.from).toBeCloseTo(before.from, 1)
+  expect(revalued.revalued - sold.revalued).toBeCloseTo(35_000, 1)
+  expect(revalued.market + revalued.traded + revalued.revalued).toBeCloseTo(
+    revalued.to - revalued.from,
+    1,
+  )
+})

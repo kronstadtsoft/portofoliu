@@ -206,7 +206,6 @@ export function useSummaryQuery(period: SummaryPeriod) {
   return useQuery({
     queryKey: ['summary', session?.user.id, period],
     enabled: session !== null,
-    placeholderData: keepPreviousData,
     queryFn: () => api.getSummary(period),
   })
 }

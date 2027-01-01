@@ -26,7 +26,6 @@ import {
   BLANK_NOTE,
   DEMO_USER,
   type DemoStore,
-  pastDays,
   type Settings,
   type StoredAlert,
   type StoredEvent,
@@ -44,12 +43,12 @@ import {
   holdingsOf,
   methodologyHistoryOf,
   methodologyOf,
+  pastDays,
   researchDetailOf,
   researchListOf,
   revisionOf,
   summaryOf,
   transactionsOf,
-  valued,
   wholeReturnOf,
 } from './shape'
 import { zipOf } from './zip'
@@ -306,7 +305,12 @@ function holdingAfter(
 export function createDemo(clock: () => Date = () => new Date()): FetchLike {
   const store: DemoStore = sampleLedger(clock())
   const openingCurrency = store.settings.baseCurrency
-  const past = pastDays(clock(), valued(store, clock()).netWorth)
+  const sample = {
+    ...store,
+    holdings: [...store.holdings],
+    transactions: [...store.transactions],
+  }
+  const past = pastDays(sample, clock())
   let lastId = 100
 
   const newId = (): number => {
@@ -545,7 +549,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       )
     }
     if (head === 'summary') {
-      return json(summaryOf(store, summaryPeriodOf(params.get('period')), clock()))
+      return json(summaryOf(store, sample, summaryPeriodOf(params.get('period')), clock()))
     }
     if (head === 'activity') {
       return json(activityOf(store, params.has('all'), clock()))

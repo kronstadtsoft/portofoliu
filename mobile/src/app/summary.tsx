@@ -2,12 +2,13 @@ import { firedText, SUMMARY_PERIODS, type SummaryPeriod } from '@portfolio/share
 import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { type ReactNode, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { Pressable } from 'react-native'
 import { useSummaryQuery } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
-import { formatIsoDay, formatSignedPct } from '@/lib/format'
+import { formatIsoDay, formatSignedPct, formatStamp } from '@/lib/format'
 import type { SummaryData, SummaryMover } from '@/lib/types'
-import { Card, Chip, Kicker, Note, Notice } from '@/ui/primitives'
+import { ChipWrap } from '@/ui/forms'
+import { Button, Card, Chip, Kicker, Note, Notice } from '@/ui/primitives'
 import { Figure, useMoney, useTone } from '@/ui/returns'
 import { SheetScreen } from '@/ui/SheetScreen'
 import { space, TOUCH } from '@/ui/theme'
@@ -144,6 +145,28 @@ function Unread({ title }: { readonly title: string }) {
   )
 }
 
+/** A row that opens something, read out without its arrow. */
+function LinkRow({
+  label,
+  note,
+  onPress,
+}: {
+  readonly label: string
+  readonly note?: string
+  readonly onPress: () => void
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={note === undefined ? label : `${label}, ${note}`}
+      onPress={onPress}
+      style={ROW}
+    >
+      <Figure spoken={false} label={label} {...(note === undefined ? {} : { note })} value="›" />
+    </Pressable>
+  )
+}
+
 /** A short list of things, each of which opens when it has somewhere to go. */
 function Listed<Row extends { readonly id: number }>({
   title,
@@ -174,44 +197,18 @@ function Listed<Row extends { readonly id: number }>({
   )
 }
 
-function Summary({
-  data,
-  chosen,
-  onPeriod,
-}: {
-  readonly data: SummaryData
-  readonly chosen: SummaryPeriod
-  readonly onPeriod: (period: SummaryPeriod) => void
-}) {
+function Summary({ data }: { readonly data: SummaryData }) {
   const { t, locale } = useI18n()
   const words = t.summary
   const { change, currency } = data
-  if (data.empty) {
-    return <Notice>{words.empty}</Notice>
-  }
   const moved = typeof change === 'string' ? null : change
   return (
     <>
-      <View
-        accessibilityLabel={words.period}
-        style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}
-      >
-        {SUMMARY_PERIODS.map((period) => (
-          <Chip
-            key={period}
-            label={words.periods[period]}
-            selected={period === chosen}
-            onPress={() => onPeriod(period)}
-          />
-        ))}
-      </View>
       <Note>
-        {data.period === chosen
-          ? fill(words.between, {
-              first: formatIsoDay(data.first, locale),
-              last: formatIsoDay(data.last, locale),
-            })
-          : t.common.loading}
+        {fill(words.between, {
+          first: formatIsoDay(data.first, locale),
+          last: formatIsoDay(data.last, locale),
+        })}
       </Note>
       {moved === null ? (
         <Notice>{change === null ? words.unread : fill(words.noStart, { currency })}</Notice>
@@ -230,19 +227,12 @@ function Summary({
           empty={words.nothingAhead}
         >
           {({ id, title, iso }) => (
-            <Pressable
+            <LinkRow
               key={id}
-              accessibilityRole="button"
+              label={title}
+              {...(iso === undefined ? {} : { note: formatIsoDay(iso, locale) })}
               onPress={() => router.push(`/event-form?id=${id}`)}
-              style={ROW}
-            >
-              <Figure
-                spoken={false}
-                label={title}
-                {...(iso === undefined ? {} : { note: formatIsoDay(iso, locale) })}
-                value="›"
-              />
-            </Pressable>
+            />
           )}
         </Listed>
       )}
@@ -251,20 +241,14 @@ function Summary({
           <Figure
             key={id}
             label={firedText(message, locale)}
-            value={firedAt === null ? '' : formatIsoDay(firedAt.slice(0, 10), locale)}
+            {...(firedAt === null ? {} : { note: formatStamp(firedAt, data.timeZone, locale) })}
+            value=""
           />
         )}
       </Listed>
       <Listed title={words.notes} list={data.notes}>
         {({ id, company }) => (
-          <Pressable
-            key={id}
-            accessibilityRole="button"
-            onPress={() => router.push(`/research/${id}`)}
-            style={ROW}
-          >
-            <Figure spoken={false} label={company} value="›" />
-          </Pressable>
+          <LinkRow key={id} label={company} onPress={() => router.push(`/research/${id}`)} />
         )}
       </Listed>
     </>
@@ -273,15 +257,54 @@ function Summary({
 
 export default function SummaryScreen() {
   const { t } = useI18n()
+  const words = t.summary
   const [period, setPeriod] = useState<SummaryPeriod>('7d')
   const queryClient = useQueryClient()
+  const query = useSummaryQuery(period)
+  // Kept, so that a period that does not load leaves the one before it and the way back.
+  const [kept, setKept] = useState<SummaryData>()
+  if (query.data !== undefined && query.data !== kept) {
+    setKept(query.data)
+  }
+  const shown = query.data ?? kept
+  const failed = query.data === undefined && !query.isPending
   return (
     <SheetScreen
-      title={t.summary.title}
-      query={useSummaryQuery(period)}
+      title={words.title}
+      query={{ ...query, data: shown } as typeof query}
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ['summary'] })}
     >
-      {(data) => <Summary data={data} chosen={period} onPeriod={setPeriod} />}
+      {(data) =>
+        data.empty ? (
+          <Notice>{words.empty}</Notice>
+        ) : (
+          <>
+            <ChipWrap>
+              {SUMMARY_PERIODS.map((key) => (
+                <Chip
+                  key={key}
+                  label={words.periods[key]}
+                  accessibilityLabel={`${words.period}: ${words.periods[key]}`}
+                  selected={key === (failed ? data.period : period)}
+                  onPress={() => setPeriod(key)}
+                />
+              ))}
+            </ChipWrap>
+            {failed ? (
+              <>
+                <Note>{t.wholeReturn.overTime.notChanged}</Note>
+                <Button
+                  label={t.common.retry}
+                  variant="quiet"
+                  busy={query.isFetching}
+                  onPress={() => void query.refetch()}
+                />
+              </>
+            ) : null}
+            {query.isPending ? <Note>{t.common.loading}</Note> : <Summary data={data} />}
+          </>
+        )
+      }
     </SheetScreen>
   )
 }
