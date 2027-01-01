@@ -2175,8 +2175,8 @@ export const RO = {
   'Prices and exchange rates': 'Prețuri și cursuri valutare',
   'On the units you held at the start.': 'La unitățile deținute la început.',
   'Bought, sold, added, removed': 'Cumpărat, vândut, adăugat, eliminat',
-  'A sale lowers this, and the cash from it counts once you record it.':
-    'O vânzare scade această sumă, iar banii din ea contează după ce îi înregistrezi.',
+  'What you sold in full counts at its value at the start. The cash counts once you record it.':
+    'Ce ai vândut în întregime contează la valoarea de la început. Banii contează după ce îi înregistrezi.',
   'Values you entered': 'Valori introduse de tine',
   'Cash, debts, property and other values kept by hand.':
     'Numerar, datorii, imobile și alte valori ținute manual.',
@@ -2185,7 +2185,7 @@ export const RO = {
   sale: 'vânzare',
   sales: 'vânzări',
   'None recorded in these days.': 'Nimic înregistrat în aceste zile.',
-  Trades: 'Tranzacționări',
+  'Bought and sold': 'Cumpărat și vândut',
   'Dividends and interest': 'Dividende și dobânzi',
   '{count} out of the sums: no exchange rate is stored for the currency.':
     '{count} în afara sumelor: nu există curs valutar pentru monedă.',
@@ -2194,17 +2194,19 @@ export const RO = {
   'Research you last changed in these days':
     'Note de cercetare modificate ultima dată în aceste zile',
   'Coming up, until {day}': 'Urmează, până la {day}',
-  'Nothing in your calendar.': 'Nimic în calendar.',
+  'Nothing in your calendar by then.': 'Nimic în calendar până atunci.',
   'Open the calendar': 'Deschide calendarul',
   Summary: 'Rezumat',
   'Nothing to sum up yet': 'Încă nu e nimic de rezumat',
   'Add what you own. This page then shows what changed in a week or a month, and why.':
     'Adaugă ce deții. Pagina arată apoi ce s-a schimbat într-o săptămână sau o lună, și de ce.',
   '{first} to {last}': '{first} – {last}',
-  'The change in net worth needs a stored total from the start of these days. One is written each night.':
-    'Schimbarea averii nete are nevoie de un total salvat la începutul acestor zile. Unul se scrie în fiecare noapte.',
-  'Not counted, because a price, an exchange rate or the answer to a stock split was missing at one end: {names}.':
-    'Necontorizate, fiindcă la unul dintre capete lipsea un preț, un curs valutar sau răspunsul la o divizare a acțiunilor: {names}.',
+  'The change in net worth needs a stored total in {currency} from the start of these days. One is kept for each day.':
+    'Schimbarea averii nete are nevoie de un total salvat în {currency} la începutul acestor zile. Se păstrează câte unul pentru fiecare zi.',
+  'Left out of both totals, because a price or an exchange rate was missing at one end, or a stock split makes the two days impossible to compare: {names}.':
+    'În afara ambelor totaluri, fiindcă la unul dintre capete lipsea un preț sau un curs valutar, ori o divizare de acțiuni face zilele imposibil de comparat: {names}.',
+  'At the exchange rates of today.': 'La cursurile valutare de azi.',
+  'This could not be read just now.': 'Nu s-a putut citi acum.',
   'Rose the most': 'Au crescut cel mai mult',
   'Fell the most': 'Au scăzut cel mai mult',
 

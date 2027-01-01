@@ -1,4 +1,4 @@
-import { type Mover, SUMMARY_PERIODS, type SummaryPeriod, summaryPeriodOf } from '@portfolio/shared'
+import { SUMMARY_PERIODS, type SummaryPeriod, summaryPeriodOf } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { eventHref, TypeChip } from '../components/calendar-grid'
@@ -81,7 +81,9 @@ function ChangePanel({ change, currency }: { change: Change; currency: string })
       </Stat>
       <Stat
         label={t('Bought, sold, added, removed')}
-        footnote={t('A sale lowers this, and the cash from it counts once you record it.')}
+        footnote={t(
+          'What you sold in full counts at its value at the start. The cash counts once you record it.',
+        )}
       >
         <Moved amount={traded} currency={currency} />
       </Stat>
@@ -101,7 +103,7 @@ function Movers({
   currency,
 }: {
   title: string
-  rows: readonly Mover[]
+  rows: Change['up']
   currency: string
 }) {
   if (rows.length === 0) {
@@ -110,14 +112,18 @@ function Movers({
   return (
     <Panel title={title}>
       <ul className="divide-y divide-hairline text-sm">
-        {rows.map(({ holdingId, name, amount, changePct }) => (
+        {rows.map(({ holdingId, name, amount, changePct, exists }) => (
           <li key={holdingId} className="flex items-baseline justify-between gap-4 py-2.5">
-            <Link
-              to={`/holdings/${holdingId}/transactions`}
-              className="min-w-0 underline-offset-2 [overflow-wrap:anywhere] hover:underline"
-            >
-              {name}
-            </Link>
+            {exists ? (
+              <Link
+                to={`/holdings/${holdingId}/transactions`}
+                className="min-w-0 underline-offset-2 [overflow-wrap:anywhere] hover:underline"
+              >
+                {name}
+              </Link>
+            ) : (
+              <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+            )}
             <span className="text-right whitespace-nowrap">
               <Gained amount={amount} currency={currency} />
               <span className="block">
@@ -142,6 +148,14 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+function Unread({ title }: { title: string }) {
+  return (
+    <Panel title={title}>
+      <p className="py-2 text-sm text-flag">{t('This could not be read just now.')}</p>
+    </Panel>
+  )
+}
+
 function More({ count }: { count: number }) {
   return count === 0 ? null : (
     <p className="mt-2 text-xs text-ink-faint">{t('and {more} more', { more: count })}</p>
@@ -155,6 +169,9 @@ function Recorded({
   recorded: PeriodSummary['recorded']
   currency: string
 }) {
+  if (recorded === null) {
+    return <Unread title={t('Transactions')} />
+  }
   const { bought, sold, income, fees, unconverted } = recorded
   const trades = [
     ...(bought === 0 ? [] : [counted(bought, 'purchase', 'purchases')]),
@@ -168,7 +185,7 @@ function Recorded({
       ) : (
         <dl className="divide-y divide-hairline text-sm">
           {trades.length === 0 ? null : (
-            <Line label={t('Trades')}>
+            <Line label={t('Bought and sold')}>
               <Link to="/transactions" className="underline-offset-2 hover:underline">
                 {trades.join(', ')}
               </Link>
@@ -185,6 +202,9 @@ function Recorded({
             </Line>
           )}
         </dl>
+      )}
+      {income === 0 && fees === 0 ? null : (
+        <p className="mt-2 text-xs text-ink-faint">{t('At the exchange rates of today.')}</p>
       )}
       {unconverted === 0 ? null : (
         <p className="mt-2 text-xs text-flag">
@@ -207,6 +227,9 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Alerts({ alerts }: { alerts: PeriodSummary['alerts'] }) {
+  if (alerts === null) {
+    return <Unread title={t('Alerts')} />
+  }
   return alerts.rows.length === 0 ? null : (
     <Panel title={t('Alerts')}>
       <ul className="divide-y divide-hairline text-sm">
@@ -223,6 +246,9 @@ function Alerts({ alerts }: { alerts: PeriodSummary['alerts'] }) {
 }
 
 function Notes({ notes }: { notes: PeriodSummary['notes'] }) {
+  if (notes === null) {
+    return <Unread title={t('Research you last changed in these days')} />
+  }
   return notes.rows.length === 0 ? null : (
     <Panel title={t('Research you last changed in these days')}>
       <ul className="divide-y divide-hairline text-sm">
@@ -240,19 +266,23 @@ function Notes({ notes }: { notes: PeriodSummary['notes'] }) {
 }
 
 function ComingUp({ events, until }: { events: PeriodSummary['events']; until: string | null }) {
-  if (events === null) {
+  if (until === null) {
     return null
   }
+  const title = t('Coming up, until {day}', { day: formatDay(until) ?? '' })
+  if (events === null) {
+    return <Unread title={title} />
+  }
   return (
-    <Panel title={t('Coming up, until {day}', { day: formatDay(until) ?? '' })}>
+    <Panel title={title}>
       {events.rows.length === 0 ? (
-        <p className="py-2 text-sm text-ink-soft">{t('Nothing in your calendar.')}</p>
+        <p className="py-2 text-sm text-ink-soft">{t('Nothing in your calendar by then.')}</p>
       ) : (
         <ul className="divide-y divide-hairline text-sm">
-          {events.rows.map(({ id, title, type, date }) => (
+          {events.rows.map(({ id, title: name, type, date }) => (
             <li key={id} className="py-2.5 [overflow-wrap:anywhere]">
               <Link to={eventHref(id)} className="underline-offset-2 hover:underline">
-                {title}
+                {name}
               </Link>
               <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-faint">
                 {date}
@@ -306,7 +336,8 @@ export default function Summary({ loaderData }: Route.ComponentProps) {
           {change === null ? (
             <p className="text-sm text-ink-soft">
               {t(
-                'The change in net worth needs a stored total from the start of these days. One is written each night.',
+                'The change in net worth needs a stored total in {currency} from the start of these days. One is kept for each day.',
+                { currency },
               )}
             </p>
           ) : (
@@ -315,7 +346,7 @@ export default function Summary({ loaderData }: Route.ComponentProps) {
               {change.leftOut.length === 0 ? null : (
                 <p className="text-xs text-flag [overflow-wrap:anywhere]">
                   {t(
-                    'Not counted, because a price, an exchange rate or the answer to a stock split was missing at one end: {names}.',
+                    'Left out of both totals, because a price or an exchange rate was missing at one end, or a stock split makes the two days impossible to compare: {names}.',
                     { names: change.leftOut.join(', ') },
                   )}
                 </p>

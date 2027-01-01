@@ -1,20 +1,22 @@
 import {
+  addDays,
   factorsTo,
   isIncome,
   isTrade,
-  MS_PER_DAY,
+  type Mover,
   OLDEST_START_DAYS,
   type PeriodDays,
   periodChange,
   periodDays,
   type SummaryPeriod,
-  utcDay,
+  wallClockToUtc,
 } from '@portfolio/shared'
 import { readInboxLines, totalOf } from './alerts'
 import { readEvents } from './calendar-data'
 import { asNumber, asText, docsOf, query } from './cms-json'
 import type { CmsReader } from './cms-read.server'
 import { todayIso } from './ledger-fields'
+import { log } from './log.server'
 import { computePortfolio, type Portfolio } from './portfolio.server'
 import { listTransactions } from './transactions.server'
 
@@ -22,9 +24,6 @@ import { listTransactions } from './transactions.server'
 const LISTED = 5
 
 const LAST_INSTANT = 'T23:59:59.999Z'
-
-const daysFrom = (day: string, count: number): string =>
-  utcDay(Date.parse(day) + count * MS_PER_DAY)
 
 interface StoredDay {
   readonly date: string
@@ -56,7 +55,7 @@ const storedDay = async (
 const readChange = async (cms: CmsReader, portfolio: Portfolio, days: PeriodDays) => {
   const { breakdown } = portfolio
   const near = (day: string) =>
-    storedDay(cms, breakdown.baseCurrency, '-date', [daysFrom(day, -OLDEST_START_DAYS), day])
+    storedDay(cms, breakdown.baseCurrency, '-date', [addDays(day, -OLDEST_START_DAYS), day])
   const [before, end] = await Promise.all([
     near(days.after),
     days.current ? { date: days.until, breakdown } : near(days.until),
@@ -65,8 +64,8 @@ const readChange = async (cms: CmsReader, portfolio: Portfolio, days: PeriodDays
   const start =
     before ??
     (await storedDay(cms, breakdown.baseCurrency, 'date', [
-      daysFrom(days.after, 1),
-      daysFrom(days.until, -1),
+      addDays(days.after, 1),
+      addDays(days.until, -1),
     ]))
   if (start === null || end === null || start.date >= end.date) {
     return null
@@ -77,13 +76,26 @@ const readChange = async (cms: CmsReader, portfolio: Portfolio, days: PeriodDays
     { after: start.date, until: end.date },
     portfolio,
   )
-  return change === null ? null : { ...change, since: start.date, until: end.date }
+  if (change === null) {
+    return null
+  }
+  // A holding in a stored day can have been deleted since.
+  const ids = new Set(portfolio.holdings.map(({ id }) => id))
+  const linked = (movers: readonly Mover[]) =>
+    movers.map((mover) => ({ ...mover, exists: ids.has(mover.holdingId) }))
+  return {
+    ...change,
+    up: linked(change.up),
+    down: linked(change.down),
+    since: start.date,
+    until: end.date,
+  }
 }
 
 /** What the member recorded in the period, in the base currency at the rates of today. */
 const readRecorded = async (cms: CmsReader, portfolio: Portfolio, days: PeriodDays) => {
   const entries = await listTransactions(cms, {
-    'where[date][greater_than_equal]': daysFrom(days.after, 1),
+    'where[date][greater_than_equal]': addDays(days.after, 1),
     'where[date][less_than_equal]': `${days.until}${LAST_INSTANT}`,
   })
   const factorOf = factorsTo(portfolio.fxRates, portfolio.breakdown.baseCurrency)
@@ -120,44 +132,72 @@ const notesIn = (body: unknown) =>
     return id === null || company === null ? [] : [{ id, company }]
   })
 
-const within = (field: string, days: PeriodDays) => ({
-  [`where[${field}][greater_than]`]: `${days.after}${LAST_INSTANT}`,
-  [`where[${field}][less_than_equal]`]: `${days.until}${LAST_INSTANT}`,
-})
+/** From the first instant of the period in the member's own zone to its last. */
+const within = (field: string, days: PeriodDays, timeZone: string) => {
+  const startOf = (day: string) => wallClockToUtc(Date.parse(day), timeZone).toISOString()
+  return {
+    [`where[${field}][greater_than_equal]`]: startOf(addDays(days.after, 1)),
+    [`where[${field}][less_than]`]: startOf(addDays(days.until, 1)),
+  }
+}
+
+/** One part of the page, or null when it could not be read: the others are worth showing alone. */
+const ifRead = async <Part>(name: string, part: Promise<Part>): Promise<Part | null> => {
+  try {
+    return await part
+  } catch (error) {
+    // The way to the sign-in page is thrown too.
+    if (error instanceof Response) {
+      throw error
+    }
+    log('warn', 'a part of the summary could not be read', { part: name, error: String(error) })
+    return null
+  }
+}
 
 /** What happened in a ledger over a period, and for one that ends today, what comes next. */
 export async function readPeriodSummary(cms: CmsReader, period: SummaryPeriod, now: Date) {
   const portfolio = await computePortfolio(cms)
-  const today = todayIso(portfolio.timeZone)
+  const { timeZone } = portfolio
+  const today = todayIso(timeZone)
   const days = periodDays(period, today)
-  const ahead = daysFrom(today, period === '30d' ? 30 : 7)
+  const ahead = addDays(today, period === '30d' ? 30 : 7)
   const [change, recorded, alerts, notes, events] = await Promise.all([
     readChange(cms, portfolio, days),
-    readRecorded(cms, portfolio, days),
-    listed(
-      cms,
-      '/api/alert-events',
-      { depth: '1', sort: '-firedAt', ...within('firedAt', days) },
-      (body) => readInboxLines(body, now),
+    ifRead('transactions', readRecorded(cms, portfolio, days)),
+    ifRead(
+      'alerts',
+      listed(
+        cms,
+        '/api/alert-events',
+        { depth: '1', sort: '-firedAt', ...within('firedAt', days, timeZone) },
+        (body) => readInboxLines(body, now),
+      ),
     ),
-    listed(
-      cms,
-      '/api/research',
-      { depth: '0', sort: '-updatedAt', ...within('updatedAt', days) },
-      notesIn,
+    ifRead(
+      'research',
+      listed(
+        cms,
+        '/api/research',
+        { depth: '0', sort: '-updatedAt', ...within('updatedAt', days, timeZone) },
+        notesIn,
+      ),
     ),
     days.current
-      ? listed(
-          cms,
-          '/api/events',
-          {
-            depth: '1',
-            sort: 'date,id',
-            'where[done][not_equals]': 'true',
-            'where[date][greater_than_equal]': today,
-            'where[date][less_than_equal]': `${ahead}${LAST_INSTANT}`,
-          },
-          readEvents,
+      ? ifRead(
+          'calendar',
+          listed(
+            cms,
+            '/api/events',
+            {
+              depth: '1',
+              sort: 'date,id',
+              'where[done][not_equals]': 'true',
+              'where[date][greater_than_equal]': today,
+              'where[date][less_than_equal]': `${ahead}${LAST_INSTANT}`,
+            },
+            readEvents,
+          ),
         )
       : null,
   ])
@@ -166,13 +206,14 @@ export async function readPeriodSummary(cms: CmsReader, period: SummaryPeriod, n
     empty: portfolio.holdings.length === 0,
     currency: portfolio.breakdown.baseCurrency,
     /** The first day of the period and its last, both counted in it. */
-    first: daysFrom(days.after, 1),
+    first: addDays(days.after, 1),
     last: days.until,
     change,
     recorded,
     alerts,
     notes,
     events,
+    /** Null for a period that is over, which has nothing ahead of it. */
     eventsUntil: days.current ? ahead : null,
   }
 }

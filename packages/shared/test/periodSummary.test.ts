@@ -19,23 +19,16 @@ const byHand = (holdingId: number, value: number, kind = 'cash') => ({
 
 const DAYS = { after: '2026-12-25', until: '2027-01-01' }
 
-const change = (
-  before: readonly unknown[],
-  now: readonly unknown[],
-  decision?: 'applied' | 'kept',
-  ratio = 10,
-  at = '2026-12-28T14:30:00.000Z',
-) =>
+const inDollars = (holdingId: number, native: number, value: number) => ({
+  ...byHand(holdingId, value),
+  nativeValue: native,
+  nativeCurrency: 'USD',
+})
+
+const change = (before: readonly unknown[], now: readonly unknown[], splitAt?: string) =>
   periodChange({ holdings: before }, { holdings: now }, DAYS, {
-    holdings: [
-      {
-        id: 1,
-        symbol: 'AAA',
-        splitRatios: {},
-        splitDecisions: decision === undefined ? {} : { [at]: decision },
-      },
-    ],
-    splits: new Map(decision === undefined ? [] : [['AAA', { at, ratio }]]),
+    holdings: [{ id: 1, symbol: 'AAA', splitRatios: {} }],
+    splits: new Map(splitAt === undefined ? [] : [['AAA', { at: splitAt, ratio: 10 }]]),
   })
 
 describe('periodDays', () => {
@@ -70,33 +63,58 @@ describe('periodChange', () => {
     })
   })
 
-  it('does not read an applied split as a fall', () => {
-    expect(change([quoted(1, 10, 1000)], [quoted(1, 100, 1100)], 'applied')).toMatchObject({
+  const DURING = '2026-12-28T14:30:00.000Z'
+  const BEFORE = '2026-12-24T14:30:00.000Z'
+
+  it('does not read a split as a fall when the units followed it', () => {
+    expect(change([quoted(1, 10, 1000)], [quoted(1, 100, 1100)], DURING)).toMatchObject({
       market: 100,
       traded: 0,
       up: [{ changePct: 10 }],
     })
   })
 
-  it('leaves out a holding with an open split, or without a price at one end', () => {
-    const open = change(
-      [quoted(1, 10, 1000), byHand(2, 5)],
-      [quoted(1, 10, 100), byHand(2, 5)],
-      'kept',
-    )
-    expect(open).toMatchObject({ from: 5, to: 5, leftOut: ['Share 1'] })
+  it.each([
+    ['not answered by the end', 10, 1000, 10, 100, DURING],
+    ['entered by the member before it came', 100, 10_000, 100, 1100, DURING],
+    ['answered after a start that had its price', 10, 100, 100, 1000, BEFORE],
+  ])('leaves out a holding with a split %s', (_, units, from, unitsNow, to, at) => {
+    expect(
+      change([quoted(1, units, from), byHand(2, 5)], [quoted(1, unitsNow, to), byHand(2, 5)], at),
+    ).toMatchObject({ from: 5, to: 5, market: 0, traded: 0, leftOut: ['Share 1'] })
+  })
+
+  it('counts a holding whose split was settled before the period', () => {
+    expect(change([quoted(1, 10, 100)], [quoted(1, 12, 108)], BEFORE)).toMatchObject({
+      market: -10,
+      traded: 18,
+      down: [{ amount: -10, changePct: -10 }],
+      leftOut: [],
+    })
+  })
+
+  it('leaves out a holding without a price at one end, and ignores one without any', () => {
     expect(change([quoted(1, 10, null)], [quoted(1, 10, 100)])).toMatchObject({
       from: 0,
       to: 0,
       changePct: null,
       leftOut: ['Share 1'],
     })
+    expect(change([quoted(1, 10, null)], [quoted(1, 10, null)])).toMatchObject({ leftOut: [] })
   })
 
-  it('ignores a split from before the period', () => {
+  it('counts what the exchange rate did to foreign cash as the market, and the rest by hand', () => {
+    expect(change([inDollars(2, 10_000, 9000)], [inDollars(2, 11_000, 10_450)])).toMatchObject({
+      market: 500,
+      revalued: 950,
+    })
+  })
+
+  it('takes a corrected symbol and a first purchase for trades', () => {
+    const corrected = { ...quoted(1, 10, 200), symbol: 'BBB' }
     expect(
-      change([quoted(1, 10, 100)], [quoted(1, 10, 90)], 'kept', 10, '2026-12-25T14:30:00.000Z'),
-    ).toMatchObject({ market: -10, down: [{ amount: -10, changePct: -10 }], leftOut: [] })
+      change([quoted(1, 10, 1000), quoted(2, 0, 0)], [corrected, quoted(2, 5, 50)]),
+    ).toMatchObject({ market: 0, traded: -750, revalued: 0, down: [] })
   })
 
   it('names the three that did the most, each way', () => {

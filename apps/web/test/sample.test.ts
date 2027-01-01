@@ -5,6 +5,7 @@ import { sampleWords } from '../app/i18n/written.server'
 import { listHoldings, listSnapshotsSince } from '../app/lib/cms-docs.server'
 import { docsOf } from '../app/lib/cms-json'
 import { cmsReader } from '../app/lib/cms-read.server'
+import { readPeriodSummary } from '../app/lib/period-summary.server'
 import { computePortfolio } from '../app/lib/portfolio.server'
 import { sampleLedger } from '../app/lib/sample/ledger.server'
 import { sampleReader } from '../app/lib/sample/reader.server'
@@ -32,6 +33,30 @@ describe('the sample ledger', () => {
     expect(breakdown.unvaluedCount).toBe(0)
     expect(breakdown.netWorth).toBeGreaterThan(0)
     expect(Number(previousClose?.totalValue) / breakdown.netWorth).toBeCloseTo(1, 1)
+  })
+
+  it.each(['7d', '30d', 'last-month'] as const)(
+    'sums up %s in parts that add up',
+    async (period) => {
+      const { change, recorded } = await readPeriodSummary(cms, period, new Date())
+      const parts = (change?.market ?? 0) + (change?.traded ?? 0) + (change?.revalued ?? 0)
+      expect(parts).toBeCloseTo(Number(change?.to) - Number(change?.from), 1)
+      expect(change?.leftOut).toEqual([])
+      expect([...(change?.up ?? []), ...(change?.down ?? [])].length).toBeGreaterThan(0)
+      expect(recorded).not.toBeNull()
+    },
+  )
+
+  it('still sums up when one part cannot be read', async () => {
+    const failing = {
+      ...cms,
+      read: (path: string) =>
+        path.startsWith('/api/research?') ? Promise.reject(new Error('down')) : cms.read(path),
+    }
+    const { notes, change, alerts } = await readPeriodSummary(failing, '7d', new Date())
+    expect(notes).toBeNull()
+    expect(change).not.toBeNull()
+    expect(alerts).not.toBeNull()
   })
 
   it('has purchases for exactly what is held, so each one has a return', async () => {

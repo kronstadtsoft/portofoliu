@@ -1,4 +1,3 @@
-import process from 'node:process'
 import { expect, test } from './support/fixtures'
 import { createMarketFixtures, runTeardown } from './support/market-fixtures'
 import {
@@ -74,6 +73,7 @@ test('a member sees what changed in a week, why, and what comes next', async ({
             name: 'Rail company',
             kind: 'stock',
             valuation: 'price-feed',
+            symbol,
             quantity: 10,
             unitMultiplier: 1,
             value: 100,
@@ -105,12 +105,6 @@ test('a member sees what changed in a week, why, and what comes next', async ({
     await page.getByRole('link', { name: 'Last month' }).click()
     await expect(page).toHaveURL(/period=last-month/u)
     await expect(page.getByRole('region', { name: 'Coming up' })).toHaveCount(0)
-    if (process.env['SHOT']) {
-      await page.goto('/summary')
-      await page.screenshot({ path: '/tmp/summary.png', fullPage: true })
-      await page.setViewportSize({ width: 360, height: 740 })
-      await page.screenshot({ path: '/tmp/summary-s.png', fullPage: true })
-    }
     await page.context().close()
   } finally {
     const made = tenant

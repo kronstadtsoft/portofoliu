@@ -1,8 +1,8 @@
 import { roundTo } from './conversion'
 import { asArray, asFiniteNumber, asNonEmptyString, asRecord } from './json'
 import type { StockSplit } from './market'
-import { knownSplitsOf, type SplitDecisions, type SplitHistory } from './splits'
-import { MS_PER_DAY, utcDay } from './time'
+import { knownSplitsOf, type SplitHistory } from './splits'
+import { addDays, utcDay } from './time'
 import { type HoldingKind, isLiabilityKind } from './types'
 
 export const SUMMARY_PERIODS = ['7d', '30d', 'last-month'] as const
@@ -29,7 +29,7 @@ export interface PeriodDays {
 export const periodDays = (period: SummaryPeriod, today: string): PeriodDays => {
   if (period !== 'last-month') {
     return {
-      after: utcDay(Date.parse(today) - DAYS[period] * MS_PER_DAY),
+      after: addDays(today, -DAYS[period]),
       until: today,
       current: true,
     }
@@ -46,10 +46,14 @@ export const periodDays = (period: SummaryPeriod, today: string): PeriodDays => 
 interface Valued {
   readonly holdingId: number
   readonly name: string
-  readonly quoted: boolean
+  /** What its price is read by, or null when the member enters its value. */
+  readonly quotedAs: string | null
   readonly units: number
-  /** Below zero for a debt. Null when it had no price or no exchange rate. */
+  /** In the base currency, below zero for a debt. Null without a price or an exchange rate. */
   readonly value: number | null
+  /** The same in its own currency. */
+  readonly native: number | null
+  readonly currency: string | null
 }
 
 const valuedIn = (breakdown: unknown): ReadonlyMap<number, Valued> | null => {
@@ -65,18 +69,22 @@ const valuedIn = (breakdown: unknown): ReadonlyMap<number, Valued> | null => {
         return []
       }
       const value = asFiniteNumber(row?.['value'])
-      const owed = isLiabilityKind(row?.['kind'] as HoldingKind)
+      const sign = isLiabilityKind(row?.['kind'] as HoldingKind) ? -1 : 1
+      const signed = (amount: number | undefined) => (amount === undefined ? null : amount * sign)
       return [
         [
           holdingId,
           {
             holdingId,
             name: asNonEmptyString(row?.['name']) ?? '',
-            quoted: row?.['valuation'] === 'price-feed',
+            quotedAs:
+              row?.['valuation'] === 'price-feed' ? (asNonEmptyString(row['symbol']) ?? '') : null,
             units:
               (asFiniteNumber(row?.['quantity']) ?? 0) *
               (asFiniteNumber(row?.['unitMultiplier']) ?? 1),
-            value: value === undefined ? null : owed ? -value : value,
+            value: signed(value),
+            native: signed(asFiniteNumber(row?.['nativeValue'])),
+            currency: asNonEmptyString(row?.['nativeCurrency']) ?? null,
           },
         ],
       ]
@@ -86,7 +94,6 @@ const valuedIn = (breakdown: unknown): ReadonlyMap<number, Valued> | null => {
 
 export interface SummaryHolding extends SplitHistory {
   readonly id: number
-  readonly splitDecisions: SplitDecisions
 }
 
 export interface Mover {
@@ -110,7 +117,7 @@ export interface PeriodChange {
   /** The holdings whose price did the most, each way, the largest first. */
   readonly up: readonly Mover[]
   readonly down: readonly Mover[]
-  /** Holdings that had no value at one end, or a split between them that is not settled. */
+  /** Holdings that had no value at one end, or a split that makes the two not comparable. */
   readonly leftOut: readonly string[]
 }
 
@@ -120,22 +127,48 @@ const CENTS = 2
 
 const PERCENT = 100
 
-/** How many units now stand for one at the start. Null when a split was not applied. */
+/** As long as a price keeps a split that its member has not answered. */
+const OPEN_SPLIT_DAYS = 31
+
+/** Cash paid for a part of a share can move the count a little from the exact ratio. */
+const RATIO_SLACK = 0.01
+
+/**
+ * How many units now stand for one at the start. A member answers a split days after the price
+ * changed, so neither its date nor the answer says which units a stored day counted: only the
+ * counts do. Null when they leave it open.
+ */
 const splitFactor = (
   holding: SummaryHolding | undefined,
   splits: ReadonlyMap<string, StockSplit>,
   { after, until }: Pick<PeriodDays, 'after' | 'until'>,
+  grown: number,
 ): number | null => {
-  const between =
+  const recent =
     holding === undefined
       ? []
-      : knownSplitsOf(holding, splits).filter(
-          ({ at }) => at.slice(0, after.length) > after && at.slice(0, until.length) <= until,
-        )
-  return between.every(({ at }) => holding?.splitDecisions[at] === 'applied')
-    ? between.reduce((factor, { ratio }) => factor * ratio, 1)
-    : null
+      : knownSplitsOf(holding, splits)
+          .map(({ at, ratio }) => ({ day: at.slice(0, after.length), ratio }))
+          .filter(({ day }) => day > addDays(after, -OPEN_SPLIT_DAYS) && day <= until)
+  const within = recent.filter(({ day }) => day > after)
+  const ratioOf = (some: typeof recent) => some.reduce((product, { ratio }) => product * ratio, 1)
+  const follows = (ratio: number) => Math.abs(grown / ratio - 1) <= RATIO_SLACK
+  if (within.length > 0) {
+    return within.length === recent.length && follows(ratioOf(within)) ? ratioOf(within) : null
+  }
+  return recent.length > 0 && !follows(1) && follows(ratioOf(recent)) ? null : 1
 }
+
+/** What the exchange rate alone did to a value kept by hand. */
+const movedByRate = (start: Valued, end: Valued): number =>
+  start.currency !== null &&
+  start.currency === end.currency &&
+  start.native &&
+  end.native &&
+  start.value !== null &&
+  end.value !== null
+    ? start.native * (end.value / end.native) - start.value
+    : 0
 
 /**
  * What changed between two valuations of a ledger, and why: what prices and exchange rates did to
@@ -167,19 +200,24 @@ export const periodChange = (
     const [start, end] = [before.get(id), now.get(id)]
     const from = start === undefined ? 0 : start.value
     const to = end === undefined ? 0 : end.value
-    const quoted = start?.quoted === true && end?.quoted === true
-    const factor = quoted ? splitFactor(known.get(id), splits, days) : 1
+    if (from === null && to === null) {
+      continue
+    }
+    const sameShare =
+      start !== undefined &&
+      end !== undefined &&
+      start.quotedAs !== null &&
+      start.quotedAs === end.quotedAs &&
+      start.units !== 0 &&
+      end.units !== 0
+    const factor = sameShare ? splitFactor(known.get(id), splits, days, end.units / start.units) : 1
     if (from === null || to === null || factor === null) {
       leftOut.push((end ?? start)?.name ?? '')
       continue
     }
     sums.from += from
     sums.to += to
-    if (start === undefined || end === undefined) {
-      sums.traded += to - from
-    } else if (!quoted || start.units === 0 || end.units === 0) {
-      sums.revalued += to - from
-    } else {
+    if (sameShare) {
       // The units of the start at the price of the end: the rest is what changed hands.
       const moved = (start.units * factor * to) / end.units - from
       sums.market += moved
@@ -192,6 +230,12 @@ export const periodChange = (
           changePct: roundTo((moved / from) * PERCENT, CENTS),
         })
       }
+    } else if (start?.quotedAs === null && end?.quotedAs === null) {
+      const moved = movedByRate(start, end)
+      sums.market += moved
+      sums.revalued += to - from - moved
+    } else {
+      sums.traded += to - from
     }
   }
   const most = (sign: 1 | -1) =>
