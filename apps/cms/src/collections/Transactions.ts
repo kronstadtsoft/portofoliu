@@ -76,6 +76,16 @@ export const Transactions: CollectionConfig = {
     },
     currencyField({ name: 'currency', required: true }),
     {
+      name: 'taxWithheld',
+      type: 'number',
+      min: 0,
+      admin: {
+        description:
+          'The tax kept back from a dividend or from interest, in the same currency. It is not ' +
+          'part of the amount. Empty when it is not known.',
+      },
+    },
+    {
       name: 'changesHolding',
       type: 'checkbox',
       defaultValue: true,

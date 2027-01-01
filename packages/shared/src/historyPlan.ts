@@ -201,6 +201,7 @@ export function historyOutlooks(
       ...own.map((entry, place) => ({
         ...entry,
         id: last + 1 + place,
+        taxWithheld: null,
         changesHolding: false,
         notes: null,
         recordedAt: null,

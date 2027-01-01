@@ -216,6 +216,10 @@ describe('a history of trades', () => {
     expect(missing(`${head},Proceeds,Commission,Taxes`, `${row},1000,5,1`)).toEqual(['Taxes'])
     expect(missing(`${head},Total,Fee`, `${row},1005,5`)).toEqual([])
     expect(missing(`${head},Total,Fee`, `${row},990,5`)).toEqual(['Fee'])
+    expect(missing(`${head},Amount,Tax Withheld`, `${row},1000,5`)).toEqual(['Tax Withheld'])
+    expect(
+      missing(`${head},amount,tax withheld,changed the holding`, `${row},1000,5,false`),
+    ).toEqual([])
   })
 
   it('takes a fee off income, and says when there is more fee than income', () => {

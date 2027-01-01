@@ -1577,6 +1577,7 @@ owned ([ADR-010](adr/010-transactions-beside-the-holding.md)); net worth never r
 | `quantity`       | number       | **req** and above zero on a `buy` or a `sell`; cleared on the rest |
 | `amount`         | number       | **req**, the total. A `buy` includes its fees and a `sell` is after them. Zero only on a trade |
 | `currency`       | select       | **req**                                                      |
+| `taxWithheld`    | number       | Zero or more, in the same currency and not part of `amount`. Empty when not known; cleared on anything but a `dividend` or `interest` |
 | `changesHolding` | checkbox     | default `true`. Fixed after create, and `false` on anything but a trade |
 | `notes`          | textarea     |                                                              |
 | `requestId`      | text         | Unique per owner, so a repeated create is refused            |

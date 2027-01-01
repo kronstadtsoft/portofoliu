@@ -1,5 +1,6 @@
 import {
   type CurrencyCode,
+  isIncome,
   isRequestId,
   isTrade,
   type LedgerTransaction,
@@ -120,6 +121,7 @@ function entryBody(form: FormData): Record<string, unknown> {
     quantity,
     amount,
     currency: currencyOf(form, 'paid.currency'),
+    taxWithheld: isIncome(type) ? numberOf(form, 'taxWithheld') : null,
     notes: orNull(textOf(form, 'notes')),
   }
 }
@@ -155,12 +157,14 @@ export function dividendDraft({ amount, currency }: UnrecordedDividend): Draft {
 
 export function transactionDraft(doc: Record<string, unknown>): Draft {
   const quantity = asNumber(doc['quantity'])
+  const tax = asNumber(doc['taxWithheld'])
   return {
     type: transactionTypeOf(asText(doc['type'])),
     date: dateInputValue(asText(doc['date'])),
     quantity: quantity === null ? '' : plainDecimal(quantity),
     'paid.amount': plainDecimal(asNumber(doc['amount']) ?? 0),
     'paid.currency': asText(doc['currency']) ?? '',
+    taxWithheld: tax === null ? '' : plainDecimal(tax),
     notes: asText(doc['notes']) ?? '',
     ...editedFromOf(doc),
   }
@@ -206,6 +210,8 @@ export interface IncomeRow {
   readonly key: string
   readonly label: string
   readonly amount: number
+  /** The tax withheld, where a table shows it. */
+  readonly tax?: number | null
 }
 
 /** The name of each holding, with its account where two holdings share the name. */
@@ -249,7 +255,7 @@ export function incomeRows(
     ? null
     : {
         ...income,
-        byYear: income.byYear.map(({ year, amount }) => ({ key: year, label: year, amount })),
+        byYear: income.byYear.map(({ year, ...sums }) => ({ key: year, label: year, ...sums })),
         byHolding: income.byHolding.map(({ holdingId: id, amount }) => ({
           key: String(id),
           label: names.get(id) ?? t('Holding {id}', { id }),

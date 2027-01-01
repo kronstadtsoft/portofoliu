@@ -1220,6 +1220,10 @@ export interface Transaction {
   currency:
     'EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK';
   /**
+   * The tax kept back from a dividend or from interest, in the same currency. It is not part of the amount. Empty when it is not known.
+   */
+  taxWithheld?: number | null;
+  /**
    * Whether recording this trade changed the quantity and cost of the holding. Off when the holding already included it. Correcting or deleting an entry never changes the holding.
    */
   changesHolding?: boolean | null;
@@ -1725,6 +1729,7 @@ export interface TransactionsSelect<T extends boolean = true> {
   quantity?: T;
   amount?: T;
   currency?: T;
+  taxWithheld?: T;
   changesHolding?: T;
   notes?: T;
   updatedAt?: T;

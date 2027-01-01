@@ -260,6 +260,7 @@ interface SampleEntry {
   readonly quantity?: number
   readonly amount: number
   readonly currency?: CurrencyCode
+  readonly taxWithheld?: number
 }
 
 /** What one unit paid, by how many days ago. The fund keeps its dividends. */
@@ -283,7 +284,7 @@ const TRANSACTIONS: readonly SampleEntry[] = [
   { holding: 1, daysAgo: 410, type: 'buy', quantity: 170, amount: 16_540 },
   { holding: 2, daysAgo: 700, type: 'buy', quantity: 80, amount: 4080 },
   { holding: 2, daysAgo: 300, type: 'buy', quantity: 100, amount: 5820 },
-  { holding: 2, daysAgo: 110, type: 'dividend', amount: 216 },
+  { holding: 2, daysAgo: 110, type: 'dividend', amount: 216, taxWithheld: 24 },
   { holding: 3, daysAgo: 520, type: 'buy', quantity: 65, amount: 11_050, currency: 'USD' },
   { holding: 4, daysAgo: 390, type: 'buy', quantity: 1, amount: 14_700 },
   { holding: 4, daysAgo: 60, type: 'interest', amount: 480 },

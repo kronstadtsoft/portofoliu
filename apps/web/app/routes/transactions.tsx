@@ -11,6 +11,7 @@ import {
   Button,
   ButtonLink,
   Card,
+  Dash,
   EmptyState,
   KICKER,
   Money,
@@ -83,11 +84,13 @@ function IncomeTable({
   rows: readonly IncomeRow[]
   currency: string
 }) {
+  const taxed = rows.some(({ tax }) => typeof tax === 'number')
   return (
     <Card className="min-w-0 px-4 pb-1 sm:px-5">
       <Ledger label={label}>
         <LedgerHead>
           <Th>{head}</Th>
+          {taxed ? <Th align="right">{t('Tax withheld')}</Th> : null}
           <Th align="right" flush={true}>
             {t('Received')}
           </Th>
@@ -96,6 +99,15 @@ function IncomeTable({
           {rows.map((row) => (
             <Row key={row.key}>
               <Td className="[overflow-wrap:anywhere]">{row.label}</Td>
+              {taxed ? (
+                <Td align="right" className="whitespace-nowrap">
+                  {typeof row.tax === 'number' ? (
+                    <Money amount={row.tax} currency={currency} />
+                  ) : (
+                    <Dash />
+                  )}
+                </Td>
+              ) : null}
               <Td align="right" flush={true} className="whitespace-nowrap">
                 <Money amount={row.amount} currency={currency} />
               </Td>

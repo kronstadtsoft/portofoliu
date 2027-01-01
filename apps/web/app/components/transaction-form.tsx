@@ -1,4 +1,4 @@
-import { isTrade } from '@portfolio/shared'
+import { isIncome, isTrade } from '@portfolio/shared'
 import { useState } from 'react'
 import { phrase, said, t } from '../i18n/text'
 import type { Draft } from '../lib/ledger-fields'
@@ -44,6 +44,7 @@ export function TransactionFields({
   const hydrated = useHydrated()
   const holding = holdings?.find(({ value }) => value === picked)
   const trade = !hydrated || isTrade(type)
+  const income = !hydrated || isIncome(type)
   const notes = draft['notes'] ?? ''
   const currency =
     (picked === opened ? draft['paid.currency'] : null) ?? holding?.currency ?? baseCurrency
@@ -95,6 +96,15 @@ export function TransactionFields({
         hint={said(AMOUNT_HINTS[type])}
         errors={errors}
       />
+      <div hidden={!income}>
+        <DecimalField
+          label={t('Tax withheld')}
+          name="taxWithheld"
+          defaultValue={draft['taxWithheld']}
+          hint={t('Optional, in the same currency. It is not part of the amount above.')}
+          error={errors['taxWithheld']}
+        />
+      </div>
       {holdings === null ? null : (
         <div hidden={!trade} className="space-y-2">
           <CheckboxField

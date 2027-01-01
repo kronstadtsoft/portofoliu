@@ -124,6 +124,7 @@ const all: Record<string, string[]> = {
     'quantity',
     'amount',
     'currency',
+    'taxWithheld',
     'changesHolding',
     'notes',
   ],

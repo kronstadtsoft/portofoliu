@@ -668,6 +668,9 @@ export const RO = {
     'Deținerea este evaluată manual. Valoarea ei rămâne aceeași, deci actualizeaz-o și pe ea.',
   'The units bought or sold.': 'Unitățile cumpărate sau vândute.',
   Amount: 'Sumă',
+  'Tax withheld': 'Impozit reținut',
+  'Optional, in the same currency. It is not part of the amount above.':
+    'Opțional, în aceeași monedă. Nu face parte din suma de mai sus.',
   'The holding already includes this': 'Deținerea o include deja',
   'Leave it off to change the quantity and cost of the holding now. Turn it on for past trades that its quantity already counts.':
     'Lasă nebifat ca să se schimbe acum cantitatea și costul deținerii. Bifează pentru tranzacții din trecut pe care cantitatea le cuprinde deja.',
@@ -676,6 +679,7 @@ export const RO = {
   Transactions: 'Tranzacții',
   Transaction: 'Tranzacție',
   'Holding {holdingId}': 'Deținerea {holdingId}',
+  'tax {amount}': 'impozit {amount}',
 
   // components/turnstile.tsx
   'Checking…': 'Se verifică…',

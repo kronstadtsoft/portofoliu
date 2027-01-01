@@ -103,15 +103,33 @@ test('a member records trades and income and sees the return', async ({ browser,
     await page.getByLabel('Type').selectOption('dividend')
     await expect(page.getByLabel('Quantity')).toBeHidden()
     await page.getByLabel('Amount', { exact: true }).fill('30')
+    await page.getByLabel('Tax withheld').fill('4.5')
     await page.getByText('Notes', { exact: true }).first().click()
     await page.getByRole('textbox', { name: 'Notes' }).fill('Paid out by the broker '.repeat(6))
     await page.getByRole('button', { name: 'Record transaction' }).click()
     await expect(result).toContainText('30.00')
 
     await page.goto('/transactions')
-    await expect(page.getByRole('table', { name: 'Income by year' })).toContainText('30.00')
+    await expect(page.getByRole('table', { name: 'Income by year' })).toContainText(
+      '4.50EUR30.00EUR',
+    )
     const list = page.getByRole('table', { name: 'Transactions' })
     await expect(list.getByRole('row')).toHaveCount(4)
+    await expect(list.getByRole('row', { name: /Dividend/u })).toContainText('tax 4.50')
+
+    // A correction can take the tax out again.
+    await list
+      .getByRole('row', { name: /Dividend/u })
+      .getByRole('link')
+      .first()
+      .click()
+    await expect(page.getByLabel('Tax withheld')).toHaveValue('4.5')
+    await page.getByLabel('Tax withheld').fill('')
+    await page.getByRole('button', { name: 'Save transaction' }).click()
+    await expect(page.getByText('Saved the transaction.')).toBeVisible()
+    await page.goto('/transactions')
+    await expect(list).not.toContainText('tax')
+    await expect(page.getByRole('columnheader', { name: 'Tax withheld' })).toHaveCount(0)
 
     // The filters narrow the list, and together when there are several.
     const find = page.getByRole('search', { name: 'Find transactions' })

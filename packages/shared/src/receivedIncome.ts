@@ -7,7 +7,12 @@ export interface ReceivedIncome {
   /** Received in the twelve months up to today, in the base currency at today's rates. */
   readonly lastYear: number
   /** The latest year first. */
-  readonly byYear: readonly { readonly year: string; readonly amount: number }[]
+  readonly byYear: readonly {
+    readonly year: string
+    readonly amount: number
+    /** The tax withheld, or null when none of its entries says. It is not in `amount`. */
+    readonly tax: number | null
+  }[]
   /** In the last twelve months, the largest first. */
   readonly byHolding: readonly { readonly holdingId: number; readonly amount: number }[]
   /** Entries left out because no rate for their currency is stored. */
@@ -37,17 +42,30 @@ export const receivedIncome = (
   }
   const converted = received.flatMap((entry) => {
     const factor = factorOf(entry.currency)
-    return factor === null ? [] : [{ ...entry, amount: entry.amount * factor }]
+    return factor === null
+      ? []
+      : [
+          {
+            ...entry,
+            amount: entry.amount * factor,
+            taxWithheld: entry.taxWithheld === null ? null : entry.taxWithheld * factor,
+          },
+        ]
   })
   const after = yearBefore(today)
   const recent = converted.filter(({ day }) => day > after)
   const byYear = sumBy(converted.map(({ day, amount }) => ({ key: day.slice(0, 4), amount })))
+  const taxByYear = sumBy(
+    converted.flatMap(({ day, taxWithheld }) =>
+      taxWithheld === null ? [] : [{ key: day.slice(0, 4), amount: taxWithheld }],
+    ),
+  )
   const byHolding = sumBy(recent.map(({ holdingId, amount }) => ({ key: holdingId, amount })))
   return {
     lastYear: recent.reduce((sum, { amount }) => sum + amount, 0),
     byYear: [...byYear]
       .sort(([left], [right]) => right.localeCompare(left))
-      .map(([year, amount]) => ({ year, amount })),
+      .map(([year, amount]) => ({ year, amount, tax: taxByYear.get(year) ?? null })),
     byHolding: [...byHolding]
       .sort(([, left], [, right]) => right - left)
       .map(([holdingId, amount]) => ({ holdingId, amount })),

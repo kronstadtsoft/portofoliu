@@ -16,6 +16,8 @@ const DAY_END = 'T23:59:59.999Z'
 /** A transaction as the ledger stores it. */
 export interface LedgerTransaction extends Transaction {
   readonly holdingId: number
+  /** What was kept back from income for tax, in its currency. The amount is without it. */
+  readonly taxWithheld: number | null
   readonly changesHolding: boolean
   readonly notes: string | null
   /** The instant it was recorded, which can be long after the day it happened. */
@@ -65,6 +67,7 @@ export const ledgerTransactionOf = (record: Record<string, unknown>): LedgerTran
     quantity: asFiniteNumber(record['quantity']) ?? null,
     amount,
     currency,
+    taxWithheld: asFiniteNumber(record['taxWithheld']) ?? null,
     changesHolding: record['changesHolding'] === true,
     notes: asNonEmptyString(record['notes']) ?? null,
     recordedAt: asNonEmptyString(record['createdAt']) ?? null,
