@@ -3,12 +3,11 @@ import { asNumber, asRecord, asText } from './cms-json'
 import { type CmsReader, readAllPages } from './cms-read.server'
 import {
   anchoringStreak,
-  changedCurrency,
   type PriceRow,
   priceSeriesFor,
   type ResearchVersionRow,
   type RevisionTimelineData,
-  revisionSeries,
+  revisionHistory,
   seriesWindowStart,
 } from './research-revisions'
 
@@ -96,7 +95,7 @@ export async function readRevisionTimeline(
     listResearchVersions(cms, request.id, request.ownerId),
     request.settings === undefined ? getSettings(cms) : Promise.resolve(request.settings),
   ])
-  const revisions = revisionSeries(history.rows)
+  const { revisions, otherCurrency } = revisionHistory(history.rows)
   const [first] = revisions
   const rows =
     request.withPrices === false ||
@@ -111,7 +110,7 @@ export async function readRevisionTimeline(
     revisions,
     prices,
     currency: request.currency,
-    otherCurrency: changedCurrency(history.rows),
+    otherCurrency,
     streak: verdict.streak,
     flagged: settings.anchoringFlagEnabled && verdict.flagged,
     truncated: history.truncated,

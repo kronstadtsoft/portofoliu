@@ -331,6 +331,7 @@ function ReviewStep({
       title={words.title}
       error={error}
       busy={busy}
+      guard={{ unsaved: !done, newer: null }}
       ready={checks ? leftOut.length < review.rows.length : done || saves > 0}
       onSave={
         done

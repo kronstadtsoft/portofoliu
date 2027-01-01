@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   anchoringStreak,
-  changedCurrency,
   dailyPrices,
   type PricePoint,
   priceSeriesFor,
   type ResearchVersionRow,
   type RevisionPoint,
-  revisionSeries,
+  revisionHistory,
   seriesWindowStart,
   utcDay,
 } from '../app/lib/research-revisions'
+
+const revisionSeries = (rows: readonly ResearchVersionRow[]) => revisionHistory(rows).revisions
 
 const version = (savedAt: string, doc: Record<string, unknown>): ResearchVersionRow => ({
   savedAt,
@@ -243,16 +244,23 @@ describe('anchoringStreak', () => {
   })
 })
 
-describe('changedCurrency', () => {
-  const valued = (valuePerShare: number | null, currency: string) =>
-    version('2026-01-01T00:00:00.000Z', { intrinsicValue: { valuePerShare, currency } })
+describe('a change of currency in the history', () => {
+  const told = (...values: readonly (readonly [number | null, string])[]) =>
+    revisionHistory(
+      values.map(([valuePerShare, currency], day) =>
+        version(`2026-01-0${day + 1}T00:00:00.000Z`, {
+          intrinsicValue: { valuePerShare, currency },
+        }),
+      ),
+    ).otherCurrency
 
-  it('is true once a value was in another currency', () => {
-    expect(changedCurrency([valued(100, 'USD'), valued(100, 'RON')])).toBe(true)
-    expect(changedCurrency([valued(100, 'RON'), valued(120, 'RON')])).toBe(false)
+  it('is told once it left a value out', () => {
+    expect(told([100, 'USD'], [100, 'RON'])).toBe(true)
+    expect(told([100, 'USD'], [null, 'RON'])).toBe(true)
   })
 
-  it('leaves out a currency that never held a value', () => {
-    expect(changedCurrency([valued(null, 'USD'), valued(100, 'RON')])).toBe(false)
+  it('is not told when every value is there', () => {
+    expect(told([100, 'RON'], [120, 'RON'])).toBe(false)
+    expect(told([null, 'USD'], [100, 'RON'])).toBe(false)
   })
 })

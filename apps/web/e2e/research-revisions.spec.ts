@@ -152,6 +152,23 @@ test.describe('the valuation revision timeline', () => {
     await expect(page.getByLabel('Revision note')).toHaveValue('')
   })
 
+  test('a value written straight to the ledger without a reason does not keep the last one', async () => {
+    const { tenant } = world()
+    const note = await createDoc(tenant.api, 'research', {
+      company: 'Borrowed Reason',
+      intrinsicValue: { valuePerShare: 10, currency: 'EUR' },
+      revisionReason: 'First look',
+    })
+    const write = async (data: object): Promise<unknown> => {
+      const answer = await tenant.api.patch(`/api/research/${note}?depth=0`, { data })
+      expect(answer.ok()).toBe(true)
+      return ((await answer.json()) as { doc: { revisionReason: unknown } }).doc.revisionReason
+    }
+
+    expect(await write({ status: 'owned' })).toBe('First look')
+    expect(await write({ intrinsicValue: { valuePerShare: 12, currency: 'EUR' } })).toBeNull()
+  })
+
   test('a valuation that keeps chasing a rising price is pointed out, and the setting silences it', async () => {
     const page = here()
     const notice = timelineSection(page).getByText('has been tracking the price')

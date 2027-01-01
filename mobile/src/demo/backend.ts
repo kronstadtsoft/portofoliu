@@ -192,7 +192,8 @@ function noteWith(note: StoredNote, body: Body): StoredNote {
   const after = revisionOf(written)
   const revalued = before?.value !== after?.value
   // Values in two currencies are not on one scale.
-  const sameCurrency = note.intrinsicValue.currency === written.intrinsicValue.currency
+  const [from, to] = [note.intrinsicValue.currency, written.intrinsicValue.currency]
+  const sameCurrency = from === null || to === null || from === to
   const next: StoredNote = {
     ...written,
     earlierValues: sameCurrency

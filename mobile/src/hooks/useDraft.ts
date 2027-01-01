@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react'
-import { holdsSent, type OpenedDraft, rebased, type SaveBody, shouldFollow } from '@/lib/drafts'
+import {
+  holdsSent,
+  type OpenedDraft,
+  rebased,
+  type SaveBody,
+  same,
+  shouldFollow,
+} from '@/lib/drafts'
 
 /** What an editor's frame needs to know about its draft. */
 export interface HeldDraft {
@@ -47,7 +54,7 @@ export function useDraft<T extends object>(
   }, [stored, opened, draft, sent, savedOver, leftToSave])
 
   const held: HeldDraft = {
-    unsaved: JSON.stringify(draft) !== JSON.stringify(opened?.draft ?? blank),
+    unsaved: !same(draft, opened?.draft ?? blank),
     newer:
       stored === null || opened === null || stored.updatedAt === opened.updatedAt
         ? null

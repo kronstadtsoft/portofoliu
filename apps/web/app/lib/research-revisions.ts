@@ -61,20 +61,12 @@ function shiftDays(iso: string, days: number): string | null {
   return new Date(at.getTime() + days * DAY_MS).toISOString()
 }
 
-/** Whether the note ever held a value in a currency other than the one it has now. */
-export function changedCurrency(rows: readonly ResearchVersionRow[]): boolean {
-  const held = new Set(
-    rows.flatMap((row) => {
-      const currency = asText(asRecord(row.doc['intrinsicValue'])?.['currency'])
-      return currency === null || effectiveValuation(row.doc) === null ? [] : [currency]
-    }),
-  )
-  return held.size > 1
-}
-
 /** The revisions in the currency of now: values in two currencies are not on one scale. */
-export function revisionSeries(rows: readonly ResearchVersionRow[]): readonly RevisionPoint[] {
+export function revisionHistory(
+  rows: readonly ResearchVersionRow[],
+): Pick<RevisionTimelineData, 'revisions' | 'otherCurrency'> {
   const points: RevisionPoint[] = []
+  let otherCurrency = false
   let previous: number | null = null
   let previousCurrency: string | null = null
   for (const row of rows) {
@@ -82,6 +74,7 @@ export function revisionSeries(rows: readonly ResearchVersionRow[]): readonly Re
     const currency = asText(asRecord(row.doc['intrinsicValue'])?.['currency'])
     if (currency !== null) {
       if (previousCurrency !== null && currency !== previousCurrency) {
+        otherCurrency ||= points.length > 0
         points.length = 0
         previous = null
       }
@@ -97,7 +90,7 @@ export function revisionSeries(rows: readonly ResearchVersionRow[]): readonly Re
       previous = effective.value
     }
   }
-  return points
+  return { revisions: points, otherCurrency }
 }
 
 export function dailyPrices(rows: readonly PriceRow[]): readonly PricePoint[] {

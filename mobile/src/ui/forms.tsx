@@ -1,11 +1,12 @@
 import { CURRENCY_CODES, type CurrencyCode } from '@portfolio/shared'
 import * as Crypto from 'expo-crypto'
-import { router, Stack, usePreventRemove } from 'expo-router'
-import { type ReactNode, useState } from 'react'
+import { router, Stack, useNavigation, usePreventRemove, useRoute } from 'expo-router'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { HeldDraft } from '@/hooks/useDraft'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
+import type { Messages } from '@/i18n/messages'
 import { ApiError } from '@/lib/api'
 import { readDecimal } from '@/lib/decimalMark'
 import type { DraftProblems, SaveBody } from '@/lib/drafts'
@@ -39,10 +40,17 @@ const NOTHING_REFUSED: Refusal = { problems: {}, reason: null, draft: {} }
 
 const NOTHING_HELD: HeldDraft = { unsaved: false, newer: null }
 
-/** What the frame of an editor asks before it closes, and offers when the record moved on. */
-export interface EditorGuard {
-  readonly unsaved: boolean
-  readonly newer: HeldDraft['newer']
+function askToDiscard(t: Messages, discard: () => void) {
+  Alert.alert(t.common.unsavedTitle, t.common.unsavedBody, [
+    { text: t.common.keepEditing, style: 'cancel' },
+    { text: t.common.discard, style: 'destructive', onPress: discard },
+  ])
+}
+
+interface Failure {
+  readonly text: string
+  /** The record has a newer version than the one that was edited. */
+  readonly stale: boolean
 }
 
 /** Runs one write at a time and keeps its failure where the form can show it. */
@@ -50,27 +58,28 @@ export function useWrite(draft: object, held: HeldDraft = NOTHING_HELD) {
   const { t } = useI18n()
   const invalidate = useInvalidateLedger()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<Failure | null>(null)
   const [refused, setRefused] = useState<Refusal>(NOTHING_REFUSED)
-  const [stale, setStale] = useState(false)
-  const [written, setWritten] = useState(false)
+  const [leaving, setLeaving] = useState<{ readonly go: () => void } | null>(null)
+  const navigation = useNavigation()
+  const route = useRoute()
+
+  // After the render that lets go of the editor, or its guard would stop the way out.
+  useEffect(() => leaving?.go(), [leaving])
 
   /** `writes` is false for a question that cannot have changed the ledger, whatever it answers. */
   async function run(write: () => Promise<void>, { writes = true } = {}) {
     setBusy(true)
-    setError(null)
-    setStale(false)
+    setFailure(null)
     setRefused(NOTHING_REFUSED)
     await closeKeyboard()
     try {
       await write()
-      if (writes) {
-        // The editor is closing by now, with nothing left to lose.
-        setWritten(true)
-      }
     } catch (err) {
-      setError(errorText(err, t))
-      setStale(err instanceof ApiError && err.code === 'stale-write')
+      setFailure({
+        text: errorText(err, t),
+        stale: err instanceof ApiError && err.code === 'stale-write',
+      })
       // The write may have reached the record all the same, or met a newer version of it.
       if (writes) {
         void invalidate()
@@ -86,7 +95,7 @@ export function useWrite(draft: object, held: HeldDraft = NOTHING_HELD) {
     if (read.ok) {
       void run(() => write(read.body))
     } else {
-      setError(t.common.fixFields)
+      setFailure({ text: t.common.fixFields, stale: false })
     }
   }
 
@@ -109,11 +118,11 @@ export function useWrite(draft: object, held: HeldDraft = NOTHING_HELD) {
   }
 
   /** Takes back what the last attempt said, for an editor that starts over. */
-  const clear = () => setError(null)
+  const clear = () => setFailure(null)
 
   /** Stops a save for a reason that belongs to no single field, until any field changes. */
   function refuse(reason: string) {
-    setError(null)
+    setFailure(null)
     setRefused({ problems: {}, reason, draft })
   }
   // By value, since an editor may build its draft again on every render.
@@ -123,24 +132,37 @@ export function useWrite(draft: object, held: HeldDraft = NOTHING_HELD) {
   const { newer } = held
   const settle = (how: () => void) => () => {
     how()
-    setError(null)
-    setStale(false)
+    setFailure(null)
   }
-  const guard: EditorGuard = {
-    unsaved: held.unsaved && !busy && !written,
-    newer: stale && newer !== null ? { take: settle(newer.take), keep: settle(newer.keep) } : null,
+  const guard: HeldDraft = {
+    unsaved: (held.unsaved || busy) && leaving === null,
+    newer:
+      failure?.stale && newer !== null
+        ? { take: settle(newer.take), keep: settle(newer.keep) }
+        : null,
   }
 
   /** Closes a saved editor without waiting for the screens behind it to read the record again. */
-  function leave() {
+  function leave(go?: () => void) {
     void invalidate()
-    router.back()
+    // This editor and no other screen: a tapped alert may have opened one over it meanwhile.
+    const close = () =>
+      navigation.dispatch({
+        type: 'POP',
+        payload: { count: 1 },
+        source: route.key,
+        target: navigation.getState()?.key,
+      })
+    setLeaving({ go: go ?? close })
   }
+
+  /** For a button that closes the editor without saving what is typed in it. */
+  const orKeepEditing = (then: () => void) => () => (held.unsaved ? askToDiscard(t, then) : then())
 
   return {
     busy,
     guard,
-    error: error ?? (standing ? refused.reason : null),
+    error: failure?.text ?? (standing ? refused.reason : null),
     problem,
     run,
     save,
@@ -148,6 +170,7 @@ export function useWrite(draft: object, held: HeldDraft = NOTHING_HELD) {
     clear,
     confirm,
     leave,
+    orKeepEditing,
   }
 }
 
@@ -178,7 +201,7 @@ export function EditorScreen({
   readonly busyLabel?: string
   /** Nothing is left to cancel, only to close. */
   readonly over?: boolean
-  readonly guard?: EditorGuard
+  readonly guard?: HeldDraft
   readonly children: ReactNode
   readonly actions?: ReactNode
 }) {
@@ -186,17 +209,13 @@ export function EditorScreen({
   const { t } = useI18n()
   const [discarded, setDiscarded] = useState(false)
   usePreventRemove(guard.unsaved && !discarded, ({ repeat }) => {
-    Alert.alert(t.common.unsavedTitle, t.common.unsavedBody, [
-      { text: t.common.keepEditing, style: 'cancel' },
-      {
-        text: t.common.discard,
-        style: 'destructive',
-        onPress: () => {
-          setDiscarded(true)
-          repeat()
-        },
-      },
-    ])
+    // A running save closes the editor itself.
+    if (!busy) {
+      askToDiscard(t, () => {
+        setDiscarded(true)
+        repeat()
+      })
+    }
   })
   return (
     <>

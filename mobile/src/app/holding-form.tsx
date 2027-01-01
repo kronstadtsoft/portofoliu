@@ -51,7 +51,10 @@ function HoldingFormScreen() {
     stored,
     (sent, from) => holdingSave(sent, from, mark, new Date()),
   )
-  const { busy, error, guard, problem, run, save, confirm, leave } = useWrite(draft, held)
+  const { busy, error, guard, problem, run, save, confirm, leave, orKeepEditing } = useWrite(
+    draft,
+    held,
+  )
   const requestId = useRequestId()
 
   const liability = isLiabilityKind(draft.kind)
@@ -109,7 +112,7 @@ function HoldingFormScreen() {
               label={existing.closedAt ? t.holdings.reopenHolding : t.holdings.closeHolding}
               variant="quiet"
               disabled={busy}
-              onPress={() => {
+              onPress={orKeepEditing(() => {
                 const setClosed = async (closedAt: string | null) => {
                   await api.updateHolding(editId, { closedAt }, existing.updatedAt)
                   leave()
@@ -124,7 +127,7 @@ function HoldingFormScreen() {
                     t.holdings.closeHolding,
                   )
                 }
-              }}
+              })}
             />
             <Button
               label={t.common.delete}

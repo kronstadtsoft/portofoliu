@@ -338,6 +338,7 @@ export function ImportStart({
       title={words.title}
       error={error}
       busy={busy}
+      guard={{ unsaved: text.trim() !== '' && !busy, newer: null }}
       ready={ready && text.trim() !== ''}
       onSave={() =>
         send([

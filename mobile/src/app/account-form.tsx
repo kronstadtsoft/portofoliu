@@ -63,7 +63,7 @@ function AccountFormScreen() {
     existing === null ? null : { draft: draftOf(existing), updatedAt: existing.updatedAt ?? null },
     readAccount,
   )
-  const { busy, error, guard, problem, save, confirm, leave } = useWrite(draft, held)
+  const { busy, error, guard, problem, save, confirm, leave, orKeepEditing } = useWrite(draft, held)
   const requestId = useRequestId()
 
   function handleSave() {
@@ -92,7 +92,7 @@ function AccountFormScreen() {
               label={existing.archived ? t.holdings.unarchiveAccount : t.holdings.archiveAccount}
               variant="quiet"
               disabled={busy}
-              onPress={() =>
+              onPress={orKeepEditing(() =>
                 confirm(
                   existing.archived ? t.holdings.unarchiveAccount : t.holdings.archiveAccount,
                   existing.archived ? t.holdings.unarchiveConfirm : t.holdings.archiveConfirm,
@@ -105,8 +105,8 @@ function AccountFormScreen() {
                     leave()
                   },
                   t.common.confirm,
-                )
-              }
+                ),
+              )}
             />
             <Button
               label={t.common.delete}

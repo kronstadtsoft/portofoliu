@@ -4,6 +4,7 @@ import { Text } from 'react-native'
 import { useSettingsQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { deviceDecimalMark } from '@/lib/decimalMark'
+import { same } from '@/lib/drafts'
 import { formatQuantity } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import { readTargetsDraft, type TargetsDraft, targetsDraftOf } from '@/lib/targets'
@@ -18,8 +19,9 @@ export default function TargetsFormScreen() {
   const mark = deviceDecimalMark()
   const stored = useSettingsQuery().data?.settings
   const [typed, setTyped] = useState<Partial<TargetsDraft>>({})
-  const draft: TargetsDraft = { ...targetsDraftOf(stored?.targets, mark), ...typed }
-  const unsaved = JSON.stringify(draft) !== JSON.stringify(targetsDraftOf(stored?.targets, mark))
+  const asStored = targetsDraftOf(stored?.targets, mark)
+  const draft: TargetsDraft = { ...asStored, ...typed }
+  const unsaved = !same(draft, asStored)
   const { busy, error, guard, problem, save, refuse, confirm, leave } = useWrite(draft, {
     unsaved,
     newer: null,

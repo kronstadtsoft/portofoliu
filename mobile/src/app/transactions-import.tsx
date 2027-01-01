@@ -392,6 +392,7 @@ function ReviewStep({
       title={words.title}
       error={error}
       busy={busy}
+      guard={{ unsaved: !nothingNew || changed, newer: null }}
       ready={changed || nothingNew || saves > 0}
       onSave={
         changed

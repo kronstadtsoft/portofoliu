@@ -266,6 +266,26 @@ describe('a draft moved onto a newer version', () => {
     const newer = { title: 'New', status: 'current', text: 'Theirs' }
     expect(rebased(draft, opened, newer)).toEqual({ ...newer, text: 'Mine' })
   })
+
+  test('keeps the currency an amount was typed in', () => {
+    const opened = {
+      manualAmount: '100',
+      manualCurrency: 'EUR',
+      costAmount: '5',
+      costCurrency: 'EUR',
+    }
+    const newer = {
+      manualAmount: '500',
+      manualCurrency: 'RON',
+      costAmount: '25',
+      costCurrency: 'RON',
+    }
+    expect(rebased({ ...opened, manualAmount: '110' }, opened, newer)).toEqual({
+      ...newer,
+      manualAmount: '110',
+      manualCurrency: 'EUR',
+    })
+  })
 })
 
 describe('the valuation settings', () => {

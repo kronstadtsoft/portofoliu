@@ -75,6 +75,8 @@ function MethodologyFormScreen() {
   )
   const plain = document === null || isPlainLexical(document.body)
   const { draft, opened, held, update, read } = useDraft<Draft>(BLANK, stored, readDraft)
+  // Text the member typed stays theirs to edit, even over a version that gained formatting since.
+  const editable = plain || draft.text !== opened?.draft.text
   const { busy, error, guard, problem, save, confirm, leave } = useWrite(draft, held)
 
   function handleSave() {
@@ -144,11 +146,11 @@ function MethodologyFormScreen() {
           </View>
           <Field
             label={words.text}
-            hint={plain ? words.textHint : words.formatted}
+            hint={editable ? words.textHint : words.formatted}
             value={draft.text}
             onChangeText={(text) => update({ text })}
             multiline={true}
-            editable={plain}
+            editable={editable}
           />
         </>
       )}
