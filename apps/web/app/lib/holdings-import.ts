@@ -244,15 +244,18 @@ export function readList(
   const table = readImportTable(text)
   const checked = form.has('symbolColumn')
   const headers = headersKey(table.headers)
-  const layout: ImportLayout | null = checked ? null : layoutFor(known.memory, 'holdings', headers)
+  const before = layoutFor(known.memory, 'holdings', headers)
+  const layout: ImportLayout | null = checked ? null : before
   const guessed = guessColumns(table.headers)
   const sent = columnsIn(form)
   const columns = checked
     ? form.has(importColumnField('isin'))
       ? sent
       : // An older phone app, which was shown the rows with this column and cannot send it back.
-        withIsin(sent, (layoutFor(known.memory, 'holdings', headers)?.columns ?? guessed)['isin'])
-    : (layout?.columns ?? guessed)
+        withIsin(sent, (before === null ? guessed : before.columns)['isin'])
+    : layout === null
+      ? guessed
+      : layout.columns
   const guessedMark = guessDecimalMark(table, columns)
   const guessedCurrency = guessCurrency(table.headers, fallback) ?? fallback
   const draft: ImportDraft = {

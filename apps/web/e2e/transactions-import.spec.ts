@@ -136,7 +136,7 @@ test('a list of trades fills an empty ledger with what it names', async ({
     await page.getByRole('button', { name: 'Check the list' }).click()
 
     const adding = page.getByRole('region', { name: 'Holdings to add' })
-    await expect(adding.getByText('You hold 2')).toBeVisible()
+    await expect(adding.getByText('Would hold 2')).toBeVisible()
     await expect(adding.getByText('Sold completely on')).toBeVisible()
     await expect(adding.getByText('Never bought')).toHaveCount(0)
     await expect(adding.getByText('Type its symbol')).toBeVisible()

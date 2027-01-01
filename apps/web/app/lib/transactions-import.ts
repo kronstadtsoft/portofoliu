@@ -265,7 +265,9 @@ export function readHistory(
       ? sent
       : // An older phone app, which sends this column back only in what the rows were read from.
         withIsin(sent, isinReadFrom(textOf(form, 'readFrom')))
-    : (layout?.columns ?? guessed)
+    : layout === null
+      ? guessed
+      : layout.columns
   const guessedMark = guessTradeMark(table, columns)
   const guessedOrder = guessDayOrder(table, columns)
   const decimalMark =
