@@ -241,7 +241,11 @@ export default function Exposure({ loaderData }: Route.ComponentProps) {
             <Card className="p-6 max-sm:p-5">
               <h2 className={KICKER}>{t('By currency')}</h2>
               <div className="mt-4">
-                <CurrencySplit shares={currencies} currency={currency} />
+                <CurrencySplit
+                  shares={currencies}
+                  currency={currency}
+                  caption={t('Your stocks and funds, by currency')}
+                />
               </div>
               <p className="mt-4 text-xs text-ink-faint">
                 {t(

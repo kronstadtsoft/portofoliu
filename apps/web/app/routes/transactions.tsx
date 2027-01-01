@@ -1,5 +1,6 @@
 import { TRANSACTION_TYPE_LABELS, TRANSACTION_TYPES } from '@portfolio/shared'
-import { data, Form, Link, redirect, useSearchParams } from 'react-router'
+import { useEffect, useRef } from 'react'
+import { data, Form, Link, redirect } from 'react-router'
 import { UnrecordedDividends } from '../components/dividends'
 import { ExpectedIncomeSection } from '../components/expected-income'
 import { FailureNotice, SEARCH_INPUT } from '../components/form'
@@ -142,6 +143,17 @@ function Income({ income, currency }: { income: IncomeView; currency: string }) 
 }
 
 function Filters({ filter }: { filter: ActivityFilter }) {
+  const form = useRef<HTMLFormElement>(null)
+  // The boxes keep what was typed, so the back button and "Clear" have to fill them in again. A new
+  // form for each filter would do that too, but would take the focus away.
+  useEffect(() => {
+    for (const [name, value] of Object.entries({ ...filter, q: filter.query })) {
+      const box = form.current?.elements.namedItem(name)
+      if (box instanceof HTMLInputElement || box instanceof HTMLSelectElement) {
+        box.value = value
+      }
+    }
+  }, [filter])
   return (
     <Form
       method="get"
@@ -149,8 +161,7 @@ function Filters({ filter }: { filter: ActivityFilter }) {
       // The list is far down the page, so its filters must not send the member back up.
       preventScrollReset={true}
       aria-label={t('Find transactions')}
-      // A form keeps what was typed, so leaving the filters has to start a new one.
-      key={Object.values(filter).join('|')}
+      ref={form}
       className="flex flex-wrap items-end gap-2"
     >
       <label className="block flex-1 basis-40">
@@ -196,13 +207,15 @@ function Filters({ filter }: { filter: ActivityFilter }) {
   )
 }
 
-/** The same filters with every entry on the page. */
-function useAllLink(): string {
-  const [params] = useSearchParams()
-  const all = new URLSearchParams(params)
-  all.set('all', '1')
-  return `/transactions?${all.toString()}`
-}
+/** The address with the same filters and every entry on the page. */
+const allOf = (filter: ActivityFilter): string =>
+  `/transactions?${new URLSearchParams({
+    ...(filter.query === '' ? {} : { q: filter.query }),
+    ...(filter.type === '' ? {} : { type: filter.type }),
+    ...(filter.from === '' ? {} : { from: filter.from }),
+    ...(filter.to === '' ? {} : { to: filter.to }),
+    all: '1',
+  }).toString()}`
 
 function Recorded({
   filter,
@@ -210,7 +223,6 @@ function Recorded({
   count,
   names,
 }: Pick<Route.ComponentProps['loaderData'], 'filter' | 'shown' | 'count' | 'names'>) {
-  const allLink = useAllLink()
   return (
     <section aria-label={t('All transactions')} className="space-y-4">
       <Filters filter={filter} />
@@ -223,7 +235,7 @@ function Recorded({
       ) : null}
       {count === 0 ? null : <TransactionsTable entries={shown} names={names} />}
       {shown.length === count ? null : (
-        <ButtonLink to={allLink} variant="quiet">
+        <ButtonLink to={allOf(filter)} variant="quiet">
           {t('Show all {count}', { count })}
         </ButtonLink>
       )}

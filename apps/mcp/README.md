@@ -260,7 +260,7 @@ operation discovering that.
 | `list_calendar` | `read` | Dated markers from today onwards |
 | `list_alerts` | `read` | Rules, and recent alert events paged separately |
 | `upsert_holding` | `read-write` | Create or update; also switches valuation mode and sets `lifecycle` |
-| `import_holdings` | `read-write` | Up to 100 rows for one account. A first call previews; the `planKey` it returns saves the same rows |
+| `import_holdings` | `read-write` | Up to 200 rows for one account. A first call previews; the `planKey` it returns saves the same rows |
 | `record_transaction` | `read-write` | Create or correct. A new trade says whether it changes its holding |
 | `import_transactions` | `read-write` | Up to 200 past transactions that the holdings already include. A first call previews; the `planKey` it returns saves the same rows |
 | `upsert_account` | `read-write` | Create or update; archiving closes the account's open holdings |

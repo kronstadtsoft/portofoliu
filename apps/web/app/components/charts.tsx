@@ -204,13 +204,15 @@ export function ShareBars({
 export function CurrencySplit({
   shares,
   currency,
+  caption = t('What you own, by the currency it is priced in'),
 }: {
   shares: readonly CurrencyShare[]
   currency: string
+  caption?: string
 }) {
   return (
     <ShareBars
-      caption={t('What you own, by the currency it is priced in')}
+      caption={caption}
       heading={t('Currency')}
       currency={currency}
       codes={true}

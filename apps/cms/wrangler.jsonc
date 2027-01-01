@@ -140,7 +140,7 @@
       // for every ten new symbols, whose checks do not count against the limiter above.
       "name": "IMPORT_LIMITER",
       "namespace_id": "2008",
-      "simple": { "limit": 60, "period": 60 }
+      "simple": { "limit": 90, "period": 60 }
     }
   ],
   "upload_source_maps": true,

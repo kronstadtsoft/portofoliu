@@ -1,10 +1,10 @@
 import { factorsTo, receivedIncome } from '@portfolio/shared'
-import { type ActivityFilter, activityWhere, NO_FILTER } from './activity-filter'
+import { type ActivityFilter, activityWhere, NO_FILTER, ofNamed } from './activity-filter'
 import type { CmsReader } from './cms-read.server'
 import { dividendsToRecord } from './dividends.server'
 import { todayIso } from './ledger-fields'
 import { computePortfolio } from './portfolio.server'
-import { withDistinctNames } from './transactions'
+import { ENTRIES_SHOWN, withDistinctNames } from './transactions'
 import {
   incomeFilter,
   latestTransactions,
@@ -18,24 +18,17 @@ export async function readAllTransactions(
   all: boolean,
   filter: ActivityFilter = NO_FILTER,
 ) {
-  const shown = (where: Record<string, string> | null) =>
-    where === null
-      ? { entries: [], count: 0 }
-      : all
-        ? listTransactions(cms, where).then((entries) => ({ entries, count: entries.length }))
-        : latestTransactions(cms, where)
-  const reading = computePortfolio(cms).then((read) => ({
-    ...read,
-    holdings: withDistinctNames(read.holdings, read.accounts),
-  }))
-  const [portfolio, received, latest] = await Promise.all([
-    reading,
+  const where = activityWhere(filter)
+  const [read, received, found] = await Promise.all([
+    computePortfolio(cms),
     listTransactions(cms, incomeFilter),
-    // Only a search by name has to wait for the names.
-    filter.query === ''
-      ? shown(activityWhere(filter, []))
-      : reading.then(({ holdings }) => shown(activityWhere(filter, holdings))),
+    all || filter.query !== ''
+      ? listTransactions(cms, where).then((entries) => ({ entries, count: entries.length }))
+      : latestTransactions(cms, where),
   ])
+  const portfolio = { ...read, holdings: withDistinctNames(read.holdings, read.accounts) }
+  const named =
+    filter.query === '' ? null : ofNamed(filter.query, portfolio.holdings, found.entries)
   const { baseCurrency } = portfolio.breakdown
   const today = todayIso(portfolio.timeZone)
   const [dividends, expected] = await Promise.all([
@@ -43,7 +36,8 @@ export async function readAllTransactions(
     readExpected(cms, portfolio, received),
   ])
   return {
-    ...latest,
+    entries: named === null ? found.entries : all ? named : named.slice(0, ENTRIES_SHOWN),
+    count: named?.length ?? found.count,
     baseCurrency,
     dividends,
     names: portfolio.holdings.map(({ id, name }): readonly [number, string] => [id, name]),

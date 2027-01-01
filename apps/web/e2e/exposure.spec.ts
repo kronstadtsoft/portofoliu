@@ -96,7 +96,7 @@ test('a member describes a fund and a stock, and sees what the money is in', asy
     await expect(sectors.getByRole('row', { name: /Not known/u })).toContainText('54.0%')
     const countries = page.getByRole('table', { name: 'Your stocks and funds, by country' })
     await expect(countries.getByRole('row', { name: /Romania/u })).toContainText('10.0%')
-    const currencies = page.getByRole('table', { name: /by the currency it is priced in/u })
+    const currencies = page.getByRole('table', { name: 'Your stocks and funds, by currency' })
     await expect(currencies.getByRole('row', { name: /EUR/u })).toContainText('100.0%')
 
     // A second holding of one symbol keeps what the first one lends, until its own list differs.

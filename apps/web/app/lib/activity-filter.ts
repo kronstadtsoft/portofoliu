@@ -1,5 +1,6 @@
 import {
   calendarDay,
+  type LedgerTransaction,
   matchesSearch,
   TRANSACTION_TYPES,
   type TransactionType,
@@ -31,26 +32,27 @@ export const activityFilterOf = (params: URLSearchParams): ActivityFilter => ({
   to: dayIn(params, 'to'),
 })
 
-/** The filter in the words of the CMS, or null when no holding goes by that name. */
-export function activityWhere(
-  { query, type, from, to }: ActivityFilter,
+/** The type and the days in the words of the CMS. */
+export const activityWhere = ({ type, from, to }: ActivityFilter): Record<string, string> => ({
+  ...(type === '' ? {} : { 'where[type][equals]': type }),
+  ...(from === '' ? {} : { 'where[date][greater_than_equal]': `${from}T00:00:00.000Z` }),
+  ...(to === '' ? {} : { 'where[date][less_than_equal]': `${to}T23:59:59.999Z` }),
+})
+
+/** The entries of the holdings that the words name. The CMS cannot search by them. */
+export function ofNamed(
+  query: string,
   holdings: readonly {
     readonly id: number
     readonly name: string
     readonly symbol: string | null
   }[],
-): Record<string, string> | null {
-  const named =
-    query === ''
-      ? null
-      : holdings.filter(({ name, symbol }) => matchesSearch(query, `${name} ${symbol ?? ''}`))
-  if (named?.length === 0) {
-    return null
-  }
-  return {
-    ...(named === null ? {} : { 'where[holding][in]': named.map(({ id }) => id).join(',') }),
-    ...(type === '' ? {} : { 'where[type][equals]': type }),
-    ...(from === '' ? {} : { 'where[date][greater_than_equal]': `${from}T00:00:00.000Z` }),
-    ...(to === '' ? {} : { 'where[date][less_than_equal]': `${to}T23:59:59.999Z` }),
-  }
+  entries: readonly LedgerTransaction[],
+): readonly LedgerTransaction[] {
+  const named = new Set(
+    holdings
+      .filter(({ name, symbol }) => matchesSearch(query, `${name} ${symbol ?? ''}`))
+      .map(({ id }) => id),
+  )
+  return entries.filter(({ holdingId }) => named.has(holdingId))
 }

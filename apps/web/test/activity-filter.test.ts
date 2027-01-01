@@ -1,5 +1,12 @@
+import type { LedgerTransaction } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
-import { activityFilterOf, activityWhere, isFiltered, NO_FILTER } from '../app/lib/activity-filter'
+import {
+  activityFilterOf,
+  activityWhere,
+  isFiltered,
+  NO_FILTER,
+  ofNamed,
+} from '../app/lib/activity-filter'
 
 const HOLDINGS = [
   { id: 1, name: 'Fond Timișoara', symbol: null },
@@ -7,8 +14,7 @@ const HOLDINGS = [
   { id: 3, name: 'World Bonds', symbol: 'AGGH.DE' },
 ]
 
-const where = (search: string) =>
-  activityWhere(activityFilterOf(new URLSearchParams(search)), HOLDINGS)
+const where = (search: string) => activityWhere(activityFilterOf(new URLSearchParams(search)))
 
 describe('the filters of the transactions', () => {
   it('reads an address without any as no filter', () => {
@@ -18,11 +24,13 @@ describe('the filters of the transactions', () => {
     expect(where('')).toEqual({})
   })
 
-  it('finds holdings by name or symbol, without accents', () => {
-    expect(where('q=timisoara')).toEqual({ 'where[holding][in]': '1' })
-    expect(where('q=world')).toEqual({ 'where[holding][in]': '2,3' })
-    expect(where('q=vwce')).toEqual({ 'where[holding][in]': '2' })
-    expect(where('q=nothing')).toBeNull()
+  it('finds the entries of holdings by name or symbol, without accents', () => {
+    const entries = HOLDINGS.map(({ id }) => ({ id: id * 10, holdingId: id }) as LedgerTransaction)
+    const found = (query: string) => ofNamed(query, HOLDINGS, entries).map(({ id }) => id)
+    expect(found('timisoara')).toEqual([10])
+    expect(found('world')).toEqual([20, 30])
+    expect(found('vwce')).toEqual([20])
+    expect(found('nothing')).toEqual([])
   })
 
   it('takes whole days and a type, and drops what is neither', () => {

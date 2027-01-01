@@ -232,7 +232,7 @@ describe('the holdings of a fund', () => {
         countries: 'Japan 100',
       },
     })
-    expect(await listed(fund(4000), fitsHistory)).toMatchObject({ code: 'import-too-large' })
+    expect(await listed(fund(9000), fitsHistory)).toMatchObject({ code: 'import-too-large' })
   })
 
   it('are refused when they are too long or are something else', async () => {
