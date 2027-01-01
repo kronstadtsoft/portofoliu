@@ -1335,6 +1335,7 @@ describe('what the phone reads', () => {
         id: 4,
         name: 'World',
         isStock: false,
+        kept: 0,
         updatedAt: fund.updatedAt,
         written: [
           { field: 'sectors', text: 'Technology 25', borrowed: false, options: null },
@@ -1364,6 +1365,44 @@ describe('what the phone reads', () => {
       const last = calls.at(-1)
       expect(last?.body).toEqual({ sectors: { technology: 25.5 }, countries: null })
       expect(last?.headers.get(EXPECTED_UPDATED_AT_HEADER)).toBe(fund.updatedAt)
+    })
+
+    it('reads the file of a fund, and keeps its companies with the next save', async () => {
+      const readFile = (text: string) => {
+        const form = new FormData()
+        form.append('file', new File([text], 'fund.csv', { type: 'text/csv' }))
+        return asMember('POST', 'holdings/4/fund-file?lang=ro', form)
+      }
+      const lines = [
+        'Name,ISIN,Weight (%),Sector,Country',
+        'Apple Inc,US0378331005,60,Information Technology,United States',
+        'Toyota Motor Corp,JP3633400001,40,Consumer Discretionary,Japan',
+      ].join('\n')
+      const read = (await (await readFile(lines)).json()) as {
+        contents: string
+        sectors: string
+        countries: string
+      }
+      expect(read).toMatchObject({ fund: { count: 2, kept: 2, missing: [], unknown: [] } })
+      expect(read.countries).toContain('Statele Unite')
+      expect(sent()).toEqual([])
+
+      const { sectors, countries, contents } = read
+      const save = (body: Record<string, unknown>) =>
+        asMember('POST', 'holdings/4/exposure', { sectors, countries, ...body })
+      await save({ contents })
+      expect(calls.at(-1)?.body).toMatchObject({
+        countries: { US: 60, JP: 40 },
+        contents: [{ name: 'Apple Inc', weight: 60 }, { weight: 40 }],
+      })
+      await save({ contents: null })
+      expect(calls.at(-1)?.body).toMatchObject({ contents: null })
+      await save({})
+      expect(calls.at(-1)?.body).not.toHaveProperty('contents')
+
+      const refused = await readFile('a,b\n1,2')
+      expect(refused.status).toBe(400)
+      expect(await refused.json()).toMatchObject({ code: 'fund-headings' })
     })
 
     it('leaves a list lent by another holding where it is', async () => {

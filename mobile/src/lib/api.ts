@@ -23,6 +23,7 @@ import type {
   DashboardData,
   EventDetailView,
   ExposureData,
+  FundFileData,
   HistoryRange,
   HoldingAlertsData,
   HoldingExposureData,
@@ -445,6 +446,10 @@ export function createApiClient(hooks: ClientHooks) {
 
     getHoldingExposure(id: number, lang: LabelLocale): Promise<HoldingExposureData> {
       return authedJson(`/api/mobile/holdings/${id}/exposure?lang=${lang}`)
+    },
+
+    readFundFile(id: number, file: PickedFile, lang: LabelLocale): Promise<FundFileData> {
+      return importStep(`/api/mobile/holdings/${id}/fund-file?lang=${lang}`, [], file)
     },
 
     saveHoldingExposure(

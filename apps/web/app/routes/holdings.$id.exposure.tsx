@@ -13,7 +13,6 @@ import { RouteErrorBoundary } from '../components/route-error'
 import { Button, ButtonLink, Notice, PageHeading } from '../components/ui'
 import { currentLanguage } from '../i18n/language'
 import { counted, said, t } from '../i18n/text'
-import { listFundContents } from '../lib/cms-docs.server'
 import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { CONTENTS, EXPOSURE_WORDS, exposureIn, FORGET_CONTENTS, NOT_KNOWN } from '../lib/exposure'
@@ -39,17 +38,13 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const id = requireRowId(params.id)
-  const [found, contents] = await Promise.all([
-    readHoldingExposure(cms, id),
-    listFundContents(cms, { 'where[id][equals]': String(id) }),
-  ])
+  const found = await readHoldingExposure(cms, id)
   if (found === null) {
     throw notFound()
   }
   const { updatedAt, ...holding } = found
   return {
     ...holding,
-    kept: contents.get(found.id)?.length ?? 0,
     [EDITED_FROM]: updatedAt ?? '',
   }
 }

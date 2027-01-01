@@ -79,6 +79,13 @@ export const en = {
       'import-too-many':
         'That list has more than 500 rows. Split it into smaller files, the oldest first.',
       'import-too-many-holdings': 'That list has more than 100 rows. Split it into smaller files.',
+      'fund-headings':
+        'No list of holdings was found in that file. It needs a column with the weight of each, and one with its sector or country.',
+      'fund-lines':
+        'Some lines in that file have a weight that cannot be read, so nothing was read from it. A file saved as Excel often works better.',
+      'fund-names': 'No sector or country in that file is known by its name, so nothing was read.',
+      'fund-weights':
+        'The weights in that file do not add up to a whole fund, so nothing was read from it.',
       'import-too-often': 'Too many imports in a short time. Wait a minute and try again.',
       'import-account-archived':
         'That account is archived, so it cannot hold anything. Pick another one.',
@@ -705,12 +712,12 @@ export const en = {
     commonNote:
       'The part of each fund that is in the same companies, at the smaller of the two weights. Only the largest companies of each are compared, so the real figure can be higher.',
     unread:
-      'On the website, the page of a fund can read the file with what it holds, and its companies are counted here. These have none yet: {names}.',
+      'Read the file with what a fund holds, and its companies are counted here. These have none yet: {names}.',
     missing: 'To describe',
     missingNote:
       'The page of a fund lists its sectors and countries, and you can paste them. A connected assistant can do it for you too.',
     ledeFund:
-      'Paste the lists from the page of the fund, with a percentage beside each name. Anything that is missing from 100% counts as not known.',
+      'Read them from the file of the fund, or paste the lists from its page with a percentage beside each name. Anything that is missing from 100% counts as not known.',
     ledeStock:
       'Write a percentage beside each name. Anything that is missing from 100% counts as not known.',
     borrowed:
@@ -723,6 +730,32 @@ export const en = {
     search: 'Search for a country',
     noMatch: 'No country found. Try another name for it.',
     more: 'More countries match. Type more of the name.',
+    file: {
+      read: 'Read the file of the fund',
+      reading: 'Reading…',
+      hint: 'Most funds offer their full list of holdings as Excel or CSV on their own page. The sectors and countries are added up from it, and its largest companies are kept.',
+      added:
+        'Added up from {count}, together {share}% of it. Compare the lists below with the page of the fund, then save.',
+      lines: { one: '{n} holding of the fund', other: '{n} holdings of the fund' } as CountMessage,
+      sheet: 'Read from the sheet “{sheet}”.',
+      missing: {
+        sectors: 'No known sectors were found in the file, so that box is as it was.',
+        countries: 'No known countries were found in the file, so that box is as it was.',
+      },
+      noCompanies: 'It names no companies, so none are counted from it.',
+      unknown: 'Not recognised, so counted as not known: {names}.',
+      forget: 'Forget the companies of this fund',
+      keeps: {
+        one: 'Saving also keeps {n} company from it.',
+        other: 'Saving also keeps {n} companies from it.',
+      } as CountMessage,
+      kept: {
+        one: '{n} company kept from its file. To renew it, read a newer file.',
+        other: '{n} companies kept from its file. To renew them, read a newer file.',
+      } as CountMessage,
+      forgotten: 'Its companies are forgotten once you save.',
+      keep: 'Keep them',
+    },
   },
   dividends: {
     title: 'Dividends to record',
@@ -999,6 +1032,14 @@ export const ro: Messages = {
       'import-too-many':
         'Lista are peste 500 de rânduri. Împarte-o în fișiere mai mici, începând cu cel mai vechi.',
       'import-too-many-holdings': 'Lista are peste 100 de rânduri. Împarte-o în fișiere mai mici.',
+      'fund-headings':
+        'În acel fișier nu s-a găsit o listă de dețineri. Trebuie să aibă o coloană cu ponderea fiecăreia și una cu sectorul sau țara.',
+      'fund-lines':
+        'Unele rânduri din acel fișier au o pondere care nu poate fi citită, așa că nu s-a citit nimic din el. Un fișier salvat ca Excel merge adesea mai bine.',
+      'fund-names':
+        'Niciun sector sau țară din acel fișier nu este recunoscut după nume, așa că nu s-a citit nimic.',
+      'fund-weights':
+        'Ponderile din acel fișier nu alcătuiesc un fond întreg, așa că nu s-a citit nimic din el.',
       'import-too-often':
         'Prea multe importuri în scurt timp. Așteaptă un minut și încearcă din nou.',
       'import-account-archived': 'Contul este arhivat, deci nu poate avea dețineri. Alege altul.',
@@ -1686,12 +1727,12 @@ export const ro: Messages = {
     commonNote:
       'Partea din fiecare fond care se află în aceleași companii, la ponderea mai mică dintre cele două. Se compară doar companiile cele mai mari din fiecare, deci cifra reală poate fi mai mare.',
     unread:
-      'Pe site, pagina unui fond poate citi fișierul cu deținerile lui, iar companiile se numără aici. Pentru acestea nu s-a citit încă niciun fișier: {names}.',
+      'Citește fișierul cu deținerile unui fond, iar companiile lui se numără aici. Pentru acestea nu s-a citit încă niciun fișier: {names}.',
     missing: 'De completat',
     missingNote:
       'Pagina unui fond îi arată sectoarele și țările, iar tu le poți lipi aici. O poate face și un asistent conectat.',
     ledeFund:
-      'Lipește listele de pe pagina fondului, cu un procent lângă fiecare nume. Ce lipsește până la 100% rămâne necunoscut.',
+      'Citește-le din fișierul fondului sau lipește listele de pe pagina lui, cu un procent lângă fiecare nume. Ce lipsește până la 100% rămâne necunoscut.',
     ledeStock: 'Scrie un procent lângă fiecare nume. Ce lipsește până la 100% rămâne necunoscut.',
     borrowed:
       'Le-ai scris pentru același simbol, la altă deținere. Ce modifici aici contează doar pentru deținerea aceasta.',
@@ -1704,6 +1745,38 @@ export const ro: Messages = {
     search: 'Caută o țară',
     noMatch: 'Nu am găsit nicio țară. Încearcă alt nume.',
     more: 'Sunt mai multe țări potrivite. Scrie mai mult din nume.',
+    file: {
+      read: 'Citește fișierul fondului',
+      reading: 'Se citește…',
+      hint: 'Cele mai multe fonduri oferă pe pagina lor lista completă a deținerilor, ca Excel sau CSV. Din ea se adună sectoarele și țările și se păstrează companiile cele mai mari.',
+      added:
+        'Adunate din {count}, împreună {share}% din el. Compară listele de mai jos cu pagina fondului, apoi salvează.',
+      lines: {
+        one: '{n} deținere a fondului',
+        other: '{n} dețineri ale fondului',
+        many: '{n} de dețineri ale fondului',
+      },
+      sheet: 'Citit din foaia „{sheet}”.',
+      missing: {
+        sectors: 'În fișier nu s-au găsit sectoare cunoscute, așa că acea casetă a rămas cum era.',
+        countries: 'În fișier nu s-au găsit țări cunoscute, așa că acea casetă a rămas cum era.',
+      },
+      noCompanies: 'Nu numește nicio companie, așa că din el nu se numără niciuna.',
+      unknown: 'Nerecunoscute, deci socotite ca necunoscute: {names}.',
+      forget: 'Uită companiile acestui fond',
+      keeps: {
+        one: 'La salvare se păstrează și {n} companie din el.',
+        other: 'La salvare se păstrează și {n} companii din el.',
+        many: 'La salvare se păstrează și {n} de companii din el.',
+      },
+      kept: {
+        one: '{n} companie din fișierul lui. Ca să o actualizezi, citește un fișier mai nou.',
+        other: '{n} companii din fișierul lui. Ca să le actualizezi, citește un fișier mai nou.',
+        many: '{n} de companii din fișierul lui. Ca să le actualizezi, citește un fișier mai nou.',
+      },
+      forgotten: 'Companiile lui se uită după ce salvezi.',
+      keep: 'Păstrează-le',
+    },
   },
   dividends: {
     title: 'Dividende de înregistrat',

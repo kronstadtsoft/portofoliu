@@ -252,6 +252,34 @@ export function Held({ busy, children }: { readonly busy: boolean; readonly chil
   )
 }
 
+/** Lets the member choose a file, and says why when it cannot be read or is too large. */
+export function usePickFile(
+  refuse: (reason: string) => void,
+  take: (file: PickedFile) => void,
+  most: number,
+): () => Promise<void> {
+  const { t } = useI18n()
+  return async () => {
+    let picked: DocumentPicker.DocumentPickerResult
+    try {
+      // Android names a CSV file in many ways, so any file can be chosen and the server judges it.
+      picked = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true })
+    } catch {
+      refuse(t.common.failures['file-unreadable'])
+      return
+    }
+    const asset = picked.canceled ? undefined : picked.assets[0]
+    if (asset === undefined) {
+      return
+    }
+    if ((asset.size ?? 0) > most) {
+      refuse(t.common.failures['import-too-large'])
+      return
+    }
+    take({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType ?? 'text/csv' })
+  }
+}
+
 /** The first step of an import: a file to choose, or a list to paste. */
 export function ImportStart({
   words,
@@ -278,29 +306,7 @@ export function ImportStart({
   const { t } = useI18n()
   const { session } = useSession()
 
-  async function pick() {
-    let picked: DocumentPicker.DocumentPickerResult
-    try {
-      // Android names a CSV file in many ways, so any file can be chosen and the server judges it.
-      picked = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true })
-    } catch {
-      refuse(t.common.failures['file-unreadable'])
-      return
-    }
-    const asset = picked.canceled ? undefined : picked.assets[0]
-    if (asset === undefined) {
-      return
-    }
-    if ((asset.size ?? 0) > MAX_WORKBOOK_BYTES) {
-      refuse(t.common.failures['import-too-large'])
-      return
-    }
-    send([['intent', 'check']], {
-      uri: asset.uri,
-      name: asset.name,
-      mimeType: asset.mimeType ?? 'text/csv',
-    })
-  }
+  const pick = usePickFile(refuse, (file) => send([['intent', 'check']], file), MAX_WORKBOOK_BYTES)
 
   if (session !== null && isDemo(session.origin)) {
     return (

@@ -11,13 +11,18 @@ export interface ExposureDraft {
   readonly countries: string
   readonly 'lent-sectors': string
   readonly 'lent-countries': string
+  /** The companies read from a file of the fund, `FORGET`, or nothing to leave them as they are. */
+  readonly contents: string
 }
+
+export const FORGET = 'forget'
 
 export const BLANK_EXPOSURE: ExposureDraft = {
   sectors: '',
   countries: '',
   'lent-sectors': '',
   'lent-countries': '',
+  contents: '',
 }
 
 export const exposureDraftOf = (written: HoldingExposureData['written']): ExposureDraft => ({
@@ -31,16 +36,21 @@ export const exposureDraftOf = (written: HoldingExposureData['written']): Exposu
 })
 
 /**
- * The whole draft, or nothing when neither list changed. The server reads the lists, since only it
+ * The whole draft, or nothing when neither list changed and no file was read. The server reads the lists, since only it
  * knows the names of the countries.
  */
 export const exposureSave = (draft: ExposureDraft, opened: ExposureDraft | null): SaveBody => ({
   ok: true,
   body:
-    opened === null || EXPOSURE_FIELDS.every((field) => draft[field] === opened[field])
+    opened === null ||
+    (draft.contents === '' && EXPOSURE_FIELDS.every((field) => draft[field] === opened[field]))
       ? {}
       : {
-          ...draft,
+          sectors: draft.sectors,
+          countries: draft.countries,
+          ...(draft.contents === ''
+            ? {}
+            : { contents: draft.contents === FORGET ? null : draft.contents }),
           // Of the version being changed: after a lost answer that is one this draft made itself.
           'lent-sectors': opened['lent-sectors'],
           'lent-countries': opened['lent-countries'],

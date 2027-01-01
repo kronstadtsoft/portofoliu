@@ -48,7 +48,10 @@ export async function readHoldingExposure(
   id: string,
   locale: LabelLocale = currentLanguage(),
 ) {
-  const holdings = await listHoldings(cms)
+  const [holdings, contents] = await Promise.all([
+    listHoldings(cms),
+    listFundContents(cms, { 'where[id][equals]': id }),
+  ])
   const holding = holdings.find((one) => String(one.id) === id && hasExposure(one.kind))
   if (holding === undefined) {
     return null
@@ -69,6 +72,8 @@ export async function readHoldingExposure(
     id: holding.id,
     name: holding.name,
     isStock: holding.kind === 'stock',
+    /** How many companies are kept from the file of the fund. */
+    kept: contents.get(holding.id)?.length ?? 0,
     updatedAt: holding.updatedAt,
     written,
   }

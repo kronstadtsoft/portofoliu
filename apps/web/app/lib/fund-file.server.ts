@@ -5,16 +5,16 @@ import {
   type FundSummary,
   fitsFundFile,
   fundContentsOf,
+  type LabelLocale,
+  MAX_FUND_FILE_BYTES,
   readFundFile,
 } from '@portfolio/shared'
+import { currentLanguage } from '../i18n/language'
 import { phrase } from '../i18n/text'
 import { CONTENTS, exposureDraft, FORGET_CONTENTS } from './exposure'
 import { type Draft, textOf } from './ledger-fields'
 import { listIn, refused } from './list-upload.server'
 import { draftOf, type FormFailure } from './payload-errors'
-
-/** The broadest funds have some 13,000 lines, which is far longer than any statement. */
-const MOST = 4 * 1024 * 1024
 
 const EMPTY = phrase('Choose the file with what the fund holds.')
 
@@ -56,14 +56,15 @@ export interface FundRead extends Pick<FundSummary, 'count' | 'share' | 'unknown
 /** What the form of a fund's sectors and countries should open with, from the file of the fund. */
 export async function readFund(
   form: FormData,
+  locale: LabelLocale = currentLanguage(),
 ): Promise<FormFailure | { readonly fund: FundRead; readonly draft: Draft }> {
-  const list = await listIn(form, EMPTY, fitsFundFile, MOST)
+  const list = await listIn(form, EMPTY, fitsFundFile, MAX_FUND_FILE_BYTES)
   if (!('text' in list)) {
     return list
   }
   const read = readFundFile(list.text)
   if (!read.ok) {
-    return refused(PROBLEMS[read.reason])
+    return refused(PROBLEMS[read.reason], `fund-${read.reason}`)
   }
   const { sectors, countries, contents, count, share, unknown } = read
   return {
@@ -78,8 +79,10 @@ export async function readFund(
     draft: {
       ...draftOf(form),
       [CONTENTS]: JSON.stringify(contents ?? []),
-      ...(sectors === null ? {} : { sectors: exposureDraft('sectors', sectors, false) }),
-      ...(countries === null ? {} : { countries: exposureDraft('countries', countries, false) }),
+      ...(sectors === null ? {} : { sectors: exposureDraft('sectors', sectors, false, locale) }),
+      ...(countries === null
+        ? {}
+        : { countries: exposureDraft('countries', countries, false, locale) }),
     },
   }
 }

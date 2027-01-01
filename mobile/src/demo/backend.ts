@@ -597,6 +597,9 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       await attach(Number(second), body as FormData)
       return json({ ok: true }, 201)
     }
+    if (third === 'fund-file') {
+      throw new ApiError('The sample cannot read files.', 400, 'import-sample')
+    }
     if ((head === 'transactions' || head === 'holdings') && second === 'import') {
       throw new ApiError('The sample cannot read files.', 400, 'import-sample')
     }

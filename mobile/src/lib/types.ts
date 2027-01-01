@@ -343,6 +343,8 @@ export interface HoldingExposureData {
   readonly id: number
   readonly name: string
   readonly isStock: boolean
+  /** How many companies are kept from the file of the fund. Absent from an older server. */
+  readonly kept?: number
   readonly updatedAt: string | null
   readonly written: readonly {
     readonly field: ExposureField
@@ -352,6 +354,22 @@ export interface HoldingExposureData {
     readonly borrowed: boolean
     readonly options: readonly Choice[] | null
   }[]
+}
+
+/** What a file of a fund says, for the member to compare and save. */
+export interface FundFileData {
+  readonly fund: {
+    readonly count: number
+    readonly share: number
+    readonly unknown: readonly string[]
+    readonly sheet: string | null
+    readonly missing: readonly ExposureField[]
+    readonly kept: number
+  }
+  /** Null for a list the file does not have. */
+  readonly sectors: string | null
+  readonly countries: string | null
+  readonly contents: string
 }
 
 export interface HoldingTransactionsData {
