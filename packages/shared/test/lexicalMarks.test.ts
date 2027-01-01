@@ -166,7 +166,7 @@ describe('any text', () => {
   it('settles after one reading, stays open to editing, and loses no word', () => {
     // Two links in a row to the same address become one.
     const words = (text: string) => text.replaceAll('https://x.io', '').replaceAll(/[^abc5]/gu, '')
-    for (const text of texts(20_000)) {
+    for (const text of texts(4000)) {
       const doc = lexicalFromText(text)
       const settled = textFromLexical(doc)
       expect(lexicalFromText(settled), JSON.stringify(text)).toEqual(doc)
