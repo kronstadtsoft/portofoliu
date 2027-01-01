@@ -56,6 +56,7 @@ describe('the language of a visitor', () => {
     expect(at('/login')).toBeNull()
     expect(at('/login?lang=ro', 'POST')).toBeNull()
     expect(at('/login.data?lang=ro')).toBeNull()
+    expect(at('/api/mobile/exposure?lang=ro')).toBeNull()
   })
 
   it('ignores a cookie that names no language of ours', () => {

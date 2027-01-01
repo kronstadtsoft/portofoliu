@@ -43,13 +43,15 @@ export function keptLanguage(request: Request): Language | null {
 
 /**
  * The address without the language in it, for a page that a search engine does not look up. Once
- * the cookie holds the choice, a bookmark or the Back button must not bring an older one back.
+ * the cookie holds the choice, a bookmark or the Back button must not bring an older one back. The phone app keeps no cookie, and iOS drops its
+ * sign-in header on a redirect, so the addresses of the app are left as they are.
  */
 export function withoutLanguage(request: Request): string | null {
   const address = new URL(request.url)
   if (
     request.method !== 'GET' ||
     askedLanguage(request) === null ||
+    address.pathname.startsWith('/api/') ||
     address.pathname.endsWith('.data')
   ) {
     return null

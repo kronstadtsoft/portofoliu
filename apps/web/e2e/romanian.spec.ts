@@ -1,4 +1,4 @@
-import { expect, test } from './support/fixtures'
+import { expect, sessionToken, test } from './support/fixtures'
 
 test.describe('the site in Romanian', () => {
   test.use({ locale: 'ro-RO' })
@@ -107,4 +107,15 @@ test.describe('the choice of a language', () => {
     await page.getByRole('link', { name: 'Calendar' }).first().click()
     await expect(page.locator('main')).toContainText('De actualizat valoarea apartamentului')
   })
+})
+
+test('the phone gets its words in Romanian without being sent to another address', async ({
+  request,
+}) => {
+  // iOS drops the sign-in header on a redirect, which then reads as a session that has ended.
+  const answer = await request.get('/api/mobile/exposure?lang=ro', {
+    headers: { Authorization: `Bearer ${sessionToken()}` },
+    maxRedirects: 0,
+  })
+  expect(answer.status()).toBe(200)
 })
