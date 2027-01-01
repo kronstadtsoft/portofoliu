@@ -110,7 +110,9 @@ test('a member records trades and income and sees the return', async ({ browser,
     await expect(result).toContainText('30.00')
 
     await page.goto('/transactions')
-    await expect(page.getByRole('table', { name: 'Income by year' })).toContainText('4.50EUR30.00EUR')
+    await expect(page.getByRole('table', { name: 'Income by year' })).toContainText(
+      '4.50EUR30.00EUR',
+    )
     const list = page.getByRole('table', { name: 'Transactions' })
     await expect(list.getByRole('row')).toHaveCount(4)
     await expect(list.getByRole('row', { name: /Dividend/u })).toContainText('tax 4.50')
