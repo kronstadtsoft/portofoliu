@@ -5,8 +5,12 @@ import {
   EXPECTED_UPDATED_AT_HEADER,
   FRONT_DOOR_HEADER,
   type HistoryReview,
+  type HoldingsAnswers,
+  type HoldingsReview,
   historyAnswersOf,
   historyFields,
+  holdingsAnswersOf,
+  holdingsFields,
   MARKET_LATEST_PATH,
   MEMBER_SURFACE,
   sha256Hex,
@@ -1131,6 +1135,118 @@ describe('what the phone reads', () => {
     expect(await refused.json()).toMatchObject({ code: 'import-empty' })
   })
 
+  it('imports the holdings a member checked, and says what was not saved', async () => {
+    const base = (row: number, symbol: string) => ({ row, name: symbol, symbol })
+    let plan: Record<string, unknown> = {
+      lines: [
+        { ...base(1, 'VWCE.DE'), action: 'unchanged', holdingId: 4 },
+        { ...base(2, 'ZZZZ'), action: 'problem', problem: 'symbol' },
+      ],
+      notListed: [{ id: 9, name: 'Gold' }],
+      planKey: 'plan-1',
+      outcomes: null,
+    }
+    const asked: Record<string, unknown>[] = []
+    answers['POST /api/holdings/import'] = () => {
+      asked.push((calls.at(-1) as CmsCall).body as Record<string, unknown>)
+      return Response.json(plan)
+    }
+    const sendForm = (fields: readonly (readonly [string, string])[]) => {
+      const form = new FormData()
+      for (const [name, value] of fields) {
+        form.append(name, value)
+      }
+      return asMember('POST', 'holdings/import', form)
+    }
+    const text = ['Symbol;Quantity;Kind', 'AAPL;1;Stock', 'VWCE.DE;5;ETF', 'ZZZZ;2;Stock'].join(
+      '\n',
+    )
+    const first = (await (
+      await sendForm([
+        ['intent', 'check'],
+        ['account', '7'],
+        ['text', text],
+      ])
+    ).json()) as { state: string; review: HoldingsReview }
+    expect(first.state).toBe('review')
+    expect(asked[0]).toMatchObject({ accountId: 7 })
+    expect(first.review).toMatchObject({ account: 7, planKey: 'plan-1', notListed: ['Gold'] })
+
+    // The numbers of a plan count only the rows that were sent, so they move when one is left out.
+    const picked: HoldingsAnswers = {
+      ...holdingsAnswersOf(first.review),
+      leftOut: [0],
+      symbols: { ...holdingsAnswersOf(first.review).symbols, 2: 'ZZZ.DE' },
+      kinds: { ...holdingsAnswersOf(first.review).kinds, 2: 'etf' },
+    }
+    const second = (await (
+      await sendForm(holdingsFields(first.review, picked, 'check'))
+    ).json()) as {
+      review: HoldingsReview
+    }
+    expect(asked[1]).toMatchObject({
+      rows: [{ symbol: 'VWCE.DE' }, { symbol: 'ZZZ.DE', kind: 'etf' }],
+    })
+    expect(asked[1]).not.toHaveProperty('planKey')
+    expect(second.review.rows.map(({ included, line }) => [included, line?.action])).toEqual([
+      [false, undefined],
+      [true, 'unchanged'],
+      [true, 'problem'],
+    ])
+
+    plan = {
+      ...plan,
+      outcomes: [
+        { row: 1, holdingId: 4 },
+        { row: 2, failure: 'This row could not be saved.' },
+      ],
+    }
+    const kept = holdingsAnswersOf(second.review)
+    const partly = (await (await sendForm(holdingsFields(second.review, kept, 'save'))).json()) as {
+      review: HoldingsReview
+      notice: unknown
+    }
+    expect(asked[2]).toMatchObject({ planKey: 'plan-1' })
+    expect(partly.notice).toEqual({ code: 'partly-saved', saved: 1, of: 2 })
+    expect(partly.review.rows.map(({ failure }) => failure?.code)).toEqual([
+      undefined,
+      undefined,
+      'row-not-saved',
+    ])
+
+    // The check after a save may get no answer. What was saved is still said.
+    const whole = answers['POST /api/holdings/import']
+    answers['POST /api/holdings/import'] = () => {
+      if (((calls.at(-1) as CmsCall).body as { planKey?: string }).planKey === undefined) {
+        throw new Error('no answer')
+      }
+      return Response.json(plan)
+    }
+    const unchecked = await sendForm(holdingsFields(second.review, kept, 'save'))
+    expect(await unchecked.json()).toMatchObject({
+      notice: { code: 'partly-saved', saved: 1, of: 2 },
+      review: { planKey: '' },
+    })
+    const noAnswer = await sendForm(holdingsFields(second.review, kept, 'check'))
+    expect(await noAnswer.json()).toMatchObject({ code: 'unavailable' })
+    answers['POST /api/holdings/import'] = whole
+
+    plan = { ...plan, outcomes: [{ row: 1, holdingId: 4 }] }
+    expect(await (await sendForm(holdingsFields(second.review, kept, 'save'))).json()).toEqual({
+      state: 'saved',
+      count: 1,
+    })
+
+    const none = await sendForm(
+      holdingsFields(second.review, { ...kept, leftOut: [0, 1, 2] }, 'check'),
+    )
+    expect(await none.json()).toMatchObject({ notice: { code: 'import-nothing' } })
+
+    const empty = await sendForm([['text', ' ']])
+    expect(empty.status).toBe(400)
+    expect(await empty.json()).toMatchObject({ code: 'import-empty' })
+  })
+
   it('names an attached document as it was called on the phone', async () => {
     answers['POST /api/artifacts'] = () => Response.json({ doc: { id: 9 } }, { status: 201 })
     const form = new FormData()
@@ -1219,6 +1335,7 @@ describe('what the phone reads', () => {
         id: 4,
         name: 'World',
         isStock: false,
+        kept: 0,
         updatedAt: fund.updatedAt,
         written: [
           { field: 'sectors', text: 'Technology 25', borrowed: false, options: null },
@@ -1248,6 +1365,44 @@ describe('what the phone reads', () => {
       const last = calls.at(-1)
       expect(last?.body).toEqual({ sectors: { technology: 25.5 }, countries: null })
       expect(last?.headers.get(EXPECTED_UPDATED_AT_HEADER)).toBe(fund.updatedAt)
+    })
+
+    it('reads the file of a fund, and keeps its companies with the next save', async () => {
+      const readFile = (text: string) => {
+        const form = new FormData()
+        form.append('file', new File([text], 'fund.csv', { type: 'text/csv' }))
+        return asMember('POST', 'holdings/4/fund-file?lang=ro', form)
+      }
+      const lines = [
+        'Name,ISIN,Weight (%),Sector,Country',
+        'Apple Inc,US0378331005,60,Information Technology,United States',
+        'Toyota Motor Corp,JP3633400001,40,Consumer Discretionary,Japan',
+      ].join('\n')
+      const read = (await (await readFile(lines)).json()) as {
+        contents: string
+        sectors: string
+        countries: string
+      }
+      expect(read).toMatchObject({ fund: { count: 2, kept: 2, missing: [], unknown: [] } })
+      expect(read.countries).toContain('Statele Unite')
+      expect(sent()).toEqual([])
+
+      const { sectors, countries, contents } = read
+      const save = (body: Record<string, unknown>) =>
+        asMember('POST', 'holdings/4/exposure', { sectors, countries, ...body })
+      await save({ contents })
+      expect(calls.at(-1)?.body).toMatchObject({
+        countries: { US: 60, JP: 40 },
+        contents: [{ name: 'Apple Inc', weight: 60 }, { weight: 40 }],
+      })
+      await save({ contents: null })
+      expect(calls.at(-1)?.body).toMatchObject({ contents: null })
+      await save({})
+      expect(calls.at(-1)?.body).not.toHaveProperty('contents')
+
+      const refused = await readFile('a,b\n1,2')
+      expect(refused.status).toBe(400)
+      expect(await refused.json()).toMatchObject({ code: 'fund-headings' })
     })
 
     it('leaves a list lent by another holding where it is', async () => {

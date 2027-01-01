@@ -1,6 +1,7 @@
 import {
   EXPECTED_UPDATED_AT_HEADER,
   type HistoryImportAnswer,
+  type HoldingsImportAnswer,
   type LabelLocale,
   type PortfolioReturn,
   type PushDevice,
@@ -22,6 +23,7 @@ import type {
   DashboardData,
   EventDetailView,
   ExposureData,
+  FundFileData,
   HistoryRange,
   HoldingAlertsData,
   HoldingExposureData,
@@ -38,6 +40,9 @@ import type {
 const CLIENT_HEADER = `mobile/0.1.0 ${Platform.OS}`
 const REQUEST_TIMEOUT_MS = 20_000
 const EXPORT_TIMEOUT_MS = 60_000
+
+/** The fields of an import form, by name. One name may come more than once. */
+export type ImportFields = readonly (readonly [name: string, value: string])[]
 
 export interface PickedFile {
   readonly uri: string
@@ -297,6 +302,26 @@ export function createApiClient(hooks: ClientHooks) {
     return { headers, body: JSON.stringify(body) }
   }
 
+  async function importStep<Answer>(
+    path: string,
+    fields: ImportFields,
+    file: PickedFile | null,
+  ): Promise<Answer> {
+    const form = new FormData()
+    for (const [name, value] of fields) {
+      form.append(name, value)
+    }
+    if (file !== null) {
+      form.append('file', filePart(file))
+    }
+    const response = await authedFetch(path, { method: 'POST', body: form }, EXPORT_TIMEOUT_MS)
+    const body = await response.json().catch(() => null)
+    if (!response.ok || body === null) {
+      throw parseErrorPayload(body, response.status)
+    }
+    return body as Answer
+  }
+
   return {
     login(
       origin: string,
@@ -395,18 +420,19 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson(`/api/mobile/holdings/${id}/transactions${query}`)
     },
 
-    getWholeReturn(): Promise<PortfolioReturn> {
-      return authedJson('/api/mobile/return')
+    getWholeReturn(lang: LabelLocale): Promise<PortfolioReturn> {
+      return authedJson(`/api/mobile/return?lang=${lang}`)
     },
 
-    getActivity(all: boolean): Promise<ActivityData> {
-      return authedJson(`/api/mobile/activity${all ? '?all=1' : ''}`)
+    getActivity(all: boolean, lang: LabelLocale): Promise<ActivityData> {
+      return authedJson(`/api/mobile/activity?lang=${lang}${all ? '&all=1' : ''}`)
     },
 
     /** One period as a line, beside one index. Null when the daily prices did not load. */
     getReturnOverTime(asked: {
       readonly period?: string
       readonly index?: string
+      readonly lang: LabelLocale
     }): Promise<{ readonly overTime: ShownOverTime | null }> {
       return authedJson(`/api/mobile/return/over-time?${new URLSearchParams(asked)}`)
     },
@@ -421,6 +447,10 @@ export function createApiClient(hooks: ClientHooks) {
 
     getHoldingExposure(id: number, lang: LabelLocale): Promise<HoldingExposureData> {
       return authedJson(`/api/mobile/holdings/${id}/exposure?lang=${lang}`)
+    },
+
+    readFundFile(id: number, file: PickedFile, lang: LabelLocale): Promise<FundFileData> {
+      return importStep(`/api/mobile/holdings/${id}/fund-file?lang=${lang}`, [], file)
     },
 
     saveHoldingExposure(
@@ -588,27 +618,17 @@ export function createApiClient(hooks: ClientHooks) {
     },
 
     /** One step of the import of past transactions: a file or a list to read, or its answers. */
-    async importHistory(
-      fields: readonly (readonly [name: string, value: string])[],
-      file: PickedFile | null = null,
+    importHistory(
+      fields: ImportFields,
+      file: PickedFile | null,
+      lang: LabelLocale,
     ): Promise<HistoryImportAnswer> {
-      const form = new FormData()
-      for (const [name, value] of fields) {
-        form.append(name, value)
-      }
-      if (file !== null) {
-        form.append('file', filePart(file))
-      }
-      const response = await authedFetch(
-        '/api/mobile/transactions/import',
-        { method: 'POST', body: form },
-        EXPORT_TIMEOUT_MS,
-      )
-      const body = await response.json().catch(() => null)
-      if (!response.ok || body === null) {
-        throw parseErrorPayload(body, response.status)
-      }
-      return body as HistoryImportAnswer
+      return importStep(`/api/mobile/transactions/import?lang=${lang}`, fields, file)
+    },
+
+    /** The same for the holdings of one account. */
+    importHoldings(fields: ImportFields, file: PickedFile | null): Promise<HoldingsImportAnswer> {
+      return importStep('/api/mobile/holdings/import', fields, file)
     },
 
     async uploadResearchArtifact(

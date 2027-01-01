@@ -40,12 +40,13 @@ test("sends a chosen file as the bytes that Expo's fetch can read", async () => 
   })
   try {
     const file = { uri: 'file:///a.csv', name: 'istoric 2025.csv', mimeType: 'text/csv' }
-    await client.importHistory([['intent', 'check']], file)
+    await client.importHistory([['intent', 'check']], file, 'ro')
+    await client.importHoldings([['intent', 'check']], file)
     await client.uploadResearchArtifact('3', file, 'other')
   } finally {
     Object.assign(globalThis, { FormData: own })
   }
-  expect(sent).toHaveLength(2)
+  expect(sent).toHaveLength(3)
   for (const body of sent) {
     expect(body).toContain('filename="istoric%202025.csv"')
     expect(body).toContain('bytes of file:///a.csv')

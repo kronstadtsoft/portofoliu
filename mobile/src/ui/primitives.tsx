@@ -109,11 +109,22 @@ export function DisplayHeading({
   )
 }
 
+/** What a screen reader says for a text with a hidden amount in it. Any other text is its own. */
+export function useSpoken(): (text: ReactNode) => string | undefined {
+  const { t } = useI18n()
+  return (text) => {
+    const spoken = typeof text === 'string' ? spokenMask(text, t.dashboard.amountHidden) : undefined
+    return spoken === text ? undefined : spoken
+  }
+}
+
 /** Secondary text: what a figure means, or what to know about it. */
 export function Note({ children }: { readonly children: ReactNode }) {
   const c = useColors()
+  const spokenOf = useSpoken()
   return (
     <Text
+      accessibilityLabel={spokenOf(children)}
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       style={{ fontSize: 13, lineHeight: 19, color: c.inkSoft }}
     >
@@ -161,12 +172,10 @@ export function MonoText({
   readonly selectable?: boolean
 }) {
   const c = useColors()
-  const { t } = useI18n()
-  const spoken =
-    typeof children === 'string' ? spokenMask(children, t.dashboard.amountHidden) : undefined
+  const spokenOf = useSpoken()
   return (
     <Text
-      accessibilityLabel={spoken === children ? undefined : spoken}
+      accessibilityLabel={spokenOf(children)}
       selectable={selectable}
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       numberOfLines={numberOfLines}
@@ -684,11 +693,14 @@ export function ScreenScroll({
   onRefresh,
   keyboardAware = false,
   contentStyle,
+  openAt = null,
 }: {
   readonly children: ReactNode
   readonly onRefresh?: () => Promise<unknown>
   readonly keyboardAware?: boolean
   readonly contentStyle?: StyleProp<ViewStyle>
+  /** How far down the page opens, once that is known. */
+  readonly openAt?: number | null
 }) {
   const c = useColors()
   const { contentWidth } = useLayout()
@@ -697,6 +709,11 @@ export function ScreenScroll({
   const [pulled, setPulled] = useState(false)
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const offset = useRef(0)
+  useEffect(() => {
+    if (openAt !== null) {
+      scroll.current?.scrollTo({ y: openAt, animated: false })
+    }
+  }, [openAt])
   /** Of the page before the keyboard takes any of it. */
   const frameHeight = useRef(0)
 

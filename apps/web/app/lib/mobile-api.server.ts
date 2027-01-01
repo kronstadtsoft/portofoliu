@@ -8,6 +8,8 @@ import {
   EXPECTED_UPDATED_AT_HEADER,
   EXPOSURE_FIELDS,
   exposureLabel,
+  type HistoryImportAnswer,
+  type HoldingsImportAnswer,
   isPushPlatform,
   type LabelLocale,
   LIABILITY_KIND,
@@ -49,12 +51,14 @@ import {
 import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-json'
 import { CMS_COOKIE } from './cookies.server'
 import { dividendsIfRead, skipDividend } from './dividends.server'
-import { exposureIn } from './exposure'
+import { CONTENTS, exposureIn, FORGET_CONTENTS } from './exposure'
 import { readExposurePage, readHoldingExposure } from './exposure.server'
 import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
+import { contentsIn, readFund } from './fund-file.server'
 import { historyOf, historyRangeOf, rangeStart, readFrom } from './history'
 import { importHistoryData } from './history-import.server'
 import { groupModeOf, shapeHoldings } from './holdings-data'
+import { importHoldingsData } from './holdings-import.server'
 import { searchInstruments } from './instruments.server'
 import { lastConfirmedAt } from './last-confirmed'
 import { todayIso } from './ledger-fields'
@@ -605,10 +609,36 @@ async function handleExposureSave(ctx: AuthedContext, id: string): Promise<Respo
       form.set(lentName(field), lent)
     }
   }
+  // The companies read from the file of the fund, or null to forget them.
+  const { contents } = body
+  if (contents === null) {
+    form.set(FORGET_CONTENTS, 'yes')
+  } else if (typeof contents === 'string') {
+    form.set(CONTENTS, contents)
+  }
   const read = exposureIn(form)
   return read.ok
-    ? forwardWrite(ctx, `/api/holdings/${id}`, 'PATCH', read.value)
+    ? forwardWrite(ctx, `/api/holdings/${id}`, 'PATCH', { ...read.value, ...contentsIn(form) })
     : mobileJson(refusalBody(read.failure), BAD_REQUEST)
+}
+
+/** What the editor of a fund should show after its file was read. Nothing is saved. */
+async function handleFundFile(ctx: AuthedContext): Promise<Response> {
+  const form = await uploadedForm(ctx.request)
+  if (form instanceof Response) {
+    return form
+  }
+  const read = await readFund(form, labelLocaleOf(ctx))
+  if (!('fund' in read)) {
+    return mobileJson({ code: read.code, error: read.message }, BAD_REQUEST)
+  }
+  const { fund, draft } = read
+  return mobileJson({
+    fund,
+    sectors: draft['sectors'] ?? null,
+    countries: draft['countries'] ?? null,
+    contents: draft[CONTENTS],
+  })
 }
 
 async function handleDividendSkip(ctx: AuthedContext, id: string): Promise<Response> {
@@ -879,16 +909,34 @@ async function handleResearchArtifactUpload(ctx: AuthedContext, id: string): Pro
   return mobileJson({ ok: true }, CREATED)
 }
 
-async function handleHistoryImport(ctx: AuthedContext): Promise<Response> {
-  if (oversizeRequest(ctx.request)) {
+/** The form with a list or a file in it, or the refusal of one that cannot be read. */
+async function uploadedForm(request: Request): Promise<FormData | Response> {
+  if (oversizeRequest(request)) {
     return mobileJson({ code: 'import-too-large', error: OVERSIZE }, TOO_LARGE)
   }
-  let form: FormData
   try {
-    form = await ctx.request.formData()
+    return await request.formData()
   } catch {
     return mobileJson({ error: 'Invalid multipart upload.' }, BAD_REQUEST)
   }
+}
+
+/** One step of an import: `read` takes the form and answers with what the phone shows next. */
+async function handleImport(
+  ctx: AuthedContext,
+  read: (form: FormData) => Promise<HistoryImportAnswer | HoldingsImportAnswer | FormFailure>,
+): Promise<Response> {
+  const form = await uploadedForm(ctx.request)
+  if (form instanceof Response) {
+    return form
+  }
+  const answer = await read(form)
+  return 'state' in answer
+    ? mobileJson(answer)
+    : mobileJson({ code: answer.code, error: answer.message }, BAD_REQUEST)
+}
+
+function handleHistoryImport(ctx: AuthedContext): Promise<Response> {
   // A save goes in parts. One that gets no answer must not hide that the parts before it were saved.
   const cms = {
     ...ctx.cms,
@@ -903,11 +951,15 @@ async function handleHistoryImport(ctx: AuthedContext): Promise<Response> {
       }
     },
   }
-  const answer = await importHistoryData(cms, form)
-  return 'state' in answer
-    ? mobileJson(answer)
-    : mobileJson({ code: answer.code, error: answer.message }, BAD_REQUEST)
+  return handleImport(ctx, (form) => importHistoryData(cms, form))
 }
+
+const handleHoldingsImport = (ctx: AuthedContext): Promise<Response> =>
+  handleImport(ctx, (form) =>
+    importHoldingsData(ctx.cms, form, () => {
+      ctx.background.waitUntil(refreshAfterSave(ctx.env, ctx.user.id))
+    }),
+  )
 
 function artifactFilePath(doc: Record<string, unknown>, origin: string): string | null {
   const url = asText(doc['url'])
@@ -1391,6 +1443,12 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
       if (third === 'exposure' && method === 'POST') {
         return handleExposureSave(ctx, second)
       }
+      if (third === 'fund-file' && method === 'POST') {
+        return handleFundFile(ctx)
+      }
+    }
+    if (second === 'import' && method === 'POST') {
+      return handleHoldingsImport(ctx)
     }
     return handleCollection(ctx, 'holdings', second)
   }

@@ -96,6 +96,8 @@ type ImportLine =
       readonly action: 'update'
       readonly holdingId: number
       readonly changes: ImportChanges
+      /** The quantity changes and the list gives no cost, so the one on record may no longer fit. */
+      readonly costKept?: true
     })
   | (ImportLineBase & { readonly action: 'unchanged'; readonly holdingId: number })
   | (ImportLineBase & { readonly action: 'problem'; readonly problem: ImportProblem })
@@ -263,7 +265,15 @@ const planImport = (
     const changes = changesTo(match, row, today)
     return Object.keys(changes).length === 0
       ? { ...base, action: 'unchanged', holdingId: match.id }
-      : { ...base, action: 'update', holdingId: match.id, changes }
+      : {
+          ...base,
+          action: 'update',
+          holdingId: match.id,
+          changes,
+          ...(changes.quantity !== undefined && row.costBasis === null && match.costBasis !== null
+            ? { costKept: true as const }
+            : {}),
+        }
   }
 
   return {

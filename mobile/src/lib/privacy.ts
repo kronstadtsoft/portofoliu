@@ -76,7 +76,7 @@ const MASK = '•••••'
 
 /** For a screen reader, which would read the dots one by one. */
 export function spokenMask(text: string, words: string): string {
-  return text.replace(MASK, words)
+  return text.replaceAll(MASK, words)
 }
 
 /**

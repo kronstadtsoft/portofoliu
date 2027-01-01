@@ -65,6 +65,18 @@ describe('planning an import', () => {
     ])
   })
 
+  it('says when a new quantity leaves an old cost standing', () => {
+    const costBasis = { amount: 5000, currency: 'EUR' }
+    const held: ImportHolding = { ...HELD, costBasis: { amount: 5000, currency: 'EUR' } }
+    const keeps = (row: object, holding: ImportHolding = held): boolean => {
+      const [line] = plan([{ symbol: 'ASML.AS', ...row }], [holding]).lines
+      return line?.action === 'update' && line.costKept === true
+    }
+    expect(keeps({ quantity: 12 })).toBe(true)
+    expect(keeps({ quantity: 12, costBasis })).toBe(false)
+    expect(keeps({ quantity: 12 }, { ...held, costBasis: null })).toBe(false)
+  })
+
   it('leaves a position that already matches, so an import can be repeated', () => {
     expect(plan([{ symbol: 'ASML.AS', quantity: 10 }]).lines).toMatchObject([
       { action: 'unchanged', holdingId: 1 },

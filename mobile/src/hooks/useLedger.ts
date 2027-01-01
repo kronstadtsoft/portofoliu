@@ -9,6 +9,7 @@ import type {
   DashboardData,
   HistoryRange,
   HoldingsResponse,
+  HoldingTransactionsData,
   ResearchListData,
   SettingsData,
 } from '@/lib/types'
@@ -155,8 +156,16 @@ export function useHoldingAlertsQuery(id: number) {
 
 export function useHoldingTransactionsQuery(id: number, entry?: number) {
   const { api, session } = useSession()
+  const queryClient = useQueryClient()
+  const listKey = ['holding-transactions', session?.user.id, id, undefined]
   return useQuery({
     queryKey: ['holding-transactions', session?.user.id, id, entry],
+    // The list the entry was opened from has it already, also without a connection.
+    initialData: () => {
+      const list = queryClient.getQueryData<HoldingTransactionsData>(listKey)
+      return list?.entries.some((one) => one.id === entry) === true ? list : undefined
+    },
+    initialDataUpdatedAt: () => queryClient.getQueryState(listKey)?.dataUpdatedAt,
     enabled: session !== null && id > 0,
     queryFn: () => api.getHoldingTransactions(id, entry),
   })
@@ -164,10 +173,11 @@ export function useHoldingTransactionsQuery(id: number, entry?: number) {
 
 export function useWholeReturnQuery() {
   const { api, session } = useSession()
+  const { locale } = useI18n()
   return useQuery({
-    queryKey: ['whole-return', session?.user.id],
+    queryKey: ['whole-return', session?.user.id, locale],
     enabled: session !== null,
-    queryFn: () => api.getWholeReturn(),
+    queryFn: () => api.getWholeReturn(locale),
   })
 }
 
@@ -176,20 +186,22 @@ export function useReturnOverTimeQuery(asked: {
   readonly index?: string
 }) {
   const { api, session } = useSession()
+  const { locale } = useI18n()
   return useQuery({
-    queryKey: ['whole-return', session?.user.id, 'over-time', asked],
+    queryKey: ['whole-return', session?.user.id, 'over-time', locale, asked],
     enabled: session !== null,
     placeholderData: keepPreviousData,
-    queryFn: () => api.getReturnOverTime(asked),
+    queryFn: () => api.getReturnOverTime({ ...asked, lang: locale }),
   })
 }
 
 export function useActivityQuery(all: boolean, enabled = true) {
   const { api, session } = useSession()
+  const { locale } = useI18n()
   return useQuery({
-    queryKey: ['activity', session?.user.id, all],
+    queryKey: ['activity', session?.user.id, all, locale],
     enabled: enabled && session !== null,
-    queryFn: () => api.getActivity(all),
+    queryFn: () => api.getActivity(all, locale),
   })
 }
 

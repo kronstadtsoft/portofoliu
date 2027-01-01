@@ -241,13 +241,13 @@ describe('the holdings of a fund', () => {
     })
     const words = 'x'.repeat(1000)
     const sheet = line(heading) + line([words, 'Japan', 'Energy', '1']).repeat(4300)
-    expect(await readFile(workbook(sheet))).toMatchObject({ code: 'import-too-large' })
+    expect(await readFile(workbook(sheet))).toMatchObject({ code: 'fund-too-large' })
   })
 
   it('are never read in part', async () => {
     const rows = line(['A', 'Japan', 'Energy', '1']).repeat(20_001)
     expect(await readFile(workbook(line(heading) + rows))).toMatchObject({
-      code: 'import-too-large',
+      code: 'fund-too-large',
     })
     const page = (count: number) => {
       const row = (cells: readonly string[]) => `<tr><td>${cells.join('</td><td>')}</td></tr>`
@@ -260,7 +260,7 @@ describe('the holdings of a fund', () => {
     expect(await listed(beside, (text) => (text.startsWith('Name\tValue') ? 1 : 0))).toMatchObject({
       sheet: 'Table 1',
     })
-    expect(await readFile(page(20_001))).toMatchObject({ code: 'import-too-large' })
+    expect(await readFile(page(20_001))).toMatchObject({ code: 'fund-too-large' })
   })
 })
 

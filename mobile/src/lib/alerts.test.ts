@@ -60,7 +60,7 @@ test('a new price alert is in the currency of the latest price, and is not added
 })
 
 test('a fired alert opens the note or the holding it watches', () => {
-  expect(alertScreen('/research/7#alerts')).toBe('/research/7')
+  expect(alertScreen('/research/7#alerts')).toBe('/research/7?at=alerts')
   expect(alertScreen('/holdings/12/edit#alerts')).toBe('/holding-alerts?id=12')
   expect(alertScreen(null)).toBeNull()
   expect(alertScreen('/calendar')).toBeNull()

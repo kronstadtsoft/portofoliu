@@ -200,14 +200,22 @@ function Shown({
       {shown.periods.map((period) => {
         const day = formatIsoDay(period.since, locale)
         const beside = period.indexes.find(({ series }) => series === shown.index)
+        const days =
+          until === null
+            ? fill(words.since, { day })
+            : fill(words.between, { day, until: formatIsoDay(until, locale) })
         return (
           <Figure
             key={period.key}
             label={words.periods[period.key]}
+            says={[
+              words.periods[period.key],
+              `${words.own}: ${spelled(period)}`,
+              ...(beside === undefined ? [] : [`${beside.name}: ${spelled(beside)}`]),
+              days,
+            ].join(', ')}
             note={[
-              until === null
-                ? fill(words.since, { day })
-                : fill(words.between, { day, until: formatIsoDay(until, locale) }),
+              days,
               ...(period.perYear === null
                 ? []
                 : [fill(words.aYear, { rate: pct(period.perYear) })]),
@@ -235,7 +243,7 @@ function WithoutPrices({ rows }: { readonly rows: ShownOverTime['withoutPrices']
   return rows.length === 0 ? null : (
     <>
       <Kicker>{counted(words.without, rows.length)}</Kicker>
-      <Note>{words.withoutNote}</Note>
+      <Note>{counted(words.withoutNote, rows.length)}</Note>
       {rows.map(({ holdingId, name }) => (
         <Pressable
           key={holdingId}
@@ -279,7 +287,9 @@ export function OverTimeCard({
       {query.isLoading && shown === null ? <Note>{t.common.loading}</Note> : null}
       {failed ? (
         <>
-          <Note>{t.wholeReturn.overTime.failed}</Note>
+          <Note>
+            {shown === null ? t.wholeReturn.overTime.failed : t.wholeReturn.overTime.notChanged}
+          </Note>
           <Button
             label={t.common.retry}
             variant="quiet"

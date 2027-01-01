@@ -16,6 +16,9 @@ const BVB_SYMBOL_SHAPE = /^([A-Z0-9]{1,8})\.RO$/
 
 const LAST_PRICE_LABEL = 'ultimul pret'
 
+/** What the page of a symbol that Bucharest does not list says, in place of every table. */
+const NO_SUCH_LISTING = 'cerere invalida'
+
 const TIMESTAMP_LABEL = 'data/ora'
 
 const CURRENCY_LABELS: readonly string[] = ['moneda', 'currency', 'trading currency']
@@ -131,6 +134,10 @@ const parseBvbDetails = (symbol: string, html: string, now: Date): QuoteResult =
   const canonicalSymbol = symbol.trim()
   const rows = labelledRows(html)
   const priceIndex = rowIndexFor(rows, LAST_PRICE_LABEL, 0)
+
+  if (rows.length === 0 && folded(cellText(html)).includes(NO_SUCH_LISTING)) {
+    return quoteFailed('no-price', `the BVB knows no listing ${canonicalSymbol}`)
+  }
 
   if (rows.length === 0) {
     return quoteFailed('parse', 'the BVB response carried no labelled rows at all')

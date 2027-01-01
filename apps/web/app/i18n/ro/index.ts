@@ -1089,7 +1089,12 @@ export const RO = {
     'Înregistrarea a fost salvată în altă parte, poate în altă filă, după ce ai deschis-o, deci modificările tale nu s-au salvat. Sunt încă în formularul de mai jos. Salvează din nou ca să înlocuiești versiunea mai nouă sau anulează ca să o păstrezi.',
 
   // lib/list-upload.server.ts
-  'That file is too large.': 'Fișierul este prea mare.',
+  'That file is too large. A list can have 256 KB of text, also inside an Excel file, and an Excel file can have 2 MB. Leave out the rows or columns you do not need.':
+    'Fișierul este prea mare. O listă poate avea 256 KB de text, și într-un fișier Excel, iar fișierul Excel poate avea 2 MB. Lasă deoparte rândurile sau coloanele de care nu ai nevoie.',
+  'That file has headings but no holdings under them, so nothing was read from it.':
+    'Fișierul are capete de coloană, dar nicio deținere sub ele, așa că nu s-a citit nimic din el.',
+  'That file is too large. The file of a fund can have 4 MB and 20,000 rows.':
+    'Fișierul este prea mare. Fișierul unui fond poate avea 4 MB și 20.000 de rânduri.',
   'That file cannot be read. Choose an Excel (.xlsx) or CSV file.':
     'Fișierul nu poate fi citit. Alege un fișier Excel (.xlsx) sau CSV.',
   'That is an older Excel file, or one with a password. Open it in Excel or Google Sheets and save it as .xlsx, without a password.':
@@ -1835,8 +1840,8 @@ export const RO = {
   // routes/holdings.import.tsx
   'The list could not be checked. Try again in a moment.':
     'Lista nu a putut fi verificată. Încearcă din nou peste câteva momente.',
-  'Nothing was saved yet, because something changed since the last check. This is the list as it is now.':
-    'Nu s-a salvat nimic încă, fiindcă ceva s-a schimbat de la ultima verificare. Aceasta este lista de acum.',
+  'This save stopped before it began, because something changed since the last check. This is the list as it is now.':
+    'Salvarea s-a oprit înainte să înceapă, fiindcă ceva s-a schimbat de la ultima verificare. Aceasta este lista de acum.',
   'Import holdings — Portofoliu': 'Importă dețineri — Portofoliu',
   'Saved {count} of {length} rows.': 'Rânduri salvate: {count} din {length}.',
   'Excel, CSV or PDF file': 'Fișier Excel, CSV sau PDF',
@@ -1854,6 +1859,8 @@ export const RO = {
   'Value confirmed today': 'Valoare confirmată azi',
   'Left out': 'Lăsat deoparte',
   'Already up to date': 'Deja la zi',
+  'The list gives no cost, so the cost stays as it was. Correct it if it changed with the quantity.':
+    'Lista nu dă niciun cost, așa că acesta rămâne cum era. Corectează-l dacă s-a schimbat odată cu cantitatea.',
   Change: 'Modificare',
   'New · {kind}': 'Nouă · {kind}',
   'You hold it in another account too.': 'O ai și în alt cont.',

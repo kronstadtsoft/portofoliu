@@ -145,11 +145,19 @@ function HoldingFormScreen() {
       }
     >
       {editId === null ? (
-        <InstrumentFinder
-          onPick={({ name, kind, symbol }) =>
-            update({ name, kind, symbol, valuation: 'price-feed' })
-          }
-        />
+        <>
+          <Button
+            label={t.holdingsImport.open}
+            variant="quiet"
+            disabled={busy}
+            onPress={() => router.replace('/holdings-import')}
+          />
+          <InstrumentFinder
+            onPick={({ name, kind, symbol }) =>
+              update({ name, kind, symbol, valuation: 'price-feed' })
+            }
+          />
+        </>
       ) : null}
       <Field
         label={t.holdings.name}

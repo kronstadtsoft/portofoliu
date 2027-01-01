@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { countryAliases, exposureKeysByLabel } from '@portfolio/shared'
-import { choicesFor, exposureDraftOf, exposureSave } from './exposure'
+import { holdsSent } from './drafts'
+import { choicesFor, exposureDraftOf, exposureLeft, exposureSave, FORGET } from './exposure'
 
 describe('the sectors and countries of a holding', () => {
   const opened = exposureDraftOf([
@@ -24,6 +25,20 @@ describe('the sectors and countries of a holding', () => {
       },
     })
   })
+})
+
+test('the companies of a fund go with the save that follows its file, or are forgotten', () => {
+  const opened = exposureDraftOf([])
+  const bodyOf = (contents: string) => {
+    const save = exposureSave({ ...opened, contents }, opened)
+    return save.ok ? save.body : null
+  }
+  expect(bodyOf('[]')).toMatchObject({ sectors: '', contents: '[]' })
+  expect(holdsSent(exposureLeft({ ...opened, contents: '[]' }, opened))).toBe(true)
+  expect(bodyOf(FORGET)).toMatchObject({ contents: null })
+  expect(bodyOf('')).toEqual({})
+  const typed = exposureSave({ ...opened, sectors: 'Energy 5' }, opened)
+  expect(typed.ok && typed.body).not.toHaveProperty('contents')
 })
 
 test('a list that became the holding’s own after a lost answer is no longer sent as lent', () => {

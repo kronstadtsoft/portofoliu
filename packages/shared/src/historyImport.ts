@@ -12,6 +12,9 @@ import type { CurrencyCode } from './types'
 /** Five hundred trades with long names come to about half of this. */
 export const MAX_LIST_BYTES = 262_144
 
+/** The broadest funds have some 13,000 lines, which is far longer than any statement. */
+export const MAX_FUND_FILE_BYTES = 4 * 1024 * 1024
+
 /** A workbook is packed, so it is larger than the text of a list only when it holds more. */
 export const MAX_WORKBOOK_BYTES = 2 * 1024 * 1024
 
@@ -53,6 +56,8 @@ export interface HistoryOutlook {
 /** A list of past trades as the server read it, for the phone to show and to answer. */
 export interface HistoryReview {
   readonly text: string
+  /** The sheet the list comes from, when the file has others. */
+  readonly sheet: string | null
   readonly importId: string
   readonly readingKey: string
   readonly readFrom: string

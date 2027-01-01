@@ -1,0 +1,221 @@
+import {
+  type HoldingsImportAnswer,
+  type HoldingsNotice,
+  type HoldingsReview,
+  type ImportAnswer,
+  MAX_IMPORT_ROWS,
+} from '@portfolio/shared'
+import { phrase } from '../i18n/text'
+import { getSettings } from './cms-docs.server'
+import type { CmsReader } from './cms-read.server'
+import {
+  accountIdOf,
+  EMPTY_LIST,
+  fitsHoldings,
+  NOTHING_CHOSEN,
+  type ReadList,
+  readList,
+  sentRows,
+  tooManyRows,
+} from './holdings-import'
+import { textOf } from './ledger-fields'
+import { listIn, refused } from './list-upload.server'
+import { type FormFailure, NO_FAILURE, readFailure } from './payload-errors'
+
+const CONFLICT = 409
+
+const IMPORT_PATH = '/api/holdings/import'
+
+const NOT_CHECKED = phrase('The list could not be checked. Try again in a moment.')
+
+type Asked =
+  | { readonly ok: true; readonly answer: ImportAnswer }
+  | { readonly ok: false; readonly status: number; readonly failure: FormFailure }
+
+async function ask(cms: CmsReader, list: ReadList, planKey?: string): Promise<Asked> {
+  const response = await cms.fetch(IMPORT_PATH, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accountId: accountIdOf(list.draft), rows: list.sent, planKey }),
+  })
+  return response.ok
+    ? { ok: true, answer: (await response.json()) as ImportAnswer }
+    : {
+        ok: false,
+        status: response.status,
+        failure: await readFailure(response, NOT_CHECKED),
+      }
+}
+
+export type HoldingsAnswer =
+  | {
+      readonly kind: 'refused'
+      readonly failure: FormFailure
+      readonly list: ReadList | null
+      readonly text?: string
+      readonly sheet: string | null
+    }
+  | {
+      readonly kind: 'review'
+      readonly list: ReadList
+      readonly sheet: string | null
+      /** Null when the rows could not be checked again after a save. `failure` says why. */
+      readonly answer: ImportAnswer | null
+      readonly failure: FormFailure
+      readonly notice: HoldingsNotice | null
+      /** Why a row was not saved, by its number in the plan. */
+      readonly failures: Readonly<Record<number, string>>
+    }
+  | { readonly kind: 'saved'; readonly count: number }
+
+/**
+ * One step of the import, for the website and the phone: reads the list with the answers given so
+ * far, and saves it once the member has seen what would change. `onSaved` runs when any row was.
+ */
+export async function importHoldings(
+  cms: CmsReader,
+  form: FormData,
+  onSaved: () => void,
+): Promise<HoldingsAnswer> {
+  const read = await listIn(form, EMPTY_LIST, fitsHoldings)
+  if (!('text' in read)) {
+    return { kind: 'refused', failure: read, list: null, sheet: null }
+  }
+  const { text, sheet } = read
+  const refuse = (failure: FormFailure, kept: ReadList | null = null): HoldingsAnswer => ({
+    kind: 'refused',
+    failure,
+    list: kept,
+    text,
+    sheet,
+  })
+  const { baseCurrency } = await getSettings(cms)
+  const list = readList(form, text, baseCurrency)
+  if (list.rows.length === 0) {
+    return refuse(refused(EMPTY_LIST, 'import-empty'))
+  }
+  if (list.rows.length > MAX_IMPORT_ROWS) {
+    return refuse(refused(tooManyRows(list.rows.length), 'import-too-many-holdings'))
+  }
+  if (list.sent.length === 0) {
+    return refuse(refused(NOTHING_CHOSEN, 'import-nothing'), list)
+  }
+  const planKey = textOf(form, 'planKey')
+  const saving = textOf(form, 'intent') === 'save' && planKey !== ''
+  const saved = saving ? await ask(cms, list, planKey) : null
+  if (saved !== null && !saved.ok && saved.status !== CONFLICT) {
+    return refuse(saved.failure, list)
+  }
+  const outcomes = saved?.ok === true ? (saved.answer.outcomes ?? []) : []
+  const failures = Object.fromEntries(
+    outcomes.flatMap((outcome) => ('failure' in outcome ? [[outcome.row, outcome.failure]] : [])),
+  )
+  const failed = Object.keys(failures).length
+  const count = outcomes.length - failed
+  if (count > 0) {
+    onSaved()
+  }
+  if (saved?.ok === true && failed === 0) {
+    return { kind: 'saved', count }
+  }
+  // The rows are already saved, or not, whatever becomes of the check after it.
+  const checked = await ask(cms, list).catch((error: unknown): Asked => {
+    if (saved?.ok !== true) {
+      throw error
+    }
+    return { ok: false, status: 0, failure: refused(NOT_CHECKED) }
+  })
+  return {
+    kind: 'review',
+    list,
+    sheet,
+    answer: checked.ok ? checked.answer : null,
+    failure: checked.ok ? NO_FAILURE : checked.failure,
+    notice:
+      saved === null
+        ? null
+        : saved.ok
+          ? { code: 'partly-saved', saved: count, of: outcomes.length }
+          : { code: 'changed' },
+    failures,
+  }
+}
+
+// The ledger writes its reasons as sentences. The phone has its own words for these.
+const REASON_CODES: readonly (readonly [start: string, code: string])[] = [
+  ['This row could not be saved.', 'row-not-saved'],
+  ['Not saved: the import ran out of time.', 'row-out-of-time'],
+  ['Not saved: this holding changed while the import was running.', 'row-changed'],
+  ['Too many imports in a short time.', 'import-too-often'],
+  ['That account is archived', 'import-account-archived'],
+  ['No account with that id', 'import-account-gone'],
+]
+
+const codeOf = (message: string | null): string | undefined =>
+  REASON_CODES.find(([start]) => message?.startsWith(start))?.[1]
+
+const named = (failure: FormFailure): FormFailure => {
+  const { message, code = codeOf(message) } = failure
+  return code === undefined ? failure : { ...failure, code }
+}
+
+const failureData = (message: string | undefined) =>
+  message === undefined ? null : { code: codeOf(message) ?? null, message }
+
+function reviewData(
+  list: ReadList,
+  sheet: string | null,
+  answer: ImportAnswer | null,
+  failures: Readonly<Record<number, string>>,
+): HoldingsReview {
+  const { draft } = list
+  const sent = sentRows(list)
+  const lines = new Map(answer?.lines.map((line) => [sent[line.row - 1], line]))
+  return {
+    text: draft.text,
+    sheet,
+    account: accountIdOf(draft),
+    headers: list.headers,
+    columns: draft.columns,
+    decimalMark: draft.decimalMark,
+    guessedMark: list.guessedMark,
+    currency: draft.currency,
+    rows: list.rows.map((row) => ({
+      ...row,
+      line: lines.get(row.at) ?? null,
+      failure: failureData(failures[sent.indexOf(row.at) + 1]),
+    })),
+    planKey: answer === null ? '' : answer.planKey,
+    notListed: answer?.notListed.map(({ name }) => name) ?? [],
+  }
+}
+
+/** The same step as the phone reads it, or the refusal when there is nothing new to show. */
+export async function importHoldingsData(
+  cms: CmsReader,
+  form: FormData,
+  onSaved: () => void,
+): Promise<HoldingsImportAnswer | FormFailure> {
+  const answer = await importHoldings(cms, form, onSaved)
+  if (answer.kind === 'saved') {
+    return { state: 'saved', count: answer.count }
+  }
+  const { list, sheet } = answer
+  if (answer.kind === 'refused') {
+    return list !== null && answer.failure.code === 'import-nothing'
+      ? {
+          state: 'review',
+          review: reviewData(list, sheet, null, {}),
+          notice: { code: 'import-nothing' },
+        }
+      : named(answer.failure)
+  }
+  const { failure, notice, failures } = answer
+  return answer.answer === null && notice?.code !== 'partly-saved'
+    ? named(failure)
+    : {
+        state: 'review',
+        review: reviewData(answer.list, sheet, answer.answer, failures),
+        notice,
+      }
+}

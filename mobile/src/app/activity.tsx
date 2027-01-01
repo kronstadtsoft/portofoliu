@@ -149,7 +149,7 @@ function Expected({ expected }: { readonly expected: ExpectedIncome }) {
       {unknown.length === 0 ? null : (
         <>
           <Kicker>{counted(words.unknown, unknown.length)}</Kicker>
-          <Note>{words.unknownNote}</Note>
+          <Note>{counted(words.unknownNote, unknown.length)}</Note>
           {unknown.map(({ holdingId, name }) => (
             <HoldingRow key={holdingId} id={holdingId} name={name} />
           ))}
@@ -204,6 +204,7 @@ export default function ActivityScreen() {
   const query = useActivityQuery(false)
   const wantsAll = limit > STEP
   const all = useActivityQuery(true, wantsAll)
+  const moreFailed = wantsAll && all.isError && all.data === undefined
   return (
     <SheetScreen
       title={t.activity.title}
@@ -227,9 +228,9 @@ export default function ActivityScreen() {
                 names={names}
                 limit={limit}
                 loading={all.isFetching}
-                failed={wantsAll && all.isError}
+                failed={moreFailed}
                 onMore={() => {
-                  if (all.isError) {
+                  if (moreFailed) {
                     void all.refetch()
                   } else {
                     setLimit(limit + STEP)

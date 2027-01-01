@@ -1,10 +1,14 @@
 import {
   HOLDING_KIND_LABELS,
+  type HoldingsNotice,
   type ImportAnswer,
   type ImportLine,
   type ImportMoney,
   importKind,
+  kindName,
   MAX_IMPORT_ROWS,
+  readKindName,
+  symbolName,
 } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { data, Form, redirect } from 'react-router'
@@ -27,46 +31,34 @@ import {
   useBusy,
 } from '../components/ui'
 import { counted, phrase, rich, said, t } from '../i18n/text'
-import { accountOptions, getSettings, listAccounts } from '../lib/cms-docs.server'
-import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
+import { accountOptions, listAccounts } from '../lib/cms-docs.server'
+import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import {
-  accountIdOf,
   columnOptions,
   columnSelects,
-  EMPTY_LIST,
   fitsHoldings,
   holdingsNameColumn,
   IMPORT_KIND_OPTIONS,
   type ImportRowDraft,
-  kindName,
   markOptions,
-  NOTHING_CHOSEN,
   PICK_A_MARK,
   PROBLEM_TEXT,
   planSummary,
   type ReadList,
-  readKindName,
-  readList,
   savesIn,
-  symbolName,
-  tooManyRows,
+  sentRows,
 } from '../lib/holdings-import'
-import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL, textOf } from '../lib/ledger-fields'
-import { listIn, rawText, refused } from '../lib/list-upload.server'
-import { type FormFailure, NO_FAILURE, readFailure } from '../lib/payload-errors'
+import { importHoldings } from '../lib/holdings-import.server'
+import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL } from '../lib/ledger-fields'
+import { rawText } from '../lib/list-upload.server'
+import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
 import { CURRENCY_OPTIONS } from '../lib/select-options'
 import type { Route } from './+types/holdings.import'
 
-const CONFLICT = 409
-
-const IMPORT_PATH = '/api/holdings/import'
-
-const NOT_CHECKED = phrase('The list could not be checked. Try again in a moment.')
-
 const CHANGED = phrase(
-  'Nothing was saved yet, because something changed since the last check. This is the list as it is now.',
+  'This save stopped before it began, because something changed since the last check. This is the list as it is now.',
 )
 
 export function meta() {
@@ -80,25 +72,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const wanted = new URL(request.url).searchParams.get('account')
   const first = accounts.find((account) => account.value === wanted) ?? accounts[0]
   return { accounts, account: first?.value ?? HELD_DIRECTLY }
-}
-
-type Asked =
-  | { readonly ok: true; readonly answer: ImportAnswer }
-  | { readonly ok: false; readonly status: number; readonly failure: FormFailure }
-
-async function ask(cms: CmsReader, list: ReadList, planKey?: string): Promise<Asked> {
-  const response = await cms.fetch(IMPORT_PATH, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ accountId: accountIdOf(list.draft), rows: list.sent, planKey }),
-  })
-  return response.ok
-    ? { ok: true, answer: (await response.json()) as ImportAnswer }
-    : {
-        ok: false,
-        status: response.status,
-        failure: await readFailure(response, NOT_CHECKED),
-      }
 }
 
 interface Shown {
@@ -123,64 +96,38 @@ const shown = (text: string, over: Partial<Shown>): Shown => ({
   ...over,
 })
 
+function noticeText(notice: HoldingsNotice | null): string | null {
+  if (notice === null) {
+    return null
+  }
+  return notice.code === 'partly-saved'
+    ? t('Saved {count} of {length} rows.', { count: notice.saved, length: notice.of })
+    : said(CHANGED)
+}
+
 export async function action({ request, context }: Route.ActionArgs) {
   const { env, ctx } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const form = await request.formData()
   const pasted = rawText(form)
-  let sheet: string | null = null
-  const refuse = (failure: FormFailure, list: ReadList | null = null, text = pasted) =>
-    data(shown(text, { failure, list, sheet }), { status: 400 })
+  const refuse = (failure: FormFailure, over: Partial<Shown> = {}, text = pasted) =>
+    data(shown(text, { failure, ...over }), { status: 400 })
 
   return keepingDraft(async () => {
-    const read = await listIn(form, EMPTY_LIST, fitsHoldings)
-    if (!('text' in read)) {
-      return refuse(read)
-    }
-    const { text } = read
-    sheet = read.sheet
-    const { baseCurrency } = await getSettings(cms)
-    const list = readList(form, text, baseCurrency)
-    if (list.rows.length === 0) {
-      return refuse(refused(EMPTY_LIST), null, text)
-    }
-    if (list.rows.length > MAX_IMPORT_ROWS) {
-      return refuse(refused(tooManyRows(list.rows.length)), null, text)
-    }
-    if (list.sent.length === 0) {
-      return refuse(refused(NOTHING_CHOSEN), list, text)
-    }
-    const planKey = textOf(form, 'planKey')
-    const saving = textOf(form, 'intent') === 'save' && planKey !== ''
-    const saved = saving ? await ask(cms, list, planKey) : null
-    if (saved !== null && !saved.ok && saved.status !== CONFLICT) {
-      return refuse(saved.failure, list, text)
-    }
-    const outcomes = saved?.ok === true ? (saved.answer.outcomes ?? []) : []
-    const failures = Object.fromEntries(
-      outcomes.flatMap((outcome) => ('failure' in outcome ? [[outcome.row, outcome.failure]] : [])),
-    )
-    const failed = Object.keys(failures).length
-    const count = outcomes.length - failed
-    if (count > 0) {
+    const step = await importHoldings(cms, form, () => {
       ctx.waitUntil(refreshAfterSave(env, request))
+    })
+    if (step.kind === 'saved') {
+      throw redirect(`/holdings?imported=${step.count}`)
     }
-    if (saved?.ok === true && failed === 0) {
-      throw redirect(`/holdings?imported=${count}`)
+    const { list, sheet, failure } = step
+    if (step.kind === 'refused') {
+      return refuse(failure, { list, sheet }, step.text)
     }
-    const notice =
-      saved === null
-        ? null
-        : saved.ok
-          ? t('Saved {count} of {length} rows.', { count, length: outcomes.length })
-          : CHANGED
-    const checked = await ask(cms, list)
-    // The rows are already saved, or not, whatever became of the check after it.
-    return checked.ok
-      ? data(shown(text, { list, sheet, answer: checked.answer, notice, failures }))
-      : data(shown(text, { list, sheet, failure: checked.failure, notice, failures }), {
-          status: 400,
-        })
+    const { text } = step.list.draft
+    const { answer, failures } = step
+    const kept = { list, sheet, notice: noticeText(step.notice), failures }
+    return answer === null ? refuse(failure, kept, text) : data(shown(text, { ...kept, answer }))
   }, refuse)
 }
 
@@ -344,7 +291,18 @@ function Verdict({ line, failure }: { line: ImportLine | undefined; failure: str
     case 'unchanged':
       return <span className="text-ink-faint">{t('Already up to date')}</span>
     case 'update':
-      return t('Change')
+      return (
+        <>
+          {t('Change')}
+          {line.costKept === true ? (
+            <span className="block text-xs text-flag-ink">
+              {t(
+                'The list gives no cost, so the cost stays as it was. Correct it if it changed with the quantity.',
+              )}
+            </span>
+          ) : null}
+        </>
+      )
     case 'create':
       return (
         <>
@@ -399,7 +357,7 @@ function RowsTable({
   lines: ReadonlyMap<number, ImportLine>
   failures: Shown['failures']
 }) {
-  const sent = list.rows.flatMap((row) => (row.included ? [row.at] : []))
+  const sent = sentRows(list)
   return (
     <Card className="px-4 py-2 sm:px-6">
       <Ledger label={t('Rows in the list')}>
@@ -484,11 +442,11 @@ function ReviewStep({
   accounts: Route.ComponentProps['loaderData']['accounts']
 }) {
   const busy = useBusy()
-  const sent = list.rows.filter((row) => row.included)
+  const sent = sentRows(list)
   const lines = new Map(
     (answer?.lines ?? []).flatMap((line) => {
-      const row = sent[line.row - 1]
-      return row === undefined ? [] : [[row.at, line] as const]
+      const at = sent[line.row - 1]
+      return at === undefined ? [] : [[at, line] as const]
     }),
   )
   const planKey = answer === null ? '' : answer.planKey

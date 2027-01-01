@@ -168,11 +168,13 @@ const failureData = (unsaved: RowFailure | undefined): HistoryReviewRow['failure
 /** The same review for the phone, which has no form to read it from. */
 function reviewData(
   { list, rows, outlooks, choices, importId, readingKey: key }: Review,
+  sheet: string | null,
   failures: ReadonlyMap<number, RowFailure>,
 ): HistoryReview {
   const { reading } = list
   return {
     text: list.text,
+    sheet,
     importId,
     readingKey: key,
     readFrom: readFrom(reading.columns),
@@ -215,7 +217,7 @@ export async function importHistoryData(
     case 'review':
       return {
         state: 'review',
-        review: reviewData(answer.review, answer.failures),
+        review: reviewData(answer.review, answer.sheet, answer.failures),
         notice: answer.notice,
       }
     default:
@@ -223,7 +225,7 @@ export async function importHistoryData(
         ? answer.failure
         : {
             state: 'review',
-            review: reviewData(answer.review, new Map()),
+            review: reviewData(answer.review, answer.sheet ?? null, new Map()),
             notice: {
               code:
                 answer.failure.code === 'import-recorded' ? 'import-recorded' : 'import-nothing',

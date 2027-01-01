@@ -5,18 +5,22 @@ import {
   type FundSummary,
   fitsFundFile,
   fundContentsOf,
+  type LabelLocale,
+  MAX_FUND_FILE_BYTES,
   readFundFile,
 } from '@portfolio/shared'
+import { currentLanguage } from '../i18n/language'
 import { phrase } from '../i18n/text'
 import { CONTENTS, exposureDraft, FORGET_CONTENTS } from './exposure'
 import { type Draft, textOf } from './ledger-fields'
 import { listIn, refused } from './list-upload.server'
 import { draftOf, type FormFailure } from './payload-errors'
 
-/** The broadest funds have some 13,000 lines, which is far longer than any statement. */
-const MOST = 4 * 1024 * 1024
-
 const EMPTY = phrase('Choose the file with what the fund holds.')
+
+const TOO_LARGE = phrase(
+  'That file is too large. The file of a fund can have 4 MB and 20,000 rows.',
+)
 
 const PROBLEMS = {
   headings: phrase(
@@ -26,6 +30,7 @@ const PROBLEMS = {
     'Some lines in that file have a weight that cannot be read, so nothing was read from it. A file saved as Excel often works better.',
   ),
   names: phrase('No sector or country in that file is known by its name, so nothing was read.'),
+  rows: phrase('That file has headings but no holdings under them, so nothing was read from it.'),
   weights: phrase(
     'The weights in that file do not add up to a whole fund, so nothing was read from it.',
   ),
@@ -56,14 +61,18 @@ export interface FundRead extends Pick<FundSummary, 'count' | 'share' | 'unknown
 /** What the form of a fund's sectors and countries should open with, from the file of the fund. */
 export async function readFund(
   form: FormData,
+  locale: LabelLocale = currentLanguage(),
 ): Promise<FormFailure | { readonly fund: FundRead; readonly draft: Draft }> {
-  const list = await listIn(form, EMPTY, fitsFundFile, MOST)
+  const list = await listIn(form, EMPTY, fitsFundFile, MAX_FUND_FILE_BYTES)
   if (!('text' in list)) {
-    return list
+    if (list.code === 'import-too-large') {
+      return refused(TOO_LARGE, 'fund-too-large')
+    }
+    return list.code === 'import-empty' ? { ...list, code: 'fund-empty' } : list
   }
   const read = readFundFile(list.text)
   if (!read.ok) {
-    return refused(PROBLEMS[read.reason])
+    return refused(PROBLEMS[read.reason], `fund-${read.reason}`)
   }
   const { sectors, countries, contents, count, share, unknown } = read
   return {
@@ -78,8 +87,10 @@ export async function readFund(
     draft: {
       ...draftOf(form),
       [CONTENTS]: JSON.stringify(contents ?? []),
-      ...(sectors === null ? {} : { sectors: exposureDraft('sectors', sectors, false) }),
-      ...(countries === null ? {} : { countries: exposureDraft('countries', countries, false) }),
+      ...(sectors === null ? {} : { sectors: exposureDraft('sectors', sectors, false, locale) }),
+      ...(countries === null
+        ? {}
+        : { countries: exposureDraft('countries', countries, false, locale) }),
     },
   }
 }

@@ -133,6 +133,7 @@ export function EditorScreen({
   onSave,
   saveLabel,
   busyLabel,
+  over = false,
   children,
   actions,
 }: {
@@ -144,6 +145,8 @@ export function EditorScreen({
   readonly onSave: () => void
   readonly saveLabel?: string
   readonly busyLabel?: string
+  /** Nothing is left to cancel, only to close. */
+  readonly over?: boolean
   readonly children: ReactNode
   readonly actions?: ReactNode
 }) {
@@ -154,23 +157,24 @@ export function EditorScreen({
       <Stack.Screen
         options={{
           title,
-          headerLeft: () => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: busy }}
-              // A running save closes the editor itself, and cannot be taken back.
-              disabled={busy}
-              onPress={() => router.back()}
-              style={[styles.cancel, { opacity: busy ? 0.55 : 1 }]}
-            >
-              <Text
-                maxFontSizeMultiplier={MAX_FONT_SCALE}
-                style={{ fontSize: 16, color: c.accent }}
+          headerLeft: () =>
+            over ? null : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: busy }}
+                // A running save closes the editor itself, and cannot be taken back.
+                disabled={busy}
+                onPress={() => router.back()}
+                style={[styles.cancel, { opacity: busy ? 0.55 : 1 }]}
               >
-                {t.common.cancel}
-              </Text>
-            </Pressable>
-          ),
+                <Text
+                  maxFontSizeMultiplier={MAX_FONT_SCALE}
+                  style={{ fontSize: 16, color: c.accent }}
+                >
+                  {t.common.cancel}
+                </Text>
+              </Pressable>
+            ),
         }}
       />
       <ScreenScroll keyboardAware={true}>

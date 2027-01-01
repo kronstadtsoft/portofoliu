@@ -1,14 +1,20 @@
 import { Ionicons } from '@expo/vector-icons'
 import { Tabs } from 'expo-router'
-import { Platform, StyleSheet } from 'react-native'
+import { Platform, StyleSheet, useWindowDimensions } from 'react-native'
 import { fill, useI18n } from '@/i18n'
 import { useColors } from '@/ui/theme'
 
 const TABS = 5
 
+/** How far Android's text size can grow a name before five of them no longer fit side by side. */
+const MAX_NAME_SCALE = 1.15
+
 export default function TabLayout() {
   const c = useColors()
   const { t } = useI18n()
+  const { fontScale } = useWindowDimensions()
+  // iOS shows a large copy of the name while it is held, and limits the bar itself.
+  const grows = Platform.OS === 'android' ? Math.min(fontScale, MAX_NAME_SCALE) : 1
 
   // iOS gets no place from the tab bar except in English; Android says it in the phone's language.
   const spoken = (name: string, at: number): string =>
@@ -25,8 +31,9 @@ export default function TabLayout() {
           borderTopColor: c.hairline,
           borderTopWidth: StyleSheet.hairlineWidth * 2,
         },
+        tabBarAllowFontScaling: false,
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 11 * grows,
           fontWeight: '600',
         },
       }}
