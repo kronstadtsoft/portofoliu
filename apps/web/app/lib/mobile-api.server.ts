@@ -50,7 +50,7 @@ import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-j
 import { CMS_COOKIE } from './cookies.server'
 import { dividendsIfRead, skipDividend } from './dividends.server'
 import { exposureIn } from './exposure'
-import { readExposure, readHoldingExposure } from './exposure.server'
+import { readExposurePage, readHoldingExposure } from './exposure.server'
 import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
 import { historyOf, historyRangeOf, rangeStart, readFrom } from './history'
 import { importHistoryData } from './history-import.server'
@@ -578,9 +578,9 @@ const labelLocaleOf = ({ url }: AuthedContext): LabelLocale =>
 
 async function handleExposure(ctx: AuthedContext): Promise<Response> {
   const locale = labelLocaleOf(ctx)
-  const { currency, split } = await readExposure(ctx.cms)
+  const { currency, split, look } = await readExposurePage(ctx.cms)
   const named = namedSplit(split, (field, key) => exposureLabel(field, key, locale))
-  return mobileJson({ ...named, currency })
+  return mobileJson({ ...named, currency, look })
 }
 
 async function handleHoldingExposure(ctx: AuthedContext, id: string): Promise<Response> {

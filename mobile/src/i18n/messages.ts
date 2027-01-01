@@ -619,6 +619,20 @@ export const en = {
       both: 'Without sectors and countries',
     },
     notKnown: 'Not known',
+    companies: 'Companies you own the most of',
+    companiesNote: 'Directly and through funds.',
+    direct: 'Owned directly',
+    within: 'In {names}',
+    partly: '{money} directly, the rest through funds',
+    rest: 'Everything else',
+    common: 'What your funds have in common',
+    noneInCommon: 'No company is among the largest of two of your funds.',
+    pair: '{one} and {other}',
+    both: { one: '{n} company in both', other: '{n} companies in both' } as CountMessage,
+    commonNote:
+      'The part of each fund that is in the same companies, at the smaller of the two weights. Only the largest companies of each are compared, so the real figure can be higher.',
+    unread:
+      'On the website, the page of a fund can read the file with what it holds, and its companies are counted here. These have none yet: {names}.',
     missing: 'To describe',
     missingNote:
       'The page of a fund lists its sectors and countries, and you can paste them. A connected assistant can do it for you too.',
@@ -1503,6 +1517,24 @@ export const ro: Messages = {
       both: 'Fără sectoare și țări',
     },
     notKnown: 'Necunoscut',
+    companies: 'Companiile din care deții cel mai mult',
+    companiesNote: 'Direct și prin fonduri.',
+    direct: 'Deținută direct',
+    within: 'În {names}',
+    partly: '{money} direct, restul prin fonduri',
+    rest: 'Tot restul',
+    common: 'Ce au în comun fondurile tale',
+    noneInCommon: 'Nicio companie nu este printre cele mai mari din două dintre fondurile tale.',
+    pair: '{one} și {other}',
+    both: {
+      one: '{n} companie în ambele',
+      other: '{n} companii în ambele',
+      many: '{n} de companii în ambele',
+    },
+    commonNote:
+      'Partea din fiecare fond care se află în aceleași companii, la ponderea mai mică dintre cele două. Se compară doar companiile cele mai mari din fiecare, deci cifra reală poate fi mai mare.',
+    unread:
+      'Pe site, pagina unui fond poate citi fișierul cu deținerile lui, iar companiile se numără aici. Pentru acestea nu s-a citit încă niciun fișier: {names}.',
     missing: 'De completat',
     missingNote:
       'Pagina unui fond îi arată sectoarele și țările, iar tu le poți lipi aici. O poate face și un asistent conectat.',

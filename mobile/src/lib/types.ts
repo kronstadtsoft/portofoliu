@@ -20,6 +20,7 @@ import type {
   PushPlatform,
   ReceivedIncome,
   ResearchStatus,
+  ShownCompanies,
   SocialProvider,
   StockSplit,
   TargetRow,
@@ -327,6 +328,8 @@ export interface ExposureData extends Omit<ExposureSplit, ExposureField> {
   readonly currency: CurrencyCode
   readonly sectors: ExposureSideView
   readonly countries: ExposureSideView
+  /** The companies the money is in; absent from a server older than the app. */
+  readonly look?: ShownCompanies
 }
 
 export interface Choice {

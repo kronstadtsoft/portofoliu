@@ -6,6 +6,7 @@ import {
   type ExposureField,
   effectiveValuation,
   type FiredAlertLine,
+  type FundContents,
   firedSentence,
   type LatestMarket,
   type LedgerTransaction,
@@ -117,6 +118,8 @@ export interface DemoStore {
   transactions: LedgerTransaction[]
   /** What the member wrote for a holding, by its id. */
   exposure: ReadonlyMap<number, Exposure>
+  /** The largest companies of a fund, by its holding. */
+  contents: ReadonlyMap<number, FundContents>
   /** The latest dividend of a symbol. */
   dividends: LatestMarket['dividends']
   /** The dividends of each symbol so far, for one unit. */
@@ -533,6 +536,19 @@ export function sampleLedger(now: Date): DemoStore {
         },
       ],
       [2, { sectors: { industrials: 100 }, countries: { DE: 100 } }],
+    ]),
+    contents: new Map([
+      [
+        1,
+        [
+          { name: 'Harbor Software', weight: 4.8 },
+          { name: 'Cobalt Devices', weight: 4.1 },
+          { name: 'Summit Bank', weight: 2.9 },
+          { name: 'Lantern Health', weight: 2.2 },
+          { name: 'Meadow Foods', weight: 1.6 },
+          { name: 'Northwind Rail', weight: 1.1 },
+        ],
+      ],
     ]),
     dividends: new Map([['NWR.DEMO', { day: dayAt(-12), amount: 1.25, currency: 'EUR' }]]),
     payouts: new Map([

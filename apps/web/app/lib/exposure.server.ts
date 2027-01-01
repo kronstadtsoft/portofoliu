@@ -5,6 +5,7 @@ import {
   type LabelLocale,
   lookThrough,
   sharesFor,
+  shownCompanies,
 } from '@portfolio/shared'
 import { currentLanguage } from '../i18n/language'
 import { listFundContents, listHoldings } from './cms-docs.server'
@@ -30,10 +31,6 @@ export async function readExposure(cms: CmsReader) {
   }
 }
 
-const COMPANIES_SHOWN = 15
-
-const OVERLAPS_SHOWN = 10
-
 /** The same, with the companies that the money is in through the funds. */
 export async function readExposurePage(cms: CmsReader) {
   const [{ currency, names, split, holdings, values }, contents] = await Promise.all([
@@ -42,30 +39,7 @@ export async function readExposurePage(cms: CmsReader) {
   ])
   // By the names as written, since a company is known by them and not by the account they are in.
   const look = lookThrough(holdings, values, contents)
-  const nameOf = (id: number): string => names.get(id) ?? ''
-  return {
-    currency,
-    names,
-    split,
-    look: {
-      hasFunds: look.compared + look.unread.length > 0,
-      compared: look.compared,
-      unread: look.unread.map(({ id }) => ({ id, name: nameOf(id) })),
-      companies: look.companies.slice(0, COMPANIES_SHOWN).map((company) => ({
-        name: company.name,
-        value: company.value,
-        direct: company.direct,
-        within: company.holdingIds.map(nameOf),
-      })),
-      overlaps: look.overlaps
-        .slice(0, OVERLAPS_SHOWN)
-        .map(({ holdingIds: [one, other], ...rest }) => ({
-          ...rest,
-          one: nameOf(one),
-          other: nameOf(other),
-        })),
-    },
-  }
+  return { currency, names, split, look: shownCompanies(look, names) }
 }
 
 /** What an editor of one holding's shares opens with, or null when it has none to write. */

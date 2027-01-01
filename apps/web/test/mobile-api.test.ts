@@ -1210,6 +1210,7 @@ describe('what the phone reads', () => {
           { id: 4, name: 'World', value: 1000, lacks: ['countries'] },
           { id: 5, name: 'Siemens', value: 1000, lacks: ['sectors'] },
         ],
+        look: { hasFunds: true, compared: 0, unread: [{ id: 4, name: 'World' }] },
       })
     })
 

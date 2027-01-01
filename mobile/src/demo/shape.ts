@@ -22,6 +22,7 @@ import {
   isTrade,
   type LabelLocale,
   type LedgerTransaction,
+  lookThrough,
   MS_PER_DAY,
   matchesSearch,
   type NetWorthBreakdown,
@@ -35,6 +36,7 @@ import {
   receivedIncome,
   SECTOR_LABELS,
   sharesFor,
+  shownCompanies,
   unrecordedDividends,
 } from '@portfolio/shared'
 import type {
@@ -186,12 +188,18 @@ const exposedOf = ({ holdings, exposure }: DemoStore) =>
 
 export function exposureOf(store: DemoStore, locale: LabelLocale, now: Date): ExposureData {
   const { baseCurrency, holdings } = valued(store, now)
-  const split = exposureSplit(
-    exposedOf(store),
-    new Map(holdings.map(({ holdingId, value }) => [holdingId, value])),
+  const values = new Map(holdings.map(({ holdingId, value }) => [holdingId, value]))
+  const all = exposedOf(store)
+  const split = namedSplit(
+    exposureSplit(all, values),
+    (field, key) => labelsOf(field, locale)[key] ?? key,
   )
-  const named = namedSplit(split, (field, key) => labelsOf(field, locale)[key] ?? key)
-  return { ...named, currency: baseCurrency }
+  const names = new Map(all.map(({ id, name }) => [id, name]))
+  return {
+    ...split,
+    currency: baseCurrency,
+    look: shownCompanies(lookThrough(all, values, store.contents), names),
+  }
 }
 
 export function holdingExposureOf(

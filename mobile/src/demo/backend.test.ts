@@ -232,6 +232,15 @@ describe('the demo ledger', () => {
     expect(data.history?.points).toHaveLength(0)
   })
 
+  test('adds the shares inside a fund to those owned directly', async () => {
+    const { look, total } = await open().getExposure('en')
+    const rail = look?.companies.find(({ name }) => name === 'Northwind Rail')
+    expect(rail?.direct).toBeCloseTo(180 * 64.8)
+    expect(rail?.value).toBeCloseTo(180 * 64.8 + 420 * 118.4 * 0.011)
+    expect(look?.compared).toBe(1)
+    expect(look?.companies.reduce((sum, { value }) => sum + value, 0)).toBeLessThan(total)
+  })
+
   test('lists every transaction, with the income that came and that is expected', async () => {
     const data = await open().getActivity(false)
     expect(data.count).toBe(5)
