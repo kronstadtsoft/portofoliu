@@ -82,6 +82,8 @@ export interface TimelineRequest {
   readonly ownerId: number | null
   readonly quoteSymbol: string | null
   readonly currency: string
+  /** False where nothing uses the prices, which are many rows. */
+  readonly withPrices?: boolean
   readonly settings?: Pick<SettingsDoc, 'anchoringStreakThreshold' | 'anchoringFlagEnabled'>
 }
 
@@ -96,7 +98,10 @@ export async function readRevisionTimeline(
   const revisions = revisionSeries(history.rows)
   const [first] = revisions
   const rows =
-    request.quoteSymbol === null || first === undefined || revisions.length < 2
+    request.withPrices === false ||
+    request.quoteSymbol === null ||
+    first === undefined ||
+    revisions.length < 2
       ? []
       : await listPriceSeries(cms, request.quoteSymbol, seriesWindowStart(first.date, new Date()))
   const prices = priceSeriesFor(rows, request.currency)

@@ -644,15 +644,10 @@ export function holdingAlertsOf(store: DemoStore, holding: RawHoldingDoc): Holdi
 
 /** The value per share of a note as one line of its timeline. */
 export function revisionOf(note: StoredNote): ValueRevision | null {
-  const { valuePerShare, asOf } = note.intrinsicValue
-  return valuePerShare === null
+  const worth = effectiveValuation({ ...note })
+  return worth === null
     ? null
-    : {
-        date: (asOf ?? note.updatedAt).slice(0, 10),
-        value: valuePerShare,
-        basis: 'point',
-        reason: note.revisionReason,
-      }
+    : { ...worth, date: note.intrinsicValue.asOf ?? note.updatedAt, reason: note.revisionReason }
 }
 
 /** The documents as they are now, the one changed last first. */

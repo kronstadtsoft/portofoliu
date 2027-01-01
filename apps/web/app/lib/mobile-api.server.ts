@@ -4,6 +4,7 @@ import {
   CURRENT_UPDATED_AT,
   clientBucketOf,
   dailyMovement,
+  describeError,
   EMAIL_UNCONFIRMED_CODE,
   EXPECTED_UPDATED_AT_HEADER,
   EXPOSURE_FIELDS,
@@ -732,8 +733,12 @@ async function handleResearchDetail(ctx: AuthedContext, id: string): Promise<Res
       quoteSymbol,
       currency: detail.valuation.currency ?? '',
       settings,
+      withPrices: settings.anchoringFlagEnabled,
       // A note is worth showing without it.
-    }).catch(() => null),
+    }).catch((error: unknown) => {
+      log('warn', 'the values of a note could not be read', { detail: describeError(error) })
+      return null
+    }),
   ])
   // The phone lists the values. The prices only serve to tell whether they followed the market.
   const { prices: _prices, ...revised } = timeline ?? {}
@@ -795,7 +800,10 @@ async function handleMethodology(ctx: AuthedContext, id: string | undefined): Pr
   if (method === 'DELETE') {
     return forwardWrite(ctx, `/api/policies/${id}`, 'DELETE')
   }
-  const body = method === 'PATCH' ? await readJsonBody(ctx.request) : null
+  if (method !== 'PATCH') {
+    return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
+  }
+  const body = await readJsonBody(ctx.request)
   return body === null
     ? mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
     : forwardWrite(ctx, `/api/policies/${id}`, 'PATCH', body)

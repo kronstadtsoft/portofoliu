@@ -5,18 +5,18 @@ import {
   type PolicyStatus,
   textFromLexical,
 } from '@portfolio/shared'
-import { router, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { useMemo } from 'react'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
-import { useInvalidateLedger, useMethodologyHistoryQuery } from '@/hooks/useLedger'
+import { useMethodologyQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { changedFields, type SaveBody } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
 import { ChipWrap, EditorScreen, useWrite } from '@/ui/forms'
 import { perRecord } from '@/ui/perRecord'
-import { Button, Chip, Field, Kicker, Note } from '@/ui/primitives'
+import { Button, Chip, ErrorState, Field, Kicker, LoadingState, Note } from '@/ui/primitives'
 
 interface Draft {
   readonly title: string
@@ -46,10 +46,10 @@ function MethodologyFormScreen() {
   const { t, locale } = useI18n()
   const words = t.methodology
   const { api } = useSession()
-  const invalidate = useInvalidateLedger()
   const params = useLocalSearchParams<{ id?: string }>()
   const id = Number(params.id ?? 0)
-  const document = useMethodologyHistoryQuery(id).data?.document ?? null
+  const query = useMethodologyQuery()
+  const document = query.data?.documents.find((one) => one.id === id) ?? null
   const stored = useMemo(
     () =>
       document === null
@@ -66,15 +66,14 @@ function MethodologyFormScreen() {
   )
   const plain = document === null || isPlainLexical(document.body)
   const { draft, opened, update, read } = useDraft<Draft>(BLANK, stored, readDraft)
-  const { busy, error, problem, save, confirm } = useWrite(draft)
+  const { busy, error, problem, save, confirm, leave } = useWrite(draft)
 
   function handleSave() {
     save(read(), async (body) => {
       if (Object.keys(body).length > 0) {
         await api.updateMethodology(id, body, opened?.updatedAt)
       }
-      void invalidate()
-      router.back()
+      leave()
     })
   }
 
@@ -94,44 +93,53 @@ function MethodologyFormScreen() {
             onPress={() =>
               confirm(t.common.delete, fill(words.remove, { name: document.title }), async () => {
                 await api.deleteMethodology(id)
-                void invalidate()
-                router.back()
+                leave()
               })
             }
           />
         )
       }
     >
-      <Field
-        label={words.name}
-        value={draft.title}
-        onChangeText={(title) => update({ title })}
-        error={problem('title')}
-      />
-      <View style={{ gap: 8 }}>
-        <Kicker>{words.status}</Kicker>
-        <ChipWrap>
-          {POLICY_STATUSES.map((status) => (
-            <Chip
-              key={status}
-              label={LABELS[locale].policyStatus[status]}
-              selected={draft.status === status}
-              onPress={() => update({ status })}
-            />
-          ))}
-        </ChipWrap>
-        {draft.status === 'current' && opened?.draft.status !== 'current' ? (
-          <Note>{words.archives}</Note>
-        ) : null}
-      </View>
-      <Field
-        label={words.text}
-        hint={plain ? words.textHint : words.formatted}
-        value={draft.text}
-        onChangeText={(text) => update({ text })}
-        multiline={true}
-        editable={plain}
-      />
+      {opened === null ? (
+        query.isLoading ? (
+          <LoadingState label={t.common.loading} />
+        ) : (
+          <ErrorState query={query} />
+        )
+      ) : (
+        <>
+          <Field
+            label={words.name}
+            value={draft.title}
+            onChangeText={(title) => update({ title })}
+            error={problem('title')}
+          />
+          <View style={{ gap: 8 }}>
+            <Kicker>{words.status}</Kicker>
+            <ChipWrap>
+              {POLICY_STATUSES.map((status) => (
+                <Chip
+                  key={status}
+                  label={LABELS[locale].policyStatus[status]}
+                  selected={draft.status === status}
+                  onPress={() => update({ status })}
+                />
+              ))}
+            </ChipWrap>
+            {draft.status === 'current' && opened.draft.status !== 'current' ? (
+              <Note>{words.archives}</Note>
+            ) : null}
+          </View>
+          <Field
+            label={words.text}
+            hint={plain ? words.textHint : words.formatted}
+            value={draft.text}
+            onChangeText={(text) => update({ text })}
+            multiline={true}
+            editable={plain}
+          />
+        </>
+      )}
     </EditorScreen>
   )
 }

@@ -1,6 +1,7 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { Pressable } from 'react-native'
-import { useInvalidateLedger, useMethodologyQuery } from '@/hooks/useLedger'
+import { useMethodologyQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
 import { formatStamp } from '@/lib/format'
@@ -82,12 +83,13 @@ function Start({ another }: { readonly another: boolean }) {
   const { t } = useI18n()
   const words = t.methodology
   const { api } = useSession()
-  const invalidate = useInvalidateLedger()
+  const queryClient = useQueryClient()
   const { busy, error, run } = useWrite({})
   const start = (from: 'skeleton' | 'blank') =>
     void run(async () => {
       const { id } = await api.startMethodology(from)
-      await invalidate()
+      // The editor opens the document from this list.
+      await queryClient.invalidateQueries({ queryKey: ['methodology'] })
       if (id !== null) {
         edit(id)
       }

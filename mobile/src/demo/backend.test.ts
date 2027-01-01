@@ -311,7 +311,7 @@ describe('the demo ledger', () => {
     const python =
       'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); print(z.testzip(), len(z.namelist()))'
     const run = Bun.spawnSync(['python3', '-c', python, path])
-    expect(run.stdout.toString().trim()).toBe('None 9')
+    expect(run.stdout.toString().trim()).toBe('None 10')
   })
 
   test('opens the sample document, and refuses a record that is gone', async () => {

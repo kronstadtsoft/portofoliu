@@ -189,15 +189,18 @@ function eventFields(body: Body): Partial<StoredEvent> {
 function noteWith(note: StoredNote, body: Body): StoredNote {
   const written: StoredNote = { ...note, ...known(BLANK_NOTE, body) }
   const before = revisionOf(note)
-  const next =
-    before === null || before.value === written.intrinsicValue.valuePerShare
-      ? written
-      : {
-          ...written,
-          earlierValues: [...note.earlierValues, before],
-          revisionReason:
-            written.revisionReason === note.revisionReason ? null : written.revisionReason,
-        }
+  const after = revisionOf(written)
+  const revalued = before?.value !== after?.value
+  // Values in two currencies are not on one scale.
+  const sameCurrency = note.intrinsicValue.currency === written.intrinsicValue.currency
+  const next: StoredNote = {
+    ...written,
+    earlierValues: sameCurrency
+      ? [...note.earlierValues, ...(revalued && before !== null ? [before] : [])]
+      : [],
+    revisionReason:
+      revalued && body['revisionReason'] === undefined ? null : written.revisionReason,
+  }
   return body['buyZone'] === undefined
     ? next
     : {
@@ -471,6 +474,7 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
         'holdings.json': text(holdings),
         'research.json': text(notes),
         'events.json': text(events),
+        'methodology.json': text(store.methodology),
         'alerts.json': text(alerts),
         'transactions.json': text(transactions),
         'settings.json': text(settings),

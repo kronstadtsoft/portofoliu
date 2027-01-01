@@ -13,6 +13,7 @@ import {
   holdingsFields,
   MARKET_LATEST_PATH,
   MEMBER_SURFACE,
+  POLICY_TITLE,
   sha256Hex,
   TWO_STEP_EXPIRED_CODE,
   TWO_STEP_REQUIRED_CODE,
@@ -20,6 +21,8 @@ import {
   TWO_STEP_WRONG_CODE,
 } from '@portfolio/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { inLanguageOf } from '../app/i18n/language.server'
+import { WRITTEN } from '../app/i18n/ro/written'
 import { handleMobileApi } from '../app/lib/mobile-api.server'
 import { pkceChallengeOf, sealMobileAuthCode } from '../app/lib/mobile-auth.server'
 import { clearJwksCache } from '../app/lib/social-auth.server'
@@ -840,6 +843,14 @@ describe('the methodology on the phone', () => {
       versions: [{ id: 9, title: 'Old', savedAt: '2026-12-01' }],
     })
     expect((await asMember('GET', 'methodology/6')).status).toBe(404)
+
+    // The outline is stored in English for everyone, and read in the language of the phone.
+    answers['GET /api/policies/5'] = () => Response.json({ ...DOC, title: POLICY_TITLE })
+    const url = 'https://portofoliu.app/api/mobile/methodology/5?lang=ro'
+    const romanian = await inLanguageOf(new Request(url), () =>
+      asMember('GET', 'methodology/5?lang=ro'),
+    )
+    expect(await romanian.json()).toMatchObject({ document: { title: WRITTEN[POLICY_TITLE] } })
   })
 
   it('starts, saves and deletes a document, and refuses an edit of an older one', async () => {
@@ -854,7 +865,7 @@ describe('the methodology on the phone', () => {
 
     answers['DELETE /api/policies/6'] = () => Response.json({ id: 6 })
     expect((await asMember('DELETE', 'methodology/6')).status).toBe(200)
-    expect((await asMember('PUT', 'methodology/6', {})).status).toBe(400)
+    expect((await asMember('PUT', 'methodology/6', {})).status).toBe(405)
   })
 })
 
