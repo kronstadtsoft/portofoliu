@@ -3,11 +3,9 @@ import {
   factorsTo,
   isIncome,
   isTrade,
-  type Mover,
-  OLDEST_START_DAYS,
   type PeriodDays,
-  periodChange,
   periodDays,
+  readPeriodChange,
   type SummaryPeriod,
   wallClockToUtc,
 } from '@portfolio/shared'
@@ -27,73 +25,6 @@ const LISTED = 5
 const FIRST_INSTANT = 'T00:00:00.000Z'
 
 const LAST_INSTANT = 'T23:59:59.999Z'
-
-interface StoredDay {
-  readonly date: string
-  readonly breakdown: unknown
-}
-
-const storedDay = async (
-  cms: CmsReader,
-  currency: string,
-  sort: 'date' | '-date',
-  between: readonly [string, string],
-): Promise<StoredDay | null> => {
-  const body = await cms.read(
-    `/api/snapshots?${query({
-      depth: '0',
-      limit: '1',
-      sort,
-      'where[baseCurrency][equals]': currency,
-      'where[date][greater_than_equal]': `${between[0]}${FIRST_INSTANT}`,
-      'where[date][less_than_equal]': `${between[1]}${LAST_INSTANT}`,
-    })}`,
-  )
-  const [row] = docsOf(body)
-  const date = asText(row?.['date'])?.slice(0, 10)
-  return date === undefined ? null : { date, breakdown: row?.['breakdown'] }
-}
-
-/** The change between the stored day the period starts from and its end, or null without both. */
-const readChange = async (cms: CmsReader, portfolio: Portfolio, days: PeriodDays) => {
-  const { breakdown } = portfolio
-  const near = (day: string) =>
-    storedDay(cms, breakdown.baseCurrency, '-date', [addDays(day, -OLDEST_START_DAYS), day])
-  const [before, end] = await Promise.all([
-    near(days.after),
-    days.current ? { date: days.until, breakdown } : near(days.until),
-  ])
-  // A ledger that is younger than the period is compared with its first day.
-  const start =
-    before ??
-    (await storedDay(cms, breakdown.baseCurrency, 'date', [
-      addDays(days.after, 1),
-      addDays(days.until, -1),
-    ]))
-  if (start === null || end === null || start.date >= end.date) {
-    return null
-  }
-  const change = periodChange(
-    start.breakdown,
-    end.breakdown,
-    { after: start.date, until: end.date },
-    portfolio,
-  )
-  if (change === null) {
-    return null
-  }
-  // A holding in a stored day can have been deleted since.
-  const ids = new Set(portfolio.holdings.map(({ id }) => id))
-  const linked = (movers: readonly Mover[]) =>
-    movers.map((mover) => ({ ...mover, exists: ids.has(mover.holdingId) }))
-  return {
-    ...change,
-    up: linked(change.up),
-    down: linked(change.down),
-    since: start.date,
-    until: end.date,
-  }
-}
 
 /** Said apart from a failed read: no stored day is there to compare with. */
 const NO_START = 'no-start'
@@ -171,7 +102,9 @@ export async function readPeriodSummary(cms: CmsReader, period: SummaryPeriod, n
   const [change, recorded, alerts, notes, events] = await Promise.all([
     ifRead(
       'snapshots',
-      readChange(cms, portfolio, days).then((found) => found ?? NO_START),
+      readPeriodChange((path) => cms.read(path), portfolio, days).then(
+        (found) => found ?? NO_START,
+      ),
     ),
     ifRead('transactions', readRecorded(cms, portfolio, days)),
     ifRead(

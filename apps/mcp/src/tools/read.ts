@@ -13,6 +13,7 @@ import {
   RESEARCH_STATUSES,
   roundTo,
   type StockSplit,
+  SUMMARY_PERIODS,
 } from '@portfolio/shared'
 import { z } from 'zod'
 import type { KeyedCms } from '../cms'
@@ -24,7 +25,7 @@ import {
   readFundContents,
 } from '../docs'
 import { listFxRates } from '../fx'
-import { HISTORY_DAYS, ISO_DAY, netWorthHistory } from '../history'
+import { HISTORY_DAYS, ISO_DAY, netWorthChange, netWorthHistory } from '../history'
 import { listAlertEvents, listAlerts, listResearch } from '../notes'
 import { readPortfolio, summarize, valuationOf } from '../portfolio'
 import {
@@ -43,6 +44,7 @@ import { readTool } from './metadata'
 import { registerMethodologyTool } from './methodology'
 import {
   alertsOutput,
+  changeOutput,
   exposureOutput,
   fxOutput,
   historyOutput,
@@ -417,6 +419,33 @@ const registerHistoryTool = (server: McpServer, cms: KeyedCms): void => {
   )
 }
 
+const registerChangeTool = (server: McpServer, cms: KeyedCms): void => {
+  server.registerTool(
+    'net_worth_change',
+    {
+      ...readTool('What changed in net worth'),
+      description:
+        'Read how net worth changed over a week, a month or the last calendar month, and why, in ' +
+        'the base currency. `market` is what prices and exchange rates did to what was held at ' +
+        'the start, `traded` is what buying, selling, adding and removing did, and `revalued` is ' +
+        'what values entered by hand did: together they are `to` less `from`. `traded` and ' +
+        '`revalued` are not gains. `roseMost` and `fellMost` name the holdings whose price did ' +
+        'the most. `comparedFrom` and `comparedTo` are the stored days compared, and a young ' +
+        'ledger starts on its first one: report them when they differ from the period. Name ' +
+        '`notCompared`. `change` is null without a stored day to compare: do not estimate one. ' +
+        'It describes the past and is not advice.',
+      outputSchema: changeOutput,
+      inputSchema: z.strictObject({
+        period: z
+          .enum(SUMMARY_PERIODS)
+          .default('7d')
+          .describe('The last 7 days, the last 30 days, or the calendar month before this one.'),
+      }),
+    },
+    async ({ period }) => answering(() => netWorthChange(cms, period)),
+  )
+}
+
 const registerResearchTool = (server: McpServer, cms: KeyedCms): void => {
   server.registerTool(
     'list_research',
@@ -489,6 +518,7 @@ const registerAlertsTool = (server: McpServer, cms: KeyedCms): void => {
 const registerReadTools = (server: McpServer, cms: KeyedCms): void => {
   registerSummaryTool(server, cms)
   registerHistoryTool(server, cms)
+  registerChangeTool(server, cms)
   registerAccountsTool(server, cms)
   registerHoldingsTool(server, cms)
   registerExposureTool(server, cms)
