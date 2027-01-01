@@ -1,4 +1,4 @@
-import { describeError, MAX_LIST_BYTES } from '@portfolio/shared'
+import { describeError, MAX_LIST_BYTES, MAX_WORKBOOK_BYTES } from '@portfolio/shared'
 import { phrase } from '../i18n/text'
 import type { Fit } from './list-files'
 import { log } from './log.server'
@@ -15,9 +15,6 @@ const OLD_EXCEL = phrase(
 )
 
 const PDF = phrase('This PDF was not read. Choose it again, or download the list as Excel or CSV.')
-
-/** A workbook is packed, so it is larger than the text of a list only when it holds more. */
-const MAX_WORKBOOK_BYTES = 2 * 1024 * 1024
 
 /** `code` names the refusal for the phone, which has its own words for it. */
 export const refused = (message: string, code?: string): FormFailure => ({

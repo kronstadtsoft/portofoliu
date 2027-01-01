@@ -1,8 +1,9 @@
 import type { InstrumentMatch } from '@portfolio/shared/instruments'
 import { useRef, useState } from 'react'
-import { Keyboard, Pressable, Text, View } from 'react-native'
+import { AccessibilityInfo, Keyboard, Platform, Pressable, Text, View } from 'react-native'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
+import type { Messages } from '@/i18n/messages'
 import { errorText } from '@/lib/errors'
 import { useSession } from '@/lib/session'
 import { Button, Card, Field, MonoText, Note } from '@/ui/primitives'
@@ -55,6 +56,19 @@ function MatchRow({
   )
 }
 
+const statusOf = (search: Search, { finder }: Messages): string | null => {
+  switch (search.state) {
+    case 'found':
+      return search.matches.length === 0 ? finder.none : finder.pick
+    case 'picked':
+      return fill(finder.picked, { name: search.match.name, symbol: search.match.symbol })
+    case 'failed':
+      return search.message
+    default:
+      return null
+  }
+}
+
 /** Fills the form from a listing found by name, ticker or ISIN. */
 export function InstrumentFinder({
   onPick,
@@ -67,6 +81,16 @@ export function InstrumentFinder({
   const [search, setSearch] = useState<Search>({ state: 'idle' })
   // Counted, so that a slow answer never replaces the one to a later search.
   const latest = useRef(0)
+  const status = statusOf(search, t)
+
+  function show(next: Search) {
+    setSearch(next)
+    const words = statusOf(next, t)
+    // Android reads the live region below, which iOS has no such thing for.
+    if (Platform.OS === 'ios' && words !== null) {
+      AccessibilityInfo.announceForAccessibility(words)
+    }
+  }
 
   async function run() {
     latest.current += 1
@@ -78,7 +102,7 @@ export function InstrumentFinder({
       (error: unknown): Search => ({ state: 'failed', message: errorText(error, t) }),
     )
     if (asked === latest.current) {
-      setSearch(result)
+      show(result)
     }
   }
 
@@ -104,14 +128,7 @@ export function InstrumentFinder({
         onPress={() => void run()}
       />
       <View accessibilityLiveRegion="polite">
-        {search.state === 'found' ? (
-          <Note>{search.matches.length === 0 ? t.finder.none : t.finder.pick}</Note>
-        ) : null}
-        {search.state === 'picked' ? (
-          <Note>
-            {fill(t.finder.picked, { name: search.match.name, symbol: search.match.symbol })}
-          </Note>
-        ) : null}
+        {status === null || search.state === 'failed' ? null : <Note>{status}</Note>}
       </View>
       {search.state === 'found' && search.matches.length > 0 ? (
         <View>
@@ -120,7 +137,7 @@ export function InstrumentFinder({
               key={match.symbol}
               match={match}
               onPress={() => {
-                setSearch({ state: 'picked', match })
+                show({ state: 'picked', match })
                 onPick(match)
               }}
             />

@@ -1210,6 +1210,7 @@ describe('what the phone reads', () => {
           { id: 4, name: 'World', value: 1000, lacks: ['countries'] },
           { id: 5, name: 'Siemens', value: 1000, lacks: ['sectors'] },
         ],
+        look: { hasFunds: true, compared: 0, unread: [{ id: 4, name: 'World' }] },
       })
     })
 
@@ -1451,6 +1452,135 @@ describe('what the phone reads', () => {
     const response = await asMember('GET', 'return')
     expect(await response.json()).toMatchObject({ overTime: null })
     expect(calls.map(({ path }) => path)).not.toContain('/api/price-history')
+  })
+
+  it('lists the transactions and income of every holding', async () => {
+    answers['GET /api/transactions'] = page([
+      {
+        id: 9,
+        holding: 4,
+        type: 'dividend',
+        date: new Date(NOW.getTime() - 50 * 86_400_000).toISOString(),
+        quantity: null,
+        amount: 12,
+        currency: 'EUR',
+      },
+    ])
+    answers['GET /api/price-history'] = page([])
+    const response = await asMember('GET', 'activity')
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      entries: [{ id: 9, holdingId: 4 }],
+      names: [[4, holding.name]],
+      income: { lastYear: 12, byHolding: [{ holdingId: 4, amount: 12 }] },
+    })
+  })
+
+  it('adds an older entry to those of a holding when the phone opens it', async () => {
+    answers['GET /api/transactions'] = page(
+      Array.from({ length: 205 }, (_, index) => ({
+        id: 205 - index,
+        holding: 4,
+        type: 'interest',
+        date: NOW.toISOString(),
+        quantity: null,
+        amount: 1,
+        currency: 'EUR',
+      })),
+    )
+    const idsOf = async (path: string): Promise<readonly number[]> => {
+      const body = (await (await asMember('GET', path)).json()) as { entries: { id: number }[] }
+      return body.entries.map(({ id }) => id)
+    }
+    expect(await idsOf('holdings/4/transactions')).toHaveLength(200)
+    const opened = await idsOf('holdings/4/transactions?entry=2')
+    expect(opened).toHaveLength(201)
+    expect(opened.at(-1)).toBe(2)
+  })
+
+  it('leaves the days of expected dividends out, and sends every entry only when asked', async () => {
+    const past = (days: number): string => new Date(NOW.getTime() - days * 86_400_000).toISOString()
+    answers['GET /api/holdings'] = page([
+      { ...holding, kind: 'stock', valuation: 'price-feed', symbol: 'ASML.AS' },
+    ])
+    answers['GET /api/price-history'] = page([
+      {
+        symbol: 'ASML.AS',
+        currency: 'EUR',
+        payouts: { [past(200).slice(0, 10)]: 2, [past(565).slice(0, 10)]: 2 },
+        updatedAt: NOW.toISOString(),
+      },
+    ])
+    const row = { id: 9, holding: 4, type: 'buy', date: past(90), quantity: 1, amount: 9 }
+    answers['GET /api/transactions'] = () =>
+      Response.json({ docs: [{ ...row, currency: 'EUR' }], totalDocs: 70, hasNextPage: false })
+
+    const first = await (await asMember('GET', 'activity')).json()
+    expect(first).toMatchObject({
+      count: 70,
+      expected: { total: 2, holdings: [{ holdingId: 4 }], dividends: [] },
+    })
+    calls.length = 0
+    expect(await (await asMember('GET', 'activity?all=1')).json()).toMatchObject({ count: 1 })
+    const reads = calls.filter(({ path }) => path === '/api/transactions')
+    expect(reads.map(({ search }) => search['limit'])).not.toContain('50')
+  })
+
+  it('follows the return from day to day when the phone asks for it', async () => {
+    answers['GET /api/transactions'] = page([])
+    answers['GET /api/market-history'] = page([])
+    const nothing = await asMember('GET', 'return/over-time?period=1y')
+    expect(nothing.status).toBe(200)
+    expect(await nothing.json()).toEqual({ overTime: null })
+
+    answers['GET /api/holdings'] = page([
+      { ...holding, valuation: 'price-feed', symbol: 'ASML.AS', quantity: 1, closedAt: null },
+    ])
+    answers['GET /api/transactions'] = page([
+      {
+        id: 9,
+        holding: 4,
+        type: 'buy',
+        date: new Date(NOW.getTime() - 50 * 86_400_000).toISOString(),
+        quantity: 1,
+        amount: 80,
+        currency: 'EUR',
+      },
+    ])
+    answers[`GET ${MARKET_LATEST_PATH}`] = () =>
+      Response.json({
+        prices: [
+          {
+            symbol: 'ASML.AS',
+            price: 100,
+            currency: 'EUR',
+            fetchedAt: NOW.toISOString(),
+            checkedAt: NOW.toISOString(),
+            source: 'yahoo',
+          },
+        ],
+        fxRates: [],
+      })
+    const days = Object.fromEntries(
+      Array.from({ length: 60 }, (_, ago) => [
+        new Date(NOW.getTime() - ago * 86_400_000).toISOString().slice(0, 10),
+        ago > 20 ? 80 : 100,
+      ]),
+    )
+    answers['GET /api/price-history'] = page([{ symbol: 'ASML.AS', currency: 'EUR', days }])
+
+    const response = await asMember('GET', 'return/over-time?period=1m')
+    expect(await response.json()).toMatchObject({
+      overTime: {
+        holdings: 1,
+        period: '1m',
+        periods: [
+          { key: '1m', total: 25 },
+          { key: 'all', total: 25 },
+        ],
+        withoutPrices: [],
+      },
+    })
   })
 
   it('sends every open event for reminders with the view the phone opens with, and no other', async () => {

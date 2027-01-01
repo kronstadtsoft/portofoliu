@@ -6,6 +6,7 @@ import {
   type ExposureField,
   effectiveValuation,
   type FiredAlertLine,
+  type FundContents,
   firedSentence,
   type LatestMarket,
   type LedgerTransaction,
@@ -13,6 +14,7 @@ import {
   MS_PER_DAY,
   type NetWorthFxRate,
   type NetWorthPrice,
+  type PayoutHistory,
   type ResearchStatus,
   researchAlertsPath,
   roundTo,
@@ -116,8 +118,12 @@ export interface DemoStore {
   transactions: LedgerTransaction[]
   /** What the member wrote for a holding, by its id. */
   exposure: ReadonlyMap<number, Exposure>
+  /** The largest companies of a fund, by its holding. */
+  contents: ReadonlyMap<number, FundContents>
   /** The latest dividend of a symbol. */
   dividends: LatestMarket['dividends']
+  /** The dividends of each symbol so far, for one unit. */
+  payouts: ReadonlyMap<string, PayoutHistory>
   /** The latest day the member said not to record, by holding. */
   skipped: ReadonlyMap<number, string>
   settings: Settings
@@ -218,6 +224,20 @@ export function sampleLedger(now: Date): DemoStore {
       symbol,
       { symbol, price: amount, currency, fetchedAt: checked, checkedAt: checked, source: null },
     ] as const
+  const paid = (
+    symbol: string,
+    currency: CurrencyCode,
+    byDaysAgo: Readonly<Record<number, number>>,
+  ): readonly [string, PayoutHistory] => [
+    symbol,
+    {
+      currency,
+      payouts: Object.fromEntries(
+        Object.entries(byDaysAgo).map(([daysAgo, amount]) => [dayAt(-Number(daysAgo)), amount]),
+      ),
+      readAt: checked,
+    },
+  ]
   const rate = (quote: NetWorthFxRate['quote'], value: number): NetWorthFxRate => ({
     base: 'EUR',
     quote,
@@ -493,7 +513,7 @@ export function sampleLedger(now: Date): DemoStore {
       entry(2, 1, 410, { type: 'buy', quantity: 170, amount: 16_540 }),
       entry(3, 2, 700, { type: 'buy', quantity: 80, amount: 4080 }),
       entry(4, 2, 300, { type: 'buy', quantity: 100, amount: 5820 }),
-      entry(5, 2, 110, { type: 'dividend', quantity: null, amount: 216 }),
+      entry(5, 2, 185, { type: 'dividend', quantity: null, amount: 216 }),
     ],
     exposure: new Map<number, Exposure>([
       [
@@ -517,7 +537,26 @@ export function sampleLedger(now: Date): DemoStore {
       ],
       [2, { sectors: { industrials: 100 }, countries: { DE: 100 } }],
     ]),
+    contents: new Map([
+      [
+        1,
+        [
+          { name: 'Harbor Software', weight: 4.8 },
+          { name: 'Cobalt Devices', weight: 4.1 },
+          { name: 'Summit Bank', weight: 2.9 },
+          { name: 'Lantern Health', weight: 2.2 },
+          { name: 'Meadow Foods', weight: 1.6 },
+          { name: 'Northwind Rail', weight: 1.1 },
+        ],
+      ],
+    ]),
     dividends: new Map([['NWR.DEMO', { day: dayAt(-12), amount: 1.25, currency: 'EUR' }]]),
+    payouts: new Map([
+      paid('WORLD.DEMO', 'EUR', {}),
+      paid('NWR.DEMO', 'EUR', { 12: 1.25, 194: 1.2, 377: 1.15, 559: 1.1 }),
+      paid('HRBR.DEMO', 'USD', { 40: 0.45, 131: 0.45, 222: 0.4, 313: 0.4, 404: 0.4 }),
+      paid('GOLD.DEMO', 'EUR', {}),
+    ]),
     skipped: new Map(),
     settings: {
       ...DEFAULT_USER_SETTINGS,
@@ -530,6 +569,11 @@ export function sampleLedger(now: Date): DemoStore {
       price('HRBR.DEMO', 214.5, 'USD'),
       price('MDW.DEMO', 20.9, 'EUR'),
       price('GOLD.DEMO', 2310, 'EUR'),
+      // Invented too. The search of the sample finds these listings.
+      price('AAPL', 250, 'USD'),
+      price('TLV.RO', 30, 'RON'),
+      price('SXR8.DE', 600, 'EUR'),
+      price('CSPX.L', 700, 'USD'),
     ]),
     fxRates: (Object.keys(EUR_RATES) as (keyof typeof EUR_RATES)[]).map((quote) =>
       rate(quote, EUR_RATES[quote]),

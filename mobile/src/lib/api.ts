@@ -5,6 +5,7 @@ import {
   type PortfolioReturn,
   type PushDevice,
   SESSION_SECONDS,
+  type ShownOverTime,
   TWO_STEP_REQUIRED_CODE,
   type UnrecordedDividend,
 } from '@portfolio/shared'
@@ -15,6 +16,7 @@ import { attachmentName } from './attachmentName'
 import { normalizeOrigin } from './config'
 import type {
   AccountItem,
+  ActivityData,
   AuthSession,
   CalendarData,
   DashboardData,
@@ -387,12 +389,26 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson(`/api/mobile/holdings/${id}/alerts`)
     },
 
-    getHoldingTransactions(id: number): Promise<HoldingTransactionsData> {
-      return authedJson(`/api/mobile/holdings/${id}/transactions`)
+    /** The latest entries, with the one that is named even when it is older. */
+    getHoldingTransactions(id: number, entry?: number): Promise<HoldingTransactionsData> {
+      const query = entry === undefined ? '' : `?entry=${entry}`
+      return authedJson(`/api/mobile/holdings/${id}/transactions${query}`)
     },
 
     getWholeReturn(): Promise<PortfolioReturn> {
       return authedJson('/api/mobile/return')
+    },
+
+    getActivity(all: boolean): Promise<ActivityData> {
+      return authedJson(`/api/mobile/activity${all ? '?all=1' : ''}`)
+    },
+
+    /** One period as a line, beside one index. Null when the daily prices did not load. */
+    getReturnOverTime(asked: {
+      readonly period?: string
+      readonly index?: string
+    }): Promise<{ readonly overTime: ShownOverTime | null }> {
+      return authedJson(`/api/mobile/return/over-time?${new URLSearchParams(asked)}`)
     },
 
     findInstruments(typed: string): Promise<{ readonly matches: readonly InstrumentMatch[] }> {

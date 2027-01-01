@@ -1,4 +1,4 @@
-import type { PortfolioReturn, ReturnFigures } from '@portfolio/shared'
+import { type PortfolioReturn, type ReturnFigures, shownOverTime } from '@portfolio/shared'
 import { Link } from 'react-router'
 import { OverTime } from '../components/return-over-time'
 import { Gained, IndexPanel } from '../components/returns'
@@ -20,7 +20,7 @@ import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatDay, formatSignedPct } from '../lib/formats'
 import { LEFT_OUT_LINES } from '../lib/transactions'
-import { readWholeReturn, shownOverTime } from '../lib/transactions.server'
+import { readWholeReturn } from '../lib/transactions.server'
 import type { Route } from './+types/return'
 
 export function meta() {

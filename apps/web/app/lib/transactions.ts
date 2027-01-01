@@ -1,18 +1,17 @@
 import {
   type CurrencyCode,
-  isIncome,
   isRequestId,
   isTrade,
   type LedgerTransaction,
   type LeftOutGap,
   LIABILITY_KIND,
   plainDecimal,
+  type ReceivedIncome,
   type ReturnGap,
   TRANSACTION_TYPE_LABELS,
   TRANSACTION_TYPES,
   type TransactionType,
   type UnrecordedDividend,
-  yearBefore,
 } from '@portfolio/shared'
 import { phrase, said, t } from '../i18n/text'
 import type { HoldingDoc } from './cms-docs.server'
@@ -234,58 +233,27 @@ export function withDistinctNames<T extends Pick<HoldingDoc, 'id' | 'name' | 'ac
   return holdings.map((row) => ({ ...row, name: names.get(row.id) ?? row.name }))
 }
 
-export interface IncomeView {
-  /** Received in the twelve months up to today, in the base currency at today's rates. */
-  readonly lastYear: number
+export interface IncomeView extends Omit<ReceivedIncome, 'byYear' | 'byHolding'> {
   readonly byYear: readonly IncomeRow[]
   readonly byHolding: readonly IncomeRow[]
-  /** Entries left out because no rate for their currency is stored. */
-  readonly unconverted: number
 }
 
-const sumBy = <Key>(
-  entries: readonly { readonly key: Key; readonly amount: number }[],
-): ReadonlyMap<Key, number> => {
-  const sums = new Map<Key, number>()
-  for (const { key, amount } of entries) {
-    sums.set(key, (sums.get(key) ?? 0) + amount)
-  }
-  return sums
-}
-
-export function incomeOf(
-  transactions: readonly LedgerTransaction[],
+/** The sums with a name for each row. */
+export function incomeRows(
+  income: ReceivedIncome | null,
   names: ReadonlyMap<number, string>,
-  factorOf: (currency: CurrencyCode) => number | null,
-  today: string,
 ): IncomeView | null {
-  // An entry can be dated tomorrow, for a member whose day has already begun.
-  const received = transactions.filter(({ type, day }) => isIncome(type) && day <= today)
-  if (received.length === 0) {
-    return null
-  }
-  const converted = received.flatMap((entry) => {
-    const factor = factorOf(entry.currency)
-    return factor === null ? [] : [{ ...entry, amount: entry.amount * factor }]
-  })
-  const after = yearBefore(today)
-  const recent = converted.filter(({ day }) => day > after)
-  const byYear = sumBy(converted.map(({ day, amount }) => ({ key: day.slice(0, 4), amount })))
-  const byHolding = sumBy(recent.map(({ holdingId, amount }) => ({ key: holdingId, amount })))
-  return {
-    lastYear: recent.reduce((sum, { amount }) => sum + amount, 0),
-    byYear: [...byYear]
-      .sort(([left], [right]) => right.localeCompare(left))
-      .map(([year, amount]) => ({ key: year, label: year, amount })),
-    byHolding: [...byHolding]
-      .sort(([, left], [, right]) => right - left)
-      .map(([id, amount]) => ({
-        key: String(id),
-        label: names.get(id) ?? t('Holding {id}', { id }),
-        amount,
-      })),
-    unconverted: received.length - converted.length,
-  }
+  return income === null
+    ? null
+    : {
+        ...income,
+        byYear: income.byYear.map(({ year, amount }) => ({ key: year, label: year, amount })),
+        byHolding: income.byHolding.map(({ holdingId: id, amount }) => ({
+          key: String(id),
+          label: names.get(id) ?? t('Holding {id}', { id }),
+          amount,
+        })),
+      }
 }
 
 /** What the page says after a save, given the entry that was saved and its holding. */

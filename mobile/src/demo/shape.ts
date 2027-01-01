@@ -1,4 +1,5 @@
 import {
+  type CurrencyCode,
   computeNetWorth,
   currencySeries,
   dailyMovement,
@@ -8,6 +9,7 @@ import {
   EXPOSURE_FIELDS,
   type ExposureField,
   effectiveValuation,
+  expectedIncome,
   expectedScenarioValue,
   exposureSplit,
   factorsTo,
@@ -17,7 +19,10 @@ import {
   heldOf,
   isLiabilityKind,
   isPriceAlertRule,
+  isTrade,
   type LabelLocale,
+  type LedgerTransaction,
+  lookThrough,
   MS_PER_DAY,
   matchesSearch,
   type NetWorthBreakdown,
@@ -25,13 +30,17 @@ import {
   namedSplit,
   oldestOf,
   type PortfolioReturn,
+  type PriceHistories,
   performanceOf,
   portfolioReturnOf,
+  receivedIncome,
   SECTOR_LABELS,
   sharesFor,
+  shownCompanies,
   unrecordedDividends,
 } from '@portfolio/shared'
 import type {
+  ActivityData,
   AlertBoard,
   AlertObstacle,
   CalendarData,
@@ -79,7 +88,12 @@ const WEEK = 7
 
 const TRANSACTIONS_SHOWN = 200
 
+const ACTIVITY_SHOWN = 50
+
 const DIRECT = 'account:direct'
+
+const latestFirst = (entries: readonly LedgerTransaction[]): readonly LedgerTransaction[] =>
+  [...entries].sort((left, right) => right.day.localeCompare(left.day) || right.id - left.id)
 
 const day = (iso: string): string => iso.slice(0, 10)
 
@@ -174,12 +188,18 @@ const exposedOf = ({ holdings, exposure }: DemoStore) =>
 
 export function exposureOf(store: DemoStore, locale: LabelLocale, now: Date): ExposureData {
   const { baseCurrency, holdings } = valued(store, now)
-  const split = exposureSplit(
-    exposedOf(store),
-    new Map(holdings.map(({ holdingId, value }) => [holdingId, value])),
+  const values = new Map(holdings.map(({ holdingId, value }) => [holdingId, value]))
+  const all = exposedOf(store)
+  const split = namedSplit(
+    exposureSplit(all, values),
+    (field, key) => labelsOf(field, locale)[key] ?? key,
   )
-  const named = namedSplit(split, (field, key) => labelsOf(field, locale)[key] ?? key)
-  return { ...named, currency: baseCurrency }
+  const names = new Map(all.map(({ id, name }) => [id, name]))
+  return {
+    ...split,
+    currency: baseCurrency,
+    look: shownCompanies(lookThrough(all, values, store.contents), names),
+  }
 }
 
 export function holdingExposureOf(
@@ -763,12 +783,13 @@ export function transactionsOf(
   store: DemoStore,
   holding: RawHoldingDoc,
   now: Date,
+  wanted: string | null = null,
 ): HoldingTransactionsData {
   const breakdown = valued(store, now)
   const today = dayIn(now, store.settings.timeZone)
-  const entries = store.transactions
-    .filter(({ holdingId }) => holdingId === holding.id)
-    .sort((left, right) => right.day.localeCompare(left.day) || right.id - left.id)
+  const entries = latestFirst(
+    store.transactions.filter(({ holdingId }) => holdingId === holding.id),
+  )
   const native = breakdown.holdings.find(
     ({ holdingId }) => holdingId === holding.id,
   )?.nativeCurrency
@@ -790,19 +811,89 @@ export function transactionsOf(
     dividends: dividendsOf(store, now).filter(({ holdingId }) => holdingId === holding.id),
     today,
     read: performanceOf(entries, held, today),
-    entries: entries.slice(0, TRANSACTIONS_SHOWN),
+    entries: entries.filter(
+      (entry, index) => index < TRANSACTIONS_SHOWN || String(entry.id) === wanted,
+    ),
     count: entries.length,
   }
 }
 
+/**
+ * Invented daily prices: from the price of each trade to the next one and then to today, with small
+ * waves in between, so that they agree with everything else the demo shows.
+ */
+function demoCloses(store: DemoStore, today: string): PriceHistories {
+  const factorTo = (currency: CurrencyCode) => factorsTo(store.fxRates, currency)
+  return new Map(
+    store.holdings.flatMap(({ id, symbol, unitMultiplier }) => {
+      const quote = symbol === null ? undefined : store.prices.get(symbol)
+      if (symbol === null || quote === undefined) {
+        return []
+      }
+      const known = new Map<string, number>()
+      for (const entry of store.transactions) {
+        const factor = factorTo(quote.currency)(entry.currency)
+        if (entry.holdingId === id && isTrade(entry.type) && entry.quantity && factor !== null) {
+          const units = entry.quantity * (unitMultiplier ?? 1)
+          known.set(entry.day, (entry.amount * factor) / units)
+        }
+      }
+      known.set(today, quote.price)
+      const anchors = [...known].sort(([a], [b]) => a.localeCompare(b))
+      const days: Record<string, number> = {}
+      for (const [index, [from, start]] of anchors.entries()) {
+        const [until, end] = anchors[index + 1] ?? [from, start]
+        const length = (Date.parse(until) - Date.parse(from)) / MS_PER_DAY
+        for (let passed = 0; passed < length; passed += 1) {
+          const way = passed / length
+          const wave = Math.sin(passed / 9) * 0.02 + Math.sin(passed / 31) * 0.03
+          const at = new Date(Date.parse(from) + passed * MS_PER_DAY).toISOString().slice(0, 10)
+          days[at] = (start + (end - start) * way) * (1 + wave * Math.sin(Math.PI * way))
+        }
+      }
+      return [[symbol, { currency: quote.currency, days: { ...days, [today]: quote.price } }]]
+    }),
+  )
+}
+
+export function activityOf(store: DemoStore, all: boolean, now: Date): ActivityData {
+  const breakdown = valued(store, now)
+  const { baseCurrency } = breakdown
+  const today = dayIn(now, store.settings.timeZone)
+  const entries = latestFirst(store.transactions)
+  const holdings = store.holdings.map((holding) => ({ ...holding, ...NO_SPLITS, createdAt: null }))
+  return {
+    baseCurrency,
+    dividends: dividendsOf(store, now),
+    entries: all ? entries : entries.slice(0, ACTIVITY_SHOWN),
+    count: entries.length,
+    names: store.holdings.map(({ id, name }) => [id, name]),
+    income: receivedIncome(entries, factorsTo(store.fxRates, baseCurrency), today),
+    expected: expectedIncome(
+      holdings,
+      entries,
+      { breakdown, fxRates: store.fxRates, splits: new Map() },
+      store.payouts,
+      today,
+    ),
+  }
+}
+
 /** The demo has no history of rates, so each trade counts at the rate of today. */
-export function wholeReturnOf(store: DemoStore, now: Date): PortfolioReturn {
+export function wholeReturnOf(store: DemoStore, now: Date, overTime = false): PortfolioReturn {
   const breakdown = valued(store, now)
   const days = store.transactions.map((entry) => entry.day)
-  const currencies = [
-    ...new Set([breakdown.baseCurrency, ...store.transactions.map(({ currency }) => currency)]),
-  ]
-  const rows = currencies.map((currency) => {
+  const currencies = new Set([
+    breakdown.baseCurrency,
+    ...store.transactions.map(({ currency }) => currency),
+  ])
+  const today = dayIn(now, store.settings.timeZone)
+  const prices = overTime ? demoCloses(store, today) : null
+  for (const { days: priced, currency } of prices?.values() ?? []) {
+    days.push(...Object.keys(priced))
+    currencies.add(currency)
+  }
+  const rows = [...currencies].map((currency) => {
     const perEuro = factorsTo(store.fxRates, currency)('EUR')
     return {
       series: currencySeries(currency),
@@ -817,6 +908,6 @@ export function wholeReturnOf(store: DemoStore, now: Date): PortfolioReturn {
     })),
     store.transactions,
     { breakdown, fxRates: store.fxRates, splits: new Map() },
-    { rows, today: dayIn(now, store.settings.timeZone) },
+    { rows, today, prices },
   )
 }

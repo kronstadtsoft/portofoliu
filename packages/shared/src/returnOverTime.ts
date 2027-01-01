@@ -542,3 +542,40 @@ export const trendOf = (
     ]
   })
 }
+
+/** Enough for a smooth line on a wide screen. */
+const TREND_DAYS = 260
+
+/**
+ * The period and index that were asked for, or else a year and the first index. The days of the
+ * other periods stay behind: ten years of them are most of a megabyte.
+ */
+export const shownOverTime = (
+  overTime: ReturnOverTime | null,
+  asked: Pick<URLSearchParams, 'get'>,
+) => {
+  if (overTime === null) {
+    return null
+  }
+  const { holdings, withoutPrices, periods, indexes, until } = overTime
+  const period =
+    periods.find(({ key }) => key === asked.get('period')) ??
+    periods.find(({ key }) => key === '1y') ??
+    periods.at(-1)
+  const compared = indexes.find(({ series }) => series === asked.get('index')) ?? indexes[0] ?? null
+  return {
+    holdings,
+    withoutPrices,
+    periods,
+    until: periods.length > 0 && periods.every(({ key }) => key === 'all') ? until : null,
+    indexes: indexes.map(({ series, name }) => ({ series, name })),
+    period: period?.key ?? null,
+    index: compared?.series ?? null,
+    trend:
+      period === undefined
+        ? []
+        : trendOf(overTime, period.since, compared?.series ?? '', TREND_DAYS),
+  }
+}
+
+export type ShownOverTime = NonNullable<ReturnType<typeof shownOverTime>>

@@ -1,14 +1,11 @@
-import type { PeriodRate, TrendDay } from '@portfolio/shared'
+import type { PeriodRate, ShownOverTime, TrendDay } from '@portfolio/shared'
 import { RETURN_PERIODS } from '@portfolio/shared'
 import { type PointerEvent, useState } from 'react'
 import { Link } from 'react-router'
 import { counted, phrase, rich, said, t } from '../i18n/text'
 import { formatDay, formatSignedPct } from '../lib/formats'
-import type { shownOverTime } from '../lib/transactions.server'
 import { HEAD_ROW } from './table'
 import { ChoiceLinks, QUIET_LINK, toneFor } from './ui'
-
-type Shown = NonNullable<ReturnType<typeof shownOverTime>>
 
 const OWN = phrase('Your investments')
 
@@ -219,7 +216,7 @@ function RateCell({ rate }: { rate: PeriodRate | undefined }) {
   )
 }
 
-function PeriodTable({ shown, index }: { shown: Shown; index: string | null }) {
+function PeriodTable({ shown, index }: { shown: ShownOverTime; index: string | null }) {
   return (
     <table className="w-full text-sm">
       <caption className="sr-only">{t('Return over each period')}</caption>
@@ -263,7 +260,7 @@ function PeriodTable({ shown, index }: { shown: Shown; index: string | null }) {
   )
 }
 
-function WithoutPrices({ rows }: { rows: Shown['withoutPrices'] }) {
+function WithoutPrices({ rows }: { rows: ShownOverTime['withoutPrices'] }) {
   if (rows.length === 0) {
     return null
   }
@@ -297,7 +294,7 @@ export function OverTime({
   shown,
   yearlyAbove,
 }: {
-  shown: Shown | null
+  shown: ShownOverTime | null
   /** The figure above this part is a money-weighted one. */
   yearlyAbove: boolean
 }) {

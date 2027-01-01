@@ -10,10 +10,13 @@ import { MAX_FONT_SCALE, space, TOUCH, useColors } from './theme'
 export function SheetScreen<T>({
   title,
   query,
+  onRefresh = query.refetch,
   children,
 }: {
   readonly title: string
   readonly query: UseQueryResult<T>
+  /** For a screen that reads more than the query. */
+  readonly onRefresh?: () => Promise<unknown>
   readonly children: (data: T) => ReactNode
 }) {
   const c = useColors()
@@ -47,7 +50,7 @@ export function SheetScreen<T>({
           <ErrorState query={query} />
         )
       ) : (
-        <ScreenScroll keyboardAware={true} onRefresh={() => query.refetch()}>
+        <ScreenScroll keyboardAware={true} onRefresh={onRefresh}>
           <SavedCopy query={query} />
           {children(data)}
         </ScreenScroll>

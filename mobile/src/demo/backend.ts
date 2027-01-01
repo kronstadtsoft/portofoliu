@@ -10,6 +10,7 @@ import {
   MS_PER_DAY,
   positionAfter,
   researchAlertsPath,
+  shownOverTime,
 } from '@portfolio/shared'
 import { File } from 'expo-file-system'
 import { ApiError, type FetchLike } from '@/lib/api'
@@ -28,6 +29,7 @@ import {
   sampleLedger,
 } from './sample'
 import {
+  activityOf,
   calendarOf,
   dashboardOf,
   eventOf,
@@ -457,12 +459,19 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       }
       return json(
         third === 'transactions'
-          ? transactionsOf(store, holding, clock())
+          ? transactionsOf(store, holding, clock(), params.get('entry'))
           : holdingAlertsOf(store, holding),
       )
     }
     if (head === 'return') {
-      return json(wholeReturnOf(store, clock()))
+      return json(
+        second === 'over-time'
+          ? { overTime: shownOverTime(wholeReturnOf(store, clock(), true).overTime, params) }
+          : wholeReturnOf(store, clock()),
+      )
+    }
+    if (head === 'activity') {
+      return json(activityOf(store, params.has('all'), clock()))
     }
     if (head === 'instruments') {
       return json({ matches: demoListings(params.get('q') ?? '') })

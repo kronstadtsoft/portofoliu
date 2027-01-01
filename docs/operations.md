@@ -518,8 +518,8 @@ Phone alerts ship turned off. Each platform is turned on by itself, in this orde
 4. **Publish an app build that can receive them.** iOS: check `aps-environment` is `production` in the
    IPA before the upload. Android: build with `PORTOFOLIU_GOOGLE_SERVICES` set to the path of
    Firebase's `google-services.json`.
-5. **Show the setting:** add `"vars": { "PUSH_PLATFORMS": "ios,android" }`, or one of the two, to
-   `apps/web/wrangler.jsonc`. A value set in the Cloudflare dashboard is lost at the next deploy.
+5. **Show the setting:** add `PUSH_PLATFORMS: bindings.text('ios,android')`, or one of the two, to `env` in
+   `apps/web/cloudflare.config.ts`. A value set in the Cloudflare dashboard is lost at the next deploy.
 
 `alertsPushed` in a run's summary counts the phones that got the alerts. To stop at once, delete the
 platform's secrets and take it out of `PUSH_PLATFORMS`.

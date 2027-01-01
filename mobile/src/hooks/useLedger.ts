@@ -1,3 +1,4 @@
+import type { ReturnPeriodKey } from '@portfolio/shared'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { useI18n } from '@/i18n'
@@ -152,12 +153,12 @@ export function useHoldingAlertsQuery(id: number) {
   })
 }
 
-export function useHoldingTransactionsQuery(id: number) {
+export function useHoldingTransactionsQuery(id: number, entry?: number) {
   const { api, session } = useSession()
   return useQuery({
-    queryKey: ['holding-transactions', session?.user.id, id],
+    queryKey: ['holding-transactions', session?.user.id, id, entry],
     enabled: session !== null && id > 0,
-    queryFn: () => api.getHoldingTransactions(id),
+    queryFn: () => api.getHoldingTransactions(id, entry),
   })
 }
 
@@ -167,6 +168,28 @@ export function useWholeReturnQuery() {
     queryKey: ['whole-return', session?.user.id],
     enabled: session !== null,
     queryFn: () => api.getWholeReturn(),
+  })
+}
+
+export function useReturnOverTimeQuery(asked: {
+  readonly period?: ReturnPeriodKey
+  readonly index?: string
+}) {
+  const { api, session } = useSession()
+  return useQuery({
+    queryKey: ['whole-return', session?.user.id, 'over-time', asked],
+    enabled: session !== null,
+    placeholderData: keepPreviousData,
+    queryFn: () => api.getReturnOverTime(asked),
+  })
+}
+
+export function useActivityQuery(all: boolean, enabled = true) {
+  const { api, session } = useSession()
+  return useQuery({
+    queryKey: ['activity', session?.user.id, all],
+    enabled: enabled && session !== null,
+    queryFn: () => api.getActivity(all),
   })
 }
 
@@ -271,6 +294,7 @@ export function useInvalidateLedger() {
       queryClient.invalidateQueries({ queryKey: ['holding-alerts'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-transactions'] }),
       queryClient.invalidateQueries({ queryKey: ['whole-return'] }),
+      queryClient.invalidateQueries({ queryKey: ['activity'] }),
       queryClient.invalidateQueries({ queryKey: ['exposure'] }),
       queryClient.invalidateQueries({ queryKey: ['holding-exposure'] }),
       queryClient.invalidateQueries({ queryKey: ['calendar'] }),

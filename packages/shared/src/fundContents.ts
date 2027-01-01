@@ -367,3 +367,32 @@ export function lookThrough(
     ),
   }
 }
+
+const COMPANIES_SHOWN = 15
+
+const OVERLAPS_SHOWN = 10
+
+/** The top of each list, with the names that tell two holdings apart. */
+export const shownCompanies = (look: LookThrough, names: ReadonlyMap<number, string>) => {
+  const nameOf = (id: number): string => names.get(id) ?? ''
+  return {
+    hasFunds: look.compared + look.unread.length > 0,
+    compared: look.compared,
+    unread: look.unread.map(({ id }) => ({ id, name: nameOf(id) })),
+    companies: look.companies.slice(0, COMPANIES_SHOWN).map((company) => ({
+      name: company.name,
+      value: company.value,
+      direct: company.direct,
+      within: company.holdingIds.map(nameOf),
+    })),
+    overlaps: look.overlaps
+      .slice(0, OVERLAPS_SHOWN)
+      .map(({ holdingIds: [one, other], ...rest }) => ({
+        ...rest,
+        one: nameOf(one),
+        other: nameOf(other),
+      })),
+  }
+}
+
+export type ShownCompanies = ReturnType<typeof shownCompanies>

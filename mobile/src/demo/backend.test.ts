@@ -232,6 +232,40 @@ describe('the demo ledger', () => {
     expect(data.history?.points).toHaveLength(0)
   })
 
+  test('adds the shares inside a fund to those owned directly', async () => {
+    const { look, total } = await open().getExposure('en')
+    const rail = look?.companies.find(({ name }) => name === 'Northwind Rail')
+    expect(rail?.direct).toBeCloseTo(180 * 64.8)
+    expect(rail?.value).toBeCloseTo(180 * 64.8 + 420 * 118.4 * 0.011)
+    expect(look?.compared).toBe(1)
+    expect(look?.companies.reduce((sum, { value }) => sum + value, 0)).toBeLessThan(total)
+  })
+
+  test('lists every transaction, with the income that came and that is expected', async () => {
+    const data = await open().getActivity(false)
+    expect(data.count).toBe(5)
+    expect(data.entries[0]?.type).toBe('dividend')
+    expect(data.income?.lastYear).toBe(216)
+    expect(data.expected?.holdings.map(({ name }) => name)).toEqual([
+      'Northwind Rail',
+      'Harbor Software',
+    ])
+    expect(data.expected?.holdings[0]?.amount).toBeCloseTo(180 * 2.45)
+    expect(data.expected?.unknown.map(({ name }) => name)).toEqual(['Government bond 2031'])
+  })
+
+  test('follows the return from day to day, with prices that agree with the trades', async () => {
+    const api = open()
+    const { overTime } = await api.getReturnOverTime({ period: '3m' })
+    expect(overTime?.withoutPrices).toEqual([])
+    expect(overTime?.period).toBe('3m')
+    expect(overTime?.trend.length).toBeGreaterThan(30)
+    expect(overTime?.trend.at(-1)?.own).toBeCloseTo(
+      overTime?.periods.find(({ key }) => key === '3m')?.total ?? Number.NaN,
+    )
+    expect(await api.getWholeReturn()).toMatchObject({ overTime: null })
+  })
+
   test('values everything in every base currency', async () => {
     const api = open()
     for (const baseCurrency of CURRENCY_CODES) {

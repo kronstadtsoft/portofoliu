@@ -1,4 +1,3 @@
-import { factorsTo, type LedgerTransaction } from '@portfolio/shared'
 import { data, redirect } from 'react-router'
 import { UnrecordedDividends } from '../components/dividends'
 import { ExpectedIncomeSection } from '../components/expected-income'
@@ -16,30 +15,16 @@ import {
   SavedNotice,
 } from '../components/ui'
 import { counted, t } from '../i18n/text'
+import { readAllTransactions } from '../lib/all-transactions.server'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
-import { dividendsToRecord, skipDividend } from '../lib/dividends.server'
-import { textOf, todayIso } from '../lib/ledger-fields'
+import { skipDividend } from '../lib/dividends.server'
+import { textOf } from '../lib/ledger-fields'
 import { NO_FAILURE } from '../lib/payload-errors'
-import { computePortfolio } from '../lib/portfolio.server'
 import { requireRowId } from '../lib/row.server'
-import {
-  distinctNames,
-  type IncomeRow,
-  type IncomeView,
-  incomeOf,
-  withDistinctNames,
-} from '../lib/transactions'
-import {
-  incomeFilter,
-  latestTransactions,
-  listTransactions,
-  readExpected,
-} from '../lib/transactions.server'
+import { type IncomeRow, type IncomeView, incomeRows } from '../lib/transactions'
 import { importedTradesNotice } from '../lib/transactions-import'
 import type { Route } from './+types/transactions'
-
-const whole = (entries: readonly LedgerTransaction[]) => ({ entries, count: entries.length })
 
 export function meta() {
   return [{ title: t('Transactions and income — Portofoliu') }]
@@ -49,33 +34,19 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const { searchParams } = new URL(request.url)
-  const all = searchParams.has('all')
-  const [portfolio, received, latest] = await Promise.all([
-    computePortfolio(cms),
-    listTransactions(cms, incomeFilter),
-    all ? listTransactions(cms).then(whole) : latestTransactions(cms),
-  ])
-  const { baseCurrency } = portfolio.breakdown
-  const names = distinctNames(portfolio.holdings, portfolio.accounts)
-  const today = todayIso(portfolio.timeZone)
-  const named = {
-    ...portfolio,
-    holdings: withDistinctNames(portfolio.holdings, portfolio.accounts),
-  }
-  const [dividends, expected] = await Promise.all([
-    dividendsToRecord(cms, named.holdings, named, today),
-    readExpected(cms, named, received),
-  ])
+  const {
+    entries,
+    names: named,
+    income,
+    ...rest
+  } = await readAllTransactions(cms, searchParams.has('all'))
+  const names = new Map(named)
   return {
-    dividends,
-    // The days are for the calendar, and there can be a hundred of them.
-    expected: expected === null ? null : { ...expected, dividends: [] },
-    baseCurrency,
-    shown: latest.entries,
-    count: latest.count,
+    ...rest,
+    shown: entries,
     names,
     notice: importedTradesNotice(searchParams),
-    income: incomeOf(received, names, factorsTo(portfolio.fxRates, baseCurrency), today),
+    income: incomeRows(income, names),
   }
 }
 

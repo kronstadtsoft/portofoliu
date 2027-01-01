@@ -17,6 +17,7 @@ import {
   oldestOf,
   type PushPlatform,
   readPushDevice,
+  shownOverTime,
   TWO_STEP_EXPIRED_CODE,
   TWO_STEP_REQUIRED_CODE,
   TWO_STEP_TOO_MANY_CODE,
@@ -30,6 +31,7 @@ import {
   readAlertInbox,
   readHoldingAlerts,
 } from './alerts.server'
+import { readAllTransactions } from './all-transactions.server'
 import { apiKeySection, apiKeyUsageQuery } from './api-keys'
 import { parseMonth, parseType, readEvents, shapeCalendar, UPCOMING_LIMIT } from './calendar-data'
 import { readMonthEvents } from './calendar-data.server'
@@ -48,7 +50,7 @@ import { asNumber, asRecord, asRelationId, asText, docsOf, query } from './cms-j
 import { CMS_COOKIE } from './cookies.server'
 import { dividendsIfRead, skipDividend } from './dividends.server'
 import { exposureIn } from './exposure'
-import { readExposure, readHoldingExposure } from './exposure.server'
+import { readExposurePage, readHoldingExposure } from './exposure.server'
 import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
 import { historyOf, historyRangeOf, rangeStart, readFrom } from './history'
 import { importHistoryData } from './history-import.server'
@@ -576,9 +578,9 @@ const labelLocaleOf = ({ url }: AuthedContext): LabelLocale =>
 
 async function handleExposure(ctx: AuthedContext): Promise<Response> {
   const locale = labelLocaleOf(ctx)
-  const { currency, split } = await readExposure(ctx.cms)
+  const { currency, split, look } = await readExposurePage(ctx.cms)
   const named = namedSplit(split, (field, key) => exposureLabel(field, key, locale))
-  return mobileJson({ ...named, currency })
+  return mobileJson({ ...named, currency, look })
 }
 
 async function handleHoldingExposure(ctx: AuthedContext, id: string): Promise<Response> {
@@ -745,6 +747,8 @@ async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promis
     return mobileJson({ code: 'not-found', error: 'Holding not found.' }, NOT_FOUND)
   }
   const { holding, entries, currency, today, read, indexes, splits, dividends } = found
+  // The phone opens an entry from the list of every holding, which can be older than these.
+  const wanted = ctx.url.searchParams.get('entry')
   return mobileJson({
     name: holding.name,
     currency,
@@ -756,7 +760,9 @@ async function handleHoldingTransactions(ctx: AuthedContext, id: string): Promis
     today,
     read,
     indexes,
-    entries: entries.slice(0, TRANSACTIONS_SHOWN),
+    entries: entries.filter(
+      (entry, index) => index < TRANSACTIONS_SHOWN || String(entry.id) === wanted,
+    ),
     count: entries.length,
   })
 }
@@ -1323,6 +1329,13 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   }
   if (head === 'return' && second === undefined && method === 'GET') {
     return mobileJson(await readWholeReturn(ctx.cms))
+  }
+  if (head === 'return' && second === 'over-time' && third === undefined && method === 'GET') {
+    const { overTime } = await readWholeReturn(ctx.cms, { overTime: true })
+    return mobileJson({ overTime: shownOverTime(overTime, ctx.url.searchParams) })
+  }
+  if (head === 'activity' && second === undefined && method === 'GET') {
+    return mobileJson(await readAllTransactions(ctx.cms, ctx.url.searchParams.has('all')))
   }
   if (head === 'exposure' && second === undefined && method === 'GET') {
     return handleExposure(ctx)

@@ -189,7 +189,7 @@ export function newHoldingDraft(currency: CurrencyCode): HoldingDraft {
     accountId: null,
     valuation: 'price-feed',
     symbol: '',
-    quantity: '1',
+    quantity: '',
     unitMultiplier: '1',
     manualAmount: '',
     manualCurrency: currency,

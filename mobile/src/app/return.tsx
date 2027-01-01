@@ -1,9 +1,11 @@
 import type { PortfolioReturn, ReturnFigures } from '@portfolio/shared'
+import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { Pressable } from 'react-native'
 import { useWholeReturnQuery } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
 import { formatIsoDay, formatSignedPct } from '@/lib/format'
+import { OverTimeCard } from '@/ui/OverTimeCard'
 import { Button, Card, Kicker, Note, Notice } from '@/ui/primitives'
 import { Figure, IndexCard, RATE_DIGITS, useMoney, useTone } from '@/ui/returns'
 import { SheetScreen } from '@/ui/SheetScreen'
@@ -151,6 +153,7 @@ function Return({ data }: { readonly data: PortfolioReturn }) {
         currency={currency}
         stale={rows.filter(({ stale }) => stale).length}
       />
+      <OverTimeCard yearlyAbove={whole.yearly} />
       {indexes.length === 0 ? (
         <Note>{t.wholeReturn.noIndex}</Note>
       ) : (
@@ -165,8 +168,13 @@ function Return({ data }: { readonly data: PortfolioReturn }) {
 
 export default function ReturnScreen() {
   const { t } = useI18n()
+  const queryClient = useQueryClient()
   return (
-    <SheetScreen title={t.wholeReturn.title} query={useWholeReturnQuery()}>
+    <SheetScreen
+      title={t.wholeReturn.title}
+      query={useWholeReturnQuery()}
+      onRefresh={() => queryClient.invalidateQueries({ queryKey: ['whole-return'] })}
+    >
       {(data) => <Return data={data} />}
     </SheetScreen>
   )

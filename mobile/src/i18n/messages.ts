@@ -4,6 +4,7 @@ import type {
   HistoryRowState,
   LeftOutGap,
   ReturnGap,
+  ReturnPeriodKey,
   TradeField,
   TransactionType,
 } from '@portfolio/shared'
@@ -70,7 +71,7 @@ export const en = {
       'import-empty': 'Choose a file or paste a list with one transaction on each row.',
       'import-too-large': 'That file is too large.',
       'import-not-text':
-        'That is not a CSV file. In Excel or Google Sheets, save the sheet as CSV first.',
+        'That file cannot be read. Choose a CSV file, or an Excel file (.xlsx) without a password. Save an older Excel file as .xlsx first.',
       'import-too-many':
         'That list has more than 500 rows. Split it into smaller files, the oldest first.',
       'import-sample': 'The sample cannot read files. Sign in to import your own list.',
@@ -406,8 +407,8 @@ export const en = {
   history: {
     title: 'Import transactions',
     open: 'Import past transactions',
-    lede: 'Bring in what you bought, sold and received in the past, from a CSV file of your broker. Your holdings stay as they are. You see every row before anything is saved.',
-    pick: 'Choose a CSV file',
+    lede: 'Bring in what you bought, sold and received in the past, from an Excel or CSV file of your broker. Your holdings stay as they are. You see every row before anything is saved.',
+    pick: 'Choose a file',
     paste: 'Or paste the list',
     pasteHint: 'Include the row with the headings. Up to 500 rows.',
     check: 'Check the list',
@@ -513,6 +514,41 @@ export const en = {
     boughtNote: 'Also with money from earlier sales.',
     noIndex:
       'No comparison with an index is shown. It needs index prices for every day you bought or sold, and an index that could have paid what you took out.',
+    overTime: {
+      title: 'Over time',
+      failed:
+        'The return over time cannot be shown right now, because the daily prices did not load.',
+      none: 'No holding has daily prices to follow yet. For a holding with a price symbol they arrive overnight, and then this part shows how your investments did over a month, a year and longer.',
+      own: 'Your investments',
+      period: 'Period',
+      periods: {
+        '1m': '1 month',
+        '3m': '3 months',
+        ytd: 'This year',
+        '1y': '1 year',
+        '3y': '3 years',
+        '5y': '5 years',
+        all: 'From the start',
+      } as Record<ReturnPeriodKey, string>,
+      aYear: '{rate} a year',
+      since: 'since {day}',
+      between: '{day} to {until}',
+      compare: 'Compare with',
+      chart: 'Chart, {period}. The figures below say the same.',
+      basis: {
+        one: 'Time-weighted, from the daily closing prices of {n} holding: money you added or took out does not change it, so you can compare it with a fund or an index.',
+        other:
+          'Time-weighted, from the daily closing prices of {n} holdings: money you added or took out does not change it, so you can compare it with a fund or an index.',
+      } as CountMessage,
+      yearlyAbove: 'The return per year above does count when your money went in.',
+      dividends: 'Dividends count on the day you recorded them.',
+      without: {
+        one: '{n} holding is not in these figures',
+        other: '{n} holdings are not in these figures',
+      } as CountMessage,
+      withoutNote:
+        'They have no daily prices that match their trades. Those of a new holding arrive overnight. One you price by hand has none, and neither has gold by the ounce or a Romanian government bond.',
+    },
     byHolding: 'By holding',
     perYear: 'per year',
     inTotal: 'in total',
@@ -526,6 +562,43 @@ export const en = {
       value: 'No current value',
       rate: 'No exchange rate for today or for one of its days',
     } as Record<LeftOutGap, string>,
+  },
+  activity: {
+    title: 'Transactions and income',
+    open: 'See your transactions and income',
+    empty:
+      'Record what you bought, sold and received in dividends and interest, from a holding or from a file. This screen then shows it all together.',
+    received: 'Income in the last 12 months',
+    receivedNote: 'Dividends and interest you recorded, at today’s exchange rates.',
+    unconverted: {
+      one: '{n} entry is left out because no exchange rate is stored.',
+      other: '{n} entries are left out because no exchange rate is stored.',
+    } as CountMessage,
+    byYear: 'By year',
+    byHolding: 'By holding, last 12 months',
+    expected: 'Expected in the next 12 months',
+    expectedNote:
+      'An estimate before tax, at today’s exchange rates: what you hold now, if each holding pays the same as in its last year. A company can change or stop its dividend.',
+    nothing: 'There is nothing to estimate from yet.',
+    yields: 'Yield {now}, on cost {cost}',
+    yieldNow: 'Yield {now}',
+    recorded: 'What you recorded in the last 12 months',
+    payments: {
+      one: '{n} dividend, {perUnit} a unit',
+      other: '{n} dividends, {perUnit} a unit',
+    } as CountMessage,
+    byMonth: 'By month',
+    byMonthNote:
+      'A dividend is in the month of its ex-dividend day. The money usually comes some weeks later.',
+    unknown: {
+      one: '{n} holding is not in these figures',
+      other: '{n} holdings are not in these figures',
+    } as CountMessage,
+    unknownNote:
+      'Nothing is known about what they pay: the source has no dividends for them or no amount to trust, as for shares priced in pence, or a stock split is recent. New holdings are read during the night. Income you record for them counts here.',
+    all: 'All transactions',
+    more: 'Show more',
+    moreFailed: 'The older transactions did not load.',
   },
   exposure: {
     title: 'Sectors and countries',
@@ -546,6 +619,20 @@ export const en = {
       both: 'Without sectors and countries',
     },
     notKnown: 'Not known',
+    companies: 'Companies you own the most of',
+    companiesNote: 'Directly and through funds.',
+    direct: 'Owned directly',
+    within: 'In {names}',
+    partly: '{money} directly, the rest through funds',
+    rest: 'Everything else',
+    common: 'What your funds have in common',
+    noneInCommon: 'No company is among the largest of two of your funds.',
+    pair: '{one} and {other}',
+    both: { one: '{n} company in both', other: '{n} companies in both' } as CountMessage,
+    commonNote:
+      'The part of each fund that is in the same companies, at the smaller of the two weights. Only the largest companies of each are compared, so the real figure can be higher.',
+    unread:
+      'On the website, the page of a fund can read the file with what it holds, and its companies are counted here. These have none yet: {names}.',
     missing: 'To describe',
     missingNote:
       'The page of a fund lists its sectors and countries, and you can paste them. A connected assistant can do it for you too.',
@@ -835,7 +922,7 @@ export const ro: Messages = {
       'import-empty': 'Alege un fișier sau lipește o listă cu câte o tranzacție pe rând.',
       'import-too-large': 'Fișierul este prea mare.',
       'import-not-text':
-        'Acesta nu este un fișier CSV. În Excel sau Google Sheets, salvează întâi foaia ca CSV.',
+        'Fișierul nu poate fi citit. Alege un fișier CSV sau un fișier Excel (.xlsx) fără parolă. Un fișier Excel mai vechi trebuie salvat întâi ca .xlsx.',
       'import-too-many':
         'Lista are peste 500 de rânduri. Împarte-o în fișiere mai mici, începând cu cel mai vechi.',
       'import-sample': 'Exemplul nu poate citi fișiere. Autentifică-te ca să imporți lista ta.',
@@ -1185,8 +1272,8 @@ export const ro: Messages = {
   history: {
     title: 'Importă tranzacții',
     open: 'Importă tranzacțiile din trecut',
-    lede: 'Adu ce ai cumpărat, vândut și încasat în trecut, dintr-un fișier CSV de la broker. Deținerile rămân cum sunt. Vezi fiecare rând înainte să se salveze ceva.',
-    pick: 'Alege un fișier CSV',
+    lede: 'Adu ce ai cumpărat, vândut și încasat în trecut, dintr-un fișier Excel sau CSV de la broker. Deținerile rămân cum sunt. Vezi fiecare rând înainte să se salveze ceva.',
+    pick: 'Alege un fișier',
     paste: 'Sau lipește lista',
     pasteHint: 'Include și rândul cu titlurile coloanelor. Cel mult 500 de rânduri.',
     check: 'Verifică lista',
@@ -1319,6 +1406,43 @@ export const ro: Messages = {
     boughtNote: 'Inclusiv cu bani din vânzări anterioare.',
     noIndex:
       'Nu apare o comparație cu un indice. Ea are nevoie de prețurile indicelui în fiecare zi în care ai cumpărat sau ai vândut și de un indice care ar fi putut plăti cât ai retras.',
+    overTime: {
+      title: 'În timp',
+      failed:
+        'Randamentul în timp nu poate fi afișat acum, fiindcă prețurile zilnice nu s-au încărcat.',
+      none: 'Nicio deținere nu are încă prețuri zilnice. Pentru o deținere cu simbol, ele sosesc peste noapte, iar aici apare apoi cum au mers investițiile tale într-o lună, într-un an și mai mult.',
+      own: 'Investițiile tale',
+      period: 'Perioada',
+      periods: {
+        '1m': '1 lună',
+        '3m': '3 luni',
+        ytd: 'Anul acesta',
+        '1y': '1 an',
+        '3y': '3 ani',
+        '5y': '5 ani',
+        all: 'De la început',
+      },
+      aYear: '{rate} pe an',
+      since: 'din {day}',
+      between: '{day} – {until}',
+      compare: 'Compară cu',
+      chart: 'Grafic, {period}. Cifrele de mai jos spun același lucru.',
+      basis: {
+        one: 'Ponderat în timp, din prețurile zilnice de închidere pentru {n} deținere: banii adăugați sau retrași nu îl schimbă, deci îl poți compara cu un fond sau cu un indice.',
+        other:
+          'Ponderat în timp, din prețurile zilnice de închidere pentru {n} dețineri: banii adăugați sau retrași nu îl schimbă, deci îl poți compara cu un fond sau cu un indice.',
+        many: 'Ponderat în timp, din prețurile zilnice de închidere pentru {n} de dețineri: banii adăugați sau retrași nu îl schimbă, deci îl poți compara cu un fond sau cu un indice.',
+      },
+      yearlyAbove: 'Randamentul pe an de mai sus ține cont de momentul în care ai pus banii.',
+      dividends: 'Dividendele contează în ziua în care le-ai înregistrat.',
+      without: {
+        one: '{n} deținere în afara acestor cifre',
+        other: '{n} dețineri în afara acestor cifre',
+        many: '{n} de dețineri în afara acestor cifre',
+      },
+      withoutNote:
+        'Nu au prețuri zilnice care să se potrivească cu tranzacțiile lor. Cele ale unei dețineri noi sosesc peste noapte. O deținere evaluată manual nu are, și nici aurul la uncie sau un titlu de stat românesc.',
+    },
     byHolding: 'Pe dețineri',
     perYear: 'pe an',
     inTotal: 'în total',
@@ -1332,6 +1456,46 @@ export const ro: Messages = {
       value: 'Nicio valoare curentă',
       rate: 'Lipsește cursul de azi sau cel dintr-una dintre zile',
     },
+  },
+  activity: {
+    title: 'Tranzacții și venituri',
+    open: 'Vezi tranzacțiile și veniturile',
+    empty:
+      'Înregistrează ce ai cumpărat, ce ai vândut și ce ai încasat din dividende și dobânzi, dintr-o deținere sau dintr-un fișier. Aici apar apoi toate la un loc.',
+    received: 'Venituri în ultimele 12 luni',
+    receivedNote: 'Dividendele și dobânzile înregistrate de tine, la cursul de azi.',
+    unconverted: {
+      one: '{n} înregistrare nu este inclusă, fiindcă lipsește cursul.',
+      other: '{n} înregistrări nu sunt incluse, fiindcă lipsește cursul.',
+      many: '{n} de înregistrări nu sunt incluse, fiindcă lipsește cursul.',
+    },
+    byYear: 'Pe ani',
+    byHolding: 'Pe dețineri, în ultimele 12 luni',
+    expected: 'Așteptat în următoarele 12 luni',
+    expectedNote:
+      'O estimare înainte de impozit, la cursul de azi: ce deții acum, dacă fiecare deținere plătește ca în ultimul an. O companie își poate schimba sau opri dividendul.',
+    nothing: 'Nu există încă date pentru o estimare.',
+    yields: 'Randament {now}, față de cost {cost}',
+    yieldNow: 'Randament {now}',
+    recorded: 'Ce ai înregistrat în ultimele 12 luni',
+    payments: {
+      one: '{n} dividend, {perUnit} pe unitate',
+      other: '{n} dividende, {perUnit} pe unitate',
+      many: '{n} de dividende, {perUnit} pe unitate',
+    },
+    byMonth: 'Pe luni',
+    byMonthNote:
+      'Un dividend apare în luna zilei ex-dividend. Banii vin de obicei cu câteva săptămâni mai târziu.',
+    unknown: {
+      one: '{n} deținere în afara acestor cifre',
+      other: '{n} dețineri în afara acestor cifre',
+      many: '{n} de dețineri în afara acestor cifre',
+    },
+    unknownNote:
+      'Nu se știe nimic despre ce plătesc: sursa nu are dividende pentru ele sau nu are o sumă de încredere, ca la acțiunile cu preț în pence, ori acțiunea s-a divizat de curând. Deținerile noi sunt citite noaptea. Veniturile pe care le înregistrezi pentru ele contează aici.',
+    all: 'Toate tranzacțiile',
+    more: 'Arată mai multe',
+    moreFailed: 'Tranzacțiile mai vechi nu s-au încărcat.',
   },
   exposure: {
     title: 'Sectoare și țări',
@@ -1353,6 +1517,24 @@ export const ro: Messages = {
       both: 'Fără sectoare și țări',
     },
     notKnown: 'Necunoscut',
+    companies: 'Companiile din care deții cel mai mult',
+    companiesNote: 'Direct și prin fonduri.',
+    direct: 'Deținută direct',
+    within: 'În {names}',
+    partly: '{money} direct, restul prin fonduri',
+    rest: 'Tot restul',
+    common: 'Ce au în comun fondurile tale',
+    noneInCommon: 'Nicio companie nu este printre cele mai mari din două dintre fondurile tale.',
+    pair: '{one} și {other}',
+    both: {
+      one: '{n} companie în ambele',
+      other: '{n} companii în ambele',
+      many: '{n} de companii în ambele',
+    },
+    commonNote:
+      'Partea din fiecare fond care se află în aceleași companii, la ponderea mai mică dintre cele două. Se compară doar companiile cele mai mari din fiecare, deci cifra reală poate fi mai mare.',
+    unread:
+      'Pe site, pagina unui fond poate citi fișierul cu deținerile lui, iar companiile se numără aici. Pentru acestea nu s-a citit încă niciun fișier: {names}.',
     missing: 'De completat',
     missingNote:
       'Pagina unui fond îi arată sectoarele și țările, iar tu le poți lipi aici. O poate face și un asistent conectat.',

@@ -12,6 +12,9 @@ import type { CurrencyCode } from './types'
 /** Five hundred trades with long names come to about half of this. */
 export const MAX_LIST_BYTES = 262_144
 
+/** A workbook is packed, so it is larger than the text of a list only when it holds more. */
+export const MAX_WORKBOOK_BYTES = 2 * 1024 * 1024
+
 export type HistoryRowState = 'new' | 'recorded' | 'left-out' | 'no-holding' | TradeRowProblem
 
 /** Something a list names, and the holding it stands for. */
