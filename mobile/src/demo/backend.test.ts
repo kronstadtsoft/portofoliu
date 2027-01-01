@@ -108,13 +108,13 @@ describe('the demo ledger', () => {
     const tooMany = { ...trade, type: 'sell', quantity: 500, amount: 1, changesHolding: true }
     await expect(api.createTransaction(tooMany)).rejects.toMatchObject({ code: 'trade-too-many' })
     const dollars = { ...trade, type: 'buy', quantity: 1, amount: 60, currency: 'USD' }
-    await expect(api.createTransaction({ ...dollars, changesHolding: true })).rejects.toMatchObject(
-      {
-        about: 'EUR',
-        code: 'trade-currency',
-      },
-    )
-    expect((await api.getHoldingTransactions(2)).count).toBe(4)
+    await api.createTransaction({ ...dollars, changesHolding: true })
+    const after = await api.getHoldingTransactions(2)
+    expect(after.count).toBe(5)
+    expect(after.read).toMatchObject({
+      ok: true,
+      performance: { currency: 'EUR', converted: true },
+    })
   })
 
   test('adds the returns of the holdings up, and names those without a purchase', async () => {

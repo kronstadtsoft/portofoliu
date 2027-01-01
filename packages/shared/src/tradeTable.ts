@@ -1,6 +1,7 @@
 import { calendarDay } from './closeDate'
 import { toCurrencyCode } from './currencies'
 import type { DecimalMark } from './decimal'
+import { FOREIGN_TRADE_HEADINGS } from './foreignHeadings'
 import {
   codesIn,
   columnsNamed,
@@ -182,14 +183,19 @@ const TRADE_HEADINGS: Readonly<Record<TradeField, readonly string[]>> = {
 const SEARCH_ORDER = searchFor(
   ['symbol', 'price', 'fee', 'amount', ...TRADE_FIELDS],
   TRADE_HEADINGS,
+  FOREIGN_TRADE_HEADINGS,
 )
 
 // An amount under one of these has no fees in it yet. Any other one is taken as the final sum.
-const BEFORE_FEES = /^(?:proceeds|gross|trade value|value|valoare)\b(?! (?:neta|totala))/u
+const BEFORE_FEES =
+  /^(?:proceeds|gross|trade value|value|valoare|kurswert|wert|bruttobetrag|montant brut|valeur|waarde|controvalore|valore|valor)\b(?! (?:neta|totala))/u
 
-const CURRENCY_WORDS = /\b(?:currency|moneda|valuta)\b/u
+// The foreign words only at the start: `Wert in Fremdwährung` is an amount.
+const CURRENCY_WORDS =
+  /\b(?:currency|moneda|valuta)\b|^(?:\w*wahrung|devise|divisa|munt(?:eenheid)?)\b/u
 
-const FEE_WORDS = /\b(?:fees?|commissions?|tax(?:es)?|charges?|comision|comisioane|taxe?)\b/u
+const FEE_WORDS =
+  /\b(?:fees?|commissions?|tax(?:es)?|charges?|comision|comisioane|taxe?|\w*(?:gebuhr(?:en)?|kosten|steuern?|belasting)|provision|entgelt|frais|courtage|impots?|commissioni|spese|impost[ae]|comisiones|costes|gastos|impuestos?)\b/u
 
 // `Total shares` is not an amount, and the day a trade settles is not the day it happened.
 const NOT_THE_FIELD: Readonly<Partial<Record<TradeField, RegExp>>> = {
@@ -197,7 +203,7 @@ const NOT_THE_FIELD: Readonly<Partial<Record<TradeField, RegExp>>> = {
     `${FEE_WORDS.source}|\\b(?:quantity|shares?|units?|cantitate|actiuni)\\b`,
     'u',
   ),
-  date: /settle|decontar/u,
+  date: /settle|decontar|valuta|valeur|\bvalor\b|regolamento|liquidacion/u,
 }
 
 /** `Date / time` as `Date/time`. A pattern for this would run slowly on a long run of spaces. */
@@ -222,7 +228,10 @@ const namedIn = (headers: readonly string[]): TradeColumns => {
     return (
       CURRENCY_WORDS.test(name) &&
       !FEE_WORDS.test(name) &&
-      (found.amount === undefined || !/price|share|pret/u.test(name))
+      (found.amount === undefined ||
+        !/price|share|pret|kurs|preis|cours|prix|koers|prijs|precio|prezzo|cotation|cotizacion|quotazione/u.test(
+          name,
+        ))
     )
   })
   return currency === -1 ? found : { ...found, currency }
@@ -258,7 +267,14 @@ const leavesFeesOut = (table: ImportTable, columns: TradeColumns): boolean | nul
 /** The columns a history names. A column of fees counts only when the amount leaves them out. */
 const guessTradeColumns = (table: ImportTable): TradeColumns => {
   const { headers } = table
-  const { fee, ...columns } = namedIn(headers)
+  const named = namedIn(headers)
+  // In German `Valuta` is the day of value, and another column has the currency.
+  const isDay = table.rows.some(
+    (row) => readDay(row[named.currency ?? -1] ?? '', 'day-first') !== null,
+  )
+  const { fee, ...columns } = isDay
+    ? namedIn(headers.map((header, at) => (at === named.currency ? '' : header)))
+    : named
   const amount = columns.amount === undefined ? '' : (headers[columns.amount] ?? '')
   if (fee === undefined) {
     return columns
@@ -345,26 +361,49 @@ const MONTHS = 12
 
 const CENTURY = 2000
 
-// The first three letters of each month, in English and in Romanian.
+// The first three letters of each month, in the languages of the headings.
 const MONTH_NAMES: Readonly<Record<string, number>> = {
   jan: 1,
   ian: 1,
+  gen: 1,
+  ene: 1,
   feb: 2,
+  fev: 2,
   mar: 3,
+  mrz: 3,
+  mrt: 3,
+  maa: 3,
   apr: 4,
+  avr: 4,
+  abr: 4,
   may: 5,
   mai: 5,
+  mei: 5,
+  mag: 5,
   jun: 6,
   iun: 6,
+  giu: 6,
   jul: 7,
   iul: 7,
+  lug: 7,
   aug: 8,
+  ago: 8,
+  aou: 8,
   sep: 9,
+  set: 9,
   oct: 10,
+  okt: 10,
+  ott: 10,
   nov: 11,
   noi: 11,
   dec: 12,
+  dez: 12,
+  dic: 12,
 }
+
+// In French these two start alike.
+const monthOf = (word: string): number | undefined =>
+  word.startsWith('juin') ? 6 : word.startsWith('juil') ? 7 : MONTH_NAMES[word.slice(0, 3)]
 
 const dayOf = (year: number, month: number, day: number): string | null => {
   const at = calendarDay(
@@ -392,10 +431,9 @@ const readDay = (text: string, order: DayOrder | null): string | null => {
   }
   const words = plain(text)
   const named =
-    /^(?<day>\d{1,2})[ -](?<month>[a-z]{3})[a-z]*\.?,?[ -](?<year>\d{4}|\d{2})(?!\d)/u.exec(
-      words,
-    ) ?? /^(?<month>[a-z]{3})[a-z]*\.? (?<day>\d{1,2}),? (?<year>\d{4})(?!\d)/u.exec(words)
-  const month = MONTH_NAMES[named?.groups?.['month'] ?? '']
+    /^(?<day>\d{1,2})\.?[ -](?<month>[a-z]{3,})\.?,?[ -](?<year>\d{4}|\d{2})(?!\d)/u.exec(words) ??
+    /^(?<month>[a-z]{3,})\.? (?<day>\d{1,2}),? (?<year>\d{4})(?!\d)/u.exec(words)
+  const month = monthOf(named?.groups?.['month'] ?? '')
   return month === undefined
     ? null
     : dayOf(yearOf(named?.groups?.['year'] ?? ''), month, Number(named?.groups?.['day']))
@@ -422,18 +460,22 @@ const readTime = (text: string): string | null => {
   return `${String(hours).padStart(2, '0')}:${minute}:${second}`
 }
 
-const TIME_COLUMN = /^(?:time|trade time|execution time|ora)$/u
+const TIME_COLUMN = /^(?:time|trade time|execution time|ora|uhrzeit|zeit|heure|tijd|hora)$/u
 
 // A trade that was undone or never done, money that came back, or a balance.
 const NO_TRADE =
-  /cancel|anula|storn|revers|correct|corecti|reject|respins|expir|fail|esuat|pending|refund|rebate|ramburs|\(ca\.?\)|\bsold (?:initial|final|precedent|anterior|curent|disponibil)/u
+  /^(?:saldo|solde)\b|annul|erstatt|rimbors|rembours|reembols|devoluc|teruggave|terugbetal|correz|correcc|rettific|rectific|extourne|ruckbuch|terugboek|korrekt|korrig|abgelehnt|abgebrochen|rejet|refus|geweiger|rifiut|rechaz|cancel|anula|storn|revers|correct|corecti|reject|respins|expir|fail|esuat|pending|refund|rebate|ramburs|\(ca\.?\)|\bsold (?:initial|final|precedent|anterior|curent|disponibil)/u
+
+// What the state of an order that was not carried out says. Too common to be looked for elsewhere.
+const NOT_DONE =
+  /pendiente|en attente|en cours|in attesa|in behandeling|ausstehend|\boffen|\b(?:nicht|no|non|niet)\b.{0,3}(?:ausgef|durchgef|execut|ejecut|esegui|uitgevoer)|ineseguit|verfallen|vervallen|scadut|caducad|gestrichen|geloscht/u
 
 // Interactive Brokers repeats under a sale each lot that it closed.
 const LOT_ROW = /^(?:closed.?lot|wash sale)s?$/u
 
 // What a dividend says about its tax does not make it one.
 const ON_ITS_TAX =
-  /\b(?:tax.exempt(?:ed)?|tax.free|(?:net|after|before) (?:of )?tax|non.?taxable|scutit)\b/u
+  /\b(?:tax.exempt(?:ed)?|tax.free|(?:net|after|before) (?:of )?tax|(?:vor|nach) steuern?|(?:voor|na) belasting|net(?:te)? d.impots?|(?:avant|apres) impots?|al netto (?:delle imposte|della ritenuta)|(?:antes|despues) de impuestos|non.?taxable|scutit)\b/u
 
 // The first match counts, so a tax on a dividend is not income and a reinvested one is a purchase.
 // `You sold` comes before the name of what was sold, which can have any other word in it.
@@ -442,15 +484,39 @@ const BEFORE_VERB = '^(?:(?:you|market|limit|stop) )*'
 const NOT_ITS_FEE = '(?! (?:fee|commission|tax|comision))'
 
 const TYPE_WORDS: readonly (readonly [RegExp, TransactionType])[] = [
-  [new RegExp(`${BEFORE_VERB}(?:buy|bought|cumpar\\w*|achizit\\w*)\\b${NOT_ITS_FEE}`, 'u'), 'buy'],
-  [new RegExp(`${BEFORE_VERB}(?:sell|sold|vanzare|vandut)\\b${NOT_ITS_FEE}`, 'u'), 'sell'],
-  [/\btax|withh|impozit|\bfees?\b|commission|comision/u, 'fee'],
-  [/reinvest|^drip$/u, 'buy'],
-  [/divid|distribution/u, 'dividend'],
-  [/\binterest\b|dobanda|dobanzi|coupon|cupon/u, 'interest'],
+  [
+    new RegExp(
+      `${BEFORE_VERB}(?:buy|bought|cumpar\\w*|achizit\\w*|kauf|koop|aankoop|achat|acquisto|compra)\\b${NOT_ITS_FEE}`,
+      'u',
+    ),
+    'buy',
+  ],
+  [
+    new RegExp(
+      `${BEFORE_VERB}(?:sell|sold|vanzare|vandut|verkauf|verkoop|vente|vendita|venta)\\b${NOT_ITS_FEE}`,
+      'u',
+    ),
+    'sell',
+  ],
+  [
+    /\btax|withh|impozit|\bfees?\b|commission|comision|steuer|gebuhr|belasting|impost|impuesto|retencion|ritenuta|\bimpots?\b|\bretenues?\b|\bprelevements? (?:socia|fisca|forfait|liberatoire|.*divid)|precompte|voorheffing|solidaritatszuschlag|debiteur|sollzins|debetrente|\b(?:frais|kosten|spese|gastos)\b/u,
+    'fee',
+  ],
+  [/reinver|reinvest|wiederanlage|herbeleg|^drip$/u, 'buy'],
+  [/divid|distribution|ausschuttung|ertragsgutschrift|distribuzione/u, 'dividend'],
+  [
+    /\binterest\b|dobanda|dobanzi|coupon|cupon|\bzins|\binteret|\brente\b|\binteress[ie]\b|\binteres(?:es)?\b|cedol/u,
+    'interest',
+  ],
   [/rascumpar|redemption/u, 'sell'],
-  [/^[bc]$|\bbuy\b|bought|purchase|cumpar|achizit/u, 'buy'],
-  [/^[sv]$|\bsell\b|\bsold\b|\bsale\b|vanzare|vandut|vanz/u, 'sell'],
+  [
+    /^[bc]$|\bbuy\b|(?:\b|wertpapier|aktien)kauf\b|\b(?:aan)?koop\b|\bachat|\bacquist|\bcompra|sparplan|bought|purchase|cumpar|achizit/u,
+    'buy',
+  ],
+  [
+    /^[sv]$|\bsell\b|\bsold\b|\bsale\b|vanzare|vandut|vanz|verkauf|verkoop|\bvente|vendit|\bventa/u,
+    'sell',
+  ],
 ]
 
 /** What happened, by the words for it, or by the sign of the units in a list without words. */
@@ -469,7 +535,7 @@ const typeIn = (
 
 const NO_NAME = /^(?:[-–—]+|#?n\/a)$/iu
 
-const STATUS = /\b(?:status|state|stare)\b/u
+const STATUS = /\b(?:status|state|stare|statut|stato|estado)\b/u
 
 /** One row of a history, or the first thing in it that could not be read. */
 const tradeRowFrom = (
@@ -483,7 +549,13 @@ const tradeRowFrom = (
     const at = columns[field] ?? -1
     const heading = plain(headers[at] ?? '')
     const own = headers.findIndex((header) =>
-      [`currency (${heading})`, `${heading} currency`].includes(plain(header)),
+      [
+        `currency (${heading})`,
+        `${heading} currency`,
+        `wahrung ${heading}`,
+        `devise ${heading}`,
+        `divisa ${heading}`,
+      ].includes(plain(header)),
     )
     const beside = headers[at + 1] === unnamed(at + 1) ? (row[at + 1] ?? '') : ''
     return row[own] || (currencyNamed(beside) === null ? '' : beside) || cell('currency')
@@ -510,7 +582,8 @@ const tradeRowFrom = (
     const undone = row.some(
       (text, at) =>
         LOT_ROW.test(plain(text)) ||
-        (STATUS.test(plain(headers[at] ?? '')) && NO_TRADE.test(plain(text))),
+        (STATUS.test(plain(headers[at] ?? '')) &&
+          [NO_TRADE, NOT_DONE].some((words) => words.test(plain(text)))),
     )
     if (type === null || undone) {
       return 'type'

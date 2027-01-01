@@ -1,5 +1,6 @@
 import { calendarDay } from './closeDate'
 import { roundTo } from './conversion'
+import type { FactorOn } from './indexReturn'
 import type { StockSplit } from './market'
 import { MS_PER_DAY, utcDay } from './time'
 import type { CurrencyCode } from './types'
@@ -108,11 +109,13 @@ export const positionAfter = (
   }
 }
 
-/** Why no return can be stated from the entries. */
+/** Why no return can be stated from the entries. `currencies`: several, and not a rate for each day. */
 export type ReturnGap = 'no-trades' | 'currencies' | 'split' | 'quantity' | 'outdated' | 'value'
 
 export interface Performance {
   readonly currency: CurrencyCode
+  /** Entries in other currencies are in it at the rate of their day. */
+  readonly converted?: true
   readonly invested: number
   readonly income: number
   readonly fees: number
@@ -378,24 +381,56 @@ export interface Held {
   readonly valueIn: (currency: CurrencyCode) => number | null
 }
 
+const hasSeveral = (entries: readonly Transaction[]): boolean =>
+  new Set(entries.map(({ currency }) => currency)).size > 1
+
+/** The entries in this currency, each at the rate of its day. Null when one has no rate. */
+export const convertedTo = <Entry extends Transaction>(
+  currency: CurrencyCode,
+  entries: readonly Entry[],
+  factorOn: FactorOn,
+): readonly Entry[] | null => {
+  const converted = entries.flatMap((entry) => {
+    const factor = factorOn(entry.currency, currency, entry.day)
+    return factor === null ? [] : [{ ...entry, amount: entry.amount * factor, currency }]
+  })
+  return converted.length === entries.length ? converted : null
+}
+
 /**
- * What a holding gained, when its entries explain it: they are in one currency and they add up to
- * what is held. Anything else would state a figure that leaves a part out.
+ * The entries in the currency of the first purchase, each at the rate of its own day, so that what
+ * a currency gained or lost is part of the return. Null when a day has no rate.
+ */
+export const inOneCurrency = <Entry extends Transaction>(
+  entries: readonly Entry[],
+  factorOn: FactorOn | null,
+): readonly Entry[] | null => {
+  const currency = inOrder(entries).find(({ type }) => type === 'buy')?.currency
+  if (currency === undefined || !hasSeveral(entries)) {
+    return entries
+  }
+  return factorOn === null ? null : convertedTo(currency, entries, factorOn)
+}
+
+/**
+ * What a holding gained, when its entries explain it: they can be put in one currency and they add
+ * up to what is held. Anything else would state a figure that leaves a part out.
  */
 export const performanceOf = (
   transactions: readonly Transaction[],
   { quantity, splitPending, splits, outdated, valueIn }: Held,
   today: string,
+  factorOn: FactorOn | null = null,
 ): PerformanceRead => {
-  const entries = inOrder(transactions)
-  const first = entries[0]
-  if (first === undefined || !entries.some(({ type }) => type === 'buy')) {
+  if (!transactions.some(({ type }) => type === 'buy')) {
     return { ok: false, gap: 'no-trades' }
   }
-  const { currency, day: since } = first
-  if (entries.some((entry) => entry.currency !== currency)) {
+  const entries = inOrder(inOneCurrency(transactions, factorOn) ?? [])
+  const first = entries[0]
+  if (first === undefined) {
     return { ok: false, gap: 'currencies' }
   }
+  const { currency, day: since } = first
   if (splitPending) {
     return { ok: false, gap: 'split' }
   }
@@ -423,6 +458,7 @@ export const performanceOf = (
     ok: true,
     performance: {
       currency,
+      ...(hasSeveral(transactions) ? { converted: true as const } : {}),
       invested: roundTo(invested, CENTS),
       income: roundTo(income, CENTS),
       fees: roundTo(fees, CENTS),

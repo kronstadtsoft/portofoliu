@@ -286,8 +286,8 @@ export const ANSWERS = {
     'Acțiunea acestei dețineri s-a divizat. Răspunde întâi la divizare, în Dețineri, apoi înregistrează tranzacția.',
   'Not saved: the holding changed while the trade was being recorded. Record it again.':
     'Nesalvat: deținerea s-a schimbat în timp ce înregistrai tranzacția. Înregistreaz-o din nou.',
-  'The cost of this holding is in {currency}. Enter the amount in {same}, or record the purchase as one the holding already includes.':
-    'Costul acestei dețineri este în {currency}. Scrie suma în {same} sau bifează că deținerea include deja cumpărarea.',
+  'The cost of this holding is in {currency}, and no exchange rate is stored for that day. Enter the amount in {same}, or record the purchase as one the holding already includes.':
+    'Costul acestei dețineri este în {currency} și nu avem cursul valutar din acea zi. Scrie suma în {same} sau bifează că deținerea include deja cumpărarea.',
 
   // Settings
   'Use a time zone name from the list, spelled as listed, such as Europe/Bucharest or UTC. An offset such as +02:00 is not a time zone.':

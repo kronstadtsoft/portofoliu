@@ -3,13 +3,16 @@ import {
   asRecord,
   type CurrencyCode,
   calendarDay,
+  factorOnDay,
   isLiabilityKind,
   isTrade,
   MS_PER_DAY,
+  type Paid,
   type Position,
   parseMarket,
   pendingSplitOf,
   positionAfter,
+  rateSeriesFor,
   splitDecisionsOf,
   TRANSACTION_TYPES,
   type TradeProblem,
@@ -58,10 +61,13 @@ const CHANGED_MEANWHILE =
   'Not saved: the holding changed while the trade was being recorded. Record it again.'
 
 const otherCurrency = (currency: string | undefined): string =>
-  `The cost of this holding is in ${currency}. Enter the amount in ${currency}, or record the ` +
+  `The cost of this holding is in ${currency}, and no exchange rate is stored for that day. ` +
+  `Enter the amount in ${currency}, or record the ` +
   'purchase as one the holding already includes.'
 
 const TRADE_PLAN = 'tradePlan'
+
+const ISO_DAY_LENGTH = '2026-12-24'.length
 
 interface TradePlan {
   readonly holding: number
@@ -178,6 +184,25 @@ const splitPending = async (
   return pendingSplitOf(candidate, splits) !== undefined
 }
 
+/** What was paid in another currency, at the rate of its day. Null when none is stored. */
+const paidAs = async (
+  req: PayloadRequest,
+  { amount, currency }: Paid,
+  into: CurrencyCode,
+  day: string,
+): Promise<Paid | null> => {
+  const { docs } = await req.payload.find({
+    collection: 'market-history',
+    depth: 0,
+    overrideAccess: true,
+    pagination: false,
+    req,
+    where: { series: { in: [...rateSeriesFor([currency, into])] } },
+  })
+  const factor = factorOnDay(docs)(currency, into, day.slice(0, ISO_DAY_LENGTH))
+  return factor === null ? null : { amount: amount * factor, currency: into }
+}
+
 /** The holding's own fields after the trade. Selling the last unit closes it on that day. */
 const changeFrom = (after: Position, day: string): TradePlan['change'] => ({
   quantity: after.quantity,
@@ -236,12 +261,14 @@ const planTrade: CollectionBeforeValidateHook<Transaction> = async ({ data, oper
     return data
   }
   const before = positionOf(row)
-  const after = positionAfter(before, {
-    type,
-    quantity: quantity ?? 0,
-    amount: amount ?? 0,
-    currency: paidIn,
-  })
+  const trade = { type, quantity: quantity ?? 0, amount: amount ?? 0, currency: paidIn }
+  const asPaid = positionAfter(before, trade)
+  // The holding keeps one cost in one currency. The entry keeps what was paid.
+  const converted =
+    asPaid === 'currency' && before.cost !== null
+      ? await paidAs(req, trade, before.cost.currency, String(date))
+      : null
+  const after = converted === null ? asPaid : positionAfter(before, { ...trade, ...converted })
   if (typeof after === 'string') {
     return refuse(req, [problemOf(after, before)])
   }

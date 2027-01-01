@@ -167,3 +167,67 @@ test('a member records trades and income and sees the return', async ({ browser,
     ])
   }
 })
+
+test('a purchase in a second currency joins the cost and the return at the rate of its day', async ({
+  browser,
+  playwright,
+}) => {
+  const owner = await ownerContext(playwright)
+  const market = createMarketFixtures(owner)
+  let tenant: Tenant | undefined
+  try {
+    tenant = await createTenant(playwright, owner, 'currencies', String(Date.now()))
+    const fund = await createDoc(tenant.api, 'holdings', {
+      name: 'World fund',
+      kind: 'fund',
+      valuation: 'manual',
+      quantity: 10,
+      costBasis: { amount: 1000, currency: 'EUR' },
+      manualValue: { amount: 1000, currency: 'EUR' },
+    })
+    const page = await tenantPage(browser, tenant)
+    const record = async (daysAgo: number, units: string, amount: string, currency: string) => {
+      await page.goto(`/transactions/new?holding=${fund}`)
+      await page.getByLabel('Date').fill(day(daysAgo))
+      await page.getByLabel('Quantity').fill(units)
+      await page.getByLabel('Amount', { exact: true }).fill(amount)
+      await page.getByLabel('Currency').selectOption(currency)
+    }
+    const save = page.getByRole('button', { name: 'Record transaction' })
+    await record(300, '10', '1000', 'EUR')
+    await page.getByLabel('The holding already includes this').check()
+    await save.click()
+    await expect(page.getByText('Recorded the transaction.')).toBeVisible()
+
+    await record(100, '5', '600', 'USD')
+    await save.click()
+    await expect(page.getByRole('alert')).toContainText('no exchange rate is stored for that day')
+    await market.seed('market-history', { series: 'EUR-USD', days: { [day(101)]: 1.2 } })
+    await save.click()
+    await expect(page.getByText('added it to the holding')).toBeVisible()
+    await page.goto(`/holdings/${fund}/edit`)
+    await expect(page.getByLabel('Cost basis', { exact: true })).toHaveValue('1500')
+    await page.getByLabel('Current value', { exact: true }).fill('1800')
+    await page.getByRole('button', { name: 'Save holding' }).click()
+    await expect(page.getByText('Updated World fund.')).toBeVisible()
+
+    await page.goto(`/holdings/${fund}/transactions`)
+    const result = page.getByRole('region', { name: 'Return' })
+    await expect(result).toContainText('+20.0%')
+    await expect(result).toContainText('+300.00')
+    await expect(result).toContainText('In EUR. Amounts in another currency are converted')
+    await expect(page.getByRole('table', { name: 'Transactions' })).toContainText('600.00')
+    await page.context().close()
+  } finally {
+    const made = tenant
+    await runTeardown([
+      market.cleanup,
+      async () => {
+        if (made !== undefined) {
+          await destroyTenant(owner, made)
+        }
+      },
+      () => owner.dispose(),
+    ])
+  }
+})

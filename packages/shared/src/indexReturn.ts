@@ -2,7 +2,16 @@ import { calendarDay } from './closeDate'
 import { roundTo } from './conversion'
 import { asArray, asFiniteNumber, asNonEmptyString, asRecord } from './json'
 import { MS_PER_DAY, utcDay } from './time'
-import { type Performance, ratePctOf, signed, type Transaction } from './transactions'
+import {
+  type Held,
+  inOneCurrency,
+  type Performance,
+  type PerformanceRead,
+  performanceOf,
+  ratePctOf,
+  signed,
+  type Transaction,
+} from './transactions'
 import type { CurrencyCode } from './types'
 
 const CENTS = 2
@@ -55,14 +64,15 @@ export type DaySeries = Readonly<Record<string, number>>
 
 export const currencySeries = (currency: CurrencyCode): string => `${PIVOT}-${currency}`
 
+/** The stored series with the rates between these currencies. */
+export const rateSeriesFor = (currencies: readonly CurrencyCode[]): readonly string[] => [
+  ...new Set(currencies.filter((code) => code !== PIVOT).map(currencySeries)),
+]
+
 /** The stored series that a comparison in these currencies reads. */
 export const seriesFor = (...currencies: readonly CurrencyCode[]): readonly string[] => [
-  ...new Set([
-    ...COMPARED_INDEXES.map(({ series }) => series),
-    ...[...currencies, ...COMPARED_INDEXES.map((index) => index.currency)]
-      .filter((code) => code !== PIVOT)
-      .map(currencySeries),
-  ]),
+  ...COMPARED_INDEXES.map(({ series }) => series),
+  ...rateSeriesFor([...currencies, ...COMPARED_INDEXES.map((index) => index.currency)]),
 ]
 
 type StoredSeries = ReadonlyMap<string | undefined, Readonly<Record<string, unknown>>>
@@ -75,12 +85,11 @@ export const seriesIn = (rows: readonly unknown[]): StoredSeries =>
     }),
   )
 
-/** The rows of `market-history` that these currencies need, from the CMS. */
-export const readMarketHistory = async (
+/** These rows of `market-history`, from the CMS. */
+const readSeries = async (
   read: (path: string) => Promise<unknown>,
-  currencies: readonly CurrencyCode[],
+  series: readonly string[],
 ): Promise<readonly unknown[]> => {
-  const series = seriesFor(...currencies)
   const query = new URLSearchParams({
     depth: '0',
     limit: String(series.length),
@@ -89,6 +98,12 @@ export const readMarketHistory = async (
   const answer = await read(`/api/market-history?${query.toString()}`)
   return asArray(asRecord(answer)?.['docs']) ?? []
 }
+
+/** The rows of `market-history` that a comparison in these currencies needs, from the CMS. */
+export const readMarketHistory = (
+  read: (path: string) => Promise<unknown>,
+  currencies: readonly CurrencyCode[],
+): Promise<readonly unknown[]> => readSeries(read, seriesFor(...currencies))
 
 /** The last value on or before a day, or null when the market had been closed too long. */
 export const valueOn = (
@@ -204,12 +219,50 @@ export const indexReturns = (
   })
 }
 
-/** The same, read from the CMS. A return stands without it, so a failed read gives none. */
-export const readIndexReturns = async (
+const currenciesOf = (entries: readonly Transaction[]): readonly CurrencyCode[] => [
+  ...new Set(entries.map(({ currency }) => currency)),
+]
+
+/**
+ * The rate of each day between the currencies of each holding. Null when none has several, and
+ * when the rates cannot be read: a return that needs one then says that it is missing.
+ */
+export const readFactorOn = async (
+  read: (path: string) => Promise<unknown>,
+  holdings: readonly (readonly CurrencyCode[])[],
+): Promise<FactorOn | null> => {
+  const mixed = holdings.filter((currencies) => new Set(currencies).size > 1).flat()
+  return mixed.length === 0
+    ? null
+    : await readSeries(read, rateSeriesFor(mixed)).then(factorOnDay, () => null)
+}
+
+export interface HoldingReturn {
+  readonly read: PerformanceRead
+  /** The same money in each index. Empty when there is no return, or no index to compare with. */
+  readonly indexes: readonly IndexReturn[]
+}
+
+/**
+ * What a holding gained, and the same money in each index, with the rates and closes of the CMS.
+ * The return stands without the indexes, so a failed read leaves them out.
+ */
+export const readHoldingReturn = async (
   read: (path: string) => Promise<unknown>,
   entries: readonly Transaction[],
-  performance: Measured,
-): Promise<readonly IndexReturn[]> => {
-  const rows = await readMarketHistory(read, [performance.currency]).catch(() => [])
-  return indexReturns(rows, entries, performance)
+  held: Held,
+  today: string,
+): Promise<HoldingReturn> => {
+  // Without a purchase there is no return, so nothing to convert or to compare.
+  const rows = entries.some(({ type }) => type === 'buy')
+    ? await readMarketHistory(read, currenciesOf(entries)).catch(() => [])
+    : []
+  const factorOn = factorOnDay(rows)
+  const own = performanceOf(entries, held, today, factorOn)
+  return {
+    read: own,
+    indexes: own.ok
+      ? indexReturns(rows, inOneCurrency(entries, factorOn) ?? [], own.performance)
+      : [],
+  }
 }

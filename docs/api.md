@@ -1577,10 +1577,11 @@ owned ([ADR-010](adr/010-transactions-beside-the-holding.md)); net worth never r
 | `requestId`      | text         | Unique per owner, so a repeated create is refused            |
 
 Creating a `buy` or a `sell` with `changesHolding` also changes `quantity` and `costBasis` on the
-holding, and closes it when nothing is left. The cost of units sold is their average cost. Send
+holding, and closes it when nothing is left. The cost of units sold is their average cost. A
+purchase in another currency than the cost is added to it at the rate of its day. Send
 `changesHolding: false` for a trade the holding already includes. The create is refused, and
 nothing is saved, when the holding is closed, holds fewer units than are sold, or has its cost in
-another currency than a purchase. **Correcting or deleting a transaction never changes the
+another currency than a purchase on a day without a stored rate. **Correcting or deleting a transaction never changes the
 holding.**
 
 ```bash

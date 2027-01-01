@@ -149,7 +149,7 @@ export const en = {
       'trade-too-many':
         'That is more units than the holding has. Correct the quantity, or choose “Already counts this”.',
       'trade-currency':
-        'The cost of this holding is in {about}. Enter the amount in {about}, or choose “Already counts this”.',
+        'The cost of this holding is in {about}, and no exchange rate is stored for that day. Enter the amount in {about}, or choose “Already counts this”.',
       'trade-closed':
         'This holding is closed, so a trade cannot change it. Reopen it first, or choose “Already counts this”.',
       'split-stale': 'That split was already answered, or the holding changed. Nothing was saved.',
@@ -676,7 +676,7 @@ export const en = {
     notCounted: 'Not counted',
     gap: {
       'no-trades': 'No purchase recorded',
-      currencies: 'Transactions in more than one currency',
+      currencies: 'Transactions in several currencies, without a rate for one of their days',
       split: 'A stock split waits for your answer in Holdings',
       quantity: 'Purchases and sales do not add up to its quantity',
       outdated: 'Its value was written before the last trade',
@@ -872,13 +872,16 @@ export const en = {
     income: 'Income',
     fees: 'Separate fees',
     notTax: 'Against the average cost. Not a tax figure.',
+    converted:
+      'In {currency}. Amounts in another currency are converted at the rate of their day, so exchange rates are part of the return.',
     sameMoney: 'The same money in an index',
     fromFund: 'Read from a fund, with its costs: {names}.',
     sameMoneyNote:
       'Each amount goes in or out of the index on the same day, dividends reinvested. An index is left out when it has no prices for those days, or could not have paid what you took out. A comparison with the past, not advice.',
     gap: {
       'no-trades': 'Record what you bought to see the return, from the first purchase.',
-      currencies: 'No return is shown because the transactions are in more than one currency.',
+      currencies:
+        'No return is shown because the transactions are in more than one currency, and the exchange rate for one of their days is missing.',
       split: 'No return is shown until you answer the stock split in Holdings.',
       quantity:
         'No return is shown because the purchases and sales recorded here do not add up to the quantity of the holding.',
@@ -1188,7 +1191,7 @@ export const ro: Messages = {
       'trade-too-many':
         'Sunt mai multe unități decât ai în deținere. Corectează cantitatea sau alege „O include deja”.',
       'trade-currency':
-        'Costul acestei dețineri este în {about}. Scrie suma în {about} sau alege „O include deja”.',
+        'Costul acestei dețineri este în {about} și nu avem cursul valutar din acea zi. Scrie suma în {about} sau alege „O include deja”.',
       'trade-closed':
         'Deținerea este închisă, deci o tranzacție nu o poate modifica. Redeschide-o sau alege „O include deja”.',
       'split-stale':
@@ -1765,7 +1768,7 @@ export const ro: Messages = {
     notCounted: 'Neincluse',
     gap: {
       'no-trades': 'Nicio achiziție înregistrată',
-      currencies: 'Tranzacții în mai multe monede',
+      currencies: 'Tranzacții în mai multe monede, fără curs pentru una dintre zile',
       split: 'O divizare de acțiuni așteaptă răspunsul tău în Dețineri',
       quantity: 'Cumpărările și vânzările nu dau cantitatea deținută',
       outdated: 'Valoarea a fost scrisă înainte de ultima tranzacție',
@@ -1974,13 +1977,16 @@ export const ro: Messages = {
     income: 'Venituri',
     fees: 'Comisioane separate',
     notTax: 'Față de costul mediu. Nu este o cifră fiscală.',
+    converted:
+      'În {currency}. Sumele în altă monedă sunt convertite la cursul din ziua lor, deci cursul valutar face parte din randament.',
     sameMoney: 'Aceiași bani într-un indice',
     fromFund: 'Citite dintr-un fond, cu costurile lui: {names}.',
     sameMoneyNote:
       'Fiecare sumă intră sau iese din indice în aceeași zi, cu dividendele reinvestite. Un indice lipsește când nu are prețuri pentru acele zile sau când nu ar fi putut plăti cât ai retras. O comparație cu trecutul, nu o recomandare.',
     gap: {
       'no-trades': 'Înregistrează ce ai cumpărat, de la prima achiziție, ca să vezi randamentul.',
-      currencies: 'Randamentul nu apare, fiindcă tranzacțiile sunt în mai multe monede.',
+      currencies:
+        'Randamentul nu apare, fiindcă tranzacțiile sunt în mai multe monede și lipsește cursul valutar pentru una dintre zile.',
       split: 'Randamentul nu apare până nu răspunzi la divizarea acțiunii, în Dețineri.',
       quantity:
         'Randamentul nu apare, fiindcă cumpărările și vânzările de aici nu dau cantitatea deținută.',

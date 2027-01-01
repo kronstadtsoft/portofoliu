@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   type CurrencyCode,
+  type FactorOn,
   moneyWeightedRate,
   performanceOf,
   positionAfter,
@@ -117,6 +118,29 @@ describe('what a holding gained', () => {
       TODAY,
     )
     expect(read.ok && read.performance).toMatchObject({ realised: 500, unrealised: 0 })
+  })
+
+  it('puts entries in several currencies in that of the first purchase, at the rate of their day', () => {
+    const entries = [
+      entry('buy', '2026-01-10', 1000, 10),
+      entry('buy', '2026-02-10', 550, 5, 'USD'),
+      entry('dividend', '2026-03-10', 12, null, 'USD'),
+    ]
+    const perDollar: Readonly<Record<string, number>> = { '2026-02-10': 0.9, '2026-03-10': 0.8 }
+    const rateOn: FactorOn = (from, to, day) => (from === to ? 1 : (perDollar[day] ?? null))
+    const read = performanceOf(entries, worth(15, 1600), TODAY, rateOn)
+    expect(read.ok && read.performance).toMatchObject({
+      currency: 'EUR',
+      converted: true,
+      invested: 1495,
+      income: 9.6,
+      unrealised: 105,
+    })
+    const undated = [...entries, entry('fee', '2026-04-10', 1, null, 'USD')]
+    expect(performanceOf(undated, worth(15, 1600), TODAY, rateOn)).toEqual({
+      ok: false,
+      gap: 'currencies',
+    })
   })
 
   it('splits the gain into what was sold, what is held, income and fees', () => {

@@ -74,6 +74,8 @@ const ledger = (save: Answer = ({ body }) => savedAll(body)) =>
         return page([RECORDED])
       case '/api/holdings':
         return page([FUND, LOAN])
+      case '/api/market-history':
+        return page([{ series: 'EUR-USD', days: { '2026-07-01': 1.1 } }])
       case MARKET_LATEST_PATH:
         return { body: { prices: [], fxRates: [] } }
       default:
@@ -111,6 +113,13 @@ describe('import_transactions', () => {
       ],
       note: expect.stringContaining('Nothing is saved yet'),
     })
+  })
+
+  it('knows the return with a trade in another currency, at the stored rate of its day', async () => {
+    const inDollars = buy('2026-07-01', 3, 330)
+    const { result } = await run({ rows: [{ ...inDollars, currency: 'USD' }] })
+
+    expect(jsonOf(result)).toMatchObject({ holdings: [{ newTransactions: 1, returnKnown: true }] })
   })
 
   it('says why the trades of a holding do not add up', async () => {

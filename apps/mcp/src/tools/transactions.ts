@@ -10,12 +10,11 @@ import {
   LIABILITY_KIND,
   ledgerTransactionOf,
   type PeriodRate,
-  performanceOf,
   type ReturnFigures,
   type ReturnOverTime,
   reachedHolding,
   readExpectedIncome,
-  readIndexReturns,
+  readHoldingReturn,
   readPortfolioReturn,
   readUnrecordedDividends,
   roundTo,
@@ -59,7 +58,9 @@ const LATEST_FIRST = '-date,-id'
 
 const GAP_NOTES: Record<LeftOutGap, string> = {
   'no-trades': 'No purchase is recorded. A return needs every purchase and sale from the first.',
-  currencies: 'The transactions are in more than one currency.',
+  currencies:
+    'The transactions are in more than one currency, and no exchange rate is stored for the day of ' +
+    'one of them.',
   split: 'A stock split waits for an answer from the member, so the quantity counts old units.',
   quantity:
     'The recorded purchases and sales do not add up to the quantity of the holding. Some are ' +
@@ -70,6 +71,9 @@ const GAP_NOTES: Record<LeftOutGap, string> = {
   value: 'The holding has no current value in the currency of its transactions.',
   rate: 'No exchange rate is stored for today or for the day of one of the transactions.',
 }
+
+const CONVERTED =
+  'Transactions in other currencies are converted at the exchange rate of their day.'
 
 const NOT_ON_HOLDING =
   'The transaction is stored, but its holding has not changed since. Read the holding with ' +
@@ -181,7 +185,8 @@ const returnOf = async (cms: KeyedCms, holdingId: number): Promise<unknown> => {
     throw new BadInput(`holdingId: ${holdingId} is a debt, and a debt has no return.`)
   }
 
-  const read = performanceOf(
+  const { read, indexes } = await readHoldingReturn(
+    (path) => cms.read(path),
     entries.rows,
     heldOf(toHeld(holding), portfolio, entries.rows),
     dayIn(new Date(), portfolio.settings.timeZone),
@@ -192,8 +197,7 @@ const returnOf = async (cms: KeyedCms, holdingId: number): Promise<unknown> => {
     return { ...about, return: null, note: GAP_NOTES[read.gap] }
   }
 
-  const { rate, yearly, ...figures } = read.performance
-  const indexes = await readIndexReturns((path) => cms.read(path), entries.rows, read.performance)
+  const { rate, yearly, converted, ...figures } = read.performance
 
   return {
     ...about,
@@ -201,6 +205,7 @@ const returnOf = async (cms: KeyedCms, holdingId: number): Promise<unknown> => {
       ...figures,
       ...rateOf({ rate, yearly }),
     },
+    ...(converted ? { note: CONVERTED } : {}),
     sameMoneyInIndex: indexRows(indexes),
   }
 }
