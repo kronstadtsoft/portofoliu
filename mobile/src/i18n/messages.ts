@@ -470,6 +470,7 @@ export const en = {
       type: 'Type',
       name: 'Name',
       symbol: 'Symbol',
+      isin: 'ISIN',
       quantity: 'Quantity',
       price: 'Price per unit',
       amount: 'Total amount',
@@ -550,6 +551,7 @@ export const en = {
     field: {
       name: 'Name',
       symbol: 'Symbol',
+      isin: 'ISIN',
       kind: 'Kind',
       quantity: 'Quantity',
       unitCost: 'Cost per unit',
@@ -574,6 +576,7 @@ export const en = {
       cost: 'The cost could not be read, or its currency is not supported.',
       value: 'A holding without a symbol needs a value in a supported currency.',
       'debt-with-symbol': 'A debt has no symbol. Leave the symbol empty.',
+      'closed-on': 'The day it was sold is not on the calendar.',
       repeated: 'Another row is the same holding. Leave one out, or join them in the file.',
       ambiguous: 'Two holdings in this account match this row. Edit the right one by hand.',
       symbol: 'No price source knows this symbol. Many need an exchange ending, such as VWCE.DE.',
@@ -1517,6 +1520,7 @@ export const ro: Messages = {
       type: 'Tip',
       name: 'Nume',
       symbol: 'Simbol',
+      isin: 'ISIN',
       quantity: 'Cantitate',
       price: 'Preț pe unitate',
       amount: 'Suma totală',
@@ -1622,6 +1626,7 @@ export const ro: Messages = {
     field: {
       name: 'Nume',
       symbol: 'Simbol',
+      isin: 'ISIN',
       kind: 'Tip',
       quantity: 'Cantitate',
       unitCost: 'Cost pe unitate',
@@ -1646,6 +1651,7 @@ export const ro: Messages = {
       cost: 'Costul nu a putut fi citit sau moneda lui nu este acceptată.',
       value: 'O deținere fără simbol are nevoie de o valoare într-o monedă acceptată.',
       'debt-with-symbol': 'O datorie nu are simbol. Lasă simbolul gol.',
+      'closed-on': 'Ziua în care s-a vândut nu există în calendar.',
       repeated: 'Alt rând este aceeași deținere. Lasă unul deoparte sau unește-le în fișier.',
       ambiguous:
         'Două dețineri din acest cont se potrivesc cu rândul. Modific-o manual pe cea corectă.',

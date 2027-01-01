@@ -6,23 +6,26 @@ import {
   MAX_IMPORT_ROWS,
 } from '@portfolio/shared'
 import { phrase } from '../i18n/text'
-import { getSettings } from './cms-docs.server'
+import { getSettings, listHoldings } from './cms-docs.server'
 import type { CmsReader } from './cms-read.server'
 import {
   accountIdOf,
   EMPTY_LIST,
   fitsHoldings,
+  type KnownSecurities,
   NOTHING_CHOSEN,
+  nameKey,
   type ReadList,
   readList,
   sentRows,
   tooManyRows,
 } from './holdings-import'
+import { keepLearnt, readKeptMemory } from './import-memory.server'
 import { textOf } from './ledger-fields'
 import { listIn, refused } from './list-upload.server'
 import { type FormFailure, NO_FAILURE, readFailure } from './payload-errors'
 
-const CONFLICT = 409
+export const CONFLICT = 409
 
 const IMPORT_PATH = '/api/holdings/import'
 
@@ -32,19 +35,57 @@ type Asked =
   | { readonly ok: true; readonly answer: ImportAnswer }
   | { readonly ok: false; readonly status: number; readonly failure: FormFailure }
 
-async function ask(cms: CmsReader, list: ReadList, planKey?: string): Promise<Asked> {
+interface Question {
+  readonly accountId: number | null
+  readonly rows: readonly Record<string, unknown>[]
+  /** Saves the plan that it names. Without it nothing is saved. */
+  readonly planKey?: string | undefined
+}
+
+/** Compares rows with an account of the ledger. */
+export async function askLedger(
+  cms: CmsReader,
+  question: Question,
+  unanswered: string,
+): Promise<Asked> {
   const response = await cms.fetch(IMPORT_PATH, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ accountId: accountIdOf(list.draft), rows: list.sent, planKey }),
+    body: JSON.stringify(question),
   })
   return response.ok
     ? { ok: true, answer: (await response.json()) as ImportAnswer }
-    : {
-        ok: false,
-        status: response.status,
-        failure: await readFailure(response, NOT_CHECKED),
-      }
+    : { ok: false, status: response.status, failure: await readFailure(response, unanswered) }
+}
+
+const ask = (cms: CmsReader, { draft, sent }: ReadList, planKey?: string): Promise<Asked> =>
+  askLedger(cms, { accountId: accountIdOf(draft), rows: sent, planKey }, NOT_CHECKED)
+
+/**
+ * Reads a list, and once more with the names of the ledger when a row has an ISIN and no symbol. It
+ * may be a holding that is there already, which would be added a second time without its symbol.
+ */
+async function readWithSymbols(
+  cms: CmsReader,
+  memory: KnownSecurities['memory'],
+  read: (known: KnownSecurities) => ReadList,
+): Promise<ReadList> {
+  const list = read({ memory, byName: new Map() })
+  if (!list.rows.some(({ isin, symbol }) => isin !== null && symbol === '')) {
+    return list
+  }
+  const symbols = new Map<string, Set<string>>()
+  for (const { name, symbol, closedAt } of await listHoldings(cms)) {
+    if (symbol !== null && closedAt === null) {
+      symbols.set(nameKey(name), (symbols.get(nameKey(name)) ?? new Set()).add(symbol))
+    }
+  }
+  const byName = new Map(
+    [...symbols].flatMap(([name, [symbol, other]]) =>
+      symbol === undefined || other !== undefined ? [] : [[name, symbol] as const],
+    ),
+  )
+  return read({ memory, byName })
 }
 
 export type HoldingsAnswer =
@@ -89,8 +130,10 @@ export async function importHoldings(
     text,
     sheet,
   })
-  const { baseCurrency } = await getSettings(cms)
-  const list = readList(form, text, baseCurrency)
+  const [{ baseCurrency }, stored] = await Promise.all([getSettings(cms), readKeptMemory(cms)])
+  const list = await readWithSymbols(cms, stored.memory, (known) =>
+    readList(form, text, baseCurrency, known),
+  )
   if (list.rows.length === 0) {
     return refuse(refused(EMPTY_LIST, 'import-empty'))
   }
@@ -114,6 +157,7 @@ export async function importHoldings(
   const count = outcomes.length - failed
   if (count > 0) {
     onSaved()
+    await keepLearnt(cms, stored, list.learnt)
   }
   if (saved?.ok === true && failed === 0) {
     return { kind: 'saved', count }

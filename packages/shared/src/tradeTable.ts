@@ -2,6 +2,7 @@ import { calendarDay } from './closeDate'
 import { toCurrencyCode } from './currencies'
 import type { DecimalMark } from './decimal'
 import {
+  codesIn,
   columnsNamed,
   currencyNamed,
   decimalMarkIn,
@@ -25,6 +26,7 @@ const TRADE_FIELDS = [
   'type',
   'name',
   'symbol',
+  'isin',
   'quantity',
   'price',
   'amount',
@@ -73,6 +75,7 @@ interface ReadTrade {
 interface TradeRow {
   readonly name: string
   readonly symbol: string
+  readonly isin: string | null
   /** When on its day, as HH:MM:SS, or null in a list without times. */
   readonly time: string | null
   readonly read: ReadTrade | TradeRowProblem
@@ -125,6 +128,7 @@ const TRADE_HEADINGS: Readonly<Record<TradeField, readonly string[]>> = {
   ],
   name: HEADINGS.name,
   symbol: HEADINGS.symbol,
+  isin: HEADINGS.isin,
   quantity: HEADINGS.quantity.filter((words) => !NOT_UNITS.has(words)),
   price: [
     'price/share',
@@ -549,10 +553,12 @@ const tradeRowFrom = (
     return amount < 0 ? 'amount' : { type, day, quantity, amount, currency: paidIn }
   }
   const named = (field: TradeField) => wordsOf(cell(field)).replace(NO_NAME, '')
+  const codes = codesIn(row, columns)
   const timed = row[headers.findIndex((header) => TIME_COLUMN.test(plain(header)))] ?? ''
   return {
     name: named('name'),
-    symbol: named('symbol'),
+    symbol: codes.symbol.replace(NO_NAME, ''),
+    isin: codes.isin,
     // The column first: a spreadsheet writes midnight after a date that has no time.
     time: readTime(timed) ?? readTime(cell('date')),
     read: read(),

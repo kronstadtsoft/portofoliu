@@ -4,6 +4,7 @@ import {
   type HistoryReview,
   type HistoryReviewRow,
   historyCounts,
+  historyHoldingField,
   historyOutlooks,
   newEntriesIn,
   type PlannedRow,
@@ -11,11 +12,16 @@ import {
   readingKey,
   type TradeOutlook,
 } from '@portfolio/shared'
+import { accountOptions } from './cms-docs.server'
 import type { CmsReader } from './cms-read.server'
+import { keepLearnt, readKeptMemory } from './import-memory.server'
 import { textOf, todayIso } from './ledger-fields'
 import { listIn, refused } from './list-upload.server'
+import { draftIdOf, newAccountOf } from './new-holdings'
+import { type Additions, addHoldings, checkAdditions, NOT_ADDED } from './new-holdings.server'
 import type { FormFailure } from './payload-errors'
 import { computePortfolio, type Portfolio } from './portfolio.server'
+import type { AccountOption } from './select-options'
 import { distinctNames, type HoldingChoice, holdingChoices } from './transactions'
 import { listTransactions, type RowFailure, recordHistory } from './transactions.server'
 import {
@@ -37,6 +43,9 @@ export interface Review {
   readonly rows: readonly PlannedRow[]
   readonly outlooks: readonly TradeOutlook[]
   readonly choices: readonly HoldingChoice[]
+  readonly additions: Additions
+  /** Where new holdings can go. */
+  readonly accounts: readonly AccountOption[]
   readonly importId: string
   readonly readingKey: string
 }
@@ -47,10 +56,12 @@ async function reviewOf(
     portfolio,
     recorded,
     importId,
+    additions,
   }: {
     readonly portfolio: Portfolio
     readonly recorded: Awaited<ReturnType<typeof listTransactions>>
     readonly importId: string
+    readonly additions: Additions
   },
 ): Promise<Review> {
   const rows = planHistory(list.rows, recorded)
@@ -69,6 +80,8 @@ async function reviewOf(
     rows,
     outlooks,
     choices: holdingChoices(portfolio.holdings, names, () => null),
+    additions,
+    accounts: accountOptions(portfolio.accounts).filter(({ archived }) => !archived),
     importId,
     readingKey: await readingKey(list.rows),
   }
@@ -95,9 +108,14 @@ export type HistoryAnswer =
 
 /**
  * One step of the import, for the website and the phone: reads the list with the answers given so
- * far, and saves it once the member has seen the rows as they are read now.
+ * far, and saves it once the member has seen the rows as they are read now. `onAdded` runs when
+ * holdings were added on the way.
  */
-export async function importHistory(cms: CmsReader, form: FormData): Promise<HistoryAnswer> {
+export async function importHistory(
+  cms: CmsReader,
+  form: FormData,
+  onAdded: () => void = () => undefined,
+): Promise<HistoryAnswer> {
   const refuse = (
     failure: FormFailure,
     kept: {
@@ -111,8 +129,14 @@ export async function importHistory(cms: CmsReader, form: FormData): Promise<His
     return refuse(read)
   }
   const { text, sheet } = read
-  const [portfolio, recorded] = await Promise.all([computePortfolio(cms), listTransactions(cms)])
-  const list = readHistory(form, text, portfolio.breakdown.baseCurrency, portfolio.holdings)
+  const [portfolio, recorded, stored] = await Promise.all([
+    computePortfolio(cms),
+    listTransactions(cms),
+    readKeptMemory(cms),
+  ])
+  const readAgain = (holdings: Portfolio['holdings']) =>
+    readHistory(form, text, portfolio.breakdown.baseCurrency, holdings, stored.memory)
+  const list = readAgain(portfolio.holdings)
   if (list.rows.length === 0) {
     return refuse(refused(EMPTY_HISTORY, 'import-empty'), { text, sheet })
   }
@@ -121,45 +145,92 @@ export async function importHistory(cms: CmsReader, form: FormData): Promise<His
   }
   const sentId = textOf(form, 'importId')
   const importId = IMPORT_ID.test(sentId) ? sentId : crypto.randomUUID()
-  const review = await reviewOf(list, { portfolio, recorded, importId })
-  const saving = textOf(form, 'intent') === 'save'
-  if (!saving || textOf(form, 'readingKey') !== review.readingKey) {
+  const account = newAccountOf(form, portfolio.accounts)
+  const addKey = textOf(form, 'addKey')
+  const adding = list.newHoldings.some((one) => one.adding)
+  const asked = textOf(form, 'intent') === 'save'
+  const unchecked = { account, planKey: '', problems: new Map() }
+  const shown = await reviewOf(list, { portfolio, recorded, importId, additions: unchecked })
+  const added =
+    asked &&
+    textOf(form, 'readFrom') === readFrom(list.reading.columns) &&
+    textOf(form, 'readingKey') === shown.readingKey &&
+    (!adding || addKey !== '')
+      ? await addHoldings(cms, list, { account, held: portfolio.holdings, planKey: addKey })
+      : null
+  if (added?.state === 'refused') {
+    return refuse(added.failure, { text, review: shown, sheet })
+  }
+  if (added?.state !== 'added') {
+    const checked = await checkAdditions(cms, list, { account, held: portfolio.holdings })
+    const review = { ...shown, additions: checked.additions }
+    if (checked.failure !== null) {
+      return refuse(checked.failure, { text, review, sheet })
+    }
     return {
       kind: 'review',
       // A new check can change what a row says, so its rows go by another name.
       review: { ...review, importId: crypto.randomUUID() },
       sheet,
-      notice: saving ? { code: 'read-again' } : null,
+      notice: asked ? { code: 'read-again' } : null,
       failures: new Map(),
     }
   }
-  const entries = newEntriesIn(review.rows)
+  const entries = newEntriesIn(shown.rows)
   if (entries.length === 0) {
     // A save whose answer was lost comes back to rows that it has already recorded.
-    const { recorded: known, leftOut } = historyCounts(review.rows)
+    const { recorded: known, leftOut } = historyCounts(shown.rows)
     return refuse(
       known === 0 && leftOut > 0
         ? refused(NOTHING_TO_SAVE, 'import-nothing')
         : refused(ALL_RECORDED, 'import-recorded'),
-      { text, review, sheet },
+      { text, review: shown, sheet },
     )
   }
-  const failures = await recordHistory(cms, importId, entries)
+  const { ids } = added
+  if (ids.size > 0) {
+    onAdded()
+  }
+  const ready = entries.flatMap((entry) => {
+    const holdingId = entry.holdingId < 0 ? ids.get(entry.holdingId) : entry.holdingId
+    return holdingId === undefined ? [] : [{ ...entry, holdingId }]
+  })
+  const failures = new Map<number, RowFailure>([
+    ...(await recordHistory(cms, importId, ready)),
+    ...entries
+      .filter(({ holdingId }) => holdingId < 0 && !ids.has(holdingId))
+      .map(
+        ({ at, holdingId }) =>
+          [at, { message: added.reasons.get(holdingId) ?? NOT_ADDED }] as const,
+      ),
+  ])
   const count = entries.length - failures.size
-  return failures.size === 0
-    ? { kind: 'saved', count }
-    : {
-        kind: 'review',
-        // By the same name, so that a row that is still being saved is not saved again.
-        review: await reviewOf(list, {
-          portfolio,
-          recorded: await listTransactions(cms),
-          importId,
-        }),
-        sheet,
-        notice: { code: 'partly-saved', saved: count, of: entries.length },
-        failures,
-      }
+  // Not after a part of it: another symbol would give the rows that are left another name.
+  if (failures.size === 0) {
+    await keepLearnt(cms, stored, list.learnt)
+    return { kind: 'saved', count }
+  }
+  const [now, known] = await Promise.all([
+    ids.size === 0 ? portfolio : computePortfolio(cms),
+    listTransactions(cms),
+  ])
+  // The page that was sent does not know the new ids yet.
+  for (const { place, was } of list.instruments) {
+    const id = ids.get(draftIdOf(place))
+    if (id !== undefined) {
+      form.set(historyHoldingField(was), String(id))
+    }
+  }
+  const again = ids.size === 0 ? list : readAgain(now.holdings)
+  const { additions } = await checkAdditions(cms, again, { account, held: now.holdings })
+  return {
+    kind: 'review',
+    // By the same name, so that a row that is still being saved is not saved again.
+    review: await reviewOf(again, { portfolio: now, recorded: known, importId, additions }),
+    sheet,
+    notice: { code: 'partly-saved', saved: count, of: entries.length },
+    failures,
+  }
 }
 
 const failureData = (unsaved: RowFailure | undefined): HistoryReviewRow['failure'] =>

@@ -172,6 +172,7 @@ const importRows = async (
       at,
       name: '',
       symbol: String(row.holdingId),
+      isin: null,
       time: null,
       included: true,
       holdingId: known.has(row.holdingId) ? row.holdingId : null,

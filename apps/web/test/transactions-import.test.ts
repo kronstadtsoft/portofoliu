@@ -1,11 +1,16 @@
 import {
   historyHoldingField,
   type LedgerTransaction,
+  learnImport,
+  NO_IMPORT_MEMORY,
   newEntriesIn,
   planHistory,
 } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import type { HoldingDoc } from '../app/lib/cms-docs.server'
+import type { CmsReader } from '../app/lib/cms-read.server'
+import { ADD, ALIKE, CAN_ADD, newKindField, newSymbolField } from '../app/lib/new-holdings'
+import { checkAdditions } from '../app/lib/new-holdings.server'
 import {
   historySelects,
   historySummary,
@@ -118,7 +123,7 @@ const entry = (over: Partial<LedgerTransaction>): LedgerTransaction => ({
 describe('a history of transactions', () => {
   it('finds the holding by its symbol without the market, or by its name', () => {
     const list = read()
-    expect(list.instruments).toEqual([
+    expect(list.instruments).toMatchObject([
       { key: 'vwce', label: 'VWCE', rows: 3, holdingId: 1 },
       { key: 'nvidia', label: 'Nvidia', rows: 1, holdingId: 2 },
       { key: 'msft', label: 'MSFT · Microsoft', rows: 1, holdingId: null },
@@ -238,5 +243,160 @@ describe('a history of transactions', () => {
     const fixed = read(posted(list, { dayOrder: 'day-first' }), text)
     expect(states(fixed)).toEqual(['new'])
     expect(fixed.rows[0]?.read).toMatchObject({ day: '2025-04-03' })
+  })
+})
+
+describe('a list of trades with ISINs and headings of its own', () => {
+  const ODD = [
+    'Dag,Soort,Product,ISIN,Aantal,Totaal',
+    '03/04/2025,Buy,Some fund,IE00BK5BQT80,2,250',
+  ].join('\n')
+
+  it('is read the second time as the member had it read the first time', () => {
+    const first = readHistory(new FormData(), ODD, 'EUR', HOLDINGS)
+    expect(first.remembered).toBe(false)
+    const form = posted(first, {
+      'column.date': '0',
+      'column.type': '1',
+      'column.quantity': '4',
+      'column.amount': '5',
+    })
+    const mapped = readHistory(form, ODD, 'EUR', HOLDINGS)
+    const answered = readHistory(posted(mapped, { dayOrder: 'day-first' }), ODD, 'EUR', HOLDINGS)
+    const linked = posted(answered, { [historyHoldingField(0)]: '1' })
+    const { learnt } = readHistory(linked, ODD, 'EUR', HOLDINGS)
+    expect(learnt.symbols).toEqual({ IE00BK5BQT80: 'VWCE.DE' })
+
+    const memory = learnImport(NO_IMPORT_MEMORY, learnt) ?? NO_IMPORT_MEMORY
+    const again = readHistory(new FormData(), ODD, 'EUR', HOLDINGS, memory)
+    expect(again.remembered).toBe(true)
+    expect(again.rows[0]).toMatchObject({ holdingId: 1, read: { day: '2025-04-03', amount: 250 } })
+  })
+  it('keeps an order of days that a list in between happens to show by itself', () => {
+    const [head] = ODD.split('\n')
+    const memory = learnImport(NO_IMPORT_MEMORY, {
+      layout: {
+        list: 'trades',
+        headers: JSON.stringify(head?.split(',')),
+        columns: { date: 0, type: 1, name: 2, isin: 3, quantity: 4, amount: 5 },
+        dayOrder: 'day-first',
+      },
+      guessed: false,
+      symbols: {},
+    })
+    const clear = `${head}\n25/04/2025,Buy,Some fund,IE00BK5BQT80,2,250`
+    const seen = readHistory(new FormData(), clear, 'EUR', HOLDINGS, memory ?? undefined)
+    expect(seen.guessedOrder).toBe('day-first')
+    expect(seen.learnt).toMatchObject({ guessed: false, layout: { dayOrder: 'day-first' } })
+  })
+
+  it('keeps the ticks of a phone app that does not know the ISIN column', () => {
+    const text = 'Date,Type,Symbol,ISIN,Quantity,Amount\n2025-04-03,Buy,NVDA,US67066G1040,1,100'
+    const list = read(new FormData(), text)
+    const form = posted(list, {}, [0])
+    form.delete('column.isin')
+    const again = read(form, text)
+    expect(states(again)).toEqual(['left-out'])
+    expect(again.learnt.guessed).toBe(true)
+  })
+
+  it('goes by the symbol in the list when an ISIN is held on two markets', () => {
+    const held = [
+      holding(1, { symbol: 'VWRA.L', name: 'London' }),
+      holding(2, { symbol: 'VWCE.DE', name: 'Xetra' }),
+    ]
+    const text = [
+      'Date,Type,Symbol,ISIN,Quantity,Amount',
+      '2025-04-03,Buy,VWRA.L,IE00BK5BQT80,1,100',
+      '2025-04-04,Buy,VWCE.DE,IE00BK5BQT80,1,110',
+    ].join('\n')
+    const memory = { layouts: [], symbols: { IE00BK5BQT80: 'VWCE.DE' } }
+    const list = readHistory(new FormData(), text, 'EUR', held, memory)
+    expect(list.rows.map(({ holdingId }) => holdingId)).toEqual([1, 2])
+    expect(readHistory(new FormData(), text, 'EUR', held).learnt.symbols).toEqual({})
+  })
+})
+
+describe('holdings that a list names and the ledger does not have', () => {
+  const text = [
+    'Date,Type,Symbol,Quantity,Amount',
+    '2025-02-14,Buy,AAPL,2,300',
+    '2025-02-14,Buy,MSFT,1,400',
+    '2025-03-14,Sell,MSFT,1,410',
+  ].join('\n')
+  const asked = (form: FormData, held: readonly HoldingDoc[]) => {
+    form.set(CAN_ADD, '1')
+    return readHistory(form, text, 'EUR', held)
+  }
+  const inAccount = (id: number, accountId: number) =>
+    holding(id, { symbol: 'AAPL', name: 'Apple', accountId })
+
+  it('offers them with what the trades leave', () => {
+    const list = asked(new FormData(), [])
+    expect(list.newHoldings).toMatchObject([
+      { symbol: 'AAPL', kind: 'stock', quantity: 2, closedOn: null, adding: true },
+      { symbol: 'MSFT', quantity: 0, closedOn: '2025-03-14', adding: true },
+    ])
+    expect(states(list)).toEqual(['new', 'new', 'new'])
+  })
+
+  it('does not tick one that the ledger has in two accounts', () => {
+    const list = asked(new FormData(), [inAccount(1, 7), inAccount(2, 8)])
+    expect(list.newHoldings).toMatchObject([
+      { symbol: 'AAPL', alike: true, adding: false },
+      { symbol: 'MSFT', alike: false, adding: true },
+    ])
+    expect(states(list)).toEqual(['no-holding', 'new', 'new'])
+  })
+
+  it('does not tick one whose ISIN the member gave to a holding before', () => {
+    const coded = 'Date,Type,Symbol,ISIN,Quantity,Amount\n2025-02-14,Buy,APC,US0378331005,2,300'
+    const form = new FormData()
+    form.set(CAN_ADD, '1')
+    const memory = { layouts: [], symbols: { US0378331005: 'AAPL' } }
+    const list = readHistory(form, coded, 'EUR', [inAccount(1, 7)], memory)
+    expect(list.newHoldings).toMatchObject([{ symbol: 'APC', alike: true, adding: false }])
+  })
+
+  it('adds another one where the member was shown that there is one like it', () => {
+    const closed = { ...inAccount(1, 8), closedAt: '2020-01-01' }
+    const form = posted(asked(new FormData(), [closed]), {
+      [historyHoldingField(0)]: '',
+      [newSymbolField(0)]: 'AAPL',
+      account: '8',
+    })
+    form.append(ALIKE, '0')
+    form.append(ADD, '0')
+    const list = asked(form, [closed])
+    expect(list.newHoldings[0]).toMatchObject({ symbol: 'AAPL', alike: true, adding: true })
+  })
+
+  it('takes one that an unfinished save added, only from the account it goes to', () => {
+    const answers = { [newSymbolField(0)]: 'AAPL', [newKindField(0)]: 'stock', account: '8' }
+    const again = (held: readonly HoldingDoc[]) => {
+      const form = posted(asked(new FormData(), []), answers)
+      form.append(ADD, '0')
+      return asked(form, held)
+    }
+    expect(again([inAccount(1, 7)]).instruments[0]?.holdingId).toBeNull()
+    expect(again([inAccount(1, 7)]).newHoldings[0]).toMatchObject({ alike: true, adding: true })
+    expect(again([inAccount(1, 7), inAccount(2, 8)]).instruments[0]?.holdingId).toBe(2)
+  })
+  it('reports one that a save with a lost answer has added as sold', async () => {
+    const list = asked(new FormData(), [])
+    const sold = (day: string) =>
+      holding(5, { symbol: 'MSFT', accountId: 8, closedAt: `${day}T00:00:00.000Z` })
+    const problems = async (held: HoldingDoc) => {
+      const fetch = (_path: string, init?: { readonly body?: unknown }) => {
+        const { rows } = JSON.parse(String(init?.body)) as { readonly rows: readonly unknown[] }
+        const lines = rows.map((_row, at) => ({ row: at + 1, action: 'create' }))
+        return Promise.resolve(Response.json({ lines, planKey: 'key', outcomes: null }))
+      }
+      const cms = { fetch } as unknown as CmsReader
+      const { additions } = await checkAdditions(cms, list, { account: 8, held: [held] })
+      return [...additions.problems.keys()]
+    }
+    expect(await problems(sold('2025-03-14'))).toEqual([1])
+    expect(await problems(sold('2020-01-01'))).toEqual([])
   })
 })

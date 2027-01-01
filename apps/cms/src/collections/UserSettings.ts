@@ -6,6 +6,7 @@ import {
   LEDGER_UPSIDE_BASIS_LABELS,
   MAX_ANCHORING_STREAK,
   MIN_ANCHORING_STREAK,
+  readImportMemory,
   readTargets,
 } from '@portfolio/shared'
 import type { CollectionConfig, Endpoint } from 'payload'
@@ -45,7 +46,9 @@ const mine: Endpoint = {
 
 const TARGETS_REFUSED = 'Give each category a share above zero, and make the shares add up to 100%.'
 
-export { TARGETS_REFUSED, TIME_ZONE_REFUSED }
+const IMPORT_MEMORY_REFUSED = 'That is not what an import remembers.'
+
+export { IMPORT_MEMORY_REFUSED, TARGETS_REFUSED, TIME_ZONE_REFUSED }
 
 export const UserSettings: CollectionConfig = {
   slug: 'user-settings',
@@ -167,6 +170,21 @@ export const UserSettings: CollectionConfig = {
         description:
           'The share of everything owned this member wants in each category, in percent, such ' +
           'as {"equities": 60, "bonds": 40}. Empty when no targets are set.',
+      },
+    },
+    {
+      name: 'importMemory',
+      type: 'json',
+      validate: (value: unknown) =>
+        value === null ||
+        value === undefined ||
+        JSON.stringify(readImportMemory(value)) === JSON.stringify(value)
+          ? true
+          : IMPORT_MEMORY_REFUSED,
+      admin: {
+        description:
+          'How this member had the lists of their brokers read, and the symbol they gave to each ' +
+          'ISIN, so that the next import starts from there. Null forgets it.',
       },
     },
     {

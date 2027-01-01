@@ -25,7 +25,9 @@ export * from './holdingSearch'
 export * from './holdingsImport'
 export * from './holdingsReview'
 export * from './http'
+export * from './importMemory'
 export {
+  codesIn,
   guessColumns,
   guessCurrency,
   guessDecimalMark,
@@ -39,6 +41,7 @@ export {
 } from './importTable'
 export * from './indexReturn'
 export * from './inList'
+export * from './isin'
 export * from './json'
 export * from './ledgerDelete'
 export * from './ledgerTransactions'

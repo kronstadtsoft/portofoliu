@@ -186,6 +186,7 @@ export const RO = {
   'An estimate at today’s exchange rates: what you hold now, if each holding pays the same as in its last year. Dividends from the price source are before tax. Income you recorded counts as you wrote it. A company can change or stop its dividend.':
     'O estimare la cursul de azi: ce deții acum, dacă fiecare deținere plătește ca în ultimul an. Dividendele de la sursa de prețuri sunt înainte de impozit. Veniturile înregistrate contează așa cum le-ai scris. O companie își poate schimba sau opri dividendul.',
   'Expected income by holding': 'Venituri așteptate pe dețineri',
+  Add: 'Adaugă',
   Holding: 'Deținere',
   Yield: 'Randament',
   'On cost': 'Față de cost',
@@ -1352,8 +1353,8 @@ export const RO = {
   'rows that are not imported': 'rânduri care nu se importă',
   'row left out': 'rând lăsat deoparte',
   'rows left out': 'rânduri lăsate deoparte',
-  'Imported {count}. Your holdings were not changed.':
-    'Import reușit: {count}. Deținerile nu s-au schimbat.',
+  'Imported {count}. The holdings you already had were not changed.':
+    'Import reușit: {count}. Deținerile pe care le aveai nu s-au schimbat.',
 
   // lib/transactions.server.ts
   'This form was already saved once, with other details. Correct that transaction from the list, or open a new form to record another one.':
@@ -1848,6 +1849,11 @@ export const RO = {
     'Lista nu a putut fi verificată. Încearcă din nou peste câteva momente.',
   'This save stopped before it began, because something changed since the last check. This is the list as it is now.':
     'Salvarea s-a oprit înainte să înceapă, fiindcă ceva s-a schimbat de la ultima verificare. Aceasta este lista de acum.',
+  ISIN: 'ISIN',
+  'Read the way you chose the last time you imported a list with these headings.':
+    'Citită așa cum ai ales ultima dată când ai importat o listă cu aceste titluri de coloane.',
+  'Some rows have an ISIN and no symbol. Type the symbol to follow the price. You do it once: the next import remembers it.':
+    'Unele rânduri au ISIN, dar nu au simbol. Scrie simbolul ca să urmărești prețul. O faci o singură dată: importul următor îl ține minte.',
   'Import holdings — Portofoliu': 'Importă dețineri — Portofoliu',
   'Saved {count} of {length} rows.': 'Rânduri salvate: {count} din {length}.',
   'Excel, CSV or PDF file': 'Fișier Excel, CSV sau PDF',
@@ -2361,8 +2367,30 @@ export const RO = {
     'Neadăugate la sume: {value}. Este corect când totalul le cuprinde deja.',
   'Leave out': 'Lasă deoparte',
   'Which holding each one is': 'Ce deținere este fiecare',
-  'Transactions belong to a holding. If one is missing here, <a>add the holding</a> first, then check the list again.':
-    'Tranzacțiile țin de o deținere. Dacă lipsește una aici, <a>adaugă deținerea</a> întâi, apoi verifică din nou lista.',
+  'Transactions belong to a holding. One that is left out and has no purchase here, or sells more than it buys, cannot be added from this list: <a>add the holding</a> first, then check the list again.':
+    'Tranzacțiile țin de o deținere. Una lăsată pe dinafară care nu are nicio cumpărare aici, sau care vinde mai mult decât cumpără, nu poate fi adăugată din listă: <a>adaugă deținerea</a> întâi, apoi verifică din nou lista.',
+  'Not in your ledger': 'Nu este în registrul tău',
+  'Holdings to add': 'Dețineri de adăugat',
+  'These were not found in your ledger. The ones you tick are added with what the trades leave: compare the quantity with your broker, because a stock split or an older trade can be missing from the list.':
+    'Acestea nu au fost găsite în registrul tău. Cele bifate se adaugă cu ce rămâne din tranzacții: compară cantitatea cu cea de la broker, fiindcă din listă poate lipsi o divizare de acțiuni sau o tranzacție mai veche.',
+  'Account of the new holdings': 'Contul deținerilor noi',
+  'Add {name}': 'Adaugă {name}',
+  'The day it was sold is not on the calendar.': 'Ziua în care s-a vândut nu există în calendar.',
+  'Would hold {quantity}': 'Ai avea {quantity}',
+  'Your ledger already has a holding like this. Pick it above, or tick this to add another one.':
+    'Registrul tău are deja o deținere ca aceasta. Alege-o mai sus sau bifeaz-o aici ca să adaugi încă una.',
+  'row whose holding cannot be added yet': 'rând a cărui deținere nu poate fi adăugată încă',
+  'rows whose holdings cannot be added yet': 'rânduri ale căror dețineri nu pot fi adăugate încă',
+  'Sold completely on {day}': 'Vândută complet pe {day}',
+  'cost {cost}': 'cost {cost}',
+  'Its holding cannot be added yet': 'Deținerea ei nu poate fi adăugată încă',
+  'The new holdings could not be checked. Try again in a moment.':
+    'Deținerile noi nu au putut fi verificate. Încearcă din nou peste puțin timp.',
+  'This account already has a holding with that symbol or name. Pick it above instead.':
+    'Contul are deja o deținere cu acest simbol sau nume. Alege-o mai sus.',
+  'Type its symbol, or add it by hand with its value and then check the list again.':
+    'Scrie simbolul, sau adaug-o de mână cu valoarea ei și apoi verifică din nou lista.',
+  'Not saved: its holding could not be added.': 'Nesalvată: deținerea ei nu a putut fi adăugată.',
   'The trades add up.': 'Tranzacțiile se potrivesc.',
   'The trades add up. Return {rate} a year.': 'Tranzacțiile se potrivesc. Randament {rate} pe an.',
   'The trades add up. Return {rate}.': 'Tranzacțiile se potrivesc. Randament {rate}.',
@@ -2384,8 +2412,8 @@ export const RO = {
   'Row {value}': 'Rândul {value}',
   'Quantity {quantity}': 'Cantitate {quantity}',
   'Import transactions': 'Importă tranzacții',
-  'Bring in what you bought, sold and received in the past. Your holdings stay as they are: the list explains how you got to them, so that each one shows its real return. You see every row before anything is saved. Your assistant can do this too: <a>give it the statement</a>.':
-    'Adu ce ai cumpărat, ce ai vândut și ce ai încasat în trecut. Deținerile rămân cum sunt: lista explică cum ai ajuns la ele, ca fiecare să își arate randamentul real. Vezi fiecare rând înainte să se salveze ceva. O poate face și asistentul: <a>dă-i extrasul</a>.',
+  'Bring in what you bought, sold and received in the past. The holdings you have stay as they are: the list explains how you got to them, so that each one shows its real return. Those you do not have yet can be added from it. You see every row before anything is saved. Your assistant can do this too: <a>give it the statement</a>.':
+    'Adu ce ai cumpărat, ce ai vândut și ce ai încasat în trecut. Deținerile pe care le ai rămân cum sunt: lista explică cum ai ajuns la ele, ca fiecare să își arate randamentul real. Cele pe care nu le ai încă pot fi adăugate din ea. Vezi fiecare rând înainte să se salveze ceva. O poate face și asistentul: <a>dă-i extrasul</a>.',
 
   // routes/transactions.new.tsx
   'Record a transaction — Portofoliu': 'Înregistrează o tranzacție — Portofoliu',

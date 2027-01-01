@@ -1,4 +1,5 @@
 import { fetchText, parseJson } from '../http'
+import { readIsin } from '../isin'
 import { asArray, asNonEmptyString, asRecord } from '../json'
 import type { HoldingKind } from '../types'
 import { isSafeQuoteSymbol } from './symbol'
@@ -15,10 +16,6 @@ const ASKED_MATCHES = 20
 const MIN_SEARCH_LENGTH = 2
 
 const MAX_SEARCH_LENGTH = 60
-
-// Whole, or in the groups it is printed in. Any other spacing is a name, such as `Vanguard 2050`.
-const ISIN_SHAPE =
-  /^(?:[A-Z]{2}[A-Z0-9]{9}\d|[A-Z]{2}[A-Z0-9]{2} [A-Z0-9]{4} [A-Z0-9]{3}\d|[A-Z]{2}-[A-Z0-9]{9}-\d)$/
 
 const KIND_OF_QUOTE: Readonly<Record<string, HoldingKind>> = {
   EQUITY: 'stock',
@@ -41,28 +38,16 @@ type InstrumentSearch =
   | { readonly ok: true; readonly matches: readonly InstrumentMatch[] }
   | { readonly ok: false; readonly message: string }
 
-/** The check of ISO 6166: letters become two digits, then the Luhn sum. */
-const hasIsinCheckDigit = (isin: string): boolean => {
-  const digits = [...isin].map((char) => Number.parseInt(char, 36)).join('')
-  const sum = [...digits].reverse().reduce((total, char, index) => {
-    const digit = Number(char) * (index % 2 === 0 ? 1 : 2)
-
-    return total + (digit > 9 ? digit - 9 : digit)
-  }, 0)
-
-  return sum % 10 === 0
-}
-
 /** What to ask for, or why the text typed cannot be asked. */
 const readSearch = (
   typed: string,
 ): { readonly query: string } | { readonly refusal: SearchRefusal } => {
   const query = typed.trim().replaceAll(/\s+/g, ' ')
 
-  if (ISIN_SHAPE.test(query.toUpperCase())) {
-    const joined = query.replaceAll(/[ -]/g, '').toUpperCase()
+  const code = readIsin(query)
 
-    return hasIsinCheckDigit(joined) ? { query: joined } : { refusal: 'bad-isin' }
+  if (code !== null) {
+    return code === 'mistyped' ? { refusal: 'bad-isin' } : { query: code.isin }
   }
 
   if (query.length < MIN_SEARCH_LENGTH) {

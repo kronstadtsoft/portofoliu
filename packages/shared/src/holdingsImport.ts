@@ -1,9 +1,12 @@
+import { calendarDay } from './closeDate'
 import { toCurrencyCode } from './currencies'
 import { asFiniteNumber, asRecord } from './json'
 import { type CurrencyCode, HOLDING_KINDS, type HoldingKind, LIABILITY_KIND } from './types'
 
 /** The most rows one import takes, so that it ends within the time a request has. */
 const MAX_IMPORT_ROWS = 200
+
+const ISO_DAY_LENGTH = '2026-12-24'.length
 
 const MAX_HOLDING_NAME = 200
 
@@ -24,6 +27,8 @@ interface ImportRow {
   readonly quantity: number | null
   readonly costBasis: ImportMoney | null
   readonly manualValue: ImportMoney | null
+  /** The day a position ended that is added for its history. It is never compared with an open one. */
+  readonly closedOn?: string
 }
 
 type ImportProblem =
@@ -33,6 +38,7 @@ type ImportProblem =
   | 'cost'
   | 'value'
   | 'debt-with-symbol'
+  | 'closed-on'
   /** The same position is on two rows, so neither says how much is held. */
   | 'repeated'
   /** Two holdings in the account match, so it is not clear which one the row is. */
@@ -145,6 +151,7 @@ const readImportRow = (value: unknown): ReadRow => {
     problem,
   })
   const quantity = asFiniteNumber(record['quantity'])
+  const closedAt = absent(record['closedOn']) ? undefined : calendarDay(record['closedOn'])
   const costBasis = moneyOf(record['costBasis'])
   const manualValue = moneyOf(record['manualValue'])
   if (name === '') {
@@ -159,6 +166,9 @@ const readImportRow = (value: unknown): ReadRow => {
   // Priced by the feed, the value is price times quantity, so a missing quantity is a wrong value.
   if (symbol === '' ? !absent(record['quantity']) && !within(quantity) : !within(quantity)) {
     return refused('quantity')
+  }
+  if (closedAt === null) {
+    return refused('closed-on')
   }
   if (costBasis === 'bad') {
     return refused('cost')
@@ -175,6 +185,9 @@ const readImportRow = (value: unknown): ReadRow => {
       quantity: quantity ?? null,
       costBasis,
       manualValue: symbol === '' ? manualValue : null,
+      ...(closedAt === undefined
+        ? {}
+        : { closedOn: new Date(closedAt).toISOString().slice(0, ISO_DAY_LENGTH) }),
     },
   }
 }
@@ -255,7 +268,7 @@ const planImport = (
     if (listed.some((other, at) => at !== index && samePosition(row, other))) {
       return { ...base, action: 'problem', problem: 'repeated' }
     }
-    if (second !== undefined) {
+    if (second !== undefined || (match !== undefined && row.closedOn !== undefined)) {
       return { ...base, action: 'problem', problem: 'ambiguous' }
     }
     if (match === undefined) {
@@ -322,4 +335,5 @@ export {
   MAX_IMPORT_ROWS,
   planImport,
   readImportRow,
+  samePosition,
 }

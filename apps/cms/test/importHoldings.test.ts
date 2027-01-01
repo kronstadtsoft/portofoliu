@@ -261,3 +261,28 @@ describe('who may import, and into what', () => {
     expect((await staged().send(body)).status).toBe(status)
   })
 })
+
+describe('importing a position that has ended', () => {
+  it('adds it closed, and never over an open one', async () => {
+    const { send, writes } = staged()
+    const body = {
+      accountId: ACCOUNT,
+      rows: [
+        { symbol: 'VWCE.DE', quantity: 0, closedOn: '2026-05-02' },
+        { symbol: 'AAPL', quantity: 0, closedOn: '2026-05-02' },
+        { name: 'Bond', symbol: 'BND', quantity: 0, closedOn: '2026-02-31' },
+      ],
+    }
+    const { body: preview } = await send(body)
+    expect(preview.lines).toMatchObject([
+      { action: 'create' },
+      { action: 'problem', problem: 'ambiguous' },
+      { action: 'problem', problem: 'closed-on' },
+    ])
+    await send({ ...body, planKey: preview.planKey })
+    // The same save sent twice comes to the same holding.
+    const { body: again } = await send({ ...body, planKey: preview.planKey })
+    expect(again.outcomes).toEqual([{ row: 1, holdingId: 101 }])
+    expect(writes[0]).toMatchObject({ data: { closedAt: '2026-05-02T00:00:00.000Z', quantity: 0 } })
+  })
+})

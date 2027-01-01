@@ -6,7 +6,7 @@ import {
   type TradeOutlook,
 } from '@portfolio/shared'
 import { data, Form, redirect } from 'react-router'
-import { FailureNotice, SelectField, TextareaField } from '../components/form'
+import { controlClass, FailureNotice, SelectField, TextareaField } from '../components/form'
 import { Quantity } from '../components/holdings-ledger'
 import { ListFileField } from '../components/list-file-field'
 import { RouteErrorBoundary } from '../components/route-error'
@@ -29,9 +29,21 @@ import { cmsReader, keepingDraft } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatDay, formatSignedPct } from '../lib/formats'
 import { importHistory, type Review } from '../lib/history-import.server'
-import { columnOptions, markOptions, PICK_A_MARK } from '../lib/holdings-import'
+import { AS_LAST_TIME, columnOptions, markOptions, PICK_A_MARK } from '../lib/holdings-import'
+import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL } from '../lib/ledger-fields'
 import { rawText } from '../lib/list-upload.server'
+import {
+  ADD,
+  ALIKE,
+  CAN_ADD,
+  draftIdOf,
+  NEW_KIND_OPTIONS,
+  type NewHolding,
+  newKindField,
+  newSymbolField,
+} from '../lib/new-holdings'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
+import { refreshAfterSave } from '../lib/portfolio.server'
 import { CURRENCY_OPTIONS } from '../lib/select-options'
 import type { RowFailure } from '../lib/transactions.server'
 import {
@@ -83,7 +95,7 @@ const shown = (text: string, over: Partial<Shown>): Shown => ({
 })
 
 export async function action({ request, context }: Route.ActionArgs) {
-  const { env } = context.get(cloudflareContext)
+  const { env, ctx } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const form = await request.formData()
   const refuse = (
@@ -94,7 +106,9 @@ export async function action({ request, context }: Route.ActionArgs) {
   ) => data(shown(text, { failure, review, sheet }), { status: 400 })
 
   return keepingDraft(async () => {
-    const answer = await importHistory(cms, form)
+    const answer = await importHistory(cms, form, () => {
+      ctx.waitUntil(refreshAfterSave(env, request))
+    })
     switch (answer.kind) {
       case 'refused':
         return refuse(answer.failure, answer.review, answer.text, answer.sheet)
@@ -119,6 +133,7 @@ function FileStep({ text }: { text: string }) {
   const busy = useBusy()
   return (
     <div className="max-w-xl space-y-5">
+      <input type="hidden" name={CAN_ADD} value="1" />
       <ListFileField
         label={t('Excel, CSV or PDF file')}
         fitOf={fitsHistory}
@@ -199,6 +214,7 @@ function ReadingFields({ list }: { list: ReadHistory }) {
           )}
         </Notice>
       )}
+      {list.remembered ? <Notice>{said(AS_LAST_TIME)}</Notice> : null}
       {reading.dayOrder === null ? <Notice tone="warn">{said(PICK_AN_ORDER)}</Notice> : null}
       {reading.decimalMark === null ? <Notice tone="warn">{said(PICK_A_MARK)}</Notice> : null}
     </fieldset>
@@ -209,7 +225,13 @@ function HoldingFields({ list, choices }: Pick<Review, 'list' | 'choices'>) {
   if (list.instruments.length === 0) {
     return null
   }
-  const options = [{ value: '', label: t('Leave out') }, ...choices]
+  const alike = new Map(list.newHoldings.map((one) => [one.place, one.alike]))
+  const labelWithout = (place: number) =>
+    alike.has(place)
+      ? alike.get(place) === true
+        ? t('Pick one')
+        : t('Not in your ledger')
+      : t('Leave out')
   return (
     <fieldset className="space-y-4">
       <legend className={`mb-3 ${KICKER}`}>{t('Which holding each one is')}</legend>
@@ -221,21 +243,136 @@ function HoldingFields({ list, choices }: Pick<Review, 'list' | 'choices'>) {
               label={label}
               name={historyHoldingField(place)}
               defaultValue={String(holdingId ?? '')}
-              options={options}
+              options={[{ value: '', label: labelWithout(place) }, ...choices]}
               hint={counted(rows, 'row', 'rows')}
             />
           </div>
         ))}
       </div>
-      {list.instruments.every(({ holdingId }) => holdingId !== null) ? null : (
+      {list.instruments.every(
+        ({ holdingId }, place) => holdingId !== null || alike.has(place),
+      ) ? null : (
         <p className="max-w-xl text-sm text-ink-soft">
           {rich(
-            'Transactions belong to a holding. If one is missing here, <a>add the holding</a> first, then check the list again.',
+            'Transactions belong to a holding. One that is left out and has no purchase here, or sells more than it buys, cannot be added from this list: <a>add the holding</a> first, then check the list again.',
             { a: (inner) => <AccentLink to="/holdings/new">{inner}</AccentLink> },
           )}
         </p>
       )}
     </fieldset>
+  )
+}
+
+function NewHoldingRow({ one, problem }: { one: NewHolding; problem: string | undefined }) {
+  const { place, label, name, symbol, kind, quantity, cost, closedOn, alike, adding } = one
+  return (
+    <Row>
+      <Td>
+        <input
+          type="checkbox"
+          name={ADD}
+          value={place}
+          defaultChecked={adding}
+          aria-label={t('Add {name}', { name })}
+          className="size-4 accent-accent"
+        />
+        {alike ? <input type="hidden" name={ALIKE} value={place} /> : null}
+      </Td>
+      <Td className="min-w-24 [overflow-wrap:anywhere]">
+        {label}
+        <div className="mt-1 text-xs text-ink-soft">
+          {closedOn === null
+            ? rich('Would hold {quantity}', { quantity: <Quantity quantity={quantity} /> })
+            : t('Sold completely on {day}', { day: formatDay(closedOn) ?? closedOn })}
+          {cost === null ? null : (
+            <>
+              {' · '}
+              {rich('cost {cost}', { cost: <Money {...cost} /> })}
+            </>
+          )}
+        </div>
+        {alike && problem === undefined ? (
+          <p className="mt-1 text-xs text-flag-ink">
+            {t(
+              'Your ledger already has a holding like this. Pick it above, or tick this to add another one.',
+            )}
+          </p>
+        ) : null}
+        {problem === undefined ? null : <p className="mt-1 text-xs text-down">{said(problem)}</p>}
+      </Td>
+      <Td flush={true}>
+        <input
+          name={newSymbolField(place)}
+          defaultValue={symbol}
+          aria-label={t('Symbol of {name}', { name })}
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+          className={`${controlClass(problem !== undefined)} min-w-24 font-mono`}
+        />
+        <select
+          name={newKindField(place)}
+          defaultValue={kind}
+          aria-label={t('Kind of {name}', { name })}
+          className={`${controlClass(false)} mt-2 min-w-24 text-xs`}
+        >
+          {NEW_KIND_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {said(option.label)}
+            </option>
+          ))}
+        </select>
+      </Td>
+    </Row>
+  )
+}
+
+/** What the list names and the ledger does not have, filled in from the trades. */
+function NewHoldings({
+  list,
+  additions,
+  accounts,
+}: Pick<Review, 'list' | 'additions' | 'accounts'>) {
+  if (list.newHoldings.length === 0) {
+    return null
+  }
+  return (
+    <section aria-label={t('Holdings to add')} className="space-y-4">
+      <h2 className={KICKER}>{t('Holdings to add')}</h2>
+      <p className="max-w-xl text-sm text-ink-soft">
+        {t(
+          'These were not found in your ledger. The ones you tick are added with what the trades leave: compare the quantity with your broker, because a stock split or an older trade can be missing from the list.',
+        )}
+      </p>
+      <div className="max-w-xl">
+        <SelectField
+          label={t('Account of the new holdings')}
+          name="account"
+          defaultValue={String(additions.account ?? HELD_DIRECTLY)}
+          options={[...accounts, { value: HELD_DIRECTLY, label: HELD_DIRECTLY_LABEL }]}
+        />
+      </div>
+      <Card className="px-4 py-2 sm:px-6">
+        <Ledger label={t('Holdings to add')}>
+          <LedgerHead>
+            <Th>
+              <span className="max-sm:sr-only">{t('Add')}</span>
+            </Th>
+            <Th>{t('Holding')}</Th>
+            <Th flush={true}>{t('Symbol and kind')}</Th>
+          </LedgerHead>
+          <LedgerBody>
+            {list.newHoldings.map((one) => (
+              <NewHoldingRow
+                key={one.place}
+                one={one}
+                problem={one.adding ? additions.problems.get(one.place) : undefined}
+              />
+            ))}
+          </LedgerBody>
+        </Ledger>
+      </Card>
+    </section>
   )
 }
 
@@ -298,9 +435,24 @@ function Outlooks({ outlooks }: Pick<Review, 'outlooks'>) {
   )
 }
 
-function Verdict({ row, failure }: { row: PlannedRow; failure: string | undefined }) {
+/** A row of a holding that the ledger does not take as it stands. */
+const isBlocked = ({ holdingId }: PlannedRow, { problems }: Review['additions']): boolean =>
+  holdingId !== null && [...problems.keys()].some((place) => draftIdOf(place) === holdingId)
+
+function Verdict({
+  row,
+  failure,
+  blocked,
+}: {
+  row: PlannedRow
+  failure: string | undefined
+  blocked: boolean
+}) {
   if (failure !== undefined) {
     return <span className="text-down">{said(failure)}</span>
+  }
+  if (blocked && row.state === 'new') {
+    return <span className="text-down">{t('Its holding cannot be added yet')}</span>
   }
   switch (row.state) {
     case 'new':
@@ -316,7 +468,11 @@ function Verdict({ row, failure }: { row: PlannedRow; failure: string | undefine
   }
 }
 
-function RowsTable({ rows, failures }: Pick<Review, 'rows'> & Pick<Shown, 'failures'>) {
+function RowsTable({
+  rows,
+  additions,
+  failures,
+}: Pick<Review, 'rows' | 'additions'> & Pick<Shown, 'failures'>) {
   return (
     <Card className="px-4 py-2 sm:px-6">
       <Ledger label={t('Rows in the list')}>
@@ -338,7 +494,13 @@ function RowsTable({ rows, failures }: Pick<Review, 'rows'> & Pick<Shown, 'failu
             const { at, name, symbol, read, included, state } = row
             const label = symbol || name
             const trade = typeof read === 'object' ? read : null
-            const verdict = <Verdict row={row} failure={failures.get(at)?.message} />
+            const verdict = (
+              <Verdict
+                row={row}
+                failure={failures.get(at)?.message}
+                blocked={isBlocked(row, additions)}
+              />
+            )
             return (
               <Row key={at}>
                 <Td>
@@ -398,21 +560,26 @@ function RowsTable({ rows, failures }: Pick<Review, 'rows'> & Pick<Shown, 'failu
 
 function ReviewStep({ review, failures }: { review: Review } & Pick<Shown, 'failures'>) {
   const busy = useBusy()
-  const { list, rows, outlooks, choices, importId } = review
-  const saves = rows.filter(({ state }) => state === 'new').length
+  const { list, rows, outlooks, choices, additions, accounts, importId } = review
+  const fresh = rows.filter((row) => row.state === 'new')
+  const blocked = fresh.filter((row) => isBlocked(row, additions)).length
+  const saves = fresh.length - blocked
   return (
     // Remounted for each answer, so that every field starts from the list as it was read.
-    <div key={`${importId}.${saves}`} className="space-y-6">
+    <div key={`${importId}.${saves}.${review.readingKey}`} className="space-y-6">
       <input type="hidden" name="text" value={list.text} />
       <input type="hidden" name="readFrom" value={readFrom(list.reading.columns)} />
       <input type="hidden" name="importId" value={importId} />
       <input type="hidden" name="readingKey" value={review.readingKey} />
+      <input type="hidden" name={CAN_ADD} value="1" />
+      <input type="hidden" name="addKey" value={additions.planKey} />
       <ReadingFields list={list} />
       <HoldingFields list={list} choices={choices} />
+      <NewHoldings list={list} additions={additions} accounts={accounts} />
       <Outlooks outlooks={outlooks} />
-      <RowsTable rows={rows} failures={failures} />
+      <RowsTable rows={rows} additions={additions} failures={failures} />
       <p className="text-sm text-ink-soft" role="status">
-        {historySummary(rows)}.
+        {historySummary(rows, blocked)}.
       </p>
       <div className="flex flex-wrap gap-3">
         <Button variant="quiet" name="intent" value="check" disabled={busy}>
@@ -439,7 +606,7 @@ export default function ImportTransactions({ actionData }: Route.ComponentProps)
       <PageHeading kicker={t('From a list')} title={t('Import transactions')} />
       <p className="max-w-xl text-sm leading-relaxed text-ink-soft">
         {rich(
-          'Bring in what you bought, sold and received in the past. Your holdings stay as they are: the list explains how you got to them, so that each one shows its real return. You see every row before anything is saved. Your assistant can do this too: <a>give it the statement</a>.',
+          'Bring in what you bought, sold and received in the past. The holdings you have stay as they are: the list explains how you got to them, so that each one shows its real return. Those you do not have yet can be added from it. You see every row before anything is saved. Your assistant can do this too: <a>give it the statement</a>.',
           { a: (inner) => <AccentLink to="/assistant">{inner}</AccentLink> },
         )}
       </p>

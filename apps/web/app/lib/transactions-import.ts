@@ -1,9 +1,11 @@
 import {
+  asFiniteNumber,
   type CurrencyCode,
   type DayOrder,
   type DecimalMark,
   feesNotAdded,
   folded,
+  followsLayout,
   guessCurrency,
   guessDayOrder,
   guessSigns,
@@ -11,14 +13,23 @@ import {
   guessTradeMark,
   type HistoryInstrument,
   type HistoryRow,
+  headersKey,
   historyColumnField,
   historyCounts,
   historyHoldingField,
   historyKeyOf,
+  type ImportLayout,
+  type ImportMemory,
+  type LearntImport,
   LIABILITY_KIND,
+  layoutFor,
+  learntLayout,
+  learntSymbols,
   MS_PER_DAY,
+  NO_IMPORT_MEMORY,
   type PlannedRow,
   readTradeTable,
+  symbolKnown,
   TRADE_FIELDS,
   type TradeColumns,
   type TradeField,
@@ -30,8 +41,15 @@ import {
 } from '@portfolio/shared'
 import { counted, phrase, t } from '../i18n/text'
 import type { HoldingDoc } from './cms-docs.server'
-import { type ColumnSelect, NOT_LISTED } from './holdings-import'
-import { currencyOf, textOf } from './ledger-fields'
+import { type ColumnSelect, NOT_LISTED, withIsin } from './holdings-import'
+import { currencyOf, HELD_DIRECTLY, textOf } from './ledger-fields'
+import {
+  answerAt,
+  draftIdOf,
+  type ListedInstrument,
+  type NewHolding,
+  newHoldingsIn,
+} from './new-holdings'
 import type { SelectOption } from './select-options'
 
 /** A save stops in time and says what is left, so a long history can take more than one. */
@@ -42,6 +60,7 @@ const FIELD_LABELS: Record<TradeField, string> = {
   type: phrase('Type'),
   name: phrase('Name'),
   symbol: phrase('Symbol'),
+  isin: phrase('ISIN'),
   quantity: phrase('Quantity'),
   price: phrase('Price per unit'),
   amount: phrase('Total amount'),
@@ -95,16 +114,27 @@ export interface ReadHistory {
   /** What the list itself points to, which the member may overrule. */
   readonly guessedMark: DecimalMark | null
   readonly guessedOrder: DayOrder | null
+  /** Read the way the member had a list with the same headings read before. */
+  readonly remembered: boolean
+  /** What to remember once the list is saved. */
+  readonly learnt: LearntImport
   readonly headers: readonly string[]
   /** Columns of fees or taxes that may be missing from the amounts. */
   readonly feesNotAdded: readonly string[]
-  readonly instruments: readonly HistoryInstrument[]
+  readonly instruments: readonly ListedInstrument[]
+  /** What the ledger does not have and the trades lead to, on a page that can add it. */
+  readonly newHoldings: readonly NewHolding[]
   readonly rows: readonly HistoryRow[]
 }
 
 /** The columns the rows and their holdings were read from, so that other ones start over. */
-export const readFrom = ({ type, date, name, symbol }: TradeColumns): string =>
-  [type, date, name, symbol].map((column) => column ?? '').join('.')
+export const readFrom = ({ type, date, name, symbol, isin }: TradeColumns): string =>
+  [type, date, name, symbol, isin].map((column) => column ?? '').join('.')
+
+const isinReadFrom = (from: string): number | undefined => {
+  const column = from.split('.')[4] ?? ''
+  return column === '' ? undefined : asFiniteNumber(Number(column))
+}
 
 function columnsIn(form: FormData): TradeColumns {
   const columns: Partial<Record<TradeField, number>> = {}
@@ -135,24 +165,15 @@ const MARKET_ENDING =
 // Shorter symbols stand for different companies on different markets: T is AT&T, and T.TO Telus.
 const SURE_LENGTH = 3
 
-/** The one holding this passes for, open ones first, or null when there is none or several. */
-const onlyOne = (
-  holdings: readonly HoldingDoc[],
-  matches: (holding: HoldingDoc) => boolean,
-): number | null => {
-  const found = holdings.filter(matches)
-  const open = found.filter((holding) => holding.closedAt === null)
-  const [first, second] = open.length > 0 ? open : found
-  return first === undefined || second !== undefined ? null : first.id
-}
+type Match = (holding: HoldingDoc) => boolean
 
 /** The surest match first: the symbol, the symbol without its market, then the name. */
-function holdingFor(holdings: readonly HoldingDoc[], row: TradeRow): number | null {
-  const symbol = folded(row.symbol).trim()
-  const name = folded(row.name).trim()
+function matchesOf({ symbol: typed, name: named }: Pick<TradeRow, 'symbol' | 'name'>) {
+  const symbol = folded(typed).trim()
+  const name = folded(named).trim()
   const bare = symbol.replace(MARKET_ENDING, '')
   const symbolOf = (holding: HoldingDoc) => folded(holding.symbol ?? '')
-  const tries: ((holding: HoldingDoc) => boolean)[] = [
+  const matches: readonly Match[] = [
     ...(symbol === ''
       ? []
       : [
@@ -168,14 +189,35 @@ function holdingFor(holdings: readonly HoldingDoc[], row: TradeRow): number | nu
       folded(holding.name).trim() === name &&
       (symbol === '' || symbolOf(holding) === ''),
   ]
-  for (const matches of tries) {
-    const id = onlyOne(holdings, matches)
-    if (id !== null) {
-      return id
+  return matches
+}
+
+/** The one holding a row is of, open ones first, or null when there is none or several. */
+function holdingFor(
+  holdings: readonly HoldingDoc[],
+  row: Pick<TradeRow, 'symbol' | 'name'>,
+): number | null {
+  for (const matches of matchesOf(row)) {
+    const found = holdings.filter(matches)
+    const open = found.filter((holding) => holding.closedAt === null)
+    const [first, second] = open.length > 0 ? open : found
+    if (first !== undefined && second === undefined) {
+      return first.id
     }
   }
   return null
 }
+
+/** Whether the ledger has anything that a row can be of. */
+const isLikeOne =
+  (holdings: readonly HoldingDoc[], { symbols }: ImportMemory) =>
+  ({ symbol, name, isin }: Pick<TradeRow, 'symbol' | 'name' | 'isin'>): boolean => {
+    const given = symbols[isin ?? '']
+    return (
+      matchesOf({ symbol, name }).some((matches) => holdings.some(matches)) ||
+      (given !== undefined && holdings.some((holding) => holding.symbol === given))
+    )
+  }
 
 function instrumentsIn(
   rows: readonly TradeRow[],
@@ -196,7 +238,7 @@ function instrumentsIn(
           {
             key,
             label:
-              [...new Set([first.symbol, first.name])].filter(Boolean).join(' · ') ||
+              [...new Set([first.symbol, first.name, first.isin])].filter(Boolean).join(' · ') ||
               t('Rows without a name'),
             rows: own.length,
             holdingId: holdingFor(holdings, first),
@@ -205,33 +247,55 @@ function instrumentsIn(
   })
 }
 
-/** Reads the list the form carries. A list seen for the first time is read by its headings. */
+/**
+ * Reads the list the form carries. A list seen for the first time is read the way the member had
+ * one with the same headings read, and otherwise by its headings.
+ */
 export function readHistory(
   form: FormData,
   text: string,
   fallback: CurrencyCode,
   ledger: readonly HoldingDoc[],
+  memory: ImportMemory = NO_IMPORT_MEMORY,
 ): ReadHistory {
   const holdings = ledger.filter((holding) => holding.kind !== LIABILITY_KIND)
   const table = readTradeTable(text)
   const checked = form.has('readFrom')
-  const columns = checked ? columnsIn(form) : guessTradeColumns(table)
+  const headers = headersKey(table.headers)
+  const layout: ImportLayout | null = checked ? null : layoutFor(memory, 'trades', headers)
+  const guessed = guessTradeColumns(table)
+  const guessedCurrency = guessCurrency(table.headers, fallback) ?? fallback
+  const sent = columnsIn(form)
+  const columns: TradeColumns = checked
+    ? form.has(historyColumnField('isin'))
+      ? sent
+      : // An older phone app, which sends this column back only in what the rows were read from.
+        withIsin(sent, isinReadFrom(textOf(form, 'readFrom')))
+    : layout === null
+      ? guessed
+      : layout.columns
   const guessedMark = guessTradeMark(table, columns)
   const guessedOrder = guessDayOrder(table, columns)
   const decimalMark =
-    picked<DecimalMark>(form, 'decimalMark', 'guessedMark', ['.', ',']) ?? guessedMark
+    picked<DecimalMark>(form, 'decimalMark', 'guessedMark', ['.', ',']) ??
+    guessedMark ??
+    layout?.decimalMark ??
+    null
   const reading: TradeReading = {
     columns,
     decimalMark,
     signs: guessSigns(table, columns, decimalMark),
     dayOrder:
       picked<DayOrder>(form, 'dayOrder', 'guessedOrder', ['day-first', 'month-first']) ??
-      guessedOrder,
-    currency: currencyOf(form, 'currency') ?? guessCurrency(table.headers, fallback) ?? fallback,
+      guessedOrder ??
+      layout?.dayOrder ??
+      null,
+    currency: currencyOf(form, 'currency') ?? layout?.currency ?? guessedCurrency,
   }
   const tomorrow = utcDay(Date.now() + MS_PER_DAY)
   const read = table.rows.map((row): TradeRow => {
-    const trade = tradeRowFrom(row, table.headers, reading)
+    const listed = tradeRowFrom(row, table.headers, reading)
+    const trade = { ...listed, symbol: symbolKnown(memory, listed.isin, listed.symbol) }
     return typeof trade.read === 'object' && trade.read.day > tomorrow
       ? { ...trade, read: 'date' }
       : trade
@@ -239,34 +303,94 @@ export function readHistory(
   // Which rows can be read decides which instruments there are, and so the place of each.
   const same = checked && textOf(form, 'readFrom') === readFrom(columns)
   const keys = form.getAll('instrument').map(String)
-  const instruments = instrumentsIn(read, holdings).map((instrument) => {
-    const place = same ? keys.indexOf(instrument.key) : -1
-    if (place === -1) {
-      return instrument
+  const account = textOf(form, 'account')
+  const inAccount = holdings.filter(
+    ({ accountId }) => String(accountId ?? HELD_DIRECTLY) === account,
+  )
+  const instruments = instrumentsIn(read, holdings).map((instrument, place): ListedInstrument => {
+    const was = same ? keys.indexOf(instrument.key) : -1
+    if (was === -1) {
+      return { ...instrument, place, was }
     }
-    const id = Number(textOf(form, historyHoldingField(place)))
-    return { ...instrument, holdingId: holdings.find((holding) => holding.id === id)?.id ?? null }
+    const id = Number(textOf(form, historyHoldingField(was)))
+    const chosen = holdings.find((holding) => holding.id === id)?.id ?? null
+    const answer = answerAt(form, was)
+    const first = read.find((row) => historyKeyOf(row) === instrument.key)
+    return {
+      ...instrument,
+      place,
+      was,
+      holdingId:
+        chosen === null && answer?.adding === true && !answer.alike && first !== undefined
+          ? // It can be there by now, added by a save that did not finish.
+            holdingFor(inAccount, { ...first, symbol: answer.symbol })
+          : chosen,
+    }
   })
-  const held = new Map(instruments.map(({ key, holdingId }) => [key, holdingId]))
+  // While it is not known which ones are added, each goes by the id it would have.
+  const drafted = new Map(
+    instruments.map(({ key, holdingId, place }) => [key, holdingId ?? draftIdOf(place)]),
+  )
   // Only a row the page offered can have been left out. One that is readable by now is new.
   const offered = new Set(form.getAll('offered').map(String))
   const included = new Set(form.getAll('include').map(String))
+  const draft = read.map(
+    (row, at): HistoryRow => ({
+      ...row,
+      at,
+      holdingId: drafted.get(historyKeyOf(row)) ?? null,
+      included:
+        typeof row.read === 'object' &&
+        (!(same && offered.has(String(at))) || included.has(String(at))),
+    }),
+  )
+  const newHoldings = newHoldingsIn(form, {
+    rows: draft,
+    instruments,
+    isHeld: isLikeOne(holdings, memory),
+  })
+  const added = new Map(
+    newHoldings.flatMap(({ place, symbol, adding }) =>
+      adding ? [[draftIdOf(place), symbol] as const] : [],
+    ),
+  )
+  const rows = draft.map((row) =>
+    row.holdingId === null || row.holdingId >= 0 || added.has(row.holdingId)
+      ? row
+      : { ...row, holdingId: null },
+  )
+  const { currency, dayOrder } = reading
+  const symbols = new Map([...holdings.map(({ id, symbol }) => [id, symbol] as const), ...added])
+  const asRead = { columns, choices: { currency, decimalMark, dayOrder } }
+  const guess = {
+    columns: guessed,
+    choices: { currency: guessedCurrency, decimalMark: guessedMark, dayOrder: guessedOrder },
+  }
+  const learnt: LearntImport = {
+    ...learntLayout(memory, { list: 'trades', headers }, asRead, guess),
+    symbols: learntSymbols(
+      memory,
+      rows
+        .filter((row) => row.included)
+        .map(({ isin, symbol, holdingId }) => ({
+          isin,
+          written: symbol.toUpperCase(),
+          symbol: symbols.get(holdingId ?? 0) ?? '',
+        })),
+    ),
+  }
   return {
     text,
     reading,
     guessedMark,
     guessedOrder,
+    remembered: followsLayout(layout, asRead, guess),
+    learnt,
     headers: table.headers,
     feesNotAdded: feesNotAdded(table, columns),
     instruments,
-    rows: read.map((row, at) => ({
-      ...row,
-      at,
-      holdingId: held.get(historyKeyOf(row)) ?? null,
-      included:
-        typeof row.read === 'object' &&
-        (!(same && offered.has(String(at))) || included.has(String(at))),
-    })),
+    newHoldings,
+    rows,
   }
 }
 
@@ -278,10 +402,16 @@ export function historySelects({ reading }: ReadHistory): readonly ColumnSelect[
   }))
 }
 
-export function historySummary(rows: readonly PlannedRow[]): string {
+/** `blocked` counts the new rows whose holding cannot be added as it stands. */
+export function historySummary(rows: readonly PlannedRow[], blocked = 0): string {
   const counts = historyCounts(rows)
   const parts = [
-    [counts.fresh, phrase('new transaction'), phrase('new transactions')],
+    [counts.fresh - blocked, phrase('new transaction'), phrase('new transactions')],
+    [
+      blocked,
+      phrase('row whose holding cannot be added yet'),
+      phrase('rows whose holdings cannot be added yet'),
+    ],
     [counts.recorded, phrase('already recorded'), phrase('already recorded')],
     [counts.noHolding, phrase('row without a holding'), phrase('rows without a holding')],
     [counts.unreadable, phrase('row that is not imported'), phrase('rows that are not imported')],
@@ -297,7 +427,7 @@ export function historySummary(rows: readonly PlannedRow[]): string {
 export function importedTradesNotice(params: URLSearchParams): string | null {
   const count = Number(params.get('imported'))
   return params.has('imported') && Number.isSafeInteger(count) && count > 0
-    ? t('Imported {count}. Your holdings were not changed.', {
+    ? t('Imported {count}. The holdings you already had were not changed.', {
         count: counted(count, 'transaction', 'transactions'),
       })
     : null

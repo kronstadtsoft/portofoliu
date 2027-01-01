@@ -963,10 +963,12 @@ curl -sS -X PATCH "$CMS/api/holdings/8" \
 **Importing many at once.** `POST /api/holdings/import` compares up to 200 rows with the open
 holdings of one account. `accountId` names the account; null or no `accountId` means the holdings
 outside any account. A row has the shape
-`{ name?, symbol?, kind?, quantity?, costBasis?, manualValue? }`. A row with a `symbol` is priced
+`{ name?, symbol?, kind?, quantity?, costBasis?, manualValue?, closedOn? }`. A row with a `symbol` is priced
 by the feed and needs a `quantity`. A row without one needs a `manualValue`, which is dated today,
 also when the amount is the one already stored. Rows match open holdings by symbol, or by name when
 there is no symbol. A row of kind `liability` never matches an asset of the same name.
+`closedOn`, a day such as `2026-05-02`, adds a position that has already ended, for its history. Such
+a row is a `problem` when an open holding matches it.
 
 ```sh
 curl -sS -X POST "$CMS/api/holdings/import" -H "Authorization: Bearer $KEY" \
@@ -1713,6 +1715,7 @@ One row per account, provisioned the first time the account is verified and acti
 | `anchoringStreakThreshold`  | number | `3`     | **req**, min 2, max 10. How many consecutive valuation revisions must have moved the same way as the preceding 30-day price move before a research note says so. Member-editable. |
 | `anchoringFlagEnabled`      | checkbox | `true` | Whether that notice is rendered at all. Turning it off is the only dismissal — there is nothing to dismiss per note. |
 | `allocationTargets`         | json   | —       | The share of gross assets the member wants per category, in percent, such as `{"equities": 60, "bonds": 40}`. Keys: `equities` `property` `bonds` `gold` `cash` `other`. Each share is above 0 and at most 100, and they add up to 100 within 0.05. `null` removes them. Member-editable. |
+| `importMemory`              | json   | —       | What the imports on the website and the phone remember: `{layouts, symbols}`, at most 30 ways a broker's list was read and 1,000 symbols by ISIN. `null` forgets it. Member-editable. |
 | `researchQuoteSymbolCap`    | number | —       | min 1. How many research notes this account may price at once. Empty means the built-in default of 100. **Owner-writable only** — a member can read it but not raise its own ceiling. |
 | `notes`                     | textarea | —     |                                                |
 
