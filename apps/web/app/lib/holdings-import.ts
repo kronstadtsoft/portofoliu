@@ -120,11 +120,18 @@ export interface ReadList {
   readonly guessedMark: DecimalMark | null
   /** Read the way the member had a list with the same headings read before. */
   readonly remembered: boolean
+  /** Whether the symbols and kinds are those of the page, and not read again from other columns. */
+  readonly asOnPage: boolean
   /** What to remember once the list is saved. */
   readonly learnt: LearntImport
   readonly draft: ImportDraft
   readonly headers: readonly string[]
   readonly rows: readonly ImportRowDraft[]
+  /**
+   * The rows whose symbol can be looked up. Not one of a holding that is there without a symbol:
+   * with one, the row would add it a second time.
+   */
+  readonly findable: readonly ImportRowDraft[]
   /** The rows to import, in the shape the ledger takes. */
   readonly sent: readonly Record<string, unknown>[]
 }
@@ -170,9 +177,15 @@ export interface KnownSecurities {
   readonly memory: ImportMemory
   /** The symbols of open holdings by their names, where a name has only one. */
   readonly byName: ReadonlyMap<string, string>
+  /** The names of open holdings in the account of the list that have no symbol. */
+  readonly unpriced: ReadonlySet<string>
 }
 
-const NOTHING_KNOWN: KnownSecurities = { memory: NO_IMPORT_MEMORY, byName: new Map() }
+export const NOTHING_KNOWN: KnownSecurities = {
+  memory: NO_IMPORT_MEMORY,
+  byName: new Map(),
+  unpriced: new Set(),
+}
 
 /** How names are compared: a broker's capitals and accents make no other name. */
 export const nameKey = (name: string): string => folded(name).trim()
@@ -193,7 +206,7 @@ function readRows(form: FormData, table: ImportTable, { draft, checked, known }:
     !form.has('isinColumn') || textOf(form, 'isinColumn') === String(draft.columns.isin ?? '')
   const symbolsTyped = sameColumn('symbol') && sameIsin
   const kindsPicked = sameColumn('kind')
-  return table.rows.map((row, at) => {
+  const rows = table.rows.map((row, at) => {
     const { symbol: written, isin } = codesIn(row, draft.columns)
     const nameIn = wordsIn(row, draft.columns.name)
     const symbol = symbolsTyped
@@ -225,6 +238,7 @@ function readRows(form: FormData, table: ImportTable, { draft, checked, known }:
       },
     }
   })
+  return { rows, asOnPage: symbolsTyped && kindsPicked }
 }
 
 /** The mark the member chose. The page's own guess is made again, with the columns as they are. */
@@ -268,7 +282,7 @@ export function readList(
     currency: currencyOf(form, 'currency') ?? layout?.currency ?? guessedCurrency,
   }
   const { decimalMark, currency } = draft
-  const rows = readRows(form, table, { draft, checked, known })
+  const { rows, asOnPage } = readRows(form, table, { draft, checked, known })
   const reading = { columns, choices: { currency, decimalMark } }
   const guess = {
     columns: guessed,
@@ -290,10 +304,19 @@ export function readList(
   return {
     guessedMark,
     remembered: followsLayout(layout, reading, guess),
+    asOnPage,
     learnt,
     draft,
     headers: table.headers,
     rows: rows.map(({ row }) => row),
+    findable: rows.flatMap(({ row }) =>
+      row.included &&
+      row.symbol === '' &&
+      row.isin !== null &&
+      !known.unpriced.has(nameKey(row.name))
+        ? [row]
+        : [],
+    ),
     sent: rows.filter(({ row }) => row.included).map(({ read }) => read),
   }
 }

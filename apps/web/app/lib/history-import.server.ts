@@ -16,9 +16,18 @@ import {
 import { accountOptions } from './cms-docs.server'
 import type { CmsReader } from './cms-read.server'
 import { keepLearnt, readKeptMemory } from './import-memory.server'
+import {
+  askedIn,
+  FIND_SYMBOLS,
+  type FindSymbols,
+  type IsinLookup,
+  isinsToFind,
+  notAsked,
+  onlyListing,
+} from './isin-lookup'
 import { textOf, todayIso } from './ledger-fields'
 import { listIn, refused } from './list-upload.server'
-import { draftIdOf, newAccountOf } from './new-holdings'
+import { draftIdOf, newAccountOf, newKindField, newSymbolField, unpriced } from './new-holdings'
 import { type Additions, addHoldings, checkAdditions, NOT_ADDED } from './new-holdings.server'
 import type { FormFailure } from './payload-errors'
 import { computePortfolio, type Portfolio } from './portfolio.server'
@@ -90,17 +99,50 @@ async function reviewOf(
   }
 }
 
+/** Asks for the symbols that are missing, and writes them where the member would type them. */
+async function fillSymbols(
+  form: FormData,
+  { newHoldings, instruments }: ReadHistory,
+  find: FindSymbols,
+): Promise<IsinLookup | null> {
+  const missing = unpriced(newHoldings)
+  const isins = isinsToFind(missing, askedIn(form))
+  if (isins.length === 0) {
+    return null
+  }
+  const placeOf = new Map(instruments.map(({ place, was }) => [place, was]))
+  if (missing.some(({ place }) => (placeOf.get(place) ?? -1) === -1)) {
+    return notAsked(isins)
+  }
+  const lookup = await find(isins)
+  for (const { place, isin, kind } of missing) {
+    const was = placeOf.get(place)
+    const listing = onlyListing(lookup, isin)
+    if (was !== undefined && listing !== null) {
+      form.set(newSymbolField(was), listing.symbol)
+      // What the app calls a security that nothing else is known of.
+      if (kind === 'stock') {
+        form.set(newKindField(was), listing.kind)
+      }
+    }
+  }
+  return lookup
+}
+
 export type HistoryAnswer =
   | {
       readonly kind: 'refused'
       readonly failure: FormFailure
       readonly review: Review | null
+      readonly lookup?: IsinLookup | null
       readonly text?: string
       readonly sheet?: string | null
     }
   | {
       readonly kind: 'review'
       readonly review: Review
+      /** What a search for the symbols of its ISINs found, when this step asked for one. */
+      readonly lookup: IsinLookup | null
       /** The sheet the list comes from, when the file has others. */
       readonly sheet: string | null
       readonly notice: HistoryNotice | null
@@ -112,18 +154,20 @@ export type HistoryAnswer =
 /**
  * One step of the import, for the website and the phone: reads the list with the answers given so
  * far, and saves it once the member has seen the rows as they are read now. `onAdded` runs when
- * holdings were added on the way.
+ * holdings were added on the way. Without `find` the step never looks for symbols.
  */
 export async function importHistory(
   cms: CmsReader,
   form: FormData,
   onAdded: () => void = () => undefined,
+  find?: FindSymbols,
 ): Promise<HistoryAnswer> {
   const refuse = (
     failure: FormFailure,
     kept: {
       readonly text?: string
       readonly review?: Review
+      readonly lookup?: IsinLookup | null
       readonly sheet?: string | null
     } = {},
   ): HistoryAnswer => ({ kind: 'refused', failure, review: null, ...kept })
@@ -139,12 +183,19 @@ export async function importHistory(
   ])
   const readAgain = (holdings: Portfolio['holdings']) =>
     readHistory(form, text, portfolio.breakdown.baseCurrency, holdings, stored.memory)
-  const list = readAgain(portfolio.holdings)
+  let list = readAgain(portfolio.holdings)
   if (list.rows.length === 0) {
     return refuse(refused(EMPTY_HISTORY, 'import-empty'), { text, sheet })
   }
   if (list.rows.length > MAX_TRADE_ROWS) {
     return refuse(refused(tooManyTrades(list.rows.length), 'import-too-many'), { text, sheet })
+  }
+  const lookup =
+    find !== undefined && textOf(form, 'intent') === FIND_SYMBOLS
+      ? await fillSymbols(form, list, find)
+      : null
+  if (lookup !== null && lookup.listings.size > 0) {
+    list = readAgain(portfolio.holdings)
   }
   const sentId = textOf(form, 'importId')
   const importId = IMPORT_ID.test(sentId) ? sentId : crypto.randomUUID()
@@ -168,12 +219,13 @@ export async function importHistory(
     const checked = await checkAdditions(cms, list, { account, held: portfolio.holdings })
     const review = { ...shown, additions: checked.additions }
     if (checked.failure !== null) {
-      return refuse(checked.failure, { text, review, sheet })
+      return refuse(checked.failure, { text, review, lookup, sheet })
     }
     return {
       kind: 'review',
       // A new check can change what a row says, so its rows go by another name.
       review: { ...review, importId: crypto.randomUUID() },
+      lookup,
       sheet,
       notice: asked ? { code: 'read-again' } : null,
       failures: new Map(),
@@ -230,6 +282,7 @@ export async function importHistory(
     kind: 'review',
     // By the same name, so that a row that is still being saved is not saved again.
     review: await reviewOf(cms, again, { portfolio: now, recorded: known, importId, additions }),
+    lookup,
     sheet,
     notice: { code: 'partly-saved', saved: count, of: entries.length },
     failures,

@@ -14,6 +14,7 @@ import type { ReactNode } from 'react'
 import { data, Form, redirect } from 'react-router'
 import { controlClass, FailureNotice, SelectField, TextareaField } from '../components/form'
 import { Quantity } from '../components/holdings-ledger'
+import { FindSymbolsButton, ListingNote, LookupNotice } from '../components/isin-lookup'
 import { ListFileField } from '../components/list-file-field'
 import { RouteErrorBoundary } from '../components/route-error'
 import { SheetNotice } from '../components/sheet-notice'
@@ -51,6 +52,15 @@ import {
   sentRows,
 } from '../lib/holdings-import'
 import { importHoldings } from '../lib/holdings-import.server'
+import {
+  type AskedIsins,
+  askedAfter,
+  askedIn,
+  FIND_HINT,
+  type IsinLookup,
+  isinsToFind,
+} from '../lib/isin-lookup'
+import { symbolFinder } from '../lib/isin-lookup.server'
 import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL } from '../lib/ledger-fields'
 import { rawText } from '../lib/list-upload.server'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
@@ -82,6 +92,9 @@ interface Shown {
   readonly sheet: string | null
   readonly answer: ImportAnswer | null
   readonly notice: string | null
+  readonly lookup: IsinLookup | null
+  /** The ISINs that another search would leave out. */
+  readonly asked: AskedIsins
   /** Why a row was not saved, by its number in the plan. */
   readonly failures: Readonly<Record<number, string>>
 }
@@ -93,6 +106,8 @@ const shown = (text: string, over: Partial<Shown>): Shown => ({
   sheet: null,
   answer: null,
   notice: null,
+  lookup: null,
+  asked: new Map(),
   failures: {},
   ...over,
 })
@@ -115,19 +130,25 @@ export async function action({ request, context }: Route.ActionArgs) {
     data(shown(text, { failure, ...over }), { status: 400 })
 
   return keepingDraft(async () => {
-    const step = await importHoldings(cms, form, () => {
-      ctx.waitUntil(refreshAfterSave(env, request))
-    })
+    const step = await importHoldings(
+      cms,
+      form,
+      () => {
+        ctx.waitUntil(refreshAfterSave(env, request))
+      },
+      symbolFinder(env, request),
+    )
     if (step.kind === 'saved') {
       throw redirect(`/holdings?imported=${step.count}`)
     }
     const { list, sheet, failure } = step
     if (step.kind === 'refused') {
-      return refuse(failure, { list, sheet }, step.text)
+      return refuse(failure, { list, sheet, asked: askedIn(form) }, step.text)
     }
     const { text } = step.list.draft
-    const { answer, failures } = step
-    const kept = { list, sheet, notice: noticeText(step.notice), failures }
+    const { answer, failures, lookup } = step
+    const asked = askedAfter(form, lookup)
+    const kept = { list, sheet, notice: noticeText(step.notice), lookup, asked, failures }
     return answer === null ? refuse(failure, kept, text) : data(shown(text, { ...kept, answer }))
   }, refuse)
 }
@@ -359,9 +380,13 @@ function RowsTable({
   list,
   lines,
   failures,
+  lookup,
+  asked,
 }: {
   list: ReadList
   lines: ReadonlyMap<number, ImportLine>
+  lookup: IsinLookup | null
+  asked: AskedIsins
   failures: Shown['failures']
 }) {
   const sent = sentRows(list)
@@ -422,6 +447,7 @@ function RowsTable({
                     spellCheck={false}
                     className={`${controlClass(line?.action === 'problem' && line.problem === 'symbol')} min-w-24 font-mono`}
                   />
+                  <ListingNote lookup={lookup} asked={asked} isin={isin} symbol={symbol} />
                   {/* An import never changes the kind of a holding that is already there. */}
                   {line?.action === 'update' || line?.action === 'unchanged' ? null : (
                     <KindField at={at} name={name} kind={kind} readKind={readKind} />
@@ -446,11 +472,12 @@ function ReviewStep({
   list,
   answer,
   failures,
+  lookup,
+  asked,
   accounts,
-}: {
+}: Pick<Shown, 'failures' | 'lookup' | 'asked'> & {
   list: ReadList
   answer: ImportAnswer | null
-  failures: Shown['failures']
   accounts: Route.ComponentProps['loaderData']['accounts']
 }) {
   const busy = useBusy()
@@ -463,6 +490,7 @@ function ReviewStep({
   )
   const planKey = answer === null ? '' : answer.planKey
   const saves = savesIn(answer?.lines ?? [])
+  const toFind = isinsToFind(list.findable, asked)
   return (
     // Remounted for each answer, so that every field starts from the list as it was read.
     <div key={planKey} className="space-y-6">
@@ -480,9 +508,11 @@ function ReviewStep({
           {t(
             'Some rows have an ISIN and no symbol. Type the symbol to follow the price. You do it once: the next import remembers it.',
           )}
+          {toFind.length === 0 ? null : <> {said(FIND_HINT)}</>}
         </Notice>
       ) : null}
-      <RowsTable list={list} lines={lines} failures={failures} />
+      <LookupNotice lookup={lookup} />
+      <RowsTable list={list} lines={lines} failures={failures} lookup={lookup} asked={asked} />
       {answer === null ? null : (
         <p className="text-sm text-ink-soft" role="status">
           {planSummary(answer.lines)}.
@@ -499,6 +529,7 @@ function ReviewStep({
         <Button variant="quiet" name="intent" value="check" disabled={busy}>
           {t('Check again')}
         </Button>
+        <FindSymbolsButton asked={asked} toFind={toFind} />
         <Button name="intent" value="save" disabled={busy || saves === 0}>
           {busy
             ? t('Working…')
@@ -540,6 +571,8 @@ export default function ImportHoldings({ loaderData, actionData }: Route.Compone
             list={list}
             answer={actionData?.answer ?? null}
             failures={actionData?.failures ?? {}}
+            lookup={actionData?.lookup ?? null}
+            asked={actionData?.asked ?? new Map()}
             accounts={accounts}
           />
         )}

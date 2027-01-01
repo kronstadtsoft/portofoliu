@@ -8,6 +8,7 @@ import {
 import { data, Form, redirect } from 'react-router'
 import { controlClass, FailureNotice, SelectField, TextareaField } from '../components/form'
 import { Quantity } from '../components/holdings-ledger'
+import { FindSymbolsButton, ListingNote, LookupNotice } from '../components/isin-lookup'
 import { ListFileField } from '../components/list-file-field'
 import { RouteErrorBoundary } from '../components/route-error'
 import { SheetNotice } from '../components/sheet-notice'
@@ -30,6 +31,14 @@ import { cloudflareContext } from '../lib/context'
 import { formatDay, formatSignedPct } from '../lib/formats'
 import { importHistory, type Review } from '../lib/history-import.server'
 import { AS_LAST_TIME, columnOptions, markOptions, PICK_A_MARK } from '../lib/holdings-import'
+import {
+  type AskedIsins,
+  askedAfter,
+  FIND_HINT,
+  type IsinLookup,
+  isinsToFind,
+} from '../lib/isin-lookup'
+import { symbolFinder } from '../lib/isin-lookup.server'
 import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL } from '../lib/ledger-fields'
 import { rawText } from '../lib/list-upload.server'
 import {
@@ -41,6 +50,7 @@ import {
   type NewHolding,
   newKindField,
   newSymbolField,
+  unpriced,
 } from '../lib/new-holdings'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
@@ -80,6 +90,9 @@ interface Shown {
   readonly review: Review | null
   readonly sheet: string | null
   readonly notice: string | null
+  readonly lookup: IsinLookup | null
+  /** The ISINs that another search would leave out. */
+  readonly asked: AskedIsins
   /** Why a row was not saved, by its place in the list. */
   readonly failures: ReadonlyMap<number, RowFailure>
 }
@@ -90,6 +103,8 @@ const shown = (text: string, over: Partial<Shown>): Shown => ({
   review: null,
   sheet: null,
   notice: null,
+  lookup: null,
+  asked: new Map(),
   failures: new Map(),
   ...over,
 })
@@ -103,15 +118,24 @@ export async function action({ request, context }: Route.ActionArgs) {
     review: Review | null = null,
     text = rawText(form),
     sheet: string | null = null,
-  ) => data(shown(text, { failure, review, sheet }), { status: 400 })
+    lookup: IsinLookup | null = null,
+  ) =>
+    data(shown(text, { failure, review, sheet, lookup, asked: askedAfter(form, lookup) }), {
+      status: 400,
+    })
 
   return keepingDraft(async () => {
-    const answer = await importHistory(cms, form, () => {
-      ctx.waitUntil(refreshAfterSave(env, request))
-    })
+    const answer = await importHistory(
+      cms,
+      form,
+      () => {
+        ctx.waitUntil(refreshAfterSave(env, request))
+      },
+      symbolFinder(env, request),
+    )
     switch (answer.kind) {
       case 'refused':
-        return refuse(answer.failure, answer.review, answer.text, answer.sheet)
+        return refuse(answer.failure, answer.review, answer.text, answer.sheet, answer.lookup)
       case 'saved':
         throw redirect(`/transactions?imported=${answer.count}`)
       default:
@@ -120,6 +144,8 @@ export async function action({ request, context }: Route.ActionArgs) {
             review: answer.review,
             sheet: answer.sheet,
             notice: answer.notice === null ? null : noticeText(answer.notice),
+            lookup: answer.lookup,
+            asked: askedAfter(form, answer.lookup),
             failures: answer.failures,
           }),
         )
@@ -263,8 +289,18 @@ function HoldingFields({ list, choices }: Pick<Review, 'list' | 'choices'>) {
   )
 }
 
-function NewHoldingRow({ one, problem }: { one: NewHolding; problem: string | undefined }) {
-  const { place, label, name, symbol, kind, quantity, cost, closedOn, alike, adding } = one
+function NewHoldingRow({
+  one,
+  problem,
+  lookup,
+  asked,
+}: {
+  one: NewHolding
+  problem: string | undefined
+  lookup: IsinLookup | null
+  asked: AskedIsins
+}) {
+  const { place, label, name, isin, symbol, kind, quantity, cost, closedOn, alike, adding } = one
   return (
     <Row>
       <Td>
@@ -310,6 +346,7 @@ function NewHoldingRow({ one, problem }: { one: NewHolding; problem: string | un
           spellCheck={false}
           className={`${controlClass(problem !== undefined)} min-w-24 font-mono`}
         />
+        <ListingNote lookup={lookup} asked={asked} isin={isin} symbol={symbol} />
         <select
           name={newKindField(place)}
           defaultValue={kind}
@@ -332,7 +369,11 @@ function NewHoldings({
   list,
   additions,
   accounts,
-}: Pick<Review, 'list' | 'additions' | 'accounts'>) {
+  lookup,
+  asked,
+  toFind,
+}: Pick<Review, 'list' | 'additions' | 'accounts'> &
+  Pick<Shown, 'lookup' | 'asked'> & { toFind: readonly string[] }) {
   if (list.newHoldings.length === 0) {
     return null
   }
@@ -343,6 +384,7 @@ function NewHoldings({
         {t(
           'These were not found in your ledger. The ones you tick are added with what the trades leave: compare the quantity with your broker, because a stock split or an older trade can be missing from the list.',
         )}
+        {toFind.length === 0 ? null : <> {said(FIND_HINT)}</>}
       </p>
       <div className="max-w-xl">
         <SelectField
@@ -367,6 +409,8 @@ function NewHoldings({
                 key={one.place}
                 one={one}
                 problem={one.adding ? additions.problems.get(one.place) : undefined}
+                lookup={lookup}
+                asked={asked}
               />
             ))}
           </LedgerBody>
@@ -560,9 +604,15 @@ function RowsTable({
   )
 }
 
-function ReviewStep({ review, failures }: { review: Review } & Pick<Shown, 'failures'>) {
+function ReviewStep({
+  review,
+  failures,
+  lookup,
+  asked,
+}: { review: Review } & Pick<Shown, 'failures' | 'lookup' | 'asked'>) {
   const busy = useBusy()
   const { list, rows, outlooks, choices, additions, accounts, importId } = review
+  const toFind = isinsToFind(unpriced(list.newHoldings), asked)
   const fresh = rows.filter((row) => row.state === 'new')
   const blocked = fresh.filter((row) => isBlocked(row, additions)).length
   const saves = fresh.length - blocked
@@ -577,7 +627,15 @@ function ReviewStep({ review, failures }: { review: Review } & Pick<Shown, 'fail
       <input type="hidden" name="addKey" value={additions.planKey} />
       <ReadingFields list={list} />
       <HoldingFields list={list} choices={choices} />
-      <NewHoldings list={list} additions={additions} accounts={accounts} />
+      <LookupNotice lookup={lookup} />
+      <NewHoldings
+        list={list}
+        additions={additions}
+        accounts={accounts}
+        lookup={lookup}
+        asked={asked}
+        toFind={toFind}
+      />
       <Outlooks outlooks={outlooks} />
       <RowsTable rows={rows} additions={additions} failures={failures} />
       <p className="text-sm text-ink-soft" role="status">
@@ -587,6 +645,7 @@ function ReviewStep({ review, failures }: { review: Review } & Pick<Shown, 'fail
         <Button variant="quiet" name="intent" value="check" disabled={busy}>
           {t('Check again')}
         </Button>
+        <FindSymbolsButton asked={asked} toFind={toFind} />
         <Button name="intent" value="save" disabled={busy || saves === 0}>
           {busy
             ? t('Working…')
@@ -623,7 +682,12 @@ export default function ImportTransactions({ actionData }: Route.ComponentProps)
         {review === null ? (
           <FileStep text={actionData?.text ?? ''} />
         ) : (
-          <ReviewStep review={review} failures={actionData?.failures ?? new Map()} />
+          <ReviewStep
+            review={review}
+            failures={actionData?.failures ?? new Map()}
+            lookup={actionData?.lookup ?? null}
+            asked={actionData?.asked ?? new Map()}
+          />
         )}
       </Form>
     </div>

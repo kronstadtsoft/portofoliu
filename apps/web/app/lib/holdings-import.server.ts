@@ -3,7 +3,9 @@ import {
   type HoldingsNotice,
   type HoldingsReview,
   type ImportAnswer,
+  kindName,
   MAX_IMPORT_ROWS,
+  symbolName,
 } from '@portfolio/shared'
 import { phrase } from '../i18n/text'
 import { getSettings, listHoldings } from './cms-docs.server'
@@ -14,6 +16,7 @@ import {
   fitsHoldings,
   type KnownSecurities,
   NOTHING_CHOSEN,
+  NOTHING_KNOWN,
   nameKey,
   type ReadList,
   readList,
@@ -21,7 +24,16 @@ import {
   tooManyRows,
 } from './holdings-import'
 import { keepLearnt, readKeptMemory } from './import-memory.server'
-import { textOf } from './ledger-fields'
+import {
+  askedIn,
+  FIND_SYMBOLS,
+  type FindSymbols,
+  type IsinLookup,
+  isinsToFind,
+  notAsked,
+  onlyListing,
+} from './isin-lookup'
+import { HELD_DIRECTLY, textOf } from './ledger-fields'
 import { listIn, refused } from './list-upload.server'
 import { type FormFailure, NO_FAILURE, readFailure } from './payload-errors'
 
@@ -68,15 +80,24 @@ const ask = (cms: CmsReader, { draft, sent }: ReadList, planKey?: string): Promi
 async function readWithSymbols(
   cms: CmsReader,
   memory: KnownSecurities['memory'],
+  account: string,
   read: (known: KnownSecurities) => ReadList,
 ): Promise<ReadList> {
-  const list = read({ memory, byName: new Map() })
+  const list = read({ ...NOTHING_KNOWN, memory })
   if (!list.rows.some(({ isin, symbol }) => isin !== null && symbol === '')) {
     return list
   }
   const symbols = new Map<string, Set<string>>()
-  for (const { name, symbol, closedAt } of await listHoldings(cms)) {
-    if (symbol !== null && closedAt === null) {
+  const unpriced = new Set<string>()
+  for (const { name, symbol, closedAt, accountId } of await listHoldings(cms)) {
+    if (closedAt !== null) {
+      continue
+    }
+    if (symbol === null) {
+      if (String(accountId ?? HELD_DIRECTLY) === account) {
+        unpriced.add(nameKey(name))
+      }
+    } else {
       symbols.set(nameKey(name), (symbols.get(nameKey(name)) ?? new Set()).add(symbol))
     }
   }
@@ -85,7 +106,34 @@ async function readWithSymbols(
       symbol === undefined || other !== undefined ? [] : [[name, symbol] as const],
     ),
   )
-  return read({ memory, byName })
+  return read({ memory, byName, unpriced })
+}
+
+/** Asks for the symbols that are missing, and writes them where the member would type them. */
+async function fillSymbols(
+  form: FormData,
+  list: ReadList,
+  find: FindSymbols,
+): Promise<IsinLookup | null> {
+  const isins = isinsToFind(list.findable, askedIn(form))
+  if (isins.length === 0) {
+    return null
+  }
+  if (!list.asOnPage) {
+    return notAsked(isins)
+  }
+  const lookup = await find(isins)
+  for (const { at, isin, kind } of list.findable) {
+    const listing = onlyListing(lookup, isin)
+    if (listing !== null) {
+      form.set(symbolName(at), listing.symbol)
+      // With a symbol, `cash` is the type of the account and says nothing of the holding.
+      if (kind === null || kind === 'cash') {
+        form.set(kindName(at), listing.kind)
+      }
+    }
+  }
+  return lookup
 }
 
 export type HoldingsAnswer =
@@ -100,6 +148,8 @@ export type HoldingsAnswer =
       readonly kind: 'review'
       readonly list: ReadList
       readonly sheet: string | null
+      /** What a search for the symbols of its ISINs found, when this step asked for one. */
+      readonly lookup: IsinLookup | null
       /** Null when the rows could not be checked again after a save. `failure` says why. */
       readonly answer: ImportAnswer | null
       readonly failure: FormFailure
@@ -112,11 +162,13 @@ export type HoldingsAnswer =
 /**
  * One step of the import, for the website and the phone: reads the list with the answers given so
  * far, and saves it once the member has seen what would change. `onSaved` runs when any row was.
+ * Without `find` the step never looks for symbols.
  */
 export async function importHoldings(
   cms: CmsReader,
   form: FormData,
   onSaved: () => void,
+  find?: FindSymbols,
 ): Promise<HoldingsAnswer> {
   const read = await listIn(form, EMPTY_LIST, fitsHoldings)
   if (!('text' in read)) {
@@ -131,9 +183,11 @@ export async function importHoldings(
     sheet,
   })
   const [{ baseCurrency }, stored] = await Promise.all([getSettings(cms), readKeptMemory(cms)])
-  const list = await readWithSymbols(cms, stored.memory, (known) =>
-    readList(form, text, baseCurrency, known),
-  )
+  const readAgain = () =>
+    readWithSymbols(cms, stored.memory, textOf(form, 'account'), (known) =>
+      readList(form, text, baseCurrency, known),
+    )
+  let list = await readAgain()
   if (list.rows.length === 0) {
     return refuse(refused(EMPTY_LIST, 'import-empty'))
   }
@@ -142,6 +196,13 @@ export async function importHoldings(
   }
   if (list.sent.length === 0) {
     return refuse(refused(NOTHING_CHOSEN, 'import-nothing'), list)
+  }
+  const lookup =
+    find !== undefined && textOf(form, 'intent') === FIND_SYMBOLS
+      ? await fillSymbols(form, list, find)
+      : null
+  if (lookup !== null && lookup.listings.size > 0) {
+    list = await readAgain()
   }
   const planKey = textOf(form, 'planKey')
   const saving = textOf(form, 'intent') === 'save' && planKey !== ''
@@ -173,6 +234,7 @@ export async function importHoldings(
     kind: 'review',
     list,
     sheet,
+    lookup,
     answer: checked.ok ? checked.answer : null,
     failure: checked.ok ? NO_FAILURE : checked.failure,
     notice:
