@@ -27,6 +27,7 @@ test.describe('the sample portfolio, before signing up', () => {
     ['/holdings/new', /Kind/],
     ['/return', /Northwind Rail/],
     ['/summary', /Northwind Rail/],
+    ['/alerts', /Northwind Rail/],
     ['/exposure', /Technology/],
     ['/targets', /Property/],
     ['/research', /Meadow Foods/],

@@ -49,6 +49,7 @@ export default [
     route('transactions/:id/edit', 'routes/transactions.$id.edit.tsx'),
     route('return', 'routes/return.tsx'),
     route('summary', 'routes/summary.tsx'),
+    route('alerts', 'routes/alerts.tsx'),
     route('research', 'routes/research.tsx'),
     route('research/new', 'routes/research.new.tsx'),
     route('research/:id', 'routes/research.$id.tsx'),

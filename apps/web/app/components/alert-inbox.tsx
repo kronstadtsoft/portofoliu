@@ -2,9 +2,10 @@ import { Form, Link } from 'react-router'
 import { said, t } from '../i18n/text'
 import { type AlertInbox, firedLine, INBOX_UNAVAILABLE, type InboxLine } from '../lib/alerts'
 import { QUIET_ACTION } from './alert-forms'
-import { Card, KICKER, Money, useBusy } from './ui'
+import { Card, KICKER, Money, QUIET_LINK, useBusy } from './ui'
 
-function InboxRow({ row }: { row: InboxLine }) {
+/** An alert that fired. One that was cleared has nothing left to do. */
+export function InboxRow({ row, cleared = false }: { row: InboxLine; cleared?: boolean }) {
   const busy = useBusy()
   return (
     <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 py-2.5">
@@ -28,13 +29,15 @@ function InboxRow({ row }: { row: InboxLine }) {
           )}
         </p>
       </div>
-      <Form method="post">
-        <input type="hidden" name="intent" value="acknowledge" />
-        <input type="hidden" name="eventId" value={row.id} />
-        <button type="submit" disabled={busy} className={QUIET_ACTION}>
-          {t('Acknowledge')}
-        </button>
-      </Form>
+      {cleared ? null : (
+        <Form method="post">
+          <input type="hidden" name="intent" value="acknowledge" />
+          <input type="hidden" name="eventId" value={row.id} />
+          <button type="submit" disabled={busy} className={QUIET_ACTION}>
+            {t('Acknowledge')}
+          </button>
+        </Form>
+      )}
     </li>
   )
 }
@@ -59,9 +62,12 @@ export function AlertInboxCard({ inbox }: { inbox: AlertInbox }) {
           <InboxRow key={row.id} row={row} />
         ))}
       </ul>
-      {inbox.more === 0 ? null : (
-        <p className="mt-3 text-xs text-ink-faint">{t('and {more} more', { more: inbox.more })}</p>
-      )}
+      <p className="mt-3 flex flex-wrap gap-x-2 text-xs text-ink-faint">
+        {inbox.more === 0 ? null : <span>{t('and {more} more', { more: inbox.more })}</span>}
+        <Link to="/alerts" className={QUIET_LINK}>
+          {t('See all your alerts')}
+        </Link>
+      </p>
     </Card>
   )
 }
