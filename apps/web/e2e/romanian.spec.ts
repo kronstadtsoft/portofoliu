@@ -157,6 +157,20 @@ test('the first alert decides the language of its emails, and the settings chang
     await page.getByRole('button', { name: 'Adaugă regula' }).click()
     await expect.poll(kept).toBe('ro')
 
+    // A later alert on a page in English leaves the stored language alone.
+    await page.goto(`/holdings/${id}/edit?lang=en`, { waitUntil: 'networkidle' })
+    await page.getByText('Add an alert rule').first().click()
+    await page.getByLabel('Rule').selectOption('crosses-above')
+    await page.getByLabel('Threshold').fill('9000')
+    await page.getByRole('button', { name: 'Add rule' }).click()
+    await expect
+      .poll(async () => {
+        const found = await api.get('/api/alerts?limit=0')
+        return ((await found.json()) as { totalDocs: number }).totalDocs
+      })
+      .toBe(2)
+    expect(await kept()).toBe('ro')
+
     await page.goto('/settings?lang=en', { waitUntil: 'networkidle' })
     const language = page.getByLabel('Language of the alert emails')
     await expect(language).toHaveValue('ro')
