@@ -127,7 +127,7 @@ export const offeredRows = ({ rows }: HistoryReview): readonly HistoryReviewRow[
   rows.filter(({ state }) => state === 'new' || state === 'left-out')
 
 /** Rows that ask for nothing: saved before, of something the member does not hold, or no trade. */
-const SETTLED: readonly HistoryRowState[] = ['recorded', 'no-holding', 'type']
+const SETTLED: readonly HistoryRowState[] = ['recorded', 'no-holding', 'type', 'tax-of-income']
 
 /** Whether a list was imported before and leaves nothing to save, nor a trade that was misread. */
 export const nothingNewIn = ({ rows }: Pick<HistoryReview, 'rows'>): boolean =>

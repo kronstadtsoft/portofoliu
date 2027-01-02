@@ -625,7 +625,8 @@ export function sampleLedger(now: Date): SampleLedger {
           unvaluedCount: 0,
           breakdown:
             index < VALUED_DAYS ? { holdings: valuedAgo(index + 1, netWorthAgo(index + 1)) } : null,
-          updatedAt: day(-index),
+          // Measured at the end of its day, as the nightly run does.
+          updatedAt: day(-(index + 1)).replace('T00', 'T21'),
         })),
       prices: () =>
         SAMPLE_SYMBOLS.flatMap((symbol) =>

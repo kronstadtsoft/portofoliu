@@ -17,6 +17,7 @@ import {
   unnamed,
   wordsOf,
 } from './importTable'
+import { folded } from './textSearch'
 import { utcDay } from './time'
 import { isIncome, isTrade, type TransactionType } from './transactions'
 import type { CurrencyCode } from './types'
@@ -64,7 +65,8 @@ interface TradeReading {
   readonly signs: ListSigns
 }
 
-type TradeRowProblem = 'type' | 'date' | 'quantity' | 'amount' | 'currency'
+/** Why a row is not a transaction of its own. The tax of a payout is part of the payout. */
+type TradeRowProblem = 'type' | 'date' | 'quantity' | 'amount' | 'currency' | 'tax-of-income'
 
 interface ReadTrade {
   readonly type: TransactionType
@@ -77,12 +79,16 @@ interface ReadTrade {
   readonly notes?: string
 }
 
+type IncomeType = 'dividend' | 'interest'
+
 interface TradeRow {
   readonly name: string
   readonly symbol: string
   readonly isin: string | null
   /** When on its day, as HH:MM:SS, or null in a list without times. */
   readonly time: string | null
+  /** The income that a row with a tax was kept back from. */
+  readonly taxOn?: IncomeType
   readonly read: ReadTrade | TradeRowProblem
 }
 
@@ -528,6 +534,9 @@ const BEFORE_VERB = '^(?:(?:you|market|limit|stop) )*'
 
 const NOT_ITS_FEE = '(?! (?:fee|commission|tax|comision))'
 
+const INTEREST_WORDS =
+  /\binterest\b|dobanda|dobanzi|coupon|cupon|\bzins|\binteret|\brente\b|\binteress[ie]\b|\binteres(?:es)?\b|cedol/u
+
 const TYPE_WORDS: readonly (readonly [RegExp, TransactionType])[] = [
   [
     new RegExp(
@@ -549,10 +558,7 @@ const TYPE_WORDS: readonly (readonly [RegExp, TransactionType])[] = [
   ],
   [/reinver|reinvest|wiederanlage|herbeleg|^drip$/u, 'buy'],
   [/divid|distribution|ausschuttung|ertragsgutschrift|distribuzione/u, 'dividend'],
-  [
-    /\binterest\b|dobanda|dobanzi|coupon|cupon|\bzins|\binteret|\brente\b|\binteress[ie]\b|\binteres(?:es)?\b|cedol/u,
-    'interest',
-  ],
+  [INTEREST_WORDS, 'interest'],
   [/rascumpar|redemption/u, 'sell'],
   [
     /^[bc]$|\bbuy\b|(?:\b|wertpapier|aktien)kauf\b|\b(?:aan)?koop\b|\bachat|\bacquist|\bcompra|sparplan|bought|purchase|cumpar|achizit/u,
@@ -576,6 +582,22 @@ const typeIn = (
   return NO_TRADE.test(words)
     ? null
     : (TYPE_WORDS.find(([pattern]) => pattern.test(words))?.[1] ?? null)
+}
+
+const TAX_WORDS =
+  /\btax(?:es)?\b|withh|impozit|steuer|belasting|impuesto|retencion|ritenuta|impost|\bimpots?\b|\bretenues?\b|precompte|voorheffing|solidaritatszuschlag/u
+
+// Charged on a trade or its gain, so never a part of a payout of the same day.
+const TRADE_TAX =
+  /\bgains?\b|castig|plus.?val|transaction|stamp|financ|\bftt\b|\bptm\b|tranzact|purchase|\bsales?\b/u
+
+const taxedBy = (text: string): IncomeType | null => {
+  const words = plain(text)
+  return !TAX_WORDS.test(words) || TRADE_TAX.test(words)
+    ? null
+    : INTEREST_WORDS.test(words)
+      ? 'interest'
+      : 'dividend'
 }
 
 const NO_NAME = /^(?:[-–—]+|#?n\/a)$/iu
@@ -676,17 +698,43 @@ const tradeRowFrom = (
   const named = (field: TradeField) => wordsOf(cell(field)).replace(NO_NAME, '')
   const codes = codesIn(row, columns)
   const timed = row[headers.findIndex((header) => TIME_COLUMN.test(plain(header)))] ?? ''
+  const trade = read()
+  const taxOn =
+    typeof trade === 'object' && trade.type === 'fee' && columns.type !== undefined
+      ? taxedBy(cell('type'))
+      : null
   return {
     name: named('name'),
     symbol: codes.symbol.replace(NO_NAME, ''),
     isin: codes.isin,
     // The column first: a spreadsheet writes midnight after a date that has no time.
     time: readTime(timed) ?? readTime(cell('date')),
-    read: read(),
+    ...(taxOn === null ? {} : { taxOn }),
+    read: trade,
   }
 }
 
 const AMOUNT_DIGITS = 6
+
+/**
+ * Gives a row without a symbol or an ISIN the one ISIN that the list has for its name, so that two
+ * funds of one name stay apart and the rows of each stay together.
+ */
+const withSharedIsin = <T extends TradeRow>(rows: readonly T[]): readonly T[] => {
+  const isins = new Map<string, Set<string>>()
+  for (const { symbol, name, isin } of rows) {
+    if (symbol === '' && isin !== null) {
+      isins.set(folded(name), (isins.get(folded(name)) ?? new Set()).add(isin))
+    }
+  }
+  return rows.map((row) => {
+    const [isin, other] =
+      row.symbol === '' && row.isin === null && row.name !== ''
+        ? (isins.get(folded(row.name)) ?? [])
+        : []
+    return isin === undefined || other !== undefined ? row : { ...row, isin }
+  })
+}
 
 export type {
   DayOrder,
@@ -707,4 +755,5 @@ export {
   readTradeTable,
   TRADE_FIELDS,
   tradeRowFrom,
+  withSharedIsin,
 }

@@ -544,6 +544,7 @@ export const en = {
       quantity: 'The quantity is missing or could not be read.',
       amount: 'The amount is missing or could not be read.',
       currency: 'The currency is not supported, or the fee is in another one.',
+      'tax-of-income': 'Tax, counted with the dividend or interest it was kept back from.',
     } as Record<HistoryRowState, string>,
     save: { one: 'Save {n} transaction', other: 'Save {n} transactions' } as CountMessage,
     changed: 'Check the list again to see it with your changes.',
@@ -1743,6 +1744,8 @@ export const ro: Messages = {
       quantity: 'Cantitatea lipsește sau nu a putut fi citită.',
       amount: 'Suma lipsește sau nu a putut fi citită.',
       currency: 'Moneda nu este acceptată sau comisionul este în altă monedă.',
+      'tax-of-income':
+        'Impozit, socotit împreună cu dividendul sau dobânda din care a fost reținut.',
     },
     save: {
       one: 'Salvează {n} tranzacție',

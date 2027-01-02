@@ -7,6 +7,8 @@ import { Colophon, Wordmark } from '../components/shell'
 import { AccentLink, Card, CODE_VALUE, KICKER } from '../components/ui'
 import { phrase, rich, said, t } from '../i18n/text'
 import {
+  CHATGPT_NOTE,
+  CHATGPT_STEPS,
   CLAUDE_DIRECTORY_LABEL,
   CLAUDE_DIRECTORY_NOTE,
   CLAUDE_DIRECTORY_URL,
@@ -29,37 +31,6 @@ const LEDE = phrase(
 
 const URL_NOTE = phrase(
   'Sign-in is OAuth 2.1 with PKCE. The assistant registers itself, so there is no key to create, copy or store. You sign in to Portofoliu and approve the connection on a screen that shows which application asked and what it may do.',
-)
-
-const CHATGPT_STEPS: readonly SetupStep[] = [
-  {
-    title: phrase('Open custom MCP servers.'),
-    body: phrase(
-      'In ChatGPT on the web, open Settings, then Apps, and choose Add custom MCP server. On a Business or Enterprise workspace, an admin or owner may need to enable or publish custom connectors first.',
-    ),
-  },
-  {
-    title: phrase('Create the connector.'),
-    body: phrase(
-      'Name: Portofoliu. MCP server URL: the address above. Authentication: OAuth. Confirm that you trust the server, then choose Create.',
-    ),
-  },
-  {
-    title: phrase('Install, sign in and approve.'),
-    body: phrase(
-      'Choose Install (or Connect). ChatGPT opens Portofoliu. Sign in if asked, review the requested access on the approval screen, then approve.',
-    ),
-  },
-  {
-    title: phrase('Use it in a chat.'),
-    body: phrase(
-      'Start a new chat, make sure Portofoliu is enabled in the chat tools menu, and ask about your ledger.',
-    ),
-  },
-]
-
-const CHATGPT_NOTE = phrase(
-  'ChatGPT renames these menus from time to time. If a label does not match, look for custom connectors or MCP in its settings.',
 )
 
 const CLAUDE_CODE_COMMAND = `claude mcp add --transport http portofoliu ${MCP_URL}`
@@ -93,6 +64,7 @@ const CAPABILITIES: readonly Capability[] = [
       phrase(
         'The purchases, sales, dividends and fees you recorded, what a holding earned and an estimate of the income ahead.',
       ),
+      phrase('The sectors, countries and companies you own, also through your funds.'),
       phrase('The exchange rates in use.'),
       phrase(
         'Research notes in full, with the thesis, bull and bear case, scenarios and checklist.',
@@ -213,7 +185,7 @@ function CodeBlock({ label, children }: { label: string; children: string }) {
         tabIndex={0}
         className="min-w-0 max-w-full flex-1 basis-72 overflow-x-auto rounded-md border border-hairline bg-surface px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        <pre className="whitespace-pre-wrap font-mono text-[13px] [overflow-wrap:anywhere] leading-relaxed text-ink">
+        <pre className="whitespace-pre font-mono text-[13px] leading-relaxed text-ink">
           <code>{children}</code>
         </pre>
       </section>

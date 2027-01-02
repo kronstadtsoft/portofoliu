@@ -10,7 +10,7 @@ import {
 import { sha256Hex } from './secrets'
 import { folded } from './textSearch'
 import type { ReadTrade, TradeRow } from './tradeTable'
-import { type PerformanceRead, performanceOf } from './transactions'
+import { isIncome, type PerformanceRead, performanceOf, type TransactionType } from './transactions'
 
 /** What a list of past trades comes to in a ledger, whoever read the list. */
 
@@ -23,7 +23,7 @@ export interface HistoryRow extends TradeRow {
 
 /** What stands for the holding of a row that has none in the ledger yet. */
 export const historyKeyOf = ({ symbol, name, isin }: TradeRow): string =>
-  folded(symbol || name || (isin ?? '')).trim()
+  folded(symbol || [name, isin ?? ''].join(' ')).trim()
 
 export interface PlannedRow extends HistoryRow {
   readonly state: HistoryRowState
@@ -48,6 +48,64 @@ function grouped<T, K>(items: readonly T[], keyFor: (item: T) => K): ReadonlyMap
     groups.set(keyFor(item), group)
   }
   return groups
+}
+
+const PAYOUT_DIGITS = 6
+
+/**
+ * Joins a tax that a broker lists in a row of its own to the payout it was kept back from, which is
+ * then what was left of it. The largest tax goes first, to a payout of the same day, holding and
+ * currency that is larger than it, if there is one without a tax yet. A tax without such a payout
+ * stays a fee. What the ledger already has, a payout in full or a tax as a fee, is not joined: that
+ * would save it a second time.
+ */
+function withTaxJoined(
+  rows: readonly HistoryRow[],
+  isRecorded: (row: HistoryRow) => boolean,
+): readonly HistoryRow[] {
+  const keyOf = (row: HistoryRow, { day, currency }: ReadTrade, type: TransactionType): string =>
+    [row.holdingId ?? historyKeyOf(row), day, currency, type].join('|')
+  const taxes = rows.flatMap((row, place) =>
+    typeof row.read === 'object' && row.taxOn !== undefined && !isRecorded(row)
+      ? [{ place, amount: row.read.amount, key: keyOf(row, row.read, row.taxOn) }]
+      : [],
+  )
+  if (taxes.length === 0) {
+    return rows
+  }
+  const payouts = grouped(
+    rows.flatMap((row, place) =>
+      typeof row.read === 'object' &&
+      isIncome(row.read.type) &&
+      row.read.taxWithheld === undefined &&
+      !isRecorded(row)
+        ? [
+            {
+              row,
+              place,
+              read: row.read,
+              left: row.read.amount,
+              key: keyOf(row, row.read, row.read.type),
+            },
+          ]
+        : [],
+    ),
+    ({ key }) => key,
+  )
+  const joined = [...rows]
+  for (const { place, amount, key } of [...taxes].sort((one, other) => other.amount - one.amount)) {
+    const larger = (payouts.get(key) ?? []).filter(({ left }) => left > amount)
+    const payout = larger.find(({ left, read }) => left === read.amount) ?? larger[0]
+    const tax = rows[place]
+    if (payout !== undefined && tax !== undefined) {
+      const { read, row } = payout
+      payout.left = Number((payout.left - amount).toFixed(PAYOUT_DIGITS))
+      const taxWithheld = Number((read.amount - payout.left).toFixed(PAYOUT_DIGITS))
+      joined[payout.place] = { ...row, read: { ...read, amount: payout.left, taxWithheld } }
+      joined[place] = { ...tax, read: 'tax-of-income' }
+    }
+  }
+  return joined
 }
 
 interface DatedRow {
@@ -101,7 +159,7 @@ function inOrder(rows: readonly HistoryRow[]): readonly HistoryRow[] {
  * as recorded first, so that a save that stopped between them goes on with the other.
  */
 export function planHistory(
-  rows: readonly HistoryRow[],
+  listed: readonly HistoryRow[],
   recorded: readonly LedgerTransaction[],
 ): readonly PlannedRow[] {
   const there = new Map<string, number>()
@@ -109,6 +167,11 @@ export function planHistory(
     const key = sameness(entry.holdingId, entry)
     there.set(key, (there.get(key) ?? 0) + 1)
   }
+  const rows = withTaxJoined(
+    listed,
+    ({ holdingId, read }) =>
+      typeof read === 'object' && holdingId !== null && there.has(sameness(holdingId, read)),
+  )
   const recordedAt = new Set<number>()
   // A twin that was left out was not the one recorded, as long as another could be.
   const inTurn = inOrder(rows)

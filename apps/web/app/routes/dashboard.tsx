@@ -1,5 +1,6 @@
 import {
   currencySplit,
+  type DailyMovement,
   type DayTotal,
   dailyMovement,
   isLiabilityKind,
@@ -32,6 +33,7 @@ import {
   PageHeading,
   StaleFlag,
   Stat,
+  toneFor,
 } from '../components/ui'
 import { counted, phrase, rich, said, t } from '../i18n/text'
 import { acknowledgeEvent, readAlertInbox } from '../lib/alerts.server'
@@ -51,6 +53,7 @@ import {
   holdingCount,
   ISSUE_LABELS,
   OWED_WEIGHT,
+  rounded,
   type Since,
   startOfDayIn,
 } from '../lib/formats'
@@ -192,21 +195,31 @@ function dayTile(
   today: DayTotal,
   previousClose: Portfolio['previousClose'],
   timeZone: string,
-): { day: number | null; dayNote: string } {
+): { day: Pick<DailyMovement, 'change' | 'changePct'> | null; dayNote: string } {
   const { movement, reason } = dailyMovement(today, previousClose)
   if (movement === null) {
     return { day: null, dayNote: said(NO_MOVE[reason]) }
   }
-  if (movement.changePct === null) {
-    return {
-      day: null,
-      dayNote: t('the earlier day was stored at zero, so there is no percentage to report'),
-    }
-  }
   return {
-    day: movement.changePct,
+    day: { change: movement.change, changePct: movement.changePct },
     dayNote: t('vs. {stamp}', { stamp: formatStamp(movement.since, timeZone) ?? movement.since }),
   }
+}
+
+function DayChange({
+  change,
+  changePct,
+  currency,
+}: Pick<DailyMovement, 'change' | 'changePct'> & { currency: string }) {
+  return (
+    <span className="inline-flex flex-wrap items-baseline gap-x-2">
+      <span className={toneFor(change, 0)}>
+        {rounded(change, 0) > 0 ? '+' : ''}
+        <Money amount={change} currency={currency} whole={true} />
+      </span>
+      {changePct === null ? null : <Delta pct={changePct} />}
+    </span>
+  )
 }
 
 export function meta() {
@@ -731,7 +744,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
 
       <section className="grid grid-cols-2 gap-x-6 gap-y-5 sm:flex sm:flex-wrap sm:gap-x-12">
         <Stat label={t('Day')} footnote={dayNote}>
-          {day === null ? <Dash /> : <Delta pct={day} />}
+          {day === null ? <Dash /> : <DayChange {...day} currency={baseCurrency} />}
         </Stat>
         {liabilities === 0 ? null : (
           <>

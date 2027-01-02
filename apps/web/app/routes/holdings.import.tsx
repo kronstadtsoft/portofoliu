@@ -534,7 +534,10 @@ function ReviewStep({
           {answer.notListed.length === 0 ? null : (
             <span className="mt-1 block text-ink-faint">
               {t('Not in the list, and left as they are: {value}.', {
-                value: answer.notListed.map((holding) => holding.name).join(', '),
+                value: answer.notListed
+                  .map((holding) => holding.name)
+                  .join(', ')
+                  .replace(/\.$/u, ''),
               })}
             </span>
           )}

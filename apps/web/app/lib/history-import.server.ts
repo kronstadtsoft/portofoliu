@@ -29,7 +29,14 @@ import {
 import { textOf, todayIso } from './ledger-fields'
 import type { SheetRead } from './list-files'
 import { listIn, refused } from './list-upload.server'
-import { draftIdOf, newAccountOf, newKindField, newSymbolField, unpriced } from './new-holdings'
+import {
+  draftIdOf,
+  kindGuessed,
+  newAccountOf,
+  newKindField,
+  newSymbolField,
+  unpriced,
+} from './new-holdings'
 import { type Additions, addHoldings, checkAdditions, NOT_ADDED } from './new-holdings.server'
 import type { FormFailure } from './payload-errors'
 import { computePortfolio, type Portfolio } from './portfolio.server'
@@ -116,13 +123,13 @@ async function fillSymbols(
     return notAsked(isins)
   }
   const lookup = await find(isins)
-  for (const { place, isin, kind } of missing) {
+  for (const { place, isin, kind, name } of missing) {
     const was = placeOf.get(place)
     const listing = onlyListing(lookup, isin)
     if (was !== undefined && listing !== null) {
       form.set(newSymbolField(was), listing.symbol)
-      // What the app calls a security that nothing else is known of.
-      if (kind === 'stock') {
+      // A kind that the member picked stays.
+      if (kind === kindGuessed(name)) {
         form.set(newKindField(was), listing.kind)
       }
     }

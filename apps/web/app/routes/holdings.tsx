@@ -14,6 +14,7 @@ import {
   Notice,
   PageHeading,
   SavedNotice,
+  toneFor,
 } from '../components/ui'
 import { phrase, rich, said, t } from '../i18n/text'
 import {
@@ -256,7 +257,7 @@ function GainSummary({ gain, baseCurrency }: { gain: GainTotal; baseCurrency: st
         </p>
       </div>
       <p className="text-right">
-        <span className={rounded(gain.amount, 2) > 0 ? 'text-up' : ''}>
+        <span className={toneFor(gain.amount, 2)}>
           {rounded(gain.amount, 2) > 0 ? '+' : ''}
           <Money amount={gain.amount} currency={baseCurrency} />
         </span>

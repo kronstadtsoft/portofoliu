@@ -1,10 +1,5 @@
 import { EVENT_TYPES, type EventType, eventRepeatOf } from '@portfolio/shared'
-import type {
-  CalendarDayView,
-  CalendarEventView,
-  RelatedLink,
-  UpcomingEventView,
-} from '../components/calendar-grid'
+import type { CalendarDayView, RelatedLink, UpcomingEventView } from '../components/calendar-grid'
 import { t } from '../i18n/text'
 import { asFlag, asNumber, asRecord, asText, docsOf } from './cms-json'
 import { formatDayLong, formatMonth } from './formats'
@@ -109,22 +104,23 @@ export function readEvents(body: unknown): readonly EventParsed[] {
   })
 }
 
-function buildDays(
-  ref: MonthRef,
-  todayIso: string,
-  events: readonly EventParsed[],
-): CalendarDayView[] {
-  const byDay = new Map<string, CalendarEventView[]>()
+/** The phone reads the notes too, to put an event in the calendar of the device. */
+export interface DayParsed extends CalendarDayView {
+  readonly events: readonly EventParsed[]
+}
+
+function buildDays(ref: MonthRef, todayIso: string, events: readonly EventParsed[]): DayParsed[] {
+  const byDay = new Map<string, EventParsed[]>()
   for (const event of events) {
     const bucket = byDay.get(event.iso) ?? []
-    bucket.push({ id: event.id, title: event.title, type: event.type, done: event.done })
+    bucket.push(event)
     byDay.set(event.iso, bucket)
   }
   const key = monthKey(ref.year, ref.month)
   const offset = (new Date(Date.UTC(ref.year, ref.month, 1)).getUTCDay() + 6) % WEEK_LENGTH
   const length = new Date(Date.UTC(ref.year, ref.month + 1, 0)).getUTCDate()
   const cells = Math.ceil((offset + length) / WEEK_LENGTH) * WEEK_LENGTH
-  const days: CalendarDayView[] = []
+  const days: DayParsed[] = []
   for (let index = 0; index < cells; index += 1) {
     const date = new Date(Date.UTC(ref.year, ref.month, index + 1 - offset))
     const iso = isoDay(date)

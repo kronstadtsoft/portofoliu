@@ -77,6 +77,17 @@ export const answerAt = (
       }
     : null
 
+/** By the name alone. What is traded has a symbol, even where the list leaves it out. */
+export const kindGuessed = (name: string, symbol = ''): HoldingKind =>
+  importKind({
+    name,
+    symbol: symbol || 'unknown',
+    kind: null,
+    quantity: null,
+    costBasis: null,
+    manualValue: null,
+  })
+
 interface Listed {
   readonly rows: readonly HistoryRow[]
   readonly instruments: readonly ListedInstrument[]
@@ -117,17 +128,7 @@ export function newHoldingsIn(
           name,
           isin: row.isin,
           symbol,
-          kind:
-            (answer === null ? undefined : kindIn(form, was)) ??
-            importKind({
-              name,
-              // What is traded has one, even where the list leaves it out.
-              symbol: symbol || 'unknown',
-              kind: null,
-              quantity,
-              costBasis: null,
-              manualValue: null,
-            }),
+          kind: (answer === null ? undefined : kindIn(form, was)) ?? kindGuessed(name, symbol),
           quantity,
           cost: quantity === 0 ? null : cost,
           closedOn: quantity === 0 ? position.lastDay : null,

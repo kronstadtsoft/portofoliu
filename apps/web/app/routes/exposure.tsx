@@ -47,6 +47,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
 export const ErrorBoundary = RouteErrorBoundary
 
+// A last card without a neighbour takes the whole row.
+const PAIRS = 'grid items-start gap-6 lg:grid-cols-2 lg:[&>:last-child:nth-child(odd)]:col-span-2'
+
 type Split = Route.ComponentProps['loaderData']['split']
 
 function Side({
@@ -127,7 +130,7 @@ function Companies({ look, total, currency }: { look: Look; total: number; curre
     <section aria-label={t('Companies you own the most of')} className="space-y-4">
       <h2 className={KICKER}>{t('Companies you own the most of')}</h2>
       {look.compared === 0 ? null : (
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className={PAIRS}>
           <Card className="p-6 max-sm:p-5">
             <ShareBars
               caption={t('What you own of each company, directly and through funds')}
@@ -234,7 +237,7 @@ export default function Exposure({ loaderData }: Route.ComponentProps) {
               ? null
               : ` ${t('{count} no value today and not counted.', { count: counted(split.unvalued, 'holding has', 'holdings have') })}`}
           </p>
-          <div className="grid items-start gap-6 lg:grid-cols-2">
+          <div className={PAIRS}>
             {EXPOSURE_FIELDS.map((field) => (
               <Side key={field} field={field} split={split} labels={labels} currency={currency} />
             ))}

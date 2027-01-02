@@ -582,6 +582,7 @@ async function handleDashboard(ctx: AuthedContext): Promise<Response> {
     valuedCount: breakdown.valuedCount,
     unvaluedCount: breakdown.unvaluedCount,
     staleCount: breakdown.staleCount,
+    dayChange: day.movement === null ? null : day.movement.change,
     dayChangePct: day.movement?.changePct ?? null,
     dayChangeNote:
       day.movement === null

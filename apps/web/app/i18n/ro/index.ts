@@ -855,8 +855,8 @@ export const RO = {
   'When Claude asks to read and write, the approval screen lets you allow reading and writing, allow reading only, or decline.':
     'Când Claude cere să citească și să scrie, pe ecranul de aprobare poți permite citirea și scrierea, doar citirea, sau poți refuza.',
   'What Claude can do': 'Ce poate face Claude',
-  'Read your net worth and daily history, accounts, holdings and debts, transactions and returns, exchange rates, research notes in full, your calendar, price alerts and the price fetch log.':
-    'Citește averea netă și istoricul zilnic, conturile, deținerile și datoriile, tranzacțiile și randamentele, cursurile valutare, notele de cercetare complete, calendarul, alertele de preț și jurnalul prețurilor.',
+  'Read your net worth and daily history, accounts, holdings and debts, transactions and returns, the sectors, countries and companies you own, exchange rates, research notes in full, your calendar, price alerts and the price fetch log.':
+    'Citește averea netă și istoricul zilnic, conturile, deținerile și datoriile, tranzacțiile și randamentele, sectoarele, țările și companiile pe care le deții, cursurile valutare, notele de cercetare complete, calendarul, alertele de preț și jurnalul prețurilor.',
   'With read and write: create and update accounts, holdings and debts, transactions, calendar entries, research notes (including the thesis, bull and bear case) and price alerts, set your allocation targets, import holdings and past transactions from a statement, and delete price alerts with confirmation.':
     'Cu citire și scriere: creează și modifică conturi, dețineri și datorii, tranzacții, evenimente din calendar, note de cercetare (inclusiv teza și scenariile optimist și pesimist) și alerte de preț, stabilește țintele de alocare, importă dețineri și tranzacții din trecut dintr-un extras și șterge alerte de preț, cu confirmare.',
   'It cannot move money. It cannot reach any other member’s ledger.':
@@ -1263,6 +1263,12 @@ export const RO = {
   'Owner earnings': 'Profitul proprietarului',
   'FCF yield %': 'Randament FCF %',
   'Debt / EBITDA': 'Datorie / EBITDA',
+  'With ChatGPT': 'Cu ChatGPT',
+  'Debt/EBITDA': 'Datorie/EBITDA',
+  'The sectors, countries and companies you own, also through your funds.':
+    'Sectoarele, țările și companiile pe care le deții, inclusiv prin fonduri.',
+  'Tax, counted with the dividend or interest it was kept back from.':
+    'Impozit, socotit împreună cu dividendul sau dobânda din care a fost reținut.',
   'Revenue CAGR 5y %': 'CAGR venituri, 5 ani %',
   'Owner earnings yield %': 'Randamentul profitului proprietarului %',
 
@@ -1706,8 +1712,6 @@ export const RO = {
     'valoarea din ziua anterioară nu are ora înregistrată',
   'a price or exchange rate was missing on one of the two days, so the totals cannot be compared':
     'un preț sau un curs a lipsit într-una din cele două zile, deci totalurile nu se pot compara',
-  'the earlier day was stored at zero, so there is no percentage to report':
-    'ziua anterioară a fost înregistrată cu zero, deci nu există un procent de arătat',
   'vs. {stamp}': 'față de {stamp}',
   'Net worth — Portofoliu': 'Avere netă — Portofoliu',
   'Net worth, {range}': 'Avere netă, {range}',

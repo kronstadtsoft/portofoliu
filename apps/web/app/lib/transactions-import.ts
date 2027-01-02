@@ -39,6 +39,7 @@ import {
   type TradeRowProblem,
   tradeRowFrom,
   utcDay,
+  withSharedIsin,
 } from '@portfolio/shared'
 import { counted, phrase, t } from '../i18n/text'
 import type { HoldingDoc } from './cms-docs.server'
@@ -72,6 +73,7 @@ export const ROW_PROBLEM_TEXT: Record<TradeRowProblem, string> = {
   quantity: phrase('The quantity is missing or could not be read.'),
   amount: phrase('The amount is missing or could not be read.'),
   currency: phrase('The currency is not supported, or the fee is in another one.'),
+  'tax-of-income': phrase('Tax, counted with the dividend or interest it was kept back from.'),
 }
 
 export const EMPTY_HISTORY = phrase(
@@ -217,9 +219,24 @@ const isLikeOne =
     )
   }
 
+/** The holding of a row, except by a name that the list gives to several securities. */
+const holdingFinder = (rows: readonly TradeRow[]) => {
+  const isins = new Map<string, Set<string>>()
+  for (const { name, isin } of rows) {
+    if (isin !== null) {
+      isins.set(folded(name), (isins.get(folded(name)) ?? new Set()).add(isin))
+    }
+  }
+  return (
+    holdings: readonly HoldingDoc[],
+    { symbol, name }: Pick<TradeRow, 'symbol' | 'name'>,
+  ): number | null =>
+    holdingFor(holdings, { symbol, name: (isins.get(folded(name))?.size ?? 0) > 1 ? '' : name })
+}
+
 function instrumentsIn(
   rows: readonly TradeRow[],
-  holdings: readonly HoldingDoc[],
+  find: (row: TradeRow) => number | null,
 ): readonly HistoryInstrument[] {
   const named = new Map<string, TradeRow[]>()
   for (const row of rows) {
@@ -239,7 +256,7 @@ function instrumentsIn(
               [...new Set([first.symbol, first.name, first.isin])].filter(Boolean).join(' · ') ||
               t('Rows without a name'),
             rows: own.length,
-            holdingId: holdingFor(holdings, first),
+            holdingId: find(first),
           },
         ]
   })
@@ -291,8 +308,10 @@ export function readHistory(
     currency: currencyOf(form, 'currency') ?? layout?.currency ?? guessedCurrency,
   }
   const tomorrow = utcDay(Date.now() + MS_PER_DAY)
-  const read = table.rows.map((row): TradeRow => {
-    const listed = tradeRowFrom(row, table.headers, reading)
+  const listedRows = withSharedIsin(
+    table.rows.map((row) => tradeRowFrom(row, table.headers, reading)),
+  )
+  const read = listedRows.map((listed): TradeRow => {
     const trade = { ...listed, symbol: symbolKnown(memory, listed.isin, listed.symbol) }
     return typeof trade.read === 'object' && trade.read.day > tomorrow
       ? { ...trade, read: 'date' }
@@ -305,26 +324,29 @@ export function readHistory(
   const inAccount = holdings.filter(
     ({ accountId }) => String(accountId ?? HELD_DIRECTLY) === account,
   )
-  const instruments = instrumentsIn(read, holdings).map((instrument, place): ListedInstrument => {
-    const was = same ? keys.indexOf(instrument.key) : -1
-    if (was === -1) {
-      return { ...instrument, place, was }
-    }
-    const id = Number(textOf(form, historyHoldingField(was)))
-    const chosen = holdings.find((holding) => holding.id === id)?.id ?? null
-    const answer = answerAt(form, was)
-    const first = read.find((row) => historyKeyOf(row) === instrument.key)
-    return {
-      ...instrument,
-      place,
-      was,
-      holdingId:
-        chosen === null && answer?.adding === true && !answer.alike && first !== undefined
-          ? // It can be there by now, added by a save that did not finish.
-            holdingFor(inAccount, { ...first, symbol: answer.symbol })
-          : chosen,
-    }
-  })
+  const findHolding = holdingFinder(read)
+  const instruments = instrumentsIn(read, (row) => findHolding(holdings, row)).map(
+    (instrument, place): ListedInstrument => {
+      const was = same ? keys.indexOf(instrument.key) : -1
+      if (was === -1) {
+        return { ...instrument, place, was }
+      }
+      const id = Number(textOf(form, historyHoldingField(was)))
+      const chosen = holdings.find((holding) => holding.id === id)?.id ?? null
+      const answer = answerAt(form, was)
+      const first = read.find((row) => historyKeyOf(row) === instrument.key)
+      return {
+        ...instrument,
+        place,
+        was,
+        holdingId:
+          chosen === null && answer?.adding === true && !answer.alike && first !== undefined
+            ? // It can be there by now, added by a save that did not finish.
+              findHolding(inAccount, { ...first, symbol: answer.symbol })
+            : chosen,
+      }
+    },
+  )
   // While it is not known which ones are added, each goes by the id it would have.
   const drafted = new Map(
     instruments.map(({ key, holdingId, place }) => [key, holdingId ?? draftIdOf(place)]),
