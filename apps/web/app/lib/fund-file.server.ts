@@ -80,7 +80,7 @@ export async function readFund(
       count,
       share,
       unknown,
-      sheet: list.sheet,
+      sheet: list.sheet === null ? null : list.sheet.name,
       missing: EXPOSURE_FIELDS.filter((field) => read[field] === null),
       kept: contents?.length ?? 0,
     },

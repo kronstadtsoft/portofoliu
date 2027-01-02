@@ -17,7 +17,7 @@ import { Quantity } from '../components/holdings-ledger'
 import { FindSymbolsButton, ListingNote, LookupNotice } from '../components/isin-lookup'
 import { ListFileField } from '../components/list-file-field'
 import { RouteErrorBoundary } from '../components/route-error'
-import { SheetNotice } from '../components/sheet-notice'
+import { SheetNotice, useSheets } from '../components/sheet-notice'
 import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
 import {
   AccentLink,
@@ -62,6 +62,7 @@ import {
 } from '../lib/isin-lookup'
 import { symbolFinder } from '../lib/isin-lookup.server'
 import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL } from '../lib/ledger-fields'
+import type { SheetRead } from '../lib/list-files'
 import { rawText } from '../lib/list-upload.server'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
@@ -94,7 +95,7 @@ interface Shown {
   readonly text: string
   readonly failure: FormFailure
   readonly list: ReadList | null
-  readonly sheet: string | null
+  readonly sheet: SheetRead | null
   readonly answer: ImportAnswer | null
   readonly notice: string | null
   readonly lookup: IsinLookup | null
@@ -561,6 +562,7 @@ export default function ImportHoldings({ loaderData, actionData }: Route.Compone
   const { accounts } = loaderData
   const list = actionData?.list ?? null
   const notice = actionData?.notice ?? null
+  const { keep, readSheet } = useSheets()
   return (
     <div className="space-y-6">
       <PageHeading kicker={t('From a list')} title={t('Import holdings')} />
@@ -570,9 +572,9 @@ export default function ImportHoldings({ loaderData, actionData }: Route.Compone
           { a: (inner) => <AccentLink to="/assistant">{inner}</AccentLink> },
         )}
       </p>
-      <Form method="post" encType="multipart/form-data" className="space-y-6">
+      <Form method="post" encType="multipart/form-data" className="space-y-6" onSubmit={keep}>
         <FailureNotice failure={actionData?.failure ?? NO_FAILURE} />
-        <SheetNotice sheet={actionData?.sheet ?? null} />
+        <SheetNotice sheet={actionData?.sheet ?? null} readSheet={readSheet} />
         {notice === null ? null : <Notice tone="warn">{notice}</Notice>}
         {list === null ? (
           <FileStep

@@ -566,6 +566,8 @@ export const RO = {
     'Recomandat dacă crezi că altcineva știa parola veche. Oricum, toate celelalte dispozitive sunt deconectate.',
 
   // components/sheet-notice.tsx
+  'Sheet of the file': 'Foaia din fișier',
+  'Read this sheet': 'Citește foaia aceasta',
   'Read from the sheet “{sheet}”. To use another one, start over and paste its cells.':
     'Citit din foaia „{sheet}”. Ca să folosești alta, ia-o de la capăt și lipește celulele ei.',
 

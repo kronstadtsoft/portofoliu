@@ -60,6 +60,8 @@ export interface HistoryReview {
   readonly text: string
   /** The sheet the list comes from, when the file has others. */
   readonly sheet: string | null
+  /** All the sheets of that file. An older server leaves them out. */
+  readonly sheets?: readonly string[]
   readonly importId: string
   readonly readingKey: string
   readonly readFrom: string

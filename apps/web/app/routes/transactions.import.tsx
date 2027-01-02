@@ -12,7 +12,7 @@ import { Quantity } from '../components/holdings-ledger'
 import { FindSymbolsButton, ListingNote, LookupNotice } from '../components/isin-lookup'
 import { ListFileField } from '../components/list-file-field'
 import { RouteErrorBoundary } from '../components/route-error'
-import { SheetNotice } from '../components/sheet-notice'
+import { SheetNotice, useSheets } from '../components/sheet-notice'
 import { FOLDED, Ledger, LedgerBody, LedgerHead, Row, Td, Th } from '../components/table'
 import {
   AccentLink,
@@ -41,6 +41,7 @@ import {
 } from '../lib/isin-lookup'
 import { symbolFinder } from '../lib/isin-lookup.server'
 import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL } from '../lib/ledger-fields'
+import type { SheetRead } from '../lib/list-files'
 import { rawText } from '../lib/list-upload.server'
 import {
   ADD,
@@ -88,7 +89,7 @@ interface Shown {
   readonly text: string
   readonly failure: FormFailure
   readonly review: Review | null
-  readonly sheet: string | null
+  readonly sheet: SheetRead | null
   readonly notice: string | null
   readonly lookup: IsinLookup | null
   /** The ISINs that another search would leave out. */
@@ -117,7 +118,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     failure: FormFailure,
     review: Review | null = null,
     text = rawText(form),
-    sheet: string | null = null,
+    sheet: SheetRead | null = null,
     lookup: IsinLookup | null = null,
   ) =>
     data(shown(text, { failure, review, sheet, lookup, asked: askedAfter(form, lookup) }), {
@@ -672,6 +673,7 @@ function ReviewStep({
 export default function ImportTransactions({ actionData }: Route.ComponentProps) {
   const review = actionData?.review ?? null
   const notice = actionData?.notice ?? null
+  const { keep, readSheet } = useSheets()
   return (
     <div className="space-y-6">
       <PageHeading kicker={t('From a list')} title={t('Import transactions')} />
@@ -681,9 +683,9 @@ export default function ImportTransactions({ actionData }: Route.ComponentProps)
           { a: (inner) => <AccentLink to="/assistant">{inner}</AccentLink> },
         )}
       </p>
-      <Form method="post" encType="multipart/form-data" className="space-y-6">
+      <Form method="post" encType="multipart/form-data" className="space-y-6" onSubmit={keep}>
         <FailureNotice failure={actionData?.failure ?? NO_FAILURE} />
-        <SheetNotice sheet={actionData?.sheet ?? null} />
+        <SheetNotice sheet={actionData?.sheet ?? null} readSheet={readSheet} />
         {notice === null ? null : (
           <div role="alert">
             <Notice tone="warn">{notice}</Notice>
