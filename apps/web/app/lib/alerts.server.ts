@@ -328,7 +328,12 @@ async function createAlert(
     { ...fields, [subject.field]: Number(subject.id) },
     { fallback: ALERT_FALLBACK },
   )
-  return saved.ok ? null : saved.failure
+  if (!saved.ok) {
+    return saved.failure
+  }
+  // The alert is saved, whatever becomes of this.
+  await keepEmailLanguage(cms, currentLanguage()).catch(() => undefined)
+  return null
 }
 
 function thresholdRuleOf(form: FormData): AlertRule | null {
@@ -402,20 +407,6 @@ async function addThresholdAlert(
 }
 
 export async function applyAlertIntent(
-  cms: CmsReader,
-  subject: AlertSubject,
-  intent: string,
-  form: FormData,
-): Promise<FormFailure | null> {
-  const failure = await applyIntent(cms, subject, intent, form)
-  if (failure === null && intent !== 'alert-delete') {
-    // The alert is saved, whatever becomes of this.
-    await keepEmailLanguage(cms, currentLanguage()).catch(() => undefined)
-  }
-  return failure
-}
-
-async function applyIntent(
   cms: CmsReader,
   subject: AlertSubject,
   intent: string,

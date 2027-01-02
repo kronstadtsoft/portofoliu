@@ -102,7 +102,7 @@ const stage = (scene: Scene) => {
     cms: cms.client,
     owner: OWNER,
     ownerEmail: scene.ownerEmail === undefined ? 'member@example.invalid' : scene.ownerEmail,
-    ...(scene.emailLanguage === undefined ? {} : { emailLanguage: scene.emailLanguage }),
+    emailLanguage: scene.emailLanguage ?? 'en',
     alerts: scene.alerts,
     research: new Map((scene.research ?? [zonedNote()]).map((note) => [note.id, note])),
     holdings: new Map((scene.holdings ?? []).map((holding) => [holding.id, holding])),
@@ -397,6 +397,7 @@ describe('evaluateAlerts', () => {
       cms: cms.client,
       owner: OWNER,
       ownerEmail: 'member@example.invalid',
+      emailLanguage: 'en',
       alerts: [
         alertDoc({
           id: 1,
@@ -472,6 +473,7 @@ describe('evaluateAlerts', () => {
       cms: cms.client,
       owner: OWNER,
       ownerEmail: 'member@example.invalid',
+      emailLanguage: 'en',
       alerts: [alertDoc({ id: 1, rule: 'crosses-below', threshold: 120, currency: 'EUR' })],
       research: new Map([[1, zonedNote()]]),
       holdings: new Map(),

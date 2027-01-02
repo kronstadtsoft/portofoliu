@@ -18,7 +18,7 @@ import { type CmsClient, CmsError } from './cms'
 import type { AlertDoc } from './cmsAlerts'
 import type { BuyZone, HoldingDoc, PriceDoc, ResearchDoc } from './cmsTypes'
 import { type AlertMail, sendMemberMail } from './mail'
-import { pushConfigured, pushFirings } from './push'
+import { pushConfigured, pushFirings, takesDe } from './push'
 import { isSplitSuppressed } from './splitJumps'
 
 interface Subject {
@@ -35,7 +35,7 @@ interface AlertStageInput {
   readonly cms: CmsClient
   readonly owner: number
   readonly ownerEmail: string | null
-  readonly emailLanguage?: LabelLocale
+  readonly emailLanguage: LabelLocale
   readonly alerts: readonly AlertDoc[]
   readonly research: ReadonlyMap<number, ResearchDoc>
   readonly holdings: ReadonlyMap<number, HoldingDoc>
@@ -436,9 +436,7 @@ const MAIL_WORDS: Record<LabelLocale, MailWords> = {
   },
   ro: {
     subject: (count) =>
-      count === 1
-        ? 'o alertă de preț'
-        : `${count} ${count % 100 === 0 || count % 100 > 19 ? 'de ' : ''}alerte de preț`,
+      count === 1 ? 'o alertă de preț' : `${count}${takesDe(count) ? ' de' : ''} alerte de preț`,
     lede: 'Aceste alerte de preț s-au declanșat în contul tău:',
     at: (instant) => `la ${instant}`,
     inbox: 'Le găsești și pe prima pagină din Portofoliu:',
@@ -490,11 +488,7 @@ const deliver = async (
   }
 
   try {
-    await sendMemberMail(
-      env,
-      input.ownerEmail,
-      mailOf(firings, input.now, input.emailLanguage ?? 'en'),
-    )
+    await sendMemberMail(env, input.ownerEmail, mailOf(firings, input.now, input.emailLanguage))
 
     return true
   } catch (error) {
