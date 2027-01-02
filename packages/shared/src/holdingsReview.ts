@@ -24,6 +24,8 @@ export interface HoldingsReview {
   readonly text: string
   /** The sheet the list comes from, when the file has others. */
   readonly sheet: string | null
+  /** All the sheets of that file. An older server leaves them out. */
+  readonly sheets?: readonly string[]
   /** Null for holdings that are in no account. */
   readonly account: number | null
   readonly headers: readonly string[]

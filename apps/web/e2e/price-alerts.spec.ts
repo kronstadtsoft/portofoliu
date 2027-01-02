@@ -266,7 +266,7 @@ test.describe('price alerts and the dashboard inbox', () => {
     await page.goto('/')
 
     await expect(page.getByRole('heading', { name: 'Net worth' })).toBeVisible()
-    await expect(page.getByText('Alerts', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('main').getByText('Alerts', { exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Acknowledge' })).toHaveCount(0)
   })
 

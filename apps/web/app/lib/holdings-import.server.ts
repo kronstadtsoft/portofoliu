@@ -34,6 +34,7 @@ import {
   onlyListing,
 } from './isin-lookup'
 import { HELD_DIRECTLY, textOf } from './ledger-fields'
+import type { SheetRead } from './list-files'
 import { listIn, refused } from './list-upload.server'
 import { type FormFailure, NO_FAILURE, readFailure } from './payload-errors'
 
@@ -142,12 +143,12 @@ export type HoldingsAnswer =
       readonly failure: FormFailure
       readonly list: ReadList | null
       readonly text?: string
-      readonly sheet: string | null
+      readonly sheet: SheetRead | null
     }
   | {
       readonly kind: 'review'
       readonly list: ReadList
-      readonly sheet: string | null
+      readonly sheet: SheetRead | null
       /** What a search for the symbols of its ISINs found, when this step asked for one. */
       readonly lookup: IsinLookup | null
       /** Null when the rows could not be checked again after a save. `failure` says why. */
@@ -172,7 +173,8 @@ export async function importHoldings(
 ): Promise<HoldingsAnswer> {
   const read = await listIn(form, EMPTY_LIST, fitsHoldings)
   if (!('text' in read)) {
-    return { kind: 'refused', failure: read, list: null, sheet: null }
+    const { sheet = null, ...failure } = read
+    return { kind: 'refused', failure, list: null, sheet }
   }
   const { text, sheet } = read
   const refuse = (failure: FormFailure, kept: ReadList | null = null): HoldingsAnswer => ({
@@ -270,7 +272,7 @@ const failureData = (message: string | undefined) =>
 
 function reviewData(
   list: ReadList,
-  sheet: string | null,
+  sheet: SheetRead | null,
   answer: ImportAnswer | null,
   failures: Readonly<Record<number, string>>,
 ): HoldingsReview {
@@ -279,7 +281,8 @@ function reviewData(
   const lines = new Map(answer?.lines.map((line) => [sent[line.row - 1], line]))
   return {
     text: draft.text,
-    sheet,
+    sheet: sheet === null ? null : sheet.name,
+    sheets: sheet?.all ?? [],
     account: accountIdOf(draft),
     headers: list.headers,
     columns: draft.columns,

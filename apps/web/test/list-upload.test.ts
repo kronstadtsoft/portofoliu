@@ -186,8 +186,32 @@ describe('the sheet that is read', () => {
   })
 
   it('is the one of open positions for holdings, and the payments for a history', async () => {
-    expect(await listed(file)).toMatchObject({ sheet: 'Open' })
-    expect(await listed(file, fitsHistory)).toMatchObject({ sheet: 'Cash' })
+    expect(await listed(file)).toMatchObject({ sheet: { name: 'Open', all: names } })
+    expect(await listed(file, fitsHistory)).toMatchObject({ sheet: { name: 'Cash' } })
+  })
+
+  it('is the one the member asks for, when the file has it', async () => {
+    const asking = async (sheet: string) => {
+      const form = new FormData()
+      form.set('file', new File([file], 'list.xlsx'))
+      form.set('sheet', sheet)
+      return await listIn(form, 'empty', fitsHoldings)
+    }
+    expect(await asking('Closed')).toMatchObject({
+      text: expect.stringContaining('Close price'),
+      sheet: { name: 'Closed' },
+    })
+    expect(await asking('Gone')).toMatchObject({ sheet: { name: 'Open' } })
+  })
+
+  it('leaves the others to choose from when it is too long', async () => {
+    const line = `<tr><td>${'x'.repeat(1000)}</td><td>1</td></tr>`
+    const long = `<table><tr><td>Symbol</td><td>Quantity</td></tr>${line.repeat(600)}</table>`
+    const other = '<table><tr><td>Name</td><td>Value</td></tr><tr><td>A</td><td>1</td></tr></table>'
+    expect(await listed(new Blob([long, other]))).toMatchObject({
+      code: 'import-too-large',
+      sheet: { name: 'Table 1', all: ['Table 1', 'Table 2'] },
+    })
   })
 
   it.each([
@@ -258,7 +282,7 @@ describe('the holdings of a fund', () => {
     const other = '<table><tr><td>Name</td><td>Value</td></tr><tr><td>A</td><td>1</td></tr></table>'
     const beside = new Blob([other, page(5000)])
     expect(await listed(beside, (text) => (text.startsWith('Name\tValue') ? 1 : 0))).toMatchObject({
-      sheet: 'Table 1',
+      sheet: { name: 'Table 1' },
     })
     expect(await readFile(page(20_001))).toMatchObject({ code: 'fund-too-large' })
   })
@@ -338,7 +362,7 @@ describe('a web page under the name of an Excel file', () => {
       <table>${cells('Name Symbol Quantity')}${cells('Bank TLV 2')}</table>`
     expect(await listed(new TextEncoder().encode(page))).toEqual({
       text: 'Name\tSymbol\tQuantity\nApple\tAAPL\t1\nBank\tTLV\t2',
-      sheet: 'Table 31',
+      sheet: { name: 'Table 31', all: expect.arrayContaining(['Table 1', 'Table 31']) },
     })
   })
 

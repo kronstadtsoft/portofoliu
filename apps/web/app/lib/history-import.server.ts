@@ -27,6 +27,7 @@ import {
   onlyListing,
 } from './isin-lookup'
 import { textOf, todayIso } from './ledger-fields'
+import type { SheetRead } from './list-files'
 import { listIn, refused } from './list-upload.server'
 import { draftIdOf, newAccountOf, newKindField, newSymbolField, unpriced } from './new-holdings'
 import { type Additions, addHoldings, checkAdditions, NOT_ADDED } from './new-holdings.server'
@@ -136,7 +137,7 @@ export type HistoryAnswer =
       readonly review: Review | null
       readonly lookup?: IsinLookup | null
       readonly text?: string
-      readonly sheet?: string | null
+      readonly sheet?: SheetRead | null
     }
   | {
       readonly kind: 'review'
@@ -144,7 +145,7 @@ export type HistoryAnswer =
       /** What a search for the symbols of its ISINs found, when this step asked for one. */
       readonly lookup: IsinLookup | null
       /** The sheet the list comes from, when the file has others. */
-      readonly sheet: string | null
+      readonly sheet: SheetRead | null
       readonly notice: HistoryNotice | null
       /** Why a row was not saved, by its place in the list. */
       readonly failures: ReadonlyMap<number, RowFailure>
@@ -168,12 +169,13 @@ export async function importHistory(
       readonly text?: string
       readonly review?: Review
       readonly lookup?: IsinLookup | null
-      readonly sheet?: string | null
+      readonly sheet?: SheetRead | null
     } = {},
   ): HistoryAnswer => ({ kind: 'refused', failure, review: null, ...kept })
   const read = await listIn(form, EMPTY_HISTORY, fitsHistory)
   if (!('text' in read)) {
-    return refuse(read)
+    const { sheet = null, ...failure } = read
+    return refuse(failure, { sheet })
   }
   const { text, sheet } = read
   const [portfolio, recorded, stored] = await Promise.all([
@@ -295,13 +297,14 @@ const failureData = (unsaved: RowFailure | undefined): HistoryReviewRow['failure
 /** The same review for the phone, which has no form to read it from. */
 function reviewData(
   { list, rows, outlooks, choices, importId, readingKey: key }: Review,
-  sheet: string | null,
+  sheet: SheetRead | null,
   failures: ReadonlyMap<number, RowFailure>,
 ): HistoryReview {
   const { reading } = list
   return {
     text: list.text,
-    sheet,
+    sheet: sheet === null ? null : sheet.name,
+    sheets: sheet?.all ?? [],
     importId,
     readingKey: key,
     readFrom: readFrom(reading.columns),
