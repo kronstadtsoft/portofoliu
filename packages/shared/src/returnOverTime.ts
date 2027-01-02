@@ -35,6 +35,9 @@ const LOWEST_USUAL_RATIO = 0.85
 /** What is left of the units after a split and a sale of all of them, by rounding alone. */
 const UNITS_SLACK = 1e-7
 
+/** The same for each unit sold: a sum of many digits is less exact, but never by a whole coin. */
+const UNITS_SLACK_EACH = 1e-12
+
 /** Money between a sale and the next purchase. After a longer break the figures start over. */
 const LONGEST_BREAK_DAYS = 10
 
@@ -303,7 +306,7 @@ const follow = (
       flow.soldFromBefore += fromBefore
       flow.soldSameDay += day.sold - fromBefore
       units += day.boughtUnits - day.soldUnits
-      units = units <= UNITS_SLACK * Math.max(1, day.soldUnits) ? 0 : units
+      units = units <= UNITS_SLACK + UNITS_SLACK_EACH * day.soldUnits ? 0 : units
     }
     if (units > 0 || day !== undefined) {
       lastHeld = index

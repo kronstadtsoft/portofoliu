@@ -115,7 +115,8 @@ const movedFromClose = (alert: AlertInput, reading: Reading): Firing | null => {
   const move = ((reading.price - close) / close) * 100
   const before = ((previous - close) / close) * 100
 
-  if (Math.abs(before) >= band || Math.abs(move) < band) {
+  // The rule says more than: a move of exactly the limit has not passed it yet.
+  if (Math.abs(before) > band || Math.abs(move) <= band) {
     return null
   }
 

@@ -401,6 +401,7 @@ export const RO = {
   'Attach document': 'Atașează documentul',
 
   // components/return-over-time.tsx
+  'Day on the chart': 'Ziua de pe grafic',
   'Your investments': 'Investițiile tale',
   '{signedPct} a year': '{signedPct} pe an',
   'Return over each period': 'Randament pe fiecare perioadă',
@@ -1327,8 +1328,8 @@ export const RO = {
   'Pick a time zone from the list.': 'Alege un fus orar din listă.',
   'Use a whole number between {least} and {most}.':
     'Scrie un număr întreg între {least} și {most}.',
-  'One ZIP file with everything in your ledger: every record in JSON, the saved history of your holdings, research notes and methodology, and every document you uploaded. It is built when you ask and is not kept anywhere.':
-    'Un fișier ZIP cu tot ce ai în registru: fiecare înregistrare în JSON, istoricul salvat al deținerilor, al notelor și al metodologiei și fiecare document încărcat. Este creat când îl ceri și nu este păstrat nicăieri.',
+  'One ZIP file with everything in your ledger: every record in JSON, tables in CSV for a spreadsheet, the saved history of your holdings, research notes and methodology, and every document you uploaded. It is built when you ask and is not kept anywhere.':
+    'Un fișier ZIP cu tot ce ai în registru: fiecare înregistrare în JSON, tabele în CSV pentru Excel, istoricul salvat al deținerilor, al notelor și al metodologiei și fiecare document încărcat. Este creat când îl ceri și nu este păstrat nicăieri.',
   'One copy at a time. Wait a minute and download it again.':
     'Câte o copie pe rând. Așteaptă un minut și descarc-o din nou.',
   'The copy could not be built, and nothing was changed. Try again, or write to {address} and a copy will be sent to you.':

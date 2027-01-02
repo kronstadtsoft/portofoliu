@@ -41,12 +41,12 @@ describe('firedText', () => {
   it('says a stored sentence in the language of the phone', () => {
     const crossed = 'VWCE.DE crossed below 1200.50 at 1199.00 EUR'
     const moved = 'AAPL moved +6.0% from the previous close, at 105.00 USD'
-    expect(firedText(crossed, 'ro')).toBe('VWCE.DE a scăzut sub 1.200,5, la 1.199\u00A0EUR')
+    expect(firedText(crossed, 'ro')).toBe('VWCE.DE a scăzut sub 1.200,50, la 1.199,00\u00A0EUR')
     expect(firedText(moved, 'ro')).toBe(
-      'AAPL s-a mișcat cu +6% față de închiderea precedentă, la 105\u00A0USD',
+      'AAPL s-a mișcat cu +6,0% față de închiderea precedentă, la 105,00\u00A0USD',
     )
     expect(firedText('ASML.AS entered the buy zone at 620.00 EUR', 'en')).toBe(
-      'ASML.AS entered the buy zone, at 620\u00A0EUR',
+      'ASML.AS entered the buy zone, at 620.00\u00A0EUR',
     )
   })
 

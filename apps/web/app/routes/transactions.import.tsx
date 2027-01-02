@@ -591,6 +591,13 @@ function RowsTable({
                   ) : (
                     <Money amount={trade.amount} currency={trade.currency} />
                   )}
+                  {trade?.taxWithheld === undefined ? null : (
+                    <div className="text-xs text-ink-soft">
+                      {rich('tax {amount}', {
+                        amount: <Money amount={trade.taxWithheld} currency={trade.currency} />,
+                      })}
+                    </div>
+                  )}
                 </Td>
                 <Td flush={true} collapse="lg" className="min-w-44">
                   {verdict}

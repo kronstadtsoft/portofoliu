@@ -61,6 +61,13 @@ function Legend({ at, index }: { at: TrendDay; index: string | null }) {
   )
 }
 
+const spoken = (point: TrendDay, index: string | null): string =>
+  [
+    formatDay(point.day),
+    `${said(OWN)} ${formatSignedPct(point.own)}`,
+    ...(index === null || point.index === null ? [] : [`${index} ${formatSignedPct(point.index)}`]),
+  ].join(', ')
+
 /** Two lines in percent from one start. The table below it has the same figures in words. */
 function TrendChart({
   trend,
@@ -115,7 +122,19 @@ function TrendChart({
       <figcaption>
         <Legend at={chosen === null ? last : (trend[chosen] ?? last)} index={index} />
       </figcaption>
-      <div className="relative h-56">
+      <div className="relative h-56 rounded-sm outline-offset-4 outline-accent has-[:focus-visible]:outline-2">
+        {/* The days one by one for a keyboard, and for a screen reader in words. */}
+        <input
+          type="range"
+          className="sr-only"
+          min={0}
+          max={trend.length - 1}
+          value={chosen ?? trend.length - 1}
+          aria-label={t('Day on the chart')}
+          aria-valuetext={spoken(trend[chosen ?? trend.length - 1] ?? last, index)}
+          onChange={(event) => setPointed(event.currentTarget.valueAsNumber)}
+          onBlur={() => setPointed(null)}
+        />
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           preserveAspectRatio="none"

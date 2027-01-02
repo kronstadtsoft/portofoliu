@@ -11,7 +11,7 @@ const NAV = [
   {
     to: '/holdings',
     label: phrase('Holdings'),
-    also: ['/accounts', '/transactions', '/return', '/exposure'],
+    also: ['/accounts', '/transactions', '/return', '/exposure', '/targets'],
   },
   { to: '/research', label: phrase('Research') },
   { to: '/policy', label: phrase('Methodology') },
@@ -59,8 +59,9 @@ export function Colophon() {
 }
 
 // The 44 px hit area reaches 6 px past the pill, so the phone nav leaves 12 px between its rows.
+// Narrower on a phone, where all five sections have to fit one row from 360 px up.
 const NAV_PILL =
-  "block rounded-md px-3 py-1.5 text-sm max-md:relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1.5 max-md:after:content-['']"
+  "block rounded-md px-3 py-1.5 text-sm max-md:px-1.5 max-md:text-[13px] max-[23.5rem]:px-1 max-md:relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1.5 max-md:after:content-['']"
 
 function navClass(current: boolean): string {
   return current
@@ -78,11 +79,10 @@ const under = (pathname: string, prefix: string): boolean =>
  * alike. A section owns the pages filed under it too: accounts belong to Holdings.
  */
 function isCurrent(item: Section, pathname: string): boolean {
-  if (item.to === '/') {
-    return pathname === '/'
-  }
   const also: readonly string[] = 'also' in item ? item.also : []
-  return [item.to, ...also].some((prefix) => under(pathname, prefix))
+  // Every path is under `/`, so the dashboard counts by itself alone.
+  const own = item.to === '/' ? pathname === '/' : under(pathname, item.to)
+  return own || also.some((prefix) => under(pathname, prefix))
 }
 
 function NavItem({ item }: { item: Section }) {
@@ -245,7 +245,10 @@ export function Shell({
               )}
             </div>
           </div>
-          <nav aria-label={t('Main')} className="-mx-3 flex flex-wrap gap-y-3 py-1.5">
+          <nav
+            aria-label={t('Main')}
+            className="-mx-2 flex flex-wrap max-[23.5rem]:-mx-3 gap-y-3 py-1.5"
+          >
             {NAV.map((item) => (
               <NavItem key={item.to} item={item} />
             ))}

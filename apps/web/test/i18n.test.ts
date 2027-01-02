@@ -162,10 +162,10 @@ describe('saying a text', () => {
   })
 
   it('says a stored alert with the numbers of the page', () => {
-    const stored = 'TLV.RO crossed above 30.5 at 31.25 RON'
+    const stored = 'TLV.RO crossed above 30.50 at 31.25 RON'
     expect(firedLine(stored)).toBe(stored)
     speak('ro')
-    expect(firedLine(stored)).toBe('TLV.RO a urcat peste 30,5, la 31,25 RON')
+    expect(firedLine(stored)).toBe('TLV.RO a urcat peste 30,50, la 31,25 RON')
     expect(firedLine('Something else')).toBe('Something else')
   })
 })

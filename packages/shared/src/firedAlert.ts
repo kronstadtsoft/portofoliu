@@ -77,13 +77,16 @@ const PHONE_SENTENCES: Record<LabelLocale, Record<AlertRule, Sentence>> = {
 /** Enough places for the price of a coin or a penny stock. */
 const PRICE_PLACES = 8
 
-const numbersOf = (tag: string): Intl.NumberFormat =>
-  new Intl.NumberFormat(tag, { maximumFractionDigits: PRICE_PLACES })
-
-const NUMBERS: Record<LabelLocale, Intl.NumberFormat> = {
-  en: numbersOf('en-IE'),
-  ro: numbersOf('ro-RO'),
+/** A number of a stored sentence with the places it was written with: 64.80, and not 64.8. */
+export const firedNumber = (written: string, tag: string): string => {
+  const places = Math.min(written.split('.')[1]?.length ?? 0, PRICE_PLACES)
+  return Number(written).toLocaleString(tag, {
+    minimumFractionDigits: places,
+    maximumFractionDigits: places,
+  })
 }
+
+const TAGS: Record<LabelLocale, string> = { en: 'en-IE', ro: 'ro-RO' }
 
 /** A stored sentence in the language of the phone, or as it is when it was written another way. */
 export const firedText = (message: string, locale: LabelLocale): string => {
@@ -91,11 +94,11 @@ export const firedText = (message: string, locale: LabelLocale): string => {
   if (fired === null) {
     return driftText(message, locale) ?? message
   }
-  const numbers = NUMBERS[locale]
-  const value = Number(fired.value ?? 0)
+  const tag = TAGS[locale]
+  const value = fired.value ?? '0'
   return PHONE_SENTENCES[locale][fired.rule]({
     symbol: fired.symbol,
-    price: `${numbers.format(Number(fired.price))}\u00A0${fired.currency}`,
-    value: `${fired.rule === 'day-move-exceeds-pct' && value > 0 ? '+' : ''}${numbers.format(value)}`,
+    price: `${firedNumber(fired.price, tag)}\u00A0${fired.currency}`,
+    value: `${fired.rule === 'day-move-exceeds-pct' && Number(value) > 0 ? '+' : ''}${firedNumber(value, tag)}`,
   })
 }

@@ -171,6 +171,30 @@ const splitFactor = (
   return recent.length > 0 && off(ratioOf(recent)) < off(1) ? null : 1
 }
 
+type Parts = Record<'market' | 'traded' | 'revalued', number>
+
+/** The parts of the change in whole cents. The largest takes the cent that rounding each leaves. */
+const partsInCents = ({
+  from,
+  to,
+  market,
+  traded,
+  revalued,
+}: Parts & Record<'from' | 'to', number>) => {
+  const parts: Parts = {
+    market: roundTo(market, CENTS),
+    traded: roundTo(traded, CENTS),
+    revalued: roundTo(revalued, CENTS),
+  }
+  const largest = (['traded', 'revalued'] as const).reduce<keyof Parts>(
+    (most, part) => (Math.abs(parts[part]) > Math.abs(parts[most]) ? part : most),
+    'market',
+  )
+  const whole = roundTo(to, CENTS) - roundTo(from, CENTS)
+  const left = roundTo(whole - parts.market - parts.traded - parts.revalued, CENTS)
+  return { ...parts, [largest]: roundTo(parts[largest] + left, CENTS) }
+}
+
 /** What the exchange rate alone did to a value kept by hand. */
 const movedByRate = (start: Valued, end: Valued): number =>
   start.currency !== null &&
@@ -254,15 +278,13 @@ export const periodChange = (
       .filter(({ amount }) => amount * sign > 0)
       .sort((left, right) => (right.amount - left.amount) * sign)
       .slice(0, MOVERS)
-  const { from, to, market, traded, revalued } = sums
+  const { from, to } = sums
   return {
     from: roundTo(from, CENTS),
     to: roundTo(to, CENTS),
     // Against the size of it, so that paying down a net debt reads as a rise.
     changePct: from === 0 ? null : roundTo(((to - from) / Math.abs(from)) * PERCENT, CENTS),
-    market: roundTo(market, CENTS),
-    traded: roundTo(traded, CENTS),
-    revalued: roundTo(revalued, CENTS),
+    ...partsInCents(sums),
     up: most(1),
     down: most(-1),
     leftOut,

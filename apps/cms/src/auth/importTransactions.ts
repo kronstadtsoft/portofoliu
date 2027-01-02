@@ -1,6 +1,7 @@
 import {
   asArray,
   asFiniteNumber,
+  asNonEmptyString,
   asRecord,
   isRequestId,
   MAX_ENTRIES_PER_CALL,
@@ -30,7 +31,16 @@ const entryFrom = (value: unknown) => {
     currency === undefined ||
     typeof date !== 'string'
     ? null
-    : { type, holding, amount, currency, date, quantity: asFiniteNumber(sent['quantity']) ?? null }
+    : {
+        type,
+        holding,
+        amount,
+        currency,
+        date,
+        quantity: asFiniteNumber(sent['quantity']) ?? null,
+        taxWithheld: asFiniteNumber(sent['taxWithheld']) ?? null,
+        notes: asNonEmptyString(sent['notes']) ?? null,
+      }
 }
 
 const record = async (

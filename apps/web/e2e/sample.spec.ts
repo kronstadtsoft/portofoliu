@@ -100,6 +100,17 @@ test.describe('the sample portfolio, before signing up', () => {
       await expect(page.getByRole('button', { name: 'Leave the sample' })).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(390)
     }
+
+    // The five sections stay in one row, on a narrow phone too.
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 800 })
+      const sections = page.getByRole('navigation', { name: 'Main' }).getByRole('link')
+      const tops = await sections.evaluateAll((links) =>
+        links.map((link) => link.getBoundingClientRect().top),
+      )
+      expect(tops).toHaveLength(5)
+      expect(new Set(tops).size, `${width}`).toBe(1)
+    }
   })
 })
 

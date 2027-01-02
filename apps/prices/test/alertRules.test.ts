@@ -199,6 +199,11 @@ describe('day-move-exceeds-pct', () => {
     expect(evaluateAlert(mover, sinceClose(102, 100), NOW)).toBeNull()
   })
 
+  it('waits for more than the limit, and then fires once', () => {
+    expect(evaluateAlert(mover, sinceClose(105, 100), NOW)).toBeNull()
+    expect(evaluateAlert(mover, sinceClose(105.1, 105), NOW)).not.toBeNull()
+  })
+
   it('does not fire again once the move is already past the band', () => {
     expect(evaluateAlert(mover, sinceClose(89, 90), NOW)).toBeNull()
   })

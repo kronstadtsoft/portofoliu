@@ -457,9 +457,10 @@ const registerExpectedIncomeTool = (server: McpServer, cms: KeyedCms): void => {
       ...readTool('Expected income'),
       description:
         'Estimate what the open holdings would bring in the next 12 months if each one paid as in ' +
-        'its last year, for the units held now, in the base currency at today’s rates and before ' +
-        'tax. `basis` is `dividends` for what its symbol paid per unit, special dividends ' +
-        'included, or `recorded` for income the member recorded. `yieldPct` is a percent of the ' +
+        'its last year, for the units held now, in the base currency at today’s rates. `basis` is ' +
+        '`dividends` for what its symbol paid per unit, special dividends included and before ' +
+        'tax, or `recorded` for income as the member recorded it, usually what arrived after ' +
+        'tax: never call the total before or after tax. `yieldPct` is a percent of the ' +
         'value today and `yieldOnCostPct` of what was paid; either is null when that is not ' +
         'known. `months` go by ex-dividend day, and the money comes later. `dividends` lists the ' +
         'nearest ones, `day` being about when each goes ex-dividend: a year after the last one, ' +

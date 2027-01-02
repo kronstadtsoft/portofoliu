@@ -236,7 +236,7 @@ export function rawOf(form: FormData, name: string): string {
 }
 
 export const EXPORT_LEDE = phrase(
-  'One ZIP file with everything in your ledger: every record in JSON, the saved history of your holdings, research notes and methodology, and every document you uploaded. It is built when you ask and is not kept anywhere.',
+  'One ZIP file with everything in your ledger: every record in JSON, tables in CSV for a spreadsheet, the saved history of your holdings, research notes and methodology, and every document you uploaded. It is built when you ask and is not kept anywhere.',
 )
 
 const EXPORT_REFUSALS = {

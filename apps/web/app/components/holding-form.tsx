@@ -233,7 +233,7 @@ export function HoldingFields({
         <DecimalField
           label={t('Quantity')}
           name="feedQuantity"
-          required={feed}
+          required={feed && hydrated}
           defaultValue={quantityOf(draft, '')}
           error={feed ? errors['quantity'] : undefined}
         />
