@@ -23,11 +23,13 @@ const ITS_CURRENCIES: ReadonlySet<string> = new Set([
 
 const ONE_RECORD = /^\/api\/[a-z-]+\/\d+$/u
 
-/** Every currency written anywhere in a record, such as in `manualValue.currency`. */
-const currenciesIn = (value: unknown): readonly string[] =>
-  Object.entries(asRecord(value) ?? {}).flatMap(([key, inner]) =>
-    /currency$/iu.test(key) ? (asNonEmptyString(inner) ?? []) : currenciesIn(inner),
-  )
+/** Each currency in a record by its place there, such as `manualValue.currency`. */
+const currenciesIn = (value: unknown, place = ''): readonly (readonly [string, string])[] =>
+  Object.entries(asRecord(value) ?? {}).flatMap(([key, inner]) => {
+    const at = `${place}${key}`
+    const code = /currency$/iu.test(key) ? asNonEmptyString(inner) : undefined
+    return code === undefined ? currenciesIn(inner, `${at}.`) : [[at, code] as const]
+  })
 
 /**
  * The currency that an edit from the first phone app would lose, or null. Its editors open an
@@ -43,10 +45,14 @@ export async function currencyLostBy(
   if (
     !FIRST_APP.test(request.headers.get('X-Portofoliu-Client') ?? '') ||
     !ONE_RECORD.test(path) ||
-    !sent.some((code) => ITS_CURRENCIES.has(code))
+    !sent.some(([, code]) => ITS_CURRENCIES.has(code))
   ) {
     return null
   }
-  const stored = currenciesIn(await cms.readMaybe(`${path}?depth=0`))
-  return stored.find((code) => !ITS_CURRENCIES.has(code) && !sent.includes(code)) ?? null
+  const stored = new Map(currenciesIn(await cms.readMaybe(`${path}?depth=0`)))
+  const lost = sent.flatMap(([place, code]) => {
+    const was = stored.get(place)
+    return was === undefined || was === code || ITS_CURRENCIES.has(was) ? [] : [was]
+  })
+  return lost[0] ?? null
 }

@@ -497,7 +497,11 @@ describe('writes from the phone', () => {
   )
 
   it('keep a currency that the first app does not know', async () => {
-    const stored = { id: 12, manualValue: { amount: 10_000, currency: 'TRY' } }
+    const stored = {
+      id: 12,
+      manualValue: { amount: 10_000, currency: 'TRY' },
+      costBasis: { amount: 9, currency: 'EUR' },
+    }
     answers['GET /api/holdings/12'] = () => Response.json(stored)
     answers['PATCH /api/holdings/12'] = () => Response.json({ doc: { id: 12 } })
     const edit = (client: string, body: unknown) =>
@@ -511,7 +515,8 @@ describe('writes from the phone', () => {
     const refused = await edit('mobile/0.1.0 ios', inEuro)
     expect(refused.status).toBe(400)
     expect(await refused.json()).toMatchObject({ code: 'app-too-old' })
-    expect((await edit('mobile/0.1.0 ios', { name: 'Newer' })).status).toBe(200)
+    const cost = { costBasis: { amount: 8, currency: 'EUR' } }
+    expect((await edit('mobile/0.1.0 ios', cost)).status).toBe(200)
     expect((await edit('mobile/0.2.0 ios', inEuro)).status).toBe(200)
   })
 

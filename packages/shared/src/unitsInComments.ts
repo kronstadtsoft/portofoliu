@@ -57,7 +57,7 @@ const withUnitsFromComments = (table: ImportTable, symbolAt: number | undefined)
         // A report with both has the kind of the account as the product, not the name of the share.
         headers: [
           ...table.headers.map((header) =>
-            hasInstrument && header.toLowerCase() === 'product' ? '' : header,
+            hasInstrument && header.toLowerCase() === 'product' ? 'Product type' : header,
           ),
           'Quantity',
         ],
