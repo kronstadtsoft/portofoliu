@@ -64,6 +64,7 @@ interface Scene {
   readonly prices?: ReadonlyMap<string, NetWorthPrice>
   readonly previous?: ReadonlyMap<string, PriceDoc>
   readonly closes?: ReadonlyMap<string, PriceDoc>
+  readonly emailLanguage?: 'en' | 'ro'
   readonly ownerEmail?: string | null
   readonly failCreateAlertEvent?: boolean
   readonly failMarkAlertFired?: boolean
@@ -101,6 +102,7 @@ const stage = (scene: Scene) => {
     cms: cms.client,
     owner: OWNER,
     ownerEmail: scene.ownerEmail === undefined ? 'member@example.invalid' : scene.ownerEmail,
+    emailLanguage: scene.emailLanguage ?? 'en',
     alerts: scene.alerts,
     research: new Map((scene.research ?? [zonedNote()]).map((note) => [note.id, note])),
     holdings: new Map((scene.holdings ?? []).map((holding) => [holding.id, holding])),
@@ -150,6 +152,19 @@ describe('evaluateAlerts', () => {
     expect(result).toMatchObject({ fired: 1, mailed: true, pushed: 0, errors: [] })
     expect(mailer.sent).toHaveLength(1)
     expect(cms.forgotten).toEqual([9])
+  })
+
+  it('writes the mail in the language of the member', async () => {
+    const { mailer, cms, run } = stage({ alerts: [alertDoc()], emailLanguage: 'ro' })
+    await run()
+
+    expect(mailer.sent[0]?.subject).toBe('Portofoliu: o alertă de preț')
+    expect(mailer.sent[0]?.text).toContain(
+      'ASML.AS a intrat în zona de cumpărare, la 110,00\u00A0EUR',
+    )
+    expect(mailer.sent[0]?.text).not.toMatch(/price alerts|inbox|quiet/u)
+    // What is stored stays as the pages and the phone read it.
+    expect(cms.events[0]?.message).toBe('ASML.AS entered the buy zone at 110.00 EUR')
   })
 
   it('batches every alert of a tenant into one mail, not one each', async () => {
@@ -382,6 +397,7 @@ describe('evaluateAlerts', () => {
       cms: cms.client,
       owner: OWNER,
       ownerEmail: 'member@example.invalid',
+      emailLanguage: 'en',
       alerts: [
         alertDoc({
           id: 1,
@@ -457,6 +473,7 @@ describe('evaluateAlerts', () => {
       cms: cms.client,
       owner: OWNER,
       ownerEmail: 'member@example.invalid',
+      emailLanguage: 'en',
       alerts: [alertDoc({ id: 1, rule: 'crosses-below', threshold: 120, currency: 'EUR' })],
       research: new Map([[1, zonedNote()]]),
       holdings: new Map(),

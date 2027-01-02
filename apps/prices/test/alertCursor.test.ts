@@ -226,6 +226,7 @@ describe('cross-tenant alert observation cursor', () => {
       cms: cms.client,
       owner: 2,
       ownerEmail: 'b@example.invalid',
+      emailLanguage: 'en',
       alerts: [
         alertDoc({
           id: 9,
@@ -288,6 +289,7 @@ describe('cross-tenant alert observation cursor', () => {
       cms: cms.client,
       owner: 3,
       ownerEmail: 'c@example.invalid',
+      emailLanguage: 'en',
       alerts: [
         alertDoc({
           id: 1,
@@ -493,6 +495,7 @@ describe('cross-tenant alert observation cursor', () => {
       cms: cms.client,
       owner: 1,
       ownerEmail: 'a@example.invalid',
+      emailLanguage: 'en',
       alerts,
       research: new Map(),
       holdings,
@@ -518,6 +521,7 @@ describe('cross-tenant alert observation cursor', () => {
       cms: cms.client,
       owner: 1,
       ownerEmail: 'a@example.invalid',
+      emailLanguage: 'en',
       alerts,
       research: new Map([[5, researchDoc({ id: 5, quoteSymbol: 'ASML.AS' })]]),
       holdings,
@@ -697,6 +701,7 @@ describe('cross-tenant alert observation cursor', () => {
       cms: cms.client,
       owner: 1,
       ownerEmail: 'a@example.invalid',
+      emailLanguage: 'en',
       alerts,
       research: new Map(),
       holdings,
@@ -727,6 +732,7 @@ describe('cross-tenant alert observation cursor', () => {
       cms: cms.client,
       owner: 1,
       ownerEmail: 'a@example.invalid',
+      emailLanguage: 'en',
       alerts,
       research: new Map([[5, researchDoc({ id: 5, quoteSymbol: 'AAPL' })]]),
       holdings,
@@ -811,6 +817,7 @@ describe('cross-tenant alert observation cursor', () => {
       cms: cms.client,
       owner: 2,
       ownerEmail: 'member2@example.invalid',
+      emailLanguage: 'en',
       alerts: [
         alertDoc({
           id: 20,

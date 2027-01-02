@@ -1,4 +1,11 @@
-import { alertSubjectPath, describeError, type NetWorthPrice, WEB_ORIGIN } from '@portfolio/shared'
+import {
+  alertSubjectPath,
+  describeError,
+  firedText,
+  type LabelLocale,
+  type NetWorthPrice,
+  WEB_ORIGIN,
+} from '@portfolio/shared'
 import {
   type AlertCursor,
   alertCursorKey,
@@ -10,8 +17,8 @@ import { evaluateAlert, type Firing, type PricePoint, type Reading } from './ale
 import { type CmsClient, CmsError } from './cms'
 import type { AlertDoc } from './cmsAlerts'
 import type { BuyZone, HoldingDoc, PriceDoc, ResearchDoc } from './cmsTypes'
-import { sendMemberMail } from './mail'
-import { pushConfigured, pushFirings } from './push'
+import { type AlertMail, sendMemberMail } from './mail'
+import { pushConfigured, pushFirings, takesDe } from './push'
 import { isSplitSuppressed } from './splitJumps'
 
 interface Subject {
@@ -28,6 +35,7 @@ interface AlertStageInput {
   readonly cms: CmsClient
   readonly owner: number
   readonly ownerEmail: string | null
+  readonly emailLanguage: LabelLocale
   readonly alerts: readonly AlertDoc[]
   readonly research: ReadonlyMap<number, ResearchDoc>
   readonly holdings: ReadonlyMap<number, HoldingDoc>
@@ -407,21 +415,63 @@ const record = async (
   return 'recorded'
 }
 
-const mailLine = (firing: PendingFiring, now: Date): readonly string[] => [
-  `  - ${firing.message}${firing.firedAt === now.toISOString() ? '' : ` (at ${firing.firedAt})`}`,
-  `    ${WEB_ORIGIN}${firing.link}`,
-]
+interface MailWords {
+  readonly subject: (count: number) => string
+  readonly lede: string
+  readonly at: (instant: string) => string
+  readonly inbox: string
+  readonly closing: readonly string[]
+}
 
-const mailBody = (firings: readonly PendingFiring[], now: Date): readonly string[] => [
-  'These price alerts fired on your account:',
-  '',
-  ...firings.flatMap((firing) => mailLine(firing, now)),
-  '',
-  `They also wait in the inbox on your dashboard: ${WEB_ORIGIN}/`,
-  '',
-  'Each alert then stays quiet for its cooldown. Pause or delete an alert on the page linked',
-  'under it.',
-]
+const MAIL_WORDS: Record<LabelLocale, MailWords> = {
+  en: {
+    subject: (count) => `${count} price alert${count === 1 ? '' : 's'}`,
+    lede: 'These price alerts fired on your account:',
+    at: (instant) => `at ${instant}`,
+    inbox: 'They also wait in the inbox on your dashboard:',
+    closing: [
+      'Each alert then stays quiet for its cooldown. Pause or delete an alert on the page linked',
+      'under it.',
+    ],
+  },
+  ro: {
+    subject: (count) =>
+      count === 1 ? 'o alertă de preț' : `${count}${takesDe(count) ? ' de' : ''} alerte de preț`,
+    lede: 'Aceste alerte de preț s-au declanșat în contul tău:',
+    at: (instant) => `la ${instant}`,
+    inbox: 'Le găsești și pe prima pagină din Portofoliu:',
+    closing: [
+      'După aceea, fiecare alertă tace cât timp ai ales în regula ei. O poți opri sau',
+      'șterge pe pagina din linkul de sub ea.',
+    ],
+  },
+}
+
+const mailLine = (firing: PendingFiring, now: Date, locale: LabelLocale): readonly string[] => {
+  const { message, firedAt, link } = firing
+  // The stored sentence is the English one.
+  const said = locale === 'en' ? message : firedText(message, locale)
+  const when = firedAt === now.toISOString() ? '' : ` (${MAIL_WORDS[locale].at(firedAt)})`
+
+  return [`  - ${said}${when}`, `    ${WEB_ORIGIN}${link}`]
+}
+
+const mailOf = (firings: readonly PendingFiring[], now: Date, locale: LabelLocale): AlertMail => {
+  const words = MAIL_WORDS[locale]
+
+  return {
+    subject: `Portofoliu: ${words.subject(firings.length)}`,
+    lines: [
+      words.lede,
+      '',
+      ...firings.flatMap((firing) => mailLine(firing, now, locale)),
+      '',
+      `${words.inbox} ${WEB_ORIGIN}/`,
+      '',
+      ...words.closing,
+    ],
+  }
+}
 
 const deliver = async (
   env: Env,
@@ -438,10 +488,7 @@ const deliver = async (
   }
 
   try {
-    await sendMemberMail(env, input.ownerEmail, {
-      subject: `Portofoliu: ${firings.length} price alert${firings.length === 1 ? '' : 's'}`,
-      lines: [...mailBody(firings, input.now)],
-    })
+    await sendMemberMail(env, input.ownerEmail, mailOf(firings, input.now, input.emailLanguage))
 
     return true
   } catch (error) {

@@ -112,7 +112,12 @@ const REST = new Set([
   'lichiditati',
 ])
 
-export type LabelLocale = 'en' | 'ro'
+export const LABEL_LOCALES = ['en', 'ro'] as const
+
+export type LabelLocale = (typeof LABEL_LOCALES)[number]
+
+export const isLabelLocale = (value: unknown): value is LabelLocale =>
+  LABEL_LOCALES.includes(value as LabelLocale)
 
 export const SECTOR_LABELS: Record<LabelLocale, Readonly<Record<Sector, string>>> = {
   en: SECTORS,

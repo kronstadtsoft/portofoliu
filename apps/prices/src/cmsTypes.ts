@@ -9,6 +9,8 @@ import {
   type HoldingKind,
   type HoldingLifecycle,
   isDriftPoints,
+  isLabelLocale,
+  type LabelLocale,
   type PriceSource,
   readTargets,
   type SplitDecisions,
@@ -97,6 +99,7 @@ interface FetchLogDoc {
 interface UserSettingsDoc {
   readonly owner: number
   readonly ownerEmail: string | null
+  readonly emailLanguage: LabelLocale
   readonly baseCurrency: CurrencyCode
   readonly priceStaleAfterMinutes: number
   readonly fxStaleAfterHours: number
@@ -309,6 +312,7 @@ const toUserSettings = (value: unknown): UserSettingsDoc | null => {
   return {
     owner,
     ownerEmail: asString(ownerRecord['email']),
+    emailLanguage: isLabelLocale(record['emailLanguage']) ? record['emailLanguage'] : 'en',
     baseCurrency: (asString(record['baseCurrency']) ??
       DEFAULT_USER_SETTINGS.baseCurrency) as CurrencyCode,
     priceStaleAfterMinutes:

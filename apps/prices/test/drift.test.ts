@@ -11,6 +11,7 @@ const NOW = new Date('2027-01-10T12:00:00.000Z')
 const settings: UserSettingsDoc = {
   owner: 7,
   ownerEmail: null,
+  emailLanguage: 'en',
   baseCurrency: 'EUR',
   priceStaleAfterMinutes: 90,
   fxStaleAfterHours: 24,

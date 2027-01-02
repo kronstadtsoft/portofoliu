@@ -283,7 +283,7 @@ const pushesTo = (env: Env, platform: PushPlatform): boolean =>
 
 const TITLES: Record<LabelLocale, string> = { en: 'Price alert', ro: 'Alertă de preț' }
 
-const takesDe = (count: number): boolean => count % 100 >= 20 || count % 100 === 0
+export const takesDe = (count: number): boolean => count % 100 >= 20 || count % 100 === 0
 
 const COUNTED: Record<LabelLocale, (count: number) => string> = {
   en: (count) => `${count} price alerts fired`,

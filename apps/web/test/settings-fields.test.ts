@@ -31,6 +31,7 @@ const thresholds = {
   manualValueStaleAfterDays: '120',
   anchoringStreakThreshold: '3',
   timeZone: 'America/New_York',
+  emailLanguage: 'en',
 }
 
 describe('readSettings', () => {
@@ -47,6 +48,7 @@ describe('readSettings', () => {
         anchoringStreakThreshold: 5,
         anchoringFlagEnabled: false,
         timeZone: 'Asia/Tokyo',
+        emailLanguage: 'en',
         allocationTargets: { equities: 70, cash: 30 },
         driftPoints: 5,
       }),
@@ -61,6 +63,7 @@ describe('readSettings', () => {
       anchoringStreakThreshold: 5,
       anchoringFlagEnabled: false,
       timeZone: 'Asia/Tokyo',
+      emailLanguage: 'en',
       targets: { equities: 70, cash: 30 },
       driftPoints: 5,
     })
@@ -124,6 +127,7 @@ describe('settingsInput', () => {
       manualValueStaleAfterDays: 120,
       anchoringStreakThreshold: 3,
       timeZone: 'America/New_York',
+      emailLanguage: 'en',
     })
   })
 
@@ -207,6 +211,7 @@ describe('settingsDraft', () => {
       anchoringStreakThreshold: String(DEFAULT_USER_SETTINGS.anchoringStreakThreshold),
       anchoringFlagEnabled: 'true',
       timeZone: DEFAULT_USER_SETTINGS.timeZone,
+      emailLanguage: 'en',
     })
   })
 })
