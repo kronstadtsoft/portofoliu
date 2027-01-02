@@ -56,8 +56,8 @@ const PAYOUT_DIGITS = 6
  * Joins a tax that a broker lists in a row of its own to the payout it was kept back from, which is
  * then what was left of it. The largest tax goes first, to a payout of the same day, holding and
  * currency that is larger than it, if there is one without a tax yet. A tax without such a payout
- * stays a fee, and so does that of a payout the ledger already has in full: joining it would save
- * the payout a second time.
+ * stays a fee. What the ledger already has, a payout in full or a tax as a fee, is not joined: that
+ * would save it a second time.
  */
 function withTaxJoined(
   rows: readonly HistoryRow[],
@@ -66,7 +66,7 @@ function withTaxJoined(
   const keyOf = (row: HistoryRow, { day, currency }: ReadTrade, type: TransactionType): string =>
     [row.holdingId ?? historyKeyOf(row), day, currency, type].join('|')
   const taxes = rows.flatMap((row, place) =>
-    typeof row.read === 'object' && row.taxOn !== undefined
+    typeof row.read === 'object' && row.taxOn !== undefined && !isRecorded(row)
       ? [{ place, amount: row.read.amount, key: keyOf(row, row.read, row.taxOn) }]
       : [],
   )

@@ -585,7 +585,7 @@ const typeIn = (
 }
 
 const TAX_WORDS =
-  /\btax\b|withh|impozit|steuer|belasting|impuesto|retencion|ritenuta|impost|\bimpots?\b|\bretenues?\b|precompte|voorheffing|solidaritatszuschlag/u
+  /\btax(?:es)?\b|withh|impozit|steuer|belasting|impuesto|retencion|ritenuta|impost|\bimpots?\b|\bretenues?\b|precompte|voorheffing|solidaritatszuschlag/u
 
 // Charged on a trade or its gain, so never a part of a payout of the same day.
 const TRADE_TAX =

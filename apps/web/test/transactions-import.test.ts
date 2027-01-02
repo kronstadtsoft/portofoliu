@@ -418,7 +418,7 @@ describe('a list with the tax of a dividend in a row of its own', () => {
         '2026-03-02;Dividend;VWCE;0,85;EUR',
         '2026-03-02;Dividend;NVDA;0,85;EUR',
         '2026-03-02;Interest;;0,42;EUR',
-        '2026-03-02;Interest Tax;;-0,04;EUR',
+        '2026-03-02;Interest Taxes;;-0,04;EUR',
       ),
     ).toEqual([
       'tax-of-income',
@@ -454,6 +454,7 @@ describe('a list with the tax of a dividend in a row of its own', () => {
       plannedOf(rows, recorded).map(({ state }) => state)
     expect(statesOf(paid, fee)).toEqual(['recorded', 'recorded'])
     expect(statesOf(paid)).toEqual(['recorded', 'new'])
+    expect(statesOf(fee)).toEqual(['new', 'recorded'])
     expect(statesOf(net)).toEqual(['recorded', 'tax-of-income'])
   })
 

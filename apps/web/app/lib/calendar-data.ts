@@ -105,7 +105,7 @@ export function readEvents(body: unknown): readonly EventParsed[] {
 }
 
 /** The phone reads the notes too, to put an event in the calendar of the device. */
-interface DayParsed extends CalendarDayView {
+export interface DayParsed extends CalendarDayView {
   readonly events: readonly EventParsed[]
 }
 
