@@ -48,6 +48,11 @@ describe('the sample ledger', () => {
     },
   )
 
+  it('compares today with the evening before, not with the start of today', async () => {
+    const [latest] = docsOf(await cms.read('/api/snapshots?limit=1&sort=-date'))
+    expect(String(latest?.['updatedAt']).slice(0, 10)).toBe(String(latest?.['date']).slice(0, 10))
+  })
+
   it('still sums up when one part cannot be read', async () => {
     const failing = {
       ...cms,

@@ -69,7 +69,7 @@ export const SCOPE_NOTE = phrase(
 export const CAN_LABEL = phrase('What Claude can do')
 
 export const CAN_READ = phrase(
-  'Read your net worth and daily history, accounts, holdings and debts, transactions and returns, exchange rates, research notes in full, your calendar, price alerts and the price fetch log.',
+  'Read your net worth and daily history, accounts, holdings and debts, transactions and returns, the sectors, countries and companies you own, exchange rates, research notes in full, your calendar, price alerts and the price fetch log.',
 )
 
 export const CAN_WRITE = phrase(
@@ -110,4 +110,35 @@ export const ASSISTANT_SECTION_LEDE = phrase(
 
 export const ASSISTANT_SECTION_CONNECTED = phrase(
   'An AI assistant is connected. The key is listed under API keys below.',
+)
+
+export const CHATGPT_STEPS: readonly SetupStep[] = [
+  {
+    title: phrase('Open custom MCP servers.'),
+    body: phrase(
+      'In ChatGPT on the web, open Settings, then Apps, and choose Add custom MCP server. On a Business or Enterprise workspace, an admin or owner may need to enable or publish custom connectors first.',
+    ),
+  },
+  {
+    title: phrase('Create the connector.'),
+    body: phrase(
+      'Name: Portofoliu. MCP server URL: the address above. Authentication: OAuth. Confirm that you trust the server, then choose Create.',
+    ),
+  },
+  {
+    title: phrase('Install, sign in and approve.'),
+    body: phrase(
+      'Choose Install (or Connect). ChatGPT opens Portofoliu. Sign in if asked, review the requested access on the approval screen, then approve.',
+    ),
+  },
+  {
+    title: phrase('Use it in a chat.'),
+    body: phrase(
+      'Start a new chat, make sure Portofoliu is enabled in the chat tools menu, and ask about your ledger.',
+    ),
+  },
+]
+
+export const CHATGPT_NOTE = phrase(
+  'ChatGPT renames these menus from time to time. If a label does not match, look for custom connectors or MCP in its settings.',
 )

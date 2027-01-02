@@ -1702,13 +1702,23 @@ describe('what the phone reads', () => {
 
   it('asks for the events of the month and type that were chosen', async () => {
     answers['GET /api/events'] = page([
-      { id: 14, title: 'Results', date: '2026-10-21T00:00:00.000Z', type: 'earnings' },
+      {
+        id: 14,
+        title: 'Results',
+        date: '2026-10-21T00:00:00.000Z',
+        type: 'earnings',
+        notes: 'Call at 10',
+      },
     ])
 
     const response = await asMember('GET', 'calendar?month=2026-10&type=earnings')
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ monthEvents: [{ id: 14 }], timeZone: 'UTC' })
+    const shown = (await response.json()) as { days: { events: unknown[] }[] }
+    expect(shown).toMatchObject({ monthEvents: [{ id: 14 }], timeZone: 'UTC' })
+    expect(shown.days.flatMap(({ events }) => events)).toMatchObject([
+      { id: 14, notes: 'Call at 10' },
+    ])
     expect(calls.map(({ search }) => search)).toContainEqual(
       expect.objectContaining({
         'where[date][greater_than_equal]': '2026-10-01T00:00:00.000Z',

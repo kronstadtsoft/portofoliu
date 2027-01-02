@@ -16,6 +16,8 @@ import {
   CAN_READ,
   CAN_WRITE,
   CANNOT,
+  CHATGPT_NOTE,
+  CHATGPT_STEPS,
   CLAUDE_DIRECTORY_LABEL,
   CLAUDE_DIRECTORY_NOTE,
   CLAUDE_DIRECTORY_URL,
@@ -101,6 +103,18 @@ export default function Assistant({ loaderData }: Route.ComponentProps) {
         </ol>
         <p className={`mt-5 ${FINE_PRINT}`}>{said(SAME_ACCOUNT_NOTE)}</p>
         <p className={`mt-2 ${FINE_PRINT}`}>{said(SCOPE_NOTE)}</p>
+      </section>
+
+      <section>
+        <h2 className={KICKER}>{t('With ChatGPT')}</h2>
+        <ol className="mt-5 space-y-6">
+          {CHATGPT_STEPS.map((step, index) => (
+            <Step key={step.title} step={index + 1} done={false} title={said(step.title)}>
+              {said(step.body)}
+            </Step>
+          ))}
+        </ol>
+        <p className={`mt-5 ${FINE_PRINT}`}>{said(CHATGPT_NOTE)}</p>
       </section>
 
       <Card className="divide-y divide-hairline">

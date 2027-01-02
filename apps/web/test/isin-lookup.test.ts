@@ -235,8 +235,8 @@ describe('the search for symbols in an import of trades', () => {
       form.set(name, value)
     }
     for (const [name, value] of [
-      ['instrument', 'world'],
-      ['instrument', 'sap'],
+      ['instrument', `world ${WORLD.toLowerCase()}`],
+      ['instrument', `sap ${SAP.toLowerCase()}`],
       ['add', '0'],
       ['add', '1'],
       ...['0', '1', '2'].flatMap((at) => [

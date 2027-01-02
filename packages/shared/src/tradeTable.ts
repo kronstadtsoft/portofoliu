@@ -17,6 +17,7 @@ import {
   unnamed,
   wordsOf,
 } from './importTable'
+import { folded } from './textSearch'
 import { utcDay } from './time'
 import { isIncome, isTrade, type TransactionType } from './transactions'
 import type { CurrencyCode } from './types'
@@ -64,7 +65,8 @@ interface TradeReading {
   readonly signs: ListSigns
 }
 
-type TradeRowProblem = 'type' | 'date' | 'quantity' | 'amount' | 'currency'
+/** Why a row is not a transaction of its own. The tax of a payout is part of the payout. */
+type TradeRowProblem = 'type' | 'date' | 'quantity' | 'amount' | 'currency' | 'tax-of-income'
 
 interface ReadTrade {
   readonly type: TransactionType
@@ -77,12 +79,16 @@ interface ReadTrade {
   readonly notes?: string
 }
 
+type IncomeType = 'dividend' | 'interest'
+
 interface TradeRow {
   readonly name: string
   readonly symbol: string
   readonly isin: string | null
   /** When on its day, as HH:MM:SS, or null in a list without times. */
   readonly time: string | null
+  /** The income that a row with a tax was kept back from. */
+  readonly taxOn?: IncomeType
   readonly read: ReadTrade | TradeRowProblem
 }
 
@@ -578,6 +584,23 @@ const typeIn = (
     : (TYPE_WORDS.find(([pattern]) => pattern.test(words))?.[1] ?? null)
 }
 
+const TAX_WORDS =
+  /\btax\b|withh|impozit|steuer|belasting|impuesto|retencion|ritenuta|impost|\bimpots?\b|\bretenues?\b|precompte|voorheffing/u
+
+// Charged on a trade, so never a part of a payout of the same day.
+const TRADE_TAX = /transaction|stamp|financ|\bftt\b|\bptm\b|tranzact|purchase|\bsales?\b/u
+
+const INTEREST_WORDS = TYPE_WORDS.find(([, type]) => type === 'interest')?.[0]
+
+const taxedBy = (text: string): IncomeType | null => {
+  const words = plain(text)
+  return !TAX_WORDS.test(words) || TRADE_TAX.test(words)
+    ? null
+    : INTEREST_WORDS?.test(words)
+      ? 'interest'
+      : 'dividend'
+}
+
 const NO_NAME = /^(?:[-–—]+|#?n\/a)$/iu
 
 const STATUS = /\b(?:status|state|stare|statut|stato|estado)\b/u
@@ -676,17 +699,78 @@ const tradeRowFrom = (
   const named = (field: TradeField) => wordsOf(cell(field)).replace(NO_NAME, '')
   const codes = codesIn(row, columns)
   const timed = row[headers.findIndex((header) => TIME_COLUMN.test(plain(header)))] ?? ''
+  const trade = read()
+  const taxOn =
+    typeof trade === 'object' && trade.type === 'fee' && columns.type !== undefined
+      ? taxedBy(cell('type'))
+      : null
   return {
     name: named('name'),
     symbol: codes.symbol.replace(NO_NAME, ''),
     isin: codes.isin,
     // The column first: a spreadsheet writes midnight after a date that has no time.
     time: readTime(timed) ?? readTime(cell('date')),
-    read: read(),
+    ...(taxOn === null ? {} : { taxOn }),
+    read: trade,
   }
 }
 
 const AMOUNT_DIGITS = 6
+
+/**
+ * Gives a row without a symbol or an ISIN the one ISIN that the list has for its name, so that two
+ * funds of one name stay apart and the rows of each stay together.
+ */
+const withSharedIsin = <T extends TradeRow>(rows: readonly T[]): readonly T[] => {
+  const isins = new Map<string, Set<string>>()
+  for (const { symbol, name, isin } of rows) {
+    if (symbol === '' && isin !== null) {
+      isins.set(folded(name), (isins.get(folded(name)) ?? new Set()).add(isin))
+    }
+  }
+  return rows.map((row) => {
+    const [isin, other] =
+      row.symbol === '' && row.isin === null && row.name !== ''
+        ? (isins.get(folded(row.name)) ?? [])
+        : []
+    return isin === undefined || other !== undefined ? row : { ...row, isin }
+  })
+}
+
+/**
+ * Joins a tax that a broker lists in a row of its own to the payout it was kept back from: the
+ * first of the same day, holding and currency that has no tax yet and is larger. The payout is then
+ * what was left of it. A tax without such a payout stays a fee.
+ */
+const withTaxJoined = <T extends TradeRow>(
+  rows: readonly T[],
+  keyOf: (row: TradeRow) => string,
+): readonly T[] => {
+  const joined = [...rows]
+  for (const [at, row] of rows.entries()) {
+    const { read: tax, taxOn } = row
+    if (typeof tax !== 'object' || taxOn === undefined) {
+      continue
+    }
+    const place = joined.findIndex(
+      (other) =>
+        typeof other.read === 'object' &&
+        other.read.type === taxOn &&
+        other.read.taxWithheld === undefined &&
+        other.read.day === tax.day &&
+        other.read.currency === tax.currency &&
+        other.read.amount > tax.amount &&
+        keyOf(other) === keyOf(row),
+    )
+    const income = joined[place]
+    if (income !== undefined && typeof income.read === 'object') {
+      const amount = Number((income.read.amount - tax.amount).toFixed(AMOUNT_DIGITS))
+      joined[place] = { ...income, read: { ...income.read, amount, taxWithheld: tax.amount } }
+      joined[at] = { ...row, read: 'tax-of-income' }
+    }
+  }
+  return joined
+}
 
 export type {
   DayOrder,
@@ -707,4 +791,6 @@ export {
   readTradeTable,
   TRADE_FIELDS,
   tradeRowFrom,
+  withSharedIsin,
+  withTaxJoined,
 }

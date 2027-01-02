@@ -39,6 +39,8 @@ import {
   type TradeRowProblem,
   tradeRowFrom,
   utcDay,
+  withSharedIsin,
+  withTaxJoined,
 } from '@portfolio/shared'
 import { counted, phrase, t } from '../i18n/text'
 import type { HoldingDoc } from './cms-docs.server'
@@ -72,6 +74,7 @@ export const ROW_PROBLEM_TEXT: Record<TradeRowProblem, string> = {
   quantity: phrase('The quantity is missing or could not be read.'),
   amount: phrase('The amount is missing or could not be read.'),
   currency: phrase('The currency is not supported, or the fee is in another one.'),
+  'tax-of-income': phrase('Tax, counted with the dividend or interest it was kept back from.'),
 }
 
 export const EMPTY_HISTORY = phrase(
@@ -291,13 +294,16 @@ export function readHistory(
     currency: currencyOf(form, 'currency') ?? layout?.currency ?? guessedCurrency,
   }
   const tomorrow = utcDay(Date.now() + MS_PER_DAY)
-  const read = table.rows.map((row): TradeRow => {
-    const listed = tradeRowFrom(row, table.headers, reading)
+  const listedRows = withSharedIsin(
+    table.rows.map((row) => tradeRowFrom(row, table.headers, reading)),
+  )
+  const dated = listedRows.map((listed): TradeRow => {
     const trade = { ...listed, symbol: symbolKnown(memory, listed.isin, listed.symbol) }
     return typeof trade.read === 'object' && trade.read.day > tomorrow
       ? { ...trade, read: 'date' }
       : trade
   })
+  const read = withTaxJoined(dated, historyKeyOf)
   // Which rows can be read decides which instruments there are, and so the place of each.
   const same = checked && textOf(form, 'readFrom') === readFrom(columns)
   const keys = form.getAll('instrument').map(String)

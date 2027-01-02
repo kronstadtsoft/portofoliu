@@ -1,10 +1,5 @@
 import { EVENT_TYPES, type EventType, eventRepeatOf } from '@portfolio/shared'
-import type {
-  CalendarDayView,
-  CalendarEventView,
-  RelatedLink,
-  UpcomingEventView,
-} from '../components/calendar-grid'
+import type { CalendarDayView, RelatedLink, UpcomingEventView } from '../components/calendar-grid'
 import { t } from '../i18n/text'
 import { asFlag, asNumber, asRecord, asText, docsOf } from './cms-json'
 import { formatDayLong, formatMonth } from './formats'
@@ -114,10 +109,10 @@ function buildDays(
   todayIso: string,
   events: readonly EventParsed[],
 ): CalendarDayView[] {
-  const byDay = new Map<string, CalendarEventView[]>()
+  const byDay = new Map<string, EventParsed[]>()
   for (const event of events) {
     const bucket = byDay.get(event.iso) ?? []
-    bucket.push({ id: event.id, title: event.title, type: event.type, done: event.done })
+    bucket.push(event)
     byDay.set(event.iso, bucket)
   }
   const key = monthKey(ref.year, ref.month)

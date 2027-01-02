@@ -23,7 +23,7 @@ export interface HistoryRow extends TradeRow {
 
 /** What stands for the holding of a row that has none in the ledger yet. */
 export const historyKeyOf = ({ symbol, name, isin }: TradeRow): string =>
-  folded(symbol || name || (isin ?? '')).trim()
+  folded(symbol || [name, isin ?? ''].join(' ')).trim()
 
 export interface PlannedRow extends HistoryRow {
   readonly state: HistoryRowState

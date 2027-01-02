@@ -301,11 +301,20 @@ const planImport = (
 }
 
 /** What the name of a traded fund says of itself. In capitals, since `etc.` is also a word. */
-const ETF_NAME = /\b(?:ETF|ETC|ETP|iShares|SPDR)\b/u
+const ETF_NAME = /\b(?:ETF|ETC|ETP)\b/u
+
+/** Families and indexes that only funds are named after. `MSCI Inc.` is a company. */
+const ETF_FAMILY =
+  /\b(?:UCITS|iShares|SPDR|Xtrackers|Vanguard|Lyxor|FTSE|STOXX|S&P 500|Nasdaq.?100|MSCI(?! inc))\b/iu
+
+const FUND_NAME = /\b(?:fund|fond|fonds|fondo)\b/iu
+
+const namedKind = (name: string): HoldingKind =>
+  ETF_NAME.test(name) || ETF_FAMILY.test(name) ? 'etf' : FUND_NAME.test(name) ? 'fund' : 'stock'
 
 /** The kind a new holding gets, also when the list does not say. */
 const importKind = ({ kind, symbol, name }: ImportRow): HoldingKind =>
-  kind ?? (symbol === null ? 'other' : name !== symbol && ETF_NAME.test(name) ? 'etf' : 'stock')
+  kind ?? (symbol === null ? 'other' : name === symbol ? 'stock' : namedKind(name))
 
 /** What one row came to when the import was saved. */
 type ImportOutcome =

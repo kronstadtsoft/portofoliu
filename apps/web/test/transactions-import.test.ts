@@ -401,3 +401,61 @@ describe('holdings that a list names and the ledger does not have', () => {
     expect(await problems(sold('2020-01-01'))).toEqual([])
   })
 })
+
+describe('a list with the tax of a dividend in a row of its own', () => {
+  const taxed = (...rows: readonly string[]) =>
+    read(new FormData(), ['Date;Type;Symbol;Amount;Currency', ...rows].join('\n')).rows.map(
+      (row) => row.read,
+    )
+  const dividend = { type: 'dividend', day: '2026-03-02', quantity: null, currency: 'EUR' }
+
+  it('takes it off the dividend of that day, and says where it went', () => {
+    expect(
+      taxed(
+        '2026-03-02;Withholding Tax;NVDA;-0,13;EUR',
+        '2026-03-02;Dividend;VWCE;0,85;EUR',
+        '2026-03-02;Dividend;NVDA;0,85;EUR',
+        '2026-03-02;Interest;;0,42;EUR',
+        '2026-03-02;Interest Tax;;-0,04;EUR',
+      ),
+    ).toEqual([
+      'tax-of-income',
+      { ...dividend, amount: 0.85 },
+      { ...dividend, amount: 0.72, taxWithheld: 0.13 },
+      { ...dividend, type: 'interest', amount: 0.38, taxWithheld: 0.04 },
+      'tax-of-income',
+    ])
+  })
+
+  it('leaves it a fee without such a dividend, and a tax on a trade too', () => {
+    expect(
+      taxed(
+        '2026-03-02;Dividend;NVDA;0,85;EUR',
+        '2026-03-03;Withholding Tax;NVDA;-0,13;EUR',
+        '2026-03-02;Transaction tax;NVDA;-0,10;EUR',
+        '2026-03-02;Custody fee;NVDA;-0,10;EUR',
+        '2026-03-02;Withholding Tax;NVDA;-0,90;EUR',
+      ),
+    ).toMatchObject([
+      { amount: 0.85 },
+      { type: 'fee', amount: 0.13 },
+      { type: 'fee', amount: 0.1 },
+      { type: 'fee', amount: 0.1 },
+      { type: 'fee', amount: 0.9 },
+    ])
+  })
+})
+
+it('keeps two funds of one name apart by their ISINs, with the rows that have none left alone', () => {
+  const { instruments } = read(
+    new FormData(),
+    [
+      'Date;Type;Name;ISIN;Quantity;Amount;Currency',
+      '2026-03-02;Buy;Global fund;IE00BK5BQT80;1;10;EUR',
+      '2026-03-02;Buy;Global fund;LU0392494562;1;10;EUR',
+      '2026-03-02;Buy;Other fund;US67066G1040;1;10;EUR',
+      '2026-03-05;Dividend;Other fund;;;1;EUR',
+    ].join('\n'),
+  )
+  expect(instruments.map(({ rows }) => rows)).toEqual([1, 1, 2])
+})

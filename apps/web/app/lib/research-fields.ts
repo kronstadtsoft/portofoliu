@@ -87,7 +87,7 @@ export const INDICATOR_FIELDS = [
   { key: 'pe', label: 'P/E', suffix: '' },
   { key: 'fcfYield', label: phrase('FCF yield'), suffix: '%' },
   { key: 'roic', label: 'ROIC', suffix: '%' },
-  { key: 'debtToEbitda', label: 'Debt/EBITDA', suffix: '×' },
+  { key: 'debtToEbitda', label: phrase('Debt/EBITDA'), suffix: '×' },
   { key: 'revenueCagr5y', label: phrase('Revenue CAGR 5y'), suffix: '%' },
   { key: 'ownerEarningsYield', label: phrase('Owner earnings'), suffix: '%' },
 ] as const
