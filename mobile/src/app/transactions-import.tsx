@@ -1,12 +1,20 @@
 import {
+  type AdditionAnswer,
+  type AdditionProblem,
+  CAN_ADD,
+  FIND_SYMBOLS,
+  type HistoryAddition,
+  type HistoryAdditions,
   type HistoryAnswers,
   type HistoryImportAnswer,
   type HistoryOutlook,
   type HistoryReview,
   type HistoryReviewRow,
+  HOLDING_KINDS,
   historyAnswersOf,
   historyCounts,
   historyFields,
+  LIABILITY_KIND,
   nothingNewIn,
   offeredRows,
   TRADE_FIELDS,
@@ -20,7 +28,7 @@ import { ApiError, type ImportFields } from '@/lib/api'
 import { closeScreen } from '@/lib/closeScreen'
 import { errorText } from '@/lib/errors'
 import { formatIsoDay, formatQuantity, formatSignedPct } from '@/lib/format'
-import { useHideAmounts } from '@/lib/privacy'
+import { MASK, useHideAmounts } from '@/lib/privacy'
 import { useSession } from '@/lib/session'
 import { EditorScreen } from '@/ui/forms'
 import {
@@ -32,14 +40,16 @@ import {
   ImportStart,
   importStyles,
   Label,
+  ListingPart,
   MarkChoice,
   noticeText,
   SheetChoice,
   type SheetPick,
+  SymbolSearchPart,
   Tick,
   useImportSteps,
 } from '@/ui/listImport'
-import { Button, Card, Kicker, MonoText, Note, Notice } from '@/ui/primitives'
+import { Button, Card, Field, Kicker, MonoText, Note, Notice } from '@/ui/primitives'
 import { useMoney } from '@/ui/returns'
 import { MAX_FONT_SCALE, space, useColors } from '@/ui/theme'
 
@@ -154,12 +164,20 @@ const HoldingsPart = memo(function HoldingsFields({
 }) {
   const { t } = useI18n()
   const words = t.history
-  const { instruments, choices } = review
+  const { instruments, choices, additions } = review
   if (instruments.length === 0) {
     return null
   }
+  const offered = new Map((additions?.holdings ?? []).map((one) => [one.place, one]))
+  const withoutOne = (place: number): string => {
+    const one = offered.get(place)
+    return one === undefined
+      ? words.leaveOut
+      : one.alike
+        ? words.additions.pickOne
+        : words.additions.notInLedger
+  }
   const options = [
-    { value: null, label: words.leaveOut },
     ...choices.map(({ id, name, closed }) => ({
       value: id,
       label: closed ? fill(words.closed, { name }) : name,
@@ -168,22 +186,200 @@ const HoldingsPart = memo(function HoldingsFields({
   return (
     <Card style={{ gap: space.md }}>
       <Kicker>{words.holdings}</Kicker>
-      {instruments.map(({ key, label, rows }) => (
+      {instruments.map(({ key, label, rows }, place) => (
         <HoldingChoice
           key={key}
           label={key === '' ? words.unnamed : label}
           note={counted(words.rowCount, rows)}
           value={holdings[key] ?? null}
-          options={options}
+          options={[{ value: null, label: withoutOne(place) }, ...options]}
           onChange={(picked) => change({ holdings: { ...holdings, [key]: picked } })}
         />
       ))}
-      {instruments.every(({ holdingId }) => holdingId !== null) ? null : (
-        <Note>{words.missing}</Note>
+      {instruments.every(
+        ({ holdingId }, place) => holdingId !== null || offered.has(place),
+      ) ? null : (
+        <Note>{additions === undefined ? words.missing : words.additions.missing}</Note>
       )}
     </Card>
   )
 })
+
+/** Problems of a symbol or kind, which the two fields of a holding can solve. */
+const TYPED_HERE: readonly AdditionProblem[] = ['symbol', 'needs-symbol', 'kind', 'value']
+
+const NEW_KINDS = HOLDING_KINDS.filter((kind) => kind !== LIABILITY_KIND)
+
+function AdditionRow({
+  one,
+  first,
+  answer,
+  onChange,
+}: {
+  readonly one: HistoryAddition
+  readonly first: boolean
+  readonly answer: AdditionAnswer
+  readonly onChange: (next: Partial<AdditionAnswer>) => void
+}) {
+  const c = useColors()
+  const { t, locale } = useI18n()
+  const money = useMoney()
+  const hidden = useHideAmounts()
+  const words = t.history.additions
+  const kinds = LABELS[locale].holdingKind
+  const { label, name, quantity, cost, closedOn, alike, listing } = one
+  const { symbol, kind, adding } = answer
+  // What the server said stands only for what it was asked.
+  const problem = adding && symbol === one.symbol && kind === one.kind ? one.problem : null
+  const [open, setOpen] = useState(
+    (one.problem !== null && TYPED_HERE.includes(one.problem)) ||
+      (listing?.several ?? null) !== null,
+  )
+  const held = [
+    closedOn === null
+      ? fill(words.holds, { quantity: hidden ? MASK : formatQuantity(quantity, locale) })
+      : fill(words.sold, { day: formatIsoDay(closedOn, locale) }),
+    ...(cost === null ? [] : [fill(words.cost, { cost: money(cost.amount, cost.currency) })]),
+  ].join(' · ')
+  const problemText = (found: AdditionProblem): string =>
+    found === 'in-account' || found === 'needs-symbol'
+      ? words[found]
+      : t.holdingsImport.problem[found]
+  return (
+    <View
+      style={[
+        { borderTopColor: c.hairline, paddingBottom: open ? space.md : 0 },
+        importStyles.line,
+        first && importStyles.first,
+      ]}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: adding }}
+          onPress={() => {
+            void Haptics.selectionAsync()
+            onChange({ adding: !adding })
+          }}
+          style={[importStyles.row, importStyles.first, { flex: 1 }]}
+        >
+          <Tick state={adding ? 'on' : 'off'} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Label>{label}</Label>
+            <Note>{[symbol === label ? '' : symbol, kinds[kind]].filter(Boolean).join(' · ')}</Note>
+            <Note>{held}</Note>
+            {open || !listing?.found || symbol !== one.symbol ? null : (
+              <Note>{fill(t.history.search.listing, { listing: listing.found })}</Note>
+            )}
+            {problem === null ? null : (
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ fontSize: 12, color: c.down }}>
+                {problemText(problem)}
+              </Text>
+            )}
+            {alike && problem === null ? (
+              <Text
+                maxFontSizeMultiplier={MAX_FONT_SCALE}
+                style={{ fontSize: 12, color: c.flagInk }}
+              >
+                {words.alike}
+              </Text>
+            ) : null}
+          </View>
+        </Pressable>
+        {open ? null : (
+          <Button
+            label={t.history.change}
+            accessibilityLabel={fill(t.holdingsImport.changeFor, { name })}
+            variant="quiet"
+            compact={true}
+            onPress={() => setOpen(true)}
+          />
+        )}
+      </View>
+      {open ? (
+        <View style={{ gap: space.sm }}>
+          <Field
+            label={fill(t.holdingsImport.symbolOf, { name })}
+            value={symbol}
+            onChangeText={(next) => onChange({ symbol: next })}
+            autoCapitalize="characters"
+            autoCorrect={false}
+          />
+          <ListingPart
+            listing={listing}
+            name={name}
+            symbol={symbol}
+            read={one.symbol}
+            onPick={(next) => onChange({ symbol: next })}
+          />
+          <Choice
+            label={fill(t.holdingsImport.kindOf, { name })}
+            value={kind}
+            options={NEW_KINDS.map((value) => ({ value, label: kinds[value] }))}
+            onChange={(next) => onChange({ kind: next })}
+          />
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+/** What the list names and the ledger does not have, to be added with what its trades leave. */
+function AdditionsPart({
+  additions,
+  account,
+  answers,
+  change,
+  onFind,
+}: {
+  readonly additions: HistoryAdditions
+  readonly account: number | null
+  readonly answers: HistoryAnswers['additions']
+  readonly change: Change
+  readonly onFind: () => void
+}) {
+  const { t } = useI18n()
+  const words = t.history.additions
+  const { holdings, accounts, search } = additions
+  if (holdings.length === 0) {
+    return null
+  }
+  return (
+    <>
+      <Card style={{ gap: space.md, paddingBottom: space.sm }}>
+        <Kicker>{words.title}</Kicker>
+        <Note>{words.lede}</Note>
+        <Choice<number | null>
+          label={words.account}
+          value={account}
+          options={[
+            ...accounts.map(({ id, name }) => ({ value: id, label: name })),
+            { value: null, label: t.common.heldDirectly },
+          ]}
+          onChange={(next) => change({ account: next })}
+        />
+        <View>
+          {holdings.map((one, index) => {
+            const answer = answers[one.place] ?? one
+            return (
+              <AdditionRow
+                key={one.place}
+                one={one}
+                first={index === 0}
+                answer={answer}
+                onChange={(next) => {
+                  const { symbol, kind, adding } = { ...answer, ...next }
+                  change({ additions: { ...answers, [one.place]: { symbol, kind, adding } } })
+                }}
+              />
+            )
+          })}
+        </View>
+      </Card>
+      <SymbolSearchPart search={search} onFind={onFind} />
+    </>
+  )
+}
 
 function OutlookPart({ outlooks }: { readonly outlooks: readonly HistoryOutlook[] }) {
   const { t, locale } = useI18n()
@@ -226,7 +422,7 @@ const TradeRow = memo(function TradeLine({
   const { t, locale } = useI18n()
   const money = useMoney()
   const hidden = useHideAmounts()
-  const { at, label, state, trade, failure } = row
+  const { at, label, state, trade, failure, blocked } = row
   // Units times a public price would give the hidden amount away.
   const units =
     trade === null || trade.quantity === null || hidden
@@ -257,7 +453,9 @@ const TradeRow = memo(function TradeLine({
           style={{ fontSize: 12, color: failure === null ? c.inkSoft : c.down }}
         >
           {failure === null
-            ? t.history.state[shownState]
+            ? blocked && shownState === 'new'
+              ? t.history.additions.blocked
+              : t.history.state[shownState]
             : errorText(new ApiError(failure.message, 0, failure.code), t)}
         </Text>
       </View>
@@ -331,6 +529,8 @@ const readingOf = ({ leftOut: _ticks, ...reading }: HistoryAnswers): string =>
     reading.decimalMark,
     reading.currency,
     Object.values(reading.holdings),
+    reading.account,
+    Object.values(reading.additions).map(({ symbol, kind, adding }) => [symbol, kind, adding]),
   ])
 
 type Reviewed = Extract<HistoryImportAnswer, { state: 'review' }>
@@ -380,17 +580,22 @@ function ReviewStep({
   )
   const unsure = review.dayOrder === null || review.decimalMark === null
   const counts = historyCounts(review.rows)
-  const saves = offeredRows(review).filter(({ at }) => !answers.leftOut.includes(at)).length
+  const fresh = offeredRows(review).filter(({ at }) => !answers.leftOut.includes(at))
+  const blocked = fresh.filter((row) => row.blocked === true).length
+  const saves = fresh.length - blocked
   const check = () => send(historyFields(review, answers, 'check'))
   const { leftOut, holdings, columns, dayOrder, decimalMark, currency } = answers
   const ticked = {
     ...counts,
     fresh: saves,
-    leftOut: offeredRows(review).length - saves,
+    leftOut: offeredRows(review).length - fresh.length,
   }
-  const summary = COUNTED.filter((state) => ticked[state] > 0)
-    .map((state) => counted(words.counts[state], ticked[state]))
-    .join(', ')
+  const summary = [
+    ...(blocked === 0 ? [] : [counted(words.additions.blockedCount, blocked)]),
+    ...COUNTED.filter((state) => ticked[state] > 0).map((state) =>
+      counted(words.counts[state], ticked[state]),
+    ),
+  ].join(', ')
   return (
     <EditorScreen
       title={words.title}
@@ -438,6 +643,15 @@ function ReviewStep({
           change={change}
         />
         <HoldingsPart review={review} holdings={holdings} change={change} />
+        {review.additions === undefined ? null : (
+          <AdditionsPart
+            additions={review.additions}
+            account={answers.account}
+            answers={answers.additions}
+            change={change}
+            onFind={() => send(historyFields(review, answers, FIND_SYMBOLS))}
+          />
+        )}
         <RowsPart review={review} leftOut={leftOut} change={changeTicks} />
         {/* Below the rows, which would move under the finger as it goes. */}
         {changed || !sameTicks ? null : <OutlookPart outlooks={review.outlooks} />}
@@ -452,7 +666,7 @@ export default function TransactionsImportScreen() {
   const words = t.history
   const { api } = useSession()
   const { answer, sheet, step, send, restart, start, busyLabel } = useImportSteps<Reviewed>(
-    (fields, file) => api.importHistory(fields, file, locale),
+    (fields, file) => api.importHistory([...fields, [CAN_ADD, '1']], file, locale),
   )
   if (answer?.state === 'saved') {
     return (

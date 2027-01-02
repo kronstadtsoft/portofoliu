@@ -2,7 +2,9 @@ import {
   CURRENCY_CODES,
   type CurrencyCode,
   type DecimalMark,
+  type ListingHint,
   MAX_WORKBOOK_BYTES,
+  type SymbolSearch,
 } from '@portfolio/shared'
 import * as DocumentPicker from 'expo-document-picker'
 import * as Haptics from 'expo-haptics'
@@ -10,7 +12,7 @@ import { type ReactNode, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { isDemo } from '@/demo/backend'
 import { useInvalidateLedger } from '@/hooks/useLedger'
-import { fill, useI18n } from '@/i18n'
+import { counted, fill, useI18n } from '@/i18n'
 import { ApiError, type ImportFields, type PickedFile } from '@/lib/api'
 import { closeScreen } from '@/lib/closeScreen'
 import { useSession } from '@/lib/session'
@@ -200,6 +202,95 @@ export function SheetChoice({
       />
       {sheet.problem === null ? null : <Notice tone="alert">{sheet.problem}</Notice>}
     </>
+  )
+}
+
+/** Looks for the symbols of a list by ISIN, and says how far the last search came. */
+export function SymbolSearchPart({
+  search,
+  onFind,
+}: {
+  /** Undefined from a server that cannot search. */
+  readonly search: SymbolSearch | undefined
+  readonly onFind: () => void
+}) {
+  const { t } = useI18n()
+  const words = t.history.search
+  if (search === undefined || (search.last === null && search.toFind === 0)) {
+    return null
+  }
+  const { last, toFind } = search
+  const said =
+    last === null
+      ? []
+      : [
+          ...(last.found > 0
+            ? [fill(words.found, { found: String(last.found) })]
+            : last.stopped === null
+              ? [words.none]
+              : []),
+          ...(last.left === 0
+            ? []
+            : last.stopped === 'reread' || last.stopped === 'unavailable'
+              ? [words[last.stopped]]
+              : [counted(words.busy, last.left)]),
+        ]
+  return (
+    <>
+      {said.length === 0 || last === null ? null : (
+        <Notice {...(last.stopped === null ? {} : { tone: 'warn' })}>{said.join(' ')}</Notice>
+      )}
+      {toFind === 0 ? null : (
+        <>
+          <Note>{words.hint}</Note>
+          <Button label={words.find} variant="quiet" onPress={onFind} />
+        </>
+      )}
+    </>
+  )
+}
+
+/** What the search found for one row: the listing it filled in, or the ones to choose from. */
+export function ListingPart({
+  listing,
+  name,
+  symbol,
+  read,
+  onPick,
+}: {
+  readonly listing: ListingHint | null | undefined
+  readonly name: string
+  /** As it stands now, and as the list was last read. */
+  readonly symbol: string
+  readonly read: string
+  readonly onPick: (symbol: string) => void
+}) {
+  const { t } = useI18n()
+  const words = t.history.search
+  if (!listing) {
+    return null
+  }
+  const { found, several } = listing
+  if (found !== null) {
+    return symbol === read ? <Note>{fill(words.listing, { listing: found })}</Note> : null
+  }
+  return several === null || several.length === 0 ? (
+    <Note>{words.noListing}</Note>
+  ) : (
+    <View style={{ gap: space.xs }}>
+      <Note>{words.several}</Note>
+      <ChipWrap>
+        {several.map((one) => (
+          <Chip
+            key={one}
+            label={one}
+            accessibilityLabel={`${name}: ${one}`}
+            selected={one === symbol}
+            onPress={() => onPick(one)}
+          />
+        ))}
+      </ChipWrap>
+    </View>
   )
 }
 

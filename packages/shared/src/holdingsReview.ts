@@ -1,6 +1,7 @@
 import type { DecimalMark } from './decimal'
 import type { ImportLine } from './holdingsImport'
 import { IMPORT_FIELDS, type ImportColumns, type ImportField } from './importTable'
+import { type FIND_SYMBOLS, ISIN_ASKED, type ListingHint, type SymbolSearch } from './symbolSearch'
 import type { CurrencyCode, HoldingKind } from './types'
 
 export interface HoldingsReviewRow {
@@ -17,6 +18,8 @@ export interface HoldingsReviewRow {
   readonly line: ImportLine | null
   /** Why it was not saved. `code` is null when the ledger said it in words of its own. */
   readonly failure: { readonly code: string | null; readonly message: string } | null
+  /** Left out by an older server, as `search` is. */
+  readonly listing?: ListingHint | null
 }
 
 /** A list of holdings as the server read it, for the phone to show and to answer. */
@@ -38,6 +41,7 @@ export interface HoldingsReview {
   readonly planKey: string
   /** Open holdings in the account that the list does not name. */
   readonly notListed: readonly string[]
+  readonly search?: SymbolSearch
 }
 
 export type HoldingsNotice =
@@ -88,7 +92,7 @@ export function holdingsAnswersOf(review: HoldingsReview): HoldingsAnswers {
 export function holdingsFields(
   review: HoldingsReview,
   answers: HoldingsAnswers,
-  intent: 'check' | 'save',
+  intent: 'check' | 'save' | typeof FIND_SYMBOLS,
 ): readonly (readonly [name: string, value: string])[] {
   return [
     ['intent', intent],
@@ -113,5 +117,6 @@ export function holdingsFields(
     ...review.rows
       .filter(({ at }) => !answers.leftOut.includes(at))
       .map(({ at }) => ['include', String(at)] as const),
+    ...(review.search?.asked ?? []).map((asked) => [ISIN_ASKED, asked] as const),
   ]
 }

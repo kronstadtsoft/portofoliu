@@ -1,15 +1,20 @@
 import {
+  ADD,
+  ALIKE,
+  CAN_ADD,
   type CurrencyCode,
+  type HistoryAddition,
   type HistoryInstrument,
   type HistoryRow,
   HOLDING_KIND_LABELS,
   HOLDING_KINDS,
   type HoldingKind,
-  type ImportMoney,
   importKind,
   LIABILITY_KIND,
   MAX_IMPORT_ROWS,
   newEntriesIn,
+  newKindField,
+  newSymbolField,
   planHistory,
   tradedPosition,
 } from '@portfolio/shared'
@@ -17,38 +22,12 @@ import type { AccountDoc } from './cms-docs.server'
 import { textOf } from './ledger-fields'
 import type { SelectOption } from './select-options'
 
-/** The page of the website can add what a list of trades names and the ledger does not have. */
-export const CAN_ADD = 'canAdd'
-
-export const ADD = 'add'
-
-/** Named for each holding that was shown with one like it, so that ticking it means another. */
-export const ALIKE = 'alike'
-
-export const newSymbolField = (place: number): string => `newSymbol.${place}`
-
-export const newKindField = (place: number): string => `newKind.${place}`
-
 /** Until it is saved, a holding to add goes by its place in the list, below zero. */
 export const draftIdOf = (place: number): number => -(place + 1)
 
-/** A holding that the trades of a list lead to and the ledger does not have. */
-export interface NewHolding {
-  readonly place: number
-  readonly label: string
-  readonly name: string
+export interface NewHolding extends Omit<HistoryAddition, 'problem' | 'listing'> {
   readonly isin: string | null
-  readonly symbol: string
-  readonly kind: HoldingKind
-  readonly quantity: number
-  /** What the units that are left cost. Null when the trades are in more than one currency. */
-  readonly cost: ImportMoney | null
-  /** The day of the last sale, when it left nothing. */
-  readonly closedOn: string | null
   readonly currency: CurrencyCode
-  /** The ledger has one like it already, such as in another account. */
-  readonly alike: boolean
-  readonly adding: boolean
 }
 
 export const NEW_KIND_OPTIONS: readonly SelectOption[] = HOLDING_KINDS.filter(
@@ -173,3 +152,10 @@ export const newAccountOf = (form: FormData, accounts: readonly AccountDoc[]): n
     ? (open.find(({ id }) => String(id) === picked)?.id ?? null)
     : (open[0]?.id ?? null)
 }
+
+/** A row of a holding that the ledger does not take as it stands. */
+export const isBlocked = (
+  { holdingId }: { readonly holdingId: number | null },
+  { problems }: { readonly problems: ReadonlyMap<number, unknown> },
+): boolean =>
+  holdingId !== null && [...problems.keys()].some((place) => draftIdOf(place) === holdingId)

@@ -1,12 +1,12 @@
-import { isinIn } from '@portfolio/shared'
+import {
+  ISIN_ASKED,
+  isinIn,
+  type ListingHint,
+  type SearchStop,
+  type SymbolSearch,
+} from '@portfolio/shared'
 import { type InstrumentMatch, isSafeQuoteSymbol } from '@portfolio/shared/instruments'
 import { phrase } from '../i18n/text'
-
-/** The button of an import that asks which symbols the ISINs of the list have. */
-export const FIND_SYMBOLS = 'find-symbols'
-
-/** An ISIN that was asked before and did not lead to one symbol, and then the symbols it has. */
-export const ISIN_ASKED = 'isinAsked'
 
 export const FIND_HINT = phrase(
   '“Find symbols by ISIN” sends only the ISIN codes of these rows to Yahoo Finance and fills in the symbols it knows.',
@@ -20,8 +20,7 @@ export interface IsinLookup {
   readonly listings: ReadonlyMap<string, readonly InstrumentMatch[]>
   /** How many are left for another press. */
   readonly left: number
-  /** `reread`: nothing was asked, because the rows came from other columns than the page showed. */
-  readonly stopped: 'busy' | 'unavailable' | 'reread' | null
+  readonly stopped: SearchStop
 }
 
 export type FindSymbols = (isins: readonly string[]) => Promise<IsinLookup>
@@ -79,3 +78,34 @@ export const askedAfter = (form: FormData, lookup: IsinLookup | null): AskedIsin
       matches.length === 1 ? [] : [[isin, matches.map(({ symbol }) => symbol)] as const],
     ),
   ])
+
+/** How many of the ISINs that were asked led to one symbol. */
+export const foundIn = (lookup: IsinLookup): number =>
+  [...lookup.listings.keys()].filter((isin) => onlyListing(lookup, isin) !== null).length
+
+/** What the website and the phone say of the symbol of one row, or null for nothing. */
+export function listingHint(
+  lookup: IsinLookup | null,
+  asked: AskedIsins,
+  { isin, symbol }: Security,
+): ListingHint | null {
+  const only = onlyListing(lookup, isin)
+  if (only !== null) {
+    return only.symbol === symbol
+      ? { found: [only.name, only.exchange].filter(Boolean).join(', '), several: null }
+      : null
+  }
+  const several = asked.get(isin ?? '')
+  return several === undefined || symbol !== '' ? null : { found: null, several }
+}
+
+/** The search as the phone shows it. */
+export const searchData = (
+  lookup: IsinLookup | null,
+  asked: AskedIsins,
+  securities: readonly Security[],
+): SymbolSearch => ({
+  asked: [...asked].map(askedValue),
+  toFind: isinsToFind(securities, asked).length,
+  last: lookup && { found: foundIn(lookup), left: lookup.left, stopped: lookup.stopped },
+})

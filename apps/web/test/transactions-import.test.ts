@@ -1,15 +1,19 @@
 import {
+  ADD,
+  ALIKE,
+  CAN_ADD,
   historyHoldingField,
   type LedgerTransaction,
   learnImport,
   NO_IMPORT_MEMORY,
   newEntriesIn,
+  newKindField,
+  newSymbolField,
   planHistory,
 } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import type { HoldingDoc } from '../app/lib/cms-docs.server'
 import type { CmsReader } from '../app/lib/cms-read.server'
-import { ADD, ALIKE, CAN_ADD, newKindField, newSymbolField } from '../app/lib/new-holdings'
 import { checkAdditions } from '../app/lib/new-holdings.server'
 import {
   historySelects,

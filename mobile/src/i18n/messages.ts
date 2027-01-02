@@ -469,7 +469,7 @@ export const en = {
   history: {
     title: 'Import transactions',
     open: 'Import past transactions',
-    lede: 'Bring in what you bought, sold and received in the past, from an Excel or CSV file of your broker. Your holdings stay as they are. You see every row before anything is saved.',
+    lede: 'Bring in what you bought, sold and received in the past, from an Excel or CSV file of your broker. Your holdings stay as they are, and those you do not have yet can be added. You see every row before anything is saved.',
     pick: 'Choose a file',
     paste: 'Or paste the list',
     pasteHint: `Include the row with the headings. Up to ${MAX_TRADE_ROWS} rows.`,
@@ -517,6 +517,45 @@ export const en = {
     closed: '{name} (closed)',
     missing:
       'Transactions belong to a holding. If one is missing here, add it in Holdings first, then import the list.',
+    additions: {
+      title: 'Holdings to add',
+      lede: 'These were not found in your ledger. The ones you tick are added with what the trades leave: compare the quantity with your broker, because a stock split or an older trade can be missing from the list.',
+      account: 'Account of the new holdings',
+      notInLedger: 'Not in your ledger',
+      pickOne: 'Pick one',
+      holds: 'Would hold {quantity}',
+      sold: 'Sold completely on {day}',
+      cost: 'cost {cost}',
+      alike:
+        'Your ledger already has a holding like this. Pick it above, or tick this to add another one.',
+      missing:
+        'Transactions belong to a holding. One that is left out and has no purchase here, or sells more than it buys, cannot be added from this list: add it in Holdings first, then import the list.',
+      blocked: 'Its holding cannot be added yet.',
+      blockedCount: {
+        one: '{n} row whose holding cannot be added yet',
+        other: '{n} rows whose holdings cannot be added yet',
+      } as CountMessage,
+      'in-account':
+        'This account already has a holding with that symbol or name. Pick it above instead.',
+      'needs-symbol':
+        'Type its symbol, or add it by hand with its value and then check the list again.',
+    },
+    search: {
+      find: 'Find symbols by ISIN',
+      hint: '“Find symbols by ISIN” sends only the ISIN codes of these rows to Yahoo Finance and fills in the symbols it knows.',
+      found: 'Symbols found: {found}. Check that each one is the listing you hold.',
+      none: 'No new symbol was found.',
+      reread:
+        'The rows are read from other columns now. Check them, then press “Find symbols by ISIN” again.',
+      unavailable: 'Yahoo Finance did not answer for all of them. Try again, or type the symbols.',
+      busy: {
+        one: '{n} ISIN is still to look up. Wait a minute and press the button again.',
+        other: '{n} ISINs are still to look up. Wait a minute and press the button again.',
+      } as CountMessage,
+      listing: 'Found: {listing}',
+      noListing: 'No listing found for this ISIN. Type the symbol.',
+      several: 'This ISIN has several listings. Pick the one you hold.',
+    },
     after: 'After the import',
     addsUp: 'The trades add up.',
     addsUpRate: 'The trades add up. Return {rate}.',
@@ -1648,7 +1687,7 @@ export const ro: Messages = {
   history: {
     title: 'Importă tranzacții',
     open: 'Importă tranzacțiile din trecut',
-    lede: 'Adu ce ai cumpărat, vândut și încasat în trecut, dintr-un fișier Excel sau CSV de la broker. Deținerile rămân cum sunt. Vezi fiecare rând înainte să se salveze ceva.',
+    lede: 'Adu ce ai cumpărat, vândut și încasat în trecut, dintr-un fișier Excel sau CSV de la broker. Deținerile rămân cum sunt, iar cele pe care nu le ai încă pot fi adăugate. Vezi fiecare rând înainte să se salveze ceva.',
     pick: 'Alege un fișier',
     paste: 'Sau lipește lista',
     pasteHint: `Include și rândul cu titlurile coloanelor. Cel mult ${MAX_TRADE_ROWS} de rânduri.`,
@@ -1696,6 +1735,47 @@ export const ro: Messages = {
     closed: '{name} (închisă)',
     missing:
       'Tranzacțiile țin de o deținere. Dacă lipsește una aici, adaug-o întâi la Dețineri, apoi importă lista.',
+    additions: {
+      title: 'Dețineri de adăugat',
+      lede: 'Acestea nu au fost găsite în registrul tău. Cele bifate se adaugă cu ce rămâne din tranzacții: compară cantitatea cu cea de la broker, fiindcă din listă poate lipsi o divizare de acțiuni sau o tranzacție mai veche.',
+      account: 'Contul deținerilor noi',
+      notInLedger: 'Nu este în registrul tău',
+      pickOne: 'Alege una',
+      holds: 'Ai avea {quantity}',
+      sold: 'Vândută complet pe {day}',
+      cost: 'cost {cost}',
+      alike:
+        'Registrul tău are deja o deținere ca aceasta. Alege-o mai sus sau bifeaz-o aici ca să adaugi încă una.',
+      missing:
+        'Tranzacțiile țin de o deținere. Una lăsată pe dinafară care nu are nicio cumpărare aici, sau care vinde mai mult decât cumpără, nu poate fi adăugată din listă: adaug-o întâi la Dețineri, apoi importă lista.',
+      blocked: 'Deținerea ei nu poate fi adăugată încă.',
+      blockedCount: {
+        one: '{n} rând a cărui deținere nu poate fi adăugată încă',
+        other: '{n} rânduri ale căror dețineri nu pot fi adăugate încă',
+        many: '{n} de rânduri ale căror dețineri nu pot fi adăugate încă',
+      },
+      'in-account': 'Contul are deja o deținere cu acest simbol sau nume. Alege-o mai sus.',
+      'needs-symbol':
+        'Scrie simbolul, sau adaug-o de mână cu valoarea ei și apoi verifică din nou lista.',
+    },
+    search: {
+      find: 'Găsește simbolurile după ISIN',
+      hint: '„Găsește simbolurile după ISIN” trimite la Yahoo Finance doar codurile ISIN ale acestor rânduri și completează simbolurile pe care le cunoaște.',
+      found: 'Simboluri găsite: {found}. Verifică dacă fiecare este listarea pe care o deții.',
+      none: 'Nu s-a găsit niciun simbol nou.',
+      reread:
+        'Rândurile se citesc acum din alte coloane. Verifică-le, apoi apasă din nou „Găsește simbolurile după ISIN”.',
+      unavailable:
+        'Yahoo Finance nu a răspuns pentru toate. Încearcă din nou sau scrie simbolurile.',
+      busy: {
+        one: 'Mai este de căutat {n} cod ISIN. Așteaptă un minut și apasă din nou butonul.',
+        other: 'Mai sunt de căutat {n} coduri ISIN. Așteaptă un minut și apasă din nou butonul.',
+        many: 'Mai sunt de căutat {n} de coduri ISIN. Așteaptă un minut și apasă din nou butonul.',
+      },
+      listing: 'Găsit: {listing}',
+      noListing: 'Nu s-a găsit nicio listare pentru acest ISIN. Scrie simbolul.',
+      several: 'Acest ISIN are mai multe listări. Alege-o pe cea pe care o deții.',
+    },
     after: 'După import',
     addsUp: 'Tranzacțiile se potrivesc.',
     addsUpRate: 'Tranzacțiile se potrivesc. Randament {rate}.',

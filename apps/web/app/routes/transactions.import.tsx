@@ -1,7 +1,13 @@
 import {
+  ADD,
+  type AdditionProblem,
+  ALIKE,
+  CAN_ADD,
   type HistoryNotice,
   historyHoldingField,
   MAX_TRADE_ROWS,
+  newKindField,
+  newSymbolField,
   type PlannedRow,
   TRANSACTION_TYPE_LABELS,
   type TradeOutlook,
@@ -43,22 +49,13 @@ import { symbolFinder } from '../lib/isin-lookup.server'
 import { HELD_DIRECTLY, HELD_DIRECTLY_LABEL } from '../lib/ledger-fields'
 import type { SheetRead } from '../lib/list-files'
 import { rawText } from '../lib/list-upload.server'
-import {
-  ADD,
-  ALIKE,
-  CAN_ADD,
-  draftIdOf,
-  NEW_KIND_OPTIONS,
-  type NewHolding,
-  newKindField,
-  newSymbolField,
-  unpriced,
-} from '../lib/new-holdings'
+import { isBlocked, NEW_KIND_OPTIONS, type NewHolding, unpriced } from '../lib/new-holdings'
 import { type FormFailure, NO_FAILURE } from '../lib/payload-errors'
 import { refreshAfterSave } from '../lib/portfolio.server'
 import { CURRENCY_OPTIONS } from '../lib/select-options'
 import type { RowFailure } from '../lib/transactions.server'
 import {
+  ADDITION_PROBLEM_TEXT,
   fitsHistory,
   historyNameColumn,
   historySelects,
@@ -297,7 +294,7 @@ function NewHoldingRow({
   asked,
 }: {
   one: NewHolding
-  problem: string | undefined
+  problem: AdditionProblem | undefined
   lookup: IsinLookup | null
   asked: AskedIsins
 }) {
@@ -335,7 +332,9 @@ function NewHoldingRow({
             )}
           </p>
         ) : null}
-        {problem === undefined ? null : <p className="mt-1 text-xs text-down">{said(problem)}</p>}
+        {problem === undefined ? null : (
+          <p className="mt-1 text-xs text-down">{said(ADDITION_PROBLEM_TEXT[problem])}</p>
+        )}
       </Td>
       <Td flush={true}>
         <input
@@ -481,10 +480,6 @@ function Outlooks({ outlooks }: Pick<Review, 'outlooks'>) {
     </section>
   )
 }
-
-/** A row of a holding that the ledger does not take as it stands. */
-const isBlocked = ({ holdingId }: PlannedRow, { problems }: Review['additions']): boolean =>
-  holdingId !== null && [...problems.keys()].some((place) => draftIdOf(place) === holdingId)
 
 function Verdict({
   row,

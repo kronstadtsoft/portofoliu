@@ -1,4 +1,5 @@
 import {
+  FIND_SYMBOLS,
   type HoldingsImportAnswer,
   type HoldingsNotice,
   type HoldingsReview,
@@ -25,13 +26,16 @@ import {
 } from './holdings-import'
 import { keepLearnt, readKeptMemory } from './import-memory.server'
 import {
+  type AskedIsins,
+  askedAfter,
   askedIn,
-  FIND_SYMBOLS,
   type FindSymbols,
   type IsinLookup,
   isinsToFind,
+  listingHint,
   notAsked,
   onlyListing,
+  searchData,
 } from './isin-lookup'
 import { HELD_DIRECTLY, textOf } from './ledger-fields'
 import type { SheetRead } from './list-files'
@@ -259,10 +263,10 @@ const REASON_CODES: readonly (readonly [start: string, code: string])[] = [
   ['No account with that id', 'import-account-gone'],
 ]
 
-const codeOf = (message: string | null): string | undefined =>
+export const codeOf = (message: string | null): string | undefined =>
   REASON_CODES.find(([start]) => message?.startsWith(start))?.[1]
 
-const named = (failure: FormFailure): FormFailure => {
+export const named = (failure: FormFailure): FormFailure => {
   const { message, code = codeOf(message) } = failure
   return code === undefined ? failure : { ...failure, code }
 }
@@ -275,6 +279,8 @@ function reviewData(
   sheet: SheetRead | null,
   answer: ImportAnswer | null,
   failures: Readonly<Record<number, string>>,
+  lookup: IsinLookup | null,
+  asked: AskedIsins,
 ): HoldingsReview {
   const { draft } = list
   const sent = sentRows(list)
@@ -291,11 +297,13 @@ function reviewData(
     currency: draft.currency,
     rows: list.rows.map((row) => ({
       ...row,
+      listing: listingHint(lookup, asked, row),
       line: lines.get(row.at) ?? null,
       failure: failureData(failures[sent.indexOf(row.at) + 1]),
     })),
     planKey: answer === null ? '' : answer.planKey,
     notListed: answer?.notListed.map(({ name }) => name) ?? [],
+    search: searchData(lookup, asked, list.findable),
   }
 }
 
@@ -304,8 +312,9 @@ export async function importHoldingsData(
   cms: CmsReader,
   form: FormData,
   onSaved: () => void,
+  find?: FindSymbols,
 ): Promise<HoldingsImportAnswer | FormFailure> {
-  const answer = await importHoldings(cms, form, onSaved)
+  const answer = await importHoldings(cms, form, onSaved, find)
   if (answer.kind === 'saved') {
     return { state: 'saved', count: answer.count }
   }
@@ -314,17 +323,24 @@ export async function importHoldingsData(
     return list !== null && answer.failure.code === 'import-nothing'
       ? {
           state: 'review',
-          review: reviewData(list, sheet, null, {}),
+          review: reviewData(list, sheet, null, {}, null, askedIn(form)),
           notice: { code: 'import-nothing' },
         }
       : named(answer.failure)
   }
-  const { failure, notice, failures } = answer
+  const { failure, notice, failures, lookup } = answer
   return answer.answer === null && notice?.code !== 'partly-saved'
     ? named(failure)
     : {
         state: 'review',
-        review: reviewData(answer.list, sheet, answer.answer, failures),
+        review: reviewData(
+          answer.list,
+          sheet,
+          answer.answer,
+          failures,
+          lookup,
+          askedAfter(form, lookup),
+        ),
         notice,
       }
 }

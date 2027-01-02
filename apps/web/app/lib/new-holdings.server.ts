@@ -1,22 +1,13 @@
-import { samePosition } from '@portfolio/shared'
+import { type AdditionProblem, samePosition } from '@portfolio/shared'
 import { phrase } from '../i18n/text'
 import type { HoldingDoc } from './cms-docs.server'
 import type { CmsReader } from './cms-read.server'
-import { PROBLEM_TEXT } from './holdings-import'
 import { askLedger, CONFLICT } from './holdings-import.server'
 import { draftIdOf, type NewHolding, newHoldingRow } from './new-holdings'
 import type { FormFailure } from './payload-errors'
 import type { ReadHistory } from './transactions-import'
 
 const NOT_CHECKED = phrase('The new holdings could not be checked. Try again in a moment.')
-
-const IN_ACCOUNT = phrase(
-  'This account already has a holding with that symbol or name. Pick it above instead.',
-)
-
-const NEEDS_SYMBOL = phrase(
-  'Type its symbol, or add it by hand with its value and then check the list again.',
-)
 
 export const NOT_ADDED = phrase('Not saved: its holding could not be added.')
 
@@ -26,7 +17,7 @@ export interface Additions {
   /** Names what the ledger agreed to add. Empty while there is nothing to add or no answer. */
   readonly planKey: string
   /** Why a holding cannot be added, by its place in the list. */
-  readonly problems: ReadonlyMap<number, string>
+  readonly problems: ReadonlyMap<number, AdditionProblem>
 }
 
 interface Into {
@@ -67,7 +58,9 @@ export async function checkAdditions(
 ): Promise<{ readonly additions: Additions; readonly failure: FormFailure | null }> {
   const { account } = into
   const { known, sent } = split(list, into)
-  const problems = new Map<number, string>([...known].map(({ place }) => [place, IN_ACCOUNT]))
+  const problems = new Map<number, AdditionProblem>(
+    [...known].map(({ place }) => [place, 'in-account']),
+  )
   if (sent.length === 0) {
     return { additions: { account, planKey: '', problems }, failure: null }
   }
@@ -86,9 +79,9 @@ export async function checkAdditions(
         place,
         line.action === 'problem'
           ? line.problem === 'value'
-            ? NEEDS_SYMBOL
-            : PROBLEM_TEXT[line.problem]
-          : IN_ACCOUNT,
+            ? 'needs-symbol'
+            : line.problem
+          : 'in-account',
       )
     }
   }

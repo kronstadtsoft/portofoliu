@@ -1,8 +1,10 @@
 import {
   ACCOUNT_SUSPENDED_CODE,
   APP_SURFACE_HEADER,
+  CAN_ADD,
   CURRENT_UPDATED_AT,
   EXPECTED_UPDATED_AT_HEADER,
+  FIND_SYMBOLS,
   FRONT_DOOR_HEADER,
   type HistoryReview,
   type HoldingsAnswers,
@@ -1269,6 +1271,169 @@ describe('what the phone reads', () => {
     ])
     expect(refused.status).toBe(400)
     expect(await refused.json()).toMatchObject({ code: 'import-empty' })
+  })
+
+  it('adds the holdings that a list of trades names, with the symbols of their ISINs', async () => {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', (input: string) => {
+      const isin = new URL(input).searchParams.get('q') ?? ''
+      urls.push(isin)
+      const symbols = isin === 'US0378331005' ? ['AAPL'] : ['VOW3.DE', 'VOW3.VI']
+      return Promise.resolve(
+        Response.json({
+          quotes: symbols.map((symbol) => ({ symbol, quoteType: 'EQUITY', shortname: 'Found' })),
+        }),
+      )
+    })
+    answers['GET /api/transactions'] = page([])
+    answers['GET /api/holdings'] = page([])
+    const added: { planKey?: string; rows: { symbol: string; quantity: number }[] }[] = []
+    answers['POST /api/holdings/import'] = () => {
+      const body = (calls.at(-1) as CmsCall).body as (typeof added)[number]
+      added.push(body)
+      const lines = body.rows.map((row, at) => ({
+        ...row,
+        row: at + 1,
+        ...(row.symbol === '' ? { action: 'problem', problem: 'value' } : { action: 'create' }),
+      }))
+      return Response.json({
+        lines,
+        notListed: [],
+        planKey: 'plan-1',
+        outcomes:
+          body.planKey === undefined
+            ? null
+            : body.rows.map((_, at) => ({ row: at + 1, holdingId: 40 + at })),
+      })
+    }
+    const recorded: { holding: number }[] = []
+    answers['POST /api/transactions/import'] = () => {
+      const { entries } = (calls.at(-1) as CmsCall).body as {
+        entries: { requestId: string; holding: number }[]
+      }
+      recorded.push(...entries)
+      return Response.json({ outcomes: entries.map(({ requestId }) => ({ requestId })) })
+    }
+    const configured = env({ SEARCH_LIMITER: { limit: () => Promise.resolve({ success: true }) } })
+    const step = async (fields: readonly (readonly [string, string])[]) => {
+      const form = new FormData()
+      for (const [name, value] of [...fields, [CAN_ADD, '1'] as const]) {
+        form.append(name, value)
+      }
+      const response = await asMember('POST', 'transactions/import', form, {}, configured)
+      return (await response.json()) as { state: string; review: HistoryReview }
+    }
+    const text = [
+      'Date;Type;Name;ISIN;Quantity;Total;Currency',
+      '2025-03-14;Buy;Apple;US0378331005;3;300,50;EUR',
+      '2025-04-15;Buy;Volkswagen;DE0007664039;2;210,25;EUR',
+    ].join('\n')
+
+    const first = (
+      await step([
+        ['intent', 'check'],
+        ['text', text],
+      ])
+    ).review
+    expect(first.additions?.holdings).toMatchObject([
+      { name: 'Apple', quantity: 3, adding: true, problem: 'needs-symbol' },
+      { name: 'Volkswagen', quantity: 2, adding: true, problem: 'needs-symbol' },
+    ])
+    expect(first.additions?.search).toEqual({ asked: [], toFind: 2, last: null })
+    expect(first.rows.map(({ blocked }) => blocked)).toEqual([true, true])
+    expect(urls).toEqual([])
+
+    const second = (await step(historyFields(first, historyAnswersOf(first), FIND_SYMBOLS))).review
+    expect(urls).toEqual(['US0378331005', 'DE0007664039'])
+    expect(second.additions?.holdings).toMatchObject([
+      { symbol: 'AAPL', problem: null, listing: { found: 'Found' } },
+      { symbol: '', problem: 'needs-symbol', listing: { several: ['VOW3.DE', 'VOW3.VI'] } },
+    ])
+    expect(second.additions?.search).toEqual({
+      asked: ['DE0007664039 VOW3.DE VOW3.VI'],
+      toFind: 0,
+      last: { found: 1, left: 0, stopped: null },
+    })
+
+    // One listing is picked from several, and the other holding is left out.
+    const answered = historyAnswersOf(second)
+    const picked = {
+      ...answered,
+      additions: {
+        0: { symbol: 'AAPL', kind: 'stock', adding: false },
+        1: { symbol: 'VOW3.DE', kind: 'stock', adding: true },
+      },
+    } as const
+    const third = (await step(historyFields(second, picked, 'check'))).review
+    expect(third.rows.map(({ state, blocked }) => [state, blocked])).toEqual([
+      ['no-holding', false],
+      ['new', false],
+    ])
+    expect(await step(historyFields(third, historyAnswersOf(third), 'save'))).toEqual({
+      state: 'saved',
+      count: 1,
+    })
+    expect(added.at(-1)).toMatchObject({
+      planKey: 'plan-1',
+      rows: [{ symbol: 'VOW3.DE', quantity: 2 }],
+    })
+    expect(recorded).toMatchObject([{ holding: 40 }])
+  })
+
+  it('offers no new holdings to an app that cannot show them', async () => {
+    answers['GET /api/transactions'] = page([])
+    answers['GET /api/holdings'] = page([])
+    const form = new FormData()
+    form.append(
+      'text',
+      'Date;Type;Symbol;Quantity;Total;Currency\n2025-03-14;Buy;AAPL;3;300,50;EUR',
+    )
+    const answer = (await (await asMember('POST', 'transactions/import', form)).json()) as {
+      review: HistoryReview
+    }
+    expect(answer.review.rows[0]?.state).toBe('no-holding')
+    expect(answer.review).not.toHaveProperty('additions')
+  })
+
+  it('finds the symbols of a list of holdings by ISIN for the phone', async () => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(
+        Response.json({ quotes: [{ symbol: 'AAPL', quoteType: 'EQUITY', shortname: 'Apple' }] }),
+      ),
+    )
+    answers['GET /api/holdings'] = page([])
+    answers['POST /api/holdings/import'] = () => {
+      const { rows } = (calls.at(-1) as CmsCall).body as { rows: object[] }
+      const lines = rows.map((row, at) => ({
+        ...row,
+        row: at + 1,
+        action: 'problem',
+        problem: 'value',
+      }))
+      return Response.json({ lines, notListed: [], planKey: 'plan-1', outcomes: null })
+    }
+    const configured = env({ SEARCH_LIMITER: { limit: () => Promise.resolve({ success: true }) } })
+    const step = async (fields: readonly (readonly [string, string])[]) => {
+      const form = new FormData()
+      for (const [name, value] of fields) {
+        form.append(name, value)
+      }
+      const response = await asMember('POST', 'holdings/import', form, {}, configured)
+      return ((await response.json()) as { review: HoldingsReview }).review
+    }
+    const first = await step([
+      ['intent', 'check'],
+      ['account', ''],
+      ['text', 'Name;ISIN;Quantity\nApple;US0378331005;3'],
+    ])
+    expect(first.search).toEqual({ asked: [], toFind: 1, last: null })
+    const second = await step(holdingsFields(first, holdingsAnswersOf(first), FIND_SYMBOLS))
+    expect(second.rows[0]).toMatchObject({
+      symbol: 'AAPL',
+      kind: 'stock',
+      listing: { found: 'Apple' },
+    })
+    expect(second.search).toMatchObject({ toFind: 0, last: { found: 1, left: 0, stopped: null } })
   })
 
   it('imports the holdings a member checked, and says what was not saved', async () => {

@@ -9,9 +9,14 @@ const AT_ONCE = 5
 
 /** Asks Yahoo for the listings of ISINs. The codes go there, and nothing else of the list does. */
 export const symbolFinder =
-  (env: Env, request: Request): FindSymbols =>
+  (
+    env: Env,
+    request: Request,
+    /** The phone has checked who asks before this. */
+    member?: { readonly id: string | number },
+  ): FindSymbols =>
   async (isins) => {
-    const { id: owner } = await requireActiveUser(env, request)
+    const { id: owner } = member ?? (await requireActiveUser(env, request))
     const listings = new Map<string, readonly InstrumentMatch[]>()
     const asked = isins.slice(0, MAX_ISINS_ASKED)
     const answer = (stopped: IsinLookup['stopped']): IsinLookup => ({

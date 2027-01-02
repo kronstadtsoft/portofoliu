@@ -1,4 +1,5 @@
 import {
+  FIND_SYMBOLS,
   HOLDING_KINDS,
   type HoldingKind,
   type HoldingsAnswers,
@@ -35,10 +36,12 @@ import {
   ImportStart,
   importStyles,
   Label,
+  ListingPart,
   MarkChoice,
   noticeText,
   SheetChoice,
   type SheetPick,
+  SymbolSearchPart,
   Tick,
   useImportSteps,
 } from '@/ui/listImport'
@@ -137,9 +140,11 @@ const ListRow = memo(function HoldingRow({
   const words = t.holdingsImport
   const kinds = LABELS[locale].holdingKind
   const figures = useFigures()
-  const { at, line, failure } = row
+  const { at, line, failure, listing } = row
   const problem = line?.action === 'problem' ? line.problem : null
-  const [open, setOpen] = useState(problem !== null && FIXED_HERE.includes(problem))
+  const [open, setOpen] = useState(
+    (problem !== null && FIXED_HERE.includes(problem)) || (listing?.several ?? null) !== null,
+  )
   const name = row.name || fill(t.history.row, { n: String(at + 1) })
   // An import never changes the kind of a holding that is already there.
   const known = line?.action === 'update' || line?.action === 'unchanged'
@@ -197,6 +202,9 @@ const ListRow = memo(function HoldingRow({
           <View style={{ flex: 1, gap: 2 }}>
             <Label>{name}</Label>
             {symbol === '' || symbol === name ? null : <Note>{symbol}</Note>}
+            {open || !listing?.found || symbol !== row.symbol ? null : (
+              <Note>{fill(t.history.search.listing, { listing: listing.found })}</Note>
+            )}
             {(leftOut ? [] : figures(line)).map((figure) => (
               <Note key={figure}>{figure}</Note>
             ))}
@@ -240,6 +248,13 @@ const ListRow = memo(function HoldingRow({
             onChangeText={(next) => onSymbol(at, next)}
             autoCapitalize="characters"
             autoCorrect={false}
+          />
+          <ListingPart
+            listing={listing}
+            name={name}
+            symbol={symbol}
+            read={row.symbol}
+            onPick={(next) => onSymbol(at, next)}
           />
           {known ? null : (
             <Choice<HoldingKind | null>
@@ -388,6 +403,10 @@ function ReviewStep({
             <CurrencyChoice value={currency} onChange={(code) => change({ currency: code })} />
           </Card>
         ) : null}
+        <SymbolSearchPart
+          search={review.search}
+          onFind={() => send(holdingsFields(review, answers, FIND_SYMBOLS))}
+        />
         <Card style={{ paddingBottom: space.sm }}>
           <Kicker>{t.history.rows}</Kicker>
           {review.rows.map((row, index) => (

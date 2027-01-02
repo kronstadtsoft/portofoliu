@@ -80,6 +80,7 @@ import { importHistoryData } from './history-import.server'
 import { groupModeOf, shapeHoldings } from './holdings-data'
 import { importHoldingsData } from './holdings-import.server'
 import { searchInstruments } from './instruments.server'
+import { symbolFinder } from './isin-lookup.server'
 import { lastConfirmedAt } from './last-confirmed'
 import { todayIso } from './ledger-fields'
 import { log } from './log.server'
@@ -1051,14 +1052,24 @@ function handleHistoryImport(ctx: AuthedContext): Promise<Response> {
       }
     },
   }
-  return handleImport(ctx, (form) => importHistoryData(cms, form))
+  return handleImport(ctx, (form) =>
+    importHistoryData(
+      cms,
+      form,
+      () => ctx.background.waitUntil(refreshAfterSave(ctx.env, ctx.user.id)),
+      symbolFinder(ctx.env, ctx.request, ctx.user),
+    ),
+  )
 }
 
 const handleHoldingsImport = (ctx: AuthedContext): Promise<Response> =>
   handleImport(ctx, (form) =>
-    importHoldingsData(ctx.cms, form, () => {
-      ctx.background.waitUntil(refreshAfterSave(ctx.env, ctx.user.id))
-    }),
+    importHoldingsData(
+      ctx.cms,
+      form,
+      () => ctx.background.waitUntil(refreshAfterSave(ctx.env, ctx.user.id)),
+      symbolFinder(ctx.env, ctx.request, ctx.user),
+    ),
   )
 
 function artifactFilePath(doc: Record<string, unknown>, origin: string): string | null {

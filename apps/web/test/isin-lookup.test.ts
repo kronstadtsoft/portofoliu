@@ -1,4 +1,4 @@
-import { kindName, readKindName, symbolName } from '@portfolio/shared'
+import { FIND_SYMBOLS, ISIN_ASKED, kindName, readKindName, symbolName } from '@portfolio/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CmsReader } from '../app/lib/cms-read.server'
 import { importHistory } from '../app/lib/history-import.server'
@@ -7,9 +7,7 @@ import {
   askedAfter,
   askedIn,
   askedValue,
-  FIND_SYMBOLS,
   type FindSymbols,
-  ISIN_ASKED,
   isinsToFind,
 } from '../app/lib/isin-lookup'
 import { symbolFinder } from '../app/lib/isin-lookup.server'

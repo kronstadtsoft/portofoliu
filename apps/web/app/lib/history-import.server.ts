@@ -1,4 +1,7 @@
 import {
+  CAN_ADD,
+  FIND_SYMBOLS,
+  type HistoryAdditions,
   type HistoryImportAnswer,
   type HistoryNotice,
   type HistoryReview,
@@ -8,6 +11,8 @@ import {
   historyOutlooks,
   MAX_TRADE_ROWS,
   newEntriesIn,
+  newKindField,
+  newSymbolField,
   type PlannedRow,
   planHistory,
   readingKey,
@@ -16,20 +21,24 @@ import {
 } from '@portfolio/shared'
 import { accountOptions } from './cms-docs.server'
 import type { CmsReader } from './cms-read.server'
+import { codeOf, named } from './holdings-import.server'
 import { keepLearnt, readKeptMemory } from './import-memory.server'
 import {
+  type AskedIsins,
+  askedAfter,
   askedIn,
-  FIND_SYMBOLS,
   type FindSymbols,
   type IsinLookup,
   isinsToFind,
+  listingHint,
   notAsked,
   onlyListing,
+  searchData,
 } from './isin-lookup'
 import { textOf, todayIso } from './ledger-fields'
 import type { SheetRead } from './list-files'
 import { listIn, refused } from './list-upload.server'
-import { draftIdOf, newAccountOf, newKindField, newSymbolField, unpriced } from './new-holdings'
+import { draftIdOf, isBlocked, newAccountOf, unpriced } from './new-holdings'
 import { type Additions, addHoldings, checkAdditions, NOT_ADDED } from './new-holdings.server'
 import type { FormFailure } from './payload-errors'
 import { computePortfolio, type Portfolio } from './portfolio.server'
@@ -257,8 +266,7 @@ export async function importHistory(
     ...entries
       .filter(({ holdingId }) => holdingId < 0 && !ids.has(holdingId))
       .map(
-        ({ at, holdingId }) =>
-          [at, { message: added.reasons.get(holdingId) ?? NOT_ADDED }] as const,
+        ({ at, holdingId }) => [at, rowFailure(added.reasons.get(holdingId) ?? NOT_ADDED)] as const,
       ),
   ])
   const count = entries.length - failures.size
@@ -291,15 +299,47 @@ export async function importHistory(
   }
 }
 
+const rowFailure = (message: string): RowFailure => {
+  const code = codeOf(message)
+  return code === undefined ? { message } : { code, message }
+}
+
 const failureData = (unsaved: RowFailure | undefined): HistoryReviewRow['failure'] =>
   unsaved === undefined ? null : { code: unsaved.code ?? null, message: unsaved.message }
 
+function additionsData(
+  { list, additions: { account, planKey, problems }, accounts }: Review,
+  lookup: IsinLookup | null,
+  asked: AskedIsins,
+): HistoryAdditions {
+  return {
+    account,
+    accounts: accounts.map(({ value, label }) => ({ id: Number(value), name: label })),
+    planKey,
+    holdings: list.newHoldings.map(({ isin, currency: _currency, ...one }) => ({
+      ...one,
+      problem: one.adding ? (problems.get(one.place) ?? null) : null,
+      listing: listingHint(lookup, asked, { isin, symbol: one.symbol }),
+    })),
+    search: searchData(lookup, asked, unpriced(list.newHoldings)),
+  }
+}
+
 /** The same review for the phone, which has no form to read it from. */
 function reviewData(
-  { list, rows, outlooks, choices, importId, readingKey: key }: Review,
-  sheet: SheetRead | null,
-  failures: ReadonlyMap<number, RowFailure>,
+  form: FormData,
+  review: Review,
+  {
+    sheet = null,
+    lookup = null,
+    failures = new Map(),
+  }: {
+    readonly sheet?: SheetRead | null | undefined
+    readonly lookup?: IsinLookup | null | undefined
+    readonly failures?: ReadonlyMap<number, RowFailure>
+  },
 ): HistoryReview {
+  const { list, rows, outlooks, choices, importId, readingKey: key, additions } = review
   const { reading } = list
   return {
     text: list.text,
@@ -318,12 +358,13 @@ function reviewData(
     feesNotAdded: list.feesNotAdded,
     instruments: list.instruments,
     choices: choices.map(({ value, name, closed }) => ({ id: Number(value), name, closed })),
-    rows: rows.map(({ at, symbol, name, state, read }) => ({
+    rows: rows.map(({ at, symbol, name, state, read, holdingId }) => ({
       at,
       label: symbol || name,
       state,
       trade: typeof read === 'object' ? read : null,
       failure: failureData(failures.get(at)),
+      blocked: isBlocked({ holdingId }, additions),
     })),
     outlooks: outlooks.map(({ holdingId, name, read }) => ({
       holdingId,
@@ -332,6 +373,9 @@ function reviewData(
       rate: read.ok ? read.performance.rate : null,
       yearly: read.ok && read.performance.yearly,
     })),
+    ...(form.has(CAN_ADD)
+      ? { additions: additionsData(review, lookup, askedAfter(form, lookup)) }
+      : {}),
   }
 }
 
@@ -339,27 +383,27 @@ function reviewData(
 export async function importHistoryData(
   cms: CmsReader,
   form: FormData,
+  onAdded?: () => void,
+  find?: FindSymbols,
 ): Promise<HistoryImportAnswer | FormFailure> {
-  const answer = await importHistory(cms, form)
+  const answer = await importHistory(cms, form, onAdded, find)
   switch (answer.kind) {
     case 'saved':
       return { state: 'saved', count: answer.count }
     case 'review':
       return {
         state: 'review',
-        review: reviewData(answer.review, answer.sheet, answer.failures),
+        review: reviewData(form, answer.review, answer),
         notice: answer.notice,
       }
     default:
-      return answer.review === null
-        ? answer.failure
-        : {
+      return answer.review !== null &&
+        (answer.failure.code === 'import-recorded' || answer.failure.code === 'import-nothing')
+        ? {
             state: 'review',
-            review: reviewData(answer.review, answer.sheet ?? null, new Map()),
-            notice: {
-              code:
-                answer.failure.code === 'import-recorded' ? 'import-recorded' : 'import-nothing',
-            },
+            review: reviewData(form, answer.review, answer),
+            notice: { code: answer.failure.code },
           }
+        : named(answer.failure)
   }
 }

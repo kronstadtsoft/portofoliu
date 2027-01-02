@@ -1,4 +1,5 @@
 import {
+  type AdditionProblem,
   asFiniteNumber,
   type CurrencyCode,
   type DayOrder,
@@ -42,7 +43,7 @@ import {
 } from '@portfolio/shared'
 import { counted, phrase, t } from '../i18n/text'
 import type { HoldingDoc } from './cms-docs.server'
-import { type ColumnSelect, NOT_LISTED, withIsin } from './holdings-import'
+import { type ColumnSelect, NOT_LISTED, PROBLEM_TEXT, withIsin } from './holdings-import'
 import { currencyOf, HELD_DIRECTLY, textOf } from './ledger-fields'
 import {
   answerAt,
@@ -64,6 +65,16 @@ const FIELD_LABELS: Record<TradeField, string> = {
   amount: phrase('Total amount'),
   fee: phrase('Fee to add'),
   currency: phrase('Currency'),
+}
+
+export const ADDITION_PROBLEM_TEXT: Record<AdditionProblem, string> = {
+  ...PROBLEM_TEXT,
+  'in-account': phrase(
+    'This account already has a holding with that symbol or name. Pick it above instead.',
+  ),
+  'needs-symbol': phrase(
+    'Type its symbol, or add it by hand with its value and then check the list again.',
+  ),
 }
 
 export const ROW_PROBLEM_TEXT: Record<TradeRowProblem, string> = {

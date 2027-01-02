@@ -1,11 +1,11 @@
+import { FIND_SYMBOLS, ISIN_ASKED } from '@portfolio/shared'
 import { counted, t } from '../i18n/text'
 import {
   type AskedIsins,
   askedValue,
-  FIND_SYMBOLS,
-  ISIN_ASKED,
+  foundIn,
   type IsinLookup,
-  onlyListing,
+  listingHint,
 } from '../lib/isin-lookup'
 import { Button, Notice, useBusy } from './ui'
 
@@ -21,23 +21,19 @@ export function ListingNote({
   isin: string | null
   symbol: string
 }) {
-  const only = onlyListing(lookup, isin)
-  if (only !== null) {
-    return only.symbol === symbol ? (
-      <p className="mt-1 text-xs text-ink-soft">
-        {t('Found: {listing}', {
-          listing: [only.name, only.exchange].filter(Boolean).join(', '),
-        })}
-      </p>
-    ) : null
+  const hint = listingHint(lookup, asked, { isin, symbol })
+  if (hint === null) {
+    return null
   }
-  const symbols = asked.get(isin ?? '')
-  return symbols === undefined || symbol !== '' ? null : (
+  const { found, several } = hint
+  return found === null ? (
     <p className="mt-1 text-xs text-flag-ink">
-      {symbols.length === 0
+      {several === null || several.length === 0
         ? t('No listing found for this ISIN. Type the symbol.')
-        : t('Several listings: {symbols}. Type the one you hold.', { symbols: symbols.join(', ') })}
+        : t('Several listings: {symbols}. Type the one you hold.', { symbols: several.join(', ') })}
     </p>
+  ) : (
+    <p className="mt-1 text-xs text-ink-soft">{t('Found: {listing}', { listing: found })}</p>
   )
 }
 
@@ -61,8 +57,8 @@ export function LookupNotice({ lookup }: { lookup: IsinLookup | null }) {
   if (lookup === null) {
     return null
   }
-  const { listings, left, stopped } = lookup
-  const found = [...listings.keys()].filter((isin) => onlyListing(lookup, isin) !== null).length
+  const { left, stopped } = lookup
+  const found = foundIn(lookup)
   return (
     <div role="status">
       <Notice tone={stopped === null ? 'quiet' : 'warn'}>
