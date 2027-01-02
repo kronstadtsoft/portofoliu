@@ -13,7 +13,6 @@ import {
   Money,
   Notice,
   PageHeading,
-  QUIET_LINK,
   SavedNotice,
 } from '../components/ui'
 import { phrase, rich, said, t } from '../i18n/text'
@@ -413,22 +412,7 @@ export default function Holdings({ actionData, loaderData }: Route.ComponentProp
         {loaderData.valuedAt === null ? null : (
           <>{t('Valued {valuedAt} ·', { valuedAt: loaderData.valuedAt })} </>
         )}
-        {stampLine(loaderData)} ·{' '}
-        <Link to="/accounts" className={QUIET_LINK}>
-          {t('Manage accounts')}
-        </Link>{' '}
-        ·{' '}
-        <Link to="/transactions" className={QUIET_LINK}>
-          {t('Transactions and income')}
-        </Link>{' '}
-        ·{' '}
-        <Link to="/return" className={QUIET_LINK}>
-          {t('Return')}
-        </Link>{' '}
-        ·{' '}
-        <Link to="/exposure" className={QUIET_LINK}>
-          {t('Sectors and countries')}
-        </Link>
+        {stampLine(loaderData)}
       </p>
 
       {actionData === undefined ? null : <Notice tone="alert">{said(actionData.error)}</Notice>}

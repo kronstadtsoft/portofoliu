@@ -111,7 +111,7 @@ test.describe('the sample portfolio, before signing up', () => {
     ] as const) {
       await page.setViewportSize({ width, height: 800 })
       await page.goto(`/?lang=${language}`)
-      const sections = page.locator('header nav a:visible')
+      const sections = page.locator('header nav > div:first-child a:visible')
       const tops = await sections.evaluateAll((links) =>
         links.map((link) => link.getBoundingClientRect().top),
       )

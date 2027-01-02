@@ -1,5 +1,5 @@
 import { CMS_ORIGIN, type UserRole } from '@portfolio/shared'
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Form, Link, useLocation, useNavigation } from 'react-router'
 import { phrase, rich, said, t } from '../i18n/text'
 import { HideAmountsButton } from './amounts'
@@ -7,11 +7,24 @@ import { SampleBanner } from './sample-banner'
 import { FOOTER_LINK } from './ui'
 
 const NAV = [
-  { to: '/', label: phrase('Net worth'), also: ['/summary', '/alerts'] },
+  {
+    to: '/',
+    label: phrase('Net worth'),
+    pages: [
+      { to: '/summary', label: phrase('Summary') },
+      { to: '/alerts', label: phrase('Alerts') },
+    ],
+  },
   {
     to: '/holdings',
     label: phrase('Holdings'),
-    also: ['/accounts', '/transactions', '/return', '/exposure', '/targets'],
+    pages: [
+      { to: '/accounts', label: phrase('Accounts') },
+      { to: '/transactions', label: phrase('Transactions and income') },
+      { to: '/return', label: phrase('Return') },
+      { to: '/exposure', label: phrase('Sectors and countries') },
+      { to: '/targets', label: phrase('Targets') },
+    ],
   },
   { to: '/research', label: phrase('Research') },
   { to: '/policy', label: phrase('Methodology') },
@@ -71,6 +84,13 @@ function navClass(current: boolean): string {
 
 type Section = (typeof NAV)[number] | typeof SETTINGS
 
+interface Page {
+  readonly to: string
+  readonly label: Parameters<typeof said>[0]
+}
+
+const pagesOf = (item: Section): readonly Page[] => ('pages' in item ? item.pages : [])
+
 const under = (pathname: string, prefix: string): boolean =>
   pathname === prefix || pathname.startsWith(`${prefix}/`)
 
@@ -79,18 +99,54 @@ const under = (pathname: string, prefix: string): boolean =>
  * alike. A section owns the pages filed under it too: accounts belong to Holdings.
  */
 function isCurrent(item: Section, pathname: string): boolean {
-  const also: readonly string[] = 'also' in item ? item.also : []
+  const also: readonly string[] = 'also' in item ? item.also : pagesOf(item).map((page) => page.to)
   // Every path is under `/`, so the dashboard counts by itself alone.
   const own = item.to === '/' ? pathname === '/' : under(pathname, item.to)
   return own || also.some((prefix) => under(pathname, prefix))
 }
 
 function NavItem({ item }: { item: Section }) {
-  const current = isCurrent(item, useLocation().pathname)
+  const { pathname } = useLocation()
+  const current = isCurrent(item, pathname)
+  // The link of the page itself says that it is the page. Its section says only that it holds it.
+  const isPage = !pagesOf(item).some(({ to }) => under(pathname, to))
   return (
-    <Link to={item.to} aria-current={current ? 'page' : undefined} className={navClass(current)}>
+    <Link
+      to={item.to}
+      aria-current={current ? (isPage ? 'page' : 'true') : undefined}
+      className={navClass(current)}
+    >
       {said(item.label)}
     </Link>
+  )
+}
+
+/** The pages filed under a section, one tap away. */
+function NavPages({ item, className }: { item: Section; className: string }) {
+  const { pathname } = useLocation()
+  return pagesOf(item).map(({ to, label }) => {
+    const current = under(pathname, to)
+    return (
+      <Link
+        key={to}
+        to={to}
+        aria-current={current ? 'page' : undefined}
+        className={`${className} ${current ? 'font-medium text-accent' : 'text-ink-soft hover:text-ink'}`}
+      >
+        {said(label)}
+      </Link>
+    )
+  })
+}
+
+/** On a phone only the open section shows its pages, since all of them would fill the screen. */
+function PhonePages() {
+  const { pathname } = useLocation()
+  const open = NAV.find((item) => isCurrent(item, pathname))
+  return open === undefined || pagesOf(open).length === 0 ? null : (
+    <div className="-mx-2 flex flex-wrap border-t border-hairline pt-1">
+      <NavPages item={open} className="px-2 py-1.5 text-[13px]" />
+    </div>
   )
 }
 
@@ -201,11 +257,17 @@ export function Shell({
     <div className="flex flex-1">
       <SkipLink target={mainId} />
       <PendingBar shown={pending} />
-      <aside className="sticky top-0 flex h-dvh w-52 shrink-0 flex-col border-r border-hairline px-4 py-6 max-md:hidden">
+      <aside className="sticky top-0 flex h-dvh w-52 shrink-0 flex-col overflow-y-auto border-r border-hairline px-4 py-6 max-md:hidden">
         <Wordmark />
         <nav aria-label={t('Main')} className="mt-8 space-y-0.5">
           {NAV.map((item) => (
-            <NavItem key={item.to} item={item} />
+            <Fragment key={item.to}>
+              <NavItem item={item} />
+              <NavPages
+                item={item}
+                className="block rounded-md py-1 pr-3 pl-6 text-[13px] transition-colors hover:bg-accent-wash"
+              />
+            </Fragment>
           ))}
           {role === 'owner' ? (
             <a
@@ -245,13 +307,13 @@ export function Shell({
               )}
             </div>
           </div>
-          <nav
-            aria-label={t('Main')}
-            className="-mx-2 flex flex-wrap max-[24.25rem]:-mx-3 gap-y-3 py-1.5"
-          >
-            {NAV.map((item) => (
-              <NavItem key={item.to} item={item} />
-            ))}
+          <nav aria-label={t('Main')} className="space-y-1.5">
+            <div className="-mx-2 flex flex-wrap max-[24.25rem]:-mx-3 gap-y-3 py-1.5">
+              {NAV.map((item) => (
+                <NavItem key={item.to} item={item} />
+              ))}
+            </div>
+            <PhonePages />
           </nav>
         </header>
         <main
