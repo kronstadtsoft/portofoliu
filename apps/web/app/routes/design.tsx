@@ -84,6 +84,7 @@ export default function Design() {
           <p className={KICKER}>Seven days</p>
           <TrendLine
             points={TREND}
+            currency="EUR"
             label="Net worth over seven days: from 138,200 to 142,200 EUR, up 2.9%"
           />
           <p className="text-xs text-ink-soft">

@@ -5,11 +5,11 @@ import {
   type ShownOverTime,
   type TrendDay,
 } from '@portfolio/shared'
-import { type PointerEvent, useState } from 'react'
 import { Link } from 'react-router'
 import { counted, phrase, rich, said, t } from '../i18n/text'
 import { returnPath } from '../lib/account-scope'
 import { formatDay, formatSignedPct } from '../lib/formats'
+import { DAY_CHART, DayLine, DaySlider, useDayPicker } from './day-picker'
 import { HEAD_ROW } from './table'
 import { ChoiceLinks, QUIET_LINK, toneFor } from './ui'
 
@@ -78,13 +78,12 @@ function TrendChart({
   index: string | null
   label: string
 }) {
-  const [pointed, setPointed] = useState<number | null>(null)
-  const [keyed, setKeyed] = useState<number | null>(null)
+  const times = trend.map(({ day }) => Date.parse(day))
+  const picker = useDayPicker(times)
   const last = trend.at(-1)
   if (trend.length < 2 || last === undefined) {
     return null
   }
-  const times = trend.map(({ day }) => Date.parse(day))
   const [first = 0] = times
   const span = (times.at(-1) ?? first) - first || 1
   const values = trend.flatMap((point) =>
@@ -107,38 +106,18 @@ function TrendChart({
       })
       .join(' ')
   }
-  const follow = (event: PointerEvent<SVGSVGElement>): void => {
-    const box = event.currentTarget.getBoundingClientRect()
-    const time = first + ((event.clientX - box.left) / box.width) * span
-    const next = times.findIndex((day) => day >= time)
-    const after = next === -1 ? times.length - 1 : next
-    const before = Math.max(0, after - 1)
-    setPointed(time - (times[before] ?? first) < (times[after] ?? first) - time ? before : after)
-  }
-  // Another period can be shorter than the one the pointer was on.
-  const picked = pointed ?? keyed
-  const chosen = picked === null || picked >= trend.length ? null : picked
+  const { chosen } = picker
   const marks = [...new Set([high, 0, low])]
   return (
     <figure className="space-y-2">
       <figcaption>
         <Legend at={chosen === null ? last : (trend[chosen] ?? last)} index={index} />
       </figcaption>
-      <div className="relative h-56 rounded-sm outline-offset-4 outline-accent has-[:focus-visible]:outline-2">
-        {/* The days one by one for a keyboard, and for a screen reader in words. */}
-        <input
-          type="range"
-          className="sr-only"
-          min={0}
-          max={trend.length - 1}
-          value={chosen ?? trend.length - 1}
-          aria-label={t('Day on the chart')}
-          aria-valuetext={spoken(trend[chosen ?? trend.length - 1] ?? last, index)}
-          onChange={(event) => {
-            setPointed(null)
-            setKeyed(event.currentTarget.valueAsNumber)
-          }}
-          onBlur={() => setKeyed(null)}
+      <div className={`h-56 ${DAY_CHART}`}>
+        <DaySlider
+          picker={picker}
+          days={trend.length}
+          spoken={spoken(trend[chosen ?? trend.length - 1] ?? last, index)}
         />
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
@@ -146,9 +125,7 @@ function TrendChart({
           className="absolute inset-y-0 left-0 h-full w-[calc(100%-3.5rem)] touch-pan-y forced-color-adjust-none"
           role="img"
           aria-label={label}
-          onPointerMove={follow}
-          onPointerDown={follow}
-          onPointerLeave={() => setPointed(null)}
+          {...picker.pointer}
         >
           {marks.map((value) => (
             <line
@@ -162,17 +139,7 @@ function TrendChart({
               vectorEffect="non-scaling-stroke"
             />
           ))}
-          {chosen === null ? null : (
-            <line
-              x1={x(chosen)}
-              x2={x(chosen)}
-              y1="0"
-              y2={HEIGHT}
-              stroke="var(--color-ink-faint)"
-              strokeWidth="1"
-              vectorEffect="non-scaling-stroke"
-            />
-          )}
+          {chosen === null ? null : <DayLine x={x(chosen)} height={HEIGHT} />}
           <path
             d={line((day) => day.index)}
             fill="none"
