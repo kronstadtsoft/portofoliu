@@ -272,7 +272,7 @@ const TradeRow = memo(function TradeLine({
 
 /** A row past the first ones that the member should not have to look for. */
 const wantsNotice = ({ failure, state }: HistoryReviewRow): boolean =>
-  failure !== null || !['new', 'recorded', 'left-out'].includes(state)
+  failure !== null || !['new', 'recorded', 'left-out', 'tax-of-income'].includes(state)
 
 type Ticks = HistoryAnswers['leftOut']
 

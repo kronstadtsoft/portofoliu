@@ -26,6 +26,8 @@ describe('importKind', () => {
     expect(kindOf('AMUNDI MSCI WORLD')).toBe('etf')
     expect(kindOf('Growth Fund of America')).toBe('fund')
     expect(kindOf('MSCI Inc.')).toBe('stock')
+    expect(kindOf('MSCI, Inc.')).toBe('stock')
+    expect(kindOf('MSCI')).toBe('stock')
     expect(kindOf('Fondul Proprietatea')).toBe('stock')
     expect(kindOf('Gold coins etc.')).toBe('stock')
     expect(kindOf('ETC', 'ETC')).toBe('stock')

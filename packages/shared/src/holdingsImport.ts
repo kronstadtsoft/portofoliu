@@ -305,7 +305,7 @@ const ETF_NAME = /\b(?:ETF|ETC|ETP)\b/u
 
 /** Families and indexes that only funds are named after. `MSCI Inc.` is a company. */
 const ETF_FAMILY =
-  /\b(?:UCITS|iShares|SPDR|Xtrackers|Vanguard|Lyxor|FTSE|STOXX|S&P 500|Nasdaq.?100|MSCI(?! inc))\b/iu
+  /\b(?:UCITS|iShares|SPDR|Xtrackers|Vanguard|Lyxor|FTSE|STOXX|S&P 500|Nasdaq.?100|MSCI (?!inc\b)\w+)\b/iu
 
 const FUND_NAME = /\b(?:fund|fond|fonds|fondo)\b/iu
 

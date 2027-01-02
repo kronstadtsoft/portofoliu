@@ -403,10 +403,12 @@ describe('holdings that a list names and the ledger does not have', () => {
 })
 
 describe('a list with the tax of a dividend in a row of its own', () => {
-  const taxed = (...rows: readonly string[]) =>
-    read(new FormData(), ['Date;Type;Symbol;Amount;Currency', ...rows].join('\n')).rows.map(
-      (row) => row.read,
+  const plannedOf = (rows: readonly string[], recorded: readonly LedgerTransaction[] = []) =>
+    planHistory(
+      read(new FormData(), ['Date;Type;Symbol;Amount;Currency', ...rows].join('\n')).rows,
+      recorded,
     )
+  const taxed = (...rows: readonly string[]) => plannedOf(rows).map((row) => row.read)
   const dividend = { type: 'dividend', day: '2026-03-02', quantity: null, currency: 'EUR' }
 
   it('takes it off the dividend of that day, and says where it went', () => {
@@ -427,18 +429,48 @@ describe('a list with the tax of a dividend in a row of its own', () => {
     ])
   })
 
+  it('joins several taxes, the largest to the payout that is large enough', () => {
+    expect(
+      taxed(
+        '2026-03-02;Withholding Tax;NVDA;-0,10;EUR',
+        '2026-03-02;Withholding Tax;NVDA;-1,50;EUR',
+        '2026-03-02;Solidaritätszuschlag;NVDA;-0,05;EUR',
+        '2026-03-02;Dividend;NVDA;10;EUR',
+        '2026-03-02;Dividend;NVDA;1;EUR',
+      ).slice(3),
+    ).toMatchObject([
+      { amount: 8.45, taxWithheld: 1.55 },
+      { amount: 0.9, taxWithheld: 0.1 },
+    ])
+  })
+
+  it('does not add again a dividend that was recorded in full, with its tax as a fee', () => {
+    const rows = ['2026-03-02;Dividend;NVDA;0,85;EUR', '2026-03-02;Withholding Tax;NVDA;-0,13;EUR']
+    const own = { holdingId: 2, day: '2026-03-02', quantity: null, currency: 'EUR' } as const
+    const paid = entry({ ...own, id: 1, type: 'dividend', amount: 0.85 })
+    const fee = entry({ ...own, id: 2, type: 'fee', amount: 0.13 })
+    const net = entry({ ...own, id: 1, type: 'dividend', amount: 0.72, taxWithheld: 0.13 })
+    const statesOf = (...recorded: readonly LedgerTransaction[]) =>
+      plannedOf(rows, recorded).map(({ state }) => state)
+    expect(statesOf(paid, fee)).toEqual(['recorded', 'recorded'])
+    expect(statesOf(paid)).toEqual(['recorded', 'new'])
+    expect(statesOf(net)).toEqual(['recorded', 'tax-of-income'])
+  })
+
   it('leaves it a fee without such a dividend, and a tax on a trade too', () => {
     expect(
       taxed(
         '2026-03-02;Dividend;NVDA;0,85;EUR',
         '2026-03-03;Withholding Tax;NVDA;-0,13;EUR',
         '2026-03-02;Transaction tax;NVDA;-0,10;EUR',
+        '2026-03-02;Capital gains tax;NVDA;-0,10;EUR',
         '2026-03-02;Custody fee;NVDA;-0,10;EUR',
         '2026-03-02;Withholding Tax;NVDA;-0,90;EUR',
       ),
     ).toMatchObject([
       { amount: 0.85 },
       { type: 'fee', amount: 0.13 },
+      { type: 'fee', amount: 0.1 },
       { type: 'fee', amount: 0.1 },
       { type: 'fee', amount: 0.1 },
       { type: 'fee', amount: 0.9 },
@@ -458,4 +490,17 @@ it('keeps two funds of one name apart by their ISINs, with the rows that have no
     ].join('\n'),
   )
   expect(instruments.map(({ rows }) => rows)).toEqual([1, 1, 2])
+})
+
+it('does not take two funds of one name for the one that is held', () => {
+  const list = [
+    'Date;Type;Name;ISIN;Quantity;Amount;Currency',
+    '2026-03-02;Buy;Nvidia;IE00BK5BQT80;1;10;EUR',
+  ]
+  const ids = (...rows: readonly string[]) =>
+    read(new FormData(), [...list, ...rows].join('\n')).instruments.map(
+      ({ holdingId }) => holdingId,
+    )
+  expect(ids()).toEqual([2])
+  expect(ids('2026-03-02;Buy;Nvidia;LU0392494562;1;10;EUR')).toEqual([null, null])
 })

@@ -534,6 +534,9 @@ const BEFORE_VERB = '^(?:(?:you|market|limit|stop) )*'
 
 const NOT_ITS_FEE = '(?! (?:fee|commission|tax|comision))'
 
+const INTEREST_WORDS =
+  /\binterest\b|dobanda|dobanzi|coupon|cupon|\bzins|\binteret|\brente\b|\binteress[ie]\b|\binteres(?:es)?\b|cedol/u
+
 const TYPE_WORDS: readonly (readonly [RegExp, TransactionType])[] = [
   [
     new RegExp(
@@ -555,10 +558,7 @@ const TYPE_WORDS: readonly (readonly [RegExp, TransactionType])[] = [
   ],
   [/reinver|reinvest|wiederanlage|herbeleg|^drip$/u, 'buy'],
   [/divid|distribution|ausschuttung|ertragsgutschrift|distribuzione/u, 'dividend'],
-  [
-    /\binterest\b|dobanda|dobanzi|coupon|cupon|\bzins|\binteret|\brente\b|\binteress[ie]\b|\binteres(?:es)?\b|cedol/u,
-    'interest',
-  ],
+  [INTEREST_WORDS, 'interest'],
   [/rascumpar|redemption/u, 'sell'],
   [
     /^[bc]$|\bbuy\b|(?:\b|wertpapier|aktien)kauf\b|\b(?:aan)?koop\b|\bachat|\bacquist|\bcompra|sparplan|bought|purchase|cumpar|achizit/u,
@@ -585,18 +585,17 @@ const typeIn = (
 }
 
 const TAX_WORDS =
-  /\btax\b|withh|impozit|steuer|belasting|impuesto|retencion|ritenuta|impost|\bimpots?\b|\bretenues?\b|precompte|voorheffing/u
+  /\btax\b|withh|impozit|steuer|belasting|impuesto|retencion|ritenuta|impost|\bimpots?\b|\bretenues?\b|precompte|voorheffing|solidaritatszuschlag/u
 
-// Charged on a trade, so never a part of a payout of the same day.
-const TRADE_TAX = /transaction|stamp|financ|\bftt\b|\bptm\b|tranzact|purchase|\bsales?\b/u
-
-const INTEREST_WORDS = TYPE_WORDS.find(([, type]) => type === 'interest')?.[0]
+// Charged on a trade or its gain, so never a part of a payout of the same day.
+const TRADE_TAX =
+  /\bgains?\b|castig|plus.?val|transaction|stamp|financ|\bftt\b|\bptm\b|tranzact|purchase|\bsales?\b/u
 
 const taxedBy = (text: string): IncomeType | null => {
   const words = plain(text)
   return !TAX_WORDS.test(words) || TRADE_TAX.test(words)
     ? null
-    : INTEREST_WORDS?.test(words)
+    : INTEREST_WORDS.test(words)
       ? 'interest'
       : 'dividend'
 }
@@ -737,41 +736,6 @@ const withSharedIsin = <T extends TradeRow>(rows: readonly T[]): readonly T[] =>
   })
 }
 
-/**
- * Joins a tax that a broker lists in a row of its own to the payout it was kept back from: the
- * first of the same day, holding and currency that has no tax yet and is larger. The payout is then
- * what was left of it. A tax without such a payout stays a fee.
- */
-const withTaxJoined = <T extends TradeRow>(
-  rows: readonly T[],
-  keyOf: (row: TradeRow) => string,
-): readonly T[] => {
-  const joined = [...rows]
-  for (const [at, row] of rows.entries()) {
-    const { read: tax, taxOn } = row
-    if (typeof tax !== 'object' || taxOn === undefined) {
-      continue
-    }
-    const place = joined.findIndex(
-      (other) =>
-        typeof other.read === 'object' &&
-        other.read.type === taxOn &&
-        other.read.taxWithheld === undefined &&
-        other.read.day === tax.day &&
-        other.read.currency === tax.currency &&
-        other.read.amount > tax.amount &&
-        keyOf(other) === keyOf(row),
-    )
-    const income = joined[place]
-    if (income !== undefined && typeof income.read === 'object') {
-      const amount = Number((income.read.amount - tax.amount).toFixed(AMOUNT_DIGITS))
-      joined[place] = { ...income, read: { ...income.read, amount, taxWithheld: tax.amount } }
-      joined[at] = { ...row, read: 'tax-of-income' }
-    }
-  }
-  return joined
-}
-
 export type {
   DayOrder,
   ListSigns,
@@ -792,5 +756,4 @@ export {
   TRADE_FIELDS,
   tradeRowFrom,
   withSharedIsin,
-  withTaxJoined,
 }

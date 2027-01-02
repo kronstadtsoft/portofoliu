@@ -104,11 +104,12 @@ export function readEvents(body: unknown): readonly EventParsed[] {
   })
 }
 
-function buildDays(
-  ref: MonthRef,
-  todayIso: string,
-  events: readonly EventParsed[],
-): CalendarDayView[] {
+/** The phone reads the notes too, to put an event in the calendar of the device. */
+interface DayParsed extends CalendarDayView {
+  readonly events: readonly EventParsed[]
+}
+
+function buildDays(ref: MonthRef, todayIso: string, events: readonly EventParsed[]): DayParsed[] {
   const byDay = new Map<string, EventParsed[]>()
   for (const event of events) {
     const bucket = byDay.get(event.iso) ?? []
@@ -119,7 +120,7 @@ function buildDays(
   const offset = (new Date(Date.UTC(ref.year, ref.month, 1)).getUTCDay() + 6) % WEEK_LENGTH
   const length = new Date(Date.UTC(ref.year, ref.month + 1, 0)).getUTCDate()
   const cells = Math.ceil((offset + length) / WEEK_LENGTH) * WEEK_LENGTH
-  const days: CalendarDayView[] = []
+  const days: DayParsed[] = []
   for (let index = 0; index < cells; index += 1) {
     const date = new Date(Date.UTC(ref.year, ref.month, index + 1 - offset))
     const iso = isoDay(date)
