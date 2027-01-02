@@ -618,8 +618,9 @@ export function createApiClient(hooks: ClientHooks) {
       })
     },
 
-    createAlert(body: Record<string, unknown>): Promise<unknown> {
-      return authedJson('/api/mobile/alerts', { method: 'POST', ...jsonBody(body) })
+    /** The first alert also decides the language of the alert emails. */
+    createAlert(body: Record<string, unknown>, lang: LabelLocale): Promise<unknown> {
+      return authedJson(`/api/mobile/alerts?lang=${lang}`, { method: 'POST', ...jsonBody(body) })
     },
 
     updateAlert(id: number, body: Record<string, unknown>): Promise<unknown> {

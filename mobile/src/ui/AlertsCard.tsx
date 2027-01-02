@@ -87,7 +87,7 @@ export function AlertsCard({
     }
     const { requestId } = attempt.current
     write(async () => {
-      await api.createAlert({ ...alert, ...subject, active: true, requestId })
+      await api.createAlert({ ...alert, ...subject, active: true, requestId }, locale)
       attempt.current = { alert: '', requestId: '' }
       setThreshold('')
       setAdding(false)

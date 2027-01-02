@@ -30,11 +30,13 @@ import {
   TWO_STEP_WRONG_CODE,
   withinRateLimit,
 } from '@portfolio/shared'
+import { askedLanguage } from '../i18n/language'
 import { activityFilterOf } from './activity-filter'
 import { holdingUnwatched, watchBlockedBecause } from './alerts'
 import {
   alertEventsPath,
   confirmBuyZoneDoc,
+  keepEmailLanguage,
   readAlertBoard,
   readAlertInbox,
   readAlertsPage,
@@ -1421,9 +1423,16 @@ async function handleCollection(
       if (body === null) {
         return mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
       }
-      return slug === 'transactions'
-        ? recordTransaction(ctx, body)
-        : refreshedAfter(ctx, await createOnce(ctx, slug, body), needsPrices(slug, body))
+      if (slug === 'transactions') {
+        return recordTransaction(ctx, body)
+      }
+      const created = await createOnce(ctx, slug, body)
+      const language = askedLanguage(ctx.request)
+      if (slug === 'alerts' && created.ok && language !== null) {
+        // The alert is saved, whatever becomes of this.
+        await keepEmailLanguage(ctx.cms, language).catch(() => undefined)
+      }
+      return refreshedAfter(ctx, created, needsPrices(slug, body))
     }
     return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
   }

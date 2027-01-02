@@ -12,7 +12,8 @@ emails about their own alerts. The council review of 2 January 2027 named it as 
 ## Decision
 
 - Store `emailLanguage` on `user-settings`: `en`, `ro` or empty. Empty means English.
-- Fill an empty value with the language of the page when the member makes an alert on the website.
+- Fill an empty value with the language of the page when the member makes an alert on the website, or
+  with the language of the phone app when they make it there.
   Never change a stored value that way. The settings page changes it.
 - Write only the price alert emails in that language. The stored alert event stays in English, and
   each page translates it when it is read.
@@ -30,7 +31,7 @@ alert is made.
 
 ## Consequences
 
-- A member who made alerts before this change gets English emails until they make another alert on
-  the website or choose a language in the settings.
-- Alerts made in the phone app or through the assistant do not fill the value yet.
+- A member who made alerts before this change gets English emails until they make another alert
+  there or choose a language in the settings.
+- Alerts made through the assistant do not fill the value.
 - A new sentence in the alert email needs both languages in `apps/prices/src/alertsEval.ts`.

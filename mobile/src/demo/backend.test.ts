@@ -198,7 +198,10 @@ describe('the demo ledger', () => {
     const api = open()
     await api.addResearchUpdate(3, { note: 'Visited a shop.', date: '2027-01-10' })
     expect((await api.getResearchDetail(3)).updates[0]?.note).toBe('Visited a shop.')
-    await api.createAlert({ rule: 'crosses-below', threshold: 100, currency: 'EUR', holding: 1 })
+    await api.createAlert(
+      { rule: 'crosses-below', threshold: 100, currency: 'EUR', holding: 1 },
+      'en',
+    )
     const { alerts } = await api.getHoldingAlerts(1)
     expect(alerts.rows).toHaveLength(1)
     await api.updateAlert(alerts.rows[0]?.id ?? 0, { active: false })
