@@ -85,6 +85,8 @@ export const en = {
       'row-out-of-time': 'Not saved yet: the ledger did not get to it. Save again to finish.',
       'file-unreadable': 'That file could not be opened. Choose it again, or another one.',
       'import-empty': 'Choose a file, or paste a list with its row of headings.',
+      'import-no-list':
+        'There is no list in it. A list has a row of headings, and at least one row under them.',
       'import-too-large':
         'That file is too large. A list can have 256 KB of text, also inside an Excel file, and an Excel file can have 2 MB. Leave out the rows or columns you do not need.',
       'fund-too-large': 'That file is too large. The file of a fund can have 4 MB and 20,000 rows.',
@@ -492,6 +494,7 @@ export const en = {
     } as Record<TradeField, string>,
     sheet: 'Read from the sheet “{sheet}”. To use another one, start over and paste its cells.',
     sheetChoice: 'Sheet of the file',
+    sheetFailed: 'The sheet “{sheet}” was not read. {reason}',
     notListed: 'Not in the list',
     dates: 'Dates look like',
     order: { 'day-first': 'Day first: 31/12/2025', 'month-first': 'Month first: 12/31/2025' },
@@ -601,6 +604,8 @@ export const en = {
     symbolOf: 'Symbol of {name}',
     kindOf: 'Kind of {name}',
     noKind: 'Kind not given',
+    notHoldings:
+      'No column with “{name}” or “{symbol}” was found, so this may not be a list of holdings. If it is, show below where to find it.',
     notListed: 'Not in the list, and left as they are: {names}.',
     counts: {
       create: { one: '{n} new holding', other: '{n} new holdings' },
@@ -681,6 +686,7 @@ export const en = {
     returnMore: 'Return over time, by holding',
     returnNeeds: 'See what the return needs',
     empty: 'No holdings here yet. Add one, or open a holding you have and choose this account.',
+    emptyArchived: 'No holdings here.',
   },
   wholeReturn: {
     title: 'Return',
@@ -1243,6 +1249,8 @@ export const ro: Messages = {
         'Nesalvat încă: registrul nu a ajuns la el. Salvează din nou ca să termini.',
       'file-unreadable': 'Fișierul nu a putut fi deschis. Alege-l din nou sau alege altul.',
       'import-empty': 'Alege un fișier sau lipește o listă, cu rândul de titluri.',
+      'import-no-list':
+        'Nu conține nicio listă. O listă are un rând de titluri și cel puțin un rând sub ele.',
       'import-too-large':
         'Fișierul este prea mare. O listă poate avea 256 KB de text, și într-un fișier Excel, iar fișierul Excel poate avea 2 MB. Lasă deoparte rândurile sau coloanele de care nu ai nevoie.',
       'fund-too-large':
@@ -1666,6 +1674,7 @@ export const ro: Messages = {
     sheet:
       'Citit din foaia „{sheet}”. Ca să folosești alta, ia-o de la capăt și lipește celulele ei.',
     sheetChoice: 'Foaia din fișier',
+    sheetFailed: 'Foaia „{sheet}” nu a fost citită. {reason}',
     notListed: 'Nu este în listă',
     dates: 'Cum arată datele',
     order: { 'day-first': 'Întâi ziua: 31/12/2025', 'month-first': 'Întâi luna: 12/31/2025' },
@@ -1800,6 +1809,8 @@ export const ro: Messages = {
     symbolOf: 'Simbolul pentru {name}',
     kindOf: 'Tipul pentru {name}',
     noKind: 'Tip neprecizat',
+    notHoldings:
+      'Nu am găsit nicio coloană cu „{name}” sau „{symbol}”, așa că poate nu este o listă de dețineri. Dacă este, arată mai jos unde se află.',
     notListed: 'Nu sunt în listă și rămân cum sunt: {names}.',
     counts: {
       create: { one: '{n} deținere nouă', other: '{n} dețineri noi', many: '{n} de dețineri noi' },
@@ -1888,6 +1899,7 @@ export const ro: Messages = {
     returnMore: 'Randament în timp și pe dețineri',
     returnNeeds: 'Vezi ce lipsește pentru randament',
     empty: 'Nicio deținere aici încă. Adaugă una sau deschide o deținere și alege acest cont.',
+    emptyArchived: 'Nicio deținere aici.',
   },
   wholeReturn: {
     title: 'Randament',

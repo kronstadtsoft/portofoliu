@@ -11,7 +11,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { isDemo } from '@/demo/backend'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
-import type { ImportFields, PickedFile } from '@/lib/api'
+import { ApiError, type ImportFields, type PickedFile } from '@/lib/api'
 import { closeScreen } from '@/lib/closeScreen'
 import { useSession } from '@/lib/session'
 import { ChipWrap, EditorScreen, useWrite } from './forms'
@@ -164,6 +164,8 @@ export interface SheetPick {
   readonly all: readonly string[]
   /** Why the last sheet that was asked for could not be read. */
   readonly problem: string | null
+  /** Takes back what was said about the other sheet. */
+  readonly stay: () => void
   /** With the fields that changed since the file was sent. */
   readonly read: (name: string, changed?: ImportFields) => void
 }
@@ -189,7 +191,9 @@ export function SheetChoice({
         value={sheet.name}
         options={sheet.all.map((name) => ({ value: name, label: name }))}
         onChange={(name) => {
-          if (name !== sheet.name) {
+          if (name === sheet.name) {
+            sheet.stay()
+          } else {
             sheet.read(name, changed)
           }
         }}
@@ -235,6 +239,7 @@ export function useImportSteps<
   call: (fields: ImportFields, file: PickedFile | null) => Promise<ImportAnswer<Review>>,
   draft: object = {},
 ) {
+  const { t } = useI18n()
   const invalidate = useInvalidateLedger()
   // Kept here, so that starting over brings a pasted list back to be corrected.
   const [text, setText] = useState('')
@@ -250,14 +255,18 @@ export function useImportSteps<
   } | null>(null)
   const { busy, error, run, refuse, clear } = useWrite({ ...draft, text })
   // The other errors stand beside the button that was pressed, far below the sheets.
-  const [forSheet, setForSheet] = useState(false)
+  const [forSheet, setForSheet] = useState<string | null>(null)
+  const [saves, setSaves] = useState(false)
 
   const send = (fields: ImportFields, file: PickedFile | null = null): void => {
-    setForSheet(false)
+    setForSheet(null)
     const saving = fields.some(([name, value]) => name === 'intent' && value === 'save')
+    setSaves(saving)
     void run(
       async () => {
-        const next = await call(fields, file)
+        const next = await call(fields, file).catch((reason: unknown) => {
+          throw file === null ? reason : ofFile(reason)
+        })
         setAnswer(next)
         if (next.state === 'review' && next.review.sheet && file !== null) {
           const { sheet: name, sheets: all = [] } = next.review
@@ -285,11 +294,19 @@ export function useImportSteps<
   const sheet: SheetPick | null = read && {
     name: read.name,
     all: read.all,
-    problem: forSheet ? error : null,
+    problem:
+      forSheet === null || error === null
+        ? null
+        : fill(t.history.sheetFailed, { sheet: forSheet, reason: error }),
+    stay: () => {
+      if (forSheet !== null) {
+        clear()
+      }
+    },
     read: (name, changed = []) => {
       const given = new Map([...read.fields, ...changed, ['sheet', name]])
       send([...given], read.file)
-      setForSheet(true)
+      setForSheet(name)
     },
   }
 
@@ -299,9 +316,16 @@ export function useImportSteps<
     step,
     send,
     restart,
-    start: { text, setText, busy, error: forSheet ? null : error, refuse, send },
+    busyLabel: saves ? t.common.saving : t.history.checking,
+    start: { text, setText, busy, error: forSheet === null ? error : null, refuse, send },
   }
 }
+
+/** The server asks for a file when it found no list, also in one that was chosen. */
+const ofFile = (reason: unknown): unknown =>
+  reason instanceof ApiError && reason.code === 'import-empty'
+    ? new ApiError(reason.message, reason.status, 'import-no-list')
+    : reason
 
 const savedSome = (notice: { readonly code: string; readonly saved?: number }): boolean =>
   notice.code === 'partly-saved' && (notice.saved ?? 0) > 0

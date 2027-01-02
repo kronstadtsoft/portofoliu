@@ -1,6 +1,6 @@
 import type { ExpectedHolding, ExpectedIncome, ReceivedIncome } from '@portfolio/shared'
 import { router } from 'expo-router'
-import { useState } from 'react'
+import { type RefObject, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { useActivityQuery } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
@@ -11,7 +11,7 @@ import type { ActivityData } from '@/lib/types'
 import { DividendsCard } from '@/screens/DividendsCard'
 import { ChoiceField } from '@/ui/ChoiceField'
 import { EntryRow } from '@/ui/EntryRow'
-import { Button, Card, Kicker, Note, Notice, SearchField } from '@/ui/primitives'
+import { Button, Card, Kicker, Note, Notice, SearchField, type ViewHandle } from '@/ui/primitives'
 import { Figure, useMoney } from '@/ui/returns'
 import { SheetScreen } from '@/ui/SheetScreen'
 import { space, TOUCH } from '@/ui/theme'
@@ -175,6 +175,7 @@ function Filters({
   data,
   filter,
   choosing,
+  found,
   onChoose,
   onChange,
 }: {
@@ -182,6 +183,8 @@ function Filters({
   readonly filter: EntryFilter
   /** Whether the kinds and the years are open. */
   readonly choosing: boolean
+  /** What the words find, kept above the keyboard with them. */
+  readonly found: RefObject<ViewHandle | null>
   readonly onChoose: () => void
   readonly onChange: (filter: EntryFilter) => void
 }) {
@@ -195,6 +198,7 @@ function Filters({
         value={filter.query}
         onChangeText={(query) => onChange({ ...filter, query })}
         placeholder={words.find}
+        keepWith={found}
       />
       {choosing ? (
         <>
@@ -254,6 +258,7 @@ function Entries({
 }) {
   const { t } = useI18n()
   const words = t.activity
+  const found = useRef<ViewHandle>(null)
   const filtered = isFiltered(filter)
   const matching = filtered ? narrowed(data, filter) : data.entries
   const shown = matching.slice(0, limit)
@@ -266,33 +271,36 @@ function Entries({
           data={data}
           filter={filter}
           choosing={choosing}
+          found={found}
           onChoose={onChoose}
           onChange={onFilter}
         />
       )}
-      {complete || failed || !(filtered || choosing) ? null : <Note>{words.searching}</Note>}
-      {filtered ? (
-        <>
-          {complete ? <Note>{counted(words.found, matching.length)}</Note> : null}
-          <Button label={words.clear} variant="quiet" onPress={() => onFilter(NO_FILTER)} />
-        </>
-      ) : null}
-      {shown.length === 0 ? null : (
-        <Card style={{ paddingVertical: 0 }}>
-          {shown.map((entry, index) => (
-            <EntryRow
-              key={entry.id}
-              entry={entry}
-              first={index === 0}
-              holding={names.get(entry.holdingId) ?? '—'}
-            />
-          ))}
-        </Card>
-      )}
-      {failed ? <Notice tone="alert">{words.moreFailed}</Notice> : null}
-      {isMore ? (
-        <Button label={words.more} variant="quiet" busy={loading} onPress={onMore} />
-      ) : null}
+      <View ref={found} collapsable={false} style={{ gap: space.md }}>
+        {complete || failed || !(filtered || choosing) ? null : <Note>{words.searching}</Note>}
+        {filtered ? (
+          <>
+            {complete ? <Note>{counted(words.found, matching.length)}</Note> : null}
+            <Button label={words.clear} variant="quiet" onPress={() => onFilter(NO_FILTER)} />
+          </>
+        ) : null}
+        {shown.length === 0 ? null : (
+          <Card style={{ paddingVertical: 0 }}>
+            {shown.map((entry, index) => (
+              <EntryRow
+                key={entry.id}
+                entry={entry}
+                first={index === 0}
+                holding={names.get(entry.holdingId) ?? '—'}
+              />
+            ))}
+          </Card>
+        )}
+        {failed ? <Notice tone="alert">{words.moreFailed}</Notice> : null}
+        {isMore ? (
+          <Button label={words.more} variant="quiet" busy={loading} onPress={onMore} />
+        ) : null}
+      </View>
     </View>
   )
 }

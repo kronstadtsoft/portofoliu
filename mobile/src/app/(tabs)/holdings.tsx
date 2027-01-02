@@ -89,6 +89,11 @@ export default function HoldingsScreen() {
     const meta =
       shaped.mode === 'category' ? [`${t.dashboard.holdings}: ${group.rows.length}`] : group.meta
     const [, account] = group.key.split('account:')
+    const subtotal = maskMoney(
+      formatMoney(group.subtotal, shaped.baseCurrency, { whole: true, locale }),
+      hideAmounts,
+      shaped.baseCurrency,
+    )
     const heading = (
       <>
         <View style={{ flex: 1, gap: 2 }}>
@@ -116,11 +121,7 @@ export default function HoldingsScreen() {
               color: group.subtotal < 0 ? c.down : c.ink,
             }}
           >
-            {maskMoney(
-              formatMoney(group.subtotal, shaped.baseCurrency, { whole: true, locale }),
-              hideAmounts,
-              shaped.baseCurrency,
-            )}
+            {subtotal}
           </MonoText>
         )}
       </>
@@ -132,6 +133,8 @@ export default function HoldingsScreen() {
         ) : (
           <Pressable
             accessibilityRole="button"
+            // Without the arrow beside the name.
+            accessibilityLabel={[group.title, ...meta, ...(isClosed ? [] : [subtotal])].join(', ')}
             hitSlop={space.md}
             onPress={() => router.push(`/account?id=${account}`)}
             style={styles.groupHeader}

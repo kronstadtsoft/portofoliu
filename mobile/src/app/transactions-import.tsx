@@ -338,6 +338,7 @@ type Reviewed = Extract<HistoryImportAnswer, { state: 'review' }>
 function ReviewStep({
   answer,
   busy,
+  busyLabel,
   error,
   sheet,
   send,
@@ -345,6 +346,7 @@ function ReviewStep({
 }: {
   readonly answer: Reviewed
   readonly busy: boolean
+  readonly busyLabel: string
   readonly error: string | null
   readonly sheet: SheetPick | null
   readonly send: (fields: ImportFields) => void
@@ -377,11 +379,12 @@ function ReviewStep({
     (field) => review.columns[field] === undefined && unread[field],
   )
   const unsure = review.dayOrder === null || review.decimalMark === null
+  const counts = historyCounts(review.rows)
   const saves = offeredRows(review).filter(({ at }) => !answers.leftOut.includes(at)).length
   const check = () => send(historyFields(review, answers, 'check'))
   const { leftOut, holdings, columns, dayOrder, decimalMark, currency } = answers
   const ticked = {
-    ...historyCounts(review.rows),
+    ...counts,
     fresh: saves,
     leftOut: offeredRows(review).length - saves,
   }
@@ -403,7 +406,7 @@ function ReviewStep({
             : () => send(historyFields(review, answers, 'save'))
       }
       saveLabel={changed ? words.again : nothingNew ? t.common.done : counted(words.save, saves)}
-      {...(changed ? { busyLabel: words.checking } : {})}
+      busyLabel={busyLabel}
       actions={<Button label={words.restart} variant="quiet" disabled={busy} onPress={restart} />}
     >
       {nothingNew ? (
@@ -424,7 +427,10 @@ function ReviewStep({
         <SheetChoice sheet={sheet} />
         <ReadingPart
           review={review}
-          startOpen={unsure || (offeredRows(review).length === 0 && !nothingNew)}
+          // Rows that only lack a holding were read well: the card below asks for it.
+          startOpen={
+            unsure || (offeredRows(review).length === 0 && !nothingNew && counts.noHolding === 0)
+          }
           columns={columns}
           dayOrder={dayOrder}
           decimalMark={decimalMark}
@@ -445,8 +451,8 @@ export default function TransactionsImportScreen() {
   const { t, locale } = useI18n()
   const words = t.history
   const { api } = useSession()
-  const { answer, sheet, step, send, restart, start } = useImportSteps<Reviewed>((fields, file) =>
-    api.importHistory(fields, file, locale),
+  const { answer, sheet, step, send, restart, start, busyLabel } = useImportSteps<Reviewed>(
+    (fields, file) => api.importHistory(fields, file, locale),
   )
   if (answer?.state === 'saved') {
     return (
@@ -462,6 +468,7 @@ export default function TransactionsImportScreen() {
       key={step}
       answer={answer}
       busy={start.busy}
+      busyLabel={busyLabel}
       error={start.error}
       sheet={sheet}
       send={send}

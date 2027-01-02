@@ -5,9 +5,9 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
-import { alertHistory, alertSentence, newAlert, priceText } from '@/lib/alerts'
+import { alertHistory, alertSentence, newAlert } from '@/lib/alerts'
 import { readDecimal } from '@/lib/decimalMark'
-import { formatNumber } from '@/lib/format'
+import { formatMoney, formatNumber } from '@/lib/format'
 import { usePushAlertsOn } from '@/lib/pushAlerts'
 import { useSession } from '@/lib/session'
 import type { AlertBoard, AlertRow } from '@/lib/types'
@@ -153,7 +153,10 @@ export function AlertsCard({
                 ? {}
                 : {
                     hint: fill(t.alerts.latest, {
-                      price: priceText(board.price, board.currency, locale),
+                      price: formatMoney(board.price, board.currency, {
+                        price: true,
+                        locale,
+                      }).trimEnd(),
                     }),
                   })}
             />

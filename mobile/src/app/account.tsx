@@ -186,7 +186,7 @@ function AccountScreen() {
         </View>
         {isEmpty ? (
           <Card>
-            <Note>{t.accountPage.empty}</Note>
+            <Note>{account?.archived ? t.accountPage.emptyArchived : t.accountPage.empty}</Note>
           </Card>
         ) : (
           <FiguresCard scope={scope} data={data} />
