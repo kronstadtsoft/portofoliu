@@ -1,5 +1,6 @@
 import {
   addDays,
+  asFiniteNumber,
   asNonEmptyString,
   asRecord,
   describeError,
@@ -9,6 +10,7 @@ import {
   type Mover,
   type NetWorthBreakdown,
   type PeriodChange,
+  parseJson,
   periodDays,
   readPeriodChange,
   type StockSplit,
@@ -18,14 +20,15 @@ import {
   WEB_ORIGIN,
 } from '@portfolio/shared'
 import type { CmsClient } from './cms'
-import { allDocs, type HoldingDoc, type PriceDoc, type UserSettingsDoc } from './cmsTypes'
-import { type AlertMail, sendMemberMail } from './mail'
 import {
-  type OwnerStateRead,
-  ownerStateKey,
-  readOwnerStates,
-  writeOwnerStates,
-} from './r2OwnerState'
+  allDocs,
+  type HoldingDoc,
+  type PriceDoc,
+  toHolding,
+  type UserSettingsDoc,
+} from './cmsTypes'
+import { type AlertMail, sendMemberMail } from './mail'
+import { listPrefixKeys, ownerStateKey, R2_DELETE_BATCH_SIZE } from './r2OwnerState'
 
 const DAYS_AHEAD = 7
 
@@ -42,7 +45,9 @@ interface SummaryWords {
   readonly up: string
   readonly down: string
   readonly leftOut: string
+  readonly unvalued: string
   readonly ahead: string
+  readonly more: (count: number) => string
   readonly page: string
   readonly closing: string
 }
@@ -60,7 +65,9 @@ const WORDS: Record<LabelLocale, SummaryWords> = {
     down: 'Fell the most',
     leftOut:
       'Left out of both totals, because a price or an exchange rate was missing at one end, or after a stock split',
+    unvalued: 'Not counted, because they have no value now',
     ahead: 'In your calendar for the next 7 days',
+    more: (count) => `and ${count} more`,
     page: 'The whole summary:',
     closing: 'You asked for this email in Settings, and can turn it off there:',
   },
@@ -76,7 +83,9 @@ const WORDS: Record<LabelLocale, SummaryWords> = {
     down: 'Au scăzut cel mai mult',
     leftOut:
       'Lăsate în afara ambelor totaluri, pentru că lipsea un preț sau un curs la unul dintre capete, sau după o divizare de acțiuni',
+    unvalued: 'Nu sunt socotite, pentru că acum nu au o valoare',
     ahead: 'În calendarul tău, în următoarele 7 zile',
+    more: (count) => `și încă ${count}`,
     page: 'Rezumatul complet:',
     closing: 'Ai cerut acest email în Setări și îl poți opri de acolo:',
   },
@@ -125,9 +134,19 @@ interface ComingEvent {
   readonly title: string
 }
 
+interface Coming {
+  readonly events: readonly ComingEvent[]
+  /** How many more there are than the email names. */
+  readonly more: number
+}
+
+const NOTHING_AHEAD: Coming = { events: [], more: 0 }
+
 interface Summary {
   readonly change: PeriodChange & { readonly since: string; readonly until: string }
-  readonly events: readonly ComingEvent[]
+  /** What is owned without a value, and is in neither total. */
+  readonly unvalued: readonly string[]
+  readonly coming: Coming
 }
 
 /** A name or a title is the member's own text, and has to stay on its line. */
@@ -151,7 +170,7 @@ const moverLines = (
 
 const summaryMail = (
   every: SummaryEmail,
-  { change, events }: Summary,
+  { change, unvalued, coming }: Summary,
   currency: string,
   locale: LabelLocale,
 ): AlertMail => {
@@ -180,12 +199,16 @@ const summaryMail = (
       ...(change.leftOut.length === 0
         ? []
         : ['', `${words.leftOut}: ${change.leftOut.map(onOneLine).join(', ')}.`]),
-      ...(events.length === 0
+      ...(unvalued.length === 0
+        ? []
+        : ['', `${words.unvalued}: ${unvalued.map(onOneLine).join(', ')}.`]),
+      ...(coming.events.length === 0
         ? []
         : [
             '',
             `${words.ahead}:`,
-            ...events.map((event) => `  - ${day(event.day)}: ${onOneLine(event.title)}`),
+            ...coming.events.map((event) => `  - ${day(event.day)}: ${onOneLine(event.title)}`),
+            ...(coming.more === 0 ? [] : [`  ${words.more(coming.more)}`]),
           ]),
       '',
       `${words.page} ${WEB_ORIGIN}/summary${every === 'weekly' ? '' : `?period=${SUMMARY_EMAIL_PERIODS[every]}`}`,
@@ -195,11 +218,7 @@ const summaryMail = (
   }
 }
 
-const comingEvents = async (
-  cms: CmsClient,
-  owner: number,
-  today: string,
-): Promise<readonly ComingEvent[]> => {
+const comingEvents = async (cms: CmsClient, owner: number, today: string): Promise<Coming> => {
   const body = await cms.readOwned(
     owner,
     `/api/events?${new URLSearchParams({
@@ -212,13 +231,16 @@ const comingEvents = async (
     })}`,
   )
 
-  return allDocs(body).flatMap((doc) => {
+  const events = allDocs(body).flatMap((doc) => {
     const record = asRecord(doc)
     const day = asNonEmptyString(record?.['date'])?.slice(0, today.length)
     const title = asNonEmptyString(record?.['title'])
 
     return day === undefined || title === undefined ? [] : [{ day, title }]
   })
+  const total = asFiniteNumber(asRecord(body)?.['totalDocs']) ?? 0
+
+  return { events, more: Math.max(0, total - events.length) }
 }
 
 const splitsIn = (prices: ReadonlyMap<string, PriceDoc>): ReadonlyMap<string, StockSplit> =>
@@ -234,119 +256,131 @@ const splitsIn = (prices: ReadonlyMap<string, PriceDoc>): ReadonlyMap<string, St
 // key of this worker reads the settings of members and may not write them.
 const SENT_PREFIX = 'state/summaries/'
 
-type SentSummaries = OwnerStateRead<string>
+const sentFor = async (bucket: R2Bucket, owner: number): Promise<string | undefined> => {
+  const object = await bucket.get(ownerStateKey(SENT_PREFIX, owner))
 
-const readSentSummaries = (bucket: R2Bucket, errors: string[]): Promise<SentSummaries> =>
-  readOwnerStates(bucket, {
-    prefix: SENT_PREFIX,
-    owner: null,
-    label: 'sent summary',
-    parse: (raw) => asNonEmptyString(asRecord(raw)?.['day']) ?? null,
-    errors,
-  })
-
-const keepSent = async (
-  bucket: R2Bucket,
-  owner: number,
-  day: string | undefined,
-): Promise<void> => {
-  const key = ownerStateKey(SENT_PREFIX, owner)
-
-  await (day === undefined
-    ? bucket.delete(key)
-    : bucket.put(key, JSON.stringify({ day }), {
-        httpMetadata: { contentType: 'application/json' },
-      }))
+  return object === null
+    ? undefined
+    : asNonEmptyString(asRecord(parseJson(await object.text()))?.['day'])
 }
 
 /** Drops the day of each member who left or no longer wants a summary. */
 const forgetSummaries = async (
   bucket: R2Bucket,
-  sent: SentSummaries,
   works: readonly { readonly settings: UserSettingsDoc }[],
   errors: string[],
 ): Promise<void> => {
   const wanted = new Set(
-    works.flatMap(({ settings }) => (settings.summaryEmail === null ? [] : [settings.owner])),
+    works.flatMap(({ settings }) =>
+      settings.summaryEmail === null ? [] : [ownerStateKey(SENT_PREFIX, settings.owner)],
+    ),
   )
 
-  await writeOwnerStates(bucket, {
-    prefix: SENT_PREFIX,
-    updates: [],
-    removed: [...sent.entries.keys()].filter((owner) => !wanted.has(owner)),
-    formatWriteError: (_owner, error) => `sent summary write: ${describeError(error)}`,
-    formatDeleteError: (error) => `sent summary delete: ${describeError(error)}`,
-    errors,
-  })
+  try {
+    const keys = (await listPrefixKeys(bucket, SENT_PREFIX)).filter((key) => !wanted.has(key))
+
+    if (keys.length > 0) {
+      await bucket.delete(keys.slice(0, R2_DELETE_BATCH_SIZE))
+    }
+  } catch (error) {
+    errors.push(`sent summaries: ${describeError(error)}`)
+  }
 }
 
 interface SummaryLedgerNow {
   readonly holdings: readonly HoldingDoc[]
   readonly breakdown: NetWorthBreakdown
+  /** As they were stored before this run. */
   readonly prices: ReadonlyMap<string, PriceDoc>
+  /** When the stock of each symbol was last split, this run included. */
+  readonly splits: ReadonlyMap<string, string>
 }
 
+/** Whether this run is the first to see a split. Its ratio is stored, and known to the next run. */
+const meetsSplit = ({ holdings, prices, splits }: SummaryLedgerNow): boolean =>
+  holdings.some(({ symbol }) => {
+    const split = symbol === null ? undefined : splits.get(symbol)
+
+    return (
+      split !== undefined &&
+      Date.parse(split) !== Date.parse(prices.get(symbol ?? '')?.splitAt ?? '')
+    )
+  })
+
+/** The holdings a month can have ended with and that were closed before its email goes. */
+const closedHoldings = async (cms: CmsClient, owner: number): Promise<readonly HoldingDoc[]> =>
+  allDocs(
+    await cms.readOwned(
+      owner,
+      '/api/holdings?depth=0&pagination=false&where[closedAt][exists]=true',
+    ),
+  ).flatMap((doc) => toHolding(doc) ?? [])
+
 /**
- * Sends the summary a member asked for, once for its day. The day is stored before the email goes,
- * so a run that stops half way loses one email rather than sending it every quarter of an hour. An
- * email that is refused gives the day back, and the next run tries again.
+ * Sends the summary a member asked for, once for its day. The day is stored before the email goes
+ * and stays when sending fails: the email service can fail after it took the message, and a retry
+ * every quarter of an hour could fill a mailbox.
  */
 const sendSummary = async (
   env: Env,
   cms: CmsClient,
   settings: UserSettingsDoc,
-  { holdings, breakdown, prices }: SummaryLedgerNow,
-  sent: SentSummaries,
+  ledger: SummaryLedgerNow,
   now: Date,
   errors: string[],
-): Promise<boolean> => {
+): Promise<void> => {
   const { owner, ownerEmail, summaryEmail: every, timeZone } = settings
-  const last = sent.entries.get(owner)
-  // Without the days that were sent, another email could be a second one.
-  const isUnknown = sent.listFailed || sent.unreadableOwners.has(owner)
   const day = every === null ? null : summaryEmailDay(every, now, timeZone)
 
-  if (every === null || day === null || day === last || ownerEmail === null || isUnknown) {
-    return false
+  if (every === null || day === null || ownerEmail === null || meetsSplit(ledger)) {
+    return
   }
 
   try {
+    if ((await sentFor(env.OPS, owner)) === day) {
+      return
+    }
+
+    const { breakdown, holdings, prices } = ledger
     const days = periodDays(SUMMARY_EMAIL_PERIODS[every], day)
-    const [change, events] = await Promise.all([
-      readPeriodChange(
-        (path) => cms.readOwned(owner, path),
-        { breakdown, holdings, splits: splitsIn(prices) },
-        days,
-      ),
-      days.current ? comingEvents(cms, owner, day) : [],
+    const [closed, coming] = await Promise.all([
+      days.current ? [] : closedHoldings(cms, owner),
+      days.current ? comingEvents(cms, owner, day) : NOTHING_AHEAD,
     ])
+    const change = await readPeriodChange(
+      (path) => cms.readOwned(owner, path),
+      { breakdown, holdings: [...holdings, ...closed], splits: splitsIn(prices) },
+      days,
+    )
 
-    await keepSent(env.OPS, owner, day)
+    await env.OPS.put(ownerStateKey(SENT_PREFIX, owner), JSON.stringify({ day }), {
+      httpMetadata: { contentType: 'application/json' },
+    })
 
-    // A ledger without a stored day to compare with has nothing to sum up yet.
-    if (change === null) {
-      return false
+    // Nothing to sum up yet: no stored day to compare with, or nothing owned at either end.
+    if (change === null || (breakdown.holdings.length === 0 && change.from === 0)) {
+      return
     }
 
-    try {
-      await sendMemberMail(
-        env,
-        ownerEmail,
-        summaryMail(every, { change, events }, breakdown.baseCurrency, settings.emailLanguage),
-      )
-    } catch (error) {
-      await keepSent(env.OPS, owner, last)
+    const unvalued = days.current
+      ? breakdown.holdings
+          .filter(({ name, value }) => value === null && !change.leftOut.includes(name))
+          .map(({ name }) => name)
+      : []
 
-      throw error
-    }
-
-    return true
+    await sendMemberMail(
+      env,
+      ownerEmail,
+      summaryMail(
+        every,
+        { change, unvalued, coming },
+        breakdown.baseCurrency,
+        settings.emailLanguage,
+      ),
+    )
   } catch (error) {
     errors.push(`summary mail: ${describeError(error)}`)
-
-    return false
   }
 }
 
-export type { SentSummaries }
-export { forgetSummaries, readSentSummaries, sendSummary }
+export { forgetSummaries, sendSummary }

@@ -19,9 +19,9 @@ Portofoliu cannot clear. A summary carries the net worth of a member.
 - Write them in `emailLanguage`. Each email names the page where the member switches it off.
 - Let `portfolio-prices` send the summary from its scheduled run, from 08:00 in the member's time
   zone: on Monday for the last 7 days, on the first of the month for the month before.
-- Store the day in R2 before the email goes. Put the old day back when the email service refuses
-  it. A day that is over is not made up for. Drop the day when the member leaves or stops.
-- Send the drift email after its rows in `alert-events` are stored, and only once.
+- Store the day in R2 before the email goes, and keep it when sending fails. A day that is over is
+  not made up for. Drop the day when the member leaves or stops.
+- Send the drift email after its rows in `alert-events` are stored, and do not retry it.
 - State both emails and what they carry in the privacy notice.
 
 ## Why
@@ -38,8 +38,8 @@ is no reason to change that.
 
 ## Consequences
 
-- A run that stops between storing the day and sending loses that email. The other order would send
-  it every 15 minutes while the fault lasts.
+- A summary that fails is lost. The email service can fail after it took the message, so a retry
+  every 15 minutes could fill a mailbox.
 - A drift email that fails is not sent again. The inbox still has the message.
 - A member who switches a summary on during its day gets it within 15 minutes.
 - The phone app does not have these two switches yet.

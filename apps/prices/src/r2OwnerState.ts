@@ -147,6 +147,7 @@ export {
   listPrefixKeys,
   ownerFromPrefixedKey,
   ownerStateKey,
+  R2_DELETE_BATCH_SIZE,
   R2_OWNER_CONCURRENCY,
   readOwnerStates,
   writeOwnerStates,
