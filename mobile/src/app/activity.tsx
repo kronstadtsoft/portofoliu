@@ -4,17 +4,23 @@ import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { useActivityQuery } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
+import { LABELS } from '@/i18n/labels'
+import { choicesOf, type EntryFilter, isFiltered, NO_FILTER, narrowed } from '@/lib/activityFilter'
 import { formatIsoMonth, formatNumber, formatQuantity } from '@/lib/format'
 import type { ActivityData } from '@/lib/types'
 import { DividendsCard } from '@/screens/DividendsCard'
+import { ChoiceField } from '@/ui/ChoiceField'
 import { EntryRow } from '@/ui/EntryRow'
-import { Button, Card, Kicker, Note, Notice } from '@/ui/primitives'
+import { Button, Card, Kicker, Note, Notice, SearchField } from '@/ui/primitives'
 import { Figure, useMoney } from '@/ui/returns'
 import { SheetScreen } from '@/ui/SheetScreen'
 import { space, TOUCH } from '@/ui/theme'
 
 /** How many entries each tap adds. A list of thousands at once would hold the screen up. */
 const STEP = 50
+
+/** A shorter list is read at a glance. */
+const WORTH_FILTERING = 5
 
 type Names = ReadonlyMap<number, string>
 
@@ -164,40 +170,129 @@ function Expected({ expected }: { readonly expected: ExpectedIncome }) {
   )
 }
 
+/** The words, the kind and the year that narrow the list. */
+function Filters({
+  data,
+  filter,
+  choosing,
+  onChoose,
+  onChange,
+}: {
+  readonly data: ActivityData
+  readonly filter: EntryFilter
+  /** Whether the kinds and the years are open. */
+  readonly choosing: boolean
+  readonly onChoose: () => void
+  readonly onChange: (filter: EntryFilter) => void
+}) {
+  const { t, locale } = useI18n()
+  const words = t.activity
+  const { types, years } = choicesOf(data.entries)
+  const common = { search: words.findYear, noMatch: words.noYear, more: '' }
+  return (
+    <View style={{ gap: space.md }}>
+      <SearchField
+        value={filter.query}
+        onChangeText={(query) => onChange({ ...filter, query })}
+        placeholder={words.find}
+      />
+      {choosing ? (
+        <>
+          <ChoiceField
+            {...common}
+            label={words.kind}
+            none={words.anyKind}
+            value={filter.type}
+            options={types.map((type) => ({
+              value: type,
+              label: LABELS[locale].transactionType[type],
+              also: [],
+            }))}
+            onChange={(type) => onChange({ ...filter, type })}
+          />
+          <ChoiceField
+            {...common}
+            label={words.year}
+            none={words.anyYear}
+            value={filter.year}
+            options={years.map((year) => ({ value: year, label: year, also: [] }))}
+            onChange={(year) => onChange({ ...filter, year })}
+          />
+        </>
+      ) : (
+        <Button label={words.narrow} variant="quiet" onPress={onChoose} />
+      )}
+    </View>
+  )
+}
+
 function Entries({
   data,
   names,
+  filter,
+  choosing,
   limit,
+  complete,
   loading,
   failed,
+  onChoose,
+  onFilter,
   onMore,
 }: {
   readonly data: ActivityData
   readonly names: Names
+  readonly filter: EntryFilter
+  readonly choosing: boolean
   readonly limit: number
+  /** Whether `data` has every entry, and not only the latest. */
+  readonly complete: boolean
   readonly loading: boolean
   readonly failed: boolean
+  readonly onChoose: () => void
+  readonly onFilter: (filter: EntryFilter) => void
   readonly onMore: () => void
 }) {
   const { t } = useI18n()
-  const shown = data.entries.slice(0, limit)
+  const words = t.activity
+  const filtered = isFiltered(filter)
+  const matching = filtered ? narrowed(data, filter) : data.entries
+  const shown = matching.slice(0, limit)
+  const isMore = complete ? shown.length < matching.length : !filtered || failed
   return (
     <View style={{ gap: space.md }}>
-      <Kicker>{t.activity.all}</Kicker>
-      <Card style={{ paddingVertical: 0 }}>
-        {shown.map((entry, index) => (
-          <EntryRow
-            key={entry.id}
-            entry={entry}
-            first={index === 0}
-            holding={names.get(entry.holdingId) ?? '—'}
-          />
-        ))}
-      </Card>
-      {failed ? <Notice tone="alert">{t.activity.moreFailed}</Notice> : null}
-      {shown.length >= data.count ? null : (
-        <Button label={t.activity.more} variant="quiet" busy={loading} onPress={onMore} />
+      <Kicker>{words.all}</Kicker>
+      {data.count < WORTH_FILTERING ? null : (
+        <Filters
+          data={data}
+          filter={filter}
+          choosing={choosing}
+          onChoose={onChoose}
+          onChange={onFilter}
+        />
       )}
+      {complete || failed || !(filtered || choosing) ? null : <Note>{words.searching}</Note>}
+      {filtered ? (
+        <>
+          {complete ? <Note>{counted(words.found, matching.length)}</Note> : null}
+          <Button label={words.clear} variant="quiet" onPress={() => onFilter(NO_FILTER)} />
+        </>
+      ) : null}
+      {shown.length === 0 ? null : (
+        <Card style={{ paddingVertical: 0 }}>
+          {shown.map((entry, index) => (
+            <EntryRow
+              key={entry.id}
+              entry={entry}
+              first={index === 0}
+              holding={names.get(entry.holdingId) ?? '—'}
+            />
+          ))}
+        </Card>
+      )}
+      {failed ? <Notice tone="alert">{words.moreFailed}</Notice> : null}
+      {isMore ? (
+        <Button label={words.more} variant="quiet" busy={loading} onPress={onMore} />
+      ) : null}
     </View>
   )
 }
@@ -205,9 +300,14 @@ function Entries({
 export default function ActivityScreen() {
   const { t } = useI18n()
   const [limit, setLimit] = useState(STEP)
+  const [filter, setFilter] = useState(NO_FILTER)
+  const [choosing, setChoosing] = useState(false)
   // The first screenful comes alone, and stays when the rest, read once asked for, does not come.
   const query = useActivityQuery(false)
-  const wantsAll = limit > STEP
+  const wantsAll =
+    limit > STEP ||
+    ((choosing || isFiltered(filter)) &&
+      (query.data?.entries.length ?? 0) < (query.data?.count ?? 0))
   const all = useActivityQuery(true, wantsAll)
   const moreFailed = wantsAll && all.isError && all.data === undefined
   return (
@@ -231,9 +331,17 @@ export default function ActivityScreen() {
               <Entries
                 data={data}
                 names={names}
+                filter={filter}
+                choosing={choosing}
                 limit={limit}
+                complete={data.entries.length >= data.count}
                 loading={all.isFetching}
                 failed={moreFailed}
+                onChoose={() => setChoosing(true)}
+                onFilter={(next) => {
+                  setFilter(next)
+                  setLimit(STEP)
+                }}
                 onMore={() => {
                   if (moreFailed) {
                     void all.refetch()

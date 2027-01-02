@@ -1020,6 +1020,7 @@ export function activityOf(store: DemoStore, all: boolean, now: Date): ActivityD
     entries: all ? entries : entries.slice(0, ACTIVITY_SHOWN),
     count: entries.length,
     names: store.holdings.map(({ id, name }) => [id, name]),
+    symbols: store.holdings.flatMap(({ id, symbol }) => (symbol === null ? [] : [[id, symbol]])),
     income: receivedIncome(entries, factorsTo(store.fxRates, baseCurrency), today),
     expected: expectedOf(store, now),
   }

@@ -434,6 +434,8 @@ export interface ActivityData {
   readonly count: number
   /** The name of each holding by its id. */
   readonly names: readonly (readonly [number, string])[]
+  /** The symbol of each holding that has one. An older server leaves it out. */
+  readonly symbols?: readonly (readonly [number, string])[]
   readonly income: ReceivedIncome | null
   /** Null when it could not be worked out. Its `dividends` stay on the server. */
   readonly expected: ExpectedIncome | null

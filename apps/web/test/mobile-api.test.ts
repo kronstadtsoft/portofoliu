@@ -1739,8 +1739,28 @@ describe('what the phone reads', () => {
     expect(await response.json()).toMatchObject({
       entries: [{ id: 9, holdingId: 4 }],
       names: [[4, holding.name]],
+      symbols: [],
       income: { lastYear: 12, byHolding: [{ holdingId: 4, amount: 12 }] },
     })
+  })
+
+  it('keeps the language of the phone for the alert emails, once', async () => {
+    const alert = { rule: 'crosses-below', threshold: 1, currency: 'EUR', holding: 4 }
+    const languages = () =>
+      sent()
+        .filter(({ path }) => path === '/api/user-settings/31')
+        .map(({ body }) => body)
+    answers['POST /api/alerts'] = () => Response.json({ doc: { id: 5 } }, { status: 201 })
+    answers['PATCH /api/user-settings/31'] = () => Response.json({ doc: { id: 31 } })
+
+    expect((await asMember('POST', 'alerts', alert)).ok).toBe(true)
+    expect(languages()).toEqual([])
+    expect((await asMember('POST', 'alerts?lang=ro', alert)).ok).toBe(true)
+    expect(languages()).toEqual([{ emailLanguage: 'ro' }])
+
+    answers['GET /api/user-settings/mine'] = () => Response.json({ id: 31, emailLanguage: 'ro' })
+    expect((await asMember('POST', 'alerts?lang=en', alert)).ok).toBe(true)
+    expect(languages()).toHaveLength(1)
   })
 
   it('adds an older entry to those of a holding when the phone opens it', async () => {

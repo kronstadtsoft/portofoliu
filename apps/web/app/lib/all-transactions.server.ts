@@ -41,6 +41,9 @@ export async function readAllTransactions(
     baseCurrency,
     dividends,
     names: portfolio.holdings.map(({ id, name }): readonly [number, string] => [id, name]),
+    symbols: portfolio.holdings.flatMap(({ id, symbol }): readonly (readonly [number, string])[] =>
+      symbol === null ? [] : [[id, symbol]],
+    ),
     income: receivedIncome(received, factorsTo(portfolio.fxRates, baseCurrency), today),
     // The days are for the calendar, and there can be a hundred of them.
     expected: expected === null ? null : { ...expected, dividends: [] },
