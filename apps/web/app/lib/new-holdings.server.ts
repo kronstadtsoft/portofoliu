@@ -112,6 +112,10 @@ export async function addHoldings(
   if (sent.length === 0) {
     return { state: 'added', ids, reasons }
   }
+  // Without the key, the member has not seen what would be added.
+  if (into.planKey === '') {
+    return { state: 'changed' }
+  }
   const response = await ask(cms, into.account, sent, into.planKey)
   if (!response.ok) {
     return response.status === CONFLICT

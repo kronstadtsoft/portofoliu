@@ -83,6 +83,8 @@ export const en = {
       'refresh-failed': 'Prices could not be refreshed. Try again later.',
       'row-not-saved': 'This row could not be saved. Save again to try once more.',
       'row-out-of-time': 'Not saved yet: the ledger did not get to it. Save again to finish.',
+      'row-holding-not-added': 'Not saved: its holding could not be added.',
+      'additions-not-checked': 'The new holdings could not be checked. Try again in a moment.',
       'file-unreadable': 'That file could not be opened. Choose it again, or another one.',
       'import-empty': 'Choose a file, or paste a list with its row of headings.',
       'import-no-list':
@@ -1286,6 +1288,9 @@ export const ro: Messages = {
       'row-not-saved': 'Rândul nu a putut fi salvat. Salvează din nou ca să mai încerci.',
       'row-out-of-time':
         'Nesalvat încă: registrul nu a ajuns la el. Salvează din nou ca să termini.',
+      'row-holding-not-added': 'Nesalvată: deținerea ei nu a putut fi adăugată.',
+      'additions-not-checked':
+        'Deținerile noi nu au putut fi verificate. Încearcă din nou peste puțin timp.',
       'file-unreadable': 'Fișierul nu a putut fi deschis. Alege-l din nou sau alege altul.',
       'import-empty': 'Alege un fișier sau lipește o listă, cu rândul de titluri.',
       'import-no-list':

@@ -44,6 +44,7 @@ import {
   SymbolSearchPart,
   Tick,
   useImportSteps,
+  wantsSymbol,
 } from '@/ui/listImport'
 import { Button, Card, Field, Kicker, Note, Notice } from '@/ui/primitives'
 import { useMoney } from '@/ui/returns'
@@ -143,7 +144,7 @@ const ListRow = memo(function HoldingRow({
   const { at, line, failure, listing } = row
   const problem = line?.action === 'problem' ? line.problem : null
   const [open, setOpen] = useState(
-    (problem !== null && FIXED_HERE.includes(problem)) || (listing?.several ?? null) !== null,
+    (problem !== null && FIXED_HERE.includes(problem)) || wantsSymbol(listing),
   )
   const name = row.name || fill(t.history.row, { n: String(at + 1) })
   // An import never changes the kind of a holding that is already there.
@@ -202,7 +203,7 @@ const ListRow = memo(function HoldingRow({
           <View style={{ flex: 1, gap: 2 }}>
             <Label>{name}</Label>
             {symbol === '' || symbol === name ? null : <Note>{symbol}</Note>}
-            {open || !listing?.found || symbol !== row.symbol ? null : (
+            {open || !listing || !('found' in listing) || symbol !== row.symbol ? null : (
               <Note>{fill(t.history.search.listing, { listing: listing.found })}</Note>
             )}
             {(leftOut ? [] : figures(line)).map((figure) => (

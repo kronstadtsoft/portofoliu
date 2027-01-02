@@ -258,6 +258,8 @@ const REASON_CODES: readonly (readonly [start: string, code: string])[] = [
   ['This row could not be saved.', 'row-not-saved'],
   ['Not saved: the import ran out of time.', 'row-out-of-time'],
   ['Not saved: this holding changed while the import was running.', 'row-changed'],
+  ['Not saved: its holding could not be added.', 'row-holding-not-added'],
+  ['The new holdings could not be checked.', 'additions-not-checked'],
   ['Too many imports in a short time.', 'import-too-often'],
   ['That account is archived', 'import-account-archived'],
   ['No account with that id', 'import-account-gone'],

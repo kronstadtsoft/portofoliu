@@ -1380,6 +1380,51 @@ describe('what the phone reads', () => {
     expect(recorded).toMatchObject([{ holding: 40 }])
   })
 
+  it('saves the other rows while a holding to add is in the account already', async () => {
+    const held = (id: number, account: number, symbol: string) => ({
+      ...{ id, account, symbol, name: symbol },
+      ...{ kind: 'stock', quantity: 1, valuation: 'market' },
+    })
+    answers['GET /api/accounts'] = page([7, 8].map((id) => ({ id, name: `Broker ${id}` })))
+    answers['GET /api/transactions'] = page([])
+    answers['GET /api/holdings'] = page([
+      held(1, 7, 'AAPL'),
+      held(2, 8, 'AAPL'),
+      held(3, 7, 'MSFT'),
+    ])
+    answers['POST /api/transactions/import'] = () => {
+      const { entries } = (calls.at(-1) as CmsCall).body as { entries: { requestId: string }[] }
+      return Response.json({ outcomes: entries.map(({ requestId }) => ({ requestId })) })
+    }
+    const step = async (fields: readonly (readonly [string, string])[]) => {
+      const form = new FormData()
+      for (const [name, value] of [...fields, [CAN_ADD, '1'] as const]) {
+        form.append(name, value)
+      }
+      const response = await asMember('POST', 'transactions/import', form)
+      return (await response.json()) as { state: string; review: HistoryReview }
+    }
+    const text = [
+      'Date;Type;Symbol;Quantity;Total;Currency',
+      '2025-03-14;Buy;AAPL;3;300,50;EUR',
+      '2025-04-15;Buy;MSFT;1;210,25;EUR',
+    ].join('\n')
+    const first = (await step([['text', text]])).review
+    expect(first.additions?.holdings).toMatchObject([{ alike: true, adding: false }])
+    const answered = historyAnswersOf(first)
+    const ticked = {
+      ...answered,
+      account: 7,
+      additions: { 0: { symbol: 'AAPL', kind: 'stock', adding: true } },
+    } as const
+    const second = (await step(historyFields(first, ticked, 'check'))).review
+    expect(second.additions).toMatchObject({ planKey: '', holdings: [{ problem: 'in-account' }] })
+    expect(second.rows.map(({ blocked }) => blocked)).toEqual([true, false])
+    const saved = await step(historyFields(second, historyAnswersOf(second), 'save'))
+    expect(saved).toMatchObject({ notice: { code: 'partly-saved', saved: 1, of: 2 } })
+    expect(saved.review.rows[0]?.failure?.code).toBe('row-holding-not-added')
+  })
+
   it('offers no new holdings to an app that cannot show them', async () => {
     answers['GET /api/transactions'] = page([])
     answers['GET /api/holdings'] = page([])

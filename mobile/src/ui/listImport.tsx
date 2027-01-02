@@ -250,6 +250,10 @@ export function SymbolSearchPart({
   )
 }
 
+/** Whether the search left the symbol of a row to the member. */
+export const wantsSymbol = (listing: ListingHint | null | undefined): boolean =>
+  listing ? 'several' in listing : false
+
 /** What the search found for one row: the listing it filled in, or the ones to choose from. */
 export function ListingPart({
   listing,
@@ -270,11 +274,11 @@ export function ListingPart({
   if (!listing) {
     return null
   }
-  const { found, several } = listing
-  if (found !== null) {
-    return symbol === read ? <Note>{fill(words.listing, { listing: found })}</Note> : null
+  if ('found' in listing) {
+    return symbol === read ? <Note>{fill(words.listing, { listing: listing.found })}</Note> : null
   }
-  return several === null || several.length === 0 ? (
+  const { several } = listing
+  return several.length === 0 ? (
     <Note>{words.noListing}</Note>
   ) : (
     <View style={{ gap: space.xs }}>

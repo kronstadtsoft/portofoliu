@@ -92,11 +92,11 @@ export function listingHint(
   const only = onlyListing(lookup, isin)
   if (only !== null) {
     return only.symbol === symbol
-      ? { found: [only.name, only.exchange].filter(Boolean).join(', '), several: null }
+      ? { found: [only.name, only.exchange].filter(Boolean).join(', ') }
       : null
   }
   const several = asked.get(isin ?? '')
-  return several === undefined || symbol !== '' ? null : { found: null, several }
+  return several === undefined || symbol !== '' ? null : { several }
 }
 
 /** The search as the phone shows it. */

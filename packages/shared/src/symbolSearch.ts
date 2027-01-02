@@ -22,9 +22,8 @@ export interface SymbolSearch {
 }
 
 /** What is known of the symbol of one row. */
-export interface ListingHint {
+export type ListingHint =
   /** The one listing that was just found and filled in. */
-  readonly found: string | null
-  /** The symbols to choose from, none when nothing was found. Null when that was not asked. */
-  readonly several: readonly string[] | null
-}
+  | { readonly found: string }
+  /** The symbols to choose from, none when nothing was found. */
+  | { readonly several: readonly string[] }

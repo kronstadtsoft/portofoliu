@@ -48,6 +48,7 @@ import {
   SymbolSearchPart,
   Tick,
   useImportSteps,
+  wantsSymbol,
 } from '@/ui/listImport'
 import { Button, Card, Field, Kicker, MonoText, Note, Notice } from '@/ui/primitives'
 import { useMoney } from '@/ui/returns'
@@ -206,7 +207,7 @@ const HoldingsPart = memo(function HoldingsFields({
 })
 
 /** Problems of a symbol or kind, which the two fields of a holding can solve. */
-const TYPED_HERE: readonly AdditionProblem[] = ['symbol', 'needs-symbol', 'kind', 'value']
+const TYPED_HERE: readonly AdditionProblem[] = ['symbol', 'needs-symbol', 'kind']
 
 const NEW_KINDS = HOLDING_KINDS.filter((kind) => kind !== LIABILITY_KIND)
 
@@ -232,8 +233,7 @@ function AdditionRow({
   // What the server said stands only for what it was asked.
   const problem = adding && symbol === one.symbol && kind === one.kind ? one.problem : null
   const [open, setOpen] = useState(
-    (one.problem !== null && TYPED_HERE.includes(one.problem)) ||
-      (listing?.several ?? null) !== null,
+    (one.problem !== null && TYPED_HERE.includes(one.problem)) || wantsSymbol(listing),
   )
   const held = [
     closedOn === null
@@ -268,7 +268,7 @@ function AdditionRow({
             <Label>{label}</Label>
             <Note>{[symbol === label ? '' : symbol, kinds[kind]].filter(Boolean).join(' · ')}</Note>
             <Note>{held}</Note>
-            {open || !listing?.found || symbol !== one.symbol ? null : (
+            {open || !listing || !('found' in listing) || symbol !== one.symbol ? null : (
               <Note>{fill(t.history.search.listing, { listing: listing.found })}</Note>
             )}
             {problem === null ? null : (
@@ -569,8 +569,10 @@ function ReviewStep({
     answers.leftOut.length === read.leftOut.length &&
     answers.leftOut.every((at) => read.leftOut.includes(at))
   // Also when other rows cannot be saved: those say why themselves, and a new reading may help.
+  // One like a holding that is there starts without a tick, and is the member's to add.
   const nothingNew =
     !changed &&
+    !review.additions?.holdings.some(({ alike, adding }) => alike && !adding) &&
     (nothingNewIn(review) ||
       (offeredRows(review).length === 0 && historyCounts(review.rows).recorded > 0))
   // A list without types can still be read, by the sign of its quantities.
@@ -583,6 +585,8 @@ function ReviewStep({
   const fresh = offeredRows(review).filter(({ at }) => !answers.leftOut.includes(at))
   const blocked = fresh.filter((row) => row.blocked === true).length
   const saves = fresh.length - blocked
+  // A holding can be added by hand meanwhile, so a list that waits for one can be checked again.
+  const checks = changed || (saves === 0 && blocked > 0)
   const check = () => send(historyFields(review, answers, 'check'))
   const { leftOut, holdings, columns, dayOrder, decimalMark, currency } = answers
   const ticked = {
@@ -602,15 +606,15 @@ function ReviewStep({
       error={error}
       busy={busy}
       guard={{ unsaved: !nothingNew || changed, newer: null }}
-      ready={changed || nothingNew || saves > 0}
+      ready={checks || nothingNew || saves > 0}
       onSave={
-        changed
+        checks
           ? check
           : nothingNew
             ? closeScreen
             : () => send(historyFields(review, answers, 'save'))
       }
-      saveLabel={changed ? words.again : nothingNew ? t.common.done : counted(words.save, saves)}
+      saveLabel={checks ? words.again : nothingNew ? t.common.done : counted(words.save, saves)}
       busyLabel={busyLabel}
       actions={<Button label={words.restart} variant="quiet" disabled={busy} onPress={restart} />}
     >

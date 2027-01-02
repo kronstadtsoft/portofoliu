@@ -212,15 +212,13 @@ export async function importHistory(
   const importId = IMPORT_ID.test(sentId) ? sentId : crypto.randomUUID()
   const account = newAccountOf(form, portfolio.accounts)
   const addKey = textOf(form, 'addKey')
-  const adding = list.newHoldings.some((one) => one.adding)
   const asked = textOf(form, 'intent') === 'save'
   const unchecked = { account, planKey: '', problems: new Map() }
   const shown = await reviewOf(cms, list, { portfolio, recorded, importId, additions: unchecked })
   const added =
     asked &&
     textOf(form, 'readFrom') === readFrom(list.reading.columns) &&
-    textOf(form, 'readingKey') === shown.readingKey &&
-    (!adding || addKey !== '')
+    textOf(form, 'readingKey') === shown.readingKey
       ? await addHoldings(cms, list, { account, held: portfolio.holdings, planKey: addKey })
       : null
   if (added?.state === 'refused') {

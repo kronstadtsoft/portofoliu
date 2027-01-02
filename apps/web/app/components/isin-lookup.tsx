@@ -25,15 +25,16 @@ export function ListingNote({
   if (hint === null) {
     return null
   }
-  const { found, several } = hint
-  return found === null ? (
+  return 'several' in hint ? (
     <p className="mt-1 text-xs text-flag-ink">
-      {several === null || several.length === 0
+      {hint.several.length === 0
         ? t('No listing found for this ISIN. Type the symbol.')
-        : t('Several listings: {symbols}. Type the one you hold.', { symbols: several.join(', ') })}
+        : t('Several listings: {symbols}. Type the one you hold.', {
+            symbols: hint.several.join(', '),
+          })}
     </p>
   ) : (
-    <p className="mt-1 text-xs text-ink-soft">{t('Found: {listing}', { listing: found })}</p>
+    <p className="mt-1 text-xs text-ink-soft">{t('Found: {listing}', { listing: hint.found })}</p>
   )
 }
 
