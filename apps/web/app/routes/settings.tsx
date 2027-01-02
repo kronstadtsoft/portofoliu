@@ -16,6 +16,7 @@ import {
   TagList,
 } from '../components/settings-ui'
 import { socialNoteOf } from '../components/social-auth'
+import { APPEARANCE_ID, ThemeLinks } from '../components/theme-links'
 import { AccentLink, Button, FormNotice, Notice, PageHeading, SavedNotice } from '../components/ui'
 import { phrase, said, t } from '../i18n/text'
 import { API_KEYS_LEDE, apiKeySection, apiKeyUsageQuery, type MintedKey } from '../lib/api-keys'
@@ -370,6 +371,13 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
         lede={t('The language of this website in this browser. The phone app has its own.')}
       >
         <LanguageLinks className="text-sm" />
+      </SettingsSection>
+
+      <SettingsSection
+        title={t('Appearance')}
+        lede={t('Light or dark colours for this website in this browser.')}
+      >
+        <ThemeLinks id={APPEARANCE_ID} className="text-sm" />
       </SettingsSection>
 
       <SettingsSection

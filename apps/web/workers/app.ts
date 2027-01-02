@@ -1,5 +1,4 @@
 import { createRequestHandler, RouterContextProvider, type ServerBuild } from 'react-router'
-import { withoutLanguage } from '../app/i18n/language'
 import { inLanguageOf } from '../app/i18n/language.server'
 import { cloudflareContext } from '../app/lib/context'
 import {
@@ -7,12 +6,15 @@ import {
   hasSampleCookie,
   languageCookie,
   setsSessionCookie,
+  themeCookie,
   tokenFromCookie,
 } from '../app/lib/cookies.server'
 import { secureResponse } from '../app/lib/frame.server'
 import { rejectCrossOrigin } from '../app/lib/guard.server'
-import { isIndexable, markUnindexed } from '../app/lib/indexing'
+import { markUnindexed } from '../app/lib/indexing'
+import { plainAddress } from '../app/lib/plain-address'
 import { slideSession } from '../app/lib/session.server'
+import { inThemeOf } from '../app/lib/theme.server'
 
 const mode = import.meta.env.MODE
 
@@ -53,17 +55,20 @@ export default {
     const slid = await slideSession(env, request)
     const context = new RouterContextProvider()
     context.set(cloudflareContext, { env, ctx })
-    const plain = isIndexable(new URL(request.url).pathname) ? null : withoutLanguage(request)
+    const plain = plainAddress(request)
     const response =
       plain === null
-        ? await inLanguageOf(request, () => handleRoute(slid.request, context))
+        ? await inLanguageOf(request, () =>
+            inThemeOf(request, () => handleRoute(slid.request, context)),
+          )
         : new Response(null, { status: 302, headers: { Location: plain } })
     if (slid.setCookie !== null && !setsSessionCookie(response.headers)) {
       response.headers.append('Set-Cookie', slid.setCookie)
     }
-    const language = languageCookie(request)
-    if (language !== null) {
-      response.headers.append('Set-Cookie', language)
+    for (const choice of [languageCookie(request), themeCookie(request)]) {
+      if (choice !== null) {
+        response.headers.append('Set-Cookie', choice)
+      }
     }
     // A session ends the look around in the sample, which would otherwise come back once the
     // session runs out. The request that signs in with Apple does not carry the sample's cookie,

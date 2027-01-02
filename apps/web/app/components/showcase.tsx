@@ -3,6 +3,7 @@ import { type KeyboardEvent, useId, useState } from 'react'
 import { currentLanguage } from '../i18n/language'
 import { phrase, rich, said, t } from '../i18n/text'
 import { CLAUDE_DIRECTORY_LABEL, CLAUDE_DIRECTORY_URL } from '../lib/assistant'
+import { currentTheme } from '../lib/theme'
 import { AccentLink, KICKER, Money } from './ui'
 
 export type ShowcaseTabId = 'net-worth' | 'holdings' | 'research' | 'claude'
@@ -117,32 +118,36 @@ const DEMO_BUY_ZONES = [
   },
 ] as const
 
+/** The pictures in the colours that the visitor chose, or else in those of the device. */
 function ScreenPreview({ tab }: { tab: ScreenTab }) {
+  const theme = currentTheme()
+  const mobile = { type: 'image/webp', width: tab.mobileWidth, height: tab.mobileHeight }
+  const desktop = { type: 'image/webp', width: tab.desktopWidth, height: tab.desktopHeight }
+  const plain = theme === 'dark' ? 'dark' : 'light'
+  const followsDevice = theme === 'system'
   return (
     <picture>
-      <source
-        media="(max-width: 639px) and (prefers-color-scheme: dark)"
-        srcSet={pictureOf(tab.picture, 'dark-mobile')}
-        type="image/webp"
-        width={tab.mobileWidth}
-        height={tab.mobileHeight}
-      />
+      {followsDevice ? (
+        <source
+          media="(max-width: 639px) and (prefers-color-scheme: dark)"
+          srcSet={pictureOf(tab.picture, 'dark-mobile')}
+          {...mobile}
+        />
+      ) : null}
       <source
         media="(max-width: 639px)"
-        srcSet={pictureOf(tab.picture, 'light-mobile')}
-        type="image/webp"
-        width={tab.mobileWidth}
-        height={tab.mobileHeight}
+        srcSet={pictureOf(tab.picture, `${plain}-mobile`)}
+        {...mobile}
       />
-      <source
-        media="(prefers-color-scheme: dark)"
-        srcSet={pictureOf(tab.picture, 'dark')}
-        type="image/webp"
-        width={tab.desktopWidth}
-        height={tab.desktopHeight}
-      />
+      {followsDevice ? (
+        <source
+          media="(prefers-color-scheme: dark)"
+          srcSet={pictureOf(tab.picture, 'dark')}
+          {...desktop}
+        />
+      ) : null}
       <img
-        src={pictureOf(tab.picture, 'light')}
+        src={pictureOf(tab.picture, plain)}
         alt={said(tab.alt)}
         width={tab.desktopWidth}
         height={tab.desktopHeight}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigation } from 'react-router'
 import { rich, t } from '../i18n/text'
+import { currentTheme } from '../lib/theme'
 import { TURNSTILE_FIELD, TURNSTILE_SCRIPT_URL, type TurnstileAction } from '../lib/turnstile'
 import { KICKER, Notice } from './ui'
 
@@ -11,6 +12,7 @@ interface RenderOptions {
   readonly appearance: 'always' | 'execute' | 'interaction-only'
   readonly size: string
   readonly 'response-field': boolean
+  readonly theme: 'auto' | 'light' | 'dark'
   readonly callback: (token: string) => void
   readonly 'expired-callback': () => void
   readonly 'error-callback': () => void
@@ -107,6 +109,7 @@ export function TurnstileField({
 
     const draw = () => {
       const api = globalThis.turnstile
+      const theme = currentTheme()
       if (cancelled || api === undefined || holder.current === null) {
         return
       }
@@ -115,6 +118,7 @@ export function TurnstileField({
         action,
         appearance: 'interaction-only',
         size: 'flexible',
+        theme: theme === 'system' ? 'auto' : theme,
         'response-field': false,
         callback: (value) => {
           const pressed = held.current

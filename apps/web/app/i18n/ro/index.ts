@@ -2337,6 +2337,12 @@ export const RO = {
   'Your membership': 'Contul tău',
   'The language of this website in this browser. The phone app has its own.':
     'Limba site-ului în acest browser. Aplicația de telefon o are pe a ei.',
+  Appearance: 'Aspect',
+  'Light or dark colours for this website in this browser.':
+    'Culori luminoase sau întunecate pentru acest site, în acest browser.',
+  'Same as the device': 'La fel ca dispozitivul',
+  Light: 'Luminos',
+  Dark: 'Întunecat',
   'The currency every total is converted into, and how long a figure stays believable.':
     'Moneda în care este convertit fiecare total și cât timp rămâne credibilă o cifră.',
   'Save valuation settings': 'Salvează setările de evaluare',

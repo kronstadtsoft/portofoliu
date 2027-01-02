@@ -72,8 +72,18 @@
 html,
 body {
   @apply bg-paper text-ink font-sans antialiased;
+}
 
+html {
   color-scheme: light dark;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 ::selection {
@@ -99,6 +109,7 @@ body {
 /* Unlayered, so it outranks every utility. A printed page is a net-worth statement: the figures, not the controls around them. */
 @media print {
   html,
+  html[data-theme],
   body {
     color-scheme: light;
     background: none;

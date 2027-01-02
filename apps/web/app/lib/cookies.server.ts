@@ -2,6 +2,7 @@ import { SESSION_SECONDS, SIGNUP_LINK_HOURS, TWO_STEP_CHALLENGE_SECONDS } from '
 import { askedLanguage, keptLanguage, LANGUAGE_COOKIE } from '../i18n/language'
 import { cookieValue } from './cookie-value'
 import { HIDE_AMOUNTS_COOKIE } from './hide-amounts'
+import { askedTheme, keptTheme, THEME_COOKIE } from './theme'
 
 const SESSION_COOKIE = '__Host-payload-token'
 const RESET_COOKIE = '__Host-reset-token'
@@ -45,6 +46,17 @@ export function languageCookie(request: Request): string | null {
   return asked === null || asked === keptLanguage(request)
     ? null
     : `${LANGUAGE_COOKIE}=${asked}; ${attributes(YEAR_SECONDS)}`
+}
+
+/** Remembers the colours that a link asked for, or null when there is nothing new to remember. */
+export function themeCookie(request: Request): string | null {
+  const asked = askedTheme(request)
+  if (asked === null || asked === keptTheme(request)) {
+    return null
+  }
+  return asked === 'system'
+    ? `${THEME_COOKIE}=; ${attributes(0)}`
+    : `${THEME_COOKIE}=${asked}; ${attributes(YEAR_SECONDS)}`
 }
 
 export function clearedSampleCookie(): string {

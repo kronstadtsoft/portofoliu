@@ -116,8 +116,9 @@ export default function Privacy() {
           it holds the choice and nothing about you. If you open the sample portfolio before signing
           up, one more cookie remembers that until you leave it or close the browser, and it holds
           nothing about you either. If you choose a language, one more cookie remembers it on this
-          browser for a year, and nothing else. None follows you anywhere. The three forms that
-          cause an email to be sent — signing up, asking for a new sign-up link, and asking for a
+          browser for a year, and nothing else. If you choose light or dark colours, one more cookie
+          remembers that in the same way. None follows you anywhere. The three forms that cause an
+          email to be sent — signing up, asking for a new sign-up link, and asking for a
           password-reset link — also carry a Cloudflare Turnstile check, the quiet box that tells
           people from robots, and so does the sign-in form once one address has been tried several
           times in a minute. That count is kept for a minute against a keyed hash of the address,
