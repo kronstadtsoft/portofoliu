@@ -569,12 +569,13 @@ function ReviewStep({
     answers.leftOut.length === read.leftOut.length &&
     answers.leftOut.every((at) => read.leftOut.includes(at))
   // Also when other rows cannot be saved: those say why themselves, and a new reading may help.
-  // One like a holding that is there starts without a tick, and is the member's to add.
-  const nothingNew =
+  const nothingToSave =
     !changed &&
-    !review.additions?.holdings.some(({ alike, adding }) => alike && !adding) &&
     (nothingNewIn(review) ||
       (offeredRows(review).length === 0 && historyCounts(review.rows).recorded > 0))
+  // One like a holding that is there starts without a tick, and is the member's to add.
+  const nothingNew =
+    nothingToSave && !review.additions?.holdings.some(({ alike, adding }) => alike && !adding)
   // A list without types can still be read, by the sign of its quantities.
   const unread = { date: true, type: review.rows.every(({ state }) => state === 'type') }
   const missing = (['date', 'type'] as const).filter(
@@ -605,16 +606,16 @@ function ReviewStep({
       title={words.title}
       error={error}
       busy={busy}
-      guard={{ unsaved: !nothingNew || changed, newer: null }}
-      ready={checks || nothingNew || saves > 0}
+      guard={{ unsaved: !nothingToSave, newer: null }}
+      ready={checks || nothingToSave || saves > 0}
       onSave={
         checks
           ? check
-          : nothingNew
+          : nothingToSave
             ? closeScreen
             : () => send(historyFields(review, answers, 'save'))
       }
-      saveLabel={checks ? words.again : nothingNew ? t.common.done : counted(words.save, saves)}
+      saveLabel={checks ? words.again : nothingToSave ? t.common.done : counted(words.save, saves)}
       busyLabel={busyLabel}
       actions={<Button label={words.restart} variant="quiet" disabled={busy} onPress={restart} />}
     >
