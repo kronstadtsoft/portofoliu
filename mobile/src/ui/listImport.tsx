@@ -45,7 +45,7 @@ export function Tick({ state }: { readonly state: 'on' | 'off' | 'none' }) {
   )
 }
 
-export function Choice<Value extends string | number | null>({
+export function Choice<Value extends string | number | null | undefined>({
   label,
   note,
   value,

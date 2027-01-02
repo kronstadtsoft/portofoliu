@@ -561,6 +561,8 @@ export const en = {
     lede: 'Bring in what you hold from an Excel or CSV file of your broker. You see what would be added and changed before anything is saved, and an import never closes a holding.',
     pasteHint: `Include the row with the headings. Up to ${MAX_IMPORT_ROWS} rows.`,
     accountNote: 'The list is compared with the open holdings in this account.',
+    pickAccount:
+      'Pick the account that the list is from. It is compared with the open holdings in it.',
     field: {
       name: 'Name',
       symbol: 'Symbol',
@@ -1727,6 +1729,7 @@ export const ro: Messages = {
     lede: 'Adu ce deții dintr-un fișier Excel sau CSV de la broker. Vezi ce s-ar adăuga și ce s-ar schimba înainte să se salveze ceva, iar un import nu închide niciodată o deținere.',
     pasteHint: `Include și rândul cu titlurile coloanelor. Cel mult ${MAX_IMPORT_ROWS} de rânduri.`,
     accountNote: 'Lista este comparată cu deținerile deschise din acest cont.',
+    pickAccount: 'Alege contul din care vine lista. Este comparată cu deținerile deschise din el.',
     field: {
       name: 'Nume',
       symbol: 'Simbol',

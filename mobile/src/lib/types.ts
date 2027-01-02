@@ -309,6 +309,8 @@ export interface AlertBoard {
   readonly hasZone: boolean
   /** Why no alert can watch this record, when none can. */
   readonly unwatched: 'no-symbol' | 'no-feed' | 'closed' | null
+  /** Says it for a delisted holding, which `unwatched` calls one without a feed for older apps. */
+  readonly delisted?: boolean
   /** The currency of the latest price, which a new price alert is written in. */
   readonly currency: string
   readonly price: number | null

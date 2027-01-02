@@ -68,6 +68,8 @@ export function SheetScreen<T>({
       <Stack.Screen
         options={{
           title,
+          // Android draws its back arrow on a sheet too, and Done already closes it.
+          headerBackVisible: false,
           headerRight: () => <DoneButton />,
         }}
       />

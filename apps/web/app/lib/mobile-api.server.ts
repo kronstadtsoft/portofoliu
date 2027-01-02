@@ -839,8 +839,9 @@ async function handleHoldingAlerts(ctx: AuthedContext, id: string): Promise<Resp
     alerts: {
       rows: board.rows,
       hasZone: false,
-      // The installed apps have no words for a delisted holding.
+      // The apps installed before 2027 have no words for a delisted holding. Newer ones read `delisted`.
       unwatched: unwatched === 'delisted' ? 'no-feed' : unwatched,
+      delisted: unwatched === 'delisted',
       currency: currency ?? settings.baseCurrency,
       price,
     },

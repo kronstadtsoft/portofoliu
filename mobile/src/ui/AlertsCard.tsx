@@ -119,7 +119,7 @@ export function AlertsCard({
           ? pushed
             ? t.alerts.ledePhone
             : t.alerts.lede
-          : t.alerts.unwatched[board.unwatched]}
+          : t.alerts.unwatched[board.delisted ? 'delisted' : board.unwatched]}
       </Text>
       {error === null ? null : <Notice tone="alert">{error}</Notice>}
 

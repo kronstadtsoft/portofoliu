@@ -54,19 +54,20 @@ function AccountChoice({
   onChange,
 }: {
   readonly accounts: readonly AccountItem[]
-  readonly value: number | null
+  /** Undefined until one is picked. */
+  readonly value: number | null | undefined
   readonly onChange: (account: number | null) => void
 }) {
   const { t } = useI18n()
   return (
-    <Choice<number | null>
+    <Choice<number | null | undefined>
       label={t.holdings.account}
       value={value}
       options={[
         ...accounts.map(({ id, name }) => ({ value: id, label: name })),
         { value: null, label: t.common.heldDirectly },
       ]}
-      onChange={onChange}
+      onChange={(next) => onChange(next ?? null)}
     />
   )
 }
@@ -413,8 +414,10 @@ export default function HoldingsImportScreen() {
   const query = useHoldingsQuery('account')
   const accounts = (query.data?.accounts ?? []).filter(({ archived }) => !archived)
   const [account, setAccount] = useState<number | null | undefined>(undefined)
-  // Picked once they are read anew, and then kept: a later read cannot move a list being pasted.
-  if (account === undefined && query.data !== undefined && !query.isFetching) {
+  const known = query.data !== undefined && !query.isFetching
+  // A single account is picked once it is read, and then kept: a later read cannot move a list
+  // being pasted. Of several the member says which, as a wrong guess would change another one.
+  if (account === undefined && known && accounts.length <= 1) {
     setAccount(accounts[0]?.id ?? null)
   }
   const { answer, sheet, step, send, restart, start } = useImportSteps<Reviewed>(
@@ -458,8 +461,8 @@ export default function HoldingsImportScreen() {
       ready={account !== undefined}
       send={(fields, file) => send([...fields, ['account', String(account ?? '')]], file)}
     >
-      <AccountChoice accounts={accounts} value={account ?? null} onChange={setAccount} />
-      <Note>{words.accountNote}</Note>
+      <AccountChoice accounts={accounts} value={account} onChange={setAccount} />
+      <Note>{known && account === undefined ? words.pickAccount : words.accountNote}</Note>
     </ImportStart>
   )
 }
