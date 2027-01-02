@@ -4,6 +4,7 @@ import {
   type HistoryRow,
   type HistoryRowState,
   historyOutlooks,
+  isIncome,
   isTrade,
   LIABILITY_KIND,
   MS_PER_DAY,
@@ -27,7 +28,7 @@ import { answering, BadInput, WRITING } from '../shape'
 import { writeTool } from './metadata'
 import { importTransactionsOutput } from './outputs'
 import { GAP_NOTES, toEntry, toHeld } from './transactions'
-import { currency, MAX_AMOUNT, moneyAmount, recordId } from './values'
+import { currency, MAX_AMOUNT, MAX_NOTE_LENGTH, moneyAmount, recordId } from './values'
 
 /** What an assistant can write out in one call, and a member can look over in one answer. */
 const MAX_ROWS = 200
@@ -64,12 +65,16 @@ const importRow = z.strictObject({
       'received after withheld tax for income.',
   ),
   currency: currency.describe('Currency of the amount.'),
+  taxWithheld: moneyAmount
+    .optional()
+    .describe('Tax kept back from a dividend or interest, on top of the amount.'),
+  notes: z.string().max(MAX_NOTE_LENGTH).optional().describe('Notes about it.'),
 })
 
 type SentRow = z.infer<typeof importRow>
 
 const readRow = (row: SentRow, tomorrow: string): HistoryRow['read'] => {
-  const { type, date, quantity = null, amount, currency: paidIn } = row
+  const { type, date, quantity = null, amount, currency: paidIn, taxWithheld, notes } = row
 
   if (date > tomorrow) {
     return 'date'
@@ -83,7 +88,15 @@ const readRow = (row: SentRow, tomorrow: string): HistoryRow['read'] => {
     return 'amount'
   }
 
-  return { type, day: date, quantity: isTrade(type) ? quantity : null, amount, currency: paidIn }
+  return {
+    type,
+    day: date,
+    quantity: isTrade(type) ? quantity : null,
+    amount,
+    currency: paidIn,
+    ...(taxWithheld === undefined ? {} : { taxWithheld }),
+    ...(notes === undefined || notes === '' ? {} : { notes }),
+  }
 }
 
 const NOT_REACHED = 'The ledger did not get to this row yet.'
@@ -161,6 +174,16 @@ const importRows = async (
   sent: readonly SentRow[],
   planKey: string | undefined,
 ): Promise<unknown> => {
+  const taxed = sent.findIndex(
+    ({ type, taxWithheld }) => taxWithheld !== undefined && !isIncome(type),
+  )
+
+  if (taxed !== -1) {
+    throw new BadInput(
+      `Nothing was saved. Row ${taxed + 1}, taxWithheld: only a dividend or interest has it.`,
+    )
+  }
+
   const [everyHolding, recorded] = await Promise.all([
     listAllHoldings(cms),
     listedAll(cms, '/api/transactions', { sort: '-date,-id' }, toEntry),

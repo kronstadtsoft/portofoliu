@@ -471,10 +471,15 @@ function TrendBody({
   )
 }
 
-function TrendCard(props: {
+function TrendCard({
+  alertsLinked,
+  ...props
+}: {
   range: HistoryRange
   history: Loaded['history']
   baseCurrency: string
+  /** The card of new alerts above already has the link. */
+  alertsLinked: boolean
 }) {
   return (
     <Card className="flex flex-col gap-4 p-6 max-sm:p-5">
@@ -486,7 +491,7 @@ function TrendCard(props: {
       <p className="flex flex-wrap gap-x-5 gap-y-2 text-sm" data-print="hide">
         <AccentLink to="/summary">{t('See what changed this week')}</AccentLink>
         <AccentLink to="/return">{t('See what your investments returned')}</AccentLink>
-        <AccentLink to="/alerts">{t('See all your alerts')}</AccentLink>
+        {alertsLinked ? null : <AccentLink to="/alerts">{t('See all your alerts')}</AccentLink>}
       </p>
     </Card>
   )
@@ -787,7 +792,12 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
             ) : null}
           </Card>
         )}
-        <TrendCard range={range} history={history} baseCurrency={baseCurrency} />
+        <TrendCard
+          range={range}
+          history={history}
+          baseCurrency={baseCurrency}
+          alertsLinked={!inbox.unavailable && inbox.rows.length > 0}
+        />
         {targets === null ? null : <TargetsCard rows={targets} currency={baseCurrency} />}
         {currencies.every((share) => share.currency === baseCurrency) ? null : (
           <Card className="p-6 max-sm:p-5 lg:col-span-2">

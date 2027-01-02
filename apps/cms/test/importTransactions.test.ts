@@ -65,12 +65,12 @@ describe('a history of transactions', () => {
     const { saved, create, send } = staged()
     const { outcomes } = await send([
       entry('import-1:0', { changesHolding: true, owner: 3 }),
-      entry('import-1:1', { type: 'dividend', quantity: null }),
+      entry('import-1:1', { type: 'dividend', quantity: null, taxWithheld: 15, notes: 'May' }),
     ])
     expect(outcomes).toEqual([{ requestId: 'import-1:0' }, { requestId: 'import-1:1' }])
     expect(saved).toMatchObject([
       { owner: MEMBER, changesHolding: false, type: 'buy' },
-      { owner: MEMBER, changesHolding: false, type: 'dividend' },
+      { owner: MEMBER, changesHolding: false, type: 'dividend', taxWithheld: 15, notes: 'May' },
     ])
     expect(create.mock.calls[0]?.[0]).toMatchObject({ overrideAccess: false })
   })

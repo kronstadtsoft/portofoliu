@@ -114,8 +114,17 @@ test('a member corrects the kind of a row, and a debt is taken for one', async (
   let tenant: Tenant | undefined
   try {
     tenant = await createTenant(playwright, owner, 'kinds', String(Date.now()))
+    for (const name of ['Banca', 'Broker']) {
+      await createDoc(tenant.api, 'accounts', { name, type: 'bank', currency: 'EUR' })
+    }
     const page = await tenantPage(browser, tenant)
     await page.goto('/holdings/import')
+    // With two accounts none is taken for granted, and nothing is read before one is picked.
+    const account = page.getByRole('combobox', { name: 'Account' })
+    await expect(account).toHaveValue('')
+    await page.getByRole('button', { name: 'Check the list' }).click()
+    await expect(account).toBeFocused()
+    await account.selectOption('Held directly')
     await page
       .getByLabel('Or paste the list')
       .fill('Denumire;Tip;Valoare\nCasa;Împrumut;90000,50\nTeren;Altceva;1000,50')

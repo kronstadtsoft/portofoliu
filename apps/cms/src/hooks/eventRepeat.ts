@@ -1,7 +1,29 @@
-import { eventRepeatOf, nextRepeat } from '@portfolio/shared'
-import type { CollectionAfterChangeHook } from 'payload'
+import {
+  asNonEmptyString,
+  canonicalTimeZone,
+  DEFAULT_USER_SETTINGS,
+  dayIn,
+  eventRepeatOf,
+  nextRepeat,
+} from '@portfolio/shared'
+import type { CollectionAfterChangeHook, PayloadRequest } from 'payload'
 import { findOwnRows, ownerIdOf } from '../fields/owner'
 import type { Event as EventDoc } from '../payload-types'
+
+/** Today where the member is: after midnight there, it can still be yesterday in UTC. */
+const todayOf = async (req: PayloadRequest, owner: number): Promise<string> => {
+  const [settings] = await findOwnRows(
+    req,
+    'user-settings',
+    { owner: { equals: owner } },
+    { timeZone: true },
+  )
+  return dayIn(
+    new Date(),
+    canonicalTimeZone(asNonEmptyString(settings?.['timeZone']) ?? '') ??
+      DEFAULT_USER_SETTINGS.timeZone,
+  )
+}
 
 /**
  * Marking a repeating entry done adds the next one. The entry is saved by then, so a next one that
@@ -27,7 +49,7 @@ export const addNextRepeat: CollectionAfterChangeHook<EventDoc> = async ({
   const { title, type } = doc
   try {
     const from = doc.date.slice(0, 10)
-    const day = nextRepeat(from, repeat, new Date().toISOString().slice(0, 10))
+    const day = nextRepeat(from, repeat, await todayOf(req, owner))
     // Marked done, not done and done again: the next one is there, whatever became of its title.
     const requestId = `repeat-${doc.id}-${from}`
     const same = await findOwnRows(

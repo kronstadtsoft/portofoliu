@@ -105,7 +105,7 @@ export interface ExpectedHolding {
   /** For one unit over a year, in `currency`. Null for recorded income. */
   readonly perUnit: number | null
   readonly currency: CurrencyCode | null
-  /** Over the next twelve months, in the base currency at today's rates and before tax. */
+  /** Over the next twelve months, in the base currency at today's rates. */
   readonly amount: number
   /** Percent of what the holding is worth now. */
   readonly yieldPct: number | null

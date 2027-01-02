@@ -72,6 +72,9 @@ const CHANGED = phrase(
   'This save stopped before it began, because something changed since the last check. This is the list as it is now.',
 )
 
+/** In this form an empty choice is no choice yet, so what no account holds has a word of its own. */
+const DIRECT = 'direct'
+
 export function meta() {
   return [{ title: t('Import holdings — Portofoliu') }]
 }
@@ -81,8 +84,10 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const cms = cmsReader(env, request)
   const accounts = accountOptions(await listAccounts(cms)).filter((account) => !account.archived)
   const wanted = new URL(request.url).searchParams.get('account')
-  const first = accounts.find((account) => account.value === wanted) ?? accounts[0]
-  return { accounts, account: first?.value ?? HELD_DIRECTLY }
+  const named = accounts.find((account) => account.value === wanted)
+  // With several accounts the member says which one: a wrong guess would change another broker's.
+  const only = accounts.length > 1 ? null : (accounts[0]?.value ?? HELD_DIRECTLY)
+  return { accounts, account: named?.value ?? only }
 }
 
 interface Shown {
@@ -125,6 +130,9 @@ export async function action({ request, context }: Route.ActionArgs) {
   const { env, ctx } = context.get(cloudflareContext)
   const cms = cmsReader(env, request)
   const form = await request.formData()
+  if (form.get('account') === DIRECT) {
+    form.set('account', HELD_DIRECTLY)
+  }
   const pasted = rawText(form)
   const refuse = (failure: FormFailure, over: Partial<Shown> = {}, text = pasted) =>
     data(shown(text, { failure, ...over }), { status: 400 })
@@ -160,7 +168,7 @@ function FileStep({
   accounts,
   text,
 }: {
-  account: string
+  account: string | null
   accounts: Route.ComponentProps['loaderData']['accounts']
   text: string
 }) {
@@ -198,19 +206,25 @@ function FileStep({
   )
 }
 
+/** `account` is null until the member has said which one. */
 function AccountField({
   account,
   accounts,
 }: {
-  account: string
+  account: string | null
   accounts: Route.ComponentProps['loaderData']['accounts']
 }) {
   return (
     <SelectField
       label={t('Account')}
       name="account"
-      defaultValue={account}
-      options={[...accounts, { value: HELD_DIRECTLY, label: HELD_DIRECTLY_LABEL }]}
+      required={true}
+      defaultValue={account === null ? '' : account || DIRECT}
+      options={[
+        ...(account === null ? [{ value: '', label: t('Pick one') }] : []),
+        ...accounts,
+        { value: DIRECT, label: HELD_DIRECTLY_LABEL },
+      ]}
       hint={t('The list is compared with the open holdings in this account.')}
     />
   )

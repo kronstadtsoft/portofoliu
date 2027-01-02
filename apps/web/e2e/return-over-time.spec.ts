@@ -107,6 +107,15 @@ test('a member sees how the investments did over each period, beside an index', 
     await expect(shown.locator('figcaption')).not.toHaveText(last ?? '')
     await page.screenshot({ path: test.info().outputPath('desktop.png'), fullPage: true })
 
+    // So does a keyboard, one day at a time.
+    const days = shown.getByRole('slider', { name: 'Day on the chart' })
+    await page.mouse.move(0, 0)
+    await days.focus()
+    await expect(shown.locator('figcaption')).toHaveText(last ?? '')
+    await days.press('ArrowLeft')
+    await expect(shown.locator('figcaption')).not.toHaveText(last ?? '')
+    await expect(days).toHaveAttribute('aria-valuetext', /Your investments \+.*MSCI World −/u)
+
     // What has no daily prices is named.
     await shown.getByText('1 holding is not in these figures').click()
     await expect(shown.getByRole('link', { name: 'Rented flat' })).toBeVisible()

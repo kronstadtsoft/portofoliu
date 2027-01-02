@@ -217,8 +217,9 @@ checklist items and scenarios are arrays.
 **Money is always a group** (`src/fields/money.ts`): amount, currency and `asOf`, with a
 group-level `validate` that refuses an amount without a currency. A `beforeValidate` turns an
 incoming `null` into a group of nulls, because Payload's field traversal cannot descend into a
-null group and would answer 500. `costBasis` is informational: nothing tracks lots or realised
-gains.
+null group and would answer 500. `costBasis` is what the member paid for the units they
+hold now. What was earned, sold units included, is worked out from `transactions` when it is
+read, and no lots are kept.
 
 **Versions are the history.** `holdings`, `research` and `policies` are versioned, with at most
 20 versions per document (`MAX_VERSIONS_PER_DOC`). The research valuation timeline in

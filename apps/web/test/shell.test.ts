@@ -29,6 +29,9 @@ const highlighted = (html: string): string[] =>
 describe('the main navigation', () => {
   it.each([
     ['/', 'Net worth'],
+    ['/summary', 'Net worth'],
+    ['/alerts', 'Net worth'],
+    ['/targets', 'Holdings'],
     ['/holdings/12/edit', 'Holdings'],
     ['/accounts', 'Holdings'],
     ['/accounts/3/edit', 'Holdings'],

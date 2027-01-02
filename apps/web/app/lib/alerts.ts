@@ -4,6 +4,7 @@ import {
   alertSubjectPath,
   driftText,
   type FiredAlertLine,
+  firedNumber,
   MIN_ALERT_COOLDOWN_HOURS,
   readDrift,
   readFiredSentence,
@@ -318,8 +319,7 @@ const FIRED: Record<AlertRule, Text> = {
   'day-move-exceeds-pct': phrase('{symbol} moved {value}% from the previous close, at {price}'),
 }
 
-const figure = (written: string): string =>
-  Number(written).toLocaleString(locale(), { maximumFractionDigits: 8 })
+const figure = (written: string): string => firedNumber(written, locale())
 
 /** A stored alert in the language of the page. One that was written another way stays as it is. */
 export function firedLine(message: string): string {

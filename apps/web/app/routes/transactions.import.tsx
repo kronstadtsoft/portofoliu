@@ -569,6 +569,9 @@ function RowsTable({
                     ? t('Row {value}', { value: at + 1 })
                     : `${said(TRANSACTION_TYPE_LABELS[trade.type])}, ${formatDay(trade.day)}`}
                   {label === '' ? null : <div className="text-xs text-ink-soft">{label}</div>}
+                  {trade?.notes === undefined ? null : (
+                    <div className="whitespace-pre-line text-xs text-ink-soft">{trade.notes}</div>
+                  )}
                   {trade === null || trade.quantity === null ? null : (
                     <div className={`text-xs text-ink-soft ${FOLDED.sm}`}>
                       {rich('Quantity {quantity}', {
@@ -590,6 +593,13 @@ function RowsTable({
                     <Dash />
                   ) : (
                     <Money amount={trade.amount} currency={trade.currency} />
+                  )}
+                  {trade?.taxWithheld === undefined ? null : (
+                    <div className="text-xs text-ink-soft">
+                      {rich('tax {amount}', {
+                        amount: <Money amount={trade.taxWithheld} currency={trade.currency} />,
+                      })}
+                    </div>
                   )}
                 </Td>
                 <Td flush={true} collapse="lg" className="min-w-44">

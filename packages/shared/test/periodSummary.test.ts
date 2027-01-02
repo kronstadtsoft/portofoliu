@@ -68,6 +68,15 @@ describe('periodChange', () => {
     })
   })
 
+  it('has parts that add up to the change to the cent', () => {
+    const read = change(
+      [quoted(1, 1, 10), quoted(2, 1, 10), byHand(3, 10)],
+      [quoted(1, 1, 102.804), quoted(4, 1, 10.004), byHand(3, 10.004)],
+    )
+    expect(read).toMatchObject({ from: 30, to: 122.81, traded: 0 })
+    expect([read?.market, read?.revalued]).toEqual([92.81, 0])
+  })
+
   const DURING = '2026-12-28T14:30:00.000Z'
   const BEFORE = '2026-12-24T14:30:00.000Z'
 

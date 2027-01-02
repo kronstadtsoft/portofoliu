@@ -222,6 +222,49 @@ describe('a history of trades', () => {
     ).toEqual([])
   })
 
+  it('reads the tax and the note back from our own export, and only from that', () => {
+    const head = 'id,date,type,holding id,holding,quantity,amount,currency,tax withheld'
+    const [dividend, buy, unread] = reads([
+      `${head},changed the holding,notes`,
+      "1,2025-02-03,dividend,4,X,,85,USD,15.5,false,'=first",
+      '2,2025-02-04,buy,4,X,10,1000,USD,,true,',
+      '3,2025-02-05,dividend,4,X,,85,USD,some,false,',
+    ])
+    expect(dividend).toMatchObject({ amount: 85, taxWithheld: 15.5, notes: '=first' })
+    expect(buy).not.toHaveProperty('taxWithheld')
+    expect(buy).not.toHaveProperty('notes')
+    expect(unread).toBe('amount')
+    const [other] = reads([`${head},notes`, '1,2025-02-03,dividend,4,X,,85,USD,15.5,n'])
+    expect(other).not.toHaveProperty('taxWithheld')
+  })
+
+  it('reads a tax and a note of our own export as they were written', () => {
+    const own = (mark: string, row: string) =>
+      reads([
+        [
+          'date',
+          'type',
+          'holding',
+          'amount',
+          'currency',
+          'tax withheld',
+          'changed the holding',
+          'notes',
+        ].join(mark),
+        row,
+      ])[0]
+    expect(own(',', '2025-02-03,dividend,X,85,USD,15.125,false,')).toMatchObject({
+      taxWithheld: 15.125,
+    })
+    expect(own(';', '2025-02-03;dividend;X;85,5;USD;15,125;false;')).toMatchObject({
+      amount: 85.5,
+      taxWithheld: 15.125,
+    })
+    const noted = (end: string) => own(',', `2025-02-03,dividend,X,85,USD,,false,"one${end}two"`)
+    expect(noted('\n')).toMatchObject({ notes: 'one\ntwo' })
+    expect(noted('\r\n')).toEqual(noted('\n'))
+  })
+
   it('takes a fee off income, and says when there is more fee than income', () => {
     expect(
       reads([

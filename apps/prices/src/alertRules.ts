@@ -1,4 +1,10 @@
-import { type AlertRule, type CurrencyCode, firedSentence, priceDigits } from '@portfolio/shared'
+import {
+  type AlertRule,
+  type CurrencyCode,
+  firedSentence,
+  priceDigits,
+  roundTo,
+} from '@portfolio/shared'
 import { HOUR_MS } from './alertPolicy'
 import type { BuyZone } from './cmsTypes'
 
@@ -112,10 +118,13 @@ const movedFromClose = (alert: AlertInput, reading: Reading): Firing | null => {
   }
 
   const band = Math.abs(threshold)
-  const move = ((reading.price - close) / close) * 100
-  const before = ((previous - close) / close) * 100
+  // Rounded, because 107 against 100 comes out as a hair more than 7%.
+  const moved = (price: number): number => roundTo(((price - close) / close) * 100, 9)
+  const move = moved(reading.price)
+  const before = moved(previous)
 
-  if (Math.abs(before) >= band || Math.abs(move) < band) {
+  // The rule says more than: a move of exactly the limit has not passed it yet.
+  if (Math.abs(before) > band || Math.abs(move) <= band) {
     return null
   }
 

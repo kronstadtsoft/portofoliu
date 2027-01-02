@@ -115,6 +115,26 @@ describe('import_transactions', () => {
     })
   })
 
+  it('keeps the tax and the note of income, and takes a tax for nothing else', async () => {
+    const dividend = {
+      holdingId: 4,
+      type: 'dividend',
+      date: '2026-08-01',
+      amount: 85,
+      currency: 'EUR',
+      taxWithheld: 15,
+      notes: 'Final dividend',
+    }
+    const planKey = await planKeyFor([dividend])
+    const { writes } = await run({ rows: [dividend], planKey })
+    expect(writes[0]?.body).toMatchObject({
+      entries: [{ amount: 85, taxWithheld: 15, notes: 'Final dividend' }],
+    })
+
+    const { result } = await run({ rows: [{ ...buy('2026-07-01', 3, 330), taxWithheld: 1 }] })
+    expect(textOf(result)).toContain('Row 1, taxWithheld')
+  })
+
   it('knows the return with a trade in another currency, at the stored rate of its day', async () => {
     const inDollars = buy('2026-07-01', 3, 330)
     const { result } = await run({ rows: [{ ...inDollars, currency: 'USD' }] })

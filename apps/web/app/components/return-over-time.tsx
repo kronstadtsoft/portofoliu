@@ -61,6 +61,13 @@ function Legend({ at, index }: { at: TrendDay; index: string | null }) {
   )
 }
 
+const spoken = (point: TrendDay, index: string | null): string =>
+  [
+    formatDay(point.day),
+    `${said(OWN)} ${formatSignedPct(point.own)}`,
+    ...(index === null || point.index === null ? [] : [`${index} ${formatSignedPct(point.index)}`]),
+  ].join(', ')
+
 /** Two lines in percent from one start. The table below it has the same figures in words. */
 function TrendChart({
   trend,
@@ -72,6 +79,7 @@ function TrendChart({
   label: string
 }) {
   const [pointed, setPointed] = useState<number | null>(null)
+  const [keyed, setKeyed] = useState<number | null>(null)
   const last = trend.at(-1)
   if (trend.length < 2 || last === undefined) {
     return null
@@ -108,14 +116,30 @@ function TrendChart({
     setPointed(time - (times[before] ?? first) < (times[after] ?? first) - time ? before : after)
   }
   // Another period can be shorter than the one the pointer was on.
-  const chosen = pointed === null || pointed >= trend.length ? null : pointed
+  const picked = pointed ?? keyed
+  const chosen = picked === null || picked >= trend.length ? null : picked
   const marks = [...new Set([high, 0, low])]
   return (
     <figure className="space-y-2">
       <figcaption>
         <Legend at={chosen === null ? last : (trend[chosen] ?? last)} index={index} />
       </figcaption>
-      <div className="relative h-56">
+      <div className="relative h-56 rounded-sm outline-offset-4 outline-accent has-[:focus-visible]:outline-2">
+        {/* The days one by one for a keyboard, and for a screen reader in words. */}
+        <input
+          type="range"
+          className="sr-only"
+          min={0}
+          max={trend.length - 1}
+          value={chosen ?? trend.length - 1}
+          aria-label={t('Day on the chart')}
+          aria-valuetext={spoken(trend[chosen ?? trend.length - 1] ?? last, index)}
+          onChange={(event) => {
+            setPointed(null)
+            setKeyed(event.currentTarget.valueAsNumber)
+          }}
+          onBlur={() => setKeyed(null)}
+        />
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           preserveAspectRatio="none"

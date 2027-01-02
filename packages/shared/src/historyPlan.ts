@@ -34,7 +34,9 @@ export interface NewEntry extends ReadTrade {
   readonly holdingId: number
 }
 
-const sameness = (holdingId: number, entry: ReadTrade): string =>
+type Sameness = Pick<ReadTrade, 'type' | 'day' | 'quantity' | 'amount' | 'currency'>
+
+const sameness = (holdingId: number, entry: Sameness): string =>
   [holdingId, entry.type, entry.day, entry.quantity, entry.amount, entry.currency].join('|')
 
 /** The items by a key, in the order in which each key first appears. */
@@ -201,9 +203,9 @@ export function historyOutlooks(
       ...own.map((entry, place) => ({
         ...entry,
         id: last + 1 + place,
-        taxWithheld: null,
+        taxWithheld: entry.taxWithheld ?? null,
         changesHolding: false,
-        notes: null,
+        notes: entry.notes ?? null,
         recordedAt: null,
         updatedAt: null,
       })),

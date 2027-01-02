@@ -195,6 +195,22 @@ describe('returnOverTime', () => {
     expect(totalOf(read, 'all')).toBeCloseTo(10)
   })
 
+  it('keeps what is left after a sale of very many units', () => {
+    const read = followed(
+      [
+        part(
+          [
+            entry({ quantity: 50_000_001, amount: 50_000_001 }),
+            entry({ type: 'sell', day: '2026-02-02', quantity: 50_000_000, amount: 50_000_000 }),
+          ],
+          1,
+        ),
+      ],
+      { W: priced(() => 1) },
+    )
+    expect(read.until).not.toBe('2026-02-02')
+  })
+
   it('counts what arrives after a sale with the units it belongs to', () => {
     const flows = [
       entry({ amount: 10_000, quantity: 100 }),
