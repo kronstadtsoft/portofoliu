@@ -79,6 +79,7 @@ function TrendChart({
   label: string
 }) {
   const [pointed, setPointed] = useState<number | null>(null)
+  const [keyed, setKeyed] = useState<number | null>(null)
   const last = trend.at(-1)
   if (trend.length < 2 || last === undefined) {
     return null
@@ -115,7 +116,8 @@ function TrendChart({
     setPointed(time - (times[before] ?? first) < (times[after] ?? first) - time ? before : after)
   }
   // Another period can be shorter than the one the pointer was on.
-  const chosen = pointed === null || pointed >= trend.length ? null : pointed
+  const picked = pointed ?? keyed
+  const chosen = picked === null || picked >= trend.length ? null : picked
   const marks = [...new Set([high, 0, low])]
   return (
     <figure className="space-y-2">
@@ -132,8 +134,11 @@ function TrendChart({
           value={chosen ?? trend.length - 1}
           aria-label={t('Day on the chart')}
           aria-valuetext={spoken(trend[chosen ?? trend.length - 1] ?? last, index)}
-          onChange={(event) => setPointed(event.currentTarget.valueAsNumber)}
-          onBlur={() => setPointed(null)}
+          onChange={(event) => {
+            setPointed(null)
+            setKeyed(event.currentTarget.valueAsNumber)
+          }}
+          onBlur={() => setKeyed(null)}
         />
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}

@@ -201,6 +201,7 @@ describe('day-move-exceeds-pct', () => {
 
   it('waits for more than the limit, and then fires once', () => {
     expect(evaluateAlert(mover, sinceClose(105, 100), NOW)).toBeNull()
+    expect(evaluateAlert({ ...mover, threshold: 7 }, sinceClose(107, 100), NOW)).toBeNull()
     expect(evaluateAlert(mover, sinceClose(105.1, 105), NOW)).not.toBeNull()
   })
 

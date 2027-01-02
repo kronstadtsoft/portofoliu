@@ -1,4 +1,11 @@
-import { canonicalTimeZone, dayIn, eventRepeatOf, nextRepeat } from '@portfolio/shared'
+import {
+  asNonEmptyString,
+  canonicalTimeZone,
+  DEFAULT_USER_SETTINGS,
+  dayIn,
+  eventRepeatOf,
+  nextRepeat,
+} from '@portfolio/shared'
 import type { CollectionAfterChangeHook, PayloadRequest } from 'payload'
 import { findOwnRows, ownerIdOf } from '../fields/owner'
 import type { Event as EventDoc } from '../payload-types'
@@ -11,7 +18,11 @@ const todayOf = async (req: PayloadRequest, owner: number): Promise<string> => {
     { owner: { equals: owner } },
     { timeZone: true },
   )
-  return dayIn(new Date(), canonicalTimeZone(String(settings?.['timeZone'])) ?? 'UTC')
+  return dayIn(
+    new Date(),
+    canonicalTimeZone(asNonEmptyString(settings?.['timeZone']) ?? '') ??
+      DEFAULT_USER_SETTINGS.timeZone,
+  )
 }
 
 /**

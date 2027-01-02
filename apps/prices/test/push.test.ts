@@ -116,7 +116,7 @@ describe('sending price alerts to phones', () => {
     expect(call?.headers.get('apns-push-type')).toBe('alert')
     expect(JSON.parse(call?.body ?? '')).toEqual({
       aps: {
-        alert: { title: 'Price alert', body: 'ASML.AS crossed below 600, at 599.5\u00A0EUR' },
+        alert: { title: 'Price alert', body: 'ASML.AS crossed below 600.00, at 599.50\u00A0EUR' },
       },
       body: { source: 'portofoliu-price-alert', link: '/research/3' },
     })
@@ -152,7 +152,7 @@ describe('sending price alerts to phones', () => {
     expect(message.data).toMatchObject({
       channelId: 'portofoliu-alerts',
       title: 'Alertă de preț',
-      message: 'ASML.AS a scăzut sub 600, la 599,5\u00A0EUR',
+      message: 'ASML.AS a scăzut sub 600,00, la 599,50\u00A0EUR',
     })
     expect(JSON.parse(String(message.data['body']))).toEqual({
       source: 'portofoliu-price-alert',

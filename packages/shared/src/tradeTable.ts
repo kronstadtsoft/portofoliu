@@ -252,19 +252,21 @@ const isOwnExport = (headers: readonly string[]): boolean =>
 // The export puts one in front of a note that a spreadsheet would take for a formula.
 const GUARDED_NOTE = /^'(?=[=+\-@\t\r])/u
 
+const ownColumn = (headers: readonly string[], heading: string): number =>
+  isOwnExport(headers) ? headers.findIndex((header) => plain(header) === heading) : -1
+
 /** What only the app's own export says of an entry. Null when its tax cannot be read. */
 const extrasIn = (
   row: readonly string[],
   headers: readonly string[],
   type: TransactionType,
 ): Pick<ReadTrade, 'taxWithheld' | 'notes'> | null => {
-  if (!isOwnExport(headers)) {
-    return {}
-  }
-  const under = (heading: string): string =>
-    row[headers.findIndex((header) => plain(header) === heading)] ?? ''
-  const tax = isIncome(type) ? figureIn(under(OWN_TAX_HEADING), null) : undefined
-  const notes = under('notes').replace(GUARDED_NOTE, '')
+  const under = (heading: string): string => row[ownColumn(headers, heading)] ?? ''
+  const written = under(OWN_TAX_HEADING)
+  // The export groups no thousands, so a comma is there only once a spreadsheet wrote it as decimal.
+  const tax = isIncome(type) ? figureIn(written, written.includes(',') ? ',' : '.') : undefined
+  // A form sends its line breaks as two characters, and the row has to read the same after it.
+  const notes = under('notes').replace(GUARDED_NOTE, '').replaceAll('\r\n', '\n')
   return typeof tax === 'string' || (tax ?? 0) < 0
     ? null
     : {

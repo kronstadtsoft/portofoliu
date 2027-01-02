@@ -102,14 +102,21 @@ test.describe('the sample portfolio, before signing up', () => {
     }
 
     // The five sections stay in one row, on a narrow phone too.
-    for (const width of [390, 360]) {
+    for (const [width, language] of [
+      [390, 'ro'],
+      [388, 'ro'],
+      [375, 'ro'],
+      [360, 'ro'],
+      [360, 'en'],
+    ] as const) {
       await page.setViewportSize({ width, height: 800 })
-      const sections = page.getByRole('navigation', { name: 'Main' }).getByRole('link')
+      await page.goto(`/?lang=${language}`)
+      const sections = page.locator('header nav a:visible')
       const tops = await sections.evaluateAll((links) =>
         links.map((link) => link.getBoundingClientRect().top),
       )
       expect(tops).toHaveLength(5)
-      expect(new Set(tops).size, `${width}`).toBe(1)
+      expect(new Set(tops).size, `${language} ${width}`).toBe(1)
     }
   })
 })

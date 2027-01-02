@@ -61,7 +61,7 @@ export function Colophon() {
 // The 44 px hit area reaches 6 px past the pill, so the phone nav leaves 12 px between its rows.
 // Narrower on a phone, where all five sections have to fit one row from 360 px up.
 const NAV_PILL =
-  "block rounded-md px-3 py-1.5 text-sm max-md:px-1.5 max-md:text-[13px] max-[23.5rem]:px-1 max-md:relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1.5 max-md:after:content-['']"
+  "block rounded-md px-3 py-1.5 text-sm max-md:px-1.5 max-md:text-[13px] max-[24.25rem]:px-1 max-md:relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1.5 max-md:after:content-['']"
 
 function navClass(current: boolean): string {
   return current
@@ -247,7 +247,7 @@ export function Shell({
           </div>
           <nav
             aria-label={t('Main')}
-            className="-mx-2 flex flex-wrap max-[23.5rem]:-mx-3 gap-y-3 py-1.5"
+            className="-mx-2 flex flex-wrap max-[24.25rem]:-mx-3 gap-y-3 py-1.5"
           >
             {NAV.map((item) => (
               <NavItem key={item.to} item={item} />

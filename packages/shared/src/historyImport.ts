@@ -39,6 +39,8 @@ export interface HistoryReviewRow {
     readonly quantity: number | null
     readonly amount: number
     readonly currency: CurrencyCode
+    readonly taxWithheld?: number
+    readonly notes?: string
   } | null
   /** Why it was not saved. `code` is null when the ledger said it in words of its own. */
   readonly failure: { readonly code: string | null; readonly message: string } | null
