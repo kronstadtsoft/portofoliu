@@ -236,7 +236,7 @@ const runTenant = async (
       env,
       closing,
       work.settings,
-      { holdings: work.holdings, breakdown, prices: shared.previous, splits },
+      { holdings: work.holdings, breakdown, prices: shared.previous, fresh: shared.fresh, splits },
       shared.startedAt,
       errors,
     )

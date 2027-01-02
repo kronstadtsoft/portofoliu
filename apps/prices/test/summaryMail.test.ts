@@ -1,7 +1,7 @@
 import { computeNetWorth } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import type { CmsClient } from '../src/cms'
-import type { HoldingDoc, UserSettingsDoc } from '../src/cmsTypes'
+import type { HoldingDoc, PriceDoc, UserSettingsDoc } from '../src/cmsTypes'
 import { toNetWorthHolding } from '../src/mapping'
 import { forgetSummaries, sendSummary } from '../src/summaryMail'
 import { holdingDoc, settingsDoc } from './fakes/cms'
@@ -105,7 +105,14 @@ const scene = ({
       env,
       cms,
       settings,
-      { holdings, breakdown: valuedAt(120), prices: new Map(), splits: new Map(), ...over },
+      {
+        holdings,
+        breakdown: valuedAt(120),
+        prices: new Map(),
+        fresh: new Map(),
+        splits: new Map(),
+        ...over,
+      },
       now,
       errors,
     )
@@ -183,26 +190,27 @@ describe('sendSummary', () => {
     expect(textOf(sent)).toContain('  - 14 January 2027: Results\n  and 3 more\n')
   })
 
-  it('waits for the next run when this one is the first to see a split', async () => {
+  it('waits a run for the ratio when this one took the first price after a split', async () => {
     const at = '2027-01-11T05:00:00.000Z'
-    const { send, sent, marks } = scene()
+    const friday = '2027-01-08T16:00:00.000Z'
+    const row = { id: 1, symbol: 'ACME', price: 120, currency: 'EUR', source: null } as const
+    const before = { ...row, fetchedAt: friday, checkedAt: friday }
+    const after = { ...row, fetchedAt: at, checkedAt: at }
     const splits = new Map([['ACME', at]])
-    await send(asked, MONDAY, { splits })
+    const { send, sent, marks } = scene()
+    const run = (stored: PriceDoc, taken: PriceDoc) =>
+      send(asked, MONDAY, {
+        splits,
+        prices: new Map([['ACME', stored]]),
+        fresh: new Map([['ACME', taken]]),
+      })
+    await run(before, after)
     expect([...sent, ...marks]).toEqual([])
-    const stored = {
-      id: 1,
-      symbol: 'ACME',
-      price: 120,
-      currency: 'EUR',
-      source: null,
-      fetchedAt: at,
-      checkedAt: at,
-
-      splitAt: at,
-      splitRatio: 2,
-    }
-    await send(asked, MONDAY, { splits, prices: new Map([['ACME', stored]]) })
+    await run({ ...after, splitAt: at, splitRatio: 2 }, after)
     expect(sent).toHaveLength(1)
+    // The source names the split before the market opens, and the price is still the old one.
+    await run(before, before)
+    expect(sent).toHaveLength(2)
   })
 
   it('names what has no value, and sends nothing for an empty ledger', async () => {

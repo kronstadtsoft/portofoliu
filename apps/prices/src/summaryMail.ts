@@ -9,6 +9,7 @@ import {
   type LabelLocale,
   type Mover,
   type NetWorthBreakdown,
+  type NetWorthPrice,
   type PeriodChange,
   parseJson,
   periodDays,
@@ -292,18 +293,31 @@ interface SummaryLedgerNow {
   readonly breakdown: NetWorthBreakdown
   /** As they were stored before this run. */
   readonly prices: ReadonlyMap<string, PriceDoc>
+  /** The prices that this run took or confirmed. */
+  readonly fresh: ReadonlyMap<string, NetWorthPrice>
   /** When the stock of each symbol was last split, this run included. */
   readonly splits: ReadonlyMap<string, string>
 }
 
-/** Whether this run is the first to see a split. Its ratio is stored, and known to the next run. */
-const meetsSplit = ({ holdings, prices, splits }: SummaryLedgerNow): boolean =>
+/**
+ * Whether this run took the first price after a split. The ratio is stored with that price, and known
+ * to the next run. Until a price comes, the holding keeps its value from before the split.
+ */
+const meetsSplit = ({ holdings, prices, fresh, splits }: SummaryLedgerNow): boolean =>
   holdings.some(({ symbol }) => {
     const split = symbol === null ? undefined : splits.get(symbol)
 
+    if (symbol === null || split === undefined) {
+      return false
+    }
+
+    const stored = prices.get(symbol)
+    const taken = fresh.get(symbol)
+
     return (
-      split !== undefined &&
-      Date.parse(split) !== Date.parse(prices.get(symbol ?? '')?.splitAt ?? '')
+      taken !== undefined &&
+      taken.fetchedAt !== stored?.fetchedAt &&
+      Date.parse(split) !== Date.parse(stored?.splitAt ?? '')
     )
   })
 
