@@ -15,6 +15,7 @@ const YESTERDAY = '2026-07-31T20:00:00.000Z'
 const SETTINGS: UserSettingsDoc = {
   owner: OWNER,
   ownerEmail: null,
+  emailLanguage: 'en',
   baseCurrency: 'EUR',
   priceStaleAfterMinutes: 120,
   fxStaleAfterHours: 36,

@@ -197,6 +197,7 @@ const runTenant = async (
       cms: closing,
       owner,
       ownerEmail: work.settings.ownerEmail,
+      emailLanguage: work.settings.emailLanguage,
       alerts: work.alerts,
       ...subjectsOf(work),
       prices: shared.fresh,

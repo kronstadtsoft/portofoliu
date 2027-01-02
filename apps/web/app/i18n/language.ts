@@ -12,7 +12,8 @@ export const LANGUAGE_COOKIE = '__Host-lang'
  * search engine, which has no cookie and may name no language. */
 export const LANGUAGE_PARAM = 'lang'
 
-const isLanguage = (value: unknown): value is Language => LANGUAGES.includes(value as Language)
+export const isLanguage = (value: unknown): value is Language =>
+  LANGUAGES.includes(value as Language)
 
 export const toLanguage = (value: unknown): Language => (isLanguage(value) ? value : 'en')
 

@@ -3,6 +3,7 @@ import {
   DEFAULT_USER_SETTINGS,
   isDriftPoints,
   isTimeZone,
+  LABEL_LOCALES,
   LEDGER_UPSIDE_BASES,
   LEDGER_UPSIDE_BASIS_LABELS,
   MAX_ANCHORING_STREAK,
@@ -162,6 +163,16 @@ export const UserSettings: CollectionConfig = {
         description:
           'The zone every time, every "today" and every calendar window is shown in. ' +
           'Stored times stay in UTC.',
+      },
+    },
+    {
+      name: 'emailLanguage',
+      type: 'select',
+      options: toOptions(LABEL_LOCALES, { en: 'English', ro: 'Română' }),
+      admin: {
+        description:
+          'The language of the price alert emails. Empty until the member saves an alert or these ' +
+          'settings on the website, and then in English.',
       },
     },
     {

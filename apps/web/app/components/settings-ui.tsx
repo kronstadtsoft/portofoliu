@@ -11,6 +11,7 @@ import {
 } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Form } from 'react-router'
+import { LANGUAGE_NAMES, LANGUAGES } from '../i18n/language'
 import { phrase, said, t } from '../i18n/text'
 import {
   API_KEY_LABEL_LABEL,
@@ -122,6 +123,13 @@ export function LedgerFields({
         defaultValue={draft['timeZone']}
         hint={said(TIME_ZONE_HINT)}
         error={errors['timeZone']}
+      />
+      <SelectField
+        label={t('Language of the alert emails')}
+        name="emailLanguage"
+        options={LANGUAGES.map((value) => ({ value, label: LANGUAGE_NAMES[value] }))}
+        defaultValue={draft['emailLanguage']}
+        error={errors['emailLanguage']}
       />
       <ResearchFields draft={draft} errors={errors} />
     </>

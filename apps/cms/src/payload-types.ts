@@ -1037,6 +1037,10 @@ export interface UserSetting {
    */
   timeZone: string;
   /**
+   * The language of the price alert emails. Empty until the member saves an alert or these settings on the website, and then in English.
+   */
+  emailLanguage?: ('en' | 'ro') | null;
+  /**
    * The share of everything owned this member wants in each category, in percent, such as {"equities": 60, "bonds": 40}. Empty when no targets are set.
    */
   allocationTargets?:
@@ -1642,6 +1646,7 @@ export interface UserSettingsSelect<T extends boolean = true> {
   anchoringStreakThreshold?: T;
   anchoringFlagEnabled?: T;
   timeZone?: T;
+  emailLanguage?: T;
   allocationTargets?: T;
   driftPoints?: T;
   importMemory?: T;

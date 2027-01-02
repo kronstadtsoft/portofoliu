@@ -84,6 +84,7 @@ const researchDoc = (over: Partial<ResearchDoc> = {}): ResearchDoc => ({
 const settingsDoc = (over: Partial<UserSettingsDoc> = {}): UserSettingsDoc => ({
   owner: OWNER,
   ownerEmail: null,
+  emailLanguage: 'en',
   baseCurrency: 'EUR',
   priceStaleAfterMinutes: 120,
   fxStaleAfterHours: 36,

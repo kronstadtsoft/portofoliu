@@ -530,6 +530,7 @@ export const RO = {
   // components/settings-ui.tsx
   'Base currency': 'Monedă de bază',
   'Margin of safety basis': 'Baza marjei de siguranță',
+  'Language of the alert emails': 'Limba emailurilor cu alerte',
   'Time zone': 'Fus orar',
   'Colour — {name}': 'Culoare — {name}',
   'Name — {name}': 'Nume — {name}',

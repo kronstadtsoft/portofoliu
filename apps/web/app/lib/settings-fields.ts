@@ -13,6 +13,7 @@ import {
   readTargets,
   SUPPORT_ADDRESS,
 } from '@portfolio/shared'
+import { currentLanguage, isLanguage, type Language } from '../i18n/language'
 import { phrase, t } from '../i18n/text'
 import { asNumber, asRecord, asText } from './cms-json'
 import { currencyOf, type Draft, decimalOf, orNull, textOf } from './ledger-fields'
@@ -89,6 +90,8 @@ export interface LedgerSettings {
   readonly anchoringStreakThreshold: number
   readonly anchoringFlagEnabled: boolean
   readonly timeZone: string
+  /** Of the price alert emails. Null until the member saved an alert or the settings. */
+  readonly emailLanguage: Language | null
   readonly targets: AllocationTargets | null
   /** How far a category may be from its target before the member is told. Null for never. */
   readonly driftPoints: number | null
@@ -148,6 +151,7 @@ export function readSettings(body: unknown): LedgerSettings {
     anchoringStreakThreshold: asAnchoringThreshold(record?.['anchoringStreakThreshold']),
     anchoringFlagEnabled: asAnchoringFlag(record?.['anchoringFlagEnabled']),
     timeZone: asTimeZone(record?.['timeZone']),
+    emailLanguage: isLanguage(record?.['emailLanguage']) ? record['emailLanguage'] : null,
     targets: readTargets(record?.['allocationTargets']),
     driftPoints: isDriftPoints(record?.['driftPoints']) ? record['driftPoints'] : null,
   }
@@ -163,6 +167,7 @@ export function settingsDraft(settings: LedgerSettings): Draft {
     anchoringStreakThreshold: String(settings.anchoringStreakThreshold),
     anchoringFlagEnabled: settings.anchoringFlagEnabled ? 'true' : '',
     timeZone: settings.timeZone,
+    emailLanguage: settings.emailLanguage ?? currentLanguage(),
   }
 }
 
@@ -200,6 +205,10 @@ export function settingsInput(form: FormData): SettingsInput {
       least: MIN_ANCHORING_STREAK,
       most: MAX_ANCHORING_STREAK,
     })
+  }
+  const emailLanguage = textOf(form, 'emailLanguage')
+  if (isLanguage(emailLanguage)) {
+    body['emailLanguage'] = emailLanguage
   }
   const timeZone = canonicalTimeZone(textOf(form, 'timeZone'))
   if (timeZone === null) {

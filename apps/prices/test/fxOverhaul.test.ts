@@ -301,6 +301,7 @@ describe('full FX set triangulation in tenantRun', () => {
     const settings: UserSettingsDoc = {
       owner: OWNER,
       ownerEmail: null,
+      emailLanguage: 'en',
       baseCurrency: 'USD',
       priceStaleAfterMinutes: 120,
       fxStaleAfterHours: 36,

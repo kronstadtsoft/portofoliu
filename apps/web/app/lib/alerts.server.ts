@@ -9,6 +9,7 @@ import {
   researchAlertsPath,
   THRESHOLD_ALERT_RULES,
 } from '@portfolio/shared'
+import { currentLanguage, type Language } from '../i18n/language'
 import { phrase, t } from '../i18n/text'
 import {
   alertBlockedBecause,
@@ -307,6 +308,14 @@ export async function readHoldingAlerts(
   return { board, currency, price }
 }
 
+/** The first alert made in a language is when its emails start to matter, so they follow it. */
+async function keepEmailLanguage(cms: CmsReader, language: Language): Promise<void> {
+  const { id, emailLanguage } = readSettings(await cms.read('/api/user-settings/mine'))
+  if (id !== null && emailLanguage === null) {
+    await writeDoc(cms, `/api/user-settings/${id}`, 'PATCH', { emailLanguage: language })
+  }
+}
+
 async function createAlert(
   cms: CmsReader,
   subject: AlertSubject,
@@ -393,6 +402,20 @@ async function addThresholdAlert(
 }
 
 export async function applyAlertIntent(
+  cms: CmsReader,
+  subject: AlertSubject,
+  intent: string,
+  form: FormData,
+): Promise<FormFailure | null> {
+  const failure = await applyIntent(cms, subject, intent, form)
+  if (failure === null && intent !== 'alert-delete') {
+    // The alert is saved, whatever becomes of this.
+    await keepEmailLanguage(cms, currentLanguage()).catch(() => undefined)
+  }
+  return failure
+}
+
+async function applyIntent(
   cms: CmsReader,
   subject: AlertSubject,
   intent: string,
