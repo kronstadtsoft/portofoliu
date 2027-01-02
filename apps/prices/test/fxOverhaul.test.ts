@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { FxRateDoc, PriceDoc, UserSettingsDoc } from '../src/cmsTypes'
+import type { FxRateDoc, PriceDoc } from '../src/cmsTypes'
 import { fetchFxRates } from '../src/fx'
 import { settleSharedFx, storeFxRates } from '../src/fxStage'
 import { buildWeeklyReport } from '../src/report'
 import { runTenant, type SharedPrices, type TenantWork } from '../src/tenantRun'
-import { fakeCms, holdingDoc, OWNER, SNAPSHOT_DATE } from './fakes/cms'
+import { fakeCms, holdingDoc, SNAPSHOT_DATE, settingsDoc } from './fakes/cms'
 
 const RUN_AT = new Date('2026-11-15T12:00:00.000Z')
 
@@ -298,17 +298,7 @@ describe('full FX set triangulation in tenantRun', () => {
       new Map([['USD', 540]]),
     )
 
-    const settings: UserSettingsDoc = {
-      owner: OWNER,
-      ownerEmail: null,
-      emailLanguage: 'en',
-      baseCurrency: 'USD',
-      priceStaleAfterMinutes: 120,
-      fxStaleAfterHours: 36,
-      manualValueStaleAfterDays: 180,
-      targets: null,
-      driftPoints: null,
-    }
+    const settings = settingsDoc({ baseCurrency: 'USD' })
     const work: TenantWork = {
       settings,
       holdings: [

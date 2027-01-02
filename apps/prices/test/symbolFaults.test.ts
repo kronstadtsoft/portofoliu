@@ -2,27 +2,17 @@ import type { NetWorthPrice } from '@portfolio/shared'
 import type { ChainOutcome, SourceAttempt } from '@portfolio/shared/quotes'
 import { describe, expect, it } from 'vitest'
 import { degradedReasons } from '../src/alertPolicy'
-import type { PriceDoc, UserSettingsDoc } from '../src/cmsTypes'
+import type { PriceDoc } from '../src/cmsTypes'
 import { storePrices } from '../src/stages'
 import { runTenant, type SharedPrices, type TenantWork } from '../src/tenantRun'
-import { fakeCms, holdingDoc, OWNER, SNAPSHOT_DATE, storedSnapshot } from './fakes/cms'
+import { fakeCms, holdingDoc, SNAPSHOT_DATE, settingsDoc, storedSnapshot } from './fakes/cms'
 import { cleanRun } from './fixtures/runs'
 
 const AT = new Date('2026-08-01T01:00:00.000Z')
 
 const YESTERDAY = '2026-07-31T20:00:00.000Z'
 
-const SETTINGS: UserSettingsDoc = {
-  owner: OWNER,
-  ownerEmail: null,
-  emailLanguage: 'en',
-  baseCurrency: 'EUR',
-  priceStaleAfterMinutes: 120,
-  fxStaleAfterHours: 36,
-  manualValueStaleAfterDays: 180,
-  targets: null,
-  driftPoints: null,
-}
+const SETTINGS = settingsDoc({ priceStaleAfterMinutes: 120 })
 
 const storedPrice = (symbol: string, price: number): NetWorthPrice => ({
   symbol,

@@ -82,7 +82,9 @@ export default function Privacy() {
           research notes and the methodology keep their earlier versions as history. Your settings
           are held too: the base currency you value in, the time zone you read dates in, the
           thresholds at which a figure is called stale, and the other preferences you set. Once a
-          day the system computes and stores your net-worth figure, so the chart has a past.
+          day the system computes and stores your net-worth figure, so the chart has a past. If you
+          ask for a summary by email, the day of the last one is kept beside your membership number,
+          so that none goes twice, until you stop it or leave.
         </LegalProse>
         <LegalProse>
           <LegalTerm>Nothing else you would call tracking.</LegalTerm> There is no analytics script,
@@ -136,7 +138,12 @@ export default function Privacy() {
             you signed up: a ledger cannot be kept without keeping it. Legal basis: performance of a
             contract, Art. 6(1)(b) GDPR. The same basis covers the emails the service cannot work
             without: the link that sets your first password, the password-reset link, and the mail
-            telling you a price alert you set for yourself has fired.
+            telling you a price alert you set for yourself has fired. It also covers two emails that
+            are off until you switch them on, and that stop when you switch them off: one when a
+            category of what you own is too far from the target you set, and a weekly or monthly
+            summary. The summary carries your net worth, what changed it, the names and amounts of
+            the holdings that moved the most, the names of holdings it had to leave out, and, in the
+            weekly one, the titles and days of your next calendar entries.
           </li>
           <li>
             <LegalTerm>To act on abuse</LegalTerm> — a membership used against the service or

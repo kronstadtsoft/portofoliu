@@ -1428,7 +1428,7 @@ export interface UserSetting {
    */
   timeZone: string;
   /**
-   * The language of the price alert emails. Empty until the member saves an alert or these settings on the website, and then in English.
+   * The language of the emails about the ledger: price alerts, drifts and summaries. Empty until the member saves an alert or these settings on the website, and then in English.
    */
   emailLanguage?: ('en' | 'ro') | null;
   /**
@@ -1447,6 +1447,14 @@ export interface UserSetting {
    * How many percentage points a category may be from its target before the inbox says so. Empty for never.
    */
   driftPoints?: number | null;
+  /**
+   * Whether the inbox message about a drift is also sent by email.
+   */
+  driftEmail?: boolean | null;
+  /**
+   * How often this member gets a summary of the ledger by email. Empty for never.
+   */
+  summaryEmail?: ('weekly' | 'monthly') | null;
   /**
    * How this member had the lists of their brokers read, and the symbol they gave to each ISIN, so that the next import starts from there. Null forgets it.
    */
@@ -2069,6 +2077,8 @@ export interface UserSettingsSelect<T extends boolean = true> {
   emailLanguage?: T;
   allocationTargets?: T;
   driftPoints?: T;
+  driftEmail?: T;
+  summaryEmail?: T;
   importMemory?: T;
   researchQuoteSymbolCap?: T;
   notes?: T;

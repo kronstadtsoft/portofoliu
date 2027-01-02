@@ -9,7 +9,15 @@ import {
 import { phrase, t } from '../i18n/text'
 import { CATEGORIES } from './categories'
 import { formatNumber } from './formats'
-import { type Draft, FieldProblem, type FormRead, numberOf, readForm } from './ledger-fields'
+import {
+  type Draft,
+  FieldProblem,
+  type FormRead,
+  numberOf,
+  readForm,
+  textOf,
+} from './ledger-fields'
+import type { LedgerSettings } from './settings-fields'
 
 const TOO_HIGH = phrase('Use a share of 100% or less.')
 
@@ -17,6 +25,7 @@ const TOO_HIGH = phrase('Use a share of 100% or less.')
 export function targetsIn(form: FormData): FormRead<{
   readonly allocationTargets: AllocationTargets
   readonly driftPoints: number | null
+  readonly driftEmail: boolean
 }> {
   const read = readForm(() => {
     const shares: Partial<Record<CategoryKey, number>> = {}
@@ -33,7 +42,14 @@ export function targetsIn(form: FormData): FormRead<{
     if (driftPoints !== null && !isDriftPoints(driftPoints)) {
       throw new FieldProblem('driftPoints', t('Use a whole number from 1 to 50.'))
     }
-    return { allocationTargets: shares, driftPoints }
+    const driftEmail = textOf(form, 'driftEmail') === 'true'
+    if (driftEmail && driftPoints === null) {
+      throw new FieldProblem(
+        'driftPoints',
+        t('Write a number of points too, or clear the box for the email.'),
+      )
+    }
+    return { allocationTargets: shares, driftPoints, driftEmail }
   })
   if (!read.ok || targetsAddUp(read.value.allocationTargets)) {
     return read
@@ -48,10 +64,15 @@ export function targetsIn(form: FormData): FormRead<{
   }
 }
 
-export function targetsDraft(targets: AllocationTargets | null, driftPoints: number | null): Draft {
+export function targetsDraft({
+  targets,
+  driftPoints,
+  driftEmail,
+}: Pick<LedgerSettings, 'targets' | 'driftPoints' | 'driftEmail'>): Draft {
   return {
     ...Object.fromEntries(CATEGORY_KEYS.map((key) => [key, String(targets?.[key] ?? '')])),
     driftPoints: String(driftPoints ?? ''),
+    driftEmail: driftEmail ? 'true' : '',
   }
 }
 

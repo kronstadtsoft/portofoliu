@@ -57,3 +57,4 @@ data is handled today, read the published privacy notice (`/privacy`, source in
 | [021](021-the-website-in-romanian.md) | Put the website in Romanian, with the English text as the key of its translation | Accepted (28 Dec 2026) |
 | [022](022-entries-in-several-currencies.md) | State the return of a holding with entries in several currencies, at the rate of each day; replaces the lines on one currency in ADR-010 | Accepted (1 Jan 2027) |
 | [023](023-alert-emails-in-the-members-language.md) | Store the language of the price alert emails with the member; replaces the line on emails in ADR-021 | Accepted (2 Jan 2027) |
+| [024](024-summary-and-drift-emails-on-request.md) | Send a summary or a drift by email only to a member who switches it on | Accepted (2 Jan 2027) |

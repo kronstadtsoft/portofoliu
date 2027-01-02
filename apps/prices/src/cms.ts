@@ -58,6 +58,8 @@ interface StoredHistory {
 
 interface CmsClient extends AlertsApi {
   readonly listUserSettings: (owner?: number | null) => Promise<readonly UserSettingsDoc[]>
+  /** Reads a list of one member's rows. The path already has a query. */
+  readonly readOwned: (owner: number, path: string) => Promise<unknown>
   readonly listOpenHoldings: (
     owners: readonly number[],
   ) => Promise<ReadonlyMap<number, readonly HoldingDoc[]>>
@@ -201,6 +203,10 @@ const createCmsClient = (cms: Fetcher, apiKey: string, deadline?: AbortSignal): 
       )
         .map(toUserSettings)
         .filter((settings): settings is UserSettingsDoc => settings !== null),
+
+    // The key of this worker reads every member, so the owner is never left to the caller's path.
+    readOwned: (owner, path) =>
+      request('GET', `${path}&${query({ 'where[owner][equals]': String(owner) })}`),
 
     listOpenHoldings: (owners) =>
       listByOwner(request, 'holdings', { 'where[closedAt][exists]': 'false' }, owners, toHolding),

@@ -12,6 +12,7 @@ import {
   MIN_DRIFT_POINTS,
   readImportMemory,
   readTargets,
+  SUMMARY_EMAILS,
 } from '@portfolio/shared'
 import type { CollectionConfig, Endpoint } from 'payload'
 import { ownerField } from '../access/owner'
@@ -171,7 +172,7 @@ export const UserSettings: CollectionConfig = {
       options: toOptions(LABEL_LOCALES, { en: 'English', ro: 'Română' }),
       admin: {
         description:
-          'The language of the price alert emails. Empty until the member saves an alert or these ' +
+          'The language of the emails about the ledger: price alerts, drifts and summaries. Empty until the member saves an alert or these ' +
           'settings on the website, and then in English.',
       },
     },
@@ -197,6 +198,23 @@ export const UserSettings: CollectionConfig = {
         description:
           'How many percentage points a category may be from its target before the inbox says so. ' +
           'Empty for never.',
+      },
+    },
+    {
+      name: 'driftEmail',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description: 'Whether the inbox message about a drift is also sent by email.',
+      },
+    },
+    {
+      name: 'summaryEmail',
+      type: 'select',
+      options: toOptions(SUMMARY_EMAILS, { weekly: 'Every week', monthly: 'Every month' }),
+      admin: {
+        description:
+          'How often this member gets a summary of the ledger by email. Empty for never.',
       },
     },
     {

@@ -4,17 +4,22 @@ import {
   asFiniteNumber,
   asRecord,
   type CurrencyCode,
+  canonicalTimeZone,
   DEFAULT_USER_SETTINGS,
   type FxSource,
   type HoldingKind,
   type HoldingLifecycle,
   isDriftPoints,
   isLabelLocale,
+  isSummaryEmail,
   type LabelLocale,
   type PriceSource,
   readTargets,
   type SplitDecisions,
+  type SplitRatios,
+  type SummaryEmail,
   splitDecisionsOf,
+  splitRatiosOf,
   toCurrencyCode,
   toHoldingLifecycle,
   type ValuationSource,
@@ -40,6 +45,7 @@ interface HoldingDoc {
   readonly closedAt: string | null
   readonly createdAt: string | null
   readonly splitDecisions: SplitDecisions
+  readonly splitRatios: SplitRatios
 }
 
 interface BuyZone {
@@ -107,6 +113,11 @@ interface UserSettingsDoc {
   readonly targets: AllocationTargets | null
   /** Null when the member does not want to hear about a drift. */
   readonly driftPoints: number | null
+  /** Whether a drift is also sent by email. */
+  readonly driftEmail: boolean
+  readonly timeZone: string
+  /** How often the member wants a summary by email. Null for never. */
+  readonly summaryEmail: SummaryEmail | null
 }
 
 const asString = (value: unknown): string | null => (typeof value === 'string' ? value : null)
@@ -160,6 +171,7 @@ const toHolding = (value: unknown): HoldingDoc | null => {
     closedAt: asString(record['closedAt']),
     createdAt: asString(record['createdAt']),
     splitDecisions: splitDecisionsOf(record['splitDecisions']),
+    splitRatios: splitRatiosOf(record['splitRatios']),
   }
 }
 
@@ -325,6 +337,10 @@ const toUserSettings = (value: unknown): UserSettingsDoc | null => {
       DEFAULT_USER_SETTINGS.manualValueStaleAfterDays,
     targets: readTargets(record['allocationTargets']),
     driftPoints: isDriftPoints(record['driftPoints']) ? record['driftPoints'] : null,
+    driftEmail: record['driftEmail'] === true,
+    timeZone:
+      canonicalTimeZone(asString(record['timeZone']) ?? '') ?? DEFAULT_USER_SETTINGS.timeZone,
+    summaryEmail: isSummaryEmail(record['summaryEmail']) ? record['summaryEmail'] : null,
   }
 }
 

@@ -34,6 +34,7 @@ import {
   type UnpricedSymbol,
   writeFetchLog,
 } from './stages'
+import { forgetSummaries, readSentSummaries } from './summaryMail'
 import {
   gatherTenants,
   runTenant,
@@ -191,6 +192,7 @@ const refreshWithin = async (
   const retriesRead = settleRetries(env.OPS, owner, errors)
   const cursorsRead = settleCursors(env.OPS, owner, errors)
   const backoffRead = settleBackoff(env.OPS, errors)
+  const summariesRead = trigger === 'cron' ? readSentSummaries(env.OPS, errors) : null
   const scheduleRead =
     owner === null
       ? settleScheduleAttempts(env.OPS, errors)
@@ -357,6 +359,7 @@ const refreshWithin = async (
 
   errors.push(...fx.errors)
 
+  const summaries = await summariesRead
   const shared: SharedPrices = {
     prices: priceStage.prices,
     fresh: priceStage.fresh,
@@ -369,6 +372,7 @@ const refreshWithin = async (
     fxRates: fx.rates,
     startedAt,
     snapshotDate,
+    ...(summaries === null ? {} : { summaries }),
   }
   const [owed, priorCursors] = await Promise.all([retriesRead, cursorsRead])
   const outcomes = await clock.time('tenantsMs', () =>
@@ -403,6 +407,11 @@ const refreshWithin = async (
   )
 
   await keepCursors(env.OPS, priorCursors, nextCursors, errors)
+
+  if (summaries !== null) {
+    await forgetSummaries(env.OPS, summaries, works, errors)
+  }
+
   const perTenant = outcomes.map((outcome) => outcome.summary)
   const logs: FetchLogInput[] = [
     ...priceStage.logs,

@@ -8,6 +8,7 @@ import {
   MIN_ANCHORING_STREAK,
   PASSWORD_RULE,
   type SocialProvider,
+  SUMMARY_EMAILS,
 } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Form } from 'react-router'
@@ -54,6 +55,11 @@ const REMOVE_SUMMARY =
   "relative cursor-pointer text-xs text-ink-faint transition-colors after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] hover:text-down"
 
 const UPSIDE_BASIS_OPTIONS = optionsFrom(LEDGER_UPSIDE_BASES, LEDGER_UPSIDE_BASIS_LABELS)
+
+const SUMMARY_EMAIL_OPTIONS: readonly SelectOption[] = [
+  { value: '', label: phrase('Never') },
+  ...optionsFrom(SUMMARY_EMAILS, { weekly: phrase('Every week'), monthly: phrase('Every month') }),
+]
 
 const API_KEY_SCOPE_OPTIONS = optionsFrom(API_KEY_SCOPES, API_KEY_SCOPE_LABELS)
 
@@ -125,11 +131,21 @@ export function LedgerFields({
         error={errors['timeZone']}
       />
       <SelectField
-        label={t('Language of the alert emails')}
+        label={t('Language of the emails about your ledger')}
         name="emailLanguage"
         options={LANGUAGES.map((value) => ({ value, label: LANGUAGE_NAMES[value] }))}
         defaultValue={draft['emailLanguage']}
         error={errors['emailLanguage']}
+      />
+      <SelectField
+        label={t('Send me a summary by email')}
+        name="summaryEmail"
+        options={SUMMARY_EMAIL_OPTIONS}
+        defaultValue={draft['summaryEmail']}
+        hint={t(
+          'What changed in your net worth and why, with amounts and the names of holdings. The weekly one goes on Monday morning with your calendar for the next 7 days, the monthly one on the first of the month.',
+        )}
+        error={errors['summaryEmail']}
       />
       <ResearchFields draft={draft} errors={errors} />
     </>

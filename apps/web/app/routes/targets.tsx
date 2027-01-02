@@ -1,7 +1,8 @@
 import { data, Form, redirect } from 'react-router'
-import { DecimalField, FailureNotice, SubmitRow } from '../components/form'
+import { CheckboxField, DecimalField, FailureNotice, SubmitRow } from '../components/form'
 import { RouteErrorBoundary } from '../components/route-error'
 import { Button, PageHeading } from '../components/ui'
+import { currentLanguage } from '../i18n/language'
 import { said, t } from '../i18n/text'
 import { CATEGORIES } from '../lib/categories'
 import { type CmsReader, cmsReader, keepingDraft } from '../lib/cms-read.server'
@@ -23,25 +24,32 @@ export function meta() {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { env } = context.get(cloudflareContext)
-  const { targets, driftPoints } = readSettings(
-    await cmsReader(env, request).read('/api/user-settings/mine'),
-  )
-  return { draft: targetsDraft(targets, driftPoints), isSet: targets !== null }
+  const settings = readSettings(await cmsReader(env, request).read('/api/user-settings/mine'))
+  return { draft: targetsDraft(settings), isSet: settings.targets !== null }
 }
 
 async function saveTargets(cms: CmsReader, form: FormData): Promise<FormFailure | null> {
   const read =
     textOf(form, 'intent') === REMOVE
-      ? { ok: true as const, value: { allocationTargets: null, driftPoints: null } }
+      ? {
+          ok: true as const,
+          value: { allocationTargets: null, driftPoints: null, driftEmail: false },
+        }
       : targetsIn(form)
   if (!read.ok) {
     return read.failure
   }
-  const { id } = readSettings(await cms.read('/api/user-settings/mine'))
+  const { id, emailLanguage } = readSettings(await cms.read('/api/user-settings/mine'))
   if (id === null) {
     return { message: missingSettings(), fields: {} }
   }
-  const saved = await writeDoc(cms, `/api/user-settings/${id}`, 'PATCH', read.value)
+  const saved = await writeDoc(cms, `/api/user-settings/${id}`, 'PATCH', {
+    ...read.value,
+    // The first email asked for keeps the language of the page. The settings can change it.
+    ...(read.value.driftEmail && emailLanguage === null
+      ? { emailLanguage: currentLanguage() }
+      : {}),
+  })
   return saved.ok ? null : saved.failure
 }
 
@@ -91,10 +99,16 @@ export default function Targets({ loaderData, actionData }: Route.ComponentProps
           name="driftPoints"
           label={t('Tell me when a category is this many points from its target')}
           hint={t(
-            'From 1 to 50, or empty for never. It is said on Net worth and under Alerts, without an email, and again after 30 days if it lasts. While a holding has no value or waits for your answer on a stock split, nothing is compared.',
+            'From 1 to 50, or empty for never. It is said on Net worth and under Alerts, and again after 30 days if it lasts. While a holding has no value or waits for your answer on a stock split, nothing is compared.',
           )}
           defaultValue={draft['driftPoints']}
           error={failure.fields['driftPoints']}
+        />
+        <CheckboxField
+          name="driftEmail"
+          label={t('Send me an email too')}
+          hint={t('It names the category, how far it is from its target, and the target.')}
+          defaultChecked={draft['driftEmail'] === 'true'}
         />
         <SubmitRow label={t('Save targets')} busyLabel={t('Saving…')} cancelTo="/" />
       </Form>

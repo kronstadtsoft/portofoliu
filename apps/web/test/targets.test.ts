@@ -15,7 +15,11 @@ describe('the targets form', () => {
   it('keeps only the categories that have a share', () => {
     expect(targetsIn(form({ equities: '62,5', bonds: '37.5', gold: '', cash: '0' }))).toEqual({
       ok: true,
-      value: { allocationTargets: { equities: 62.5, bonds: 37.5 }, driftPoints: null },
+      value: {
+        allocationTargets: { equities: 62.5, bonds: 37.5 },
+        driftPoints: null,
+        driftEmail: false,
+      },
     })
     expect(targetsIn(form({ equities: '100', driftPoints: '5' }))).toMatchObject({
       ok: true,
@@ -38,6 +42,7 @@ describe('the targets form', () => {
     [{ gold: 'ten' }, 'gold'],
     [{ equities: '100', driftPoints: '0' }, 'driftPoints'],
     [{ equities: '100', driftPoints: '2.5' }, 'driftPoints'],
+    [{ equities: '100', driftEmail: 'true' }, 'driftPoints'],
   ])('points at the share that is wrong in %j', (values, field) => {
     expect(targetsIn(form(values))).toMatchObject({
       ok: false,
@@ -46,11 +51,15 @@ describe('the targets form', () => {
   })
 
   it('opens with the shares that are set', () => {
-    expect(targetsDraft({ equities: 60, cash: 40 }, 5)).toMatchObject({
+    expect(
+      targetsDraft({ targets: { equities: 60, cash: 40 }, driftPoints: 5, driftEmail: true }),
+    ).toMatchObject({
       equities: '60',
       gold: '',
       driftPoints: '5',
     })
-    expect(targetsDraft(null, null)).toMatchObject({ driftPoints: '' })
+    expect(targetsDraft({ targets: null, driftPoints: null, driftEmail: false })).toMatchObject({
+      driftPoints: '',
+    })
   })
 })

@@ -319,7 +319,7 @@ export const en = {
     sum: 'The shares add up to {sum}%. Make them add up to 100%.',
     driftPoints: 'Tell me when a category is this many points from its target',
     driftHint:
-      'From 1 to 50, or empty for never. You see it on Net worth and under Alerts, without an email, and again after 30 days if it lasts.',
+      'From 1 to 50, or empty for never. You see it on Net worth and under Alerts, and again after 30 days if it lasts.',
     remove: 'Remove targets',
     removeConfirm:
       'Net worth stops comparing your categories with them, and the alerts about them stop.',
@@ -1496,7 +1496,7 @@ export const ro: Messages = {
     sum: 'Părțile însumează {sum}%. Adu-le la 100%.',
     driftPoints: 'Anunță-mă când o categorie este la atâtea puncte de țintă',
     driftHint:
-      'De la 1 la 50. Lasă gol dacă nu vrei să fii anunțat. Apare la Avere netă și la Alerte, fără e-mail, și din nou după 30 de zile dacă durează.',
+      'De la 1 la 50. Lasă gol dacă nu vrei să fii anunțat. Apare la Avere netă și la Alerte, și din nou după 30 de zile dacă durează.',
     remove: 'Șterge țintele',
     removeConfirm: 'Averea netă nu va mai fi comparată cu ele, iar alertele despre ele se opresc.',
   },
