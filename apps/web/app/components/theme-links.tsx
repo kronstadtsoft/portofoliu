@@ -1,6 +1,6 @@
 import { phrase, said, t } from '../i18n/text'
 import { currentTheme, THEME_PARAM, THEMES } from '../lib/theme'
-import { ChoiceLinks } from './choice-links'
+import { KeptChoice } from './kept-choice'
 
 const THEME_NAMES = {
   system: phrase('Same as the device'),
@@ -13,7 +13,7 @@ export const APPEARANCE_ID = 'appearance'
 
 export function ThemeLinks({ id, className }: { id?: string; className?: string }) {
   return (
-    <ChoiceLinks
+    <KeptChoice
       label={t('Appearance')}
       param={THEME_PARAM}
       chosen={currentTheme()}

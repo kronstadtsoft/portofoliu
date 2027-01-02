@@ -7,7 +7,7 @@ const LINK =
  * The same page with another choice in its address, which the server keeps in a cookie. These load
  * the page again, so they work without JavaScript, and the page comes back to where it was.
  */
-export function ChoiceLinks<Value extends string>({
+export function KeptChoice<Value extends string>({
   label,
   param,
   chosen,
