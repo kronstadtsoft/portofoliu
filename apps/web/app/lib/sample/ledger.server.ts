@@ -55,6 +55,22 @@ const EUR_RATES = {
   PLN: 4.26,
   HUF: 390,
   CZK: 24.6,
+  BRL: 6.2,
+  CNY: 8.1,
+  HKD: 8.7,
+  IDR: 19_000,
+  ILS: 3.8,
+  INR: 100,
+  ISK: 145,
+  KRW: 1680,
+  MXN: 20.8,
+  MYR: 4.7,
+  NZD: 2,
+  PHP: 65,
+  SGD: 1.5,
+  THB: 36.5,
+  TRY: 48,
+  ZAR: 19.6,
 } as const satisfies Record<Exclude<CurrencyCode, 'EUR'>, number>
 
 const QUOTES = {

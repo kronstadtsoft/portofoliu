@@ -85,12 +85,15 @@ describe('reading a list', () => {
 
   it.each([
     ['C$1500', { amount: 'C$1500' }],
-    ['1500 TRY', { amount: '1500 TRY' }],
+    ['1500 KZT', { amount: '1500 KZT' }],
     ['1.5M', { amount: '1.5M' }],
     ['1.5E3', { amount: '1.5E3' }],
     ['US$ 12', { amount: 12, currency: 'USD' }],
     ['25,50 lei', { amount: 25.5, currency: 'RON' }],
     ['1234.5 GBX', { amount: 12.345, currency: 'GBP' }],
+    ['₺1,500.50', { amount: 1500.5, currency: 'TRY' }],
+    ['R$ 80', { amount: 80, currency: 'BRL' }],
+    ['19000 ZAc', { amount: 190, currency: 'ZAR' }],
     ['250p', { amount: 2.5, currency: 'GBP' }],
     ['(1,234.50) USD', { amount: -1234.5, currency: 'USD' }],
     ['1’234.50 CHF', { amount: 1234.5, currency: 'CHF' }],
@@ -102,7 +105,7 @@ describe('reading a list', () => {
   it.each([
     ['Symbol,Quantity\nX,ten', 'quantity'],
     ['Symbol,Quantity,Cost\nX,1,12..5', 'cost'],
-    ['Symbol,Quantity,Cost,Currency\nX,1,12,TRY', 'cost'],
+    ['Symbol,Quantity,Cost,Currency\nX,1,12,KZT', 'cost'],
     ['Symbol,Quantity,Cost\nX,-1,12', 'quantity'],
     ['Name,Value\nTotal,', 'value'],
   ])('reports %j as a problem instead of guessing', (text, problem) => {
@@ -212,8 +215,8 @@ describe('reading a list', () => {
     ['Cost in lei', '250', { amount: 250, currency: 'RON' }],
     ['Cost (usd)', '250', { amount: 250, currency: 'USD' }],
     ['Cost (US$)', '250', { amount: 250, currency: 'USD' }],
-    ['Cost (TRY)', '250', { amount: 250, currency: 'TRY' }],
-    ['Cost TRY', '250', { amount: 250, currency: 'TRY' }],
+    ['Cost (KZT)', '250', { amount: 250, currency: 'KZT' }],
+    ['Cost KZT', '250', { amount: 250, currency: 'KZT' }],
     ['Cost (C$)', '250', { amount: 250, currency: 'C$' }],
     ['Cost (total)', '250', { amount: 250, currency: 'EUR' }],
     ['Cost', '--', undefined],

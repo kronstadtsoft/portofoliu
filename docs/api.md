@@ -767,7 +767,8 @@ does not exist; `id`, `createdAt` and `updatedAt` are added to every document by
 and are not writable.
 
 Currency fields everywhere take one of: `EUR` `USD` `GBP` `RON` `CHF` `JPY` `CAD` `AUD`
-`SEK` `NOK` `DKK` `PLN` `HUF` `CZK`. Adding one means editing `CURRENCY_CODES` in
+`SEK` `NOK` `DKK` `PLN` `HUF` `CZK` `BRL` `CNY` `HKD` `IDR` `ILS` `INR` `ISK` `KRW` `MXN` `MYR`
+`NZD` `PHP` `SGD` `THB` `TRY` `ZAR`. Adding one means editing `CURRENCY_CODES` in
 `packages/shared/src/types.ts` — a value outside the list is rejected.
 
 **Money is always a group**, never a loose pair: `{amount, currency, asOf}`. A group-level

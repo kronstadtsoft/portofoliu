@@ -76,7 +76,7 @@ describe('parseYahooChart', () => {
   it('rejects a currency outside the supported vocabulary', () => {
     const payload = {
       chart: {
-        result: [{ meta: { currency: 'INR', regularMarketPrice: 10, regularMarketTime: 1 } }],
+        result: [{ meta: { currency: 'KZT', regularMarketPrice: 10, regularMarketTime: 1 } }],
         error: null,
       },
     }

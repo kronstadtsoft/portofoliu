@@ -3,7 +3,7 @@
 **A private net-worth and investment research ledger with an OAuth MCP server, on Cloudflare Workers.**
 
 Track what you own and owe in one ledger: stocks, ETFs, funds, bonds, crypto, cash, real estate,
-gold and liabilities, in 14 currencies. Prices refresh every 15 minutes, and one snapshot a day
+gold and liabilities, in 30 currencies. Prices refresh every 15 minutes, and one snapshot a day
 builds your history. Next to the numbers sits a research ledger for the reasoning behind each
 position: theses, buy zones, checklists and a calendar of what to revisit.
 

@@ -2621,8 +2621,8 @@ export const RO = {
   'Signing up sends you one email: the link to set your password. There is no newsletter.':
     'La înscriere primești un singur e-mail: linkul pentru parolă. Nu există newsletter.',
   'What it records': 'Ce ține în evidență',
-  'Shares, ETFs and funds, Bucharest-listed stocks, bonds, crypto and gold, in 14 currencies. Listed prices refresh every 15 minutes from public sources. Property, cash and debts you value by hand. A figure no refresh has confirmed is marked stale, and a holding that cannot be valued says why.':
-    'Acțiuni, ETF-uri și fonduri, acțiuni de la BVB, obligațiuni, cripto și aur, în 14 monede. Prețurile de la bursă se actualizează la fiecare 15 minute, din surse publice. Proprietățile, numerarul și datoriile le evaluezi tu. O cifră neconfirmată de nicio actualizare este marcată ca veche, iar o deținere fără valoare spune de ce.',
+  'Shares, ETFs and funds, Bucharest-listed stocks, bonds, crypto and gold, in 30 currencies. Listed prices refresh every 15 minutes from public sources. Property, cash and debts you value by hand. A figure no refresh has confirmed is marked stale, and a holding that cannot be valued says why.':
+    'Acțiuni, ETF-uri și fonduri, acțiuni de la BVB, obligațiuni, cripto și aur, în 30 de monede. Prețurile de la bursă se actualizează la fiecare 15 minute, din surse publice. Proprietățile, numerarul și datoriile le evaluezi tu. O cifră neconfirmată de nicio actualizare este marcată ca veche, iar o deținere fără valoare spune de ce.',
   'Before you buy, write a note: a thesis, a checklist, a value per share, and the margin between that value and today’s price. Notes record your reasoning. They are not recommendations.':
     'Înainte să cumperi, scrie o notă: o teză, o listă de verificare, o valoare pe acțiune și marja dintre ea și prețul de azi. Notele păstrează raționamentul tău. Nu sunt recomandări.',
   'Claude and ChatGPT': 'Claude și ChatGPT',

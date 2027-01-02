@@ -329,14 +329,21 @@ const SIGNS: Readonly<Record<string, string>> = {
   us$: 'USD',
   lei: 'RON',
   leu: 'RON',
+  '₺': 'TRY',
+  '₹': 'INR',
+  '₩': 'KRW',
+  '₪': 'ILS',
+  '฿': 'THB',
+  r$: 'BRL',
+  hk$: 'HKD',
   p: 'GBp',
   pence: 'GBp',
 }
 
 // Written for the member's own dollar as often as for the American one, so it is kept as it is
-// until the rest of the row says which.
+// until the rest of the row says which. The Mexican peso is written with the same sign.
 const ANY_DOLLAR = '$'
-const DOLLARS: ReadonlySet<string> = new Set(['USD', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD'])
+const DOLLARS: ReadonlySet<string> = new Set(['USD', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'MXN'])
 
 // Words that say what is counted and change nothing about the figure.
 const UNITS: ReadonlySet<string> = new Set([
@@ -398,7 +405,7 @@ const readCell = (text: string): Cell | null => {
   let currency: string | null = null
   // A percentage is a share of something, never the amount or the quantity itself.
   let strange = /\d\p{L}+\d|%/u.test(text)
-  const bare = text.replace(/\p{L}*[€£$]|\p{L}+/gu, (word) => {
+  const bare = text.replace(/\p{L}*[€£$₺₹₩₪฿]|\p{L}+/gu, (word) => {
     const named = currencyNamed(word)
     currency ??= named
     strange ||= named === null && !UNITS.has(folded(word))
@@ -462,9 +469,9 @@ const currencyInHeading = (heading: string): string | null => {
   if (named !== null) {
     return named
   }
-  for (const word of heading.match(/\p{L}*[€£$]|\p{L}+/gu) ?? []) {
+  for (const word of heading.match(/\p{L}*[€£$₺₹₩₪฿]|\p{L}+/gu) ?? []) {
     const isCode = /^[A-Z]{2}[A-Za-z]$/u.test(word)
-    const isSign = /^le[iu]$|[€£$]$/iu.test(word)
+    const isSign = /^le[iu]$|[€£$₺₹₩₪฿]$/iu.test(word)
     const known = isCode || isSign ? currencyNamed(word) : null
     if (known !== null || isSign || (isCode && isCurrency(word))) {
       return known ?? word
