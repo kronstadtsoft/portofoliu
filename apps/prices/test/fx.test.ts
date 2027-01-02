@@ -99,6 +99,6 @@ describe('parseErApi', () => {
 
 describe('toCurrencyList', () => {
   it('deduplicates, sorts and drops codes outside the vocabulary', () => {
-    expect(toCurrencyList(['USD', 'usd', 'RON', 'ZAR', 'EUR'])).toEqual(['EUR', 'RON', 'USD'])
+    expect(toCurrencyList(['USD', 'usd', 'RON', 'KZT', 'EUR'])).toEqual(['EUR', 'RON', 'USD'])
   })
 })

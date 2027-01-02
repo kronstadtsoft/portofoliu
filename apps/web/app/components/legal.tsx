@@ -8,7 +8,7 @@ import { FOOTER_LINK, KICKER, PageHeading } from './ui'
 export const CONTROLLER_NAME = 'KRONSTADT FAMILY INVEST SRL'
 export const CONTROLLER_TRADE_REGISTER = 'J2020000762081'
 
-const LEGAL_UPDATED = '1 January 2027'
+const LEGAL_UPDATED = '2 January 2027'
 
 const SIBLING = {
   Privacy: { to: '/terms', label: 'Terms' },

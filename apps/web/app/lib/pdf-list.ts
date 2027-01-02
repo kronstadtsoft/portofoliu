@@ -166,7 +166,7 @@ const isFigure = ({ text }: Cell): boolean =>
   !/\d\p{L}(?!\p{L})/u.test(text)
 
 const isCurrency = ({ text }: Cell): boolean =>
-  /^(?:\p{L}{0,2}[€£$]|lei|leu)$/iu.test(text) ||
+  /^(?:\p{L}{0,2}\p{Sc}|lei|leu)$/iu.test(text) ||
   (/^[A-Z]{3}$/u.test(text) && toCurrencyCode(text) !== undefined)
 
 const CURRENCY_HEADING = /currency|ccy|moned|valut/iu

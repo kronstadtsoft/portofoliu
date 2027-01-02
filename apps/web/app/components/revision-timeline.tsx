@@ -102,6 +102,7 @@ export function RevisionTimeline({ timeline }: { timeline: RevisionTimelineData 
         prices={prices}
         steps={steps}
         label={t('Valuation revisions against the price series')}
+        currency={currency}
       />
       <ul className="mt-2">
         {newestFirst.map((line) => (

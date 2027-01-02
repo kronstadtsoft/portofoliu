@@ -22,7 +22,7 @@ describe('toCurrencyCode', () => {
   })
 
   it('rejects anything outside it', () => {
-    expect(toCurrencyCode('ZAR')).toBeUndefined()
+    expect(toCurrencyCode('KZT')).toBeUndefined()
     expect(toCurrencyCode(undefined)).toBeUndefined()
   })
 })
@@ -119,7 +119,7 @@ describe('parseCnbcQuote', () => {
       symbol: 'NPN-ZA',
       code: '0',
       last: '4200.00',
-      currencyCode: 'ZAc',
+      currencyCode: 'KZT',
       reg_last_time: '2026-10-16T17:00:00.000+0200',
     })
 

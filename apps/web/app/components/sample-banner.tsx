@@ -2,6 +2,7 @@ import { Form, useLocation, useSearchParams } from 'react-router'
 import { phrase, said, t } from '../i18n/text'
 import { UNSAVED_PARAM } from '../lib/sample/notice'
 import { LanguageLinks } from './language-links'
+import { ThemeLinks } from './theme-links'
 import { AccentLink, Button, ButtonLink } from './ui'
 
 const ABOUT = phrase(
@@ -33,7 +34,10 @@ export function SampleBanner() {
             {t('Already a member? Sign in')}
           </AccentLink>
         </p>
-        <LanguageLinks className="mt-3 text-xs" />
+        <div className="mt-3 flex flex-wrap gap-x-8 gap-y-3">
+          <LanguageLinks />
+          <ThemeLinks />
+        </div>
       </div>
       <Form method="post" action="/sample" className="flex flex-wrap items-center gap-3">
         <ButtonLink to="/signup">{t('Sign up free')}</ButtonLink>

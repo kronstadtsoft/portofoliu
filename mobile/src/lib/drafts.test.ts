@@ -142,6 +142,14 @@ describe('editing a holding', () => {
     })
   })
 
+  test('a currency that this version does not know stays with its amount', () => {
+    const held = { ...SHARES, valuation: 'manual', manualValue: { amount: 10, currency: 'XTS' } }
+    const body = bodyOf(
+      editHolding(held as unknown as typeof SHARES, { manualAmount: '12', valuation: 'manual' }),
+    )
+    expect(body).toMatchObject({ manualValue: { amount: 12, currency: 'XTS' } })
+  })
+
   test('names every field that stops a new holding', () => {
     expect(holdingSave(newHoldingDraft('EUR'), null, '.', NOW)).toEqual({
       ok: false,

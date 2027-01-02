@@ -50,6 +50,7 @@ export const TENANT_COLLECTION_SLUGS = [
 
 export type TenantCollectionSlug = (typeof TENANT_COLLECTION_SLUGS)[number]
 
+/** The euro and every currency that the European Central Bank sets a daily rate for. */
 export const CURRENCY_CODES = [
   'EUR',
   'USD',
@@ -65,6 +66,22 @@ export const CURRENCY_CODES = [
   'PLN',
   'HUF',
   'CZK',
+  'BRL',
+  'CNY',
+  'HKD',
+  'IDR',
+  'ILS',
+  'INR',
+  'ISK',
+  'KRW',
+  'MXN',
+  'MYR',
+  'NZD',
+  'PHP',
+  'SGD',
+  'THB',
+  'TRY',
+  'ZAR',
 ] as const
 
 export type CurrencyCode = (typeof CURRENCY_CODES)[number]

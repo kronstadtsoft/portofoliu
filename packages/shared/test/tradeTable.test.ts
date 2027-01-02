@@ -58,6 +58,50 @@ describe('a history of trades', () => {
     ])
   })
 
+  it('reads the cash operations of XTB, which has the units only in its comments', () => {
+    const rows = rowsOf([
+      'CASH OPERATION HISTORY;;;;;',
+      'ID;Type;Time;Comment;Symbol;Amount',
+      '901;Deposit;02.01.2026 09:00:00;Deposit;;1000,00',
+      '902;Stock purchase;05.01.2026 10:10:00;OPEN BUY 4/4.0442 @ 74.190;ABC.US;-296,76',
+      '903;Stocks/ETF sale;20.02.2026 15:30:00;CLOSE BUY 1.125/4 @ 80.00;VOD.UK;120,00',
+      '904;DIVIDENT;02.03.2026 12:00:00;ABC.US USD 0.2500/ SHR;ABC.US;0,85',
+      '905;Withholding Tax;02.03.2026 12:00:00;ABC.US USD WHT 15%;ABC.US;-0,13',
+      '906;Stock purchase;03.03.2026 12:00:00;OPEN SELL 2 @ 10.00;ABC.US;-20,00',
+      '907;Free-funds Interest;31.03.2026 23:00:00;Free-funds Interest 2026-03;;0,42',
+    ])
+    expect(rows.map(({ symbol, read }) => [symbol, read])).toEqual([
+      ['', 'type'],
+      ['ABC', { type: 'buy', day: '2026-01-05', quantity: 4, amount: 296.76, currency: 'EUR' }],
+      ['VOD.L', { type: 'sell', day: '2026-02-20', quantity: 1.125, amount: 120, currency: 'EUR' }],
+      [
+        'ABC',
+        { type: 'dividend', day: '2026-03-02', quantity: null, amount: 0.85, currency: 'EUR' },
+      ],
+      ['ABC', { type: 'fee', day: '2026-03-02', quantity: null, amount: 0.13, currency: 'EUR' }],
+      ['ABC', 'quantity'],
+      ['', { type: 'interest', day: '2026-03-31', quantity: null, amount: 0.42, currency: 'EUR' }],
+    ])
+  })
+
+  it('names a share of XTB after the instrument, not after the product', () => {
+    expect(
+      rowsOf([
+        'Type;Ticker;Instrument;Time;Amount;ID;Comment;Product',
+        'Stock purchase;VWCE.DE;World fund;2026-01-05 10:00:00;-10;1;OPEN BUY 0.1 @ 100.00;My Trades',
+      ]),
+    ).toMatchObject([{ name: 'World fund', symbol: 'VWCE.DE', read: { quantity: 0.1 } }])
+  })
+
+  it('leaves the symbols of a list with a column of units alone', () => {
+    expect(
+      rowsOf([
+        'Date,Type,Symbol,Quantity,Amount,Comment',
+        '2026-01-05,Buy,VOD.UK,3,10,OPEN BUY 4 @ 1',
+      ]),
+    ).toMatchObject([{ symbol: 'VOD.UK', read: { quantity: 3 } }])
+  })
+
   it('reads one without an action, with currencies in columns that have no heading', () => {
     expect(
       reads([

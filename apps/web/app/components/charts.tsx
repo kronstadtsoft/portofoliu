@@ -1,9 +1,11 @@
-import type { CurrencyShare } from '@portfolio/shared'
+import { type CurrencyShare, priceDigits } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { t } from '../i18n/text'
 import type { CategorySlice } from '../lib/categories'
-import { formatNumber } from '../lib/formats'
+import { formatDay, formatNumber } from '../lib/formats'
+import { useAmounts } from './amounts'
 import { barPct } from './bars'
+import { DAY_CHART, DayLine, DaySlider, useDayPicker } from './day-picker'
 import { Money } from './ui'
 
 const GAP = 0.8
@@ -282,62 +284,112 @@ function stepPath(points: readonly StepPoint[], scale: Scale): string {
   return parts.join(' ')
 }
 
+/** The last one at a time or before it, in a list that runs upwards. */
+const standing = <Point extends LinePoint>(points: readonly Point[], at: number): Point | null =>
+  points.filter((point) => point.at <= at).at(-1) ?? null
+
 export function StepLine({
   prices,
   steps,
   label,
+  currency,
 }: {
   prices: readonly LinePoint[]
   steps: readonly StepPoint[]
   label: string
+  currency: string
 }) {
-  if (prices.length < 2 || steps.length < 2) {
+  const sorted = [...prices, ...steps].map((point) => point.at).sort((left, right) => left - right)
+  // One stop a day, at its last moment: a price is dated at midnight, a revision when it was saved.
+  const times = [...new Map(sorted.map((time) => [Math.floor(time / DAY_MS), time])).values()]
+  const picker = useDayPicker(times)
+  const at = times[picker.chosen ?? times.length - 1]
+  if (at === undefined || prices.length < 2 || steps.length < 2) {
     return null
   }
-  const scale = scaleFor(
-    [...prices.map((point) => point.at), ...steps.map((point) => point.at)],
-    [...prices.map((point) => point.value), ...steps.map((point) => point.value)],
+  const scale = scaleFor(sorted, [
+    ...prices.map((point) => point.value),
+    ...steps.map((point) => point.value),
+  ])
+  const day = formatDay(new Date(at).toISOString())
+  const figures = [
+    { name: t('Valuation'), ink: 'text-accent', point: standing(steps, at) },
+    { name: t('Price'), ink: 'text-ink-faint', point: standing(prices, at) },
+  ].flatMap(({ name, ink, point }) =>
+    point === null
+      ? []
+      : [
+          {
+            name,
+            ink,
+            value: point.value,
+            words:
+              `${name} ${formatNumber(point.value, priceDigits(point.value))} ${currency}`.trim(),
+          },
+        ],
   )
   return (
-    <svg
-      viewBox={`0 0 ${STEP_WIDTH} ${STEP_HEIGHT}`}
-      preserveAspectRatio="none"
-      className="h-52 w-full"
-      role="img"
-      aria-label={label}
-    >
-      <path
-        d={linePath(prices, scale)}
-        fill="none"
-        stroke="var(--color-ink-faint)"
-        strokeWidth="1.25"
-        strokeLinejoin="round"
-        vectorEffect="non-scaling-stroke"
-      />
-      <path
-        d={stepPath(steps, scale)}
-        fill="none"
-        stroke="var(--color-accent)"
-        strokeWidth="1.75"
-        strokeLinejoin="miter"
-        vectorEffect="non-scaling-stroke"
-      />
-      {steps.map((point) => (
-        <circle
-          key={point.key}
-          cx={scale.x(point.at).toFixed(1)}
-          cy={scale.y(point.value).toFixed(1)}
-          r="7"
-          fill="var(--color-accent)"
-          fillOpacity="0.18"
-          stroke="var(--color-accent)"
-          strokeWidth="1.25"
-          vectorEffect="non-scaling-stroke"
+    <figure className="space-y-2">
+      <figcaption className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs text-ink-soft">
+        <span className="tnum min-w-24">{day}</span>
+        {figures.map(({ name, ink, value }) => (
+          <span key={name} className="inline-flex items-baseline gap-2">
+            <span aria-hidden={true} className={`${ink} forced-color-adjust-none`}>
+              —
+            </span>
+            {name} <Money market={true} amount={value} currency={currency} />
+          </span>
+        ))}
+      </figcaption>
+      <div className={DAY_CHART}>
+        <DaySlider
+          picker={picker}
+          days={times.length}
+          spoken={[day, ...figures.map(({ words }) => words)].join(', ')}
+        />
+        <svg
+          viewBox={`0 0 ${STEP_WIDTH} ${STEP_HEIGHT}`}
+          preserveAspectRatio="none"
+          className="block h-52 w-full touch-pan-y"
+          role="img"
+          aria-label={label}
+          {...picker.pointer}
         >
-          <title>{point.title}</title>
-        </circle>
-      ))}
-    </svg>
+          {picker.chosen === null ? null : <DayLine x={scale.x(at)} height={STEP_HEIGHT} />}
+          <path
+            d={linePath(prices, scale)}
+            fill="none"
+            stroke="var(--color-ink-faint)"
+            strokeWidth="1.25"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+          <path
+            d={stepPath(steps, scale)}
+            fill="none"
+            stroke="var(--color-accent)"
+            strokeWidth="1.75"
+            strokeLinejoin="miter"
+            vectorEffect="non-scaling-stroke"
+          />
+          {steps.map((point) => (
+            <circle
+              key={point.key}
+              cx={scale.x(point.at).toFixed(1)}
+              cy={scale.y(point.value).toFixed(1)}
+              r="7"
+              fill="var(--color-accent)"
+              fillOpacity="0.18"
+              stroke="var(--color-accent)"
+              strokeWidth="1.25"
+              vectorEffect="non-scaling-stroke"
+            >
+              <title>{point.title}</title>
+            </circle>
+          ))}
+        </svg>
+      </div>
+    </figure>
   )
 }
 
@@ -361,47 +413,70 @@ export interface TrendPoint {
 export function TrendLine({
   points,
   label,
+  currency,
   className = 'h-16 w-full',
 }: {
   points: readonly TrendPoint[]
   label: string
+  currency: string
   className?: string
 }) {
-  if (points.length < 2) {
+  const times = points.map((point) => Date.parse(point.date))
+  const picker = useDayPicker(times)
+  const { hidden } = useAmounts()
+  const at = picker.chosen ?? points.length - 1
+  const shown = points[at]
+  if (points.length < 2 || shown === undefined) {
     return null
   }
-  const times = points.map((point) => Date.parse(point.date))
   const first = times[0] ?? 0
   const span = Math.max((times.at(-1) ?? first) - first, DAY_MS)
   const values = points.map((point) => point.value)
   const min = Math.min(...values)
   const rise = Math.max(...values) - min || 1
+  const xOf = (index: number): number => (((times[index] ?? first) - first) / span) * TREND_WIDTH
   const path = points
     .map((point, index) => {
-      const x = (((times[index] ?? first) - first) / span) * TREND_WIDTH
+      const x = xOf(index)
       const y =
         TREND_HEIGHT - TREND_PAD - ((point.value - min) / rise) * (TREND_HEIGHT - TREND_PAD * 2)
       return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`
     })
     .join(' ')
   const rising = (values.at(-1) ?? 0) >= (values[0] ?? 0)
+  const day = formatDay(shown.date)
   return (
-    <svg
-      viewBox={`0 0 ${TREND_WIDTH} ${TREND_HEIGHT}`}
-      preserveAspectRatio="none"
-      className={className}
-      role="img"
-      aria-label={label}
-    >
-      <path
-        d={path}
-        fill="none"
-        stroke={rising ? 'var(--color-up)' : 'var(--color-down)'}
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
+    <figure className="space-y-2">
+      <figcaption className="flex flex-wrap items-baseline gap-x-4 text-xs text-ink-soft">
+        <span className="tnum min-w-24">{day}</span>
+        <Money amount={shown.value} currency={currency} whole={true} />
+      </figcaption>
+      <div className={DAY_CHART}>
+        <DaySlider
+          picker={picker}
+          days={points.length}
+          spoken={`${day}, ${hidden ? t('amount hidden') : `${formatNumber(shown.value, 0)} ${currency}`}`}
+        />
+        <svg
+          viewBox={`0 0 ${TREND_WIDTH} ${TREND_HEIGHT}`}
+          preserveAspectRatio="none"
+          className={`block touch-pan-y ${className}`}
+          role="img"
+          aria-label={label}
+          {...picker.pointer}
+        >
+          {picker.chosen === null ? null : <DayLine x={xOf(at)} height={TREND_HEIGHT} />}
+          <path
+            d={path}
+            fill="none"
+            stroke={rising ? 'var(--color-up)' : 'var(--color-down)'}
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      </div>
+    </figure>
   )
 }

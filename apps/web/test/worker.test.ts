@@ -140,6 +140,20 @@ describe('final Worker responses', () => {
     expect(response.headers.getSetCookie().join()).toContain('__Host-lang=ro;')
   })
 
+  it('remembers the colours that a link asks for, and forgets them for those of the device', async () => {
+    const dark = await serve('/welcome?lang=ro&appearance=dark')
+    expect(dark.status).toBe(302)
+    expect(dark.headers.get('Location')).toMatch(/\/welcome\?lang=ro$/u)
+    expect(dark.headers.getSetCookie().join()).toContain('__Host-theme=dark; HttpOnly')
+    const headers = { Cookie: '__Host-theme=dark' }
+    const again = await serve('/settings?appearance=dark', { headers })
+    expect(again.headers.getSetCookie().join()).not.toContain('__Host-theme')
+    const device = await serve('/settings?appearance=system', { headers })
+    expect(device.headers.getSetCookie().join()).toContain(
+      '__Host-theme=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0',
+    )
+  })
+
   it('ends the look around in the sample with the first request that carries a session', async () => {
     const cookies = async (Cookie: string) =>
       (await serve('/settings', { headers: { Cookie } })).headers.getSetCookie().join()

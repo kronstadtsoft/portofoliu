@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
-import { languageOf, readLanguageFrom, withoutLanguage } from '../app/i18n/language'
+import { languageOf, readLanguageFrom } from '../app/i18n/language'
 import { RO } from '../app/i18n/ro'
 import { ANSWERS } from '../app/i18n/ro/answers'
 import { SAMPLE, WRITTEN } from '../app/i18n/ro/written'
@@ -9,6 +9,7 @@ import { counted, learn, rich, said, t } from '../app/i18n/text'
 import { sampleWords, starterWords } from '../app/i18n/written.server'
 import { firedLine } from '../app/lib/alerts'
 import { languageCookie } from '../app/lib/cookies.server'
+import { plainAddress } from '../app/lib/plain-address'
 import { publicPageMeta, sitemapXml } from '../app/lib/seo'
 
 const speak = (language: 'en' | 'ro') => readLanguageFrom(() => language)
@@ -49,10 +50,11 @@ describe('the language of a visitor', () => {
 
   it('leaves the address once it is remembered', () => {
     const at = (address: string, method = 'GET') =>
-      withoutLanguage(new Request(`https://portofoliu.test${address}`, { method }))
+      plainAddress(new Request(`https://portofoliu.test${address}`, { method }))
     expect(at('/login?lang=ro')).toBe('https://portofoliu.test/login')
     expect(at('/research?q=a%26b&lang=en')).toBe('https://portofoliu.test/research?q=a%26b')
     expect(at('//elsewhere.test/?lang=ro')).toBe('https://portofoliu.test//elsewhere.test/')
+    expect(at('/welcome?lang=ro')).toBeNull()
     expect(at('/login')).toBeNull()
     expect(at('/login?lang=ro', 'POST')).toBeNull()
     expect(at('/login.data?lang=ro')).toBeNull()

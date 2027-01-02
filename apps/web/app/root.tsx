@@ -6,6 +6,7 @@ import { AccentLink } from './components/ui'
 import fraunces from './fonts/fraunces-latin.woff2?url'
 import { currentLanguage } from './i18n/language'
 import { phrase, rich, said, t } from './i18n/text'
+import { currentTheme } from './lib/theme'
 import './app.css'
 
 const NOT_FOUND = 404
@@ -48,15 +49,32 @@ function BrokenNote() {
   )
 }
 
+const PAPER = { light: '#faf7f1', dark: '#15120e' } as const
+
+/** Tells the browser which colours to draw its own parts in, such as scroll bars and form fields. */
+function ThemeMeta() {
+  const theme = currentTheme()
+  return theme === 'system' ? (
+    <>
+      <meta name="color-scheme" content="light dark" />
+      <meta name="theme-color" media="(prefers-color-scheme: light)" content={PAPER.light} />
+      <meta name="theme-color" media="(prefers-color-scheme: dark)" content={PAPER.dark} />
+    </>
+  ) : (
+    <>
+      <meta name="color-scheme" content={theme} />
+      <meta name="theme-color" content={PAPER[theme]} />
+    </>
+  )
+}
+
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang={currentLanguage()} className="h-full">
+    <html lang={currentLanguage()} data-theme={currentTheme()} className="h-full">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="color-scheme" content="light dark" />
-        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf7f1" />
-        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#15120e" />
+        <ThemeMeta />
         <link rel="icon" href="/favicon.ico" sizes="32x32" />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

@@ -443,8 +443,10 @@ function TrendBody({
   return (
     <>
       <TrendLine
+        key={range}
         points={history.points}
         label={trendLabel(range, history, baseCurrency, hidden)}
+        currency={baseCurrency}
         className="h-28 w-full"
       />
       <p className="text-xs text-ink-soft">

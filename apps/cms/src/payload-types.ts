@@ -181,7 +181,36 @@ export interface Account {
    * Currency the account itself is denominated in.
    */
   currency:
-    'EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK';
+    | 'EUR'
+    | 'USD'
+    | 'GBP'
+    | 'RON'
+    | 'CHF'
+    | 'JPY'
+    | 'CAD'
+    | 'AUD'
+    | 'SEK'
+    | 'NOK'
+    | 'DKK'
+    | 'PLN'
+    | 'HUF'
+    | 'CZK'
+    | 'BRL'
+    | 'CNY'
+    | 'HKD'
+    | 'IDR'
+    | 'ILS'
+    | 'INR'
+    | 'ISK'
+    | 'KRW'
+    | 'MXN'
+    | 'MYR'
+    | 'NZD'
+    | 'PHP'
+    | 'SGD'
+    | 'THB'
+    | 'TRY'
+    | 'ZAR';
   /**
    * Archiving is how an account is closed: every open holding in it is closed with the archive timestamp, so it leaves current totals and stays for history. Unarchiving reopens nothing — clear closedAt on each holding that is really open again. Deleting the account instead keeps the holdings open and releases them to "held directly".
    */
@@ -304,7 +333,38 @@ export interface Holding {
   costBasis?: {
     amount?: number | null;
     currency?:
-      | ('EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK')
+      | (
+          | 'EUR'
+          | 'USD'
+          | 'GBP'
+          | 'RON'
+          | 'CHF'
+          | 'JPY'
+          | 'CAD'
+          | 'AUD'
+          | 'SEK'
+          | 'NOK'
+          | 'DKK'
+          | 'PLN'
+          | 'HUF'
+          | 'CZK'
+          | 'BRL'
+          | 'CNY'
+          | 'HKD'
+          | 'IDR'
+          | 'ILS'
+          | 'INR'
+          | 'ISK'
+          | 'KRW'
+          | 'MXN'
+          | 'MYR'
+          | 'NZD'
+          | 'PHP'
+          | 'SGD'
+          | 'THB'
+          | 'TRY'
+          | 'ZAR'
+        )
       | null;
     asOf?: string | null;
   };
@@ -314,7 +374,38 @@ export interface Holding {
   manualValue?: {
     amount?: number | null;
     currency?:
-      | ('EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK')
+      | (
+          | 'EUR'
+          | 'USD'
+          | 'GBP'
+          | 'RON'
+          | 'CHF'
+          | 'JPY'
+          | 'CAD'
+          | 'AUD'
+          | 'SEK'
+          | 'NOK'
+          | 'DKK'
+          | 'PLN'
+          | 'HUF'
+          | 'CZK'
+          | 'BRL'
+          | 'CNY'
+          | 'HKD'
+          | 'IDR'
+          | 'ILS'
+          | 'INR'
+          | 'ISK'
+          | 'KRW'
+          | 'MXN'
+          | 'MYR'
+          | 'NZD'
+          | 'PHP'
+          | 'SGD'
+          | 'THB'
+          | 'TRY'
+          | 'ZAR'
+        )
       | null;
     asOf?: string | null;
   };
@@ -408,7 +499,36 @@ export interface Snapshot {
    * The base currency in force when the snapshot was taken.
    */
   baseCurrency:
-    'EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK';
+    | 'EUR'
+    | 'USD'
+    | 'GBP'
+    | 'RON'
+    | 'CHF'
+    | 'JPY'
+    | 'CAD'
+    | 'AUD'
+    | 'SEK'
+    | 'NOK'
+    | 'DKK'
+    | 'PLN'
+    | 'HUF'
+    | 'CZK'
+    | 'BRL'
+    | 'CNY'
+    | 'HKD'
+    | 'IDR'
+    | 'ILS'
+    | 'INR'
+    | 'ISK'
+    | 'KRW'
+    | 'MXN'
+    | 'MYR'
+    | 'NZD'
+    | 'PHP'
+    | 'SGD'
+    | 'THB'
+    | 'TRY'
+    | 'ZAR';
   /**
    * Net worth in baseCurrency, closed positions excluded.
    */
@@ -445,7 +565,36 @@ export interface Price {
   symbol: string;
   price: number;
   currency:
-    'EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK';
+    | 'EUR'
+    | 'USD'
+    | 'GBP'
+    | 'RON'
+    | 'CHF'
+    | 'JPY'
+    | 'CAD'
+    | 'AUD'
+    | 'SEK'
+    | 'NOK'
+    | 'DKK'
+    | 'PLN'
+    | 'HUF'
+    | 'CZK'
+    | 'BRL'
+    | 'CNY'
+    | 'HKD'
+    | 'IDR'
+    | 'ILS'
+    | 'INR'
+    | 'ISK'
+    | 'KRW'
+    | 'MXN'
+    | 'MYR'
+    | 'NZD'
+    | 'PHP'
+    | 'SGD'
+    | 'THB'
+    | 'TRY'
+    | 'ZAR';
   source?: ('yahoo' | 'cnbc' | 'gold-api' | 'scrape' | 'manual') | null;
   /**
    * The provider's quote time, which is part of the unique index.
@@ -484,8 +633,68 @@ export interface FxRate {
    * Generated on save from base, quote and fetchedAt.
    */
   title?: string | null;
-  base: 'EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK';
-  quote: 'EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK';
+  base:
+    | 'EUR'
+    | 'USD'
+    | 'GBP'
+    | 'RON'
+    | 'CHF'
+    | 'JPY'
+    | 'CAD'
+    | 'AUD'
+    | 'SEK'
+    | 'NOK'
+    | 'DKK'
+    | 'PLN'
+    | 'HUF'
+    | 'CZK'
+    | 'BRL'
+    | 'CNY'
+    | 'HKD'
+    | 'IDR'
+    | 'ILS'
+    | 'INR'
+    | 'ISK'
+    | 'KRW'
+    | 'MXN'
+    | 'MYR'
+    | 'NZD'
+    | 'PHP'
+    | 'SGD'
+    | 'THB'
+    | 'TRY'
+    | 'ZAR';
+  quote:
+    | 'EUR'
+    | 'USD'
+    | 'GBP'
+    | 'RON'
+    | 'CHF'
+    | 'JPY'
+    | 'CAD'
+    | 'AUD'
+    | 'SEK'
+    | 'NOK'
+    | 'DKK'
+    | 'PLN'
+    | 'HUF'
+    | 'CZK'
+    | 'BRL'
+    | 'CNY'
+    | 'HKD'
+    | 'IDR'
+    | 'ILS'
+    | 'INR'
+    | 'ISK'
+    | 'KRW'
+    | 'MXN'
+    | 'MYR'
+    | 'NZD'
+    | 'PHP'
+    | 'SGD'
+    | 'THB'
+    | 'TRY'
+    | 'ZAR';
   rate: number;
   source?: ('frankfurter' | 'er-api' | 'manual') | null;
   /**
@@ -532,7 +741,36 @@ export interface PriceHistory {
   id: number;
   symbol: string;
   currency:
-    'EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK';
+    | 'EUR'
+    | 'USD'
+    | 'GBP'
+    | 'RON'
+    | 'CHF'
+    | 'JPY'
+    | 'CAD'
+    | 'AUD'
+    | 'SEK'
+    | 'NOK'
+    | 'DKK'
+    | 'PLN'
+    | 'HUF'
+    | 'CZK'
+    | 'BRL'
+    | 'CNY'
+    | 'HKD'
+    | 'IDR'
+    | 'ILS'
+    | 'INR'
+    | 'ISK'
+    | 'KRW'
+    | 'MXN'
+    | 'MYR'
+    | 'NZD'
+    | 'PHP'
+    | 'SGD'
+    | 'THB'
+    | 'TRY'
+    | 'ZAR';
   /**
    * The close of each day that has one, by YYYY-MM-DD, for one unit of today: later splits are taken out, dividends are not.
    */
@@ -671,7 +909,38 @@ export interface Research {
   intrinsicValue?: {
     valuePerShare?: number | null;
     currency?:
-      | ('EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK')
+      | (
+          | 'EUR'
+          | 'USD'
+          | 'GBP'
+          | 'RON'
+          | 'CHF'
+          | 'JPY'
+          | 'CAD'
+          | 'AUD'
+          | 'SEK'
+          | 'NOK'
+          | 'DKK'
+          | 'PLN'
+          | 'HUF'
+          | 'CZK'
+          | 'BRL'
+          | 'CNY'
+          | 'HKD'
+          | 'IDR'
+          | 'ILS'
+          | 'INR'
+          | 'ISK'
+          | 'KRW'
+          | 'MXN'
+          | 'MYR'
+          | 'NZD'
+          | 'PHP'
+          | 'SGD'
+          | 'THB'
+          | 'TRY'
+          | 'ZAR'
+        )
       | null;
     method?: ('dcf' | 'multiples' | 'nav' | 'owner-earnings' | 'other') | null;
     notes?: string | null;
@@ -697,7 +966,38 @@ export interface Research {
      * The currency both edges are quoted in. A quote in another currency is never compared with this zone.
      */
     currency?:
-      | ('EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK')
+      | (
+          | 'EUR'
+          | 'USD'
+          | 'GBP'
+          | 'RON'
+          | 'CHF'
+          | 'JPY'
+          | 'CAD'
+          | 'AUD'
+          | 'SEK'
+          | 'NOK'
+          | 'DKK'
+          | 'PLN'
+          | 'HUF'
+          | 'CZK'
+          | 'BRL'
+          | 'CNY'
+          | 'HKD'
+          | 'IDR'
+          | 'ILS'
+          | 'INR'
+          | 'ISK'
+          | 'KRW'
+          | 'MXN'
+          | 'MYR'
+          | 'NZD'
+          | 'PHP'
+          | 'SGD'
+          | 'THB'
+          | 'TRY'
+          | 'ZAR'
+        )
       | null;
     /**
      * Why this range, in one paragraph.
@@ -915,7 +1215,38 @@ export interface Alert {
    * The currency the threshold is quoted in. Required by the two crossing rules, and never compared against a quote in another currency. The buy-zone rule reads the zone's own currency, and a percentage move has none.
    */
   currency?:
-    | ('EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK')
+    | (
+        | 'EUR'
+        | 'USD'
+        | 'GBP'
+        | 'RON'
+        | 'CHF'
+        | 'JPY'
+        | 'CAD'
+        | 'AUD'
+        | 'SEK'
+        | 'NOK'
+        | 'DKK'
+        | 'PLN'
+        | 'HUF'
+        | 'CZK'
+        | 'BRL'
+        | 'CNY'
+        | 'HKD'
+        | 'IDR'
+        | 'ILS'
+        | 'INR'
+        | 'ISK'
+        | 'KRW'
+        | 'MXN'
+        | 'MYR'
+        | 'NZD'
+        | 'PHP'
+        | 'SGD'
+        | 'THB'
+        | 'TRY'
+        | 'ZAR'
+      )
     | null;
   /**
    * Only active alerts are evaluated by the prices worker.
@@ -956,7 +1287,38 @@ export interface AlertEvent {
    */
   price?: number | null;
   currency?:
-    | ('EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK')
+    | (
+        | 'EUR'
+        | 'USD'
+        | 'GBP'
+        | 'RON'
+        | 'CHF'
+        | 'JPY'
+        | 'CAD'
+        | 'AUD'
+        | 'SEK'
+        | 'NOK'
+        | 'DKK'
+        | 'PLN'
+        | 'HUF'
+        | 'CZK'
+        | 'BRL'
+        | 'CNY'
+        | 'HKD'
+        | 'IDR'
+        | 'ILS'
+        | 'INR'
+        | 'ISK'
+        | 'KRW'
+        | 'MXN'
+        | 'MYR'
+        | 'NZD'
+        | 'PHP'
+        | 'SGD'
+        | 'THB'
+        | 'TRY'
+        | 'ZAR'
+      )
     | null;
   /**
    * When the member cleared it from the inbox. The only field on this row a member may write.
@@ -1007,7 +1369,36 @@ export interface UserSetting {
    * Currency every portfolio total is converted into.
    */
   baseCurrency:
-    'EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK';
+    | 'EUR'
+    | 'USD'
+    | 'GBP'
+    | 'RON'
+    | 'CHF'
+    | 'JPY'
+    | 'CAD'
+    | 'AUD'
+    | 'SEK'
+    | 'NOK'
+    | 'DKK'
+    | 'PLN'
+    | 'HUF'
+    | 'CZK'
+    | 'BRL'
+    | 'CNY'
+    | 'HKD'
+    | 'IDR'
+    | 'ILS'
+    | 'INR'
+    | 'ISK'
+    | 'KRW'
+    | 'MXN'
+    | 'MYR'
+    | 'NZD'
+    | 'PHP'
+    | 'SGD'
+    | 'THB'
+    | 'TRY'
+    | 'ZAR';
   /**
    * Flagged when no refresh has succeeded in this many minutes, even on a closed market.
    */
@@ -1222,7 +1613,36 @@ export interface Transaction {
    */
   amount: number;
   currency:
-    'EUR' | 'USD' | 'GBP' | 'RON' | 'CHF' | 'JPY' | 'CAD' | 'AUD' | 'SEK' | 'NOK' | 'DKK' | 'PLN' | 'HUF' | 'CZK';
+    | 'EUR'
+    | 'USD'
+    | 'GBP'
+    | 'RON'
+    | 'CHF'
+    | 'JPY'
+    | 'CAD'
+    | 'AUD'
+    | 'SEK'
+    | 'NOK'
+    | 'DKK'
+    | 'PLN'
+    | 'HUF'
+    | 'CZK'
+    | 'BRL'
+    | 'CNY'
+    | 'HKD'
+    | 'IDR'
+    | 'ILS'
+    | 'INR'
+    | 'ISK'
+    | 'KRW'
+    | 'MXN'
+    | 'MYR'
+    | 'NZD'
+    | 'PHP'
+    | 'SGD'
+    | 'THB'
+    | 'TRY'
+    | 'ZAR';
   /**
    * The tax kept back from a dividend or from interest, in the same currency. It is not part of the amount. Empty when it is not known.
    */

@@ -2337,6 +2337,12 @@ export const RO = {
   'Your membership': 'Contul tău',
   'The language of this website in this browser. The phone app has its own.':
     'Limba site-ului în acest browser. Aplicația de telefon o are pe a ei.',
+  Appearance: 'Aspect',
+  'Light or dark colours for this website in this browser.':
+    'Culori luminoase sau întunecate pentru acest site, în acest browser.',
+  'Same as the device': 'La fel ca dispozitivul',
+  Light: 'Luminos',
+  Dark: 'Întunecat',
   'The currency every total is converted into, and how long a figure stays believable.':
     'Moneda în care este convertit fiecare total și cât timp rămâne credibilă o cifră.',
   'Save valuation settings': 'Salvează setările de evaluare',
@@ -2492,8 +2498,8 @@ export const RO = {
   // routes/transactions.import.tsx
   'Saved {saved} of {count}.': 'Salvate: {saved} din {count}.',
   'Import transactions — Portofoliu': 'Importă tranzacții — Portofoliu',
-  'The history of transactions from your broker. In a file with several sheets or tables, the one whose headings fit best is read. Up to {MAX_TRADE_ROWS} rows.':
-    'Istoricul tranzacțiilor de la broker. Dintr-un fișier cu mai multe foi sau tabele se citește cel cu titlurile de coloană cele mai potrivite. Cel mult {MAX_TRADE_ROWS:de} rânduri.',
+  'The history of transactions from your broker; at XTB that is the report of cash operations. In a file with several sheets or tables, the one whose headings fit best is read. Up to {MAX_TRADE_ROWS} rows.':
+    'Istoricul tranzacțiilor de la broker; la XTB, raportul operațiunilor de numerar. Dintr-un fișier cu mai multe foi sau tabele se citește cel cu titlurile de coloană cele mai potrivite. Cel mult {MAX_TRADE_ROWS:de} rânduri.',
   'Dates look like': 'Cum arată datele',
   'The total is what a purchase cost with its fees, or what a sale brought after them. Pick a fee only when the total leaves it out.':
     'Totalul este cât a costat o cumpărare cu comisioane sau cât a adus o vânzare după ele. Alege un comision doar când totalul nu îl cuprinde.',
@@ -2615,8 +2621,8 @@ export const RO = {
   'Signing up sends you one email: the link to set your password. There is no newsletter.':
     'La înscriere primești un singur e-mail: linkul pentru parolă. Nu există newsletter.',
   'What it records': 'Ce ține în evidență',
-  'Shares, ETFs and funds, Bucharest-listed stocks, bonds, crypto and gold, in 14 currencies. Listed prices refresh every 15 minutes from public sources. Property, cash and debts you value by hand. A figure no refresh has confirmed is marked stale, and a holding that cannot be valued says why.':
-    'Acțiuni, ETF-uri și fonduri, acțiuni de la BVB, obligațiuni, cripto și aur, în 14 monede. Prețurile de la bursă se actualizează la fiecare 15 minute, din surse publice. Proprietățile, numerarul și datoriile le evaluezi tu. O cifră neconfirmată de nicio actualizare este marcată ca veche, iar o deținere fără valoare spune de ce.',
+  'Shares, ETFs and funds, Bucharest-listed stocks, bonds, crypto and gold, in 30 currencies. Listed prices refresh every 15 minutes from public sources. Property, cash and debts you value by hand. A figure no refresh has confirmed is marked stale, and a holding that cannot be valued says why.':
+    'Acțiuni, ETF-uri și fonduri, acțiuni de la BVB, obligațiuni, cripto și aur, în 30 de monede. Prețurile de la bursă se actualizează la fiecare 15 minute, din surse publice. Proprietățile, numerarul și datoriile le evaluezi tu. O cifră neconfirmată de nicio actualizare este marcată ca veche, iar o deținere fără valoare spune de ce.',
   'Before you buy, write a note: a thesis, a checklist, a value per share, and the margin between that value and today’s price. Notes record your reasoning. They are not recommendations.':
     'Înainte să cumperi, scrie o notă: o teză, o listă de verificare, o valoare pe acțiune și marja dintre ea și prețul de azi. Notele păstrează raționamentul tău. Nu sunt recomandări.',
   'Claude and ChatGPT': 'Claude și ChatGPT',

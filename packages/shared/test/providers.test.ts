@@ -352,7 +352,7 @@ describe('validate outcomes', () => {
           source: 'yahoo',
           ok: false,
           message:
-            'unknown-currency: meta.currency INR is outside the supported currency vocabulary',
+            'unknown-currency: meta.currency KZT is outside the supported currency vocabulary',
           kind: 'unknown-currency',
           status: null,
         },

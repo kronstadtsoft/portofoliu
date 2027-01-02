@@ -118,7 +118,7 @@ here.
 | Specimen caption | `Every member’s ledger starts empty. This one is made up, to show the shape.` |
 | Assistant exchange label | `With an assistant · invented` |
 | Passage 1 kicker | `What it records` |
-| Passage 1 | `Shares, ETFs and funds, Bucharest-listed stocks, bonds, crypto and gold, in 14 currencies. Listed prices refresh every 15 minutes from public sources. Property, cash and debts you value by hand. A figure no refresh has confirmed is marked stale, and a holding that cannot be valued says why.` |
+| Passage 1 | `Shares, ETFs and funds, Bucharest-listed stocks, bonds, crypto and gold, in 30 currencies. Listed prices refresh every 15 minutes from public sources. Property, cash and debts you value by hand. A figure no refresh has confirmed is marked stale, and a holding that cannot be valued says why.` |
 | Passage 2 kicker | `Research notes` |
 | Passage 2 | `Before you buy, write a note: a thesis, a checklist, a value per share, and the margin between that value and today’s price. Notes record your reasoning. They are not recommendations.` |
 | Passage 3 kicker | `Claude and ChatGPT` |
@@ -136,7 +136,7 @@ Notes on the copy:
   other") and passage 4 ("You start with an empty ledger") each carry the multi-tenancy fact,
   so no stranger can read the page and believe they are asking for access to someone else's
   records.
-- Every claim in the copy must stay true of the code: 14 currencies (`CURRENCY_CODES`), a
+- Every claim in the copy must stay true of the code: 30 currencies (`CURRENCY_CODES`), a
   15-minute refresh (the `portfolio-prices` cron), the age limit (`MINIMUM_AGE`), one email at
   signup. Change the copy in the same change that makes one of them false.
 - **The colophon's advice disclaimer is doing legal work as well as tonal work**, on an

@@ -166,7 +166,7 @@ function FileStep({ text }: { text: string }) {
         fitOf={fitsHistory}
         nameColumn={historyNameColumn}
         hint={t(
-          'The history of transactions from your broker. In a file with several sheets or tables, the one whose headings fit best is read. Up to {MAX_TRADE_ROWS} rows.',
+          'The history of transactions from your broker; at XTB that is the report of cash operations. In a file with several sheets or tables, the one whose headings fit best is read. Up to {MAX_TRADE_ROWS} rows.',
           { MAX_TRADE_ROWS },
         )}
       />

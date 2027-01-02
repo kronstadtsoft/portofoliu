@@ -3,9 +3,11 @@ import { hydrateRoot } from 'react-dom/client'
 import { HydratedRouter } from 'react-router/dom'
 import { readLanguageFrom, toLanguage } from './i18n/language'
 import { learn } from './i18n/text'
+import { readThemeFrom, toTheme } from './lib/theme'
 
-// The page arrives in one language and stays in it: a change of language loads it again.
+// The page arrives in one language and one theme and stays in them: a change loads it again.
 const language = toLanguage(document.documentElement.lang)
+const theme = toTheme(document.documentElement.dataset['theme'])
 
 const ready =
   language === 'ro'
@@ -16,6 +18,7 @@ const ready =
 
 const start = () => {
   readLanguageFrom(() => language)
+  readThemeFrom(() => theme)
   startTransition(() => {
     hydrateRoot(
       document,
