@@ -49,6 +49,7 @@ import * as migration_20270101_175001_drift_points from './20270101_175001_drift
 import * as migration_20270101_185528_event_repeats from './20270101_185528_event_repeats';
 import * as migration_20270101_191243_transaction_tax_withheld from './20270101_191243_transaction_tax_withheld';
 import * as migration_20270102_070815_email_language from './20270102_070815_email_language';
+import * as migration_20270102_104840_summary_and_drift_emails from './20270102_104840_summary_and_drift_emails';
 
 export const migrations = [
   {
@@ -304,6 +305,11 @@ export const migrations = [
   {
     up: migration_20270102_070815_email_language.up,
     down: migration_20270102_070815_email_language.down,
-    name: '20270102_070815_email_language'
+    name: '20270102_070815_email_language',
+  },
+  {
+    up: migration_20270102_104840_summary_and_drift_emails.up,
+    down: migration_20270102_104840_summary_and_drift_emails.down,
+    name: '20270102_104840_summary_and_drift_emails'
   },
 ];

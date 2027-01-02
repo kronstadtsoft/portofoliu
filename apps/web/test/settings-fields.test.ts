@@ -51,6 +51,8 @@ describe('readSettings', () => {
         emailLanguage: 'en',
         allocationTargets: { equities: 70, cash: 30 },
         driftPoints: 5,
+        driftEmail: true,
+        summaryEmail: 'weekly',
       }),
     ).toEqual({
       id: 4,
@@ -66,6 +68,8 @@ describe('readSettings', () => {
       emailLanguage: 'en',
       targets: { equities: 70, cash: 30 },
       driftPoints: 5,
+      driftEmail: true,
+      summaryEmail: 'weekly',
     })
   })
 
@@ -128,7 +132,17 @@ describe('settingsInput', () => {
       anchoringStreakThreshold: 3,
       timeZone: 'America/New_York',
       emailLanguage: 'en',
+      summaryEmail: null,
     })
+  })
+
+  it.each([
+    ['monthly', 'monthly'],
+    ['hourly', null],
+    ['', null],
+  ])('reads a summary by email of "%s" as %s', (summaryEmail, kept) => {
+    const { body } = settingsInput(formOf({ ...thresholds, summaryEmail }))
+    expect(body['summaryEmail']).toBe(kept)
   })
 
   it.each(['Mars/Olympus_Mons', '+02:00', 'Etc/GMT-2'])(
@@ -212,6 +226,7 @@ describe('settingsDraft', () => {
       anchoringFlagEnabled: 'true',
       timeZone: DEFAULT_USER_SETTINGS.timeZone,
       emailLanguage: 'en',
+      summaryEmail: '',
     })
   })
 })

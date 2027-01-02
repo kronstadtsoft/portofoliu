@@ -70,6 +70,7 @@ const holdingDoc = (over: Partial<HoldingDoc> = {}): HoldingDoc => ({
   closedAt: null,
   createdAt: null,
   splitDecisions: {},
+  splitRatios: {},
   ...over,
 })
 
@@ -91,6 +92,9 @@ const settingsDoc = (over: Partial<UserSettingsDoc> = {}): UserSettingsDoc => ({
   manualValueStaleAfterDays: 180,
   targets: null,
   driftPoints: null,
+  driftEmail: false,
+  timeZone: 'Europe/Bucharest',
+  summaryEmail: null,
   ...over,
 })
 
@@ -148,6 +152,7 @@ const fakeCms = (options: FakeOptions = {}): FakeCms => {
 
   const client: CmsClient = {
     listUserSettings: notUsed('listUserSettings'),
+    readOwned: notUsed('readOwned'),
     listOpenHoldings: notUsed('listOpenHoldings'),
     listWatchedResearch: notUsed('listWatchedResearch'),
     listHeldSymbols: notUsed('listHeldSymbols'),

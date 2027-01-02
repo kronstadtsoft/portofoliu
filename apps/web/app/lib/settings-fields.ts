@@ -5,6 +5,7 @@ import {
   canonicalTimeZone,
   DEFAULT_USER_SETTINGS,
   isDriftPoints,
+  isSummaryEmail,
   LEDGER_UPSIDE_BASES,
   type LedgerUpsideBasis,
   MAX_ANCHORING_STREAK,
@@ -12,6 +13,7 @@ import {
   passwordProblem,
   readTargets,
   SUPPORT_ADDRESS,
+  type SummaryEmail,
 } from '@portfolio/shared'
 import { currentLanguage, isLanguage, type Language } from '../i18n/language'
 import { phrase, t } from '../i18n/text'
@@ -90,11 +92,14 @@ export interface LedgerSettings {
   readonly anchoringStreakThreshold: number
   readonly anchoringFlagEnabled: boolean
   readonly timeZone: string
-  /** Of the price alert emails. Null until the member saved an alert or the settings. */
+  /** Of the emails about the ledger. Null until the member saved an alert or the settings. */
   readonly emailLanguage: Language | null
   readonly targets: AllocationTargets | null
   /** How far a category may be from its target before the member is told. Null for never. */
   readonly driftPoints: number | null
+  readonly driftEmail: boolean
+  /** How often a summary goes out by email. Null for never. */
+  readonly summaryEmail: SummaryEmail | null
 }
 
 export const TIME_ZONE_HINT = phrase(
@@ -154,6 +159,8 @@ export function readSettings(body: unknown): LedgerSettings {
     emailLanguage: isLanguage(record?.['emailLanguage']) ? record['emailLanguage'] : null,
     targets: readTargets(record?.['allocationTargets']),
     driftPoints: isDriftPoints(record?.['driftPoints']) ? record['driftPoints'] : null,
+    driftEmail: record?.['driftEmail'] === true,
+    summaryEmail: isSummaryEmail(record?.['summaryEmail']) ? record['summaryEmail'] : null,
   }
 }
 
@@ -168,6 +175,7 @@ export function settingsDraft(settings: LedgerSettings): Draft {
     anchoringFlagEnabled: settings.anchoringFlagEnabled ? 'true' : '',
     timeZone: settings.timeZone,
     emailLanguage: settings.emailLanguage ?? currentLanguage(),
+    summaryEmail: settings.summaryEmail ?? '',
   }
 }
 
@@ -210,6 +218,8 @@ export function settingsInput(form: FormData): SettingsInput {
   if (isLanguage(emailLanguage)) {
     body['emailLanguage'] = emailLanguage
   }
+  const summaryEmail = textOf(form, 'summaryEmail')
+  body['summaryEmail'] = isSummaryEmail(summaryEmail) ? summaryEmail : null
   const timeZone = canonicalTimeZone(textOf(form, 'timeZone'))
   if (timeZone === null) {
     fields['timeZone'] = TIME_ZONE_UNKNOWN

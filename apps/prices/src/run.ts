@@ -34,6 +34,7 @@ import {
   type UnpricedSymbol,
   writeFetchLog,
 } from './stages'
+import { forgetSummaries } from './summaryMail'
 import {
   gatherTenants,
   runTenant,
@@ -369,6 +370,7 @@ const refreshWithin = async (
     fxRates: fx.rates,
     startedAt,
     snapshotDate,
+    scheduled: trigger === 'cron',
   }
   const [owed, priorCursors] = await Promise.all([retriesRead, cursorsRead])
   const outcomes = await clock.time('tenantsMs', () =>
@@ -403,6 +405,11 @@ const refreshWithin = async (
   )
 
   await keepCursors(env.OPS, priorCursors, nextCursors, errors)
+
+  if (shared.scheduled === true) {
+    await forgetSummaries(env.OPS, works, errors)
+  }
+
   const perTenant = outcomes.map((outcome) => outcome.summary)
   const logs: FetchLogInput[] = [
     ...priceStage.logs,

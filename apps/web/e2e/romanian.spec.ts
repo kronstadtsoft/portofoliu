@@ -167,7 +167,7 @@ test('the first alert decides the language of its emails, and the settings chang
     expect(await kept()).toBe('ro')
 
     await page.goto('/settings?lang=en', { waitUntil: 'networkidle' })
-    const language = page.getByLabel('Language of the alert emails')
+    const language = page.getByLabel('Language of the emails about your ledger')
     await expect(language).toHaveValue('ro')
     await language.selectOption('English')
     await page.getByRole('button', { name: 'Save valuation settings' }).click()

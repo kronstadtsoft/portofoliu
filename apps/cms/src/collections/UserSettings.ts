@@ -12,8 +12,9 @@ import {
   MIN_DRIFT_POINTS,
   readImportMemory,
   readTargets,
+  SUMMARY_EMAILS,
 } from '@portfolio/shared'
-import type { CollectionConfig, Endpoint } from 'payload'
+import type { CollectionBeforeChangeHook, CollectionConfig, Endpoint } from 'payload'
 import { ownerField } from '../access/owner'
 import { settingsAccess } from '../access/tenant'
 import { currencyField, toOptions } from '../fields/options'
@@ -54,6 +55,10 @@ const DRIFT_REFUSED = `Use a whole number from ${MIN_DRIFT_POINTS} to ${MAX_DRIF
 
 const IMPORT_MEMORY_REFUSED = 'That is not what an import remembers.'
 
+/** The phone removes the targets without naming the email, which must not come back with new ones. */
+const dropDriftEmail: CollectionBeforeChangeHook = ({ data }) =>
+  data['driftPoints'] === null ? { ...data, driftEmail: false } : data
+
 export { IMPORT_MEMORY_REFUSED, TARGETS_REFUSED, TIME_ZONE_REFUSED }
 
 export const UserSettings: CollectionConfig = {
@@ -66,7 +71,7 @@ export const UserSettings: CollectionConfig = {
   },
   endpoints: [mine],
   hooks: {
-    beforeChange: [stampOwner],
+    beforeChange: [stampOwner, dropDriftEmail],
     beforeValidate: [normaliseOwner],
   },
   fields: [
@@ -171,7 +176,7 @@ export const UserSettings: CollectionConfig = {
       options: toOptions(LABEL_LOCALES, { en: 'English', ro: 'Română' }),
       admin: {
         description:
-          'The language of the price alert emails. Empty until the member saves an alert or these ' +
+          'The language of the emails about the ledger: price alerts, drifts and summaries. Empty until the member saves an alert or these ' +
           'settings on the website, and then in English.',
       },
     },
@@ -197,6 +202,23 @@ export const UserSettings: CollectionConfig = {
         description:
           'How many percentage points a category may be from its target before the inbox says so. ' +
           'Empty for never.',
+      },
+    },
+    {
+      name: 'driftEmail',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description: 'Whether the inbox message about a drift is also sent by email.',
+      },
+    },
+    {
+      name: 'summaryEmail',
+      type: 'select',
+      options: toOptions(SUMMARY_EMAILS, { weekly: 'Every week', monthly: 'Every month' }),
+      admin: {
+        description:
+          'How often this member gets a summary of the ledger by email. Empty for never.',
       },
     },
     {

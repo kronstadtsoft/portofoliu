@@ -18,3 +18,16 @@ describe('user-settings allocationTargets', () => {
     }
   })
 })
+
+describe('user-settings driftEmail', () => {
+  const change = (data: Record<string, unknown>) =>
+    UserSettings.hooks?.beforeChange?.at(-1)?.({ data } as never)
+
+  it('goes off with the limit, whoever removes it', () => {
+    expect(change({ allocationTargets: null, driftPoints: null })).toMatchObject({
+      driftEmail: false,
+    })
+    expect(change({ driftPoints: 5, driftEmail: true })).toMatchObject({ driftEmail: true })
+    expect(change({ baseCurrency: 'EUR' })).not.toHaveProperty('driftEmail')
+  })
+})

@@ -15,6 +15,7 @@ import type { HoldingDoc, PriceDoc, ResearchDoc, UserSettingsDoc } from './cmsTy
 import { reportDrift } from './drift'
 import { symbolsToPrice, symbolsWatched, toNetWorthHolding } from './mapping'
 import { type SnapshotAction, upsertSnapshot } from './snapshot'
+import { sendSummary } from './summaryMail'
 
 interface TenantWork {
   readonly settings: UserSettingsDoc
@@ -41,6 +42,11 @@ interface SharedPrices {
   readonly fxRates: readonly NetWorthFxRate[]
   readonly startedAt: Date
   readonly snapshotDate: string
+  /**
+   * Whether the schedule started this run. Only then does a summary go out: a member who presses
+   * Refresh at the same moment would get it twice.
+   */
+  readonly scheduled?: boolean
 }
 
 interface TenantSummary {
@@ -213,14 +219,28 @@ const runTenant = async (
     pruneAcknowledgedEvents(closing, owner, shared.startedAt),
   ])
 
+  const splits = shared.splits ?? new Map<string, string>()
+
   errors.push(...alerts.errors, ...pruned.errors)
   await reportDrift(
+    env,
     closing,
     work.settings,
-    { holdings: work.holdings, breakdown, splits: shared.splits ?? new Map() },
+    { holdings: work.holdings, breakdown, splits },
     shared.startedAt,
     errors,
   )
+
+  if (shared.scheduled === true) {
+    await sendSummary(
+      env,
+      closing,
+      work.settings,
+      { holdings: work.holdings, breakdown, prices: shared.previous, fresh: shared.fresh, splits },
+      shared.startedAt,
+      errors,
+    )
+  }
 
   return {
     summary: {

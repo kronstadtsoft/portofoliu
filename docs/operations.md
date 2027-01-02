@@ -222,6 +222,13 @@ Every refresh run does the same thing, start to finish:
    mail listing them — from `MEMBER_MAIL_FROM`, to the address on its own user record, and
    never through the operator's `ALERT_FROM`. Then prune that account's acknowledged events
    older than 90 days. Nothing in this step can fail the run.
+
+   Two more member mails exist, both off until the member switches them on (ADR-024). A drift from
+   the targets is mailed once, after its `alert-events` rows are stored. A summary goes out from
+   the first **cron** run after 08:00 in the member's time zone, on Monday or on the first of the
+   month. `state/summaries/<owner>.json` in `portfolio-ops` holds the day it was sent for; delete it
+   to send the summary of today again. Failures are in `errors` as `drift mail:` and
+   `summary mail:`.
 9. **Log.** Write the collected `price-fetch-log` entries with bounded CMS concurrency.
 
 Step 2 costs three reads whatever the number of accounts, so `gatherMs` stays flat as accounts

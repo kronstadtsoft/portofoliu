@@ -1,24 +1,14 @@
 import { computeNetWorth } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
 import type { CmsClient } from '../src/cms'
-import type { HoldingDoc, UserSettingsDoc } from '../src/cmsTypes'
+import type { HoldingDoc } from '../src/cmsTypes'
 import { reportDrift } from '../src/drift'
 import { toNetWorthHolding } from '../src/mapping'
-import { holdingDoc } from './fakes/cms'
+import { holdingDoc, settingsDoc } from './fakes/cms'
 
 const NOW = new Date('2027-01-10T12:00:00.000Z')
 
-const settings: UserSettingsDoc = {
-  owner: 7,
-  ownerEmail: null,
-  emailLanguage: 'en',
-  baseCurrency: 'EUR',
-  priceStaleAfterMinutes: 90,
-  fxStaleAfterHours: 24,
-  manualValueStaleAfterDays: 120,
-  targets: { equities: 60, cash: 40 },
-  driftPoints: 5,
-}
+const settings = settingsDoc({ owner: 7, targets: { equities: 60, cash: 40 }, driftPoints: 5 })
 
 interface Owned {
   readonly kind: HoldingDoc['kind']
@@ -77,18 +67,32 @@ const inbox = (already: readonly string[] = []) => {
   return { cms, messages, asked }
 }
 
+const mailbox = (fails = false) => {
+  const sent: { readonly to: string; readonly subject: string; readonly text: string }[] = []
+  const env = {
+    MEMBER_MAIL_FROM: 'no-reply@example.test',
+    EMAIL: {
+      send: (mail: (typeof sent)[number]) => {
+        sent.push(mail)
+        return fails ? Promise.reject(new Error('refused')) : Promise.resolve()
+      },
+    },
+  } as unknown as Env
+  return { env, sent }
+}
+
 describe('reportDrift', () => {
   it('says once what is too far from its target, until the repeat is due', async () => {
     const { cms, messages, asked } = inbox(['Moved by hand'])
     const errors: string[] = []
-    await reportDrift(cms, settings, worth(700, 300), NOW, errors)
-    await reportDrift(cms, settings, worth(720, 280), NOW, errors)
+    await reportDrift(mailbox().env, cms, settings, worth(700, 300), NOW, errors)
+    await reportDrift(mailbox().env, cms, settings, worth(720, 280), NOW, errors)
     expect(messages.slice(1)).toEqual([
       'Stocks and funds: 10.0 points above the target of 60%',
       'Cash: 10.0 points below the target of 40%',
     ])
     expect(asked[0]).toBe('2026-12-11T12:00:00.000Z')
-    await reportDrift(cms, settings, worth(500, 500), NOW, errors)
+    await reportDrift(mailbox().env, cms, settings, worth(500, 500), NOW, errors)
     expect(messages).toHaveLength(5)
     expect(errors).toEqual([])
   })
@@ -118,7 +122,7 @@ describe('reportDrift', () => {
     ],
   ])('asks the CMS nothing with %s', async (_why, with_, drifting) => {
     const { cms, asked } = inbox()
-    await reportDrift(cms, with_, drifting, NOW, [])
+    await reportDrift(mailbox().env, cms, with_, drifting, NOW, [])
     expect(asked).toEqual([])
   })
 
@@ -130,7 +134,7 @@ describe('reportDrift', () => {
     ],
   ] as const)('goes on with %s', async (_why, owned) => {
     const { cms, messages } = inbox()
-    await reportDrift(cms, settings, worth(900, 100, owned), NOW, [])
+    await reportDrift(mailbox().env, cms, settings, worth(900, 100, owned), NOW, [])
     expect(messages).toHaveLength(2)
   })
 
@@ -139,7 +143,35 @@ describe('reportDrift', () => {
       listUnlinkedMessages: () => Promise.reject(new Error('down')),
     } as unknown as CmsClient
     const errors: string[] = []
-    await reportDrift(cms, settings, worth(900, 100), NOW, errors)
+    await reportDrift(mailbox().env, cms, settings, worth(900, 100), NOW, errors)
     expect(errors).toEqual(['drift alert: down'])
+  })
+
+  const mailed = { ...settings, ownerEmail: 'member@example.test', driftEmail: true }
+
+  it('sends what is new by email when the member asked for it, in their language', async () => {
+    const { env, sent } = mailbox()
+    const { cms } = inbox(['Cash: 9.0 points below the target of 40%'])
+    await reportDrift(env, cms, { ...mailed, emailLanguage: 'ro' }, worth(700, 300), NOW, [])
+    await reportDrift(env, cms, { ...mailed, emailLanguage: 'ro' }, worth(700, 300), NOW, [])
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.to).toBe('member@example.test')
+    expect(sent[0]?.text).toContain('Acțiuni și fonduri: cu 10,0 puncte peste ținta de 60%')
+    expect(sent[0]?.text).not.toContain('Numerar')
+    expect(sent[0]?.text).toContain('/targets')
+  })
+
+  it('sends no email to a member who did not ask for one', async () => {
+    const { env, sent } = mailbox()
+    await reportDrift(env, inbox().cms, { ...mailed, driftEmail: false }, worth(700, 300), NOW, [])
+    expect(sent).toEqual([])
+  })
+
+  it('keeps the message in the inbox when the email is refused', async () => {
+    const { cms, messages } = inbox()
+    const errors: string[] = []
+    await reportDrift(mailbox(true).env, cms, mailed, worth(700, 300), NOW, errors)
+    expect(messages).toHaveLength(2)
+    expect(errors).toEqual(['drift mail: refused'])
   })
 })

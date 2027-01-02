@@ -530,7 +530,17 @@ export const RO = {
   // components/settings-ui.tsx
   'Base currency': 'Monedă de bază',
   'Margin of safety basis': 'Baza marjei de siguranță',
-  'Language of the alert emails': 'Limba emailurilor cu alerte',
+  'Language of the emails about your ledger': 'Limba emailurilor despre registrul tău',
+  'Send me a summary by email': 'Trimite-mi un rezumat pe email',
+  'What changed in your net worth and why, with amounts and the names of holdings. The weekly one goes on Monday morning with your calendar for the next 7 days, the monthly one on the first of the month.':
+    'Ce s-a schimbat în averea ta netă și de ce, cu sume și numele deținerilor. Cel săptămânal vine luni dimineața, cu calendarul tău pentru următoarele 7 zile, iar cel lunar în prima zi a lunii.',
+  Never: 'Niciodată',
+  'Every week': 'În fiecare săptămână',
+  'Send me an email too': 'Trimite-mi și un email',
+  'It names the category, how far it is from its target, and the target.':
+    'Scrie care este categoria, cât de departe este de țintă și care este ținta.',
+  'Write a number of points too, or clear the box for the email.':
+    'Scrie și un număr de puncte sau debifează emailul.',
   'Time zone': 'Fus orar',
   'Colour — {name}': 'Culoare — {name}',
   'Name — {name}': 'Nume — {name}',
@@ -2454,8 +2464,8 @@ export const RO = {
   'Save targets': 'Salvează țintele',
   'Tell me when a category is this many points from its target':
     'Anunță-mă când o categorie este la atâtea puncte de țintă',
-  'From 1 to 50, or empty for never. It is said on Net worth and under Alerts, without an email, and again after 30 days if it lasts. While a holding has no value or waits for your answer on a stock split, nothing is compared.':
-    'De la 1 la 50, sau gol pentru niciodată. Apare la Avere netă și la Alerte, fără email, și din nou după 30 de zile dacă durează. Cât timp o deținere nu are valoare sau așteaptă răspunsul tău la o divizare de acțiuni, nu se compară nimic.',
+  'From 1 to 50, or empty for never. It is said on Net worth and under Alerts, and again after 30 days if it lasts. While a holding has no value or waits for your answer on a stock split, nothing is compared.':
+    'De la 1 la 50, sau gol pentru niciodată. Apare la Avere netă și la Alerte, și din nou după 30 de zile dacă durează. Cât timp o deținere nu are valoare sau așteaptă răspunsul tău la o divizare de acțiuni, nu se compară nimic.',
   'Use a whole number from 1 to 50.': 'Folosește un număr întreg de la 1 la 50.',
   'Alerts when a category is this many points from its target: {points}.':
     'Anunță când o categorie ajunge la această distanță de țintă, în puncte: {points}.',
