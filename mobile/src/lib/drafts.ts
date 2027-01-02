@@ -1,5 +1,4 @@
 import {
-  CURRENCY_CODES,
   type CurrencyCode,
   calendarDay,
   type DecimalMark,
@@ -127,8 +126,9 @@ function totalText(value: number | null | undefined, mark: DecimalMark): string 
   return entry.kind === 'number' && entry.ambiguous !== null ? `${text}0` : text
 }
 
+/** One that this version of the app does not know stays, so that a save does not replace it. */
 function currencyOr(value: string | null | undefined, fallback: CurrencyCode): CurrencyCode {
-  return CURRENCY_CODES.find((code) => code === value) ?? fallback
+  return /^[A-Z]{3}$/u.test(value ?? '') ? (value as CurrencyCode) : fallback
 }
 
 /** `total` is a sum of money, which is never negative and never has three decimals. */

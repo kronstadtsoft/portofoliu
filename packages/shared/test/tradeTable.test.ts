@@ -84,6 +84,15 @@ describe('a history of trades', () => {
     ])
   })
 
+  it('names a share of XTB after the instrument, not after the product', () => {
+    expect(
+      rowsOf([
+        'Type;Ticker;Instrument;Time;Amount;ID;Comment;Product',
+        'Stock purchase;VWCE.DE;World fund;2026-01-05 10:00:00;-10;1;OPEN BUY 0.1 @ 100.00;My Trades',
+      ]),
+    ).toMatchObject([{ name: 'World fund', symbol: 'VWCE.DE', read: { quantity: 0.1 } }])
+  })
+
   it('leaves the symbols of a list with a column of units alone', () => {
     expect(
       rowsOf([

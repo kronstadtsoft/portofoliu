@@ -147,16 +147,23 @@ describe('the cells of an Excel file', () => {
   })
 
   it('keep the words of a format that the app does not know, so that the row is reported', async () => {
-    const formats = ['0.00\\ "zł"', '0.00 \\E\\U\\R', '[Red]0.00;[Blue]"x"0', '0000', 'General']
+    const formats = [
+      '0.00\\ "zł"',
+      '0.00 \\E\\U\\R',
+      '[Red]0.00;[Blue]"x"0',
+      '0000',
+      'General',
+      '₺#,##0.00',
+    ]
     const styles = `<styleSheet><numFmts>${formats
       .map((code, at) => `<numFmt numFmtId="${200 + at}" formatCode='${code}'/>`)
       .join('')}</numFmts><cellXfs>${formats
       .map((_, at) => `<xf numFmtId="${200 + at}"/>`)
       .join('')}</cellXfs></styleSheet>`
-    const values = [1.5, 1.5, 1.5, 700, 1.5]
+    const values = [1.5, 1.5, 1.5, 700, 1.5, 1.5]
     const cells = `<x:row>${values.map((value, at) => `<x:c s="${at}"><x:v>${value}</x:v></x:c>`).join('')}<x:c t="b"><x:v>1</x:v></x:c></x:row>`
     expect(await read(workbook(cells, { 'xl/styles.xml': styles }))).toBe(
-      '=1.5 zł\t=1.5 EUR\t=1.5\t0700\t=1.5\tTRUE',
+      '=1.5 zł\t=1.5 EUR\t=1.5\t0700\t=1.5\t=1.5 ₺\tTRUE',
     )
   })
 

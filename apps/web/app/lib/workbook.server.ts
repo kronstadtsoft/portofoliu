@@ -110,7 +110,7 @@ const isBuiltInMoment = (id: number): boolean =>
 
 const isBuiltInPercent = (id: number): boolean => id === 9 || id === 10
 
-const LITERALS = /"([^"]*)"|\\(.)|\[(?:\$([^\]-]*))?[^\]]*\]|([€£$])|./gsu
+const LITERALS = /"([^"]*)"|\\(.)|\[(?:\$([^\]-]*))?[^\]]*\]|(\p{Sc})|./gsu
 
 /**
  * The words in a format such as `#,##0.00 [$lei-418]`, `"$"#,##0.00` or `0.00 \E\U\R`. All of them

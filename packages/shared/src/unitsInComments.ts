@@ -49,11 +49,18 @@ const withUnitsFromComments = (table: ImportTable, symbolAt: number | undefined)
   const commentAt = table.headers.findIndex((_, at) =>
     table.rows.some((row) => unitsIn(row[at] ?? '') !== ''),
   )
+  const hasInstrument = table.headers.some((header) => header.toLowerCase() === 'instrument')
   return commentAt === -1
     ? table
     : {
         ...table,
-        headers: [...table.headers, 'Quantity'],
+        // A report with both has the kind of the account as the product, not the name of the share.
+        headers: [
+          ...table.headers.map((header) =>
+            hasInstrument && header.toLowerCase() === 'product' ? '' : header,
+          ),
+          'Quantity',
+        ],
         rows: table.rows.map((row) => [
           ...table.headers.map((_, at) =>
             at === symbolAt ? bySource(row[at] ?? '') : (row[at] ?? ''),

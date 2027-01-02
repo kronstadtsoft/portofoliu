@@ -204,6 +204,8 @@ describe('headings that could be taken for another field', () => {
     ['Producto', 'Títulos', 'Coste (por título)'],
     ['Titel', 'Stück', 'Wert (%)'],
     ['Titel', 'Stück', 'Bestand in EUR'],
+    ['Titel', 'Stück', 'Bestand in TRY'],
+    ['Titel', 'Stück', 'Bestand ₺'],
     ['Titel', 'Stück', 'Anteile (%)'],
   ])('leaves out %s;%s;%s', (...head) => {
     expect(guessColumns(head)).toEqual({ name: 0, quantity: 1 })

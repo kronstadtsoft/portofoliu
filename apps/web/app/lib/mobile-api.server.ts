@@ -72,6 +72,7 @@ import { dividendsIfRead, skipDividend } from './dividends.server'
 import { readExpectedDividends } from './expected-dividends.server'
 import { CONTENTS, exposureIn, FORGET_CONTENTS } from './exposure'
 import { readExposurePage, readHoldingExposure } from './exposure.server'
+import { currencyLostBy } from './first-app.server'
 import { formatDay, formatSince, formatStamp, startOfDayIn } from './formats'
 import { contentsIn, readFund } from './fund-file.server'
 import { historyOf, historyRangeOf, rangeStart, readFrom } from './history'
@@ -503,6 +504,19 @@ async function forwardWrite(
   body?: Record<string, unknown>,
   expectedUpdatedAt = ctx.request.headers.get(EXPECTED_UPDATED_AT_HEADER),
 ): Promise<Response> {
+  const lost =
+    method === 'PATCH' && body !== undefined
+      ? await currencyLostBy(ctx.request, ctx.cms, path, body)
+      : null
+  if (lost !== null) {
+    return mobileJson(
+      {
+        code: 'app-too-old',
+        error: `This version of the app does not know ${lost}. Update the app, or make this change on the website.`,
+      },
+      BAD_REQUEST,
+    )
+  }
   const headers = new Headers()
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json')

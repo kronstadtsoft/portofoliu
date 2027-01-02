@@ -496,6 +496,25 @@ describe('writes from the phone', () => {
     },
   )
 
+  it('keep a currency that the first app does not know', async () => {
+    const stored = { id: 12, manualValue: { amount: 10_000, currency: 'TRY' } }
+    answers['GET /api/holdings/12'] = () => Response.json(stored)
+    answers['PATCH /api/holdings/12'] = () => Response.json({ doc: { id: 12 } })
+    const edit = (client: string, body: unknown) =>
+      send('holdings/12', {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+        headers: { Authorization: 'Bearer phone-token', 'X-Portofoliu-Client': client },
+      })
+    const inEuro = { manualValue: { amount: 12_000, currency: 'EUR' } }
+
+    const refused = await edit('mobile/0.1.0 ios', inEuro)
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toMatchObject({ code: 'app-too-old' })
+    expect((await edit('mobile/0.1.0 ios', { name: 'Newer' })).status).toBe(200)
+    expect((await edit('mobile/0.2.0 ios', inEuro)).status).toBe(200)
+  })
+
   it('make one record of a create sent twice, with the fields as last sent', async () => {
     const requestId = '4b1c0f9e-7f6a-4a34-9f0e-3a4c5d6e7f80'
     let made: { id: number }[] = []

@@ -44,7 +44,8 @@ import type {
   SummaryData,
 } from './types'
 
-const CLIENT_HEADER = `mobile/0.1.0 ${Platform.OS}`
+/** The server takes `mobile/0.1.0` for the first app, which knew fewer currencies. */
+const CLIENT_HEADER = `mobile/0.2.0 ${Platform.OS}`
 const REQUEST_TIMEOUT_MS = 20_000
 const EXPORT_TIMEOUT_MS = 60_000
 

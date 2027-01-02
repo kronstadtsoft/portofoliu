@@ -3,7 +3,7 @@ import { type DecimalMark, parseDecimal } from './decimal'
 import { FOREIGN_HEADINGS, inContext } from './foreignHeadings'
 import { isinIn } from './isin'
 import { folded } from './textSearch'
-import type { CurrencyCode, HoldingKind } from './types'
+import { CURRENCY_CODES, type CurrencyCode, type HoldingKind } from './types'
 
 /** What a column of a broker's or a spreadsheet's list can say about a position. */
 const IMPORT_FIELDS = [
@@ -254,7 +254,7 @@ const searchFor = <Field extends string>(
           : {
               words,
               start: new RegExp(
-                `^${words}(?<more> ?(?:[([/].*|(?:(?:in|en) )?[a-z]{3}|[€$£]))$`,
+                `^${words}(?<more> ?(?:[([/].*|(?:(?:in|en) )?[a-z]{3}|\\p{Sc}))$`,
                 'u',
               ),
             },
@@ -280,7 +280,7 @@ const PER_UNIT =
 const OF_ALL_UNITS: ReadonlySet<string> = new Set(['totalCost', 'value', 'amount'])
 
 // `Bestand in EUR` is what the units are worth, not how many there are.
-const IN_MONEY = /[€$£]|\b(?:eur|usd|gbp|chf|ron|sek|nok|dkk|pln|huf|czk)\b/u
+const IN_MONEY = new RegExp(`\\p{Sc}|\\b(?:${CURRENCY_CODES.join('|').toLowerCase()})\\b`, 'u')
 
 /** The columns a heading row names, each field and each column used once. */
 const columnsNamed = <Field extends string>(
@@ -405,7 +405,7 @@ const readCell = (text: string): Cell | null => {
   let currency: string | null = null
   // A percentage is a share of something, never the amount or the quantity itself.
   let strange = /\d\p{L}+\d|%/u.test(text)
-  const bare = text.replace(/\p{L}*[€£$₺₹₩₪฿]|\p{L}+/gu, (word) => {
+  const bare = text.replace(/\p{L}*\p{Sc}|\p{L}+/gu, (word) => {
     const named = currencyNamed(word)
     currency ??= named
     strange ||= named === null && !UNITS.has(folded(word))
@@ -469,9 +469,9 @@ const currencyInHeading = (heading: string): string | null => {
   if (named !== null) {
     return named
   }
-  for (const word of heading.match(/\p{L}*[€£$₺₹₩₪฿]|\p{L}+/gu) ?? []) {
+  for (const word of heading.match(/\p{L}*\p{Sc}|\p{L}+/gu) ?? []) {
     const isCode = /^[A-Z]{2}[A-Za-z]$/u.test(word)
-    const isSign = /^le[iu]$|[€£$₺₹₩₪฿]$/iu.test(word)
+    const isSign = /^le[iu]$|\p{Sc}$/iu.test(word)
     const known = isCode || isSign ? currencyNamed(word) : null
     if (known !== null || isSign || (isCode && isCurrency(word))) {
       return known ?? word
