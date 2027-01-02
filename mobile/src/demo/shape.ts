@@ -1042,13 +1042,12 @@ export function storeIn(store: DemoStore, scope: AccountScope | null): DemoStore
 
 export function accountOf(store: DemoStore, scope: AccountScope, now: Date): AccountFigures {
   const part = storeIn(store, scope)
-  const { shaped, timeZone } = holdingsOf(part, 'category', now)
+  const { shaped } = holdingsOf(part, 'category', now)
   const groups = [...shaped.groups, ...shaped.archivedGroups]
   const { whole, leftOut } = wholeReturnOf(part, now)
   return {
     account: store.accounts.find(({ id }) => id === scope) ?? null,
     baseCurrency: shaped.baseCurrency,
-    timeZone,
     worth: groupTotals(groups.flatMap(({ rows }) => rows)),
     owned: valued(store, now).grossAssets,
     gain: shaped.gain,

@@ -1,4 +1,4 @@
-import { type AccountScope, rowCount } from '@portfolio/shared'
+import { type AccountScope, rowCount, scopeOf } from '@portfolio/shared'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { Pressable, View } from 'react-native'
 import { useAccountQuery } from '@/hooks/useLedger'
@@ -147,11 +147,11 @@ function Rows({
 function AccountScreen() {
   const { t, locale } = useI18n()
   const wayOut = useWayOut()
-  const { id = '' } = useLocalSearchParams<{ id?: string }>()
-  const scope = id === 'direct' ? id : Number(id)
+  const { id } = useLocalSearchParams<{ id?: string }>()
+  const scope = scopeOf(id)
   const query = useAccountQuery(scope)
   const { data } = query
-  if (data === undefined) {
+  if (data === undefined || scope === null) {
     return (
       <>
         <Stack.Screen options={{ title: t.holdings.account, ...wayOut }} />

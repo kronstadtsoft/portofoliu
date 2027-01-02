@@ -22,6 +22,7 @@ import {
   oldestOf,
   type PushPlatform,
   readPushDevice,
+  scopeOf,
   shownOverTime,
   summaryPeriodOf,
   TWO_STEP_EXPIRED_CODE,
@@ -32,7 +33,6 @@ import {
 } from '@portfolio/shared'
 import { askedLanguage } from '../i18n/language'
 import { readAccountFigures } from './account-figures.server'
-import { scopeOf } from './account-scope'
 import { activityFilterOf } from './activity-filter'
 import { holdingUnwatched, watchBlockedBecause } from './alerts'
 import {

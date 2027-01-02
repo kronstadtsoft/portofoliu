@@ -162,6 +162,8 @@ export interface SheetPick {
   readonly name: string
   /** Empty when an older server does not name the others. */
   readonly all: readonly string[]
+  /** Why the last sheet that was asked for could not be read. */
+  readonly problem: string | null
   /** With the fields that changed since the file was sent. */
   readonly read: (name: string, changed?: ImportFields) => void
 }
@@ -181,16 +183,19 @@ export function SheetChoice({
   return sheet.all.length < 2 ? (
     <Notice>{fill(t.history.sheet, { sheet: sheet.name })}</Notice>
   ) : (
-    <Choice
-      label={t.history.sheetChoice}
-      value={sheet.name}
-      options={sheet.all.map((name) => ({ value: name, label: name }))}
-      onChange={(name) => {
-        if (name !== sheet.name) {
-          sheet.read(name, changed)
-        }
-      }}
-    />
+    <>
+      <Choice
+        label={t.history.sheetChoice}
+        value={sheet.name}
+        options={sheet.all.map((name) => ({ value: name, label: name }))}
+        onChange={(name) => {
+          if (name !== sheet.name) {
+            sheet.read(name, changed)
+          }
+        }}
+      />
+      {sheet.problem === null ? null : <Notice tone="alert">{sheet.problem}</Notice>}
+    </>
   )
 }
 
@@ -244,8 +249,11 @@ export function useImportSteps<
     readonly file: PickedFile
   } | null>(null)
   const { busy, error, run, refuse, clear } = useWrite({ ...draft, text })
+  // The other errors stand beside the button that was pressed, far below the sheets.
+  const [forSheet, setForSheet] = useState(false)
 
   const send = (fields: ImportFields, file: PickedFile | null = null): void => {
+    setForSheet(false)
     const saving = fields.some(([name, value]) => name === 'intent' && value === 'save')
     void run(
       async () => {
@@ -277,9 +285,11 @@ export function useImportSteps<
   const sheet: SheetPick | null = read && {
     name: read.name,
     all: read.all,
+    problem: forSheet ? error : null,
     read: (name, changed = []) => {
       const given = new Map([...read.fields, ...changed, ['sheet', name]])
       send([...given], read.file)
+      setForSheet(true)
     },
   }
 

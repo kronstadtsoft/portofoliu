@@ -1,4 +1,9 @@
-import type { AccountScope, PortfolioReturn, ReturnFigures } from '@portfolio/shared'
+import {
+  type AccountScope,
+  type PortfolioReturn,
+  type ReturnFigures,
+  scopeOf,
+} from '@portfolio/shared'
 import { useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Pressable } from 'react-native'
@@ -179,7 +184,7 @@ function ReturnScreen() {
   const { t } = useI18n()
   const queryClient = useQueryClient()
   const { account } = useLocalSearchParams<{ account?: string }>()
-  const scope = account === undefined ? null : account === 'direct' ? account : Number(account)
+  const scope = scopeOf(account)
   const { data: of } = useAccountQuery(scope)
   const name = of && (of.account?.name ?? t.common.heldDirectly)
   return (

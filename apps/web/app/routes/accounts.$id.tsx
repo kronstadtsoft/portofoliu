@@ -1,3 +1,4 @@
+import { scopeOf } from '@portfolio/shared'
 import { Link } from 'react-router'
 import { HoldingTable, QuietSection } from '../components/holdings-ledger'
 import { Gained, Rate } from '../components/returns'
@@ -13,7 +14,7 @@ import {
 } from '../components/ui'
 import { counted, said, t } from '../i18n/text'
 import { readAccountFigures } from '../lib/account-figures.server'
-import { returnPath, scopeOf } from '../lib/account-scope'
+import { returnPath } from '../lib/account-scope'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatDay, formatWeight, holdingCount } from '../lib/formats'

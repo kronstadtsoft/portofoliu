@@ -347,8 +347,8 @@ function ReviewStep({
       }
     >
       {notice === null ? null : <Notice tone="warn">{noticeText(notice, words.notice)}</Notice>}
-      <SheetChoice sheet={sheet} changed={[['account', String(account ?? '')]]} />
       <Held busy={busy}>
+        <SheetChoice sheet={sheet} changed={[['account', String(account ?? '')]]} />
         <AccountChoice
           accounts={accounts}
           value={account}

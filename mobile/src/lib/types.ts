@@ -215,7 +215,6 @@ export interface AccountFigures
   extends Pick<HoldingsResponse['shaped'], 'owned' | 'gain' | 'groups' | 'closedGroups'> {
   readonly account: AccountItem | null
   readonly baseCurrency: CurrencyCode
-  readonly timeZone: string
   readonly worth: GroupTotals
   readonly whole: ReturnFigures | null
   /** How many of its holdings the return does not count. */

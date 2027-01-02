@@ -89,47 +89,56 @@ export default function HoldingsScreen() {
     const meta =
       shaped.mode === 'category' ? [`${t.dashboard.holdings}: ${group.rows.length}`] : group.meta
     const [, account] = group.key.split('account:')
-    return (
-      <Card key={group.key} style={{ gap: space.sm }}>
-        <Pressable
-          disabled={account === undefined}
-          {...(account === undefined ? {} : { accessibilityRole: 'button' as const })}
-          onPress={() => router.push(`/account?id=${account}`)}
-          style={styles.groupHeader}
-        >
-          <View style={{ flex: 1, gap: 2 }}>
+    const heading = (
+      <>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            style={{ fontSize: 16, fontWeight: '600', color: c.ink }}
+          >
+            {group.title}
+            {account === undefined ? null : <Text style={{ color: c.inkFaint }}>{' ›'}</Text>}
+          </Text>
+          {meta.length > 0 ? (
             <Text
               maxFontSizeMultiplier={MAX_FONT_SCALE}
-              style={{ fontSize: 16, fontWeight: '600', color: c.ink }}
+              style={{ fontSize: 12, color: c.inkFaint }}
             >
-              {group.title}
-              {account === undefined ? null : <Text style={{ color: c.inkFaint }}>{' ›'}</Text>}
+              {meta.join(' · ')}
             </Text>
-            {meta.length > 0 ? (
-              <Text
-                maxFontSizeMultiplier={MAX_FONT_SCALE}
-                style={{ fontSize: 12, color: c.inkFaint }}
-              >
-                {meta.join(' · ')}
-              </Text>
-            ) : null}
-          </View>
-          {isClosed ? null : (
-            <MonoText
-              style={{
-                fontSize: 15,
-                fontWeight: '600',
-                color: group.subtotal < 0 ? c.down : c.ink,
-              }}
-            >
-              {maskMoney(
-                formatMoney(group.subtotal, shaped.baseCurrency, { whole: true, locale }),
-                hideAmounts,
-                shaped.baseCurrency,
-              )}
-            </MonoText>
-          )}
-        </Pressable>
+          ) : null}
+        </View>
+        {isClosed ? null : (
+          <MonoText
+            style={{
+              fontSize: 15,
+              fontWeight: '600',
+              color: group.subtotal < 0 ? c.down : c.ink,
+            }}
+          >
+            {maskMoney(
+              formatMoney(group.subtotal, shaped.baseCurrency, { whole: true, locale }),
+              hideAmounts,
+              shaped.baseCurrency,
+            )}
+          </MonoText>
+        )}
+      </>
+    )
+    return (
+      <Card key={group.key} style={{ gap: space.sm }}>
+        {account === undefined ? (
+          <View style={styles.groupHeader}>{heading}</View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={space.md}
+            onPress={() => router.push(`/account?id=${account}`)}
+            style={styles.groupHeader}
+          >
+            {heading}
+          </Pressable>
+        )}
 
         {group.rows.map((row) => {
           const flags = rowFlags(row, t, locale)

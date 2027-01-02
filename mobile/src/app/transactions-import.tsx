@@ -420,8 +420,8 @@ function ReviewStep({
           })}
         </Notice>
       )}
-      <SheetChoice sheet={sheet} />
       <Held busy={busy}>
+        <SheetChoice sheet={sheet} />
         <ReadingPart
           review={review}
           startOpen={unsure || (offeredRows(review).length === 0 && !nothingNew)}

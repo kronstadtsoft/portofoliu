@@ -1,5 +1,4 @@
 import {
-  type AccountScope,
   calendarDay,
   DEFAULT_ALERT_COOLDOWN_HOURS,
   effectiveValuation,
@@ -17,6 +16,7 @@ import {
   policySkeletonDoc,
   positionAfter,
   researchAlertsPath,
+  scopeOf,
   shownOverTime,
   summaryPeriodOf,
 } from '@portfolio/shared'
@@ -89,9 +89,6 @@ interface FilePart {
   readonly name?: string
   readonly type?: string
 }
-
-const scopeOf = (raw: string | null | undefined): AccountScope | null =>
-  raw === 'direct' ? raw : raw ? Number(raw) : null
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {

@@ -1,8 +1,9 @@
 import type { GainView, HoldingKind, ValuationIssue } from '@portfolio/shared'
+import { scopeOf } from '@portfolio/shared'
 import type { ReactNode } from 'react'
 import { Form, Link } from 'react-router'
 import { phrase, said, t } from '../i18n/text'
-import { accountPath, scopeOf } from '../lib/account-scope'
+import { accountPath } from '../lib/account-scope'
 import {
   formatMultiplier,
   formatQuantity,

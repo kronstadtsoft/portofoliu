@@ -26,7 +26,6 @@ export async function readAccountFigures(cms: CmsReader, scope: AccountScope) {
   return {
     account,
     baseCurrency: shaped.baseCurrency,
-    timeZone: portfolio.timeZone,
     worth: groupTotals(groups.flatMap(({ rows }) => rows)),
     owned: shaped.owned,
     gain: shaped.gain,

@@ -1,6 +1,6 @@
-import { inScope } from '@portfolio/shared'
+import { inScope, scopeOf } from '@portfolio/shared'
 import { describe, expect, it } from 'vitest'
-import { returnPath, scopeOf } from '../app/lib/account-scope'
+import { returnPath } from '../app/lib/account-scope'
 
 describe('the account a page is about', () => {
   it('is read from the address, and nothing else is taken for one', () => {
