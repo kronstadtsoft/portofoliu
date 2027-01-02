@@ -18,8 +18,8 @@ export function ThemeLinks({ id, className }: { id?: string; className?: string 
       param={THEME_PARAM}
       chosen={currentTheme()}
       choices={THEMES.map((value) => ({ value, label: said(THEME_NAMES[value]) }))}
-      {...(id === undefined ? {} : { id })}
-      {...(className === undefined ? {} : { className })}
+      id={id}
+      className={className}
     />
   )
 }

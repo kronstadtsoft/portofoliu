@@ -10,7 +10,7 @@ export function LanguageLinks({ className }: { className?: string }) {
       param={LANGUAGE_PARAM}
       chosen={currentLanguage()}
       choices={LANGUAGES.map((value) => ({ value, label: LANGUAGE_NAMES[value], lang: value }))}
-      {...(className === undefined ? {} : { className })}
+      className={className}
     />
   )
 }

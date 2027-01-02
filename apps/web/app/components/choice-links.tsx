@@ -20,8 +20,8 @@ export function ChoiceLinks<Value extends string>({
   chosen: Value
   choices: readonly { readonly value: Value; readonly label: string; readonly lang?: string }[]
   /** Where the browser scrolls to once the page is back, for a choice far down a page. */
-  id?: string
-  className?: string
+  id?: string | undefined
+  className?: string | undefined
 }) {
   const { pathname, search } = useLocation()
   const hrefFor = (value: string): string => {
