@@ -185,3 +185,46 @@ test('a list of trades fills an empty ledger with what it names', async ({
     await owner.dispose()
   }
 })
+
+test('the cash operations of XTB become holdings with their units, in the currency of the account', async ({
+  browser,
+  playwright,
+}) => {
+  const owner = await ownerContext(playwright)
+  let tenant: Tenant | undefined
+  try {
+    tenant = await createTenant(playwright, owner, 'xtb', String(Date.now()))
+    await createDoc(tenant.api, 'accounts', { name: 'XTB', kind: 'brokerage', currency: 'TRY' })
+    const page = await tenantPage(browser, tenant)
+    await page.goto('/transactions/import')
+    await page
+      .getByLabel('Or paste the list')
+      .fill(
+        [
+          'ID;Type;Time;Comment;Symbol;Amount',
+          '901;Deposit;02.01.2026 09:00:00;Deposit;;1000,00',
+          '902;Stock purchase;05.01.2026 10:10:00;OPEN BUY 4/4.0442 @ 74.190;XTBQA.US;-296,76',
+          '903;Stock sale;20.02.2026 15:30:00;CLOSE BUY 1.125/4 @ 80.00;XTBQA.US;90,00',
+        ].join('\n'),
+      )
+    await page.getByRole('button', { name: 'Check the list' }).click()
+    await page.getByLabel('Currency if not written').selectOption('TRY')
+    await page.getByRole('button', { name: 'Check again' }).click()
+    const adding = page.getByRole('region', { name: 'Holdings to add' })
+    await expect(adding.getByText('Would hold 2.875')).toBeVisible()
+    await page.screenshot({ path: test.info().outputPath('xtb.png'), fullPage: true })
+    await page.getByRole('button', { name: 'Save 2 transactions' }).click()
+    await expect(page.getByText('Imported 2 transactions')).toBeVisible()
+    const { docs } = (await (await tenant.api.get('/api/transactions?depth=0')).json()) as {
+      docs: readonly { quantity: number; total: { amount: number; currency: string } }[]
+    }
+    expect(docs.map(({ quantity }) => quantity).sort()).toEqual([1.125, 4])
+    expect(JSON.stringify(docs)).toContain('"TRY"')
+    await page.context().close()
+  } finally {
+    if (tenant !== undefined) {
+      await destroyTenant(owner, tenant)
+    }
+    await owner.dispose()
+  }
+})

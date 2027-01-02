@@ -2498,8 +2498,8 @@ export const RO = {
   // routes/transactions.import.tsx
   'Saved {saved} of {count}.': 'Salvate: {saved} din {count}.',
   'Import transactions — Portofoliu': 'Importă tranzacții — Portofoliu',
-  'The history of transactions from your broker. In a file with several sheets or tables, the one whose headings fit best is read. Up to {MAX_TRADE_ROWS} rows.':
-    'Istoricul tranzacțiilor de la broker. Dintr-un fișier cu mai multe foi sau tabele se citește cel cu titlurile de coloană cele mai potrivite. Cel mult {MAX_TRADE_ROWS:de} rânduri.',
+  'The history of transactions from your broker; at XTB that is the report of cash operations. In a file with several sheets or tables, the one whose headings fit best is read. Up to {MAX_TRADE_ROWS} rows.':
+    'Istoricul tranzacțiilor de la broker; la XTB, raportul operațiunilor de numerar. Dintr-un fișier cu mai multe foi sau tabele se citește cel cu titlurile de coloană cele mai potrivite. Cel mult {MAX_TRADE_ROWS:de} rânduri.',
   'Dates look like': 'Cum arată datele',
   'The total is what a purchase cost with its fees, or what a sale brought after them. Pick a fee only when the total leaves it out.':
     'Totalul este cât a costat o cumpărare cu comisioane sau cât a adus o vânzare după ele. Alege un comision doar când totalul nu îl cuprinde.',

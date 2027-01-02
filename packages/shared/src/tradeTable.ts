@@ -20,6 +20,7 @@ import {
 import { utcDay } from './time'
 import { isIncome, isTrade, type TransactionType } from './transactions'
 import type { CurrencyCode } from './types'
+import { withUnitsFromComments } from './unitsInComments'
 
 /** What a column of a broker's history can say about a trade or a payment. */
 const TRADE_FIELDS = [
@@ -345,7 +346,11 @@ const feesNotAdded = (table: ImportTable, columns: TradeColumns): readonly strin
   })
 }
 
-const readTradeTable = (text: string): ImportTable => readImportTable(text, namedIn)
+const readTradeTable = (text: string): ImportTable => {
+  const table = readImportTable(text, namedIn)
+  const { quantity, symbol } = namedIn(table.headers)
+  return quantity === undefined ? withUnitsFromComments(table, symbol) : table
+}
 
 const guessSigns = (
   table: ImportTable,
