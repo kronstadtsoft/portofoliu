@@ -1,4 +1,5 @@
 import {
+  type AccountScope,
   addDays,
   type CurrencyCode,
   computeNetWorth,
@@ -21,6 +22,7 @@ import {
   type HoldingValuation,
   heldOf,
   holdingAlertsPath,
+  inScope,
   isIncome,
   isLiabilityKind,
   isPriceAlertRule,
@@ -53,6 +55,7 @@ import {
   withoutAnnounced,
 } from '@portfolio/shared'
 import type {
+  AccountFigures,
   ActivityData,
   AlertBoard,
   AlertObstacle,
@@ -849,6 +852,7 @@ export function calendarOf(store: DemoStore, params: URLSearchParams, now: Date)
     iso: event.date,
     date: event.date,
     notes: event.notes,
+    repeats: event.repeats ?? null,
     related: relatedOf(store, event),
   })
   const events = store.events
@@ -896,7 +900,12 @@ export function calendarOf(store: DemoStore, params: URLSearchParams, now: Date)
   }
 }
 
-export const eventOf = ({ holding, research, ...event }: StoredEvent): EventDetailView => ({
+export const eventOf = ({
+  holding,
+  research,
+  follows: _,
+  ...event
+}: StoredEvent): EventDetailView => ({
   ...event,
   holdingId: holding,
   researchId: research,
@@ -1014,8 +1023,38 @@ export function activityOf(store: DemoStore, all: boolean, now: Date): ActivityD
     entries: all ? entries : entries.slice(0, ACTIVITY_SHOWN),
     count: entries.length,
     names: store.holdings.map(({ id, name }) => [id, name]),
+    symbols: store.holdings.flatMap(({ id, symbol }) => (symbol === null ? [] : [[id, symbol]])),
     income: receivedIncome(entries, factorsTo(store.fxRates, baseCurrency), today),
     expected: expectedOf(store, now),
+  }
+}
+
+/** The part of the ledger that is in one account, or all of it. */
+export function storeIn(store: DemoStore, scope: AccountScope | null): DemoStore {
+  const holdings = store.holdings.filter((holding) => inScope(holding, scope))
+  const ids = new Set(holdings.map(({ id }) => id))
+  return {
+    ...store,
+    holdings,
+    transactions: store.transactions.filter(({ holdingId }) => ids.has(holdingId)),
+  }
+}
+
+export function accountOf(store: DemoStore, scope: AccountScope, now: Date): AccountFigures {
+  const part = storeIn(store, scope)
+  const { shaped } = holdingsOf(part, 'category', now)
+  const groups = [...shaped.groups, ...shaped.archivedGroups]
+  const { whole, leftOut } = wholeReturnOf(part, now)
+  return {
+    account: store.accounts.find(({ id }) => id === scope) ?? null,
+    baseCurrency: shaped.baseCurrency,
+    worth: groupTotals(groups.flatMap(({ rows }) => rows)),
+    owned: valued(store, now).grossAssets,
+    gain: shaped.gain,
+    whole,
+    leftOut: leftOut.length,
+    groups,
+    closedGroups: shaped.closedGroups,
   }
 }
 

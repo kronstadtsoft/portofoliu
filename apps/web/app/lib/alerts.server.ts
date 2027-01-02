@@ -309,7 +309,7 @@ export async function readHoldingAlerts(
 }
 
 /** The first alert made in a language is when its emails start to matter, so they follow it. */
-async function keepEmailLanguage(cms: CmsReader, language: Language): Promise<void> {
+export async function keepEmailLanguage(cms: CmsReader, language: Language): Promise<void> {
   const { id, emailLanguage } = readSettings(await cms.read('/api/user-settings/mine'))
   if (id !== null && emailLanguage === null) {
     await writeDoc(cms, `/api/user-settings/${id}`, 'PATCH', { emailLanguage: language })

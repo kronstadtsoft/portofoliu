@@ -5,9 +5,9 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useInvalidateLedger } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
-import { alertHistory, alertSentence, newAlert, priceText } from '@/lib/alerts'
+import { alertHistory, alertSentence, newAlert } from '@/lib/alerts'
 import { readDecimal } from '@/lib/decimalMark'
-import { formatNumber } from '@/lib/format'
+import { formatMoney, formatNumber } from '@/lib/format'
 import { usePushAlertsOn } from '@/lib/pushAlerts'
 import { useSession } from '@/lib/session'
 import type { AlertBoard, AlertRow } from '@/lib/types'
@@ -87,7 +87,7 @@ export function AlertsCard({
     }
     const { requestId } = attempt.current
     write(async () => {
-      await api.createAlert({ ...alert, ...subject, active: true, requestId })
+      await api.createAlert({ ...alert, ...subject, active: true, requestId }, locale)
       attempt.current = { alert: '', requestId: '' }
       setThreshold('')
       setAdding(false)
@@ -119,7 +119,7 @@ export function AlertsCard({
           ? pushed
             ? t.alerts.ledePhone
             : t.alerts.lede
-          : t.alerts.unwatched[board.unwatched]}
+          : t.alerts.unwatched[board.delisted ? 'delisted' : board.unwatched]}
       </Text>
       {error === null ? null : <Notice tone="alert">{error}</Notice>}
 
@@ -153,7 +153,10 @@ export function AlertsCard({
                 ? {}
                 : {
                     hint: fill(t.alerts.latest, {
-                      price: priceText(board.price, board.currency, locale),
+                      price: formatMoney(board.price, board.currency, {
+                        price: true,
+                        locale,
+                      }).trimEnd(),
                     }),
                   })}
             />

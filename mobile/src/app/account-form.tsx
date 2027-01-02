@@ -1,11 +1,12 @@
 import { ACCOUNT_TYPES, type AccountType, type CurrencyCode } from '@portfolio/shared'
 import { useQuery } from '@tanstack/react-query'
-import { useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams, useNavigation } from 'expo-router'
 import { View } from 'react-native'
 import { useDraft } from '@/hooks/useDraft'
 import { useSettingsQuery } from '@/hooks/useLedger'
 import { fill, useI18n } from '@/i18n'
 import { LABELS } from '@/i18n/labels'
+import { closeWithRecord } from '@/lib/closeScreen'
 import { changedFields, type SaveBody } from '@/lib/drafts'
 import { useSession } from '@/lib/session'
 import type { AccountItem } from '@/lib/types'
@@ -65,6 +66,7 @@ function AccountFormScreen() {
   )
   const { busy, error, guard, problem, save, confirm, leave, orKeepEditing } = useWrite(draft, held)
   const requestId = useRequestId()
+  const navigation = useNavigation()
 
   function handleSave() {
     save(read(), async (body) => {
@@ -115,7 +117,8 @@ function AccountFormScreen() {
               onPress={() =>
                 confirm(t.common.delete, t.holdings.deleteAccountConfirm, async () => {
                   await api.deleteAccount(editId)
-                  leave()
+                  // The page of the account under this editor is gone too.
+                  leave(() => closeWithRecord(navigation.getState()?.index ?? 0))
                 })
               }
             />

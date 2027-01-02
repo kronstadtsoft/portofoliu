@@ -1703,6 +1703,42 @@ describe('what the phone reads', () => {
     expect(await response.json()).toMatchObject({ whole: null, counted: [], leftOut: [] })
   })
 
+  it('answers what one account holds, and only its return', async () => {
+    answers['GET /api/accounts'] = page([
+      {
+        id: 3,
+        name: 'Broker',
+        type: 'broker',
+        institution: 'XTB',
+        currency: 'EUR',
+        archived: false,
+      },
+    ])
+    answers['GET /api/holdings'] = page([
+      { ...holding, id: 4, account: 3, name: 'Inside', kind: 'stock' },
+      { ...holding, id: 5, account: null, name: 'Outside' },
+    ])
+    answers['GET /api/transactions'] = page([])
+    answers['GET /api/market-history'] = page([])
+    const names = (body: unknown) =>
+      (body as { groups: { rows: { name: string }[] }[] }).groups.flatMap(({ rows }) =>
+        rows.map(({ name }) => name),
+      )
+
+    const inside = await (await asMember('GET', 'accounts/3')).json()
+    expect(inside).toMatchObject({ account: { id: 3, name: 'Broker' }, whole: null })
+    expect(names(inside)).toEqual(['Inside'])
+    const direct = await (await asMember('GET', 'accounts/direct')).json()
+    expect(direct).toMatchObject({ account: null })
+    expect(names(direct)).toEqual(['Outside'])
+    expect(await (await asMember('GET', 'return?account=3')).json()).toMatchObject({
+      leftOut: [{ holdingId: 4 }],
+    })
+    for (const unknown of ['accounts/99', 'accounts/none', 'accounts/0']) {
+      expect((await asMember('GET', unknown)).status).toBe(404)
+    }
+  })
+
   it('leaves the daily figures, which the phone does not show, out of the return', async () => {
     answers['GET /api/transactions'] = page([
       {
@@ -1739,8 +1775,28 @@ describe('what the phone reads', () => {
     expect(await response.json()).toMatchObject({
       entries: [{ id: 9, holdingId: 4 }],
       names: [[4, holding.name]],
+      symbols: [],
       income: { lastYear: 12, byHolding: [{ holdingId: 4, amount: 12 }] },
     })
+  })
+
+  it('keeps the language of the phone for the alert emails, once', async () => {
+    const alert = { rule: 'crosses-below', threshold: 1, currency: 'EUR', holding: 4 }
+    const languages = () =>
+      sent()
+        .filter(({ path }) => path === '/api/user-settings/31')
+        .map(({ body }) => body)
+    answers['POST /api/alerts'] = () => Response.json({ doc: { id: 5 } }, { status: 201 })
+    answers['PATCH /api/user-settings/31'] = () => Response.json({ doc: { id: 31 } })
+
+    expect((await asMember('POST', 'alerts', alert)).ok).toBe(true)
+    expect(languages()).toEqual([])
+    expect((await asMember('POST', 'alerts?lang=ro', alert)).ok).toBe(true)
+    expect(languages()).toEqual([{ emailLanguage: 'ro' }])
+
+    answers['GET /api/user-settings/mine'] = () => Response.json({ id: 31, emailLanguage: 'ro' })
+    expect((await asMember('POST', 'alerts?lang=en', alert)).ok).toBe(true)
+    expect(languages()).toHaveLength(1)
   })
 
   it('adds an older entry to those of a holding when the phone opens it', async () => {
@@ -1881,6 +1937,7 @@ describe('what the phone reads', () => {
         type: 'earnings',
         done: false,
         notes: 'Check backlog',
+        repeats: 'quarterly',
         holding: 5,
         research: null,
         updatedAt: '2026-12-20T09:00:00.000Z',
@@ -1896,6 +1953,7 @@ describe('what the phone reads', () => {
       type: 'earnings',
       done: false,
       notes: 'Check backlog',
+      repeats: 'quarterly',
       holdingId: 5,
       researchId: null,
       updatedAt: '2026-12-20T09:00:00.000Z',

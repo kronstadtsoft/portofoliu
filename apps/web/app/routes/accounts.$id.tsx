@@ -1,4 +1,4 @@
-import { groupTotals, inScope } from '@portfolio/shared'
+import { scopeOf } from '@portfolio/shared'
 import { Link } from 'react-router'
 import { HoldingTable, QuietSection } from '../components/holdings-ledger'
 import { Gained, Rate } from '../components/returns'
@@ -13,16 +13,14 @@ import {
   Stat,
 } from '../components/ui'
 import { counted, said, t } from '../i18n/text'
-import { returnPath, scopeOf } from '../lib/account-scope'
-import { noteIdsBySymbol } from '../lib/cms-docs.server'
+import { readAccountFigures } from '../lib/account-figures.server'
+import { returnPath } from '../lib/account-scope'
 import { cmsReader } from '../lib/cms-read.server'
 import { cloudflareContext } from '../lib/context'
 import { formatDay, formatWeight, holdingCount } from '../lib/formats'
-import { accountMeta, shapeHoldings } from '../lib/holdings-data'
+import { accountMeta } from '../lib/holdings-data'
 import { HELD_DIRECTLY_LABEL } from '../lib/ledger-fields'
-import { computePortfolio } from '../lib/portfolio.server'
 import { notFound } from '../lib/row.server'
-import { listTransactions, readReturnIn } from '../lib/transactions.server'
 import type { Route } from './+types/accounts.$id'
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -35,36 +33,17 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   if (scope === null) {
     throw notFound()
   }
-  const cms = cmsReader(env, request)
-  const [portfolio, notes, entries] = await Promise.all([
-    computePortfolio(cms),
-    noteIdsBySymbol(cms),
-    listTransactions(cms),
-  ])
-  const account = portfolio.accounts.find(({ id }) => id === scope)
-  if (scope !== 'direct' && account === undefined) {
+  const figures = await readAccountFigures(cmsReader(env, request), scope)
+  if (figures === null) {
     throw notFound()
   }
-  const holdings = portfolio.holdings.filter((holding) => inScope(holding, scope))
-  const shaped = shapeHoldings({ ...portfolio, holdings }, 'category', notes)
-  const groups = [...shaped.groups, ...shaped.archivedGroups]
-  const worth = groupTotals(groups.flatMap(({ rows }) => rows))
-  const { whole, leftOut } = await readReturnIn(cms, portfolio, entries, { scope })
+  const { account, ...shown } = figures
   return {
+    ...shown,
     scope,
     name: account?.name ?? said(HELD_DIRECTLY_LABEL),
-    about: account === undefined ? [] : accountMeta(account),
-    baseCurrency: shaped.baseCurrency,
+    about: account === null ? [] : accountMeta(account),
     archived: account?.archived === true,
-    worth,
-    owned: shaped.owned,
-    gain: shaped.gain,
-    whole,
-    leftOut: leftOut.length,
-    groups,
-    closedGroups: shaped.closedGroups,
-    closedCount: shaped.closedCount,
-    showCost: shaped.showCost,
   }
 }
 

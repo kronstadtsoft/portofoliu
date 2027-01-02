@@ -85,6 +85,8 @@ export const en = {
       'row-out-of-time': 'Not saved yet: the ledger did not get to it. Save again to finish.',
       'file-unreadable': 'That file could not be opened. Choose it again, or another one.',
       'import-empty': 'Choose a file, or paste a list with its row of headings.',
+      'import-no-list':
+        'There is no list in it. A list has a row of headings, and at least one row under them.',
       'import-too-large':
         'That file is too large. A list can have 256 KB of text, also inside an Excel file, and an Excel file can have 2 MB. Leave out the rows or columns you do not need.',
       'fund-too-large': 'That file is too large. The file of a fund can have 4 MB and 20,000 rows.',
@@ -425,6 +427,8 @@ export const en = {
     zoneStale: 'Buy zone is stale — valuation changed since this zone was set.',
     scenarios: 'Scenarios',
     probWarning: 'Scenario probabilities do not sum to 100%; expected value is normalised.',
+    signs:
+      '**bold**, *italic*, [words](https://…). A line on its own, with a blank line before and after it, is a heading if it begins with “## ”. Lines that begin with “- ” make a list, and with “> ” a quote.',
     thesis: 'Thesis',
     bullCase: 'Bull case',
     bearCase: 'Bear case',
@@ -489,6 +493,8 @@ export const en = {
       currency: 'Currency',
     } as Record<TradeField, string>,
     sheet: 'Read from the sheet “{sheet}”. To use another one, start over and paste its cells.',
+    sheetChoice: 'Sheet of the file',
+    sheetFailed: 'The sheet “{sheet}” was not read. {reason}',
     notListed: 'Not in the list',
     dates: 'Dates look like',
     order: { 'day-first': 'Day first: 31/12/2025', 'month-first': 'Month first: 12/31/2025' },
@@ -559,6 +565,8 @@ export const en = {
     lede: 'Bring in what you hold from an Excel or CSV file of your broker. You see what would be added and changed before anything is saved, and an import never closes a holding.',
     pasteHint: `Include the row with the headings. Up to ${MAX_IMPORT_ROWS} rows.`,
     accountNote: 'The list is compared with the open holdings in this account.',
+    pickAccount:
+      'Pick the account that the list is from. It is compared with the open holdings in it.',
     field: {
       name: 'Name',
       symbol: 'Symbol',
@@ -596,6 +604,8 @@ export const en = {
     symbolOf: 'Symbol of {name}',
     kindOf: 'Kind of {name}',
     noKind: 'Kind not given',
+    notHoldings:
+      'No column with “{name}” or “{symbol}” was found, so this may not be a list of holdings. If it is, show below where to find it.',
     notListed: 'Not in the list, and left as they are: {names}.',
     counts: {
       create: { one: '{n} new holding', other: '{n} new holdings' },
@@ -661,6 +671,22 @@ export const en = {
     ahead: 'Coming up, until {day}',
     nothingAhead: 'Nothing in your calendar by then.',
     more: 'and {n} more',
+  },
+  accountPage: {
+    share: '{share} of everything you own.',
+    owed: 'Less {amount} that you owe here.',
+    unvalued: {
+      one: '{n} holding has no value.',
+      other: '{n} holdings have no value.',
+    } as CountMessage,
+    leftOut: {
+      one: '{n} holding is not counted.',
+      other: '{n} holdings are not counted.',
+    } as CountMessage,
+    returnMore: 'Return over time, by holding',
+    returnNeeds: 'See what the return needs',
+    empty: 'No holdings here yet. Add one, or open a holding you have and choose this account.',
+    emptyArchived: 'No holdings here.',
   },
   wholeReturn: {
     title: 'Return',
@@ -777,6 +803,20 @@ export const en = {
         'Nothing is known about what they pay: the source has no dividends for them or no amount to trust, as for shares priced in pence, or a stock split is recent. New holdings are read during the night. Income you record for them counts here.',
     } as CountMessage,
     all: 'All transactions',
+    find: 'Find a holding by name or symbol',
+    narrow: 'Filter by kind and year',
+    kind: 'Kind',
+    anyKind: 'All kinds',
+    year: 'Year',
+    anyYear: 'All years',
+    findYear: 'Search for a year',
+    noYear: 'No transaction in that year.',
+    found: {
+      one: '{n} transaction found',
+      other: '{n} transactions found',
+    } as CountMessage,
+    clear: 'Show all transactions',
+    searching: 'Loading the older transactions…',
     more: 'Show more',
     moreFailed: 'The older transactions did not load.',
   },
@@ -807,7 +847,7 @@ export const en = {
     archives: 'Saving this one as current archives the one that was current before.',
     text: 'Text',
     textHint:
-      'A blank line starts a new paragraph. A line on its own, with a blank line before and after it, is a heading if it begins with “## ”, and a smaller one with “### ”.',
+      'A blank line starts a new paragraph. A line on its own, with a blank line before and after it, is a heading if it begins with “## ”, and a smaller one with “### ”. Lines that begin with “- ” or “> ” make a list or a quote, and **bold**, *italic* and [words](https://…) work inside a line.',
     formatted:
       'This document has formatting that cannot be edited here, so the text stays as it is. You can change the title and the status.',
     remove:
@@ -959,6 +999,9 @@ export const en = {
       interest: 'What reached you, after any tax withheld.',
       fee: 'A fee that is not part of a purchase or a sale.',
     } as Record<TransactionType, string>,
+    tax: 'Tax withheld',
+    taxHint: 'Optional, in the same currency. It is not part of the amount above.',
+    taxOf: 'tax {amount}',
     holding: 'The holding',
     changes: 'Change it too',
     included: 'Already counts this',
@@ -1046,6 +1089,9 @@ export const en = {
     date: 'Date (YYYY-MM-DD)',
     type: 'Type',
     subject: 'Linked holding or note',
+    repeats: 'Repeats',
+    repeatsNever: 'Does not repeat',
+    repeatsNote: 'When you mark it done, the next one is added to the calendar.',
     notes: 'Notes',
     nothingInMonth: 'No events in this month.',
     noUpcoming: 'No upcoming events scheduled.',
@@ -1203,6 +1249,8 @@ export const ro: Messages = {
         'Nesalvat încă: registrul nu a ajuns la el. Salvează din nou ca să termini.',
       'file-unreadable': 'Fișierul nu a putut fi deschis. Alege-l din nou sau alege altul.',
       'import-empty': 'Alege un fișier sau lipește o listă, cu rândul de titluri.',
+      'import-no-list':
+        'Nu conține nicio listă. O listă are un rând de titluri și cel puțin un rând sub ele.',
       'import-too-large':
         'Fișierul este prea mare. O listă poate avea 256 KB de text, și într-un fișier Excel, iar fișierul Excel poate avea 2 MB. Lasă deoparte rândurile sau coloanele de care nu ai nevoie.',
       'fund-too-large':
@@ -1558,6 +1606,8 @@ export const ro: Messages = {
     zoneStale: 'Zona este învechită — evaluarea s-a schimbat de când a fost stabilită.',
     scenarios: 'Scenarii',
     probWarning: 'Probabilitățile nu însumează 100%; valoarea așteptată este normalizată.',
+    signs:
+      '**aldin**, *cursiv*, [cuvinte](https://…). Un rând singur, cu câte un rând gol înainte și după, este un titlu dacă începe cu „## ”. Rândurile care încep cu „- ” fac o listă, iar cele cu „> ” un citat.',
     thesis: 'Teză',
     bullCase: 'Scenariu optimist',
     bearCase: 'Scenariu pesimist',
@@ -1623,6 +1673,8 @@ export const ro: Messages = {
     },
     sheet:
       'Citit din foaia „{sheet}”. Ca să folosești alta, ia-o de la capăt și lipește celulele ei.',
+    sheetChoice: 'Foaia din fișier',
+    sheetFailed: 'Foaia „{sheet}” nu a fost citită. {reason}',
     notListed: 'Nu este în listă',
     dates: 'Cum arată datele',
     order: { 'day-first': 'Întâi ziua: 31/12/2025', 'month-first': 'Întâi luna: 12/31/2025' },
@@ -1717,6 +1769,7 @@ export const ro: Messages = {
     lede: 'Adu ce deții dintr-un fișier Excel sau CSV de la broker. Vezi ce s-ar adăuga și ce s-ar schimba înainte să se salveze ceva, iar un import nu închide niciodată o deținere.',
     pasteHint: `Include și rândul cu titlurile coloanelor. Cel mult ${MAX_IMPORT_ROWS} de rânduri.`,
     accountNote: 'Lista este comparată cu deținerile deschise din acest cont.',
+    pickAccount: 'Alege contul din care vine lista. Este comparată cu deținerile deschise din el.',
     field: {
       name: 'Nume',
       symbol: 'Simbol',
@@ -1756,6 +1809,8 @@ export const ro: Messages = {
     symbolOf: 'Simbolul pentru {name}',
     kindOf: 'Tipul pentru {name}',
     noKind: 'Tip neprecizat',
+    notHoldings:
+      'Nu am găsit nicio coloană cu „{name}” sau „{symbol}”, așa că poate nu este o listă de dețineri. Dacă este, arată mai jos unde se află.',
     notListed: 'Nu sunt în listă și rămân cum sunt: {names}.',
     counts: {
       create: { one: '{n} deținere nouă', other: '{n} dețineri noi', many: '{n} de dețineri noi' },
@@ -1827,6 +1882,24 @@ export const ro: Messages = {
     ahead: 'Urmează, până la {day}',
     nothingAhead: 'Nimic în calendar până atunci.',
     more: 'și încă {n}',
+  },
+  accountPage: {
+    share: '{share} din tot ce deții.',
+    owed: 'Minus {amount}, cât datorezi aici.',
+    unvalued: {
+      one: '{n} deținere nu are valoare.',
+      other: '{n} dețineri nu au valoare.',
+      many: '{n} de dețineri nu au valoare.',
+    },
+    leftOut: {
+      one: '{n} deținere nu este inclusă.',
+      other: '{n} dețineri nu sunt incluse.',
+      many: '{n} de dețineri nu sunt incluse.',
+    },
+    returnMore: 'Randament în timp și pe dețineri',
+    returnNeeds: 'Vezi ce lipsește pentru randament',
+    empty: 'Nicio deținere aici încă. Adaugă una sau deschide o deținere și alege acest cont.',
+    emptyArchived: 'Nicio deținere aici.',
   },
   wholeReturn: {
     title: 'Randament',
@@ -1951,6 +2024,21 @@ export const ro: Messages = {
         'Nu se știe nimic despre ce plătesc: sursa nu are dividende pentru ele sau nu are o sumă de încredere, ca la acțiunile cu preț în pence, ori acțiunea s-a divizat de curând. Deținerile noi sunt citite noaptea. Veniturile pe care le înregistrezi pentru ele contează aici.',
     },
     all: 'Toate tranzacțiile',
+    find: 'Caută o deținere după nume sau simbol',
+    narrow: 'Filtrează după tip și an',
+    kind: 'Tip',
+    anyKind: 'Toate tipurile',
+    year: 'An',
+    anyYear: 'Toți anii',
+    findYear: 'Caută un an',
+    noYear: 'Nicio tranzacție în acel an.',
+    found: {
+      one: '{n} tranzacție găsită',
+      other: '{n} tranzacții găsite',
+      many: '{n} de tranzacții găsite',
+    },
+    clear: 'Arată toate tranzacțiile',
+    searching: 'Se încarcă tranzacțiile mai vechi…',
     more: 'Arată mai multe',
     moreFailed: 'Tranzacțiile mai vechi nu s-au încărcat.',
   },
@@ -1980,7 +2068,7 @@ export const ro: Messages = {
     archives: 'Dacă îl salvezi drept curent, cel curent până acum se arhivează.',
     text: 'Text',
     textHint:
-      'Un rând gol începe un paragraf nou. Un rând singur, cu câte un rând gol înainte și după, este un titlu dacă începe cu „## ” și un titlu mai mic dacă începe cu „### ”.',
+      'Un rând gol începe un paragraf nou. Un rând singur, cu câte un rând gol înainte și după, este un titlu dacă începe cu „## ” și un titlu mai mic dacă începe cu „### ”. Rândurile care încep cu „- ” sau „> ” fac o listă sau un citat, iar într-un rând poți scrie **aldin**, *cursiv* și [cuvinte](https://…).',
     formatted:
       'Documentul are formatare care nu se poate modifica aici, deci textul rămâne cum este. Poți schimba titlul și starea.',
     remove: '„{name}” și toate versiunile anterioare se șterg definitiv. Nu poți reveni.',
@@ -2143,6 +2231,9 @@ export const ro: Messages = {
       interest: 'Cât ai primit, după impozitul reținut.',
       fee: 'Un comision care nu ține de o cumpărare sau de o vânzare.',
     },
+    tax: 'Impozit reținut',
+    taxHint: 'Opțional, în aceeași monedă. Nu face parte din suma de mai sus.',
+    taxOf: 'impozit {amount}',
     holding: 'Deținerea',
     changes: 'Se modifică și ea',
     included: 'O include deja',
@@ -2244,6 +2335,9 @@ export const ro: Messages = {
     date: 'Dată (AAAA-LL-ZZ)',
     type: 'Tip',
     subject: 'Deținere sau notă asociată',
+    repeats: 'Se repetă',
+    repeatsNever: 'Nu se repetă',
+    repeatsNote: 'Când îl marchezi ca încheiat, următorul se adaugă în calendar.',
     notes: 'Notițe',
     nothingInMonth: 'Niciun eveniment în această lună.',
     noUpcoming: 'Nu există evenimente viitoare.',

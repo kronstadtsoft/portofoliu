@@ -1,11 +1,17 @@
-import type { PortfolioReturn, ReturnFigures } from '@portfolio/shared'
+import {
+  type AccountScope,
+  type PortfolioReturn,
+  type ReturnFigures,
+  scopeOf,
+} from '@portfolio/shared'
 import { useQueryClient } from '@tanstack/react-query'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { Pressable } from 'react-native'
-import { useWholeReturnQuery } from '@/hooks/useLedger'
+import { useAccountQuery, useWholeReturnQuery } from '@/hooks/useLedger'
 import { counted, fill, useI18n } from '@/i18n'
 import { formatIsoDay, formatSignedPct } from '@/lib/format'
 import { OverTimeCard } from '@/ui/OverTimeCard'
+import { perRecord } from '@/ui/perRecord'
 import { Button, Card, Kicker, Note, Notice } from '@/ui/primitives'
 import { Figure, IndexCard, RATE_DIGITS, useMoney, useTone } from '@/ui/returns'
 import { SheetScreen } from '@/ui/SheetScreen'
@@ -125,7 +131,13 @@ function ImportButton() {
   )
 }
 
-function Return({ data }: { readonly data: PortfolioReturn }) {
+function Return({
+  data,
+  scope,
+}: {
+  readonly data: PortfolioReturn
+  readonly scope: AccountScope | null
+}) {
   const { t } = useI18n()
   const { whole, currency, counted: rows, leftOut, indexes } = data
   if (whole === null) {
@@ -153,7 +165,7 @@ function Return({ data }: { readonly data: PortfolioReturn }) {
         currency={currency}
         stale={rows.filter(({ stale }) => stale).length}
       />
-      <OverTimeCard yearlyAbove={whole.yearly} />
+      <OverTimeCard scope={scope} yearlyAbove={whole.yearly} />
       {indexes.length === 0 ? (
         <Note>{t.wholeReturn.noIndex}</Note>
       ) : (
@@ -166,16 +178,22 @@ function Return({ data }: { readonly data: PortfolioReturn }) {
   )
 }
 
-export default function ReturnScreen() {
+export default perRecord(ReturnScreen)
+
+function ReturnScreen() {
   const { t } = useI18n()
   const queryClient = useQueryClient()
+  const { account } = useLocalSearchParams<{ account?: string }>()
+  const scope = scopeOf(account)
+  const { data: of } = useAccountQuery(scope)
+  const name = of && (of.account?.name ?? t.common.heldDirectly)
   return (
     <SheetScreen
-      title={t.wholeReturn.title}
-      query={useWholeReturnQuery()}
+      title={name ? `${t.wholeReturn.title} · ${name}` : t.wholeReturn.title}
+      query={useWholeReturnQuery(scope)}
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ['whole-return'] })}
     >
-      {(data) => <Return data={data} />}
+      {(data) => <Return data={data} scope={scope} />}
     </SheetScreen>
   )
 }

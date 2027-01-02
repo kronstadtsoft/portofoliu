@@ -164,7 +164,7 @@ function ResearchFormScreen() {
           multiline={true}
           {...(formatted.includes(field) && draft[field] === opened?.draft[field]
             ? { editable: false, hint: t.research.formattedProse }
-            : {})}
+            : { hint: t.research.signs })}
         />
       ))}
 

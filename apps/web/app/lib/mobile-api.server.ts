@@ -8,6 +8,7 @@ import {
   EMAIL_UNCONFIRMED_CODE,
   EXPECTED_UPDATED_AT_HEADER,
   EXPOSURE_FIELDS,
+  eventRepeatOf,
   exposureLabel,
   type HistoryImportAnswer,
   type HoldingsImportAnswer,
@@ -21,6 +22,7 @@ import {
   oldestOf,
   type PushPlatform,
   readPushDevice,
+  scopeOf,
   shownOverTime,
   summaryPeriodOf,
   TWO_STEP_EXPIRED_CODE,
@@ -29,11 +31,14 @@ import {
   TWO_STEP_WRONG_CODE,
   withinRateLimit,
 } from '@portfolio/shared'
+import { askedLanguage } from '../i18n/language'
+import { readAccountFigures } from './account-figures.server'
 import { activityFilterOf } from './activity-filter'
 import { holdingUnwatched, watchBlockedBecause } from './alerts'
 import {
   alertEventsPath,
   confirmBuyZoneDoc,
+  keepEmailLanguage,
   readAlertBoard,
   readAlertInbox,
   readAlertsPage,
@@ -670,6 +675,8 @@ async function handleDividendSkip(ctx: AuthedContext, id: string): Promise<Respo
     : mobileJson(refusalBody(failure), BAD_REQUEST)
 }
 
+const accountAsked = ({ url }: AuthedContext) => scopeOf(url.searchParams.get('account'))
+
 async function handleHoldingsGet(ctx: AuthedContext): Promise<Response> {
   const mode = groupModeOf(ctx.url.searchParams.get('group'))
   const [portfolio, notes] = await Promise.all([
@@ -838,8 +845,9 @@ async function handleHoldingAlerts(ctx: AuthedContext, id: string): Promise<Resp
     alerts: {
       rows: board.rows,
       hasZone: false,
-      // The installed apps have no words for a delisted holding.
+      // The apps installed before 2027 have no words for a delisted holding. Newer ones read `delisted`.
       unwatched: unwatched === 'delisted' ? 'no-feed' : unwatched,
+      delisted: unwatched === 'delisted',
       currency: currency ?? settings.baseCurrency,
       price,
     },
@@ -1172,6 +1180,7 @@ async function handleEventGet(ctx: AuthedContext, id: string): Promise<Response>
     type: asText(doc['type']) ?? 'custom',
     done: doc['done'] === true,
     notes: asText(doc['notes']),
+    repeats: eventRepeatOf(doc['repeats']),
     holdingId: asRelationId(doc['holding']),
     researchId: asRelationId(doc['research']),
     updatedAt: asText(doc['updatedAt']),
@@ -1418,9 +1427,16 @@ async function handleCollection(
       if (body === null) {
         return mobileJson({ error: 'Expected a JSON object.' }, BAD_REQUEST)
       }
-      return slug === 'transactions'
-        ? recordTransaction(ctx, body)
-        : refreshedAfter(ctx, await createOnce(ctx, slug, body), needsPrices(slug, body))
+      if (slug === 'transactions') {
+        return recordTransaction(ctx, body)
+      }
+      const created = await createOnce(ctx, slug, body)
+      const language = askedLanguage(ctx.request)
+      if (slug === 'alerts' && created.ok && language !== null) {
+        // The alert is saved, whatever becomes of this.
+        await keepEmailLanguage(ctx.cms, language).catch(() => undefined)
+      }
+      return refreshedAfter(ctx, created, needsPrices(slug, body))
     }
     return mobileJson({ error: 'Method not allowed.' }, METHOD_NOT_ALLOWED)
   }
@@ -1459,10 +1475,13 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
     return handleDashboard(ctx)
   }
   if (head === 'return' && second === undefined && method === 'GET') {
-    return mobileJson(await readWholeReturn(ctx.cms))
+    return mobileJson(await readWholeReturn(ctx.cms, { scope: accountAsked(ctx) }))
   }
   if (head === 'return' && second === 'over-time' && third === undefined && method === 'GET') {
-    const { overTime } = await readWholeReturn(ctx.cms, { overTime: true })
+    const { overTime } = await readWholeReturn(ctx.cms, {
+      scope: accountAsked(ctx),
+      overTime: true,
+    })
     return mobileJson({ overTime: shownOverTime(overTime, ctx.url.searchParams) })
   }
   if (head === 'summary' && second === undefined && method === 'GET') {
@@ -1557,6 +1576,13 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   if (head === 'accounts') {
     if (second === undefined && method === 'GET') {
       return mobileJson({ accounts: await listAccounts(ctx.cms) }, OK)
+    }
+    if (method === 'GET') {
+      const scope = scopeOf(second)
+      const figures = scope === null ? null : await readAccountFigures(ctx.cms, scope)
+      return figures === null
+        ? mobileJson({ code: 'not-found', error: 'Account not found.' }, NOT_FOUND)
+        : mobileJson(figures)
     }
     return handleCollection(ctx, 'accounts', second)
   }

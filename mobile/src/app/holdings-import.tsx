@@ -37,7 +37,8 @@ import {
   Label,
   MarkChoice,
   noticeText,
-  SheetNote,
+  SheetChoice,
+  type SheetPick,
   Tick,
   useImportSteps,
 } from '@/ui/listImport'
@@ -54,19 +55,20 @@ function AccountChoice({
   onChange,
 }: {
   readonly accounts: readonly AccountItem[]
-  readonly value: number | null
+  /** Undefined until one is picked. */
+  readonly value: number | null | undefined
   readonly onChange: (account: number | null) => void
 }) {
   const { t } = useI18n()
   return (
-    <Choice<number | null>
+    <Choice<number | null | undefined>
       label={t.holdings.account}
       value={value}
       options={[
         ...accounts.map(({ id, name }) => ({ value: id, label: name })),
         { value: null, label: t.common.heldDirectly },
       ]}
-      onChange={onChange}
+      onChange={(next) => onChange(next ?? null)}
     />
   )
 }
@@ -273,6 +275,7 @@ function ReviewStep({
   notice,
   accounts,
   busy,
+  busyLabel,
   error,
   sheet,
   send,
@@ -282,8 +285,9 @@ function ReviewStep({
   readonly notice: HoldingsNotice | null
   readonly accounts: readonly AccountItem[]
   readonly busy: boolean
+  readonly busyLabel: string
   readonly error: string | null
-  readonly sheet: string | null
+  readonly sheet: SheetPick | null
   readonly send: (fields: ImportFields) => void
   readonly restart: () => void
 }) {
@@ -313,7 +317,14 @@ function ReviewStep({
     [],
   )
   const unsure = review.decimalMark === null
-  const [open, setOpen] = useState(unsure)
+  const unnamed =
+    review.columns.name === undefined &&
+    review.columns.symbol === undefined &&
+    // A row that was left out has no line.
+    review.rows.every(
+      ({ line }) => line === null || (line.action === 'problem' && line.problem === 'no-name'),
+    )
+  const [open, setOpen] = useState(unsure || unnamed)
 
   const count = (action: ImportLine['action']) =>
     review.rows.filter(({ line }) => line?.action === action).length
@@ -339,14 +350,19 @@ function ReviewStep({
       saveLabel={
         done ? t.common.done : checks || saves === 0 ? t.history.again : counted(words.save, saves)
       }
-      {...(checks ? { busyLabel: t.history.checking } : {})}
+      busyLabel={busyLabel}
       actions={
         <Button label={t.history.restart} variant="quiet" disabled={busy} onPress={restart} />
       }
     >
       {notice === null ? null : <Notice tone="warn">{noticeText(notice, words.notice)}</Notice>}
-      <SheetNote sheet={sheet} />
+      {unnamed ? (
+        <Notice tone="warn">
+          {fill(words.notHoldings, { name: words.field.name, symbol: words.field.symbol })}
+        </Notice>
+      ) : null}
       <Held busy={busy}>
+        <SheetChoice sheet={sheet} changed={[['account', String(account ?? '')]]} />
         <AccountChoice
           accounts={accounts}
           value={account}
@@ -413,11 +429,13 @@ export default function HoldingsImportScreen() {
   const query = useHoldingsQuery('account')
   const accounts = (query.data?.accounts ?? []).filter(({ archived }) => !archived)
   const [account, setAccount] = useState<number | null | undefined>(undefined)
-  // Picked once they are read anew, and then kept: a later read cannot move a list being pasted.
-  if (account === undefined && query.data !== undefined && !query.isFetching) {
+  const known = query.data !== undefined && !query.isFetching
+  // A single account is picked once it is read, and then kept: a later read cannot move a list
+  // being pasted. Of several the member says which, as a wrong guess would change another one.
+  if (account === undefined && known && accounts.length <= 1) {
     setAccount(accounts[0]?.id ?? null)
   }
-  const { answer, sheet, step, send, restart, start } = useImportSteps<Reviewed>(
+  const { answer, sheet, step, send, restart, start, busyLabel } = useImportSteps<Reviewed>(
     api.importHoldings,
     {
       account,
@@ -438,6 +456,7 @@ export default function HoldingsImportScreen() {
         notice={answer.notice}
         accounts={accounts}
         busy={start.busy}
+        busyLabel={busyLabel}
         error={start.error}
         sheet={sheet}
         send={send}
@@ -458,8 +477,8 @@ export default function HoldingsImportScreen() {
       ready={account !== undefined}
       send={(fields, file) => send([...fields, ['account', String(account ?? '')]], file)}
     >
-      <AccountChoice accounts={accounts} value={account ?? null} onChange={setAccount} />
-      <Note>{words.accountNote}</Note>
+      <AccountChoice accounts={accounts} value={account} onChange={setAccount} />
+      <Note>{known && account === undefined ? words.pickAccount : words.accountNote}</Note>
     </ImportStart>
   )
 }

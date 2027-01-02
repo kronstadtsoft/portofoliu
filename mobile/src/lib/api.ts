@@ -1,4 +1,5 @@
 import {
+  type AccountScope,
   EXPECTED_UPDATED_AT_HEADER,
   type HistoryImportAnswer,
   type HoldingsImportAnswer,
@@ -17,6 +18,7 @@ import { Platform } from 'react-native'
 import { attachmentName } from './attachmentName'
 import { normalizeOrigin } from './config'
 import type {
+  AccountFigures,
   AccountItem,
   ActivityData,
   AlertsPageData,
@@ -429,8 +431,10 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson(`/api/mobile/holdings/${id}/transactions${query}`)
     },
 
-    getWholeReturn(lang: LabelLocale): Promise<PortfolioReturn> {
-      return authedJson(`/api/mobile/return?lang=${lang}`)
+    getWholeReturn(scope: AccountScope | null, lang: LabelLocale): Promise<PortfolioReturn> {
+      return authedJson(
+        `/api/mobile/return?lang=${lang}${scope === null ? '' : `&account=${scope}`}`,
+      )
     },
 
     getSummary(period: SummaryPeriod): Promise<SummaryData> {
@@ -443,6 +447,7 @@ export function createApiClient(hooks: ClientHooks) {
 
     /** One period as a line, beside one index. Null when the daily prices did not load. */
     getReturnOverTime(asked: {
+      readonly account?: string
       readonly period?: string
       readonly index?: string
       readonly lang: LabelLocale
@@ -543,6 +548,10 @@ export function createApiClient(hooks: ClientHooks) {
       return authedJson('/api/mobile/accounts')
     },
 
+    getAccount(scope: AccountScope, lang: LabelLocale): Promise<AccountFigures> {
+      return authedJson(`/api/mobile/accounts/${scope}?lang=${lang}`)
+    },
+
     createAccount(body: Record<string, unknown>): Promise<unknown> {
       return authedJson('/api/mobile/accounts', { method: 'POST', ...jsonBody(body) })
     },
@@ -618,8 +627,9 @@ export function createApiClient(hooks: ClientHooks) {
       })
     },
 
-    createAlert(body: Record<string, unknown>): Promise<unknown> {
-      return authedJson('/api/mobile/alerts', { method: 'POST', ...jsonBody(body) })
+    /** The first alert also decides the language of the alert emails. */
+    createAlert(body: Record<string, unknown>, lang: LabelLocale): Promise<unknown> {
+      return authedJson(`/api/mobile/alerts?lang=${lang}`, { method: 'POST', ...jsonBody(body) })
     },
 
     updateAlert(id: number, body: Record<string, unknown>): Promise<unknown> {

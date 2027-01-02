@@ -8,11 +8,13 @@ export const HEADING_PREFIXES: Record<PlainHeadingTag, string> = { h2: '## ', h3
 
 export const PARAGRAPH_BREAK = '\n\n'
 
-export type Block =
-  | { readonly type: 'paragraph' | 'quote'; readonly text: string }
-  | { readonly type: 'heading'; readonly tag: PlainHeadingTag; readonly text: string }
+export type BlockOf<Words> =
+  | { readonly type: 'paragraph' | 'quote'; readonly text: Words }
+  | { readonly type: 'heading'; readonly tag: PlainHeadingTag; readonly text: Words }
   /** `start` is the number of the first item, or null for a list with bullets. */
-  | { readonly type: 'list'; readonly start: number | null; readonly items: readonly string[] }
+  | { readonly type: 'list'; readonly start: number | null; readonly items: readonly Words[] }
+
+export type Block = BlockOf<string>
 
 const ITEM = /^(?:[-*•]|(?<number>\d{1,3})[.)]) +(?<text>\S.*)$/u
 

@@ -1,5 +1,6 @@
 import {
   type Block,
+  type BlockOf,
   blocksOfText,
   HEADING_PREFIXES,
   headingPrefixOf,
@@ -11,10 +12,13 @@ import {
 } from './lexicalBlocks'
 import {
   asNode,
+  BOLD,
   childNodes,
+  ITALIC,
   isSigned,
   type Node,
   nodesOfRuns,
+  type Run,
   runsOfNode,
   runsOfText,
   textOfRuns,
@@ -97,9 +101,12 @@ function lexicalFromText(text: string): LexicalDoc {
 // than losing its text, and anything below h3 reads as h3.
 const headingTag = (tag: unknown): PlainHeadingTag => (tag === 'h1' || tag === 'h2' ? 'h2' : 'h3')
 
-/** The blocks of a stored node, each text with its signs. */
-function blocksOfNode(node: Node): readonly Block[] {
-  const text = () => textOfRuns(runsOfNode(node))
+/** The blocks of a stored node, with the words of each as `wordsOf` gives them. */
+function blocksWith<Words>(
+  node: Node,
+  wordsOf: (runs: readonly Run[]) => Words,
+): readonly BlockOf<Words>[] {
+  const text = () => wordsOf(runsOfNode(node))
   switch (node['type']) {
     case 'heading':
       return [{ type: 'heading', tag: headingTag(node['tag']), text: text() }]
@@ -114,14 +121,17 @@ function blocksOfNode(node: Node): readonly Block[] {
         {
           type: 'list',
           start: numbered ? (typeof start === 'number' ? start : 1) : null,
-          items: childNodes(node).map((item) => textOfRuns(runsOfNode(item))),
+          items: childNodes(node).map((item) => wordsOf(runsOfNode(item))),
         },
       ]
     }
     default:
-      return childNodes(node).flatMap(blocksOfNode)
+      return childNodes(node).flatMap((child) => blocksWith(child, wordsOf))
   }
 }
+
+/** The blocks of a stored node, each text with its signs. */
+const blocksOfNode = (node: Node): readonly Block[] => blocksWith(node, textOfRuns)
 
 /** The text of one stored block with its signs, or null when it holds more than they can say. */
 function signedText(node: Node): string | null {
@@ -138,10 +148,15 @@ function isSameText(doc: unknown, text: string): boolean {
   return textFromLexical(doc) === normalText(text)
 }
 
-/** The blocks of a stored document, for a screen that draws them itself. */
 function blocksOfLexical(doc: unknown): readonly Block[] {
   const root = asNode(asNode(doc)?.['root'])
   return root === null ? [] : blocksOfNode(root)
+}
+
+/** The blocks of a stored document with their marks and links, for a screen that draws them. */
+function drawnBlocks(doc: unknown): readonly BlockOf<readonly Run[]>[] {
+  const root = asNode(asNode(doc)?.['root'])
+  return root === null ? [] : blocksWith(root, (runs) => runs)
 }
 
 /**
@@ -152,12 +167,15 @@ function textFromLexical(doc: unknown): string {
   return blocksOfLexical(doc).map(textOfBlock).join(PARAGRAPH_BREAK).trim()
 }
 
-export type { Block, LexicalDoc, LexicalNode, PlainHeadingTag }
+export type { Block, BlockOf, LexicalDoc, LexicalNode, PlainHeadingTag, Run }
 export {
+  BOLD,
   blocksOfLexical,
   blocksOfNode,
+  drawnBlocks,
   HEADING_PREFIXES,
   headingPrefixOf,
+  ITALIC,
   isSameText,
   lexicalFromText,
   markedText,

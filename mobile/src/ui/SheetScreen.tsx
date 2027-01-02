@@ -23,7 +23,7 @@ function DoneButton() {
   )
 }
 
-const FULL_SCREENS: readonly string[] = ['(tabs)', 'accounts', 'research/[id]']
+const FULL_SCREENS: readonly string[] = ['(tabs)', 'accounts', 'account', 'research/[id]']
 
 /**
  * A way out for a full screen without the back arrow: one that a tapped alert opened over a sheet,
@@ -68,6 +68,8 @@ export function SheetScreen<T>({
       <Stack.Screen
         options={{
           title,
+          // Android draws its back arrow on a sheet too, and Done already closes it.
+          headerBackVisible: false,
           headerRight: () => <DoneButton />,
         }}
       />

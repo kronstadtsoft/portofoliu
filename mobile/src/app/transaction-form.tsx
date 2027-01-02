@@ -1,4 +1,4 @@
-import { isTrade, TRANSACTION_TYPES } from '@portfolio/shared'
+import { isIncome, isTrade, TRANSACTION_TYPES } from '@portfolio/shared'
 import { useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
@@ -162,6 +162,16 @@ function TransactionFormScreen() {
         error={problem('amount')}
       />
       <CurrencyChips value={draft.currency} onChange={(currency) => update({ currency })} />
+      {isIncome(draft.type) ? (
+        <DecimalField
+          label={t.transactions.tax}
+          total={true}
+          hint={t.transactions.taxHint}
+          value={draft.taxWithheld}
+          onChangeText={(taxWithheld) => update({ taxWithheld })}
+          error={problem('taxWithheld')}
+        />
+      ) : null}
 
       {editId === null && trade ? (
         <View style={{ gap: 8 }}>

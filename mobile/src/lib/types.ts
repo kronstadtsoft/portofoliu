@@ -4,6 +4,7 @@ import type {
   ApiKeyScope,
   ApiPlan,
   CurrencyCode,
+  EventRepeat,
   EventType,
   ExpectedDividend,
   ExpectedIncome,
@@ -11,6 +12,7 @@ import type {
   ExposurePart,
   ExposureSplit,
   FiredAlertLine,
+  GroupTotals,
   HoldingKind,
   HoldingLifecycle,
   IndexReturn,
@@ -24,6 +26,7 @@ import type {
   PushPlatform,
   ReceivedIncome,
   ResearchStatus,
+  ReturnFigures,
   ShownCompanies,
   SocialProvider,
   StockSplit,
@@ -207,6 +210,17 @@ export interface HoldingGroupView {
   readonly rows: readonly HoldingRowView[]
 }
 
+/** One account, or what is held in none, for which `account` is null. */
+export interface AccountFigures
+  extends Pick<HoldingsResponse['shaped'], 'owned' | 'gain' | 'groups' | 'closedGroups'> {
+  readonly account: AccountItem | null
+  readonly baseCurrency: CurrencyCode
+  readonly worth: GroupTotals
+  readonly whole: ReturnFigures | null
+  /** How many of its holdings the return does not count. */
+  readonly leftOut: number
+}
+
 export interface HoldingsResponse {
   readonly shaped: {
     readonly mode: 'account' | 'category'
@@ -308,6 +322,8 @@ export interface AlertBoard {
   readonly hasZone: boolean
   /** Why no alert can watch this record, when none can. */
   readonly unwatched: 'no-symbol' | 'no-feed' | 'closed' | null
+  /** Says it for a delisted holding, which `unwatched` calls one without a feed for older apps. */
+  readonly delisted?: boolean
   /** The currency of the latest price, which a new price alert is written in. */
   readonly currency: string
   readonly price: number | null
@@ -431,6 +447,8 @@ export interface ActivityData {
   readonly count: number
   /** The name of each holding by its id. */
   readonly names: readonly (readonly [number, string])[]
+  /** The symbol of each holding that has one. An older server leaves it out. */
+  readonly symbols?: readonly (readonly [number, string])[]
   readonly income: ReceivedIncome | null
   /** Null when it could not be worked out. Its `dividends` stay on the server. */
   readonly expected: ExpectedIncome | null
@@ -567,6 +585,8 @@ export interface EventDetailView {
   readonly type: EventType | string
   readonly done: boolean
   readonly notes: string | null
+  /** Absent from an answer cached before the server sent it. */
+  readonly repeats?: EventRepeat | null
   readonly holdingId: number | null
   readonly researchId: number | null
   readonly updatedAt?: string | null
@@ -621,6 +641,8 @@ export interface CalendarEventView {
   readonly iso?: string
   readonly date?: string
   readonly notes?: string | null
+  /** Only in the lists of what comes next. */
+  readonly repeats?: EventRepeat | null
   readonly related?: { readonly to: string; readonly label: string } | null
 }
 

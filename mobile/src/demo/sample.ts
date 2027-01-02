@@ -112,6 +112,8 @@ export interface StoredVersion extends Omit<MethodologyDoc, 'updatedAt'> {
 export interface StoredEvent extends Omit<EventDetailView, 'holdingId' | 'researchId'> {
   readonly holding: number | null
   readonly research: number | null
+  /** The id and day of the repeating event that this one comes after. */
+  readonly follows?: string
 }
 
 export interface DayTotal {
@@ -481,6 +483,7 @@ export function sampleLedger(now: Date): DemoStore {
         type: 'checkpoint',
         done: false,
         notes: null,
+        repeats: 'half-yearly',
         holding: 7,
         research: null,
         updatedAt,
@@ -557,7 +560,7 @@ export function sampleLedger(now: Date): DemoStore {
       entry(2, 1, 410, { type: 'buy', quantity: 170, amount: 16_540 }),
       entry(3, 2, 700, { type: 'buy', quantity: 80, amount: 4080 }),
       entry(4, 2, 300, { type: 'buy', quantity: 100, amount: 5820 }),
-      entry(5, 2, 185, { type: 'dividend', quantity: null, amount: 216 }),
+      { ...entry(5, 2, 185, { type: 'dividend', quantity: null, amount: 216 }), taxWithheld: 24 },
     ],
     exposure: new Map<number, Exposure>([
       [

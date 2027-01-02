@@ -225,6 +225,8 @@ export function EditorScreen({
       <Stack.Screen
         options={{
           title,
+          // Android would draw its back arrow in the empty place.
+          ...(over ? { headerBackVisible: false } : {}),
           headerLeft: () =>
             over ? null : (
               <Pressable

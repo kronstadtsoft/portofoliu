@@ -288,6 +288,13 @@ describe('a draft moved onto a newer version', () => {
   })
 })
 
+test('keeps the tax withheld in the currency it was typed in', () => {
+  const opened = { amount: '90', taxWithheld: '10', currency: 'USD' }
+  const newer = { amount: '80', taxWithheld: '9', currency: 'EUR' }
+  const mine = { ...opened, taxWithheld: '12' }
+  expect(rebased(mine, opened, newer)).toEqual(mine)
+})
+
 describe('amounts in one currency', () => {
   test('follow the newer version one by one', () => {
     const opened = {
@@ -423,6 +430,7 @@ test('records a trade as this phone types it, and says whether the holding chang
     quantity: 2.5,
     amount: 1250.4,
     currency: 'EUR',
+    taxWithheld: null,
     notes: null,
     changesHolding: true,
   }
@@ -474,6 +482,23 @@ test('corrects only the changed fields of a transaction, and never its holding',
     ok: true,
     body: { notes: 'At the open' },
   })
+})
+
+test('keeps the tax withheld from income only, and never one below zero', () => {
+  const paid = {
+    ...newTransactionDraft('2026-06-01', 'EUR'),
+    type: 'dividend' as const,
+    amount: '90',
+    taxWithheld: '10,5',
+  }
+  const taxOf = (draft: typeof paid | (Omit<typeof paid, 'type'> & { type: 'sell' })) => {
+    const save = transactionSave(draft, null, ',')
+    return save.ok ? save.body['taxWithheld'] : save.problems
+  }
+  expect(taxOf(paid)).toBe(10.5)
+  expect(taxOf({ ...paid, taxWithheld: '' })).toBeNull()
+  expect(taxOf({ ...paid, type: 'sell', quantity: '1' })).toBeNull()
+  expect(taxOf({ ...paid, taxWithheld: '-1' })).toEqual({ taxWithheld: 'negative' })
 })
 
 describe('the form a dividend opens', () => {

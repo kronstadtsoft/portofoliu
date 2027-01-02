@@ -1,4 +1,10 @@
-import { dayIn, EVENT_TYPES, type EventType } from '@portfolio/shared'
+import {
+  dayIn,
+  EVENT_REPEATS,
+  EVENT_TYPES,
+  type EventRepeat,
+  type EventType,
+} from '@portfolio/shared'
 import { useQuery } from '@tanstack/react-query'
 import { useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
@@ -11,7 +17,7 @@ import { localDay } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import { ChipRow, ChipWrap, EditorScreen, useRequestId, useWrite } from '@/ui/forms'
 import { perRecord } from '@/ui/perRecord'
-import { Button, Chip, Field, Kicker, Notice } from '@/ui/primitives'
+import { Button, Chip, Field, Kicker, Note, Notice } from '@/ui/primitives'
 
 interface EventDraft {
   readonly title: string
@@ -19,6 +25,7 @@ interface EventDraft {
   readonly type: EventType
   /** `holding:1`, `research:2`, or empty for an event about neither. */
   readonly subject: string
+  readonly repeats: EventRepeat | null
   readonly notes: string
 }
 
@@ -28,6 +35,7 @@ interface StoredEvent {
   readonly type: string
   readonly holdingId: number | null
   readonly researchId: number | null
+  readonly repeats?: EventRepeat | null
   readonly notes: string | null
 }
 
@@ -43,6 +51,7 @@ function draftOf(event: StoredEvent, today: string): EventDraft {
           ? ''
           : `research:${researchId}`
         : `holding:${holdingId}`,
+    repeats: event.repeats ?? null,
     notes: event.notes ?? '',
   }
 }
@@ -56,6 +65,7 @@ const bodyOf = (draft: EventDraft): Record<string, unknown> => ({
   type: draft.type,
   holding: idAfter(draft.subject, 'holding:'),
   research: idAfter(draft.subject, 'research:'),
+  repeats: draft.repeats,
   notes: draft.notes.trim() || null,
 })
 
@@ -99,12 +109,13 @@ function EventFormScreen() {
   const dividendSubject = params.dividend === undefined ? null : `holding:${params.dividend}`
   const { draft, opened, held, update, read } = useDraft<EventDraft>(
     dividendSubject === null
-      ? { title: '', date: today, type: 'checkpoint', subject: '', notes: '' }
+      ? { title: '', date: today, type: 'checkpoint', subject: '', repeats: null, notes: '' }
       : {
           title: fill(t.calendar.dividendTitle, { name: params.name ?? '' }),
           date: today,
           type: 'ex-dividend',
           subject: dividendSubject,
+          repeats: null,
           notes: '',
         },
     existing === null
@@ -210,6 +221,26 @@ function EventFormScreen() {
             />
           ))}
         </ChipRow>
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <Kicker>{t.calendar.repeats}</Kicker>
+        <ChipWrap>
+          <Chip
+            label={t.calendar.repeatsNever}
+            selected={draft.repeats === null}
+            onPress={() => update({ repeats: null })}
+          />
+          {EVENT_REPEATS.map((repeats) => (
+            <Chip
+              key={repeats}
+              label={LABELS[locale].eventRepeat[repeats]}
+              selected={draft.repeats === repeats}
+              onPress={() => update({ repeats })}
+            />
+          ))}
+        </ChipWrap>
+        {draft.repeats === null ? null : <Note>{t.calendar.repeatsNote}</Note>}
       </View>
 
       <Field

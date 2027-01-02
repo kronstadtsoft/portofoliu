@@ -3,14 +3,6 @@ import { said } from '../i18n/text'
 import type { AccountDoc, HoldingDoc } from './cms-docs.server'
 import { HELD_DIRECTLY_LABEL } from './ledger-fields'
 
-export function scopeOf(raw: string | null | undefined): AccountScope | null {
-  if (raw === 'direct') {
-    return raw
-  }
-  const id = Number(raw)
-  return Number.isSafeInteger(id) && id > 0 && String(id) === raw ? id : null
-}
-
 export const accountPath = (scope: AccountScope): string => `/accounts/${scope}`
 
 /** The return page for an account, or for all of them, with the period and index it compares. */

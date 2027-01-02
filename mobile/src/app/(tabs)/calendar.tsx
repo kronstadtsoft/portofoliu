@@ -310,6 +310,14 @@ export default function CalendarScreen() {
                           {ev.iso ? formatIsoDay(ev.iso, locale) : (ev.date ?? '')}
                         </MonoText>
                         <StatusBadge label={labelOf(LABELS[locale].eventType, ev.type)} />
+                        {ev.repeats ? (
+                          <Text
+                            maxFontSizeMultiplier={MAX_FONT_SCALE}
+                            style={{ fontSize: 12, color: c.inkSoft }}
+                          >
+                            {LABELS[locale].eventRepeat[ev.repeats]}
+                          </Text>
+                        ) : null}
                         {ev.related ? (
                           <Text
                             maxFontSizeMultiplier={MAX_FONT_SCALE}

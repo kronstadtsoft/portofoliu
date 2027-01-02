@@ -61,7 +61,7 @@ export default function AccountsScreen() {
                 <Pressable
                   key={acc.id}
                   accessibilityRole="button"
-                  onPress={() => router.push(`/account-form?id=${acc.id}`)}
+                  onPress={() => router.push(`/account?id=${acc.id}`)}
                   style={[
                     styles.row,
                     idx > 0

@@ -14,7 +14,7 @@ const PRICE_PLACES = 8
 const amountText = (value: number, locale: LocaleCode): string =>
   formatQuantity(value, locale, PRICE_PLACES)
 
-export const priceText = (value: number, currency: string, locale: LocaleCode): string =>
+const priceText = (value: number, currency: string, locale: LocaleCode): string =>
   `${amountText(value, locale)}\u00A0${currency}`.trimEnd()
 
 export function alertSentence(alert: AlertRow, t: Messages, locale: LocaleCode): string {
