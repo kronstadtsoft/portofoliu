@@ -293,7 +293,14 @@ export function useImportSteps<
     },
   }
 
-  return { answer, sheet, step, send, restart, start: { text, setText, busy, error, refuse, send } }
+  return {
+    answer,
+    sheet,
+    step,
+    send,
+    restart,
+    start: { text, setText, busy, error: forSheet ? null : error, refuse, send },
+  }
 }
 
 const savedSome = (notice: { readonly code: string; readonly saved?: number }): boolean =>

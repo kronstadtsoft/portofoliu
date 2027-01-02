@@ -15,6 +15,7 @@ import {
   Kicker,
   LoadingState,
   Note,
+  Notice,
   SavedCopy,
   ScreenScroll,
 } from '@/ui/primitives'
@@ -155,7 +156,15 @@ function AccountScreen() {
     return (
       <>
         <Stack.Screen options={{ title: t.holdings.account, ...wayOut }} />
-        {query.isLoading ? <LoadingState label={t.common.loading} /> : <ErrorState query={query} />}
+        {scope === null ? (
+          <ScreenScroll>
+            <Notice tone="alert">{t.common.failures['not-found']}</Notice>
+          </ScreenScroll>
+        ) : query.isLoading ? (
+          <LoadingState label={t.common.loading} />
+        ) : (
+          <ErrorState query={query} />
+        )}
       </>
     )
   }
