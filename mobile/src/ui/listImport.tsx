@@ -287,6 +287,7 @@ export function useImportSteps<
 
   const restart = () => {
     clear()
+    setForSheet(null)
     setRead(null)
     setAnswer(null)
   }

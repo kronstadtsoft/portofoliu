@@ -94,6 +94,8 @@ export default function HoldingsScreen() {
       hideAmounts,
       shaped.baseCurrency,
     )
+    // Without the arrow beside the name.
+    const spoken = [group.title, ...meta, ...(isClosed ? [] : [subtotal])].join(', ')
     const heading = (
       <>
         <View style={{ flex: 1, gap: 2 }}>
@@ -133,8 +135,7 @@ export default function HoldingsScreen() {
         ) : (
           <Pressable
             accessibilityRole="button"
-            // Without the arrow beside the name.
-            accessibilityLabel={[group.title, ...meta, ...(isClosed ? [] : [subtotal])].join(', ')}
+            accessibilityLabel={spokenOf(spoken) ?? spoken}
             hitSlop={space.md}
             onPress={() => router.push(`/account?id=${account}`)}
             style={styles.groupHeader}

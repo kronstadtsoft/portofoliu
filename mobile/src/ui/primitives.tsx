@@ -653,16 +653,19 @@ export function SearchField({
   onChangeText,
   placeholder,
   keepWith,
+  keepKey = '',
 }: {
   readonly value: string
   readonly onChangeText: (text: string) => void
   readonly placeholder: string
   /** What the search finds, kept above the keyboard with the box. */
   readonly keepWith?: RefObject<ViewHandle | null>
+  /** Changes when that grows without a new letter in the box. */
+  readonly keepKey?: string
 }) {
   const c = useColors()
   const fieldRef = useRef<TextInputHandle>(null)
-  const keepInSight = useKeepInSight(fieldRef, false, value.length, keepWith, value)
+  const keepInSight = useKeepInSight(fieldRef, false, value.length, keepWith, `${value} ${keepKey}`)
   return (
     <TextInput
       ref={fieldRef}

@@ -176,6 +176,7 @@ function Filters({
   filter,
   choosing,
   found,
+  foundKey,
   onChoose,
   onChange,
 }: {
@@ -185,6 +186,8 @@ function Filters({
   readonly choosing: boolean
   /** What the words find, kept above the keyboard with them. */
   readonly found: RefObject<ViewHandle | null>
+  /** Changes with what is found, which can come after the last letter. */
+  readonly foundKey: string
   readonly onChoose: () => void
   readonly onChange: (filter: EntryFilter) => void
 }) {
@@ -199,6 +202,7 @@ function Filters({
         onChangeText={(query) => onChange({ ...filter, query })}
         placeholder={words.find}
         keepWith={found}
+        keepKey={foundKey}
       />
       {choosing ? (
         <>
@@ -272,6 +276,7 @@ function Entries({
           filter={filter}
           choosing={choosing}
           found={found}
+          foundKey={`${complete} ${matching.length}`}
           onChoose={onChoose}
           onChange={onFilter}
         />

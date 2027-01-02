@@ -320,7 +320,10 @@ function ReviewStep({
   const unnamed =
     review.columns.name === undefined &&
     review.columns.symbol === undefined &&
-    review.rows.every(({ line }) => line?.action === 'problem' && line.problem === 'no-name')
+    // A row that was left out has no line.
+    review.rows.every(
+      ({ line }) => line === null || (line.action === 'problem' && line.problem === 'no-name'),
+    )
   const [open, setOpen] = useState(unsure || unnamed)
 
   const count = (action: ImportLine['action']) =>
