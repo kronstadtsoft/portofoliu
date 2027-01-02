@@ -1,4 +1,4 @@
-import type { ReturnPeriodKey, SummaryPeriod } from '@portfolio/shared'
+import type { AccountScope, ReturnPeriodKey, SummaryPeriod } from '@portfolio/shared'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { useI18n } from '@/i18n'
@@ -200,13 +200,25 @@ export function useHoldingTransactionsQuery(id: number, entry?: number) {
   })
 }
 
-export function useWholeReturnQuery() {
+/** What one account holds and returned. Without an account it asks for nothing. */
+export function useAccountQuery(scope: AccountScope | null) {
   const { api, session } = useSession()
   const { locale } = useI18n()
   return useQuery({
-    queryKey: ['whole-return', session?.user.id, locale],
+    queryKey: ['accounts', session?.user.id, scope, locale],
+    enabled: session !== null && scope !== null,
+    queryFn: () => api.getAccount(scope ?? 'direct', locale),
+  })
+}
+
+/** The return of one account, or of all of them. */
+export function useWholeReturnQuery(scope: AccountScope | null) {
+  const { api, session } = useSession()
+  const { locale } = useI18n()
+  return useQuery({
+    queryKey: ['whole-return', session?.user.id, scope, locale],
     enabled: session !== null,
-    queryFn: () => api.getWholeReturn(locale),
+    queryFn: () => api.getWholeReturn(scope, locale),
   })
 }
 
@@ -220,6 +232,7 @@ export function useSummaryQuery(period: SummaryPeriod) {
 }
 
 export function useReturnOverTimeQuery(asked: {
+  readonly account?: string
   readonly period?: ReturnPeriodKey
   readonly index?: string
 }) {

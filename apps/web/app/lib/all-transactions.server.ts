@@ -1,5 +1,5 @@
-import { factorsTo, receivedIncome } from '@portfolio/shared'
-import { type ActivityFilter, activityWhere, NO_FILTER, ofNamed } from './activity-filter'
+import { factorsTo, holdingsNamed, receivedIncome } from '@portfolio/shared'
+import { type ActivityFilter, activityWhere, NO_FILTER } from './activity-filter'
 import type { CmsReader } from './cms-read.server'
 import { dividendsToRecord } from './dividends.server'
 import { todayIso } from './ledger-fields'
@@ -27,8 +27,8 @@ export async function readAllTransactions(
       : latestTransactions(cms, where),
   ])
   const portfolio = { ...read, holdings: withDistinctNames(read.holdings, read.accounts) }
-  const named =
-    filter.query === '' ? null : ofNamed(filter.query, portfolio.holdings, found.entries)
+  const ids = filter.query === '' ? null : holdingsNamed(filter.query, portfolio.holdings)
+  const named = ids && found.entries.filter(({ holdingId }) => ids.has(holdingId))
   const { baseCurrency } = portfolio.breakdown
   const today = todayIso(portfolio.timeZone)
   const [dividends, expected] = await Promise.all([

@@ -29,7 +29,7 @@ function HoldingFormScreen() {
   const c = useColors()
   const { t, locale } = useI18n()
   const { api } = useSession()
-  const params = useLocalSearchParams<{ id?: string }>()
+  const params = useLocalSearchParams<{ id?: string; account?: string }>()
   const editId = params.id ? Number(params.id) : null
   const mark = deviceDecimalMark()
 
@@ -47,7 +47,10 @@ function HoldingFormScreen() {
     [existing, baseCurrency, mark],
   )
   const { draft, opened, held, update, read } = useDraft(
-    newHoldingDraft(baseCurrency),
+    {
+      ...newHoldingDraft(baseCurrency),
+      ...(params.account ? { accountId: Number(params.account) } : {}),
+    },
     stored,
     (sent, from) => holdingSave(sent, from, mark, new Date()),
   )

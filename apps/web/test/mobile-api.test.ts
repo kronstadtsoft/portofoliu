@@ -1703,6 +1703,42 @@ describe('what the phone reads', () => {
     expect(await response.json()).toMatchObject({ whole: null, counted: [], leftOut: [] })
   })
 
+  it('answers what one account holds, and only its return', async () => {
+    answers['GET /api/accounts'] = page([
+      {
+        id: 3,
+        name: 'Broker',
+        type: 'broker',
+        institution: 'XTB',
+        currency: 'EUR',
+        archived: false,
+      },
+    ])
+    answers['GET /api/holdings'] = page([
+      { ...holding, id: 4, account: 3, name: 'Inside', kind: 'stock' },
+      { ...holding, id: 5, account: null, name: 'Outside' },
+    ])
+    answers['GET /api/transactions'] = page([])
+    answers['GET /api/market-history'] = page([])
+    const names = (body: unknown) =>
+      (body as { groups: { rows: { name: string }[] }[] }).groups.flatMap(({ rows }) =>
+        rows.map(({ name }) => name),
+      )
+
+    const inside = await (await asMember('GET', 'accounts/3')).json()
+    expect(inside).toMatchObject({ account: { id: 3, name: 'Broker' }, whole: null })
+    expect(names(inside)).toEqual(['Inside'])
+    const direct = await (await asMember('GET', 'accounts/direct')).json()
+    expect(direct).toMatchObject({ account: null })
+    expect(names(direct)).toEqual(['Outside'])
+    expect(await (await asMember('GET', 'return?account=3')).json()).toMatchObject({
+      leftOut: [{ holdingId: 4 }],
+    })
+    for (const unknown of ['accounts/99', 'accounts/none', 'accounts/0']) {
+      expect((await asMember('GET', unknown)).status).toBe(404)
+    }
+  })
+
   it('leaves the daily figures, which the phone does not show, out of the return', async () => {
     answers['GET /api/transactions'] = page([
       {

@@ -34,7 +34,8 @@ import {
   Label,
   MarkChoice,
   noticeText,
-  SheetNote,
+  SheetChoice,
+  type SheetPick,
   Tick,
   useImportSteps,
 } from '@/ui/listImport'
@@ -345,7 +346,7 @@ function ReviewStep({
   readonly answer: Reviewed
   readonly busy: boolean
   readonly error: string | null
-  readonly sheet: string | null
+  readonly sheet: SheetPick | null
   readonly send: (fields: ImportFields) => void
   readonly restart: () => void
 }) {
@@ -419,7 +420,7 @@ function ReviewStep({
           })}
         </Notice>
       )}
-      <SheetNote sheet={sheet} />
+      <SheetChoice sheet={sheet} />
       <Held busy={busy}>
         <ReadingPart
           review={review}

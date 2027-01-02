@@ -1,4 +1,10 @@
-import type { PeriodRate, ReturnPeriodKey, ShownOverTime, TrendDay } from '@portfolio/shared'
+import type {
+  AccountScope,
+  PeriodRate,
+  ReturnPeriodKey,
+  ShownOverTime,
+  TrendDay,
+} from '@portfolio/shared'
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
@@ -261,8 +267,11 @@ function WithoutPrices({ rows }: { readonly rows: ShownOverTime['withoutPrices']
 
 /** How the investments did from day to day, whatever was paid in or taken out on the way. */
 export function OverTimeCard({
+  scope,
   yearlyAbove,
 }: {
+  /** One account, or all of them. */
+  readonly scope: AccountScope | null
   /** The figure above this card is a money-weighted one. */
   readonly yearlyAbove: boolean
 }) {
@@ -270,6 +279,7 @@ export function OverTimeCard({
   const [period, setPeriod] = useState<ReturnPeriodKey>()
   const [index, setIndex] = useState<string>()
   const query = useReturnOverTimeQuery({
+    ...(scope === null ? {} : { account: String(scope) }),
     ...(period === undefined ? {} : { period }),
     ...(index === undefined ? {} : { index }),
   })

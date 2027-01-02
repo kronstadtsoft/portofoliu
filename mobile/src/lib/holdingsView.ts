@@ -3,6 +3,18 @@ import type { Messages } from '@/i18n/messages'
 import { formatIsoDay, formatStamp, ISSUE_LABELS, type LocaleCode } from './format'
 import type { AccountItem, DashboardData, HoldingGroupView, HoldingRowView } from './types'
 
+/** What the line under the name of an account says. */
+export const aboutAccount = (
+  { institution, type, archived }: AccountItem,
+  t: Messages,
+  locale: LocaleCode,
+): readonly string[] =>
+  [
+    institution,
+    type === null ? null : labelOf(LABELS[locale].accountType, type),
+    archived ? t.common.archived : null,
+  ].filter((part) => part !== null)
+
 /**
  * The groups under names in the member's language. The server words them in English, and an answer
  * cached before it sent the raw values keeps that wording. A row stays findable by either name of
@@ -25,14 +37,7 @@ export function inLanguage(
         group.key === 'account:direct'
           ? t.common.heldDirectly
           : labelOf(labels.holdingKind, kind) || group.title,
-      meta:
-        account === undefined
-          ? group.meta
-          : [
-              account.institution,
-              account.type === null ? null : labelOf(labels.accountType, account.type),
-              account.archived ? t.common.archived : null,
-            ].filter((part) => part !== null),
+      meta: account === undefined ? group.meta : aboutAccount(account, t, locale),
       rows: group.rows.map((row) =>
         row.kind === undefined
           ? row

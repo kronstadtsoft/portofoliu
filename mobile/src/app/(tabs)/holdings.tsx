@@ -88,15 +88,22 @@ export default function HoldingsScreen() {
     }
     const meta =
       shaped.mode === 'category' ? [`${t.dashboard.holdings}: ${group.rows.length}`] : group.meta
+    const [, account] = group.key.split('account:')
     return (
       <Card key={group.key} style={{ gap: space.sm }}>
-        <View style={styles.groupHeader}>
+        <Pressable
+          disabled={account === undefined}
+          {...(account === undefined ? {} : { accessibilityRole: 'button' as const })}
+          onPress={() => router.push(`/account?id=${account}`)}
+          style={styles.groupHeader}
+        >
           <View style={{ flex: 1, gap: 2 }}>
             <Text
               maxFontSizeMultiplier={MAX_FONT_SCALE}
               style={{ fontSize: 16, fontWeight: '600', color: c.ink }}
             >
               {group.title}
+              {account === undefined ? null : <Text style={{ color: c.inkFaint }}>{' ›'}</Text>}
             </Text>
             {meta.length > 0 ? (
               <Text
@@ -122,7 +129,7 @@ export default function HoldingsScreen() {
               )}
             </MonoText>
           )}
-        </View>
+        </Pressable>
 
         {group.rows.map((row) => {
           const flags = rowFlags(row, t, locale)

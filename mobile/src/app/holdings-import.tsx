@@ -37,7 +37,8 @@ import {
   Label,
   MarkChoice,
   noticeText,
-  SheetNote,
+  SheetChoice,
+  type SheetPick,
   Tick,
   useImportSteps,
 } from '@/ui/listImport'
@@ -284,7 +285,7 @@ function ReviewStep({
   readonly accounts: readonly AccountItem[]
   readonly busy: boolean
   readonly error: string | null
-  readonly sheet: string | null
+  readonly sheet: SheetPick | null
   readonly send: (fields: ImportFields) => void
   readonly restart: () => void
 }) {
@@ -346,7 +347,7 @@ function ReviewStep({
       }
     >
       {notice === null ? null : <Notice tone="warn">{noticeText(notice, words.notice)}</Notice>}
-      <SheetNote sheet={sheet} />
+      <SheetChoice sheet={sheet} changed={[['account', String(account ?? '')]]} />
       <Held busy={busy}>
         <AccountChoice
           accounts={accounts}

@@ -31,6 +31,8 @@ import {
   withinRateLimit,
 } from '@portfolio/shared'
 import { askedLanguage } from '../i18n/language'
+import { readAccountFigures } from './account-figures.server'
+import { scopeOf } from './account-scope'
 import { activityFilterOf } from './activity-filter'
 import { holdingUnwatched, watchBlockedBecause } from './alerts'
 import {
@@ -672,6 +674,8 @@ async function handleDividendSkip(ctx: AuthedContext, id: string): Promise<Respo
     ? mobileJson({ ok: true }, OK)
     : mobileJson(refusalBody(failure), BAD_REQUEST)
 }
+
+const accountAsked = ({ url }: AuthedContext) => scopeOf(url.searchParams.get('account'))
 
 async function handleHoldingsGet(ctx: AuthedContext): Promise<Response> {
   const mode = groupModeOf(ctx.url.searchParams.get('group'))
@@ -1471,10 +1475,13 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
     return handleDashboard(ctx)
   }
   if (head === 'return' && second === undefined && method === 'GET') {
-    return mobileJson(await readWholeReturn(ctx.cms))
+    return mobileJson(await readWholeReturn(ctx.cms, { scope: accountAsked(ctx) }))
   }
   if (head === 'return' && second === 'over-time' && third === undefined && method === 'GET') {
-    const { overTime } = await readWholeReturn(ctx.cms, { overTime: true })
+    const { overTime } = await readWholeReturn(ctx.cms, {
+      scope: accountAsked(ctx),
+      overTime: true,
+    })
     return mobileJson({ overTime: shownOverTime(overTime, ctx.url.searchParams) })
   }
   if (head === 'summary' && second === undefined && method === 'GET') {
@@ -1569,6 +1576,13 @@ async function dispatchAuthed(ctx: AuthedContext, segments: readonly string[]): 
   if (head === 'accounts') {
     if (second === undefined && method === 'GET') {
       return mobileJson({ accounts: await listAccounts(ctx.cms) }, OK)
+    }
+    if (method === 'GET') {
+      const scope = scopeOf(second)
+      const figures = scope === null ? null : await readAccountFigures(ctx.cms, scope)
+      return figures === null
+        ? mobileJson({ code: 'not-found', error: 'Account not found.' }, NOT_FOUND)
+        : mobileJson(figures)
     }
     return handleCollection(ctx, 'accounts', second)
   }

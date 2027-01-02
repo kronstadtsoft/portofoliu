@@ -157,10 +157,41 @@ export function CurrencyChoice({
   )
 }
 
-/** Says which sheet of a file was read, since the member may have meant another one. */
-export function SheetNote({ sheet }: { readonly sheet: string | null | undefined }) {
+/** The sheet of a file that was read, and how to read another one of it. */
+export interface SheetPick {
+  readonly name: string
+  /** Empty when an older server does not name the others. */
+  readonly all: readonly string[]
+  /** With the fields that changed since the file was sent. */
+  readonly read: (name: string, changed?: ImportFields) => void
+}
+
+/** Says which sheet of a file was read, and offers the others. */
+export function SheetChoice({
+  sheet,
+  changed = [],
+}: {
+  readonly sheet: SheetPick | null
+  readonly changed?: ImportFields
+}) {
   const { t } = useI18n()
-  return sheet ? <Notice>{fill(t.history.sheet, { sheet })}</Notice> : null
+  if (sheet === null) {
+    return null
+  }
+  return sheet.all.length < 2 ? (
+    <Notice>{fill(t.history.sheet, { sheet: sheet.name })}</Notice>
+  ) : (
+    <Choice
+      label={t.history.sheetChoice}
+      value={sheet.name}
+      options={sheet.all.map((name) => ({ value: name, label: name }))}
+      onChange={(name) => {
+        if (name !== sheet.name) {
+          sheet.read(name, changed)
+        }
+      }}
+    />
+  )
 }
 
 /** An import with one thing to say and nothing to ask. */
@@ -192,7 +223,9 @@ type ImportAnswer<Review> =
 
 /** The steps of an import: each answer of the server is the next thing to show. */
 export function useImportSteps<
-  Review extends { readonly review: { readonly sheet?: string | null } },
+  Review extends {
+    readonly review: { readonly sheet?: string | null; readonly sheets?: readonly string[] }
+  },
 >(
   call: (fields: ImportFields, file: PickedFile | null) => Promise<ImportAnswer<Review>>,
   draft: object = {},
@@ -203,8 +236,13 @@ export function useImportSteps<
   const [answer, setAnswer] = useState<ImportAnswer<Review> | null>(null)
   // Each answer starts the review again, so that every choice stands as the list was read.
   const [step, setStep] = useState(0)
-  // Only the answer to a file names its sheet. The checks after it send the text that was read.
-  const [sheet, setSheet] = useState<string | null>(null)
+  // Only the answer to a file names its sheets. The checks after it send the text that was read.
+  const [read, setRead] = useState<{
+    readonly name: string
+    readonly all: readonly string[]
+    readonly fields: ImportFields
+    readonly file: PickedFile
+  } | null>(null)
   const { busy, error, run, refuse, clear } = useWrite({ ...draft, text })
 
   const send = (fields: ImportFields, file: PickedFile | null = null): void => {
@@ -213,8 +251,9 @@ export function useImportSteps<
       async () => {
         const next = await call(fields, file)
         setAnswer(next)
-        if (next.state === 'review' && next.review.sheet) {
-          setSheet(next.review.sheet)
+        if (next.state === 'review' && next.review.sheet && file !== null) {
+          const { sheet: name, sheets: all = [] } = next.review
+          setRead({ name, all, fields, file })
         }
         setStep((before) => before + 1)
         if (next.state === 'saved' || (next.notice !== null && savedSome(next.notice))) {
@@ -231,8 +270,17 @@ export function useImportSteps<
 
   const restart = () => {
     clear()
-    setSheet(null)
+    setRead(null)
     setAnswer(null)
+  }
+
+  const sheet: SheetPick | null = read && {
+    name: read.name,
+    all: read.all,
+    read: (name, changed = []) => {
+      const given = new Map([...read.fields, ...changed, ['sheet', name]])
+      send([...given], read.file)
+    },
   }
 
   return { answer, sheet, step, send, restart, start: { text, setText, busy, error, refuse, send } }

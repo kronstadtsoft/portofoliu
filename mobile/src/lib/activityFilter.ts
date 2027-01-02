@@ -1,6 +1,6 @@
 import {
+  holdingsNamed,
   type LedgerTransaction,
-  matchesSearch,
   TRANSACTION_TYPES,
   type TransactionType,
 } from '@portfolio/shared'
@@ -39,10 +39,9 @@ export function narrowed(
 ): readonly LedgerTransaction[] {
   const { query, type, year } = filter
   const symbolOf = new Map(symbols)
-  const named = new Set(
-    names
-      .filter(([id, name]) => matchesSearch(query, `${name} ${symbolOf.get(id) ?? ''}`))
-      .map(([id]) => id),
+  const named = holdingsNamed(
+    query,
+    names.map(([id, name]) => ({ id, name, symbol: symbolOf.get(id) ?? null })),
   )
   return entries.filter(
     (entry) =>

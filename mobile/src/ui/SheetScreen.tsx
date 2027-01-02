@@ -23,7 +23,7 @@ function DoneButton() {
   )
 }
 
-const FULL_SCREENS: readonly string[] = ['(tabs)', 'accounts', 'research/[id]']
+const FULL_SCREENS: readonly string[] = ['(tabs)', 'accounts', 'account', 'research/[id]']
 
 /**
  * A way out for a full screen without the back arrow: one that a tapped alert opened over a sheet,

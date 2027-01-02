@@ -1,10 +1,4 @@
-import {
-  calendarDay,
-  type LedgerTransaction,
-  matchesSearch,
-  TRANSACTION_TYPES,
-  type TransactionType,
-} from '@portfolio/shared'
+import { calendarDay, TRANSACTION_TYPES, type TransactionType } from '@portfolio/shared'
 
 /** What the list of transactions is narrowed to. An empty text leaves that part out. */
 export interface ActivityFilter {
@@ -38,21 +32,3 @@ export const activityWhere = ({ type, from, to }: ActivityFilter): Record<string
   ...(from === '' ? {} : { 'where[date][greater_than_equal]': `${from}T00:00:00.000Z` }),
   ...(to === '' ? {} : { 'where[date][less_than_equal]': `${to}T23:59:59.999Z` }),
 })
-
-/** The entries of the holdings that the words name. The CMS cannot search by them. */
-export function ofNamed(
-  query: string,
-  holdings: readonly {
-    readonly id: number
-    readonly name: string
-    readonly symbol: string | null
-  }[],
-  entries: readonly LedgerTransaction[],
-): readonly LedgerTransaction[] {
-  const named = new Set(
-    holdings
-      .filter(({ name, symbol }) => matchesSearch(query, `${name} ${symbol ?? ''}`))
-      .map(({ id }) => id),
-  )
-  return entries.filter(({ holdingId }) => named.has(holdingId))
-}

@@ -12,6 +12,7 @@ import type {
   ExposurePart,
   ExposureSplit,
   FiredAlertLine,
+  GroupTotals,
   HoldingKind,
   HoldingLifecycle,
   IndexReturn,
@@ -25,6 +26,7 @@ import type {
   PushPlatform,
   ReceivedIncome,
   ResearchStatus,
+  ReturnFigures,
   ShownCompanies,
   SocialProvider,
   StockSplit,
@@ -206,6 +208,18 @@ export interface HoldingGroupView {
   readonly owed: number
   readonly unvaluedCount: number
   readonly rows: readonly HoldingRowView[]
+}
+
+/** One account, or what is held in none, for which `account` is null. */
+export interface AccountFigures
+  extends Pick<HoldingsResponse['shaped'], 'owned' | 'gain' | 'groups' | 'closedGroups'> {
+  readonly account: AccountItem | null
+  readonly baseCurrency: CurrencyCode
+  readonly timeZone: string
+  readonly worth: GroupTotals
+  readonly whole: ReturnFigures | null
+  /** How many of its holdings the return does not count. */
+  readonly leftOut: number
 }
 
 export interface HoldingsResponse {

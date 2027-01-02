@@ -1,4 +1,5 @@
 import {
+  type AccountScope,
   calendarDay,
   DEFAULT_ALERT_COOLDOWN_HOURS,
   effectiveValuation,
@@ -35,6 +36,7 @@ import {
   sampleLedger,
 } from './sample'
 import {
+  accountOf,
   activityOf,
   alertsOf,
   calendarOf,
@@ -50,6 +52,7 @@ import {
   researchDetailOf,
   researchListOf,
   revisionOf,
+  storeIn,
   summaryOf,
   transactionsOf,
   wholeReturnOf,
@@ -86,6 +89,9 @@ interface FilePart {
   readonly name?: string
   readonly type?: string
 }
+
+const scopeOf = (raw: string | null | undefined): AccountScope | null =>
+  raw === 'direct' ? raw : raw ? Number(raw) : null
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
@@ -556,10 +562,11 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       )
     }
     if (head === 'return') {
+      const part = storeIn(store, scopeOf(params.get('account')))
       return json(
         second === 'over-time'
-          ? { overTime: shownOverTime(wholeReturnOf(store, clock(), true).overTime, params) }
-          : wholeReturnOf(store, clock()),
+          ? { overTime: shownOverTime(wholeReturnOf(part, clock(), true).overTime, params) }
+          : wholeReturnOf(part, clock()),
       )
     }
     if (head === 'alerts') {
@@ -578,7 +585,14 @@ export function createDemo(clock: () => Date = () => new Date()): FetchLike {
       return json(exposureOf(store, langOf(params), clock()))
     }
     if (head === 'accounts') {
-      return json({ accounts: store.accounts })
+      const scope = scopeOf(second)
+      if (scope === null) {
+        return json({ accounts: store.accounts })
+      }
+      if (scope !== 'direct') {
+        rowOf(store.accounts, scope)
+      }
+      return json(accountOf(store, scope, clock()))
     }
     if (head === 'methodology') {
       return json(

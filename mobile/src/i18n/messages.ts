@@ -491,6 +491,7 @@ export const en = {
       currency: 'Currency',
     } as Record<TradeField, string>,
     sheet: 'Read from the sheet “{sheet}”. To use another one, start over and paste its cells.',
+    sheetChoice: 'Sheet of the file',
     notListed: 'Not in the list',
     dates: 'Dates look like',
     order: { 'day-first': 'Day first: 31/12/2025', 'month-first': 'Month first: 12/31/2025' },
@@ -665,6 +666,21 @@ export const en = {
     ahead: 'Coming up, until {day}',
     nothingAhead: 'Nothing in your calendar by then.',
     more: 'and {n} more',
+  },
+  accountPage: {
+    share: '{share} of everything you own.',
+    owed: 'Less {amount} that you owe here.',
+    unvalued: {
+      one: '{n} holding has no value.',
+      other: '{n} holdings have no value.',
+    } as CountMessage,
+    leftOut: {
+      one: '{n} holding is not counted.',
+      other: '{n} holdings are not counted.',
+    } as CountMessage,
+    returnMore: 'Return over time, by holding',
+    returnNeeds: 'See what the return needs',
+    empty: 'No holdings here yet. Add one, or open a holding you have and choose this account.',
   },
   wholeReturn: {
     title: 'Return',
@@ -1649,6 +1665,7 @@ export const ro: Messages = {
     },
     sheet:
       'Citit din foaia „{sheet}”. Ca să folosești alta, ia-o de la capăt și lipește celulele ei.',
+    sheetChoice: 'Foaia din fișier',
     notListed: 'Nu este în listă',
     dates: 'Cum arată datele',
     order: { 'day-first': 'Întâi ziua: 31/12/2025', 'month-first': 'Întâi luna: 12/31/2025' },
@@ -1854,6 +1871,23 @@ export const ro: Messages = {
     ahead: 'Urmează, până la {day}',
     nothingAhead: 'Nimic în calendar până atunci.',
     more: 'și încă {n}',
+  },
+  accountPage: {
+    share: '{share} din tot ce deții.',
+    owed: 'Minus {amount}, cât datorezi aici.',
+    unvalued: {
+      one: '{n} deținere nu are valoare.',
+      other: '{n} dețineri nu au valoare.',
+      many: '{n} de dețineri nu au valoare.',
+    },
+    leftOut: {
+      one: '{n} deținere nu este inclusă.',
+      other: '{n} dețineri nu sunt incluse.',
+      many: '{n} de dețineri nu sunt incluse.',
+    },
+    returnMore: 'Randament în timp și pe dețineri',
+    returnNeeds: 'Vezi ce lipsește pentru randament',
+    empty: 'Nicio deținere aici încă. Adaugă una sau deschide o deținere și alege acest cont.',
   },
   wholeReturn: {
     title: 'Randament',
