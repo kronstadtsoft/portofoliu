@@ -299,18 +299,18 @@ export function StepLine({
   label: string
   currency: string
 }) {
-  const times = [...new Set([...prices, ...steps].map((point) => point.at))].sort(
-    (left, right) => left - right,
-  )
+  const sorted = [...prices, ...steps].map((point) => point.at).sort((left, right) => left - right)
+  // One stop a day, at its last moment: a price is dated at midnight, a revision when it was saved.
+  const times = [...new Map(sorted.map((time) => [Math.floor(time / DAY_MS), time])).values()]
   const picker = useDayPicker(times)
   const at = times[picker.chosen ?? times.length - 1]
   if (at === undefined || prices.length < 2 || steps.length < 2) {
     return null
   }
-  const scale = scaleFor(
-    [...prices.map((point) => point.at), ...steps.map((point) => point.at)],
-    [...prices.map((point) => point.value), ...steps.map((point) => point.value)],
-  )
+  const scale = scaleFor(sorted, [
+    ...prices.map((point) => point.value),
+    ...steps.map((point) => point.value),
+  ])
   const day = formatDay(new Date(at).toISOString())
   const figures = [
     { name: t('Valuation'), ink: 'text-accent', point: standing(steps, at) },

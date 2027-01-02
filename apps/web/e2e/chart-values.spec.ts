@@ -21,6 +21,10 @@ test.describe('exact values on a chart', () => {
     await expect(caption).not.toHaveText(last)
     await page.screenshot({ path: test.info().outputPath('touch.png') })
 
+    // Another range starts at its latest day again.
+    await page.getByRole('link', { name: '30 days' }).click()
+    await expect(caption).toHaveText(last)
+
     const days = figure.getByRole('slider', { name: 'Day on the chart' })
     await days.focus()
     await days.press('End')

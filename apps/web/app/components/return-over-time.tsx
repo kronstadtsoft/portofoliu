@@ -336,6 +336,7 @@ export function OverTime({
             </div>
           )}
           <TrendChart
+            key={returnPath({ account, period: period.key, index: null })}
             trend={shown.trend}
             index={index}
             label={t('{labelOf}: {OWN} {signedPct}. The table below has every period.', {

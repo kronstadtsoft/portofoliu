@@ -443,6 +443,7 @@ function TrendBody({
   return (
     <>
       <TrendLine
+        key={range}
         points={history.points}
         label={trendLabel(range, history, baseCurrency, hidden)}
         currency={baseCurrency}

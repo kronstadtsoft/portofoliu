@@ -13,11 +13,15 @@ interface DayPicker {
   readonly pointer: {
     readonly onPointerMove: (event: PointerEvent<SVGSVGElement>) => void
     readonly onPointerDown: (event: PointerEvent<SVGSVGElement>) => void
+    readonly onPointerCancel: () => void
     readonly onPointerLeave: (event: PointerEvent<SVGSVGElement>) => void
   }
 }
 
-/** Which day of a chart is pointed at, touched, or reached with the keys. `times` runs upwards. */
+/**
+ * Which day of a chart is pointed at, touched, or reached with the keys. `times` runs upwards. Give
+ * the chart a `key` of what it shows, so a day picked in one period is not carried into another.
+ */
 export function useDayPicker(times: readonly number[]): DayPicker {
   const [pointed, setPointed] = useState<number | null>(null)
   const [keyed, setKeyed] = useState<number | null>(null)
@@ -33,7 +37,7 @@ export function useDayPicker(times: readonly number[]): DayPicker {
   }
   const picked = pointed ?? keyed
   return {
-    // Another period can be shorter than the one the day was picked in.
+    // New figures can be fewer than those the day was picked in.
     chosen: picked === null || picked >= times.length ? null : picked,
     pickByKey: (at) => {
       setPointed(null)
@@ -42,6 +46,8 @@ export function useDayPicker(times: readonly number[]): DayPicker {
     pointer: {
       onPointerMove: follow,
       onPointerDown: follow,
+      // The finger turned out to scroll the page.
+      onPointerCancel: () => setPointed(null),
       // A finger covers what it points at, so its day stays once the finger is gone.
       onPointerLeave: (event) => {
         if (event.pointerType === 'mouse') {
