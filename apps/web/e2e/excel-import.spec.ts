@@ -50,6 +50,10 @@ test('one Excel file gives each import its own sheet', async ({ browser, playwri
     await other.click()
     await expect(page.getByText('3 new transactions')).toBeHidden()
     await expect(sheet).toHaveValue('Open positions')
+    // The next check sends only the text, and the choice stays.
+    await page.getByRole('button', { name: /^Check (again|the list)$/u }).click()
+    await expect(page.getByRole('button', { name: 'Working…' })).toHaveCount(0)
+    await expect(sheet).toHaveValue('Open positions')
     await sheet.selectOption('History')
     await other.click()
     await expect(page.getByText('3 new transactions')).toBeVisible()

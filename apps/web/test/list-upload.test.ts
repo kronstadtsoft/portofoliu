@@ -204,6 +204,16 @@ describe('the sheet that is read', () => {
     expect(await asking('Gone')).toMatchObject({ sheet: { name: 'Open' } })
   })
 
+  it('leaves the others to choose from when it is too long', async () => {
+    const line = `<tr><td>${'x'.repeat(1000)}</td><td>1</td></tr>`
+    const long = `<table><tr><td>Symbol</td><td>Quantity</td></tr>${line.repeat(600)}</table>`
+    const other = '<table><tr><td>Name</td><td>Value</td></tr><tr><td>A</td><td>1</td></tr></table>'
+    expect(await listed(new Blob([long, other]))).toMatchObject({
+      code: 'import-too-large',
+      sheet: { name: 'Table 1', all: ['Table 1', 'Table 2'] },
+    })
+  })
+
   it.each([
     [
       ['Denumire', 'Valoare'],

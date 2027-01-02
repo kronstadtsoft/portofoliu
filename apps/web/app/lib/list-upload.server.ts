@@ -65,6 +65,9 @@ export interface List {
   readonly sheet: SheetRead | null
 }
 
+/** Why no list was read. A file with other sheets may hold the list in one of those. */
+export type RefusedList = FormFailure & { readonly sheet?: SheetRead | null }
+
 // The headings are looked for in the first rows only, and one sheet can be as long as a list.
 const START_LENGTH = 20_000
 
@@ -72,7 +75,7 @@ const START_LENGTH = 20_000
  * The one that was asked for, or else the one that fits best. Of two alike, the first, as a broker
  * puts the main list first.
  */
-function bestOf(sheets: readonly Sheet[], fitOf: Fit, asked: string): List | FormFailure {
+function bestOf(sheets: readonly Sheet[], fitOf: Fit, asked: string): List | RefusedList {
   const [first = { name: '', text: '', isCut: false }, ...others] = sheets
   let best = first
   let most = others.length === 0 ? 0 : fitOf(first.text.slice(0, START_LENGTH))
@@ -86,14 +89,11 @@ function bestOf(sheets: readonly Sheet[], fitOf: Fit, asked: string): List | For
   if (asked !== '') {
     best = sheets.find(({ name }) => name === asked) ?? best
   }
-  if (best.isCut) {
-    return refused(TOO_LONG, 'import-too-large')
-  }
   const all = sheets.map(({ name }) => name).filter((name) => name !== '')
-  return {
-    text: best.text,
-    sheet: others.length === 0 || best.name === '' ? null : { name: best.name, all },
-  }
+  const sheet = others.length === 0 || best.name === '' ? null : { name: best.name, all }
+  return best.isCut
+    ? { ...refused(TOO_LONG, 'import-too-large'), sheet }
+    : { text: best.text, sheet }
 }
 
 async function listOf(
@@ -101,7 +101,7 @@ async function listOf(
   fitOf: Fit,
   most: number,
   asked: string,
-): Promise<List | FormFailure> {
+): Promise<List | RefusedList> {
   const bytes = await file.bytes()
   if (startsWith(bytes, OLE_MARK)) {
     return refused(OLD_EXCEL, 'import-not-text')
@@ -135,7 +135,7 @@ export async function listIn(
   empty: string,
   fitOf: Fit,
   most = MAX_LIST_BYTES,
-): Promise<List | FormFailure> {
+): Promise<List | RefusedList> {
   const file = form.get('file')
   const chosen = file instanceof File && file.size > 0 ? file : null
   const list =

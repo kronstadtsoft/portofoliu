@@ -174,7 +174,8 @@ export async function importHistory(
   ): HistoryAnswer => ({ kind: 'refused', failure, review: null, ...kept })
   const read = await listIn(form, EMPTY_HISTORY, fitsHistory)
   if (!('text' in read)) {
-    return refuse(read)
+    const { sheet = null, ...failure } = read
+    return refuse(failure, { sheet })
   }
   const { text, sheet } = read
   const [portfolio, recorded, stored] = await Promise.all([

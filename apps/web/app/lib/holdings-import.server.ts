@@ -173,7 +173,8 @@ export async function importHoldings(
 ): Promise<HoldingsAnswer> {
   const read = await listIn(form, EMPTY_LIST, fitsHoldings)
   if (!('text' in read)) {
-    return { kind: 'refused', failure: read, list: null, sheet: null }
+    const { sheet = null, ...failure } = read
+    return { kind: 'refused', failure, list: null, sheet }
   }
   const { text, sheet } = read
   const refuse = (failure: FormFailure, kept: ReadList | null = null): HoldingsAnswer => ({

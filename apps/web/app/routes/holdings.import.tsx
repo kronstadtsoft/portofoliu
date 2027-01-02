@@ -562,7 +562,7 @@ export default function ImportHoldings({ loaderData, actionData }: Route.Compone
   const { accounts } = loaderData
   const list = actionData?.list ?? null
   const notice = actionData?.notice ?? null
-  const { keep, readSheet } = useSheets()
+  const { sheet, keep, readSheet } = useSheets(actionData?.sheet ?? null)
   return (
     <div className="space-y-6">
       <PageHeading kicker={t('From a list')} title={t('Import holdings')} />
@@ -574,7 +574,7 @@ export default function ImportHoldings({ loaderData, actionData }: Route.Compone
       </p>
       <Form method="post" encType="multipart/form-data" className="space-y-6" onSubmit={keep}>
         <FailureNotice failure={actionData?.failure ?? NO_FAILURE} />
-        <SheetNotice sheet={actionData?.sheet ?? null} readSheet={readSheet} />
+        <SheetNotice sheet={sheet} readSheet={readSheet} />
         {notice === null ? null : <Notice tone="warn">{notice}</Notice>}
         {list === null ? (
           <FileStep

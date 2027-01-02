@@ -673,7 +673,7 @@ function ReviewStep({
 export default function ImportTransactions({ actionData }: Route.ComponentProps) {
   const review = actionData?.review ?? null
   const notice = actionData?.notice ?? null
-  const { keep, readSheet } = useSheets()
+  const { sheet, keep, readSheet } = useSheets(actionData?.sheet ?? null)
   return (
     <div className="space-y-6">
       <PageHeading kicker={t('From a list')} title={t('Import transactions')} />
@@ -685,7 +685,7 @@ export default function ImportTransactions({ actionData }: Route.ComponentProps)
       </p>
       <Form method="post" encType="multipart/form-data" className="space-y-6" onSubmit={keep}>
         <FailureNotice failure={actionData?.failure ?? NO_FAILURE} />
-        <SheetNotice sheet={actionData?.sheet ?? null} readSheet={readSheet} />
+        <SheetNotice sheet={sheet} readSheet={readSheet} />
         {notice === null ? null : (
           <div role="alert">
             <Notice tone="warn">{notice}</Notice>
